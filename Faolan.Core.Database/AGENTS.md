@@ -73,9 +73,9 @@ and the seed (`faolan.sql`), never the binary.
 # The EF tools run at design time with CWD = the project dir. Global.ConfigPath searches up from the CWD (then up from
 # the exe dir) for faolan.json, and a relative SQLite `Data Source` resolves against the directory that file was found
 # in, so both commands work from anywhere in the tree. FAOLAN_CONFIG wins if set.
-# The two --project flags are required: `.config/dotnet-ef.json` carries them as defaults, but that file is an EF 11
-# tooling feature and the installed tool (10.0.11) ignores it. It is committed so the bare commands work once the tool
-# is on 11.
+# `.config/dotnet-ef.json` (an EF 11 tooling feature) carries both --project flags as defaults, so with dotnet-ef 11
+# a bare `dotnet ef migrations add <Name>` from the repo root targets the SQLite migrations project; an older tool
+# ignores the file and needs the flags.
 dotnet ef migrations add <Name> \
   --project Faolan.Core.Database.Migrations.Sqlite --startup-project Faolan.Core.Database.Migrations.Sqlite
 # `database update` likewise (or just start the server: it migrates, loads faolan.sql into a database with no content,

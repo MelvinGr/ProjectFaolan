@@ -3,14 +3,14 @@
 #   docker build -f Faolan.Web/Dockerfile -t projectfaolan-web .
 
 # ---- build ----------------------------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Restore against just the project files first so the (slow) restore layer is cached until a .csproj changes.
 # Faolan.Web's dependency graph:
 #   Faolan.Web -> { Faolan.Core, Faolan.Core.Network -> Faolan.Core.Database -> Faolan.Core, Faolan.Core.Rdb,
 #                   Faolan.Core.Database.Migrations.{Sqlite,Postgres} -> Faolan.Core.Database }
-# Directory.Build.props supplies the shared TargetFramework (net10.0); logo.ico is the projects' ApplicationIcon.
+# Directory.Build.props supplies the shared TargetFramework (net11.0); logo.ico is the projects' ApplicationIcon.
 COPY Directory.Build.props logo.ico ./
 COPY Faolan.Web/Faolan.Web.csproj Faolan.Web/
 COPY Faolan.Core/Faolan.Core.csproj Faolan.Core/
@@ -32,7 +32,7 @@ COPY Faolan.Core.Database.Migrations.Postgres/ Faolan.Core.Database.Migrations.P
 RUN dotnet publish Faolan.Web/Faolan.Web.csproj -c Release -o /app/publish --no-restore
 
 # ---- runtime --------------------------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish ./
 

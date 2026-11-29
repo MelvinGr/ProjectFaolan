@@ -4,13 +4,13 @@
 #   docker build -f Faolan.Web.Content/Dockerfile -t projectfaolan-cdn .
 
 # ---- build ----------------------------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Restore against just the project files first so the (slow) restore layer is cached until a .csproj changes.
 # The mirror's dependency graph is one edge - Faolan.Web.Content -> Faolan.Core - because it only needs the shared
 # config/CLI plumbing; it touches neither the database nor the RDB reader.
-# Directory.Build.props supplies the shared TargetFramework (net10.0); logo.ico is the projects' ApplicationIcon.
+# Directory.Build.props supplies the shared TargetFramework (net11.0); logo.ico is the projects' ApplicationIcon.
 COPY Directory.Build.props logo.ico ./
 COPY Faolan.Web.Content/Faolan.Web.Content.csproj Faolan.Web.Content/
 COPY Faolan.Core/Faolan.Core.csproj Faolan.Core/
@@ -21,7 +21,7 @@ COPY Faolan.Core/ Faolan.Core/
 RUN dotnet publish Faolan.Web.Content/Faolan.Web.Content.csproj -c Release -o /app/publish --no-restore
 
 # ---- runtime --------------------------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish ./
 

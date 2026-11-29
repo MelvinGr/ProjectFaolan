@@ -1,6 +1,6 @@
 # Project Faolan
 
-Project Faolan is a server-protocol emulator for the MMORPG _Age of Conan_, written in C# (.NET 10). It
+Project Faolan is a server-protocol emulator for the MMORPG _Age of Conan_, written in C# (.NET 11). It
 reimplements the game's network protocol — login, character creation, world entry, inventory, combat, chat,
 NPCs and the auction house — by mirroring real packet captures byte-for-byte, so a game client can connect
 to it and play.
@@ -309,7 +309,7 @@ research, not for playing.
 
 ### 1. Prerequisites
 
-- **The .NET 10 SDK.** To run the server alone without it, use Docker (see [Run it in Docker](#run-it-in-docker)).
+- **The .NET 11 SDK.** To run the server alone without it, use Docker (see [Run it in Docker](#run-it-in-docker)).
 - **An installed Age of Conan client.** The protocol was decoded against build v5.01.0 (revision 602248,
   `Content:ClientVersion`); another build gets a warning but is not refused. The launcher finds a Steam install
   (app 217750) on its own. For any other install, pass it `--exe <path to AgeOfConan.exe>`.

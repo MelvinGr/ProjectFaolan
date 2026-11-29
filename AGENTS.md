@@ -2,7 +2,7 @@
 
 Guidance for coding agents working in this repository.
 
-Project Faolan is an Age of Conan server protocol emulator (C#, .NET 10). **Packet captures are the primary truth
+Project Faolan is an Age of Conan server protocol emulator (C#, .NET 11). **Packet captures are the primary truth
 source**: the code mirrors retail traffic byte-for-byte rather than abstracting it, and where local behavior diverges
 from a retail capture, local is fixed to match. This file, the nested `AGENTS.md` files and `docs/` are the deep-dive
 (architecture, protocol notes, RE methodology); `README.md` is the regular repo readme (overview, build, run). Open work

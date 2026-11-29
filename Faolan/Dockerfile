@@ -5,7 +5,7 @@
 # The runtime needs the ASP.NET shared framework (the in-process MCP server references Microsoft.AspNetCore.App).
 
 # ---- build ----------------------------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Restore against just the project files first so the (slow) restore layer is cached until a .csproj changes.
@@ -13,7 +13,7 @@ WORKDIR /src
 #   Faolan -> { Faolan.Core, Faolan.Core.Network -> Faolan.Core.Database -> Faolan.Core, Faolan.Mcp,
 #               Faolan.Core.Rdb (TerrainService), Faolan.Core.Database.Migrations.{Sqlite,Postgres} -> Faolan.Core.Database }
 # (The two migration projects are Migrate()'d at startup, #379 - the server references both so EF loads the one the
-# active provider needs.) Directory.Build.props supplies the shared TargetFramework (net10.0); logo.ico is the icon.
+# active provider needs.) Directory.Build.props supplies the shared TargetFramework (net11.0); logo.ico is the icon.
 COPY Directory.Build.props logo.ico ./
 COPY Faolan/Faolan.csproj Faolan/
 COPY Faolan.Core/Faolan.Core.csproj Faolan.Core/
@@ -37,7 +37,7 @@ COPY Faolan.Core.Database.Migrations.Postgres/ Faolan.Core.Database.Migrations.P
 RUN dotnet publish Faolan/Faolan.csproj -c Release -o /app/publish --no-restore
 
 # ---- runtime --------------------------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
 
 COPY --from=build /app/publish ./
