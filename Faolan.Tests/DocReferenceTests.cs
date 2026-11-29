@@ -25,7 +25,7 @@ namespace Faolan.Tests
 		///     References a doc may name although they do not resolve, each with its reason. Currently empty: docs describe
 		///     the current system, so a retired name in a doc is a stale reference to fix, not an entry to add here.
 		/// </summary>
-		private static readonly HashSet<string> Allowlist = new HashSet<string>(StringComparer.Ordinal);
+		private static readonly HashSet<string> Allowlist = [with(StringComparer.Ordinal)];
 
 		private static readonly Regex TypeDef = new Regex(@"\b(?:class|struct|record|interface|enum)\s+([A-Z]\w+)", RegexOptions.Compiled);
 

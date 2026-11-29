@@ -280,7 +280,7 @@ namespace Faolan.Core.Network.Codecs.World
 				if (count > 1000)
 					throw CodecParseException.Unexpected(nameof(MoveTaskNodeCodec), r.Position - 4, "a PathMoveTask waypoint count <= 1000", count.ToString());
 
-				n.Waypoints = new List<uint>((int)(count * 3));
+				n.Waypoints = [with((int)(count * 3))];
 				for (var i = 0; i < count * 3; i++)
 					n.Waypoints.Add(r.ReadU32Be());
 			}

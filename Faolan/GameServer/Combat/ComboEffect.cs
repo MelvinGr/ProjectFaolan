@@ -79,6 +79,6 @@ namespace Faolan.GameServer.Combat
 
 		// Tokens that sit where the category would and are not one. Only Khitai's is observed (58 combos); it is a set
 		// so a second expansion is one line rather than a re-read of the grammar.
-		private static readonly HashSet<string> Expansions = new(StringComparer.OrdinalIgnoreCase) { "khitai" };
+		private static readonly HashSet<string> Expansions = [with(StringComparer.OrdinalIgnoreCase), "khitai"];
 	}
 }

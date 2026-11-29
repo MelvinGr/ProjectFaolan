@@ -24,13 +24,13 @@ namespace Faolan.Tests.Support.ProtocolDocs
 		// local ToHex() helpers several test classes define (CharacterStatBlockTests, CombatTests, ...).
 		private static readonly string[] ByteExactMarkers = ["Golden.Bytes", "ToHex", "TestPaths.Asset", "SequenceEqual"];
 
-		public Dictionary<string, HashSet<string>> CodecToIir { get; } = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal); // codec class -> IIR type names
-		public Dictionary<string, SortedSet<string>> IirToCodecs { get; } = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal); // IIR type -> codec classes
-		public Dictionary<string, bool> CodecGolden { get; } = new Dictionary<string, bool>(StringComparer.Ordinal); // codec -> has a byte-exact test
-		public Dictionary<string, string> BuiltIn { get; } = new Dictionary<string, string>(StringComparer.Ordinal); // IIR type -> representative file (inline builders)
-		public Dictionary<string, string> CodecGoldenMethod { get; } = new Dictionary<string, string>(StringComparer.Ordinal); // codec -> "TestClass.Method" (byte-exact), when found
+		public Dictionary<string, HashSet<string>> CodecToIir { get; } = [with(StringComparer.Ordinal)]; // codec class -> IIR type names
+		public Dictionary<string, SortedSet<string>> IirToCodecs { get; } = [with(StringComparer.Ordinal)]; // IIR type -> codec classes
+		public Dictionary<string, bool> CodecGolden { get; } = [with(StringComparer.Ordinal)]; // codec -> has a byte-exact test
+		public Dictionary<string, string> BuiltIn { get; } = [with(StringComparer.Ordinal)]; // IIR type -> representative file (inline builders)
+		public Dictionary<string, string> CodecGoldenMethod { get; } = [with(StringComparer.Ordinal)]; // codec -> "TestClass.Method" (byte-exact), when found
 		public Dictionary<uint, string> NameByValue { get; } = [];
-		public HashSet<string> BuiltSomewhere { get; } = new HashSet<string>(StringComparer.Ordinal); // IIR types built anywhere
+		public HashSet<string> BuiltSomewhere { get; } = [with(StringComparer.Ordinal)]; // IIR types built anywhere
 		public List<(string Name, uint Value)> IirTypes { get; } = []; // the 32-bit carrier types (value >= 0x10000)
 		public int CodecsWithGolden => CodecGolden.Count(kv => kv.Value);
 		public int Dissectors { get; private set; }
@@ -88,7 +88,7 @@ namespace Faolan.Tests.Support.ProtocolDocs
 				idx.CodecToIir[t.Name].UnionWith(iirs);
 				foreach (var iir in iirs)
 				{
-					idx.IirToCodecs.TryAdd(iir, new SortedSet<string>(StringComparer.Ordinal));
+					idx.IirToCodecs.TryAdd(iir, [with(StringComparer.Ordinal)]);
 					idx.IirToCodecs[iir].Add(t.Name);
 				}
 			}

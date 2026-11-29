@@ -161,7 +161,7 @@ namespace Faolan.Core.Rdb
 		{
 			if (_byKey == null)
 			{
-				_byKey = new Dictionary<(uint, uint), Entry>(_entries.Count);
+				_byKey = [with(_entries.Count)];
 				foreach (var e in _entries)
 					_byKey[(e.Type, e.Id)] = e;
 			}

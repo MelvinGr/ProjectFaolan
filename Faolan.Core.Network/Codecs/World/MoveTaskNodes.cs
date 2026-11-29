@@ -174,7 +174,7 @@ namespace Faolan.Core.Network.Codecs.World
 				PathFlags = 0x00, // no optional floats; the waypoint-LIST branch
 				TrailerByte = 0x00,
 				TrailerWords = [Bits(trailerScalar), 0, 0, 0, Bits(anchor.X), Bits(anchor.Y), Bits(anchor.Z)],
-				Waypoints = new List<uint>(waypoints.Count * 3)
+				Waypoints = [with(waypoints.Count * 3)]
 			};
 			foreach (var w in waypoints)
 			{

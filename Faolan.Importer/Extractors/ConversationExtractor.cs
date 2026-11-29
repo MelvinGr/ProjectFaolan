@@ -229,7 +229,7 @@ namespace Faolan.Importer.Extractors
 					parentContentKey = "";
 					optionId = 0;
 					instanceContext = currentQuest; // the quest active when the player opened this conversation
-					instanceQuests = new Dictionary<uint, QuestState>(questStates);
+					instanceQuests = [with(questStates)];
 					instanceRepeat = !greeted.Add(npc);
 				}
 				else if (p is { IsDownload: true, IsIirCarrier: true, SubOpcode: ConversationScreenDecoder.OpenChatWindow } && !active)
@@ -264,7 +264,7 @@ namespace Faolan.Importer.Extractors
 					parentContentKey = "";
 					optionId = 0;
 					instanceContext = currentQuest;
-					instanceQuests = new Dictionary<uint, QuestState>(questStates);
+					instanceQuests = [with(questStates)];
 					instanceRepeat = false; // a server-opened window is an EVENT, not a greeting the player repeated
 				}
 				// The player picked option `idx`: the current screen is complete (emit it), and the responses that

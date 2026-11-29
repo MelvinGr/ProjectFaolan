@@ -34,7 +34,7 @@ namespace Faolan.Tests
 		// Files that may declare a fluent foreign key, with the reason. Not a place to silence the test - if you are
 		// adding an entry, first check whether [ForeignKey] with a comma-separated column list does the job.
 		// Currently empty: every relationship in the model is attribute-declared.
-		private static readonly Dictionary<string, string> FluentForeignKeyAllowlist = new Dictionary<string, string>(StringComparer.Ordinal);
+		private static readonly Dictionary<string, string> FluentForeignKeyAllowlist = [with(StringComparer.Ordinal)];
 		private static readonly Regex FluentForeignKey = new Regex(@"\.Has(Foreign|Principal)Key\s*[(<]");
 
 		// Timestamps are DateTimeOffset, never DateTime (the maintainer's standing rule). A DateTime carries no offset, so

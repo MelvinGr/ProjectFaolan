@@ -289,7 +289,7 @@ namespace Faolan.Importer.Cli
 			public int Refused;
 			public int BuildThrew;
 			public int Mismatched;
-			public Dictionary<string, int> RefusedReasons { get; } = new(StringComparer.Ordinal);
+			public Dictionary<string, int> RefusedReasons { get; } = [with(StringComparer.Ordinal)];
 		}
 	}
 }

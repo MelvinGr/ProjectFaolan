@@ -372,7 +372,7 @@ namespace Faolan.Importer.Rdb
 		}
 
 		private static readonly Regex CamelBoundary = new Regex(@"(?<=[a-z0-9])([A-Z])|(?<=[A-Z])([A-Z][a-z])", RegexOptions.Compiled);
-		private static readonly HashSet<string> Stopwords = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "the", "of", "a", "an", "and", "s" };
+		private static readonly HashSet<string> Stopwords = [with(StringComparer.OrdinalIgnoreCase), "the", "of", "a", "an", "and", "s"];
 
 		// The playfield's id blocks: anchors clustered by BlockGap, widened by BlockMargin.
 		//
