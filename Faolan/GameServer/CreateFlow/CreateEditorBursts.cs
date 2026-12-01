@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Constants;
 using Faolan.Core.Database.Repositories;
@@ -198,6 +199,38 @@ namespace Faolan.GameServer.CreateFlow
 			{
 				return CreateFlowWire.SendIirRecord(client, sender, receiver, record);
 			}
+		}
+
+		// The editor's Male Template (0x0009FF94) is the model the creator shows - and the player customises - while
+		// the sex is Male. The creation-script burst above, retail's bytes, gives it slot-5 behaviour 85843 (twice),
+		// while the Female Template gets the plain slot-7 idle 41413. 85843 is a seated pose: in-client the male
+		// avatar sits hunched on a galley bench, side-on to the camera, while the female, on 41413, stands facing it.
+		// The capture the burst is lifted from creates a female, so retail's own answer for a male creator is not on
+		// record; this stands him up the way the female stands, by replacing the slot-5 behaviour with that same
+		// idle. The queue id continues past the burst's 1 and 2, so the client takes it as the newer command.
+		private const uint MaleTemplateHandle = 0x0009FF94;
+		private const uint EditorPoseSlot = 5;
+		private const uint EditorStandingIdle = 41413;
+		private const uint MaleStandQueueId = 3;
+
+		// Standing, he still keeps the facing the bench pose wanted: in-client he stands side-on, turned 90 degrees to
+		// the camera's left. The female template faces the creator camera at the identity rotation, but the male one
+		// stands elsewhere on the deck under a different camera, so he is turned a quarter turn about Y (a mode-2
+		// Rotate, the way the Tortage intro turns Kalanthes to face the player) to face his own camera.
+		private static readonly Quaternion MaleTemplateCameraFacing = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI / 2f);
+
+		internal static async Task SendMaleTemplateStandingPose(INetworkClient client)
+		{
+			var id = client.Session.Account.ClientInstance;
+			var sender = Endpoints.Endpoint(RpcInterfaces.GameAgentType, 0x59);
+			var receiver = Endpoints.Endpoint(RpcInterfaces.GameInterfaceType, id);
+
+			await CreateFlowWire.SendIirRecord(client, sender, receiver,
+				BehaviorControlCenterCodec.Build(BehaviorAnimations.Registration(MaleTemplateHandle, EditorPoseSlot, EditorStandingIdle, MaleStandQueueId, 24, 0)));
+
+			var position = CreateEditorScene.MaleTemplate().Position;
+			await CreateFlowWire.SendIirRecord(client, sender, receiver,
+				MoveTaskCodec.Build(new MoveTaskIIR(MaleTemplateHandle, position, MoveTaskNodes.Rotate(position, MaleTemplateCameraFacing))));
 		}
 
 		// Verbatim replay of the fixed tail of the retail create-editor post-ready follow-up from
