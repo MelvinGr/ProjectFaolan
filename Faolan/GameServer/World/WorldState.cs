@@ -884,6 +884,7 @@ namespace Faolan.GameServer.World
 				}
 
 				StepToward(e, dx, dz, dist, deltaSeconds, stopShort, targetY, speed);
+				SnapToGround(e);
 				if (Vector3.DistanceSquared(e.MoveOrigin, e.Position) < MoveBroadcastSegment * MoveBroadcastSegment)
 					return; // segment too short to broadcast yet - keep accumulating
 
@@ -1174,6 +1175,25 @@ namespace Faolan.GameServer.World
 		private static double ExponentialPause(double medianSeconds)
 		{
 			return Math.Max(0.1, -Math.Log(1.0 - Random.Shared.NextDouble()) * medianSeconds / Math.Log(2.0));
+		}
+
+		/// <summary>
+		///     How far from an NPC's current height the ground may be and still be the ground it is walking on - the same 5 m
+		///     the loot drop allows (<c>LootBroadcaster.MaxLootGroundSnap</c>), and for the same reason: past it the NPC is
+		///     somewhere the outdoor heightmap does not describe (a cave, a building, under a bridge) and keeps its height.
+		/// </summary>
+		private const float NpcGroundSnapTolerance = 5f;
+
+		// Puts a stepping NPC on the ground under it, when the baked terrain is loaded. Without it a chase, a follow or a
+		// walk home keeps the altitude it started at, so a mob that chased a player up the beach dies a metre or two
+		// inside the sand - corpse sunk, and before the loot drop learned to snap, its bag with it (Scavenger Tuut's key).
+		// GroundHeightNear rather than GroundHeight, as the loot drop does: a rock or trunk owns its footprint cells at
+		// its own height, and the plain sample there reads tens of metres up. A no-op without terrain.
+		private void SnapToGround(WorldEntity e)
+		{
+			if (_terrain?.GroundHeightNear(e.MapId, e.Position.X, e.Position.Z, e.Position.Y, NpcGroundSnapTolerance) is { } ground
+			    && MathF.Abs(ground - e.Position.Y) <= NpcGroundSnapTolerance)
+				e.Position = e.Position with { Y = ground };
 		}
 
 		// Advances `entity` one tick's worth toward (dx, dz) - a horizontal step at `speed` (keeping terrain Y),
