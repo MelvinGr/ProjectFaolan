@@ -436,6 +436,14 @@ namespace Faolan.GameServer.World
 				// long gone (~33s) before the respawn (~150s) puts the creature back.
 				if (entity.IsDead)
 				{
+					// Killed while engaged: death clears InCombat without the disengage path, so release the aggro on the
+					// player it was fighting here, once, on the first tick of the corpse.
+					if (entity.AggroTarget is { } hated)
+					{
+						entity.AggroTarget = null;
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcAggroReleased, hated));
+					}
+
 					switch (entity.TickCorpse(deltaSeconds))
 					{
 						case CorpseStage.Drop:
@@ -808,6 +816,16 @@ namespace Faolan.GameServer.World
 					return;
 
 				e.InCombat = inCombat;
+				// Engaging remembers the player it hated, and disengaging hands that player to the exit effect so the
+				// broadcaster can release the aggro it pushed on engage.
+				if (inCombat)
+					e.AggroTarget = target is { IsPlayer: true } ? target : null;
+				else
+				{
+					target = e.AggroTarget;
+					e.AggroTarget = null;
+				}
+
 				effects.Add(new WorldTickEffect(e, inCombat
 					? WorldTickEffectType.NpcEnterCombat
 					: WorldTickEffectType.NpcExitCombat, target));
