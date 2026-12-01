@@ -503,6 +503,12 @@ namespace Faolan.GameServer.World
 		// tick flips this and emits an NpcEnterCombat/NpcExitCombat effect on the transition; reset on death/respawn.
 		public bool InCombat { get; set; }
 
+		// The player this NPC put on its hate list when it engaged - set with InCombat, and held past the fight's end only
+		// until the release reaches that player. Engaging sends the player a HateListUpdate and a ThreatLevel, and those
+		// are the client's own "in combat"; without the matching release on disengage or death the player stays in
+		// combat after the fight, and every out-of-combat action is refused.
+		public WorldEntity? AggroTarget { get; set; }
+
 		// Directional combat: this defender's blue shield rose - three guards spread over the left/mid/right arcs,
 		// decimal-packed the way CombatShieldIIR carries it. A swing into a covered arc is mitigated by the client's
 		// own PvE/PvP shield-bonus table. 0 = no rose (never engaged, or a non-combatant).
