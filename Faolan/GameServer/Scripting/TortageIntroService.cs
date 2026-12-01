@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
@@ -43,6 +44,28 @@ namespace Faolan.GameServer.Scripting
 		private static readonly Quaternion KalanthesIntroFacing = new Quaternion(0f, -0.743186891078949f, 0f, 0.6690838932991028f);
 		private static readonly Vector3 KalanthesIntroPos = new Vector3(333.20001220703125f, 146.29666137695312f, 706.0260009765625f);
 		private static readonly Vector3 KalanthesWalkTarget = new Vector3(324.7233581542969f, 145.43357849121094f, 705.1339721679688f);
+
+		/// <summary>
+		///     The pace the client walks Kalanthes along the walk-up. The captured walk is an untimed patrol (header bit0
+		///     set, no duration pair), so the client paces it itself, and Kalanthes has no speed stat to pace it from. Measured
+		///     in-client: timed at the route walk speed (2.2 u/s, 3.9 s) the kneel landed about halfway along the path.
+		/// </summary>
+		private const float KalanthesClientWalkSpeed = 1.1f;
+
+		/// <summary>
+		///     How long the walk-up takes. The Kneel script step waits this long: sent with the walk MoveTask, the client
+		///     plays the kneel at once and Kalanthes slides the whole path on his knees, where retail has him walk up and
+		///     kneel on arrival.
+		/// </summary>
+		public static readonly TimeSpan KalanthesWalkDuration = TimeSpan.FromSeconds(KalanthesWalkPathLength / KalanthesClientWalkSpeed);
+
+		/// <summary>
+		///     The washed-ashore player's facing: toward Kalanthes, who walks up from the +X side. Retail's spawn facing
+		///     is not captured, but Kalanthes's intro facing is, and it looks at the player, so the player's is that
+		///     facing turned half a turn about Y. Without it a new character washes up with whatever rotation the creator
+		///     left on the session, facing away from him.
+		/// </summary>
+		public static readonly Quaternion WashedAshoreFacing = Quaternion.Normalize(KalanthesIntroFacing * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI));
 		private readonly IWorldRepository _database;
 		private readonly ILogger _logger;
 		private readonly WorldSimulation _sim;
