@@ -85,6 +85,35 @@ namespace Faolan.Tests
 			Assert.Equal(Enumerable.Range(1, 8).Select(i => (uint)i), entries.Select(e => e.Word2));
 		}
 
+		// Slot 2 is the beard's, so a character with none - every woman - leaves it vacant and her hair takes slot 3,
+		// where a bearded man's hair sits. Numbered 1..n instead, her hair landed in the beard slot: it still rendered in
+		// the world, but the client's select-screen preview dropped it and she showed bald on character select.
+		[Fact]
+		public void ABeardlessCharacter_LeavesTheBeardSlotVacant_SoTheHairKeepsSlot3()
+		{
+			var character = new Character
+			{
+				Id = 0x02000008,
+				Sex = Sex.Female,
+				BodyResources = Resources(["*hairmesh_566206", "*texscript_183875", "*texscript_202393"])
+			};
+
+			var entries = PlayerSpawnScaffoldRows.BuildAppearanceEntries(character, PlayerSpawnScaffoldRows.BuildWeightedEntries(character.BodyResources, RegistryDict()));
+
+			Assert.Equal([0x00B7u, 0x012Cu, 0x00E3u], entries.Select(e => e.MorphId)); // face paint, hair, texscript
+			Assert.Equal([1u, 3u, 4u], entries.Select(e => e.Word2));
+		}
+
+		// Without face paint, slot 1 stays vacant and the beard keeps slot 2 - what retail does for a character who
+		// removed his.
+		[Fact]
+		public void WithoutFacePaint_TheBeardStillTakesSlot2()
+		{
+			var entries = PlayerSpawnScaffoldRows.BuildWeightedEntries(Resources(["*beardmesh_3181870", "*hairmesh_566206"]), RegistryDict());
+
+			Assert.Equal([2u, 3u], entries.Select(e => e.Word2));
+		}
+
 		[Fact]
 		public void FaolanxRefs_ResolveToHisCapturedWeightedEntries()
 		{
