@@ -530,9 +530,16 @@ namespace Faolan.GameServer.CreateFlow
 
 				case "Move":
 				{
-					// Kalanthes walks up to the player along the f890 path, then kneels.
+					// Kalanthes walks up to the player along the f890 path, then kneels - once he has arrived. Sent together,
+					// the client starts the kneel at once and he slides the whole path on his knees.
 					await TortageIntroService.SendKalanthesMoveTask(client, TortageIntroService.BuildKalanthesWalkMove(LiveNpcHandle(client, "Kalanthes", 0x2c1c)));
-					await CreateFlowWire.SendScry(client, ScryScriptCodec.Build(id, "Kneel"));
+					Task.RunAfter(TortageIntroService.KalanthesWalkDuration, async () =>
+					{
+						if (client.IsStopped)
+							return;
+
+						await CreateFlowWire.SendScry(client, ScryScriptCodec.Build(id, "Kneel"));
+					}, _logger);
 					break;
 				}
 
