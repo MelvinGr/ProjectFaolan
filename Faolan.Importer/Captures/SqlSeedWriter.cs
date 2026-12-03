@@ -100,17 +100,24 @@ namespace Faolan.Importer.Captures
 			return entity.FindPrimaryKey()!.Properties.Select(p => p.GetColumnName(storeObject)!).ToList();
 		}
 
+		/// <summary>
+		///     The seed's line break, the same on every OS. The file is stored byte-for-byte (<c>faolan.sql -text</c> in
+		///     .gitattributes), so a platform newline would rewrite every line when the seed is generated on Windows.
+		///     Text values keep whatever line breaks they hold.
+		/// </summary>
+		private const char Lf = '\n';
+
 		public static (int Tables, int Rows) Write(DatabaseContext db, string bodyPath)
 		{
 			var tables = ContentTables(db);
 
 			var body = new StringBuilder();
-			body.AppendLine("-- Faolan game data. GENERATED - see SqlSeedWriter (#411); do not hand-edit.");
-			body.AppendLine("-- Loads into SQLite and Postgres alike: create the schema first (dotnet ef database update),");
-			body.AppendLine("-- then run this. It is the WHOLE seed - there is nothing to run after it.");
-			body.AppendLine("-- Player and deployment state is excluded on purpose (characters, accounts, realms, guilds,");
-			body.AppendLine("-- mail, chat, auction listings, claims) - this file is GAME CONTENT.");
-			body.AppendLine("BEGIN TRANSACTION;");
+			body.Append("-- Faolan game data. GENERATED - see SqlSeedWriter (#411); do not hand-edit.").Append(Lf);
+			body.Append("-- Loads into SQLite and Postgres alike: create the schema first (dotnet ef database update),").Append(Lf);
+			body.Append("-- then run this. It is the WHOLE seed - there is nothing to run after it.").Append(Lf);
+			body.Append("-- Player and deployment state is excluded on purpose (characters, accounts, realms, guilds,").Append(Lf);
+			body.Append("-- mail, chat, auction listings, claims) - this file is GAME CONTENT.").Append(Lf);
+			body.Append("BEGIN TRANSACTION;").Append(Lf);
 
 			var rowTotal = 0;
 			var written = 0;
@@ -129,11 +136,11 @@ namespace Faolan.Importer.Captures
 				for (var start = 0; start < rows.Count; start += BatchRows)
 				{
 					var batch = rows.Skip(start).Take(BatchRows).ToList();
-					body.AppendLine($"INSERT INTO {Quote(table)} ({columnList}) VALUES");
+					body.Append($"INSERT INTO {Quote(table)} ({columnList}) VALUES").Append(Lf);
 					for (var i = 0; i < batch.Count; i++)
 					{
 						var values = string.Join(", ", batch[i].Select((v, c) => Literal(v, clrTypes[c])));
-						body.AppendLine($"({values}){(i == batch.Count - 1 ? ";" : ",")}");
+						body.Append($"({values}){(i == batch.Count - 1 ? ";" : ",")}").Append(Lf);
 					}
 				}
 
@@ -151,7 +158,7 @@ namespace Faolan.Importer.Captures
 				}
 			}
 
-			body.AppendLine("COMMIT;");
+			body.Append("COMMIT;").Append(Lf);
 			File.WriteAllText(bodyPath, body.ToString());
 			return (written, rowTotal);
 		}
