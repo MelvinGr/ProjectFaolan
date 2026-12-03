@@ -42,5 +42,31 @@ namespace Faolan.Tests
 			Assert.Null(client.Session.ConversationNpcHandle);
 			Assert.Empty(client.Sent); // a client-initiated close gets no reply (the window is already closed)
 		}
+
+		// The client can fire the greeting twice for one talk (a double click, or a click plus the interact key).
+		// Answering the second re-opened the window over the first; the client closed one, which ended the conversation
+		// server-side, and the answer picked on the window left standing went nowhere - a hard lock in the dialogue
+		// camera. The repeat is absorbed with no reply while the screen it repeats is fresh.
+		[Fact]
+		public async System.Threading.Tasks.Task RepeatGreeting_ForTheOpenScreen_IsAbsorbedWithoutAReply()
+		{
+			var client = new RecordingNetworkClient(0x0089ABCD)
+			{
+				Session =
+				{
+					WorldEntered = true,
+					ConversationNodeId = 0xB9CE6763,
+					ConversationOptions = [7615, 0],
+					ConversationNpcName = "Casilda",
+					ConversationNpcHandle = 0x21,
+					ConversationServedAt = System.DateTimeOffset.UtcNow
+				}
+			};
+			var service = new ConversationService(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, null!, null!, null!, null!, null!, null!, null!, null!);
+
+			Assert.True(await service.TryReplayConversation(client, 0, 0x21));
+			Assert.Empty(client.Sent);
+			Assert.Equal(0xB9CE6763u, client.Session.ConversationNodeId); // the conversation is left exactly as it was
+		}
 	}
 }
