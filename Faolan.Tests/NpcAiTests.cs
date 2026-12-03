@@ -256,28 +256,16 @@ namespace Faolan.Tests
 			zone.Add(npc);
 			zone.Add(player);
 
-			// The engage tick also carries the combat-mode (weapon-draw) effect alongside the chase step, and a
-			// chase MoveTask is only broadcast once the NPC has accumulated a retail-sized segment (the
-			// MoveBroadcastSegment throttle), so a single 0.5s step (3.5u) is below threshold - tick until the first move
-			// fires.
-			WorldTickEffect? move = null;
-			for (var i = 0; i < 10 && move == null; i++)
-			{
-				foreach (var e in world.Tick(0.5))
-				{
-					if (e.Type == WorldTickEffectType.NpcMove)
-						move ??= e;
-				}
-			}
+			// The engage tick sends the first chase segment as it starts, alongside the combat-mode (weapon-draw) effect.
+			var move = Assert.Single(world.Tick(0.5), e => e.Type == WorldTickEffectType.NpcMove);
+			Assert.Same(npc, move.Entity);
+			Assert.Same(player, move.Target);
+			Assert.Equal(0f, npc.MoveFrom.X); // the segment starts where the NPC stands...
+			Assert.True(npc.MoveEnd.X is > 0 and < 10); // ...and runs toward the player, not past them
 
-			Assert.NotNull(move);
-			Assert.Same(npc, move.Value.Entity);
-			Assert.Same(player, move.Value.Target);
-
-			// It stepped toward the player (closer than it started, not past them) and the broadcast segment recorded its
-			// origin (the from of the MoveFrom -> Position segment the client interpolates).
+			// The model then walks it alongside the client.
+			world.Tick(0.5);
 			Assert.True(npc.Position.X is > 0 and < 10);
-			Assert.Equal(0f, npc.MoveFrom.X);
 		}
 
 		[Fact]
