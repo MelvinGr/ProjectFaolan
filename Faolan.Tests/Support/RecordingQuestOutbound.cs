@@ -51,8 +51,8 @@ namespace Faolan.Tests.Support
 		public Task RefreshQuestMarkerFor(INetworkClient client, string npcName, uint? npcTemplateId = null) => Task.CompletedTask;
 		public Task RefreshQuestVisibility(INetworkClient client) => Task.CompletedTask;
 		public Task SendQuestLogRemove(INetworkClient client, uint questLineId) => Task.CompletedTask;
-		public Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> options) => Task.CompletedTask;
-		public Task SendQuestRewardConfirm(INetworkClient client, uint questId, uint index) => Task.CompletedTask;
+		public Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options) => Task.CompletedTask;
+		public Task SendQuestRewardConfirm(INetworkClient client, uint questId) => Task.CompletedTask;
 		public bool SetNpcFollowByTemplate(uint mapId, uint templateId, uint playerHandle, bool follow) => false;
 	}
 }

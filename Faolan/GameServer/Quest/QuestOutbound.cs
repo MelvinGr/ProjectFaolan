@@ -74,14 +74,14 @@ namespace Faolan.GameServer.Quest
 			return QuestBroadcaster.SendQuestIir(client, questId, state);
 		}
 
-		public Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> options)
+		public Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options)
 		{
-			return QuestBroadcaster.SendQuestRewardOffer(client, questId, options);
+			return QuestBroadcaster.SendQuestRewardOffer(client, questId, granted, options);
 		}
 
-		public Task SendQuestRewardConfirm(INetworkClient client, uint questId, uint index)
+		public Task SendQuestRewardConfirm(INetworkClient client, uint questId)
 		{
-			return QuestBroadcaster.SendQuestRewardConfirm(client, questId, index);
+			return QuestBroadcaster.SendQuestRewardConfirm(client, questId);
 		}
 
 		// --- the three that need the live world, so they stay with it.

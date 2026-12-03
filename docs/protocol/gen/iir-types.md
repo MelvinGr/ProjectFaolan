@@ -70,7 +70,7 @@ external doc; the enum + the hash function are the whole source.
 | `0x80138D7B` | `QuestRewardSelectionIIR_c` ✓ | `QuestRewardSelectionIIR` | QuestRewardSelectionIIR_c - c2s: the reward the player picked |
 | `0x864CFEF8` | `CharInPlayIIR_t` ✓ | `CharInPlayIIR` | CharInPlayIIR_t  (x74) - "ReadyForPlayScreen" |
 | `0x8A01E5A1` | `HateListUpdateIIR` ✓ | `HateListUpdateIIR` | HateListUpdateIIR  (x61) |
-| `0x8BB2799C` | `QuestRewardNotifyIIR_c` ✓ | `QuestRewardNotifyIIR` | QuestRewardNotifyIIR_c - s2c: the pick-one-of-N reward offer, and its confirm |
+| `0x8BB2799C` | `QuestRewardNotifyIIR_c` ✓ | `QuestRewardNotifyIIR` | QuestRewardNotifyIIR_c - s2c: the quest reward window (granted items + choose-one options), and its confirm |
 | `0x8D5A8B6B` | `FormatFeedbackIIR_t` ✓ | `FormatFeedbackIIR` | FormatFeedbackIIR_t  (x68) |
 | `0x9062D559` | `TradeskillReplyIIR_c` ✓ | `TradeskillReplyIIR` | TradeskillReplyIIR_c - the recipe-book list (reply to TradeskillRequestIIR 0x06B9CD94) |
 | `0x96B8DC59` | `StatUpdateIIR_c` ✓ | `StatUpdateIIR` | StatUpdateIIR_c  (x1595) - entity vitals/stat update (combat HP/Stamina/Mana); see docs/re/quests-and-combat.md |

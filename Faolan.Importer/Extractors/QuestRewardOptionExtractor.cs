@@ -6,16 +6,15 @@ using Faolan.Importer.Captures;
 
 namespace Faolan.Importer.Extractors
 {
-	// One quest's pick-one-of-N reward offer, exactly as retail sent it.
-	// One item of a quest's own reward set: the offer's options (`Optional`), or the journal record's obj1
-	// (granted, `Optional = false`) / obj2 (the choose-one). `Quantity` is the record's word; an offer states none.
+	// One item of a quest's own reward set: granted outright (`Optional = false`) or one of the choose-one options -
+	// the offer's two lists, or the journal record's obj1 / obj2. `Quantity` is the element's own word in both.
 	public sealed record QuestRewardOffer(uint QuestId, uint Pos, uint ItemTemplateId, ulong Level, bool Optional = true, uint Quantity = 1);
 
 	// The line half of a journal record - obj3/obj4 - which is the client catalog's line reward with one word the
 	// catalog lacks: the quantity. Harvested per (line, template) so QuestLineRewards.Quantity can be filled.
 	public sealed record QuestLineRewardQuantity(uint QuestLineId, uint ItemTemplateId, bool Optional, uint Quantity, uint WirePos, ulong Level);
 
-	// Harvests the QuestRewardNotifyIIR OFFER - which quest let the player choose between which items.
+	// Harvests the QuestRewardNotifyIIR OFFER - which items a quest granted and which it let the player choose between.
 	//
 	// This is harvested rather than read out of the client because the client does not have it. The quest catalog
 	// (RDB 1000104) carries rewards on the line (`MainQuest.reward` / `optional_reward`), and the per-quest `Quest`
@@ -24,8 +23,8 @@ namespace Faolan.Importer.Extractors
 	// non-optional "Exponent's Gloves", and those three template ids appear in no QuestLineRewards row on any line.
 	// So where a capture and the catalog disagree the capture wins, which is this repo's standing rule.
 	//
-	// Only the OFFER form is harvested. The same IIR carries the CONFIRM with an empty option list, which states no
-	// options and would otherwise wipe a quest's harvested set on any capture that saw a confirm without its offer.
+	// Only the OFFER form is harvested. The same IIR carries the CONFIRM with both lists empty, which states no
+	// rewards and would otherwise wipe a quest's harvested set on any capture that saw a confirm without its offer.
 	public static class QuestRewardOptionExtractor
 	{
 		public static List<QuestRewardOffer> Extract(IReadOnlyList<CapturedPacket> packets)
@@ -38,21 +37,26 @@ namespace Faolan.Importer.Extractors
 				if (p is not { IsIirCarrier: true, IsDownload: true, SubOpcode: QuestRewardNotifyCodec.Opcode })
 					continue;
 
-				if (!p.TryParse(QuestRewardNotifyCodec.Parse, out var notify) || notify.Options.Count == 0)
+				if (!p.TryParse(QuestRewardNotifyCodec.Parse, out var notify) || notify.Granted.Count + notify.Options.Count == 0)
 					continue;
 
-				// Pos is the index the client answers with, so it is taken from the list order rather than invented.
-				found.AddRange(notify.Options.Select((o, i) => new QuestRewardOffer(notify.QuestId, (uint)i, o.ItemTemplateId, o.Level)));
+				// Positions as the record harvest numbers them: the options first, densely, because on an option `Pos` is
+				// the index the client answers with; the granted items follow.
+				var pos = 0u;
+				foreach (var o in notify.Options)
+					found.Add(new QuestRewardOffer(notify.QuestId, pos++, o.ItemTemplateId, o.Level, true, o.Quantity));
+				foreach (var g in notify.Granted)
+					found.Add(new QuestRewardOffer(notify.QuestId, pos++, g.ItemTemplateId, g.Level, false, g.Quantity));
 			}
 
 			return found;
 		}
 
-		// The second source, and the fuller one: every captured `Quest_c` journal record - the login snapshot's
+		// The second source, and the more common one: every captured `Quest_c` journal record - the login snapshot's
 		// and the live QuestFullUpdate's - carries the quest's own reward set as its obj1 (granted) and obj2
-		// (choose-one) lists, plus the line's reward as obj3/obj4. The obj2 list is what the offer sends (quest 10928's
-		// three Acolyte weapons, both routes), so a record harvests the whole set where an offer harvests a third of
-		// it. Positions: the optional rows first, densely, because on an optional row `Pos` is the index the client
+		// (choose-one) lists, plus the line's reward as obj3/obj4. obj1/obj2 are the offer's two lists (quest 10928's
+		// three Acolyte weapons, both routes; 14030's five Rat-in-a-Traps), so the two sources harvest the same set.
+		// Positions: the optional rows first, densely, because on an optional row `Pos` is the index the client
 		// answers with; the granted rows follow.
 		public static (List<QuestRewardOffer> Own, List<QuestLineRewardQuantity> Line) ExtractFromRecords(IReadOnlyList<CapturedPacket> packets)
 		{

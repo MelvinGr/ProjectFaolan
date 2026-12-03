@@ -360,14 +360,24 @@ corpus by `QuestRewardListsCorpusTests`):
 
 | list | is | source | we |
 |---|---|---|---|
-| `obj1` | this quest's granted items | harvested (`QuestRewardOptions`, `Optional = false`) | grant at completion (`GrantCompletionRewards`) |
-| `obj2` | this quest's choose-one | harvested (`Optional = true`), or the `QuestRewardNotifyIIR` offer | offer at completion |
+| `obj1` | this quest's granted items | harvested (`QuestRewardOptions`, `Optional = false`) from the record or the offer | listed in the reward window, granted with its answer |
+| `obj2` | this quest's choose-one | harvested (`Optional = true`) from the record or the offer | listed in the reward window, the picked one granted |
 | `obj3` | the line's granted items | the client catalog (`QuestLineRewards`) | preview in the journal on every non-last step |
 | `obj4` | the line's choose-one | the client catalog | preview likewise |
 
 On a line's last step the line reward folds into the quest's own set — 574 captured last-step records carry their
 line's catalog lists as `obj1`/`obj2` — so a final quest with nothing harvested grants and offers the line's lists
 (`GetQuestGuaranteedRewards` / `GetQuestRewardOptions`), as the corpus observes. Open work tracked in Gitea #893.
+
+**The reward window carries both of the quest's own lists.** `QuestRewardNotifyIIR`'s offer is
+`[quest][granted count][granted…][option count][options…][5 trailing words]`: `obj1` then `obj2`, each element ending
+in its quantity. Every quest that rewards an item opens it, including one with nothing to choose: in the 1-10
+barbarian capture quests 14030, 14023 and 10360 send granted items and an empty option list, and the client answers
+each with index 0. The items arrive only after that answer, granted items first and then the pick, in the burst
+that ends with the confirm. So `QuestRewardService.OfferOnCompletion` sends both lists (on the turn-in path too), and
+`TryGrant` grants both; `GrantCompletionRewards` pays only experience and money. The confirm's trailing block is
+`(0,0,0,2,0)` after every captured pick (0, 1 and 2 alike), so it is a constant, not an echo of the index.
+[V1: Faolan.Tests/QuestRewardCodecTests.cs]
 
 **Retail never sends the player's experience in a stat update.** Measured over the whole corpus with
 `--report quest-xp`: 10,016 `StatUpdateIIR` stat blocks parse cleanly, carrying 20,213 records across

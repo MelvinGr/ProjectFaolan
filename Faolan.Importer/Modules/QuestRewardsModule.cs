@@ -7,8 +7,8 @@ using Faolan.Importer.Extractors;
 
 namespace Faolan.Importer.Modules
 {
-	// Per-quest pick-one-of-N reward offers, harvested from the QuestRewardNotifyIIR the server sends when a
-	// quest completes. See QuestRewardOptionExtractor for why this cannot come from the client's quest catalog.
+	// Per-quest reward sets (granted + choose-one), harvested from the journal records and from the QuestRewardNotifyIIR
+	// offer the server sends when a quest completes. See QuestRewardOptionExtractor for why this cannot come from the client's quest catalog.
 	// Depends on `quests` (the QuestDefinition to hang off) and `items` (the FK, and the template the client renders).
 	public sealed class QuestRewardsModule : IImportModule
 	{
@@ -28,8 +28,8 @@ namespace Faolan.Importer.Modules
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)
 		{
-			// Two sources: the journal records carry a quest's whole own set (granted + choose-one), the OFFER only
-			// its choose-one third. A quest seen in a record is taken from the record; an offer fills in only a quest no
+			// Two sources that carry the same set: the journal record (obj1/obj2) and the OFFER (its granted and
+			// choose-one lists). A quest seen in a record is taken from the record; an offer fills in only a quest no
 			// record ever carried.
 			var fromRecords = ctx.Captures.Select(c => QuestRewardOptionExtractor.ExtractFromRecords(c.Packets)).ToList();
 			var own = QuestRewardOptionExtractor.Merge(fromRecords.SelectMany(r => r.Own));
