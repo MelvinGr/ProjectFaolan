@@ -1165,17 +1165,19 @@ namespace Faolan.GameServer.Combat
 		///     player's combo swing uses, which is what makes the client play the combo's animation and name it in the
 		///     combat log rather than showing a generic hit.
 		/// </param>
-		public static async Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId = 0, bool ranged = false)
+		public static async Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing)
 		{
 			var playerHandle = client.Session.Character.Id;
-			// args.f1 is the NormalAttack behavior TypeId the client resolves to pick the swing animation - not an
-			// ability id (an ability id there plays the player's hit-react + audio but leaves the NPC body
-			// un-animated). The capture's beach mobs use ~0xBEEC (48876) across several NPCs (per-NPC jitter of a
-			// few); 0xBEEC is the representative value. A shot names its own cluster, 77813-77817.
+			// args.f1 (bcc_action_id) is the swing animation, not an ability id (an ability id there plays the player's
+			// hit-react and audio but leaves the NPC body un-animated). It comes from the NPC's swing family and the
+			// direction drawn, so the animation and the result's direction code agree; an id outside the creature's
+			// family plays nothing at all (NpcSwing).
 			var resultType = BehaviorAcks.SwingDirectionCode(direction);
-			if (!ranged)
+			var action = swing.ActionFor(direction);
+			if (swing.Behavior != BehaviorId.CombatRanged)
 			{
-				await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, 0xBEEC, swingCounter, resultType, comboId: comboId)));
+				await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, action, swingCounter,
+					BehaviorAnimations.NpcMeleeAckSeq, swing.Behavior, resultType: resultType, comboId: comboId)));
 				return;
 			}
 
@@ -1184,7 +1186,7 @@ namespace Faolan.GameServer.Combat
 			// plays a sword swing for a bow.
 			foreach (var sequence in new[] { BehaviorAnimations.RangedBeginSeq, BehaviorAnimations.RangedCompleteSeq })
 			{
-				var body = BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, BehaviorAnimations.NpcShotBehaviorType, swingCounter, sequence,
+				var body = BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, action, swingCounter, sequence,
 					BehaviorId.CombatRanged, RangedFlags, RangedRechargeTime, RangedActivationTime, resultType, comboId: comboId));
 				await SendWorldPacket(client, body);
 			}

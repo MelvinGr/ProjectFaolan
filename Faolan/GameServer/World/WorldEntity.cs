@@ -465,6 +465,10 @@ namespace Faolan.GameServer.World
 		// already Included; combat then only needs the flag. False for a player, an animal and anything unarmed.
 		public bool RangedAttacker { get; set; }
 
+		// How this NPC's attacks are stated on the wire - the behaviour and the per-direction animation id
+		// (NpcWeapon.Swing). Stamped beside RangedAttacker from the same equipment rows.
+		public NpcSwing Swing { get; set; } = NpcSwing.ArmedFallback;
+
 		// How far this creature attacks from, in world units - its main-hand weapon's `Attack Range`
 		// (NpcWeapon.AttackRange), defaulting to the melee constant. Stamped beside RangedAttacker, from the same
 		// equipment rows, and read by the chase: a bow carrier stops here instead of walking into contact range.

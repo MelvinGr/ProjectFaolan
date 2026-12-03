@@ -217,7 +217,7 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
-		public Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, bool ranged)
+		public Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing)
 		{
 			return Task.CompletedTask;
 		}

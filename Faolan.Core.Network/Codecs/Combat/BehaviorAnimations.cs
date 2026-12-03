@@ -349,6 +349,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     captured completes, so leaving it out sends a subset of retail rather than an invented value.
 		/// </remarks>
 		public const ushort RangedBeginSeq = 0x0004;
+
+		/// <summary>The one phase an NPC melee or unarmed swing is sent at (1,957 of 2,117 melee records).</summary>
+		public const ushort NpcMeleeAckSeq = NpcAttackAckSeq;
 		public const ushort RangedCompleteSeq = 0x000A;
 
 		/// <summary>

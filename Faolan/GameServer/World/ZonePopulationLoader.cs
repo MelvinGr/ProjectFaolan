@@ -218,6 +218,7 @@ namespace Faolan.GameServer.World
 				// Whether the mob shoots rather than swings, which is worth about a fifth of the damage. Decided here,
 				// off the equipment rows this query already includes, so the combat tick reads a flag rather than a join.
 				entity.RangedAttacker = NpcWeapon.IsRanged(npc.Equipment);
+				entity.Swing = NpcWeapon.Swing(npc.Equipment, npc.Morphs.Count > 0);
 				entity.AttackRange = NpcWeapon.AttackRange(npc.Equipment, WorldState.NpcMeleeRange); // hold a bow's distance
 				// And which generic weapon combo its swings perform, off the same rows.
 				entity.MeleeComboId = await _combos.NpcMeleeComboId(npc.Equipment);
