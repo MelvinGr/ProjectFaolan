@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Faolan.Core.Database.Tables;
@@ -265,6 +266,50 @@ namespace Faolan.Tests
 			var released = Assert.Single(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcAggroReleased);
 			Assert.Same(player, released.Target);
 			Assert.DoesNotContain(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcAggroReleased);
+		}
+
+		// A mob in attack range has its facing bound to its target, once per arrival: the walk only ever pointed it along
+		// its last segment, so without the bind a player who stepped round it was swung at by a mob facing the old way.
+		// Re-binding every tick would flood the client; any step clears the bind and the next arrival re-sends it.
+		[Fact]
+		public void Tick_NpcInAttackRange_BindsItsFacingToTheTarget_OncePerArrival()
+		{
+			var world = new WorldState();
+			var npc = WorldEntity.ForNpc(10, 2040, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			var player = Player(1, 1, 0); // already within contact range
+			world.Place(npc, 2040, npc.Position, Quaternion.Identity);
+			world.Place(player, 2040, player.Position, Quaternion.Identity);
+
+			var face = Assert.Single(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcFaceTarget);
+			Assert.Same(player, face.Target);
+
+			// Settling onto its ring slot may send one last walk step, which replaces the bind on the client - so a bind
+			// in that tick must come after the step - and once settled it must not re-send the bind every tick.
+			for (var i = 0; i < 10; i++)
+				AssertBindFollowsAnyStep(world.Tick(0.1));
+			Assert.DoesNotContain(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcFaceTarget);
+
+			// The player steps back out of contact: the mob walks after them, and binds again once back in range.
+			player.Position = new Vector3(8, 0, 0);
+			var rebound = false;
+			for (var i = 0; i < 30 && !rebound; i++)
+			{
+				var effects = world.Tick(0.1);
+				AssertBindFollowsAnyStep(effects);
+				rebound = effects.Any(e => e.Type == WorldTickEffectType.NpcFaceTarget && e.Target == player);
+			}
+
+			Assert.True(rebound, "the mob should re-bind its facing after walking back into range");
+			return;
+
+			void AssertBindFollowsAnyStep(IReadOnlyList<WorldTickEffect> effects)
+			{
+				var bind = effects.ToList().FindIndex(e => e.Type == WorldTickEffectType.NpcFaceTarget);
+				var step = effects.ToList().FindLastIndex(e => e.Type == WorldTickEffectType.NpcMove && e.Entity == npc);
+				if (bind >= 0 && step >= 0)
+					Assert.True(bind > step, "the facing bind must follow the tick's walk step, or the step replaces it on the client");
+			}
 		}
 
 		// The two sides of the shield rose are owned by different ends. A player enters the world already guarding
