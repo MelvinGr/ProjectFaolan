@@ -790,6 +790,17 @@ namespace Faolan.GameServer.World
 					// the swing/combat-mode draw plants it).
 					EndMove(entity, false, WorldTickEffectType.NpcMove);
 
+				// In attack range of the target: bind its facing to it, once - after this tick's walk segment, if any, so
+				// the bind is the task the client is left holding. The walk only ever pointed the mob along its last
+				// segment, so a player who stepped round it was swung at by a mob facing the old way. The client keeps a
+				// mode-8 task's NPC turned toward the bound entity on its own. Measured on the target rather than on the
+				// ring slot the mob walks to, because a mob is in range - and swinging - before it reaches its slot.
+				if (targetDistance <= attackRange && entity.FacingTargetHandle != target.Handle)
+				{
+					entity.FacingTargetHandle = target.Handle;
+					effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcFaceTarget, target));
+				}
+
 				if (targetDistance > attackRange)
 				{
 					entity.ArmAttackCooldown(NpcAttackInterval); // still out of range: wind up for arrival
@@ -816,6 +827,7 @@ namespace Faolan.GameServer.World
 					return;
 
 				e.InCombat = inCombat;
+				e.FacingTargetHandle = null; // a fresh engage, or none: re-bind on the next arrival
 				// Engaging remembers the player it hated, and disengaging hands that player to the exit effect so the
 				// broadcaster can release the aggro it pushed on engage.
 				if (inCombat)
@@ -890,6 +902,7 @@ namespace Faolan.GameServer.World
 
 				e.MoveFrom = e.MoveOrigin; // the segment the broadcaster sends (MoveFrom -> Position)
 				e.MoveOrigin = e.Position; // re-anchor for the next segment
+				e.FacingTargetHandle = null; // the walk segment replaces any facing bind on the client: re-bind in range
 				effects.Add(new WorldTickEffect(e, moveType, target));
 			}
 
@@ -974,6 +987,7 @@ namespace Faolan.GameServer.World
 				{
 					e.MoveFrom = e.MoveOrigin;
 					e.MoveOrigin = e.Position;
+					e.FacingTargetHandle = null; // the final step replaces any facing bind on the client: re-bind in range
 					effects.Add(new WorldTickEffect(e, moveType)); // final approach step (no target needed)
 				}
 

@@ -509,6 +509,11 @@ namespace Faolan.GameServer.World
 		// combat after the fight, and every out-of-combat action is refused.
 		public WorldEntity? AggroTarget { get; set; }
 
+		// The entity this NPC's facing is currently bound to with a mode-8 MoveTask - set when it is in attack range and
+		// the bind goes out, cleared whenever a walk segment is broadcast (which replaces the bind on the client) or its
+		// engagement changes, so the bind is sent once per arrival rather than every tick.
+		public uint? FacingTargetHandle { get; set; }
+
 		// Directional combat: this defender's blue shield rose - three guards spread over the left/mid/right arcs,
 		// decimal-packed the way CombatShieldIIR carries it. A swing into a covered arc is mitigated by the client's
 		// own PvE/PvP shield-bonus table. 0 = no rose (never engaged, or a non-combatant).

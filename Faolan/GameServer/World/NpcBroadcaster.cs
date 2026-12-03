@@ -427,6 +427,28 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     An NPC in attack range of its target: bind its facing to the target with retail's mode-8 approach/face task,
+		///     so the client turns it toward the target as the target moves around it.
+		/// </summary>
+		/// <remarks>
+		///     Retail's chasing mobs carry this task naming the player - facing metadata rather than a mover, which is
+		///     what makes them face and swing in place (docs/subsystems/combat.md). Without it the only facing the client
+		///     had was the direction of the NPC's last walk segment, so a player who stepped round a mob was swung at by
+		///     one facing the old way. Sent once per arrival (the tick tracks <c>FacingTargetHandle</c>); any later walk
+		///     replaces it, and the next arrival re-binds.
+		/// </remarks>
+		public async Task BroadcastNpcFaceTarget(WorldEntity npc, WorldEntity target)
+		{
+			var body = MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.Position, MoveTaskNodes.ApproachTarget(target.Handle)));
+
+			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client != null && viewer.Knowledge.Known.Contains(npc.Handle))
+					await WorldIir.Send(viewer.Client, body);
+			}
+		}
+
+		/// <summary>
 		///     An entity jumped: it is at a new position and did not walk there. The mode-02 form is retail's own for
 		///     that, a step the client snaps to, which is why <see cref="BroadcastNpcMove" /> does not use it for the
 		///     per-tick chase. Here the snap is the point.
