@@ -425,6 +425,16 @@ namespace Faolan.GameServer.Behavior
 			// that opens, a loot bag) is handled by the open/loot path.
 			var interaction = await _worldObjects.ResolveUseObject(client, target);
 
+			_logger.LogInformation("UseDynel: phase 0x{Phase:X4} on 0x{Target:X8} (world object {Object}).", behaviorType, target, interaction.WorldObjectId);
+
+			// Using this object may itself be an objective - "Unlock the Acheronian gate" is solved by using the gate,
+			// not by walking up to it - and it goes ahead of the escort/teleport work because that is retail's order: in
+			// the capture the goal ticks before anything else the use causes. Every phase may credit it, because a use
+			// of the gate with the key in hand has arrived as one record that was not the begin phase; a satisfied goal
+			// is skipped, so a two-phase click cannot tick it twice. Only the begin phase says "It is locked".
+			if (interaction.WorldObjectId is { } objectiveObjectId)
+				await _questProgression.AdvanceUseObjectGoals(client, objectiveObjectId, announceLock: behaviorType == 0x0003);
+
 			// Using this object ends any escort it is the destination of. Retail's order is exactly this - both
 			// beach-to-city captures show the door use, then QuestGoal 12407/3544 1/1 and QuestIIR Active->Completed,
 			// and only ~30 frames later Casilda's farewell window - so the goal is completed here, before the teleport,
@@ -437,12 +447,6 @@ namespace Faolan.GameServer.Behavior
 			var playedFarewell = false;
 			if (interaction.WorldObjectId is { } usedObjectId && behaviorType == 0x0003)
 			{
-				// Using this object may itself be an objective - "Unlock the Acheronian gate" is solved by using the
-				// gate, not by walking up to it. Same begin-phase gate as the escort hand-off below, so a door-use's
-				// release phase cannot tick it twice, and ahead of the escort/teleport work because that is retail's
-				// order: in the capture the goal ticks before anything else the use causes.
-				await _questProgression.AdvanceUseObjectGoals(client, usedObjectId);
-
 				foreach (var escortee in await _database.GetServerInitiatedConversationNpcs(usedObjectId))
 				{
 					// Gate on the escort actually being in progress. That is what separates the one door use
@@ -466,6 +470,12 @@ namespace Faolan.GameServer.Behavior
 			// the teleport arriving ~0.5 s after Casilda's despawn with no second interaction between (only movement
 			// and pings), which a trigger volume the moving player stepped into would look identical to.
 			if (playedFarewell)
+				return;
+
+			// An object a quest keeps locked stays shut on both phases of the click - the begin phase above has already
+			// said "It is locked". Opening the Acheronian Gate without its key reads as the objective solved while the
+			// credit never comes and the key is still in Saddur's bag.
+			if (interaction.WorldObjectId is { } lockedObjectId && await _questProgression.IsLockedByQuest(client.Session.Character.Id, lockedObjectId))
 				return;
 
 			switch (interaction.Action)
