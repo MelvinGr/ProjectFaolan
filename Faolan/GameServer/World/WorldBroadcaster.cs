@@ -848,6 +848,15 @@ namespace Faolan.GameServer.World
 		/// </param>
 		internal async Task SendWorldSpawn(INetworkClient recipient, WorldEntity subject, bool spawnAnimation = false)
 		{
+			// A follower's formation bind goes out once, so a viewer streaming it in now never had it: forget the bind and
+			// the follower's next step re-sends it.
+			if (!subject.IsPlayer)
+				subject.FormationBoundTo = null;
+
+			if (!subject.IsPlayer)
+				_logger.LogDebug("NpcMove spawn {Npc} 0x{Handle:X}: at ({X:F1},{Y:F1},{Z:F1})", subject.Name, subject.Handle, subject.Position.X, subject.Position.Y,
+					subject.Position.Z);
+
 			var playfieldToken = _sim.World.ZoneForEntity(subject).PlayfieldToken;
 
 			// A player's record is rebuilt from live state, never spliced out of a cached one: a cached body would be

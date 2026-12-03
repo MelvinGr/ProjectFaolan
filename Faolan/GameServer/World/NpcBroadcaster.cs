@@ -218,6 +218,7 @@ namespace Faolan.GameServer.World
 			// dropped rather than broadcast against a stale handle.
 			Task.RunAfter(ScriptedExitMoveDelayMs, () => _sim.RunInZoneOf(npc, async () =>
 			{
+				npc.ResetMoveStream(); // an untimed walk, paced by the client
 				npc.MoveFrom = npc.Position;
 				npc.Position = exit;
 				await BroadcastNpcMove(npc);
@@ -318,7 +319,10 @@ namespace Faolan.GameServer.World
 		{
 			var stats = new CharacterStatBlock().Set(CharacterStatId.CombatMode, inCombat
 				? NpcCombatModeValue
-				: NpcIdleStateValue);
+				: NpcIdleStateValue)
+				// The mode switches with the fight - an NPC that walks its beat runs at its target - so the client moves
+				// it at the speed the server steps it at (WorldEntity.CurrentMovementMode).
+				.Set(CharacterStatId.CurrentMovementMode, inCombat && npc.MovementMode is 1 or 4 ? 2u : npc.MovementMode);
 
 			return StatUpdateCodec.Build(npc.Handle, stats);
 		}
@@ -390,7 +394,39 @@ namespace Faolan.GameServer.World
 			ArgumentNullException.ThrowIfNull(npc);
 			ArgumentNullException.ThrowIfNull(leader);
 
-			var body = MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.MoveFrom, MoveTaskNodes.FollowLeader(npc.MoveFrom, npc.Position, leader.Handle)));
+			// Bound once, then left to the client. A follower re-sent a step every few units is re-placed by each one at
+			// the server's position, and the client walks her at her own walk pace, slower than the server's step pace,
+			// so every step landed ahead of her and she jumped forward at a regular beat - even with the steps timed. The
+			// formation task (mode-07) binds her to the leader at an offset and the client walks her there itself, so
+			// there is nothing left to re-place her; the server keeps stepping its model for quest and combat logic only.
+			// An escort's bind is decided by the tick (TickEscort), which marks her bound as it queues this; only a
+			// streamed follower's steps are filtered here.
+			var escort = npc.OwnerHandle == null && leader.IsPlayer;
+			if (!escort && npc.FormationBoundTo == leader.Handle)
+			{
+				TraceMove("follow-held", npc, npc.MoveFrom, npc.MoveEnd, npc.MoveSegmentSeconds);
+				return;
+			}
+
+			npc.FormationBoundTo = leader.Handle;
+
+			// A pet or an NPC-led formation takes its ring slot; an escort walks directly behind the player. Retail's
+			// escort task (a path plus a mode-8 child) is no substitute: sent once, the client walks the path and the
+			// mode-8 child only turns her to face the player, so she stops after the first step. The formation's cost -
+			// up close it copies the player's strafes and turns - is why an escort stands down to facing once the player
+			// stops (WorldState's escort follow).
+			//
+			// The task's position is where the client is to start her from. An escort is bound from where she stands, which
+			// the model holds exactly; a streamed follower's first step has already advanced the model, and the client
+			// still has it at that step's start.
+			var (ox, oz) = escort
+				? (0f, -WorldState.EscortFormationDistance)
+				: WorldState.FollowFormationOffset(npc.Handle);
+			var start = escort
+				? npc.Position
+				: npc.MoveFrom;
+			TraceMove("formation", npc, start, leader.Position, 0f);
+			var body = MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, start, MoveTaskNodes.Formation(leader.Handle, new Vector3(ox, 0f, oz))));
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
 			{
@@ -411,13 +447,20 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public async Task BroadcastNpcMove(WorldEntity npc)
 		{
+			TraceMove("walk", npc, npc.MoveFrom, npc.MoveEnd, npc.MoveSegmentSeconds);
 			// The mode-1 walk form, which the client interpolates over time, rather than the mode-2 transform, which is
 			// a position set the client snaps to. The segment runs from MoveFrom to Position - the distance the
 			// throttle accumulated - so the client renders the NPC where the server model has it, walking that segment,
 			// rather than lagging behind a far-goal path while the model jumps into melee, which desynchronises: the
 			// player takes hits from an NPC the client still shows mid-walk. The walk body's trailer must anchor at the
 			// segment end; anchoring it at the start makes the walk net-zero.
-			var body = MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.MoveFrom, MoveTaskNodes.Walk(npc.MoveFrom, npc.Position)));
+			//
+			// A streamed segment carries the time the server took to walk it (MoveSegmentSeconds), so the client covers it
+			// in step with the server and the next segment lands as this one ends; a one-off hop is sent untimed.
+			var walk = npc.MoveSegmentSeconds > 0f
+				? MoveTaskNodes.WalkTimed(npc.MoveFrom, npc.MoveEnd, npc.MoveSegmentSeconds)
+				: MoveTaskNodes.Walk(npc.MoveFrom, npc.MoveEnd);
+			var body = MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.MoveFrom, walk));
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
 			{
@@ -439,6 +482,7 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public async Task BroadcastNpcFaceTarget(WorldEntity npc, WorldEntity target)
 		{
+			TraceMove("face", npc, npc.Position, target.Position, 0f);
 			var body = MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.Position, MoveTaskNodes.ApproachTarget(target.Handle)));
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
@@ -461,6 +505,8 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public async Task BroadcastEntitySnap(WorldEntity entity)
 		{
+			entity.FormationBoundTo = null; // a snap replaces the formation bind on the client
+			TraceMove("snap", entity, entity.Position, entity.Position, 0f);
 			ArgumentNullException.ThrowIfNull(entity);
 			var body = MoveTaskCodec.Build(new MoveTaskIIR(entity.Handle, entity.Position, MoveTaskNodes.Rotate(entity.Position, entity.Rotation)));
 
@@ -477,6 +523,7 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public async Task BroadcastNpcPatrol(WorldEntity npc)
 		{
+			TraceMove("patrol", npc, npc.Position, npc.Route.RouteWaypoint, 0f);
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
 			{
 				if (viewer.Client != null && viewer.Knowledge.Known.Contains(npc.Handle))
@@ -522,8 +569,10 @@ namespace Faolan.GameServer.World
 
 		public async Task BroadcastNpcStop(WorldEntity npc)
 		{
-			var facing = npc.MoveFrom.FaceTowards(npc.Position);
-			var record = StopCodec.Build(npc.Handle, npc.Position, facing);
+			npc.FormationBoundTo = null; // a stop replaces the formation bind on the client
+			TraceMove("stop", npc, npc.MoveFrom, npc.MoveEnd, 0f);
+			var facing = npc.MoveFrom.FaceTowards(npc.MoveEnd);
+			var record = StopCodec.Build(npc.Handle, npc.MoveEnd, facing);
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
 			{
@@ -765,6 +814,15 @@ namespace Faolan.GameServer.World
 		///     The anchor is the NPC's live position, because the client's render gate requires the move task's position
 		///     to match the spawn it was just sent; the waypoints are absolute captured world coordinates.
 		/// </remarks>
+		// One debug line per NPC movement record, so a jump seen in-client can be lined up against what was sent: a
+		// segment that does not start where the last one ended, or one sent before the last one's time ran out.
+		private void TraceMove(string kind, WorldEntity npc, Vector3 from, Vector3 to, float seconds)
+		{
+			if (_logger.IsEnabled(LogLevel.Debug))
+				_logger.LogDebug("NpcMove {Kind} {Npc} 0x{Handle:X}: ({FX:F1},{FY:F1},{FZ:F1}) -> ({TX:F1},{TY:F1},{TZ:F1}) {Dist:F1}u {Seconds:F2}s at {Speed:F1}u/s (mode {Mode})",
+					kind, npc.Name, npc.Handle, from.X, from.Y, from.Z, to.X, to.Y, to.Z, Vector3.Distance(from, to), seconds, npc.ClientSpeed, npc.MovementMode);
+		}
+
 		private static Task SendPatrol(INetworkClient recipient, WorldEntity npc)
 		{
 			if (!npc.Route.Patrols)

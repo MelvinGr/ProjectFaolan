@@ -421,17 +421,9 @@ namespace Faolan.GameServer.World
 
 		public Quaternion Rotation { get; set; }
 
-		// The from point of the segment the broadcaster actually sends (MoveFrom -> Position), captured when a move
-		// effect is queued. Distinct from MoveOrigin (which re-anchors to Position at that moment to start the next
-		// segment); the broadcaster reads MoveFrom so its segment is not degenerate. Also the facing source for the
-		// StopIIR.
+		// The start of the segment the broadcaster sends (MoveFrom -> MoveEnd), captured when a move effect is queued.
+		// Also the facing source for the StopIIR.
 		public Vector3 MoveFrom { get; set; }
-
-		// The accumulation anchor for the move-broadcast throttle - the start of the segment currently being built up.
-		// The model steps Position every tick, but a MoveTask is only broadcast once Position has travelled a
-		// retail-sized distance (MoveBroadcastSegment) from this anchor, at which point the anchor re-advances to
-		// Position. So the client interpolates ~6u segments instead of a per-tick snap.
-		public Vector3 MoveOrigin { get; set; }
 
 		public Vector3 Position { get; set; }
 
@@ -588,33 +580,96 @@ namespace Faolan.GameServer.World
 
 		public bool IsPlayer { get; }
 
-		// True while this entity is mid-move (chasing / returning home / following a player). Drives the segment
-		// throttle (the anchor is seeded when a move starts) and the one-shot stop (so an arrival emits a single StopIIR).
-		// Cleared on arrival, death and respawn.
+		// True while this entity is mid-move (chasing / returning home / following a player). Drives the one-shot stop
+		// (so an arrival emits a single StopIIR). Cleared on arrival, death and respawn.
 		public bool Moving { get; set; }
 
-		// Takes the movement this entity has walked but not yet had broadcast, ending the move. Returns false when
-		// there is nothing pending, so the caller sends no packet.
-		//
-		// It exists for death, which is the one way a move ends without going through the tick's own `EndMove`. The
-		// tick only emits a segment once `MoveOrigin -> Position` reaches `MoveBroadcastSegment` (6u), so a creature
-		// killed mid-chase carries up to 6u the client was never told about - and the death pose states the true
-		// position, which would make the corpse jump that distance toward its killer right before the death animation.
-		// Retail keeps the two in agreement: over the whole corpus, 250 of 267 death poses sit at distance 0.00 from
-		// the end of that handle's preceding MoveTask. So the pose is right and the client is brought up to date.
-		public bool TakePendingMoveSegment()
-		{
-			if (!Moving || Vector3.DistanceSquared(MoveOrigin, Position) <= 1e-4f)
-			{
-				Moving = false;
-				return false;
-			}
+		// The movement mode this NPC was spawned in (1 walk, 2 run, 3 sprint; SpawnPostIirs.MovementMode*), which picks
+		// its speed out of the movement set. Nothing changes it after the spawn, so it is the mode every viewer holds.
+		public uint MovementMode { get; set; } = 2;
 
-			MoveFrom = MoveOrigin;
-			MoveOrigin = Position;
+		// The mode the NPC moves in right now: an engaged NPC spawned walking runs at its target, as retail's chasers do
+		// (they close at ~6.9 u/s, the combat set's run, never its 2.2 walk); otherwise its spawn mode. Viewers are told
+		// with the combat-mode stat update (CharacterStatId.CurrentMovementMode, NpcBroadcaster.CombatModeBody).
+		public uint CurrentMovementMode => InCombat && MovementMode is 1 or 4 ? 2u : MovementMode;
+
+		// The movement sets this NPC's model moves by out of combat and in it (MonsterMovement), or null when its model
+		// has none imported. The client switches to the combat set with the combat-mode stat (InCombat): retail chases
+		// close at ~6.9 u/s, the combat set's run, where the same humanoids walk their idle runs at the idle set's 5.
+		public MovementSpeeds? IdleSpeeds { get; set; }
+
+		public MovementSpeeds? CombatSpeeds { get; set; }
+
+		/// <summary>The ground speed the client moves this NPC at right now: its current movement set at its current mode.</summary>
+		public float ClientSpeed => (InCombat
+			? CombatSpeeds ?? MovementSpeeds.DefaultCombat
+			: IdleSpeeds ?? MovementSpeeds.DefaultIdle).For(CurrentMovementMode);
+
+		// The speed the segment in flight is walked at - by the client, and so by the model - set when it is sent.
+		public float MoveSpeed { get; set; }
+
+		// How long the client is to take over the segment the broadcaster is about to send (MoveFrom -> MoveEnd), in
+		// seconds; 0 sends the untimed form (a wander hop), which the client paces off the entity's own movement mode.
+		public float MoveSegmentSeconds { get; set; }
+
+		// How long the viewers' copy of the segment in flight still has to run.
+		public double ClientWalkRemaining { get; set; }
+
+		// Where the segment the client is walking ends, while the model walks it alongside at the same speed; null when
+		// none is in flight. A segment is sent the moment it starts rather than after the model has walked it, so the
+		// client and the model cover it together and the NPC on screen never trails the server's copy. Because they
+		// agree on where the NPC is at every moment, a fresh segment - a re-aim at a target that moved, a chase that
+		// cuts a wander hop short - can be sent mid-walk and starts exactly where the client has the NPC.
+		public Vector3? SegmentEnd { get; set; }
+
+		// Where the move was heading when the segment in flight was planned, and how long ago that was, so a target that
+		// has since moved re-aims the walk (WorldState.SegmentReaimDistance / SegmentReaimSeconds).
+		public Vector3 SegmentGoal { get; set; }
+
+		public double SegmentAge { get; set; }
+
+		// A move that has ended on the server with its StopIIR still to send, held until the segment in flight ends.
+		public bool StopPending { get; set; }
+
+		// Where the segment just queued ends, pinned when it was queued, since the broadcast is sent after the whole tick
+		// and the model has moved on by then. Null for a move that was not streamed (a scripted exit): those end at
+		// Position.
+		public Vector3? MoveTo { get; set; }
+
+		// The end of the segment the broadcaster is sending.
+		public Vector3 MoveEnd => MoveTo ?? Position;
+
+		// Forgets the move stream entirely: nothing walking, nothing waiting to be sent. For death, respawn and anything
+		// else that puts the entity somewhere without walking it there. A death needs nothing flushed: the model is where
+		// the client has the NPC, so the death pose lands on the spot it is drawn at.
+		public void ResetMoveStream()
+		{
 			Moving = false;
-			return true;
+			StopPending = false;
+			ClientWalkRemaining = 0;
+			MoveSegmentSeconds = 0;
+			SegmentEnd = null;
+			MoveTo = null;
+			FormationBoundTo = null;
+			EscortFacing = false;
 		}
+
+		// An escort's two modes (see WorldState's escort follow): walking in formation behind a moving player, or, once
+		// the player has stood still long enough for her to arrive, standing put and only turning to face them until they
+		// walk EscortReleaseDistance from EscortAnchor, where she stood down.
+		public bool EscortFacing { get; set; }
+
+		public Vector3 EscortAnchor { get; set; }
+
+		// The leader's position last tick and how long it has stayed there, for the settle test.
+		public Vector3 EscortLeaderLast { get; set; }
+
+		public double EscortLeaderStillSeconds { get; set; }
+
+		// The leader this follower's viewers were last told to walk it after in formation (a mode-07 task), so the bind
+		// goes out once per leader rather than with every step the server takes. Cleared by anything that replaces the
+		// task on the client: a stop, a snap, death, respawn.
+		public uint? FormationBoundTo { get; set; }
 
 		// When a timed summon should disappear, or null for anything that lives until killed/dismissed. The Frozen
 		// Hatred fatality pet is the case it exists for: it is granted for 60s, each further fatality pushes the moment
@@ -794,7 +849,7 @@ namespace Faolan.GameServer.World
 			_corpseStage = CorpseStage.None;
 			InCombat = false; // combat ends on death; a respawn re-engages from a clean (sheathed) state
 			ShieldDistribution = 0; // the shield rose belongs to the fight; the next engage rolls a fresh one
-			Moving = false; // a mid-chase death stops moving (the corpse does not stream a trailing move)
+			ResetMoveStream(); // a mid-chase death stops moving (the corpse does not stream a trailing move)
 		}
 
 		// Advances the attack cooldown by dt; returns true (and re-arms for `interval`) when a swing is ready. Used by
@@ -890,12 +945,8 @@ namespace Faolan.GameServer.World
 			Vitals.Health = Vitals.MaxHealth;
 			Position = Route.SpawnPosition;
 			Rotation = Route.SpawnRotation;
-			// Reset the move anchor too: a chase/return leaves MoveOrigin at wherever the NPC last stepped (the spot it
-			// died), so without this the first post-respawn MoveTask streams origin=death -> spawn and the client
-			// renders the revived NPC back at its death location before walking home. Anchor it at spawn.
-			MoveOrigin = Route.SpawnPosition;
 			MoveFrom = Route.SpawnPosition;
-			Moving = false; // a fresh NPC starts stationary; the next chase/return re-seeds the move anchor
+			ResetMoveStream(); // a fresh NPC starts stationary
 			// Drop any unlooted corpse-bag contents - the entity is a live NPC again, not a bag.
 			CashTin = 0;
 			LootItems.Clear();

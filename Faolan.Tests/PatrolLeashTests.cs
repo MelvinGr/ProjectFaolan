@@ -42,7 +42,7 @@ namespace Faolan.Tests
 			npc.Position = new Vector3(60, 160, 0); // dragged 60u out and 60u up
 
 			var previousY = npc.Position.Y;
-			for (var i = 0; i < 300; i++) // 60u at NpcMoveSpeed (7 u/s) needs ~86 ticks; the rest idles at home
+			for (var i = 0; i < 300; i++) // 60u at a combat run of 7 u/s needs ~86 ticks; the rest idles at home
 			{
 				world.Tick(0.1);
 				Assert.True(npc.Position.Y <= previousY, "the walk home descends - it never climbs away from the spawn altitude");

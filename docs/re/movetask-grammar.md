@@ -197,3 +197,13 @@ Two readings of this record that look right and are not:
 - `[duration]` is **not the time to walk the path**. Retail's own duration/length ratios come out at ~30 u/s.
 
 Neither changes how fast the client moves an NPC; only the entity's mode does.
+
+### The server steps its model at the same speed
+
+The server keeps its own position for every NPC (aggro, death poses, the start of the next segment). It must move
+that position at the speed the client moves the NPC, or the two drift apart and each new segment snaps the NPC onto
+the server's idea of where it is. `Faolan.Importer --only rdb-movement` imports every movement set (`MovementSet`)
+and which sets each MonsterData model (RDB 1010201) names in its `movementsetidle` (else `movementset`) and
+`movementsetcombat` attributes (`MonsterMovement`). `WorldEntity.ClientSpeed` is the NPC's idle set, or its combat
+set while it is in combat mode, at its current mode. Retail's own chasers close at ~6.9 u/s, the humanoid combat
+set's run of 7, where the idle set runs at 5.

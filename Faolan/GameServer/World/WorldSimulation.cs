@@ -113,23 +113,6 @@ namespace Faolan.GameServer.World
 		// and the tick, the only thing that uses it, does not run until Start.
 		private IWorldOutbound _output = null!;
 
-		/// <summary>
-		///     Sends what <paramref name="entity" /> has walked but not yet had broadcast, and ends its move.
-		/// </summary>
-		/// <remarks>
-		///     The tick throttles a chase into ~6 u segments (<c>MoveBroadcastSegment</c>) and flushes the remainder in its
-		///     own <c>EndMove</c> when the entity arrives. Death is the one way a move ends without going through that, so
-		///     a creature killed mid-chase leaves up to 6 u the client never saw - and the death pose states the true
-		///     position, so the corpse jumps that far onto its killer before playing its death animation. This lives here
-		///     because the tick owns the segment bookkeeping it is finishing.
-		/// </remarks>
-		public async Task FlushPendingMove(WorldEntity entity)
-		{
-			ArgumentNullException.ThrowIfNull(entity);
-			if (entity.TakePendingMoveSegment())
-				await _output.BroadcastNpcMove(entity);
-		}
-
 		private Task _tickTask = Task.CompletedTask;
 
 		// Each zone's tick clocks, failure count and measured rate. Touched only by that zone's own tick, on its loop.
@@ -422,6 +405,7 @@ namespace Faolan.GameServer.World
 			var zone = World.ZoneForEntity(entity);
 			entity.Position = destination;
 			entity.MoveFrom = destination;
+			entity.ResetMoveStream();
 
 			await _output.BroadcastEntitySnap(entity);
 
