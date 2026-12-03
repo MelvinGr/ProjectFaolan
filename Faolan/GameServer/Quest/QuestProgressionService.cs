@@ -207,10 +207,22 @@ namespace Faolan.GameServer.Quest
 		///     had been looted and without the gate ever being touched. Retail's order is unambiguous - target the gate,
 		///     send the use, and only then does the goal tick (`Hoxxling_mage-heraldofxotli_login_gameplay` fr12193 select,
 		///     fr12196 use, fr12204 goal 3492 1/1).
+		///     <para>
+		///         Called on every phase of the use, not only the begin phase: a click on the gate with the key in hand
+		///         has arrived as a single record that was not the begin phase, opened the gate and credited nothing. The
+		///         re-fire guard in Advance (a satisfied goal is skipped) keeps a two-phase click from counting twice.
+		///     </para>
 		/// </remarks>
-		public Task AdvanceUseObjectGoals(INetworkClient client, uint worldObjectId)
+		/// <param name="announceLock">
+		///     Whether a refusal for a missing key says "It is locked" - true on the begin phase only, so a two-phase click
+		///     on a locked gate answers once.
+		/// </param>
+		public async Task AdvanceUseObjectGoals(INetworkClient client, uint worldObjectId, bool announceLock = true)
 		{
-			return Advance(client, QuestGoalType.UseWorldObject, null!, worldObjectId);
+			if (!announceLock && await IsLockedByQuest(client.Session.Character.Id, worldObjectId))
+				return;
+
+			await Advance(client, QuestGoalType.UseWorldObject, null!, worldObjectId);
 		}
 
 		/// <summary>
@@ -226,6 +238,31 @@ namespace Faolan.GameServer.Quest
 		private static uint? ResolveFactionRank(string factionTitle)
 		{
 			return null;
+		}
+
+		/// <summary>
+		///     Whether a quest keeps this world object shut for the player: an active, unfinished goal is about using it
+		///     and wants an item in hand that the player is not holding - the Acheronian Gate without its key.
+		/// </summary>
+		/// <remarks>
+		///     A query with no side effects, so the use path can ask it on every phase of the click: the begin phase is
+		///     where <see cref="AdvanceUseObjectGoals" /> answers "It is locked", and no other phase may open the gate
+		///     either. Opening it anyway reads as the objective solved while the credit never comes and the key is
+		///     still lying in its bag.
+		/// </remarks>
+		public async Task<bool> IsLockedByQuest(uint characterId, uint worldObjectId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+			{
+				var goal = QuestProgress.MatchingUseObjectGoal(def.Goals, worldObjectId);
+				if (goal == null || await HoldsRequiredItem(characterId, goal))
+					continue;
+
+				if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal))
+					return true;
+			}
+
+			return false;
 		}
 
 		/// <summary>

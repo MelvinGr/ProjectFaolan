@@ -81,7 +81,7 @@ mechanism itself is real.
 | `ReachArea` | the move handler, per accepted move | the goal's region if it has one, else a 40-unit radius around its map marker |
 | `CollectItem` | any item reaching the inventory | `TrailingRefId == item template id` |
 | `UseItem` | `UseInventoryItem`, on the right-click that applies the item's own effect | `TrailingRefId == item template id` |
-| `UseWorldObject` | the `UseDynel` handler, on the begin phase of a world-object use | `TargetWorldObjectId == the used object`, plus `QuestItemId` held if it names one |
+| `UseWorldObject` | the `UseDynel` handler, on any phase of a world-object use (only the begin phase says "It is locked") | `TargetWorldObjectId == the used object`, plus `QuestItemId` held if it names one |
 
 **`UseItem` is not `CollectItem` with a different name.** A collect is satisfied by holding the item; a use, by
 consuming it. The one shipped `Use` goal — *"Use the Vial to Capture
@@ -565,6 +565,12 @@ and the capture:
   - **g3492** = `UseWorldObject` on the Acheronian Gate (975369919), with the key (193186) required in hand.
     Retail's order (`Hoxxling_mage-heraldofxotli_login_gameplay`): fr12193 the player selects the gate dynel,
     fr12196 sends the use, fr12204 g3492 ticks 1/1, fr12205 the quest completes.
+  - **Without the key the gate stays shut.** While an active, unfinished `UseWorldObject` goal names the object and
+    the player is not holding its `QuestItemId`, the use answers "It is locked. You need the key." and skips the
+    open on both phases of the click (`QuestProgressionService.IsLockedByQuest`). Opening it anyway reads as the
+    objective solved while the credit never comes and the key is still in Saddur's bag. Retail opens the gate only
+    in the frame that credits g3492 [V2: 1-10 barbarian capture fr17036 `object_open` + g3492 Satisfied, key
+    looted fr16850].
 
   Markers alone cannot type these: g3492's `(524, 755)` sits ~3 u from both Saddur's spawn `(521, 757)` and the
   "Acheronian Gate" object `(523.4, 754.7)`, so the goal's own name is what settles it. And a `ReachArea` at that
