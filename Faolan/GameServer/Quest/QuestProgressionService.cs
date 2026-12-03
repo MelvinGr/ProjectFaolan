@@ -753,12 +753,12 @@ namespace Faolan.GameServer.Quest
 			else
 				await CompleteFinal(client, character, quest, goal.GoalId, required); // chainless loot/talk -> just complete
 
-			// A quest that offers a choice of rewards presents it now, and deliberately not on the turn-in path above:
-			// that one leaves the quest Active awaiting a hand-in, and the reward belongs to completion. The capture puts
-			// the offer inside the completion burst, after the QuestIIR state flip, which is where this lands.
+			// A quest that rewards an item opens its reward window now, and deliberately not on the turn-in path above:
+			// that one leaves the quest Active awaiting a hand-in, and the reward belongs to completion. The captures put
+			// the offer inside the completion burst.
 			//
 			// The XP and money the quest's own record states are paid on the same condition and for the same reason: the
-			// turn-in path has not completed anything yet, so it pays at its own flip
+			// turn-in path has not completed anything yet, so it pays and opens the window at its own flip
 			// (ConversationService.TryTurnInQuests) rather than here.
 			if (goal.GoalType != QuestGoalType.Kill || def.NextQuestId is not null)
 			{

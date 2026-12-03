@@ -752,9 +752,10 @@ namespace Faolan.GameServer.Dialogue
 				await QuestBroadcaster.SendQuestIir(client, held.QuestId, QuestCodec.StateActive);
 				await QuestBroadcaster.SendQuestIir(client, held.QuestId, QuestCodec.StateCompleted);
 
-				// A turn-in quest completes here, so this is where it pays. The guard above only lets a quest through
-				// while it is still Active, so the flip - and the payment - happen exactly once.
+				// A turn-in quest completes here, so this is where it pays and opens its reward window. The guard above only
+				// lets a quest through while it is still Active, so the flip - and the payment - happen exactly once.
 				await _rewards.GrantCompletionRewards(client, held.QuestId);
+				await _rewards.OfferOnCompletion(client, held.QuestId);
 				_logger.LogInformation("Quest {Quest} turned in to template {NpcTemplate} by {Char} (objective {Progress}/{Required}).", held.QuestId, npcTemplateId, character.Name,
 					held.GoalProgress, held.GoalRequired);
 			}

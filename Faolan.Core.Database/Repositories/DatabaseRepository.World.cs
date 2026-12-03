@@ -214,8 +214,11 @@ namespace Faolan.Core.Database.Repositories
 				.Where(o => o.QuestId == questId)
 				.OrderBy(o => o.Pos)
 				.ToArrayAsync();
+
+			// Only the choose-one rows: the granted ones are the window's other list (GetQuestGuaranteedRewards). A quest
+			// whose harvested set is all granted offers no choice, and the catalog is still not consulted for it.
 			if (harvested.Length > 0)
-				return harvested;
+				return harvested.Where(o => o.Optional).ToArray();
 
 			var quest = await ctx.QuestDefinitions.AsNoTracking().FirstOrDefaultAsync(q => q.QuestId == questId);
 			if (quest == null || quest.NextQuestId != null)

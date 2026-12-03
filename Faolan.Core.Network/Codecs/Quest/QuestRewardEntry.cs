@@ -1,8 +1,8 @@
 namespace Faolan.Core.Network.Codecs.Quest
 {
 	/// <summary>
-	///     One selectable reward as it appears in the QuestRewardNotifyIIR offer list:
-	///     <c>[u32 template][u32 template dup][u64 level][4B code][16B key][16B key dup][8B guid][8B guid dup][u32 1]</c>.
+	///     One reward as it appears in either of the QuestRewardNotifyIIR offer's lists, granted or optional:
+	///     <c>[u32 template][u32 template dup][u64 level][4B code][16B key][16B key dup][8B guid][8B guid dup][u32 quantity]</c>.
 	/// </summary>
 	/// <remarks>
 	///     The layout is the ClaimEntry shape minus the leading index and the trailing charge/flag block, which follows
@@ -22,8 +22,13 @@ namespace Faolan.Core.Network.Codecs.Quest
 	///         constant. Decoded byte-exact from xxx_mage-necromancer_login_play3 frame 2864, quest 10928 "The Trainer of
 	///         Mages", whose three options the player confirmed in-client.
 	///     </para>
+	///     <para>
+	///         The last word is the quantity: 1 on every element but one in both captures, and 5 on the granted
+	///         "Rat-in-a-Trap" of quest 14030 (1-10 barbarian f46707), the same 5 that quest's journal record states for
+	///         the item (f44141). [V1: Faolan.Tests/QuestRewardCodecTests.cs]
+	///     </para>
 	/// </remarks>
-	public sealed record QuestRewardEntry(uint ItemTemplateId, ulong Level, byte[] Code, byte[] DecryptionKey, byte[] BatchGuid, uint Trailing = 1)
+	public sealed record QuestRewardEntry(uint ItemTemplateId, ulong Level, byte[] Code, byte[] DecryptionKey, byte[] BatchGuid, uint Quantity = 1)
 	{
 		public const int BatchGuidLength = 8;
 		public const int CodeLength = 4;

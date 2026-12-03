@@ -15,7 +15,7 @@ using Xunit;
 
 namespace Faolan.Tests
 {
-	// The pick-one-of-N quest reward exchange, server side. The codec is gated byte-exact against the capture in
+	// The quest reward exchange, server side. The codec is gated byte-exact against the capture in
 	// QuestRewardCodecTests; what this gates is the policy around it - who may claim, how often, and what the offer is
 	// built from.
 	//
@@ -29,6 +29,7 @@ namespace Faolan.Tests
 		private const uint Dagger = 27655;
 		private const uint Longsword = 3145335;
 		private const uint Staff = 3394679;
+		private const uint RatTrap = 163134; // granted x5 by quest 14030 in the 1-10 barbarian capture
 
 		private readonly List<string> _databases = [];
 
@@ -64,7 +65,64 @@ namespace Faolan.Tests
 			Assert.True(await service.TryGrant(client, QuestId, 2));
 
 			Assert.Equal([Staff], economy.Granted); // index 2 = the third option
-			Assert.Equal([(QuestId, 2u)], outbound.Confirms);
+			Assert.Equal([QuestId], outbound.Confirms);
+		}
+
+		// The window lists what the quest grants apart from what the player picks from, and a granted row is never
+		// offered as a choice - the harvested set holds both kinds under one quest.
+		[Fact]
+		public async Task AQuestThatGrantsAndOffers_ListsTheGrantedItemsApart()
+		{
+			var (service, client, outbound, _) = await Harness(granted: true);
+
+			await service.OfferOnCompletion(client, QuestId);
+
+			var offer = Assert.Single(outbound.Offers);
+			var granted = Assert.Single(offer.Granted);
+			Assert.Equal(RatTrap, granted.ItemTemplateId);
+			Assert.Equal(5u, granted.Quantity);
+			Assert.Equal([Dagger, Longsword, Staff], offer.Options.ConvertAll(o => o.ItemTemplateId));
+		}
+
+		// Retail hands the granted items over with the answer, before the pick and in the same burst as the confirm.
+		[Fact]
+		public async Task Answering_GrantsTheGrantedItemsThenThePick()
+		{
+			var (service, client, outbound, economy) = await Harness(granted: true);
+
+			Assert.True(await service.TryGrant(client, QuestId, 1));
+
+			Assert.Equal([RatTrap, Longsword], economy.Granted);
+			Assert.Equal([5u, 1u], economy.Counts);
+			Assert.Equal([QuestId], outbound.Confirms);
+		}
+
+		// A quest that grants and offers nothing to choose still opens the window, and the client answers it with 0
+		// (quests 14030, 14023 and 10360 in the 1-10 barbarian capture).
+		[Fact]
+		public async Task AGrantedOnlyQuest_OpensTheWindowAndTakesIndexZero()
+		{
+			var (service, client, outbound, economy) = await Harness(granted: true, withOptions: false);
+
+			await service.OfferOnCompletion(client, QuestId);
+			var offer = Assert.Single(outbound.Offers);
+			Assert.Equal([RatTrap], offer.Granted.ConvertAll(g => g.ItemTemplateId));
+			Assert.Empty(offer.Options);
+
+			Assert.False(await service.TryGrant(client, QuestId, 1));
+			Assert.True(await service.TryGrant(client, QuestId, 0));
+			Assert.Equal([RatTrap], economy.Granted);
+		}
+
+		// The items wait for the window: completion pays only what the quest record states in experience and money.
+		[Fact]
+		public async Task Completing_GrantsNoItemBeforeTheWindowIsAnswered()
+		{
+			var (service, client, _, economy) = await Harness(granted: true);
+
+			await service.GrantCompletionRewards(client, QuestId);
+
+			Assert.Empty(economy.Granted);
 		}
 
 		// The guard the whole design turns on: the selection is replayable, so a second one must grant nothing.
@@ -168,7 +226,7 @@ namespace Faolan.Tests
 		}
 
 		private async Task<(QuestRewardService Service, INetworkClient Client, RecordingRewardOutbound Outbound, RecordingEconomy Economy)> Harness(bool completed = true,
-			uint xpReward = 0, ulong moneyReward = 0)
+			uint xpReward = 0, ulong moneyReward = 0, bool granted = false, bool withOptions = true)
 		{
 			var (options, path) = TestDb.NewSeededDatabase(CharacterId);
 			_databases.Add(path);
@@ -188,12 +246,22 @@ namespace Faolan.Tests
 				AddItem(ctx, Longsword, "Acolyte's Longsword", 0x1FB3F747, 0x5B6F1297, 0x3DCB757F, 0x7FBC62B5);
 				AddItem(ctx, Staff, "Acolyte's Staff", 0x4735FEBC, 0xDCB11519, 0xDED73456, 0xFAC62D21);
 
-				for (var pos = 0u; pos < 3; pos++)
+				for (var pos = 0u; withOptions && pos < 3; pos++)
 				{
 					ctx.QuestRewardOptions.Add(new QuestRewardOption
 					{
 						QuestId = QuestId, Pos = pos, Level = 5,
 						ItemTemplateId = pos switch { 0 => Dagger, 1 => Longsword, _ => Staff }
+					});
+				}
+
+				// A granted row numbered after the options, the way the harvest stores it.
+				if (granted)
+				{
+					AddItem(ctx, RatTrap, "Rat-in-a-Trap", 0x7F11EF18, 0xD7F93D2D, 0x2F12B420, 0x969E2FE6);
+					ctx.QuestRewardOptions.Add(new QuestRewardOption
+					{
+						QuestId = QuestId, Pos = withOptions ? 3u : 0u, Level = 5, ItemTemplateId = RatTrap, Optional = false, Quantity = 5
 					});
 				}
 
@@ -227,18 +295,18 @@ namespace Faolan.Tests
 		// Records only what these gates read: the offers and confirms that went out.
 		private sealed class RecordingRewardOutbound : NoOpQuestOutbound
 		{
-			public List<(uint QuestId, List<QuestRewardEntry> Options)> Offers { get; } = [];
-			public List<(uint QuestId, uint Index)> Confirms { get; } = [];
+			public List<(uint QuestId, List<QuestRewardEntry> Granted, List<QuestRewardEntry> Options)> Offers { get; } = [];
+			public List<uint> Confirms { get; } = [];
 
-			public override Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> options)
+			public override Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options)
 			{
-				Offers.Add((questId, [.. options]));
+				Offers.Add((questId, [.. granted], [.. options]));
 				return Task.CompletedTask;
 			}
 
-			public override Task SendQuestRewardConfirm(INetworkClient client, uint questId, uint index)
+			public override Task SendQuestRewardConfirm(INetworkClient client, uint questId)
 			{
-				Confirms.Add((questId, index));
+				Confirms.Add(questId);
 				return Task.CompletedTask;
 			}
 		}
@@ -248,11 +316,13 @@ namespace Faolan.Tests
 		private sealed class RecordingEconomy : NoOpEconomyOutbound
 		{
 			public List<uint> Granted { get; } = [];
+			public List<uint> Counts { get; } = [];
 			public List<(ulong BalanceTin, UpdateCashReason Reason)> CashUpdates { get; } = [];
 
 			public override Task<int?> GrantItemToBackpack(INetworkClient client, uint itemTemplateId, uint count = 1, int? preferredSlot = null, string? creatorName = null)
 			{
 				Granted.Add(itemTemplateId);
+				Counts.Add(count);
 				return Task.FromResult<int?>(Granted.Count);
 			}
 

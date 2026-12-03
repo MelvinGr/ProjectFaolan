@@ -765,7 +765,7 @@ namespace Faolan.Core.Enums
 		QuestGoalIIR = 0x0774C8C1, // QuestGoalIIR_c  (x27)
 		QuestIIR = 0x97E02314, // QuestIIR_c  (x34) - "DeleteQuest"
 		QuestJournalIIR = 0x79F8C7A1, // QuestJournalIIR_c  (x17)
-		QuestRewardNotifyIIR = 0x8BB2799C, // QuestRewardNotifyIIR_c - s2c: the pick-one-of-N reward offer, and its confirm
+		QuestRewardNotifyIIR = 0x8BB2799C, // QuestRewardNotifyIIR_c - s2c: the quest reward window (granted items + choose-one options), and its confirm
 		QuestRewardSelectionIIR = 0x80138D7B, // QuestRewardSelectionIIR_c - c2s: the reward the player picked
 		// MainQuestUpdateIIR_c - the active-quest list that populates the J-panel. The client's own class name hashes
 		// exactly to this id (an invented "QuestLogListIIR" would hash to 0xB80D3852), and its Activate() switch is

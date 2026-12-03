@@ -187,15 +187,18 @@ namespace Faolan.Importer.Cli
 						foreach (var area in new[] { journal.Area }.Concat(journal.MoreAreas))
 							journalLists[area.QuestLineId] = area.Entries.Select(e => e.QuestId).ToList();
 					}
+					else if (p.IsIirCarrier && !p.IsDownload && p.SubOpcode == QuestRewardSelectionCodec.Opcode && p.TryParse(QuestRewardSelectionCodec.Parse, out var pick))
+					{
+						// The pick is the client's own answer; the confirm that follows carries a constant, not an echo of it.
+						if (lastOffer.TryGetValue(pick.QuestId, out var offer) && pick.Index < offer.Options.Count)
+							picked[pick.QuestId] = offer.Options[(int)pick.Index];
+					}
 					else if (p.IsIirCarrier && p.IsDownload && p.SubOpcode == QuestRewardNotifyCodec.Opcode && p.TryParse(QuestRewardNotifyCodec.Parse, out var notify))
 					{
-						if (notify.Options.Count > 0)
+						if (notify.Granted.Count + notify.Options.Count > 0)
 							lastOffer[notify.QuestId] = (i, notify.Options.Select(o => o.ItemTemplateId).ToList());
-						else if (lastOffer.TryGetValue(notify.QuestId, out var offer) && notify.Trailing.Count > 3 && notify.Trailing[3] < offer.Options.Count)
-						{
-							picked[notify.QuestId] = offer.Options[(int)notify.Trailing[3]];
-							completedAt.Add((i, notify.QuestId)); // the CONFIRM is a completion anchor too - the grant follows it
-						}
+						else if (lastOffer.ContainsKey(notify.QuestId))
+							completedAt.Add((i, notify.QuestId)); // the CONFIRM is a completion anchor too - the grant precedes it in the same burst
 					}
 					else if (p.IsIirCarrier && p.IsDownload && p.SubOpcode == QuestCodec.Opcode && p.TryParse(QuestCodec.Parse, out var q) && q.State == QuestCodec.StateCompleted)
 					{
