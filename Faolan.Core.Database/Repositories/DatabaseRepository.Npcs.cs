@@ -38,6 +38,9 @@ namespace Faolan.Core.Database.Repositories
 		// The ambush a goal springs, or null. Keyed by the goal because that is what the progression engine holds.
 		Task<NpcAmbush?> GetNpcAmbushForGoal(uint questDefinitionId, uint goalId);
 		Task<NpcSpawnArea[]> GetNpcSpawnAreas(uint mapId);
+		// MonsterData id -> the movement sets that model moves by, with both sets loaded. Read once per server: it is client
+		// data and does not change while the server runs.
+		Task<Dictionary<uint, MonsterMovement>> GetMonsterMovements();
 		Task<NpcSpawn?> GetNpcSpawnByName(string name);
 		Task<NpcSpawn[]> GetNpcSpawns(uint mapId, ConanClass? forClass);
 		Task<NpcSpell[]> GetNpcSpellsByName(string name);
@@ -212,6 +215,13 @@ namespace Faolan.Core.Database.Repositories
 				.Include(t => t.Morphs)
 				.Where(t => t.Name.ToLower() == lowered && t.StatCore != null)
 				.FirstOrDefaultAsync();
+		}
+
+		public async Task<Dictionary<uint, MonsterMovement>> GetMonsterMovements()
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.MonsterMovements.AsNoTracking().Include(m => m.IdleMovementSet).Include(m => m.CombatMovementSet)
+				.ToDictionaryAsync(m => m.MonsterDataId);
 		}
 
 		public async Task<NpcSpawnArea[]> GetNpcSpawnAreas(uint mapId)

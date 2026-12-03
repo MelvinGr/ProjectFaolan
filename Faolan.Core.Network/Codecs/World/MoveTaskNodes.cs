@@ -63,7 +63,13 @@ namespace Faolan.Core.Network.Codecs.World
 		// The path child anchors at `from` here where `Walk` anchors at `to`, and that difference is load-bearing:
 		// `Walk` is a standalone segment whose anchor is its destination, while inside this list the mode-8 child owns
 		// where the follower ends up and retail anchors the path at `from`.
-		public static MoveTaskNode FollowLeader(Vector3 from, Vector3 to, uint leaderHandle)
+		//
+		// `seconds` > 0 states how long the path child takes (header bit0 clear), the server's own pace for the segment.
+		// Untimed, the client walks it at the follower's run attribute, gets to the end early and hands her to the mode-8
+		// child, which carries her on toward the leader on its own; the next segment then starts from where the server
+		// had her, behind that, and she snaps back. Timed, she reaches the end just as the next segment arrives. 0 keeps
+		// retail's captured untimed form.
+		public static MoveTaskNode FollowLeader(Vector3 from, Vector3 to, uint leaderHandle, float seconds = 0f)
 		{
 			var approach = ApproachTarget(leaderHandle);
 			// Retail's tail is [01][pi/4][pi/4][00] where the bare factory leaves the nine trailing bytes zero.
@@ -72,12 +78,20 @@ namespace Faolan.Core.Network.Codecs.World
 				Array.Reverse(quarterPi);
 			approach.ApproachTail = [0x01, .. quarterPi, .. quarterPi, 0x00];
 
+			var path = Path([from, to], Vector3.Distance(from, to), from);
+			if (seconds > 0f)
+			{
+				path.HeaderFlags = 0x00; // bit0 CLEAR -> the [duration][remaining] pair follows, as PatrolTimed sets it
+				path.HeaderDuration = Bits(seconds);
+				path.HeaderRemaining = Bits(seconds);
+			}
+
 			return new MoveTaskNode
 			{
 				Mode = ModeList,
 				HeaderFlags = 0x01, // bit0 SET -> no [duration][remaining], as retail sends
 				ListMin = 0,
-				Children = [Path([from, to], Vector3.Distance(from, to), from), approach]
+				Children = [path, approach]
 			};
 		}
 
@@ -261,6 +275,20 @@ namespace Faolan.Core.Network.Codecs.World
 		public static MoveTaskNode Walk(Vector3 from, Vector3 to)
 		{
 			return Path([from, to], Vector3.Distance(from, to), to);
+		}
+
+		// The same one-way walk with the [duration][remaining] pair stated (header bit0 clear), so the client covers the
+		// segment in `seconds` rather than at the entity's own run attribute - the pacing PatrolTimed takes for a beat.
+		// A streamed chase is sent this way because the server walks it at a fixed speed and the next segment follows
+		// when this one is due to end: an untimed segment the client walks slower than the server is cut short by the
+		// next one and the NPC jumps, and one it walks faster leaves it standing between segments.
+		public static MoveTaskNode WalkTimed(Vector3 from, Vector3 to, float seconds)
+		{
+			var node = Walk(from, to);
+			node.HeaderFlags = 0x00; // bit0 CLEAR -> the [duration][remaining] pair follows
+			node.HeaderDuration = Bits(seconds);
+			node.HeaderRemaining = Bits(seconds);
+			return node;
 		}
 
 		private static uint Bits(float value)

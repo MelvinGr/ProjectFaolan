@@ -66,6 +66,16 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public Task ReleaseNpcAggro(WorldEntity npc, WorldEntity target)
+		{
+			return Task.CompletedTask;
+		}
+
+		public Task BroadcastNpcFaceTarget(WorldEntity npc, WorldEntity target)
+		{
+			return Task.CompletedTask;
+		}
+
 		public Task BroadcastNpcCombatMode(WorldEntity npc, bool inCombat)
 		{
 			return Task.CompletedTask;

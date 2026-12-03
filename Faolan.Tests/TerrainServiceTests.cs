@@ -140,6 +140,30 @@ namespace Faolan.Tests
 			Assert.Equal(LineOfSightBlocker.None, terrain.Trace(MapId, Npc, Player));
 		}
 
+		// A mob chasing a player up a slope walks on the slope. Without the snap it kept the height it started at, and a
+		// creature killed at the top of the chase died inside the ground - Scavenger Tuut's corpse two metres under the
+		// Tortage sand.
+		[Fact]
+		public void A_Chasing_Npc_Follows_The_Ground_Up_A_Slope()
+		{
+			// Flat to x=8 (the bake's own sanity sample sits there), then rising a quarter metre per cell along X: the
+			// player at x=26 stands 4 m above the NPC's start at x=10.
+			static float Slope(float x) => x <= 8 ? Ground : Ground + (x - 8) * 0.25f;
+			var terrain = Bake(Flat((gx, _) => Slope(gx)), []);
+			var world = new WorldState(terrain);
+			var npc = WorldEntity.ForNpc(10, MapId, Npc with { Y = Slope(10) }, Quaternion.Identity, "Mob", Faolan.GameServer.Combat.EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			var player = new WorldEntity(0x02000001, MapId, true, "Target", null!) { Position = new Vector3(26, Slope(26), 32) };
+			world.Place(npc, MapId, npc.Position, Quaternion.Identity);
+			world.Place(player, MapId, player.Position, Quaternion.Identity);
+
+			for (var i = 0; i < 20; i++)
+				world.Tick(0.1);
+
+			Assert.True(npc.Position.X > 15f, $"the NPC should have chased up the slope, but is at x={npc.Position.X}");
+			Assert.Equal(Slope(npc.Position.X), npc.Position.Y, 0.3f);
+		}
+
 		private TerrainService Bake(byte[] heightmap, byte[] collision)
 		{
 			using (var fs = File.Create(Path.Combine(_dir, $"{MapId}{TerrainFile.Extension}")))

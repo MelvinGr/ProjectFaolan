@@ -113,23 +113,6 @@ namespace Faolan.GameServer.World
 		// and the tick, the only thing that uses it, does not run until Start.
 		private IWorldOutbound _output = null!;
 
-		/// <summary>
-		///     Sends what <paramref name="entity" /> has walked but not yet had broadcast, and ends its move.
-		/// </summary>
-		/// <remarks>
-		///     The tick throttles a chase into ~6 u segments (<c>MoveBroadcastSegment</c>) and flushes the remainder in its
-		///     own <c>EndMove</c> when the entity arrives. Death is the one way a move ends without going through that, so
-		///     a creature killed mid-chase leaves up to 6 u the client never saw - and the death pose states the true
-		///     position, so the corpse jumps that far onto its killer before playing its death animation. This lives here
-		///     because the tick owns the segment bookkeeping it is finishing.
-		/// </remarks>
-		public async Task FlushPendingMove(WorldEntity entity)
-		{
-			ArgumentNullException.ThrowIfNull(entity);
-			if (entity.TakePendingMoveSegment())
-				await _output.BroadcastNpcMove(entity);
-		}
-
 		private Task _tickTask = Task.CompletedTask;
 
 		// Each zone's tick clocks, failure count and measured rate. Touched only by that zone's own tick, on its loop.
@@ -422,6 +405,7 @@ namespace Faolan.GameServer.World
 			var zone = World.ZoneForEntity(entity);
 			entity.Position = destination;
 			entity.MoveFrom = destination;
+			entity.ResetMoveStream();
 
 			await _output.BroadcastEntitySnap(entity);
 
@@ -665,9 +649,10 @@ namespace Faolan.GameServer.World
 					// combat mode. A move effect generated the tick it died, or processed across an await after the
 					// player's kill ran OnNpcKilled and sent the death pose, would override that pose and walk or
 					// re-animate the corpse, so a patrolling NPC appears to walk off and vanish instead of dying in
-					// place. Only the corpse-lifecycle effects - linger to loot, respawn, fade - apply once dead.
+					// place. Only the corpse-lifecycle effects - linger to loot, respawn, fade - apply once dead, and the
+					// aggro release, which is the death's own consequence and animates nothing.
 					if (effect.Entity.IsDead && effect.Type is not (WorldTickEffectType.NpcCorpseLootDropped or WorldTickEffectType.NpcCorpseFaded or WorldTickEffectType.NpcCorpseQuit
-						    or WorldTickEffectType.NpcCorpseRemoved or WorldTickEffectType.NpcRespawned or WorldTickEffectType.LootExpired))
+						    or WorldTickEffectType.NpcCorpseRemoved or WorldTickEffectType.NpcRespawned or WorldTickEffectType.LootExpired or WorldTickEffectType.NpcAggroReleased))
 						continue;
 
 					switch (effect.Type)
@@ -762,11 +747,29 @@ namespace Faolan.GameServer.World
 							if (NpcAutoAttackEnabled)
 							{
 								await _output.BroadcastNpcCombatMode(effect.Entity, effect.Type == WorldTickEffectType.NpcEnterCombat);
-								// On engage, also push the aggro so the threat is visible.
+								// On engage, also push the aggro so the threat is visible; on disengage, release it.
 								if (effect is { Type: WorldTickEffectType.NpcEnterCombat, Target: not null })
 									await _output.BroadcastNpcAggro(effect.Entity, effect.Target);
+								else if (effect is { Type: WorldTickEffectType.NpcExitCombat, Target: not null })
+									await _output.ReleaseNpcAggro(effect.Entity, effect.Target);
 							}
 
+							break;
+						}
+
+						case WorldTickEffectType.NpcFaceTarget:
+						{
+							// The NPC reached attack range: keep it turned toward its target as the target moves.
+							if (NpcAutoAttackEnabled && effect.Target != null)
+								await _output.BroadcastNpcFaceTarget(effect.Entity, effect.Target);
+							break;
+						}
+
+						case WorldTickEffectType.NpcAggroReleased:
+						{
+							// The NPC died engaged: release its aggro on the player, so the client leaves combat.
+							if (NpcAutoAttackEnabled)
+								await _output.ReleaseNpcAggro(effect.Entity, effect.Target!);
 							break;
 						}
 

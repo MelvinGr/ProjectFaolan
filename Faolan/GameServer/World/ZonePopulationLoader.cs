@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Interfaces;
 using Faolan.Core.Database.Repositories;
+using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Spawn;
@@ -92,6 +93,9 @@ namespace Faolan.GameServer.World
 		// Quest-gated NPC template id -> the quest ids that reveal it, cached once. Such an NPC is streamed only to
 		// players holding one of its quests active; see WorldEntity.GateQuestIds and IsVisibleTo.
 		private Dictionary<uint, uint[]> _questGatedNpcs = null!;
+
+		// MonsterData id -> the movement sets that model moves by. Client data, read once per server.
+		private Dictionary<uint, MonsterMovement>? _monsterMovements;
 
 		// The NPCs a quest kills once. A separate set from the quest-gated map on purpose: visibility and respawn are
 		// independent, and one column answering both could not express a quest-only target that must come back.
@@ -184,6 +188,10 @@ namespace Faolan.GameServer.World
 			// stated at load rather than discovered in play as creatures that ignore the player.
 			var undisposed = 0;
 			var undisposedNames = new HashSet<string>();
+			// NPCs whose model has no imported movement set, stepped at the humanoid default speeds. Counted so a gap in
+			// the rdb-movement import shows at load rather than as NPCs drifting out of step with the client.
+			var unpaced = 0;
+			_monsterMovements ??= await _npcs.GetMonsterMovements();
 			string? labelSample = null;
 			var followers = new Dictionary<WorldEntity, HashSet<uint>>(); // follower -> the leader types it may bind to
 			foreach (var npc in spawnRows)
@@ -332,6 +340,17 @@ namespace Faolan.GameServer.World
 				// beside health the captures show, and health is deliberately not retuned yet.
 				var epicNormalset = bodyZone.IsEpic ? EpicDecorations.NormalsetFor(npc.NpcTemplate.StatCore) : null;
 				entity.SpawnBody = NpcSpawnBuilder.BuildLive(npc, handle, token, spawnMovementMode, normalsetOverride: epicNormalset);
+				// The same mode the spawn body states, so the server steps the NPC at the speed the client moves it.
+				entity.MovementMode = spawnMovementMode ?? npc.NpcTemplate.StatCore?.MovementMode ?? SpawnPostIirs.DefaultMovementMode;
+				if (_monsterMovements.TryGetValue(npc.MonsterData, out var movement))
+				{
+					entity.IdleSpeeds = MovementSpeeds.From(movement.IdleMovementSet);
+					entity.CombatSpeeds = MovementSpeeds.From(movement.CombatMovementSet);
+				}
+				else
+				{
+					unpaced++;
+				}
 
 				// A quest escortee gets a second body for after its rescue, built here rather than at the rescue
 				// because this is where the row is in hand. What differs is the pose: AnimIdleId is the pose the
@@ -419,6 +438,8 @@ namespace Faolan.GameServer.World
 			await _ambient.LoadAsync(mapId, instanceId, zone);
 
 			_logger.LogInformation("World: loaded {Count} NPC(s) into map {Map} instance 0x{Instance:X8} ({Raw} DB rows, no runtime dedup) in {Ms} ms.", zone.Count, mapId, instanceId, npcs.Length, clock.ElapsedMilliseconds);
+			if (unpaced > 0)
+				_logger.LogInformation("World: {Count} NPC(s) on map {Map} have no imported movement set (run rdb-movement) and move at the default speeds.", unpaced, mapId);
 			if (undisposed > 0)
 			{
 				// A warning rather than information: these creatures are served green and passive because nothing in
