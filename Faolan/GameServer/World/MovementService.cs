@@ -177,6 +177,11 @@ namespace Faolan.GameServer.World
 		// already see them, carrying the same body the echo just did. A no-op with nobody else in range.
 		await broadcaster.BroadcastPlayerMove(client, echoBody, livePosition);
 
+		// A move means the client is in the world with what it was streamed built, so this is when a quest-gated
+		// object's after-quest effect can land (the beach chain-wall dropping for a player on the Casilda escort).
+		if (moveEntity != null)
+			await broadcaster.FlushPendingQuestObjectEffects(client, moveEntity);
+
 		}
 	}
 }
