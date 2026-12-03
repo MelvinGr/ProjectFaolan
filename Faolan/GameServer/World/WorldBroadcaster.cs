@@ -182,8 +182,68 @@ namespace Faolan.GameServer.World
 		{
 			var zone = _sim.World.ZoneForEntity(player);
 			var (spawn, _) = InterestManager.ResolveWorldObjects(zone, player, WorldSimulation.PlayerInterestRange, quests);
+			MarkQuestObjectEffectsPending(player, spawn);
 
 			return ([.. spawn.Select(o => WorldObjectRpc(client, o, zone.PlayfieldToken))], zone.WorldObjects.Count);
+		}
+
+		/// <summary>
+		///     How long after a quest-gated object is streamed its after-quest effect waits: the client must have built the
+		///     object's visual, or it drops the change. A login's objects arrive on the loading screen; the next move a
+		///     second and a half later finds them built.
+		/// </summary>
+		private static readonly TimeSpan QuestEffectSettleTime = TimeSpan.FromSeconds(1.5);
+
+		// Records the quest-gated objects just streamed to this player, so the next settled move sends their effects.
+		private static void MarkQuestObjectEffectsPending(WorldEntity player, IEnumerable<LiveWorldObject> streamed)
+		{
+			foreach (var obj in streamed)
+			{
+				if (obj.Row.EffectQuestId == null)
+					continue;
+
+				if (player.Knowledge.PendingQuestObjectEffects.Count == 0)
+					player.Knowledge.PendingQuestObjectEffectsSince = DateTimeOffset.UtcNow;
+				player.Knowledge.PendingQuestObjectEffects.Add(obj.Handle);
+			}
+		}
+
+		/// <summary>
+		///     Sends the after-quest effects of the quest-gated objects streamed to this player since the last flush,
+		///     once they have had time to build - the beach chain-wall dropping its collision for a player on or past the
+		///     Casilda escort. Called on the player's moves; a no-op until something is pending and settled.
+		/// </summary>
+		/// <remarks>
+		///     The quest-state change itself sends the effect when it happens in play
+		///     (<c>QuestBroadcaster.ApplyQuestWorldEffects</c>); this covers an object the client receives while already
+		///     holding the quest - a login, or walking back into range - where a change sent with the spawn is dropped
+		///     and the wall stays solid.
+		/// </remarks>
+		public async Task FlushPendingQuestObjectEffects(INetworkClient client, WorldEntity player)
+		{
+			var pending = player.Knowledge.PendingQuestObjectEffects;
+			if (pending.Count == 0 || DateTimeOffset.UtcNow - player.Knowledge.PendingQuestObjectEffectsSince < QuestEffectSettleTime)
+				return;
+
+			var zone = _sim.World.ZoneForEntity(player);
+			foreach (var handle in pending)
+			{
+				if (!zone.TryGetWorldObject(handle, out var obj) || obj.Row.EffectQuestId is not { } quest)
+					continue;
+
+				if (!player.Knowledge.ActiveQuestIds.Contains(quest) && !player.Knowledge.CompletedQuestIds.Contains(quest))
+					continue;
+
+				// The one effect kind any row ships is SetKdTree to 0, the chain decor dropping its collision -
+				// QuestBroadcaster.ApplyQuestWorldEffects reports and skips any other kind.
+				if ((DynelVisualChange)obj.Row.EffectDynelState != DynelVisualChange.SetKdTree)
+					continue;
+
+				await WorldIir.Send(client, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(WorldObjectColumns.TypeTagForClass(obj.SubOpcode), obj.Handle, 0)));
+				_logger.LogInformation("Quest world effect: '{Obj}' 0x{Handle:X8} dropped its collision for {Player} (quest {Quest} held) after streaming in.", obj.Row.Name, obj.Handle, player.Name, quest);
+			}
+
+			pending.Clear();
 		}
 
 		/// <summary>
@@ -201,6 +261,7 @@ namespace Faolan.GameServer.World
 
 			foreach (var obj in spawn)
 				await client.SendAsync(WorldObjectRpc(client, obj, zone.PlayfieldToken));
+			MarkQuestObjectEffectsPending(player, spawn);
 
 			foreach (var handle in despawn)
 			{
