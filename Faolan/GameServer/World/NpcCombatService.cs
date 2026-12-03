@@ -104,7 +104,7 @@ namespace Faolan.GameServer.World
 					comboId = classCombo;
 			}
 
-			await _output.SendNpcAttackAnimation(client!, npc.Handle, (uint)damage, ++npc.AttackSwingCounter, direction, comboId, npc.RangedAttacker);
+			await _output.SendNpcAttackAnimation(client!, npc.Handle, (uint)damage, ++npc.AttackSwingCounter, direction, comboId, npc.RangedAttacker ? NpcSwing.Ranged : npc.Swing);
 
 			if (target.GodMode) // the NPC swings and aggros normally, but the hit deals no damage
 				return;

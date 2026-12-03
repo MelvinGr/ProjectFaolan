@@ -205,6 +205,7 @@ namespace Faolan.GameServer.World
 		{
 			var equipment = type.Equipment;
 			entity.RangedAttacker = NpcWeapon.IsRanged(equipment);
+			entity.Swing = NpcWeapon.Swing(equipment, type.Morphs.Count > 0);
 			entity.AttackRange = NpcWeapon.AttackRange(equipment, WorldState.NpcMeleeRange);
 			entity.MeleeComboId = await _combos.NpcMeleeComboId(equipment);
 			entity.ClassComboIds = await _combos.NpcClassComboIds(equipment, entity.Level, type.StatCore?.ComboClass);
