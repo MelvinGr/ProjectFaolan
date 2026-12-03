@@ -52,6 +52,13 @@ path key is lossy against the shipped data:
   depending on which was served. The option's own LDB string id means one thing everywhere, so the index is
   resolved against the screen actually on the player's display and never persisted.
 
+An option is only wired where some capture picked it, yet one option often appears on several of an NPC's screens.
+When the screen on display has no edge for the picked option, `ConversationService` takes the edge the same option
+takes from that NPC's other screens, provided every such edge agrees on its target and grant and none is quest-gated;
+option `0` (*"Goodbye"*) is never borrowed, because each screen has its own farewell. Wall-Captain Laranga's greeting
+offers *"I seek to enter the city."* (1062), which no capture picked there; it follows the branch 1062 takes out of
+her Nadini screen.
+
 The tree beneath a screen carries no surrogate ids either: each child is keyed by its parent's key plus its own
 `Sequence` — `ConversationPacket` = `(node, Sequence)`, `ConversationScreen` = `(node, PacketSequence, Sequence)`,
 `ConversationScreenParameter` = `(node, PacketSequence, ScreenSequence, Sequence)`. The three roots are

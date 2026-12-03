@@ -18,6 +18,10 @@ namespace Faolan.Core.Database.Repositories
 
 		// The branches out of one screen, each with its destination screen loaded.
 		Task<ConversationEdge[]> GetConversationEdges(uint fromNodeId);
+
+		// The branches that option `optionId` takes out of the OTHER screens of the NPC who says `fromNodeId`, each with
+		// its destination screen loaded: what the same answer does elsewhere in that NPC's dialogue.
+		Task<ConversationEdge[]> GetSameOptionEdgesElsewhere(uint fromNodeId, uint optionId);
 		Task<Dictionary<uint, uint>> GetEscortHiddenNpcMap();
 
 		// The NPC templates whose server-opened conversation is triggered by using world object `worldObjectId`.
@@ -114,6 +118,19 @@ namespace Faolan.Core.Database.Repositories
 				.ThenInclude(p => p.Screens)
 				.ThenInclude(s => s.Parameters)
 				.Where(e => e.FromNodeId == fromNodeId)
+				.ToArrayAsync();
+		}
+
+		public async Task<ConversationEdge[]> GetSameOptionEdgesElsewhere(uint fromNodeId, uint optionId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var npcTemplateId = ctx.ConversationNodes.Where(n => n.Id == fromNodeId).Select(n => n.NpcTemplateId);
+			return await ctx
+				.ConversationEdges.Include(e => e.To)
+				.ThenInclude(n => n.Packets)
+				.ThenInclude(p => p.Screens)
+				.ThenInclude(s => s.Parameters)
+				.Where(e => e.OptionId == optionId && e.FromNodeId != fromNodeId && npcTemplateId.Contains(e.From.NpcTemplateId))
 				.ToArrayAsync();
 		}
 

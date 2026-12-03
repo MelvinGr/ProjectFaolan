@@ -419,7 +419,7 @@ namespace Faolan.GameServer.Dialogue
 		{
 			var branches = Array.FindAll(await _database.GetConversationEdges(fromNodeId), e => e.OptionId == optionId);
 			if (branches.Length == 0)
-				return null;
+				return await SameOptionElsewhere(fromNodeId, optionId);
 			if (branches.Length == 1)
 				return branches[0];
 
@@ -437,6 +437,52 @@ namespace Faolan.GameServer.Dialogue
 			}
 
 			return Array.Find(branches, e => e.ConditionQuestId == null);
+		}
+
+		/// <summary>
+		///     The branch an un-walked option takes, borrowed from where the same option leads elsewhere in the same NPC's
+		///     dialogue; null when that is not one unambiguous answer.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         The captures walk a branch out of the screen it was clicked on, so an answer offered on two screens is
+		///         only wired where someone happened to pick it. Laranga's "Hail, I am Wall-Captain Laranga." offers
+		///         "[HAS SHACKLES]I seek to enter the city." (1062) and no capture picked it there, while the same 1062
+		///         out of her Nadini screen leads to "I can't let you in." - so the greeting's first answer closed the
+		///         window.
+		///     </para>
+		///     <para>
+		///         An option is the NPC's own LDB string, and the same string on the same NPC is the same answer, so where
+		///         it went once is where it goes. Borrowed only when it is one answer: every other branch of that option
+		///         unconditional and agreeing on both the screen it serves and the quest it grants. "Goodbye" (0) is
+		///         excluded, because each screen has its own farewell. Anything less closes the window, as before.
+		///     </para>
+		/// </remarks>
+		private async Task<ConversationEdge?> SameOptionElsewhere(uint fromNodeId, uint optionId)
+		{
+			if (optionId == 0)
+				return null;
+
+			var borrowed = BorrowSameOption(await _database.GetSameOptionEdgesElsewhere(fromNodeId, optionId));
+			if (borrowed != null)
+				_logger.LogInformation("Conversation: option {Option} was never walked out of screen 0x{Node:X8}; taking the branch the same option takes elsewhere (to 0x{To:X8}).",
+					optionId, fromNodeId, borrowed.ToNodeId);
+			return borrowed;
+		}
+
+		/// <summary>
+		///     The one answer the same option's other branches agree on, or null: none, any of them gated, or two that
+		///     differ in the screen they serve or the quest they grant. The rule of <see cref="SameOptionElsewhere" />.
+		/// </summary>
+		internal static ConversationEdge? BorrowSameOption(IReadOnlyList<ConversationEdge> elsewhere)
+		{
+			if (elsewhere.Count == 0 || elsewhere.Any(e => e.ConditionQuestId != null || e.OptionId == 0))
+				return null;
+
+			var first = elsewhere[0];
+			return elsewhere.Any(e => e.ToNodeId != first.ToNodeId || e.GrantQuestId != first.GrantQuestId)
+				? null
+				: first;
 		}
 
 		/// <summary>
