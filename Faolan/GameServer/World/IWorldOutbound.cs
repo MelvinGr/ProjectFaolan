@@ -222,7 +222,7 @@ namespace Faolan.GameServer.World
 		///     Picks the carrier: a bow-armed NPC's swing is <c>Combat:Ranged</c>, two records rather than one, where a
 		///     melee one is <c>Combat:Melee</c>. It is the entity's <c>RangedAttacker</c>, stamped at load.
 		/// </param>
-		Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, bool ranged);
+		Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing);
 
 		/// <summary>Send a caster NPC's spell cast at the player: the ApplySpell from the NPC handle.</summary>
 		/// <remarks>

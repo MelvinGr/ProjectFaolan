@@ -119,6 +119,36 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     The behaviour and per-direction animation ids this NPC's attacks carry; see <see cref="NpcSwing" />.
+		/// </summary>
+		/// <remarks>
+		///     Matched on the 1-10 barbarian capture's named actors against their placements' main and off hand: 2h edge
+		///     (Tortage Pirate), 2h blunt (Saddur, Scavenger Lackey), two daggers (Scavenger Lackey), two one-handers
+		///     (Poacher, Pillager, Head Poacher), polearm (Bat Pict Mauler, Pillager), no weapon on a humanoid (Flesheater,
+		///     Slave of Acheron) and on a beast (Jungle Ape, Ape King, Ehtuu-Agh's Panther). <paramref name="humanoid" />
+		///     is whether the spawn carries a morph table, the same harvest-dependent test <see cref="Initiates" /> uses.
+		/// </remarks>
+		public static NpcSwing Swing(IEnumerable<INpcEquipment>? equipment, bool humanoid)
+		{
+			var main = CategoryIn(equipment, MainHandPos);
+			var off = CategoryIn(equipment, OffHandPos);
+
+			if (RangedCategories.Contains(main))
+				return NpcSwing.Ranged;
+
+			return main switch
+			{
+				TwoHandEdge                                                               => NpcSwing.TwoHandEdge,
+				TwoHandBlunt                                                              => NpcSwing.TwoHandBlunt,
+				Dagger                                                                    => NpcSwing.Dagger,
+				Polearm                                                                   => NpcSwing.Polearm,
+				OneHandEdge or OneHandBlunt when off is OneHandEdge or OneHandBlunt       => NpcSwing.DualOneHand,
+				_ when WeaponCategories.Contains(main) || WeaponCategories.Contains(off) => NpcSwing.ArmedFallback,
+				_                                                                         => humanoid ? NpcSwing.UnarmedHumanoid : NpcSwing.UnarmedBeast
+			};
+		}
+
+		/// <summary>
 		///     The <c>Combos</c> row name whose id retail puts on this NPC's melee swings, or null when it has no melee
 		///     weapon - unarmed, an animal, or an archer (see <see cref="MeleeComboShare" />).
 		/// </summary>
