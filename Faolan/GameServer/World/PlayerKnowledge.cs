@@ -23,6 +23,21 @@ namespace Faolan.GameServer.World
 		public HashSet<uint> CompletedQuestIds { get; } = [];
 
 		/// <summary>
+		///     Quest-gated world objects (<c>WorldObject.EffectQuestId</c>) streamed to this client whose after-quest
+		///     effect has not been sent since, and when the first of them was streamed.
+		/// </summary>
+		/// <remarks>
+		///     The effect is a visual change on the object, and the client drops one that arrives before it has built the
+		///     object's visual - which a login's entry burst always is (the client is still on its loading screen) and a
+		///     fresh stream-in may be. World objects are never confirmed by a spawn poll the way NPCs are, so the
+		///     player's own movement stands in for "the client has it": the next move after
+		///     <c>WorldBroadcaster.QuestEffectSettleTime</c> sends the effects (<c>FlushPendingQuestObjectEffects</c>).
+		/// </remarks>
+		public HashSet<uint> PendingQuestObjectEffects { get; } = [];
+
+		public System.DateTimeOffset PendingQuestObjectEffectsSince { get; set; }
+
+		/// <summary>
 		///     The handles the client has confirmed constructing, by polling 0x2020 with the entity handle as the
 		///     request id, which the server answers with a 0x2008 SpawnCheck that renders it.
 		/// </summary>
