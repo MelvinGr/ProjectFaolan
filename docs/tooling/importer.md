@@ -163,7 +163,8 @@ Rules and edge cases:
     `--only conversations --mode conversations=insert --skip npcs,quests,items,maps,world-objects,spell-effects,spells`.
     The `--skip` keeps the dependencies from running, because `npcs` would rebuild the spawns of every map the
     captures visit. The append still needs each speaking NPC's template to be stored: a walk naming one that is not
-    is dropped and counted.
+    is dropped and counted. Follow it with `--only rdb-quest-text` (same `--skip`): the talk and hand-in goals whose
+    NPC has just gained dialogue are typed from the client's objective text there, not by the append.
 
   The append is sound because of a fact about the DATA, not about the fold. A node's id is
   `ComputeId(template, contentKey, discriminator)` and the discriminator is the variant's **index** within its
