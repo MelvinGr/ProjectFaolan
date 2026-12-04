@@ -13,8 +13,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Faolan.Importer.Rdb
 {
-	// Pre-fills each NpcSpawnArea's creature (NpcTemplateId) from what we can infer, since the RDB carries where + how
-	// many but never which. Four confidence tiers, applied in order, never overwriting a Manual assignment:
+	// Pre-fills each NpcSpawnArea's creature (NpcTemplateId) from what we can infer, since the RDB carries where but
+	// never which, and sizes each area's MaxCount (the RDB carries no head count either; see PopulationFor). Four confidence tiers, applied in order, never overwriting a Manual assignment:
 	//   1. Name         - the group name / Name-id (4-char tag stripped) matches a spawnable NpcTemplate by name.
 	//   2. Containment  - unanimous (>= 2) captured NpcSpawns standing on the group's RDB wander path; the whole roam
 //                     AABB is only a fallback, gated by the same name guard as tier 3. Captured maps only.
@@ -307,7 +307,7 @@ namespace Faolan.Importer.Rdb
 			// Auto-link: materialize which captured NpcSpawns each resolved area owns (same creature, inside the
 			// bounds), so graduation is a clean FK delete instead of a re-derived bounds match. Runs on the maps that
 			// have resolved areas (the captured ones); uncaptured maps have no spawns to link.
-			var linked = await LinkCapturedSpawns(db, areas);
+			var linked = await LinkCapturedSpawns(db, areas, nameByTemplate);
 
 			return new ResolveStats(name, contain, idprop, raceUnique, name + contain + idprop + raceUnique, areas.Count, linked);
 		}
@@ -368,6 +368,14 @@ namespace Faolan.Importer.Rdb
 			return (x0 - ContainPad, x1 + ContainPad, z0 - ContainPad, z1 + ContainPad);
 		}
 
+		// X/Z distance from a point to an area's roam AABB, 0 inside it.
+		private static float BoundsDistance(NpcSpawnArea a, float x, float z)
+		{
+			var dx = Math.Max(0f, Math.Max(a.BoundsMinX - x, x - a.BoundsMaxX));
+			var dz = Math.Max(0f, Math.Max(a.BoundsMinZ - z, z - a.BoundsMaxZ));
+			return MathF.Sqrt(dx * dx + dz * dz);
+		}
+
 		// The creature-ish name family of a group: lowercased, trailing index removed, a leading "t_" prefix dropped.
 		private static string Family(string? groupName)
 		{
@@ -382,41 +390,95 @@ namespace Faolan.Importer.Rdb
 			return category is "Community" or "Race" or "Superfamily";
 		}
 
-		// Links captured NpcSpawns to the resolved area whose creature + bounds they match. Resets links on the touched
-		// maps first (idempotent), so a re-resolve reflects the current creature assignments.
+		/// <summary>
+		///     The spawn points per live creature an area holds when no capture shows its population: 3.8 measured over
+		///     the 79 resolved areas with captured members (886 points, 233 members), rounded to 4.
+		/// </summary>
+		/// <remarks>
+		///     1010506 ships candidate positions, not a head count, so a pool that fills every point over-populates
+		///     several-fold: Tortage Island's six ape areas hold 40 points and retail kept 7 apes alive across them.
+		/// </remarks>
+		internal const int PointsPerMember = 4;
+
+		/// <summary>
+		///     The population an area keeps alive: the distinct captured placements linked to it, which is what retail
+		///     showed standing there, or <see cref="PointsPerMember" /> of its points when no capture covers it.
+		/// </summary>
+		internal static int PopulationFor(int pointCount, int capturedMembers)
+		{
+			return capturedMembers > 0
+				? capturedMembers
+				: Math.Max(1, (pointCount + PointsPerMember - 1) / PointsPerMember);
+		}
+
+		// Links captured NpcSpawns to the resolved area whose creature + region they match, then sizes every area's
+		// MaxCount from that. Resets links on the touched maps first (idempotent), so a re-resolve reflects the current
+		// creature assignments.
 		//
-		// Capture-derived NPCs are matched to the RDB spawn points without guesswork: same map, same resolved
-		// template, position inside the area's padded bounds. No template is inferred and no
-		// position is snapped - the curated burst-truth position is left exactly as captured, and the only thing
-		// written is a nullable FK the runtime already knows what to do with (`ZonePopulationLoader`: the spawn
-		// becomes a POOL MEMBER, rendering with its captured appearance while the pool owns its respawn and it counts
-		// toward MaxCount, so captured and ambient never double-populate).
+		// Capture-derived NPCs are matched to the RDB spawn points without guesswork: same map, the resolved template or
+		// a template of the same name (Tortage's crocodile areas resolve to one Crocodile template while the captured
+		// crocodiles carry another), position inside the containment region tier 2 votes on - members roam, so a
+		// retail first sighting can sit past the AABB. No position is snapped - the curated burst-truth position is
+		// left exactly as captured, and the only thing written is a nullable FK the runtime already knows what to do
+		// with (`ZonePopulationLoader`: the spawn becomes a POOL MEMBER, rendering with its captured appearance while
+		// the pool owns its respawn and it counts toward MaxCount, so captured and ambient never double-populate).
+		// Rows sharing a PlacementId are one patroller, linked together and counted once.
 		//
 		// The link is a downstream STAMP, and `--only npcs` wipes it - the `only_npcs_drops_stamps` class: the
 		// npc harvest delete+reinserts NpcSpawns, the FK comes back null, and row COUNTS are unchanged so a --dry-run
 		// delta shows nothing. It is idempotently wrong. After any change to the spawn harvest run the full import,
 		// or re-run `--only rdb-npc-spawns --mode overwrite` afterwards to restore it.
-		private static async Task<int> LinkCapturedSpawns(DatabaseContext db, List<NpcSpawnArea> areas)
+		private static async Task<int> LinkCapturedSpawns(DatabaseContext db, List<NpcSpawnArea> areas, IReadOnlyDictionary<uint, string> nameByTemplate)
 		{
-			const float pad = 5f;
 			var resolved = areas.Where(a => a.NpcTemplateId != null).ToList();
 			var maps = resolved.Select(a => a.MapId).ToHashSet();
+			var members = new Dictionary<uint, HashSet<uint>>();
 			var linked = 0;
 			foreach (var mapId in maps)
 			{
-				var mapAreas = resolved.Where(a => a.MapId == mapId).ToList();
-				foreach (var s in await db.NpcSpawns.Where(s => s.MapId == mapId).ToListAsync())
+				var mapAreas = resolved.Select(a => (Area: a, Region: ContainmentRegion(a), Name: nameByTemplate.GetValueOrDefault(a.NpcTemplateId!.Value)))
+					.Where(a => a.Area.MapId == mapId)
+					.ToList();
+				var spawns = await db.NpcSpawns.Where(s => s.MapId == mapId).ToListAsync();
+
+				// One patroller's sightings take the area any of them stands in, so the row the loader draws for it
+				// is always a member.
+				var areaByPlacement = new Dictionary<uint, uint>();
+				var rowArea = new Dictionary<NpcSpawn, uint?>();
+				foreach (var s in spawns)
 				{
-					var area = mapAreas.FirstOrDefault(a =>
-						a.NpcTemplateId == s.NpcTemplateId && s.PositionX >= a.BoundsMinX - pad && s.PositionX <= a.BoundsMaxX + pad && s.PositionZ >= a.BoundsMinZ - pad &&
-						s.PositionZ <= a.BoundsMaxZ + pad);
-					var newLink = area?.Id;
+					var name = nameByTemplate.GetValueOrDefault(s.NpcTemplateId);
+					// Neighbouring areas' padded regions overlap (Tortage's Ape2 and Ape3), so a spawn inside several joins
+					// the one whose roam AABB it stands nearest; first-match would hand one area its neighbour's member.
+					var area = mapAreas.Where(a =>
+							(a.Area.NpcTemplateId == s.NpcTemplateId || (name != null && string.Equals(a.Name, name, StringComparison.Ordinal))) &&
+							s.PositionX >= a.Region.X0 && s.PositionX <= a.Region.X1 && s.PositionZ >= a.Region.Z0 && s.PositionZ <= a.Region.Z1)
+						.OrderBy(a => BoundsDistance(a.Area, s.PositionX, s.PositionZ))
+						.FirstOrDefault().Area;
+					rowArea[s] = area?.Id;
+					if (area != null && s.PlacementId is { } pid)
+						areaByPlacement.TryAdd(pid, area.Id);
+				}
+
+				foreach (var s in spawns)
+				{
+					var newLink = s.PlacementId is { } pid && areaByPlacement.TryGetValue(pid, out var byPlacement)
+						? byPlacement
+						: rowArea[s];
 					if (s.NpcSpawnAreaId != newLink)
 						s.NpcSpawnAreaId = newLink;
-					if (newLink != null)
-						linked++;
+					if (newLink is not { } areaId)
+						continue;
+
+					linked++;
+					if (!members.TryGetValue(areaId, out var set))
+						members[areaId] = set = [];
+					set.Add(s.PlacementId ?? s.Id);
 				}
 			}
+
+			foreach (var a in areas)
+				a.MaxCount = PopulationFor(a.Points.Count, members.GetValueOrDefault(a.Id)?.Count ?? 0);
 
 			await db.SaveChangesAsync();
 			return linked;

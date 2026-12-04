@@ -194,7 +194,7 @@ Field for field, this is everything the two sources hold:
 |---|---|---|
 | shape | **polygon** (x, z ring) + `heights` prism | AABB (min/max XYZ) |
 | spawn points | — | the exact anchors (23,782 `NpcSpawnAreaPoint` rows) |
-| population | — | `MaxCount` |
+| population | — | `MaxCount` (derived: the client ships no head count) |
 | roam paths | — | `pathCount` + the wander polylines |
 | creature | only as free text inside `<name>` | `Category` + `GroupKey` |
 | other | collision-behaviour flags, `scryid`, editor colours (`Color`, `Capped`, `BoundingBoxColor`) | — |

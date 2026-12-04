@@ -107,7 +107,7 @@ namespace Faolan.Importer.Rdb
 						BoundsMaxX = g.BoundsMax.X,
 						BoundsMaxY = g.BoundsMax.Y,
 						BoundsMaxZ = g.BoundsMax.Z,
-						MaxCount = g.SpawnPoints.Count,
+						MaxCount = g.SpawnPoints.Count, // provisional: SpawnAreaResolver sizes it from the captured members
 						RoamPathCount = g.RoamPaths.Count,
 						ResolvedBy = SpawnResolutionSource.None
 					};

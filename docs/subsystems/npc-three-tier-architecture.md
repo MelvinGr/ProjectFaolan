@@ -137,10 +137,9 @@ one map-4020 dump). With the least-crowded rule a point with somebody standing e
 win when every point is exactly occupied, which needs as many members as points — and a pool at that population is
 not topped up. Gated by `AmbientSpawnPlacementTests`.
 
-The fallback is needed even though no area is over-subscribed (`MaxCount` equals the point count exactly on all
-3,970 areas): the client's own points can sit closer together than our spacing radius. 91 areas (2.3%) contain 244
-such pairs, and in exactly those the greedy walk runs out of clear points 195 spawns short of `MaxCount`. Retail
-placed those points that close on purpose, so the answer is to crowd rather than to refuse — the radius is our
+The fallback is needed even though no area is over-subscribed (`MaxCount` is at most the point count; see
+`SpawnAreaResolver.PopulationFor`): the client's own points can sit closer together than our spacing radius. 91
+areas (2.3%) contain 244 such pairs. Retail placed those points that close on purpose, so the answer is to crowd rather than to refuse — the radius is our
 heuristic, the point list is the client's data. Open work tracked in Gitea #906.
 
 ### Cross-map pairs are two true observations

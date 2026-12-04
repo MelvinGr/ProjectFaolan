@@ -70,8 +70,8 @@ unrotated case is ruled out. The full-resolution visual overlay decides it in on
   it the propagation tier is mostly unsupported: a `(Superfamily, 4)` key whose only captured panthers are in
   Tortage would label all of Poitain's groups `Panther`, while Poitain's own captures say Wild Pig and Wild Cow.
   The dashed edge is what makes such an inference visible on the render.
-- Each group's label is `<name> ×<MaxCount>` — its population. `MaxCount` equals the group's anchor-point count
-  for every area in the DB, so the one number says both. Because group boxes overlap and abut, labels are
+- Each group's label is `<name> ×<MaxCount>` — its population: the captured members linked to it, or a quarter of
+  its anchor points where no capture covers it (`SpawnAreaResolver.PopulationFor`). Because group boxes overlap and abut, labels are
   decluttered by nudging each one down (into its own box) until it clears the already-placed ones and the
   character marker; extents are approximated from the font size, since measuring them would need a draw pass.
 - `NpcSpawnArea` and `NpcSpawn` are drawn as distinct layers because they are distinct populations: the former

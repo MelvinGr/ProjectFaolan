@@ -135,8 +135,18 @@ rather than an import gap. Open work tracked in Gitea #886.
 ## How a CAPTURED spawn relates to an area
 
 A capture-derived `NpcSpawn` is LINKED to an area — `NpcSpawn.NpcSpawnAreaId`, a nullable FK — when it is on the
-same map, resolves to the same template, and stands inside the area's padded bounds. 200 spawns across 12 maps
-link that way today. A linked spawn is then a member of that area's POOL: it renders with its captured
+same map, resolves to the same template or one of the same name, and stands inside the containment region the
+resolver's tier 2 votes on (the AABB widened to the anchors, padded 10u). Where several areas' regions cover it, it
+joins the one whose AABB it stands nearest; the sightings of one patroller (a shared `PlacementId`) link together.
+241 spawns link that way today.
+
+**The group carries no population.** The points are candidate positions: retail keeps far fewer creatures alive
+than an area lists points (Tortage Island's six ape groups hold 40 points; the level 1-10 barbarian capture saw 7
+apes across them, one or two per group). So `SpawnAreaResolver.PopulationFor` sets `MaxCount` to the area's distinct
+linked placements, which is what retail showed standing there, and an area no capture covers to a quarter of its
+points (3.8 points per member, measured over the 79 resolved areas with captured members).
+
+A linked spawn is a member of that area's POOL: it renders with its captured
 appearance, the pool owns its respawn, and it counts toward `MaxCount` so the pool tops up only the deficit. That
 is what stops a captured NPC and an ambient one of the same creature standing in the same spot.
 
