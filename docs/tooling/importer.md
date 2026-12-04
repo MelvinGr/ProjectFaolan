@@ -77,7 +77,7 @@ Capture- and DB-sourced, in the default set:
 | `abilities` | ability grants | — |
 | `class-spells` | per-class spell access map (create grants) | — |
 | `characters` | captured characters (incl. other players) and their bodies/gear | `items` |
-| `conversations` | the NPC dialogue graph (whole-corpus rebuild, overwrite-only) | `npcs`, `quests` |
+| `conversations` | the NPC dialogue graph (whole-corpus rebuild; `insert` appends new captures) | `npcs`, `quests` |
 | `character-state` | wallets, hotbar | `characters` |
 | `learned-spells` | per-character learned spell sets | `characters`, `spells` |
 | `character-abilities` | per-character ability sets + combo books | `characters`, `abilities`, `character-state` |
@@ -150,21 +150,30 @@ The write strategy is an explicit, selectable dimension — orthogonal to *which
 
 Rules and edge cases:
 
-- **Per-module support.** Not every module supports every mode (`SupportedModes`). Conversations are *always*
-  a clean rebuild, so it advertises `overwrite` only — the fold is a global partition over every harvested walk
-  (which screens merge, and which need a `Discriminator`, is decided by comparing them against each other), so
-  folding one capture against a database that no longer remembers the rest cannot reproduce the classification.
+- **Per-module support.** Not every module supports every mode (`SupportedModes`). Conversations support
+  `overwrite` (what the default `upsert` falls back to) and `insert`, and the two answer different questions:
+  - **`overwrite` is a clean rebuild.** The fold is a global partition over every harvested walk (which screens
+    merge, and which need a `Discriminator`, is decided by comparing them against each other), so it is correct only
+    over a corpus that is a superset of the one that built the table. Over a smaller set it deletes every screen the
+    missing captures produced.
+  - **`insert` appends** (`ConversationImportOps.AppendConversations`): the given captures are folded on their own and
+    each screen, branch and root is inserted only where its derived id is not stored yet. Nothing is deleted or
+    changed, so a hand-verified row is never touched. This is the mode for adding new captures to a `faolan.db` whose
+    corpus is not at hand:
+    `--only conversations --mode conversations=insert --skip npcs,quests,items,maps,world-objects,spell-effects,spells`.
+    The `--skip` keeps the dependencies from running, because `npcs` would rebuild the spawns of every map the
+    captures visit. The append still needs each speaking NPC's template to be stored: a walk naming one that is not
+    is dropped and counted.
 
-  `--report conversation-fold-stability` measures how much that matters: it folds the corpus, then folds it again
-  with each capture held out in turn, and counts the node ids that MOVE when it is added back. Every
-  dialogue-carrying capture is append-stable (zero ids move).
-
-  The reason is a fact about the DATA, not about the fold. A node's id is
-  `ComputeId(template, contentKey, discriminator)` and the discriminator is the class's **index** within its
-  `(template, contentKey)` group, so an append can only move an existing id by renumbering a group that holds
-  more than one class. The corpus has **zero** nodes above discriminator 0. An incremental importer could be
-  built on that, but it would want this report in its acceptance path (or a discriminator derived from the class
-  rather than from its position, which removes the failure mode outright).
+  The append is sound because of a fact about the DATA, not about the fold. A node's id is
+  `ComputeId(template, contentKey, discriminator)` and the discriminator is the variant's **index** within its
+  `(template, contentKey)` group, so folding a subset reproduces the full fold's ids whenever every group it touches
+  holds one variant on both sides. A group with more than one, in the harvest or in the database, can only be
+  numbered against the walks that built it: the append skips it with its branches and roots and reports the count.
+  A branch or root stored with a different target, and a stored screen the new capture holds more packets of, keep
+  the stored row and are counted, never applied. `--report conversation-fold-stability` measures the same property
+  over a corpus: it folds the corpus, then folds it again with each capture held out in turn, and counts the node ids
+  that MOVE when it is added back.
 - **Characters** advertise `insert` (the default: add what is missing, never touch an existing row) and
   `overwrite`, which is the **refresh**: a character whose row carries `Character.ImportedFromCapture` is deleted
   and rebuilt from the current corpus, so a re-dumped capture can update an imported bag / worn set / stat sheet
