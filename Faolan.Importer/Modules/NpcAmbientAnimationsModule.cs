@@ -19,7 +19,8 @@ namespace Faolan.Importer.Modules
 		public IReadOnlySet<WriteMode> SupportedModes => new HashSet<WriteMode>
 		{
 			WriteMode.Upsert,
-			WriteMode.Overwrite
+			WriteMode.Overwrite,
+			WriteMode.Insert
 		};
 
 		public ImportSource Source => ImportSource.Captures;
@@ -36,7 +37,14 @@ namespace Faolan.Importer.Modules
 			// Faolan.Core.Database/AGENTS.md): a re-harvest must not churn ids. Only the types this run harvested
 			// are cleared, so a narrower corpus does not silently drop a creature whose animations were captured
 			// previously.
-			var touched = harvested.Select(e => e.TemplateId).Where(known.Contains).ToHashSet();
+			//
+			// Insert adds rows only for a type that has none: a stored type's weights were measured over sightings this
+			// run may not hold, so a smaller set must not replace them.
+			var insertOnly = ctx.ModeFor(Name) == WriteMode.Insert;
+			var animated = insertOnly
+				? await ctx.Db.NpcAmbientAnimations.Select(a => a.NpcTemplateId).Distinct().ToHashSetAsync()
+				: [];
+			var touched = harvested.Select(e => e.TemplateId).Where(t => known.Contains(t) && !animated.Contains(t)).ToHashSet();
 			var stale = await ctx.Db.NpcAmbientAnimations.Where(a => touched.Contains(a.NpcTemplateId)).ToListAsync();
 			ctx.Db.NpcAmbientAnimations.RemoveRange(stale);
 
@@ -49,6 +57,9 @@ namespace Faolan.Importer.Modules
 					skipped++;
 					continue;
 				}
+
+				if (!touched.Contains(e.TemplateId))
+					continue; // insert: the type's stored animations stand
 
 				ctx.Db.NpcAmbientAnimations.Add(new Core.Database.Tables.NpcAmbientAnimation
 				{

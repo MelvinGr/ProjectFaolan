@@ -19,7 +19,8 @@ namespace Faolan.Importer.Modules
 		public IReadOnlySet<WriteMode> SupportedModes => new HashSet<WriteMode>
 		{
 			WriteMode.Upsert,
-			WriteMode.Overwrite
+			WriteMode.Overwrite,
+			WriteMode.Insert
 		};
 
 		public ImportSource Source => ImportSource.Captures;
@@ -44,11 +45,15 @@ namespace Faolan.Importer.Modules
 			}
 
 			// A name can map to several templates (e.g. two "Nemedian Archer" types) - every matching type gets the id.
+			// Insert sets only a type with no death behaviour yet, leaving a stored one (and its length) as it is.
+			var insertOnly = ctx.ModeFor(Name) == WriteMode.Insert;
 			var updated = 0;
 			var timed = 0;
 			foreach (var template in await ctx.Db.NpcTemplates.ToListAsync())
 			{
 				if (template.Name == null || !byName.TryGetValue(template.Name, out var death))
+					continue;
+				if (insertOnly && template.DeathBehaviorId != null)
 					continue;
 
 				if (template.DeathBehaviorId != death.BehaviorId)

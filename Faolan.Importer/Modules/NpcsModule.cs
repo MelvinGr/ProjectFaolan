@@ -23,18 +23,21 @@ namespace Faolan.Importer.Modules
 		// session's summoned pets would otherwise become permanent spawns), and the SummonPet rows are what names them.
 		public IReadOnlyList<string> DependsOn => [nameof(ItemsModule), nameof(SpellEffectsModule)];
 
-		// Overwrite only (wipe + rebuild), like conversations. NpcSpawns is a fully-derived burst-truth set with no
-		// hand-edits, so upsert is wrong: it keeps stale rows whose position changed between imports - a walked NPC
-		// accretes a second row at its new spot, and a guard post accretes well past its true burst count.
-		// A default `--only npcs` (mode Upsert) falls back to Overwrite so a re-import always replaces the set cleanly.
+		// Overwrite (wipe + rebuild per map) and Insert, never Upsert. NpcSpawns is a fully-derived burst-truth set with
+		// no hand-edits, keyed on exact position, so a by-key upsert keeps stale rows whose position changed between
+		// imports - a walked NPC accretes a second row at its new spot, and a guard post accretes well past its true
+		// burst count. A default `--only npcs` (mode Upsert) falls back to Overwrite so a re-import replaces the set.
+		// Insert (NpcImportOps.AppendNpcSpawns) is for adding captures when the corpus that built the world is not at
+		// hand: it adds only what no stored NPC of the same type covers, and deletes or changes nothing.
 		public IReadOnlySet<WriteMode> SupportedModes => new HashSet<WriteMode>
 		{
-			WriteMode.Overwrite
+			WriteMode.Overwrite,
+			WriteMode.Insert
 		};
 
 		public ImportSource Source => ImportSource.Captures;
 
-		public string Description => "NPC spawns/types/spells/patrol (burst-truth set, #266; overwrite is scoped to the maps the run saw).";
+		public string Description => "NPC spawns/types/spells/patrol (burst-truth set, #266; overwrite is scoped to the maps the run saw; --mode npcs=insert appends).";
 		public string Name => "npcs";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)
@@ -54,6 +57,15 @@ namespace Faolan.Importer.Modules
 				.Concat(ctx.Db.NpcEncounters.Select(e => e.BossNpcTemplateId))
 				.ToHashSetAsync();
 			var (spawns, patrols, observedTypes) = NpcImportOps.BuildBurstTruthSpawns(ctx.Captures, petNames, classSpecificMaps, triggerSpawnedTypes);
+			var npcSpells = NpcSpellExtractor.Merge(ctx.Captures.SelectMany(c => NpcSpellExtractor.Extract(c.Packets)));
+
+			if (ctx.ModeFor(Name) == WriteMode.Insert)
+			{
+				foreach (var line in await NpcImportOps.AppendNpcSpawns(ctx.Db, spawns, patrols, observedTypes))
+					ctx.Out.WriteLine($"[npcs] {line}");
+				var spellsAppended = await NpcImportOps.AppendNpcSpells(ctx.Db, npcSpells);
+				return new ImportResult($"appended from {spawns.Count} harvested spawns, {npcSpells.Count} npc-spell pairs ({spellsAppended} new).");
+			}
 
 			// Scoped overwrite: the wipe covers only the maps this run actually saw. The spawn set is burst-truth, so
 			// it cannot be row-merged - a walked NPC accretes a second row at its new spot - but a whole-table wipe
@@ -92,7 +104,6 @@ namespace Faolan.Importer.Modules
 			}
 
 			await NpcImportOps.ImportNpcSpawns(ctx.Db, spawns, observedTypes);
-			var npcSpells = NpcSpellExtractor.Merge(ctx.Captures.SelectMany(c => NpcSpellExtractor.Extract(c.Packets)));
 			var spellsAdded = await NpcImportOps.ImportNpcSpells(ctx.Db, npcSpells);
 			await NpcImportOps.ImportPatrolPaths(ctx.Db, patrols);
 
