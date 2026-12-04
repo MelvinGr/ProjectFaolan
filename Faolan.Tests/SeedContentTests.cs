@@ -551,13 +551,10 @@ namespace Faolan.Tests
 
 			Assert.NotEmpty(reaches);
 
-			// Two deliberate exceptions, both hand-seeded with their reason in the seed (SeedShipwreckedCityChain):
-			// 1352 "Talk to Nadini" - Nadini has no imported conversation, so a greeting cannot fire; her spawn is
-			// exactly on the marker. 3492 "Unlock the Acheronian gate" - the gate object stands on the marker.
-			var seededExceptions = new uint[] { 1352 };
-
+			// No exceptions: a talk goal whose NPC has no dialogue yet stays inert until it does, which is better than
+			// completing on the stairs to the NPC's door.
 			var fromMarker = reaches
-				.Where(g => !seededExceptions.Contains(g.GoalId) && QuestObjectiveText.NeedsMoreThanReachingItsMarker(g.Name))
+				.Where(g => QuestObjectiveText.NeedsMoreThanReachingItsMarker(g.Name))
 				.Select(g => $"goal {g.GoalId} '{g.Name}'")
 				.ToList();
 

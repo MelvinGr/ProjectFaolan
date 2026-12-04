@@ -192,12 +192,30 @@ namespace Faolan.Importer.Captures
 			await SeedGoal(db, 10286, 399, QuestGoalType.TalkToNpc, "Laranga"); // VI The Guard - talk the city guard
 			await SeedGoal(db, 10287, 400, QuestGoalType.TalkToNpc, "Tina"); // VII The Barmaid - talk Tina
 
-			// VIII "Nadini" (10915, granted by Tina): the objective is "Talk to Nadini", but Nadini 806 has no
-			// conversation imported, so her greeting cannot fire the talk trigger (PickConversationScreen returns
-			// null). Her spawn (1026/670 on map 4022, the night city) exactly matches the goal marker, so it is wired
-			// as a reach until her dialogue is imported. Chain end: "The Awakening I" is a separate destiny quest, and
-			// Nadini cannot grant it without dialogue.
-			await SeedGoal(db, 10915, 1352, QuestGoalType.ReachArea);
+			// VIII "Nadini" (10915, granted by Tina): "Talk to Nadini". Her greeting is the trigger. The goal's marker
+			// (1026/670 on map 4022) is her spawn, so a reach there completes on the stairs up to her house, before
+			// she is spoken to. Chain end: "The Awakening I" is a separate destiny quest.
+			await CorrectNadiniGoal(db);
+			await SeedGoal(db, 10915, 1352, QuestGoalType.TalkToNpc, "Nadini");
+		}
+
+		/// <summary>
+		///     Resets quest 10915's goal 1352 "Talk to Nadini" when it is the bare reach a seed wired while Nadini had
+		///     no dialogue, so <see cref="SeedShipwreckedCityChain" /> can type it as the talk it is.
+		/// </summary>
+		/// <remarks>
+		///     A wired goal is skipped by <c>IsWired</c> forever, so the reach in a shipped database would outlive the
+		///     seed's fix. Only that exact row is reset: a ReachArea with no target of any kind.
+		/// </remarks>
+		private static async Task CorrectNadiniGoal(DatabaseContext db)
+		{
+			var goal = await db.QuestGoalDefinitions.FirstOrDefaultAsync(g => g.GoalId == 1352 && g.QuestDefinitionId == 10915);
+			if (goal is not { GoalType: QuestGoalType.ReachArea, TargetName: null, QuestItemId: null, TargetWorldObjectId: null })
+				return;
+
+			goal.GoalType = QuestGoalType.None;
+			await db.SaveChangesAsync();
+			Console.WriteLine("Corrected quest 10915: goal 1352 'Talk to Nadini' was a ReachArea that completed on proximity.");
 		}
 
 		/// <summary>
