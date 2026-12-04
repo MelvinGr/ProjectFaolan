@@ -85,7 +85,7 @@ Capture- and DB-sourced, in the default set:
 | `character-bank` | per-character bank contents | `characters`, `items` |
 | `character-sockets` | gems socketed into characters' items | `characters`, `items` |
 | `shops` | vendor shop windows | `items`, `npcs` |
-| `npcs` | NPC spawns/types/spells/patrol (overwrite is scoped to the maps the run saw) | `items`, `spell-effects` |
+| `npcs` | NPC spawns/types/spells/patrol (overwrite is scoped to the maps the run saw; `insert` appends new captures) | `items`, `spell-effects` |
 | `npc-placements` | pools the stationary spawn rows the corpus proves are one NPC seen twice (`PlacementId`) | — |
 | `npc-disposition` | NPC hostility disposition (from `RequestAggroStatus`) | — |
 | `npc-type-appearance` | lifts each creature's morph table + worn equipment from a placement onto its TYPE (DB-sourced) | — |
@@ -175,6 +175,27 @@ Rules and edge cases:
   the stored row and are counted, never applied. `--report conversation-fold-stability` measures the same property
   over a corpus: it folds the corpus, then folds it again with each capture held out in turn, and counts the node ids
   that MOVE when it is added back.
+- **NPCs** support `overwrite` (what `upsert` falls back to) and `insert`. Overwrite replaces the spawns of every map,
+  or (map, class) copy, the run saw, so over a smaller corpus it deletes what the missing captures placed there.
+  **`insert` appends** (`NpcImportOps.AppendNpcSpawns`). Spawns are keyed on exact position and a second capture
+  sees most NPCs somewhere else, so a harvested spawn is added only where none of these already covers it:
+  - a stored spawn or patrol waypoint of the same type, on the same map and class copy, within
+    `NpcImportOps.AppendSameNpcRadius` (that is the same NPC seen again);
+  - a stored ambient spawn area of its type, within `NpcImportOps.AppendAreaMargin` of the bounds (the server fills
+    the area itself, so a placement there would stand on top of the pool);
+  - a stored NPC of another type on the exact spot (its derived id is taken).
+
+  New types are added and stored types are left untouched. A route attaches only to a spawn the run added, and
+  (type, spell) pairs are only added. The report lists every addition per map, which is the line to read before
+  committing. NPCs that a quest script spawns (a dialogue `{spawn ...}`, a cutscene) become permanent placements
+  here exactly as they do in overwrite; only `NpcAmbushes` and `NpcEncounters` keep a trigger spawn out.
+
+  The type-level follow-ups re-measure from the run's captures, so in `upsert` they replace values the stored
+  corpus measured. `npc-disposition`, `npc-combo-class`, `npc-death-behaviors` and `npc-ambient-animations` take
+  `insert`, which fills only a type with no value yet. `npc-type-appearance` never touches a type that already has an
+  appearance, so its `insert` behaves like `upsert`. The full append, with nothing upstream overwritten:
+  `--only npcs --mode insert --skip items,spell-effects,spells` and then
+  `--only npc-placements,npc-disposition,npc-type-appearance,npc-script-events,npc-combo-class,npc-death-behaviors,npc-ambient-animations,npc-follow-pairs --mode insert --skip items,spell-effects,spells,npcs,quests,maps,world-objects,conversations`.
 - **Characters** advertise `insert` (the default: add what is missing, never touch an existing row) and
   `overwrite`, which is the **refresh**: a character whose row carries `Character.ImportedFromCapture` is deleted
   and rebuilt from the current corpus, so a re-dumped capture can update an imported bag / worn set / stat sheet

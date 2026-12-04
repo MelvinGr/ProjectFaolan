@@ -37,7 +37,8 @@ namespace Faolan.Importer.Modules
 		public IReadOnlySet<WriteMode> SupportedModes => new HashSet<WriteMode>
 		{
 			WriteMode.Upsert,
-			WriteMode.Overwrite
+			WriteMode.Overwrite,
+			WriteMode.Insert // the same as Upsert: a type that already carries an appearance is never touched
 		};
 
 		// Derived from the spawn rows already in the database - no captures, no RDB.
