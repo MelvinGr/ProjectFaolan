@@ -20,8 +20,12 @@ namespace Faolan.Core.Database.Repositories
 		Task<ConversationEdge[]> GetConversationEdges(uint fromNodeId);
 
 		// The branches that option `optionId` takes out of the OTHER screens of the NPC who says `fromNodeId`, each with
-		// its destination screen loaded: what the same answer does elsewhere in that NPC's dialogue.
+		// its destination screen and the screen it leaves loaded: what the same answer does elsewhere in that NPC's
+		// dialogue, and from which menu.
 		Task<ConversationEdge[]> GetSameOptionEdgesElsewhere(uint fromNodeId, uint optionId);
+
+		// The ContentKey of one screen (what it says and which options it offers), or null when it is not stored.
+		Task<string?> GetConversationContentKey(uint nodeId);
 		Task<Dictionary<uint, uint>> GetEscortHiddenNpcMap();
 
 		// The NPC templates whose server-opened conversation is triggered by using world object `worldObjectId`.
@@ -131,12 +135,19 @@ namespace Faolan.Core.Database.Repositories
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			var npcTemplateId = ctx.ConversationNodes.Where(n => n.Id == fromNodeId).Select(n => n.NpcTemplateId);
 			return await ctx
-				.ConversationEdges.Include(e => e.To)
+				.ConversationEdges.Include(e => e.From)
+				.Include(e => e.To)
 				.ThenInclude(n => n.Packets)
 				.ThenInclude(p => p.Screens)
 				.ThenInclude(s => s.Parameters)
 				.Where(e => e.OptionId == optionId && e.FromNodeId != fromNodeId && npcTemplateId.Contains(e.From.NpcTemplateId))
 				.ToArrayAsync();
+		}
+
+		public async Task<string?> GetConversationContentKey(uint nodeId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.ConversationNodes.Where(n => n.Id == nodeId).Select(n => n.ContentKey).SingleOrDefaultAsync();
 		}
 
 		// The distinct NPCs whose server-opened conversation this world object triggers. Retail's city door is the
