@@ -457,13 +457,20 @@ namespace Faolan.GameServer.Dialogue
 		///         unconditional and agreeing on both the screen it serves and the quest it grants. "Goodbye" (0) is
 		///         excluded, because each screen has its own farewell. Anything less closes the window, as before.
 		///     </para>
+		///     <para>
+		///         When the branches disagree, the ones clicked on a screen offering exactly the menu on display decide,
+		///         if they agree among themselves: the same option list is the same point in the NPC's script. Laranga's
+		///         1062 leads to "I can't let you in." twice, once with her Nadini option and once without, and her
+		///         greeting offers the Nadini option, so it is the variant that carries it.
+		///     </para>
 		/// </remarks>
 		private async Task<ConversationEdge?> SameOptionElsewhere(uint fromNodeId, uint optionId)
 		{
 			if (optionId == 0)
 				return null;
 
-			var borrowed = BorrowSameOption(await _database.GetSameOptionEdgesElsewhere(fromNodeId, optionId));
+			var elsewhere = await _database.GetSameOptionEdgesElsewhere(fromNodeId, optionId);
+			var borrowed = BorrowSameOption(elsewhere, await _database.GetConversationContentKey(fromNodeId));
 			if (borrowed != null)
 				_logger.LogInformation("Conversation: option {Option} was never walked out of screen 0x{Node:X8}; taking the branch the same option takes elsewhere (to 0x{To:X8}).",
 					optionId, fromNodeId, borrowed.ToNodeId);
@@ -472,18 +479,49 @@ namespace Faolan.GameServer.Dialogue
 
 		/// <summary>
 		///     The one answer the same option's other branches agree on, or null: none, any of them gated, or two that
-		///     differ in the screen they serve or the quest they grant. The rule of <see cref="SameOptionElsewhere" />.
+		///     differ in the screen they serve or the quest they grant - unless the branches out of a screen with the
+		///     same menu as <paramref name="displayedContentKey" /> agree. The rule of <see cref="SameOptionElsewhere" />.
 		/// </summary>
-		internal static ConversationEdge? BorrowSameOption(IReadOnlyList<ConversationEdge> elsewhere)
+		/// <param name="elsewhere">The option's branches out of the NPC's other screens, with <c>From</c> loaded for the tie-break.</param>
+		/// <param name="displayedContentKey">The ContentKey of the screen on display, or null to apply no tie-break.</param>
+		internal static ConversationEdge? BorrowSameOption(IReadOnlyList<ConversationEdge> elsewhere, string? displayedContentKey = null)
 		{
 			if (elsewhere.Count == 0 || elsewhere.Any(e => e.ConditionQuestId != null || e.OptionId == 0))
 				return null;
 
-			var first = elsewhere[0];
-			return elsewhere.Any(e => e.ToNodeId != first.ToNodeId || e.GrantQuestId != first.GrantQuestId)
+			if (OneAnswer(elsewhere) is { } agreed)
+				return agreed;
+
+			if (displayedContentKey == null)
+				return null;
+
+			var menu = OptionsOf(displayedContentKey);
+			var sameMenu = elsewhere.Where(e => e.From != null && OptionsOf(e.From.ContentKey).SequenceEqual(menu)).ToList();
+			return sameMenu.Count == 0
 				? null
-				: first;
+				: OneAnswer(sameMenu);
+
+			static ConversationEdge? OneAnswer(IReadOnlyList<ConversationEdge> edges)
+			{
+				var first = edges[0];
+				return edges.Any(e => e.ToNodeId != first.ToNodeId || e.GrantQuestId != first.GrantQuestId)
+					? null
+					: first;
+			}
 		}
+
+		/// <summary>
+		///     The option buttons a screen offers, in order: the <c>50001</c> entries of its ContentKey.
+		/// </summary>
+		private static List<string> OptionsOf(string contentKey)
+		{
+			return [.. contentKey.Split(',').Where(part => part.StartsWith(OptionCategoryPrefix, StringComparison.Ordinal))];
+		}
+
+		/// <summary>
+		///     The LDB category of an option button inside a ContentKey (<see cref="ConversationNode.ContentKey" />).
+		/// </summary>
+		private const string OptionCategoryPrefix = "50001:";
 
 		/// <summary>
 		///     The gated row to use when several gates pass at once, or null when none does.
