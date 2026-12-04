@@ -40,9 +40,9 @@ namespace Faolan.Importer.Rdb
 		// `Akil-Atsu`), which also stops it at the trailing qualifier retail appends ("at the refugee camp", "on the
 		// Lacheish Plains").
 		//
-		// It requires a Capitalised word, so a sentence naming a role yields nothing - "Talk to the city guard",
-		// "Talk to the Red Hand Sergeant". That is deliberate: those need the goal's marker to say which NPC is meant,
-		// and 868 of 7,317 goals carry no marker at all.
+		// It requires a Capitalised word right after the to/with, so an article-led phrase yields nothing here - "Talk
+		// to the city guard", "Talk to the Red Hand Sergeant". Those go to `DescribedRecipient` instead, which the caller
+		// accepts only when it is the exact name of one NPC template.
 		public static readonly Regex Recipient = new Regex(@"\b(?:to|with)\s+([A-Z][\w'\-]*(?:\s+[A-Z][\w'\-]*)?)", RegexOptions.Compiled);
 
 		// The two precondition shapes the client states in a goal's text. They are recorded, not used to refuse the
@@ -54,10 +54,53 @@ namespace Faolan.Importer.Rdb
 		//   "…to Itsing When You Have Become an Acolyte (Rank 1)"  -> title "Acolyte", rank 1
 		public static readonly Regex RankPrecondition = new Regex(@"When You Have Become (?:an?\s+)?([A-Za-z][\w \-']*?)\s*\(\s*Rank\s+(\d+)\s*\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+		// The phrase after the last to/with when it opens with an article: "to the slavemaster Shenti-Aku", "to the Red
+		// Hand Sergeant", "to the Velona at the Trading Post".
+		private static readonly Regex ArticleRecipient = new Regex(@"\b(?:to|with)\s+((?:the|a|an)\s+.*)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+		// The lowercase descriptors the client puts before a name: "the slavemaster Shenti-Aku".
+		private static readonly Regex LeadingDescriptors = new Regex(@"^(?:[a-z][\w'\-]*\s+)+", RegexOptions.Compiled);
+
+		// The trailing qualifier closing a described recipient: "…Velona at the Trading Post", "…Refugee from Corvo".
+		private static readonly Regex DescribedQualifier = new Regex(@"\s+(?:from|in|at|on|near|inside|around|within|for|about|outside)\s+.*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
 		// Everything one objective sentence states. `Recipient` is null when the sentence names nobody the pattern can
-		// take - a role rather than a name - which is a different outcome from "not a talk objective at all", so both
-		// are reported and the caller counts them apart.
-		public readonly record struct ObjectiveRead(bool IsTalkShape, string? Recipient, uint? RequiredLevel, string? RequiredRankTitle, uint? RequiredRank);
+		// take, which is a different outcome from "not a talk objective at all", so both are reported and the caller
+		// counts them apart.
+		//
+		// `DescribedRecipient` is set only for a talk shape with no `Recipient`: the article-led phrase with its
+		// article, lowercase descriptors and trailing qualifier removed ("the slavemaster Shenti-Aku" -> "Shenti-Aku",
+		// "the Red Hand Sergeant" -> "Red Hand Sergeant"; "the city guard" -> null). It may be a role, so it is only a
+		// candidate: the caller takes it through `UniqueCatalogName`, which accepts it when exactly one NPC template is
+		// named that. A role several templates carry ("the Tortage Smuggler", "the Refugee from Corvo") would complete
+		// on any of them, so it stays unwired.
+		public readonly record struct ObjectiveRead(bool IsTalkShape, string? Recipient, uint? RequiredLevel, string? RequiredRankTitle, uint? RequiredRank, string? DescribedRecipient = null);
+
+		// Catalog names held by exactly one template, mapped case-insensitively to the catalog spelling. The set
+		// `DescribedRecipient` is resolved against.
+		public static Dictionary<string, string> UniqueCatalogNames(IEnumerable<string?> templateNames)
+		{
+			var unique = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+			var shared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			foreach (var name in templateNames)
+			{
+				if (name is not { Length: > 0 } || shared.Contains(name))
+					continue;
+				if (!unique.TryAdd(name, name))
+				{
+					unique.Remove(name);
+					shared.Add(name);
+				}
+			}
+
+			return unique;
+		}
+
+		// The catalog spelling of a described recipient, or null when it is not the name of exactly one template.
+		public static string? UniqueCatalogName(string? described, IReadOnlyDictionary<string, string> uniqueNames)
+		{
+			return described is { Length: > 0 } && uniqueNames.TryGetValue(described, out var spelled) ? spelled : null;
+		}
 
 		public static ObjectiveRead Read(string? objective)
 		{
@@ -84,8 +127,21 @@ namespace Faolan.Importer.Rdb
 					? m[^1].Groups[1].Value
 					: null;
 
-			return new ObjectiveRead(isTalk, named?.Trim() is { Length: > 0 } who ? who : null,
-				level, rank.Success ? rank.Groups[1].Value.Trim() : null, rank.Success ? uint.Parse(rank.Groups[2].Value) : null);
+			var recipient = named?.Trim() is { Length: > 0 } who ? who : null;
+			var described = isTalk && recipient is null ? Described(LevelPrecondition.Replace(nameText, "").Trim()) : null;
+
+			return new ObjectiveRead(isTalk, recipient,
+				level, rank.Success ? rank.Groups[1].Value.Trim() : null, rank.Success ? uint.Parse(rank.Groups[2].Value) : null, described);
+		}
+
+		private static string? Described(string text)
+		{
+			if (ArticleRecipient.Match(text) is not { Success: true } m)
+				return null;
+
+			var phrase = DescribedQualifier.Replace(m.Groups[1].Value.Trim(), "");
+			phrase = LeadingDescriptors.Replace(LeadingArticle.Replace(phrase, ""), "").Trim();
+			return phrase.Length > 0 && char.IsUpper(phrase[0]) ? phrase : null;
 		}
 
 		// A HAND-in: the player carries something to someone. Distinct from the pure talk shapes above because an item

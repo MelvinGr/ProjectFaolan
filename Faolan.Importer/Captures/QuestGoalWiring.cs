@@ -407,7 +407,9 @@ namespace Faolan.Importer.Captures
 		private static async Task TypeTalkGoalsFromCatalogName(DatabaseContext db)
 		{
 			var goals = await db.QuestGoalDefinitions.Where(g => g.Name != null && g.Name != "").ToListAsync();
-			var npcNames = (await db.NpcTemplates.Where(t => t.Name != null).Select(t => t.Name!).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var templateNames = await db.NpcTemplates.Where(t => t.Name != null).Select(t => t.Name!).ToListAsync();
+			var npcNames = templateNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var uniqueNames = QuestObjectiveText.UniqueCatalogNames(templateNames);
 			// A TalkToNpc goal advances only once a greeting is served, so an NPC with no ConversationNode rows cannot
 			// complete one however correctly it is wired. Counted apart from "NPC missing" because the fix differs: one
 			// needs the map's spawns, the other a capture of the dialogue.
@@ -423,10 +425,11 @@ namespace Faolan.Importer.Captures
 				if (!read.IsTalkShape)
 					continue;
 
-				if (read.Recipient is not { } recipient)
+				// "Talk to the Red Hand Sergeant" names its NPC only through an article-led phrase, taken when exactly
+				// one template carries it; "Talk to the city guard" names a role, which only the goal's marker could
+				// resolve, and many goals have none.
+				if ((read.Recipient ?? QuestObjectiveText.UniqueCatalogName(read.DescribedRecipient, uniqueNames)) is not { } recipient)
 				{
-					// The sentence names a role, not a name - "Talk to the city guard", "Talk to the Red Hand
-					// Sergeant". Only the goal's marker can say which NPC that is, and many goals have none.
 					noName++;
 					continue;
 				}
