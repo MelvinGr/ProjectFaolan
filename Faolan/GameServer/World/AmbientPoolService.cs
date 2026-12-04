@@ -19,11 +19,11 @@ namespace Faolan.GameServer.World
 	/// </summary>
 	/// <remarks>
 	///     Each resolved <c>NpcSpawnArea</c> becomes a pool that keeps about <c>MaxCount</c> of its creature alive
-	///     within the group's area. The initial fill spawns one per RDB point, each member roams the group's points as
-	///     its patrol waypoints and fades on death, and <see cref="Replenish" /> respawns the deficit at a free point.
-	///     Members are built whole from the creature type. On the Tortage beach (4010), for example, the four
-	///     T_Crocodile areas become four crocodile pools of 8, 7, 8 and 11, each holding that many crocodiles roaming
-	///     its stretch of shore and refilled as the player kills them.
+	///     within the group's area. The initial fill tops up the captured members to <c>MaxCount</c> at free RDB points,
+	///     each member roams the group's points as its patrol waypoints and fades on death, and
+	///     <see cref="Replenish" /> respawns the deficit at a free point. Members are built whole from the creature
+	///     type. On the Tortage beach (4010), for example, the four T_Crocodile areas become crocodile pools of 4, 1, 3
+	///     and 3 - the crocodiles retail showed in each - out of 8, 7, 8 and 11 points.
 	///     <para>
 	///         This service owns the pool state and the spawning and sends nothing: <see cref="Replenish" /> hands each
 	///         newly spawned member back to the caller, which streams it to the players in range. That is why it holds
@@ -233,13 +233,11 @@ namespace Faolan.GameServer.World
 			// Picking the point whose nearest live member is furthest makes that collision impossible while the pool is
 			// under strength, which is the only time anything is spawned: a point with somebody standing exactly on it
 			// scores 0 and a point with nobody on it scores more, so an exact-coordinate point can only win if every
-			// point is exactly occupied, which needs as many members as points. MaxCount equals the point count on all
-			// 3,970 shipped areas, so a pool at that population is not topped up at all.
+			// point is exactly occupied, which needs as many members as points. MaxCount is at most the point count
+			// (SpawnAreaResolver.PopulationFor), so a pool at that population is not topped up at all.
 			//
-			// The fallback does not fire because of over-subscription: measured over the shipped data, MaxCount equals
-			// the point count exactly on every one of the 3,970 areas. It fires because the client's own points can sit
-			// closer together than this spacing radius - 91 areas (2.3%) contain 244 such pairs, and in exactly those
-			// 91 the greedy walk runs out of clear points 195 spawns before MaxCount. Retail placed those points that
+			// The fallback does not fire because of over-subscription. It fires because the client's own points can sit
+			// closer together than this spacing radius - 91 areas (2.3%) contain 244 such pairs. Retail placed those points that
 			// close deliberately, so the right answer is to crowd rather than to refuse: the spacing radius is our
 			// heuristic and the point list is the client's data.
 			var best = points[0];
