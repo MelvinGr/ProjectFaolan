@@ -349,11 +349,12 @@ namespace Faolan.GameServer.World
 		///         So the only rule that matters is never to attribute a death to the player itself, and the cause must
 		///         not matter: a melee mob, a bleed whose caster has since died, a GM kill and an environmental death
 		///         must all resurrect instantly. The last attacker is preferred even if it has since died or despawned,
-		///         then the nearest hostile, and the player's own handle only when there was no attacker at all - the
-		///         one case that still waves.
+		///         then the nearest live hostile, then any NPC near the body - a player logging in dead has no
+		///         attacker at all. The player's own handle is left only for a zone with nothing in it, the one case that
+		///         still waves.
 		///     </para>
 		/// </remarks>
-		private uint ResolveKiller(WorldEntity player, Vector3 deathPosition, uint mapId, uint selfHandle)
+		internal uint ResolveKiller(WorldEntity player, Vector3 deathPosition, uint selfHandle)
 		{
 			// The last thing that hit them wins, alive or not: a stale or dead handle is fine, because it is not the
 			// local player, so the client takes the instant path. This is what keeps a bleed kill instant when the
@@ -361,16 +362,19 @@ namespace Faolan.GameServer.World
 			if (player.LastAttackerHandle is { } lastAttacker && lastAttacker != selfHandle)
 				return lastAttacker;
 
-			if (_world.TryGetZone(mapId, out var zone))
-			{
-				var nearest = zone
-					.EntitiesInRange(deathPosition, WorldSimulation.PlayerInterestRange, selfHandle)
-					.Where(e => e is { Hostile: true, IsDead: false })
-					.OrderBy(e => Vector3.Distance(e.Position, deathPosition))
-					.FirstOrDefault();
-				if (nearest != null)
-					return nearest.Handle;
-			}
+			// The player's own instance, never TryGetZone(mapId): Tortage is solo-instanced, and the map's default
+			// instance holds none of the mobs around this player, so the search would come back empty and name the
+			// player - the wave countdown, which this server never ends.
+			var zone = _world.ZoneForEntity(player);
+			var near = zone
+				.EntitiesInRange(deathPosition, WorldSimulation.PlayerInterestRange, selfHandle)
+				.Where(e => !e.IsPlayer)
+				.OrderBy(e => Vector3.Distance(e.Position, deathPosition))
+				.ToList();
+			// The nearest live hostile reads best; with none about, any NPC will do, because all the client asks of the
+			// handle is that it is not the local player.
+			if ((near.FirstOrDefault(e => e is { Hostile: true, IsDead: false }) ?? near.FirstOrDefault()) is { } killer)
+				return killer.Handle;
 
 			return selfHandle;
 		}
@@ -440,7 +444,7 @@ namespace Faolan.GameServer.World
 			// stat 0x546, the wave-respawn timer, to 15 - a second wave trigger. The dead state is driven entirely by
 			// the BccIIR below, so the effect is redundant.
 			var handle = character.Id;
-			var killer = ResolveKiller(playerEntity, deathPosition, character.MapId, handle);
+			var killer = ResolveKiller(playerEntity, deathPosition, handle);
 			await _output.SendDeathPose(client, handle, deathPosition);
 			await _output.SendDeathTrigger(client, handle, killer);
 			await _output.SendResurrectionSpots(client, deathPosition, [spot]);
