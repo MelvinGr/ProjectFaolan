@@ -850,6 +850,8 @@ origin->this-tick position, facing travel direction) so nearby viewers watch it 
 spawn it disengages *immediately*, walks home (ignoring re-aggro, `NpcRoute.Returning`), and heals on arrival.
 Losing the target out in the field also sends it home, but only after `NpcChaseDeaggroDelaySeconds` of standing
 its ground (`NpcRoute.TargetLostAt`), so stepping out of aggro range and straight back in is one engagement.
+Killing its player sends it home at once, without the delay and with its grudge (`WorldEntity.LastAttackerHandle`)
+cleared, and a dead player draws no aggro, so a player revived nearby is not picked straight back up.
 Verified in-client (it moves + leashes + stops on de-aggro).
 
 ### Each attacker chases its own slot, and the ring is retail's

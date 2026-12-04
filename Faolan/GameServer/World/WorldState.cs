@@ -436,6 +436,14 @@ namespace Faolan.GameServer.World
 				// long gone (~33s) before the respawn (~150s) puts the creature back.
 				if (entity.IsDead)
 				{
+					// Killed while engaged: death clears InCombat without the disengage path, so release the aggro on the
+					// player it was fighting here, once, on the first tick of the corpse.
+					if (entity.AggroTarget is { } hated)
+					{
+						entity.AggroTarget = null;
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcAggroReleased, hated));
+					}
+
 					switch (entity.TickCorpse(deltaSeconds))
 					{
 						case CorpseStage.Drop:
@@ -622,6 +630,16 @@ namespace Faolan.GameServer.World
 				// re-aggro) so a player hovering at the edge cannot ping-pong it. A returning NPC walks back, then
 				// heals to full on arrival. Territory is spawn plus - for a patroller - its route; measured against
 				// spawn alone, the wander and this check would fight over every far anchor.
+				// The player it was fighting is dead: the fight is won, so it goes home instead of standing over the body
+				// until the player revives beside it and is picked up again. Its grudge goes too, or RecentAttackerOf
+				// would re-engage the revived player from across the clearing.
+				if (entity.AggroTarget is { Vitals.IsDead: true } || IsDeadPlayer(zone, entity.LastAttackerHandle))
+				{
+					entity.LastAttackerHandle = null;
+					if (homeDist > NpcMeleeRange)
+						entity.Route.Returning = true;
+				}
+
 				if (entity.Route.BeyondLeash(entity.Position, homeDist, NpcLeashRange))
 					entity.Route.Returning = true;
 
@@ -808,6 +826,16 @@ namespace Faolan.GameServer.World
 					return;
 
 				e.InCombat = inCombat;
+				// Engaging remembers the player it hated, and disengaging hands that player to the exit effect so the
+				// broadcaster can release the aggro it pushed on engage.
+				if (inCombat)
+					e.AggroTarget = target is { IsPlayer: true } ? target : null;
+				else
+				{
+					target = e.AggroTarget;
+					e.AggroTarget = null;
+				}
+
 				effects.Add(new WorldTickEffect(e, inCombat
 					? WorldTickEffectType.NpcEnterCombat
 					: WorldTickEffectType.NpcExitCombat, target));
@@ -1041,12 +1069,18 @@ namespace Faolan.GameServer.World
 		//
 		// Still honours `Invisible`, which is the one gate that is not about noticing: `.invisible` means "draw no
 		// aggro" by GM fiat, and a GM who turns it on mid-fight should stop being chased.
+		// Whether a handle names a player lying dead in this zone.
+		private static bool IsDeadPlayer(Zone zone, uint? handle)
+		{
+			return handle is { } h && zone.TryGet(h, out var player) && player is { IsPlayer: true, Vitals.IsDead: true };
+		}
+
 		private static WorldEntity? RecentAttackerOf(Zone zone, WorldEntity npc)
 		{
 			if (npc.LastAttackerHandle is not { } attacker || !npc.InCombatWithin(NpcIrritationForgetSeconds))
 				return null;
 
-			return zone.TryGet(attacker, out var player) && player is { IsPlayer: true, Invisible: false }
+			return zone.TryGet(attacker, out var player) && player is { IsPlayer: true, Invisible: false } && player.Vitals is not { IsDead: true }
 				? player
 				: null;
 		}
@@ -1059,6 +1093,8 @@ namespace Faolan.GameServer.World
 			foreach (var player in zone.PlayersInRange(npc.Position, range))
 			{
 				if (player.Invisible) // .invisible: a hidden player draws no aggro
+					continue;
+				if (player.Vitals is { IsDead: true }) // a corpse is not a target
 					continue;
 				if (!npc.IsVisibleTo(player)) // a quest-gated NPC (e.g. Scavenger Tuut) must not aggro/attack a player it
 					continue; // was never streamed to - else the player takes hits from an invisible body
