@@ -229,6 +229,12 @@ namespace Faolan.Core.Database.Tables
 		public uint Kdtree { get; set; } // proto field 1 (nonzero on ~32% - a kd-tree node ref)
 		public uint SubOpcode { get; set; }
 		public uint? QuestItemEffect { get; set; } // proto field 6 (present on ~23%)
+
+		// The item a QuestItemEffect pickup hands over, harvested from a capture where it was used: the player's
+		// UseDynel on this object and the DispatchAddItem that followed (QuestPickupExtractor). Each pickup is one
+		// item - the Tortage stall props give a Rolling Pin, a Roll of Leather and a Meat Cleaver - so the pickup is
+		// keyed here and never guessed from the player's quests. Null where no capture used the object.
+		public uint? PickupItemId { get; set; }
 		public uint? WaypointType { get; set; } // proto field 7 (present on zone-label objects)
 
 		// Whether this object spawns for a player holding `activeQuestIds` - i.e. whether it is sent at world entry. A

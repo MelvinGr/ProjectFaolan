@@ -527,15 +527,15 @@ namespace Faolan.GameServer.Behavior
 				case InteractAction.None:
 				default:
 				{
-					// A quest-item pickup (QuestItemEffect dynel, e.g. a quarry Stone Brick): grant the collect goal's
-					// item and play the node's harvest visual (the node stays, retail-style - the same brick is
-					// harvested again seconds later in the corpus), but only while a matching collect quest is active
+					// A quest-item pickup (QuestItemEffect dynel, e.g. a quarry Stone Brick): grant the node's own item
+					// and play its harvest visual (the node stays, retail-style - the same brick is harvested again
+					// seconds later in the corpus), but only while a collect goal wants that item
 					// (ResolveCollectPickupItem returns null otherwise, so the brick is inert for a player without
 					// Shipwrecked V). Handled here before the generic open path. The goal is advanced by the grant, not
 					// here - GrantItemToBackpack ticks it, so a pickup counts exactly once.
 					if (await _worldObjects.IsQuestPickup(client, target))
 					{
-						if (await _questProgression.ResolveCollectPickupItem(client) is { } pickedItem)
+						if (await _questProgression.ResolveCollectPickupItem(client, _worldObjects.PickupItemAt(client, target)) is { } pickedItem)
 						{
 							// The node is marked harvested only if something actually arrived: otherwise the pickup
 							// plays the whole animation - fade out, "it grows back in 14s", regrow - and puts nothing in

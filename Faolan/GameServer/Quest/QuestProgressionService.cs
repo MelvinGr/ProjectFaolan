@@ -372,35 +372,51 @@ namespace Faolan.GameServer.Quest
 
 		/// <summary>
 		///     The player interacted with a quest-pickup world object - a QuestItemEffect dynel such as a quarry stone
-		///     brick. One item per call.
+		///     brick or a Tortage stall prop. One item per call.
 		/// </summary>
+		/// <param name="pickupItemId">The item this object hands over (<c>WorldObject.PickupItemId</c>), or null when no capture used it.</param>
 		/// <remarks>
 		///     Resolve only: it deliberately does not advance the goal. The caller grants the item, and the grant is what
 		///     ticks the goal (AdvanceCollectGoals, off GrantItemToBackpack); advancing here as well would double-count
-		///     every pickup.
+		///     every pickup. The rule is <see cref="PickupItemFor" />.
 		/// </remarks>
-		/// <returns>
-		///     The item the node should hand over - the TrailingRefId of the first active, still-incomplete CollectItem
-		///     goal - or null when no collect quest is active, which is what makes the brick nodes inert for a player
-		///     without Shipwrecked V.
-		/// </returns>
-		public async Task<uint?> ResolveCollectPickupItem(INetworkClient client)
+		/// <returns>The item to hand over, or null when the pickup gives this player nothing.</returns>
+		public async Task<uint?> ResolveCollectPickupItem(INetworkClient client, uint? pickupItemId)
 		{
 			var character = client.Session.Character;
 
+			// Every collect goal still short of its count, across all active quests - a quest can ask for several
+			// things at once (Dead Men's Tools: a Meat Cleaver, a Roll of Leather and a Rolling Pin).
+			var wanted = new List<uint>();
 			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
 			{
-				var goal = def.Goals.FirstOrDefault(g => g.GoalType == QuestGoalType.CollectItem);
-				if (goal == null || goal.TrailingRefId == 0)
-					continue;
-
-				if (await GoalProgressOf(character.Id, quest, def, goal) >= GoalRequired(quest, def, goal))
-					continue; // this collect goal is already full
-
-				return goal.TrailingRefId;
+				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.CollectItem && g.TrailingRefId != 0))
+				{
+					if (await GoalProgressOf(character.Id, quest, def, goal) < GoalRequired(quest, def, goal))
+						wanted.Add(goal.TrailingRefId);
+				}
 			}
 
-			return null;
+			return PickupItemFor(pickupItemId, wanted);
+		}
+
+		/// <summary>
+		///     What a pickup hands over, given the item it is known to give and the items the player's open collect goals
+		///     still want.
+		/// </summary>
+		/// <remarks>
+		///     A pickup gives its own item and nothing else, and only while a goal wants it - which is what keeps a
+		///     node inert for a player without the quest. Using a Tortage stall's Rolling Pin while also collecting
+		///     Sparkling Blue Stones must not hand over a stone. A pickup no capture used has no known item; it gives the
+		///     one item an open goal wants when exactly one is wanted, and nothing when several are, rather than guess.
+		/// </remarks>
+		internal static uint? PickupItemFor(uint? pickupItemId, IReadOnlyCollection<uint> wanted)
+		{
+			if (pickupItemId is { } item)
+				return wanted.Contains(item) ? item : null;
+
+			var distinct = wanted.Distinct().ToList();
+			return distinct.Count == 1 ? distinct[0] : null;
 		}
 
 		/// <summary>
