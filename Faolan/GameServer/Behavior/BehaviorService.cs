@@ -498,7 +498,7 @@ namespace Faolan.GameServer.Behavior
 					}
 					else if (dest.DestMapId == currentMap && dest.ArrivalPosition is { } samePos)
 						// Same-playfield door (e.g. the Thirsty Dog Inn): relocate in place, no loading screen.
-						await _simulation.RelocateSameMap(client, samePos);
+						await _simulation.RelocateSameMap(client, samePos, dest.ArrivalRotation);
 					else if (dest.AcgPlayfieldClass != 0)
 						// An instanced destination (the Tortage rowboat to White Sands). Retail raises its own bind box
 						// - "this instance will be bound to you" - instead of teleporting, and the trip only runs when

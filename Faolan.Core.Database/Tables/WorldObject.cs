@@ -165,6 +165,21 @@ namespace Faolan.Core.Database.Tables
 		public float? DestinationY { get; set; }
 		public float? DestinationZ { get; set; }
 
+		// The facing the player arrives with, as the same-map n3Teleport states it inline. Only a same-playfield door
+		// carries one: a cross-map announce leaves its transform at identity and states the arrival in its spawn blob,
+		// and the destination map faces the player. The four components are written together. The Thirsty Dog Inn's
+		// door turns the player to (0, 0.7934, 0, 0.6087) on day Tortage and (0, 0.7660, 0, 0.6428) on night Tortage
+		// in a level 1-10 barbarian capture.
+		public float? DestinationRotationX { get; set; }
+		public float? DestinationRotationY { get; set; }
+		public float? DestinationRotationZ { get; set; }
+		public float? DestinationRotationW { get; set; }
+
+		[NotMapped]
+		public Quaternion? DestinationRotation => DestinationRotationW == null
+			? null
+			: new Quaternion(DestinationRotationX!.Value, DestinationRotationY!.Value, DestinationRotationZ!.Value, DestinationRotationW.Value);
+
 		// --- the display element, columnized (see InnerElement) ---------------------------------------------------
 		// Proto field 3 is a string, and every captured value is a serialized remoteformat inner element: an LDB
 		// reference (by id or name token) or a nested parameter-less remoteformat root. It is stored as columns and

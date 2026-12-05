@@ -217,7 +217,7 @@ namespace Faolan.GameServer.World
 
 			var name = obj.Name ?? WorldObjectDisplay.ToWire(obj) ?? "?";
 			var teleport = obj.DestinationMapId is { } destMap
-				? new ZoneLineDestination(destMap, obj.DestinationPosition, name, obj.DestinationPlayfieldClass ?? 0)
+				? new ZoneLineDestination(destMap, obj.DestinationPosition, name, obj.DestinationPlayfieldClass ?? 0, obj.DestinationRotation)
 				: new ZoneLineDestination(0, null, name);
 			return Task.FromResult(new UsedObjectInteraction(obj.InteractAction, teleport, obj.Id));
 		}
