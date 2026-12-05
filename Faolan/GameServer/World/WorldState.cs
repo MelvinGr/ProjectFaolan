@@ -858,7 +858,7 @@ namespace Faolan.GameServer.World
 
 				if (targetDistance > attackRange)
 				{
-					entity.ArmAttackCooldown(NpcAttackInterval); // still out of range: wind up for arrival
+					entity.WindUpAttack(deltaSeconds); // still out of range: the chase winds the swing up for arrival
 					continue;
 				}
 
@@ -1210,7 +1210,7 @@ namespace Faolan.GameServer.World
 				{
 					StepAndStream(pet, dx, dz, dist, NpcContactRange, WorldTickEffectType.NpcMove, target);
 					pet.FacingTargetHandle = null;
-					pet.ArmAttackCooldown(NpcAttackInterval); // still out of reach: wind up for arrival
+					pet.WindUpAttack(deltaSeconds); // still out of reach: the run-in winds the swing up for arrival
 					return true;
 				}
 
