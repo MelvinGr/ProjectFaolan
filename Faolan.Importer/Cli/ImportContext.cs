@@ -55,6 +55,11 @@ namespace Faolan.Importer.Cli
 		public string? DumpTemplatesDir { get; init; }
 
 		/// <remarks>
+		///     <c>--module-arg</c>: an argument for the opt-in modules that take one; its meaning is per module.
+		/// </remarks>
+		public string? ModuleArg { get; init; }
+
+		/// <remarks>
 		///     Sub-options for the rdb-* modules. A module's out-of-database write paths must be suppressed under
 		///     <see cref="DryRun" /> by the module itself.
 		/// </remarks>

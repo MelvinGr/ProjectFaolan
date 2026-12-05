@@ -24,17 +24,40 @@ namespace Faolan.Importer.Cli
 
 		private static void SpawnCoverage(IReadOnlyList<NamedCapture> captures, string? arg)
 		{
-			if (!uint.TryParse(arg, NumberStyles.None, CultureInfo.InvariantCulture, out var mapId))
+			// <mapId> or <mapId>:<npc name>; a name also lists every captured instance of it, per capture.
+			var parts = (arg ?? "").Split(':', 2);
+			if (!uint.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var mapId))
 			{
-				Console.WriteLine("spawn-coverage: --report-arg <mapId> (e.g. 4020)");
+				Console.WriteLine("spawn-coverage: --report-arg <mapId>[:<npc name>] (e.g. 4020 or \"4020:Tortage Pirate\")");
 				return;
 			}
 
-			var captured = captures.SelectMany(c => NpcSpawnExtractor.Extract(c.Packets)).Where(e => e.MapId == mapId && e.TemplateId != 0)
-				.Select(e => (e.TemplateId, e.Name, Pos: new Vector3(e.X, e.Y, e.Z))).ToList();
+			var name = parts.Length > 1 ? parts[1] : null;
+			bool Named(string? n) => name == null || string.Equals(n, name, StringComparison.OrdinalIgnoreCase);
+
+			var perCapture = captures.Select(c => (c.Name, Spawns: NpcSpawnExtractor.Extract(c.Packets).Where(e => e.MapId == mapId && e.TemplateId != 0 && Named(e.Name)).ToList())).ToList();
+			var captured = perCapture.SelectMany(c => c.Spawns).Select(e => (e.TemplateId, e.Name, Pos: new Vector3(e.X, e.Y, e.Z))).ToList();
 
 			using var db = OpenDb();
-			var stored = db.NpcSpawns.AsNoTracking().Include(s => s.NpcTemplate).Where(s => s.MapId == mapId).ToList();
+			var stored = db.NpcSpawns.AsNoTracking().Include(s => s.NpcTemplate).Where(s => s.MapId == mapId).ToList().Where(s => Named(s.NpcTemplate?.Name)).ToList();
+
+			if (name != null)
+			{
+				// A handle is reused over a capture, so an instance is a run of spawns on one handle and type; its first
+				// position is where it stood when first streamed, its others where it was on each re-stream.
+				foreach (var (captureName, spawns) in perCapture)
+				{
+					Console.WriteLine($"--- captured in {captureName}:");
+					foreach (var g in spawns.GroupBy(e => (e.Handle, e.TemplateId)))
+					{
+						var positions = g.Select(e => new Vector3(e.X, e.Y, e.Z)).ToList();
+						var spread = positions.Max(p => Vector3.Distance(p, positions[0]));
+						Console.WriteLine($"  0x{g.Key.Handle:X6} t{g.Key.TemplateId,-6} x{positions.Count,-3} first ({positions[0].X:F1}, {positions[0].Y:F1}, {positions[0].Z:F1})  spread {spread:F1}u");
+					}
+				}
+
+				Console.WriteLine();
+			}
 
 			Console.WriteLine($"=== spawn coverage, map {mapId}: {stored.Count} stored spawn(s), {captured.Count} captured spawn record(s) ===");
 			Console.WriteLine($"    match radius {SpawnMatchRadius}u, coverage radius {SpawnCoverageRadius}u");

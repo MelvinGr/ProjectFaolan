@@ -171,6 +171,7 @@ namespace Faolan.Importer.Cli
 				CreateCaptures = createCaptures,
 				RdbProxyBase = options.RdbProxy ?? options.Configuration.CdnPublicAddress,
 				DumpTemplatesDir = options.DumpTemplates,
+				ModuleArg = options.ModuleArg,
 				Mode = mode,
 				ModeOverrides = overrides,
 				DryRun = dryRun,
