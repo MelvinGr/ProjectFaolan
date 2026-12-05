@@ -401,7 +401,7 @@ namespace Faolan.GameServer.World
 			// there is nothing left to re-place her; the server keeps stepping its model for quest and combat logic only.
 			// An escort's bind is decided by the tick (TickEscort), which marks her bound as it queues this; only a
 			// streamed follower's steps are filtered here.
-			var escort = npc.OwnerHandle == null && leader.IsPlayer;
+			var escort = leader.IsPlayer; // an escort or a pet: the escort follow decides its bind
 			if (!escort && npc.FormationBoundTo == leader.Handle)
 			{
 				TraceMove("follow-held", npc, npc.MoveFrom, npc.MoveEnd, npc.MoveSegmentSeconds);
@@ -410,9 +410,10 @@ namespace Faolan.GameServer.World
 
 			npc.FormationBoundTo = leader.Handle;
 
-			// A pet or an NPC-led formation takes its ring slot; an escort walks directly behind the player. Retail's
-			// escort task (a path plus a mode-8 child) is no substitute: sent once, the client walks the path and the
-			// mode-8 child only turns her to face the player, so she stops after the first step. The formation's cost -
+			// An NPC-led formation takes its ring slot, and a player's follower its FollowOffset: a pet behind and to one
+			// side, an escort straight behind. Retail's escort task (a path plus a mode-8 child) is no substitute: sent
+			// once, the client walks the path and the mode-8 child only turns her to face the player, so she stops after
+			// the first step. The formation's cost -
 			// up close it copies the player's strafes and turns - is why an escort stands down to facing once the player
 			// stops (WorldState's escort follow).
 			//
@@ -420,7 +421,7 @@ namespace Faolan.GameServer.World
 			// the model holds exactly; a streamed follower's first step has already advanced the model, and the client
 			// still has it at that step's start.
 			var (ox, oz) = escort
-				? (0f, -WorldState.EscortFormationDistance)
+				? WorldState.FollowOffset(npc)
 				: WorldState.FollowFormationOffset(npc.Handle);
 			var start = escort
 				? npc.Position
