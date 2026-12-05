@@ -17,6 +17,7 @@ using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Faolan.Core.Protobuf;
+using Faolan.GameServer.Economy;
 using Faolan.GameServer.Progression;
 using Faolan.GameServer.Scripting;
 using Faolan.GameServer.Session;
@@ -83,11 +84,13 @@ namespace Faolan.GameServer.CreateFlow
 		// The token wallet's one appearance in the create flow. The service owns every DispatchUpdateTokenAmount send,
 		// so the create burst asks it rather than framing the message itself.
 		private readonly AlternateAdvancementService _alternateAdvancement;
+		private readonly IEconomyOutbound _economy;
 
 		public CreateFlowService(ILogger logger, IDatabaseRepository database, WorldSimulation simulation, WorldEntryService worldEntry, CharacterCreationService creation, Func<INetworkClient, Task> sendEnterWorldHandoff,
-			AlternateAdvancementService alternateAdvancement)
+			AlternateAdvancementService alternateAdvancement, IEconomyOutbound economy)
 		{
 			_alternateAdvancement = alternateAdvancement;
+			_economy = economy;
 			_logger = logger;
 			_database = database;
 			_simulation = simulation;
@@ -332,6 +335,15 @@ namespace Faolan.GameServer.CreateFlow
 				{
 					if (IsCreateWorldConnection(client)) // drive the cutscene Scry steps over the burst-less world
 						await SendCreateCutsceneStep(client, token, rawValue);
+					break;
+				}
+
+				// The beach slave is freed: the client raises this itself when Turach's brick hand-in completes, on the
+				// world connection rather than in the editor, and retail answers by taking the manacles off.
+				case "ShacklesOff":
+				{
+					if (character != null && await _economy.TakeOffShackles(client, _simulation.PlayerWorldEntity(client)?.NextBehaviorCommandId() ?? 1))
+						_logger.LogInformation("{Character}'s Slave Manacles came off.", character.Name);
 					break;
 				}
 

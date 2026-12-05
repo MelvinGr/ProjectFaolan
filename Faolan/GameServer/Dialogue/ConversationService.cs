@@ -12,6 +12,7 @@ using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Codecs.Text;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Faolan.Core.Network.Server.ChatServer;
@@ -532,6 +533,16 @@ namespace Faolan.GameServer.Dialogue
 
 			if (grantDef != null && !grantSent) // no AnswerList on this screen - send after the (terminal) screen
 				await _questProgression.SendGrantPackets(client, grantDef);
+
+			// A line that starts a client-side script ({gameactiononplayer StartClientSideScryScript ScriptID N}) gets the
+			// action right behind its screen, as retail sends it. The client runs the script and reports what it does:
+			// Turach's hand-in starts 18263, which raises ShacklesOff, and that is what takes the manacles off.
+			if (node.ClientScriptId is { } scriptId)
+			{
+				var on = node.ClientScriptOnNpc ? clickedNpcHandle : liveInstance;
+				await WorldIir.Send(client, GameActionListCodec.Build(on, ClientScryScripts.Start(scriptId, GameActionInstanceId.Next()), true));
+				_logger.LogInformation("Conversation: {Name}'s line started client script {Script} on 0x{On:X8}.", node.NpcName, scriptId, on);
+			}
 
 			// Accepting the quest changed the player's quest state, so the giver's '!' must update in place - retail
 			// clears it to 0x00 the instant the quest is accepted (capture frame 698) - rather than persisting until
