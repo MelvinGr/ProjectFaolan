@@ -8,7 +8,7 @@ namespace Faolan.Tests
 	// leave the goal unwired.
 	public class QuestObjectiveTextTests
 	{
-		private static readonly string[] Catalog = ["Shenti-Aku", "Red Hand Sergeant", "Velona", "Tortage Smuggler", "Tortage Smuggler", "City Guard Captain"];
+		private static readonly string[] Catalog = ["Shenti-Aku", "Red Hand Sergeant", "Velona", "Tortage Smuggler", "Tortage Smuggler", "City Guard Captain", "Blacksmith", "Skeggi"];
 
 		[Theory]
 		[InlineData("Talk to the slavemaster Shenti-Aku", "Shenti-Aku")]
@@ -19,6 +19,19 @@ namespace Faolan.Tests
 			var read = QuestObjectiveText.Read(objective);
 
 			Assert.True(read.IsTalkShape);
+			Assert.Null(read.Recipient);
+			Assert.Equal(expected, QuestObjectiveText.UniqueCatalogName(read.DescribedRecipient, QuestObjectiveText.UniqueCatalogNames(Catalog)));
+		}
+
+		// A hand-in names its recipient the same ways, plus straight after the verb, before the goods.
+		[Theory]
+		[InlineData("Give the Roll of Leather to the Blacksmith", "Blacksmith")]
+		[InlineData("Give the Sparkling Blue Stones to the Red Hand Sergeant", "Red Hand Sergeant")]
+		[InlineData("Give Skeggi the Fresh Fish", "Skeggi")]
+		public void AHandInNamesItsRecipientThroughTheCatalog(string objective, string expected)
+		{
+			var read = QuestObjectiveText.Read(objective);
+
 			Assert.Null(read.Recipient);
 			Assert.Equal(expected, QuestObjectiveText.UniqueCatalogName(read.DescribedRecipient, QuestObjectiveText.UniqueCatalogNames(Catalog)));
 		}

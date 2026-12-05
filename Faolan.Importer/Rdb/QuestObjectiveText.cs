@@ -59,6 +59,9 @@ namespace Faolan.Importer.Rdb
 		// Hand Sergeant", "to the Velona at the Trading Post".
 		private static readonly Regex ArticleRecipient = new Regex(@"\b(?:to|with)\s+((?:the|a|an)\s+.*)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+		// A hand-in that names its recipient straight after the verb, before the goods: "Give Skeggi the Fresh Fish".
+		private static readonly Regex DativeRecipient = new Regex(@"^\s*(?:Give|Hand|Bring)\s+([A-Z][\w'\-]*(?:\s+[A-Z][\w'\-]*)?)\s+(?:the|a|an|some|\d+)\s", RegexOptions.Compiled);
+
 		// The lowercase descriptors the client puts before a name: "the slavemaster Shenti-Aku".
 		private static readonly Regex LeadingDescriptors = new Regex(@"^(?:[a-z][\w'\-]*\s+)+", RegexOptions.Compiled);
 
@@ -69,12 +72,13 @@ namespace Faolan.Importer.Rdb
 		// take, which is a different outcome from "not a talk objective at all", so both are reported and the caller
 		// counts them apart.
 		//
-		// `DescribedRecipient` is set only for a talk shape with no `Recipient`: the article-led phrase with its
+		// `DescribedRecipient` is set only for a talk or hand-in shape with no `Recipient`: the article-led phrase with its
 		// article, lowercase descriptors and trailing qualifier removed ("the slavemaster Shenti-Aku" -> "Shenti-Aku",
 		// "the Red Hand Sergeant" -> "Red Hand Sergeant"; "the city guard" -> null). It may be a role, so it is only a
 		// candidate: the caller takes it through `UniqueCatalogName`, which accepts it when exactly one NPC template is
 		// named that. A role several templates carry ("the Tortage Smuggler", "the Refugee from Corvo") would complete
-		// on any of them, so it stays unwired.
+		// on any of them, so it stays unwired. A hand-in also offers the name it puts straight after the verb ("Give
+		// Skeggi the Fresh Fish" -> "Skeggi"), on the same terms.
 		//
 		// `RecipientTail` is the sentence from the recipient's first word on, for `ExtendToCatalogName`.
 		public readonly record struct ObjectiveRead(bool IsTalkShape, string? Recipient, uint? RequiredLevel, string? RequiredRankTitle, uint? RequiredRank, string? DescribedRecipient = null,
@@ -152,7 +156,10 @@ namespace Faolan.Importer.Rdb
 			var tail = nameGroup is null ? null : nameText[nameGroup.Index..].Trim();
 
 			var recipient = named?.Trim() is { Length: > 0 } who ? who : null;
-			var described = isTalk && recipient is null ? Described(LevelPrecondition.Replace(nameText, "").Trim()) : null;
+			var isHandIn = HandInObjective.IsMatch(objective);
+			var described = (isTalk || isHandIn) && recipient is null
+				? Described(LevelPrecondition.Replace(nameText, "").Trim()) ?? (isHandIn ? DativeRecipient.Match(nameText) is { Success: true } dative ? dative.Groups[1].Value : null : null)
+				: null;
 
 			return new ObjectiveRead(isTalk, recipient,
 				level, rank.Success ? rank.Groups[1].Value.Trim() : null, rank.Success ? uint.Parse(rank.Groups[2].Value) : null, described, tail);
