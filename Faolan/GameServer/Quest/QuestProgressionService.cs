@@ -544,7 +544,7 @@ namespace Faolan.GameServer.Quest
 				// kill path does - id first, name only where the goal has no resolved template. A talk goal's own
 				// TrailingRefId is no help there, being the hand-over item rather than the NPC; the resolved
 				// `TargetTemplateId` column is what gives those two an id to match on at all.
-				var goal = triggerType switch
+				var single = triggerType switch
 				{
 					QuestGoalType.Kill        => QuestProgress.MatchingKillGoal(def.Goals, targetTemplateId, targetName),
 					QuestGoalType.CollectItem => QuestProgress.MatchingCollectGoal(def.Goals, targetTemplateId ?? 0),
@@ -554,91 +554,103 @@ namespace Faolan.GameServer.Quest
 					QuestGoalType.UseWorldObject => QuestProgress.MatchingUseObjectGoal(def.Goals, targetTemplateId ?? 0),
 					_                         => await FirstOpenGoal(character.Id, quest, def, QuestProgress.MatchingGoals(def.Goals, triggerType, targetName, npcTemplateId))
 				};
-				if (goal == null)
-					continue;
 
-				// A stated precondition must hold before the goal can advance. Enforced here, at the trigger, rather than
-				// by refusing to wire the goal: the level check works today, and the faction-rank one starts working the
-				// day ResolveFactionRank has a real answer, with no re-harvest and no re-wiring.
-				if (!QuestProgress.PreconditionMet(goal, character.Level, ResolveFactionRank))
+				// A talk hands over everything the NPC is owed at once: every open goal of the phase that aims at it, not only
+				// the first. "A New Value" (14030) has three Phase 1 goals on the Blacksmith, one per stall item, and retail
+				// satisfies all three in one burst, each after its own DispatchRemoveItem (a level 1-10 barbarian capture,
+				// frames 46679-46830). Goals in a later phase still wait for their turn: "The Barmaid" asks Tina about the
+				// letter (Phase 1) and only then about Nadini (Phase 2), two separate talks.
+				var goals = triggerType == QuestGoalType.TalkToNpc && single != null
+					? await OpenGoalsOfPhase(character.Id, quest, def, single, QuestProgress.MatchingGoals(def.Goals, triggerType, targetName, npcTemplateId))
+					: single == null ? [] : new List<QuestGoalDefinition> { single };
+				foreach (var goal in goals)
 				{
-					await _agents.SendSystemMessage(character.Id, goal.RequiredLevel is { } lvl
-						? $"You must be level {lvl} for this."
-						: "You are not of high enough standing for this yet.");
-					continue;
+					// A stated precondition must hold before the goal can advance. Enforced here, at the trigger, rather than
+					// by refusing to wire the goal: the level check works today, and the faction-rank one starts working the
+					// day ResolveFactionRank has a real answer, with no re-harvest and no re-wiring.
+					if (!QuestProgress.PreconditionMet(goal, character.Level, ResolveFactionRank))
+					{
+						await _agents.SendSystemMessage(character.Id, goal.RequiredLevel is { } lvl
+							? $"You must be level {lvl} for this."
+							: "You are not of high enough standing for this yet.");
+						break; // one answer for the whole hand-in, not one per goal
+					}
+
+					// A Deliver goal is a hand-in, so the player must actually be carrying what it hands over. Without this
+					// the talk alone solves it and "deliver a supply crate to Croiss" completes by walking up empty-handed.
+					if (!await HoldsDeliveryItem(character.Id, goal))
+					{
+						// Answered rather than dropped: the player is on the right quest talking to the right NPC, so
+						// silence reads as a broken quest. This only fires once the goal has already matched.
+						await _agents.SendSystemMessage(character.Id, "You are not carrying what this delivery needs.");
+						break; // one answer for the whole hand-in, not one per goal
+					}
+
+					// An "unlock X" goal wants the key in hand. The same shape as the delivery check above, and a separate
+					// rule for one reason: this one does not take the item, so the key stays in the bag (see
+					// QuestProgress.RequiredHeldItemId). Without it, "Unlock the Acheronian gate" is solved by shoving the
+					// gate empty-handed.
+					if (!await HoldsRequiredItem(character.Id, goal))
+					{
+						await _agents.SendSystemMessage(character.Id, "It is locked. You need the key.");
+						break; // one answer for the whole hand-in, not one per goal
+					}
+
+					var required = GoalRequired(quest, def, goal);
+					// A talk goal is binary: talking to the NPC solves it, jumping to the required count regardless of the
+					// display count. That lets a "deliver N to X" hand-in - Shipwrecked V's "deliver 3 bricks to Turach",
+					// RequiredCount 3 for the captured objective text - complete in one talk. Every other trigger is +1.
+					var current = await GoalProgressOf(character.Id, quest, def, goal);
+					if (current >= required)
+						continue; // already complete (a re-fired trigger on a satisfied objective)
+
+					var progress = triggerType == QuestGoalType.TalkToNpc
+						? required
+						: Math.Min(required, current + step);
+
+					// The hand-in takes the goods. Placed after the `current >= required` re-fire guard above, so talking to
+					// the recipient a second time cannot take a second set; HoldsDeliveryItem has already verified the count
+					// is present.
+					//
+					// The corpus shows this removal (`--report quest-container`): in xxx_mage-necromancer_login_play2 the
+					// 0x71 slot is emptied at packet 5765 and quest 12371 - whose completing goal is "Deliver 3 stone bricks
+					// to Turach" - completes four packets later at 5769.
+					if (QuestProgress.IsDelivery(goal))
+						await ConsumeDeliveryItems(client!, character.Id, goal, required);
+
+					changed = true;
+					await PersistGoalProgress(character.Id, quest, def, goal, progress);
+					// The next goal of the same hand-in reads the primary goal's progress off this snapshot.
+					if (IsPrimaryGoal(def, goal))
+						quest.GoalProgress = progress;
+
+					// The goal's first advance can spring an ambush - the Quarry Bat Demon on the first of three stone
+					// bricks. First only: the captured session picks up all three and gets exactly one Bat Demon, so the
+					// gate is `current == 0` rather than every tick. Persisted progress is what makes it survive a relog, so
+					// a player who already holds a brick is not ambushed again.
+					if (current == 0 && await _database.GetNpcAmbushForGoal(def.QuestId, goal.GoalId) is { } ambush)
+						_outbound.ScheduleQuestAmbush(client!, ambush);
+
+					// The whole quest is done only when this goal hit its count and every other goal is already complete.
+					if (progress >= required && await AllGoalsComplete(character.Id, quest, def, goal, progress))
+					{
+						await CompleteObjective(client!, character, quest, def, goal, required);
+
+						// The key an "unlock X" goal demanded is spent by the unlocking, and it goes after the completion
+						// because that is where retail puts it: fr12205 QuestIIR completed, fr12206 DispatchRemoveItem 0x71
+						// slot 0. The delivery consume above lands before its completion for the same reason (fr5765
+						// remove, fr5769 completed), so both orderings are retail's.
+						await ConsumeRequiredItem(client!, character.Id, goal);
+						break; // the quest is done, and every other goal was already complete
+					}
+
+					// An objective tick - 2/5 kills, or one of several goals done: refresh the HUD and leave the quest
+					// Active. A tick that reaches the required count says Satisfied even though the quest as a whole is not
+					// done, which is what retail sends on the third of three stone bricks, and it closes with Advanced.
+					await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, progress >= required,
+						progress >= required && await PhaseComplete(character.Id, quest, def, goal, progress));
+					await _agents.SendSystemMessage(character.Id, $"Objective {progress}/{required}.");
 				}
-
-				// A Deliver goal is a hand-in, so the player must actually be carrying what it hands over. Without this
-				// the talk alone solves it and "deliver a supply crate to Croiss" completes by walking up empty-handed.
-				if (!await HoldsDeliveryItem(character.Id, goal))
-				{
-					// Answered rather than dropped: the player is on the right quest talking to the right NPC, so
-					// silence reads as a broken quest. This only fires once the goal has already matched.
-					await _agents.SendSystemMessage(character.Id, "You are not carrying what this delivery needs.");
-					continue;
-				}
-
-				// An "unlock X" goal wants the key in hand. The same shape as the delivery check above, and a separate
-				// rule for one reason: this one does not take the item, so the key stays in the bag (see
-				// QuestProgress.RequiredHeldItemId). Without it, "Unlock the Acheronian gate" is solved by shoving the
-				// gate empty-handed.
-				if (!await HoldsRequiredItem(character.Id, goal))
-				{
-					await _agents.SendSystemMessage(character.Id, "It is locked. You need the key.");
-					continue;
-				}
-
-				var required = GoalRequired(quest, def, goal);
-				// A talk goal is binary: talking to the NPC solves it, jumping to the required count regardless of the
-				// display count. That lets a "deliver N to X" hand-in - Shipwrecked V's "deliver 3 bricks to Turach",
-				// RequiredCount 3 for the captured objective text - complete in one talk. Every other trigger is +1.
-				var current = await GoalProgressOf(character.Id, quest, def, goal);
-				if (current >= required)
-					continue; // already complete (a re-fired trigger on a satisfied objective)
-
-				var progress = triggerType == QuestGoalType.TalkToNpc
-					? required
-					: Math.Min(required, current + step);
-
-				// The hand-in takes the goods. Placed after the `current >= required` re-fire guard above, so talking to
-				// the recipient a second time cannot take a second set; HoldsDeliveryItem has already verified the count
-				// is present.
-				//
-				// The corpus shows this removal (`--report quest-container`): in xxx_mage-necromancer_login_play2 the
-				// 0x71 slot is emptied at packet 5765 and quest 12371 - whose completing goal is "Deliver 3 stone bricks
-				// to Turach" - completes four packets later at 5769.
-				if (QuestProgress.IsDelivery(goal))
-					await ConsumeDeliveryItems(client!, character.Id, goal, required);
-
-				changed = true;
-				await PersistGoalProgress(character.Id, quest, def, goal, progress);
-
-				// The goal's first advance can spring an ambush - the Quarry Bat Demon on the first of three stone
-				// bricks. First only: the captured session picks up all three and gets exactly one Bat Demon, so the
-				// gate is `current == 0` rather than every tick. Persisted progress is what makes it survive a relog, so
-				// a player who already holds a brick is not ambushed again.
-				if (current == 0 && await _database.GetNpcAmbushForGoal(def.QuestId, goal.GoalId) is { } ambush)
-					_outbound.ScheduleQuestAmbush(client!, ambush);
-
-				// The whole quest is done only when this goal hit its count and every other goal is already complete.
-				if (progress >= required && await AllGoalsComplete(character.Id, quest, def, goal, progress))
-				{
-					await CompleteObjective(client!, character, quest, def, goal, required);
-
-					// The key an "unlock X" goal demanded is spent by the unlocking, and it goes after the completion
-					// because that is where retail puts it: fr12205 QuestIIR completed, fr12206 DispatchRemoveItem 0x71
-					// slot 0. The delivery consume above lands before its completion for the same reason (fr5765
-					// remove, fr5769 completed), so both orderings are retail's.
-					await ConsumeRequiredItem(client!, character.Id, goal);
-					continue;
-				}
-
-				// An objective tick - 2/5 kills, or one of several goals done: refresh the HUD and leave the quest
-				// Active. A tick that reaches the required count says Satisfied even though the quest as a whole is not
-				// done, which is what retail sends on the third of three stone bricks, and it closes with Advanced.
-				await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, progress >= required,
-					progress >= required && await PhaseComplete(character.Id, quest, def, goal, progress));
-				await _agents.SendSystemMessage(character.Id, $"Objective {progress}/{required}.");
 			}
 
 			// A stage change can un-gate or re-gate NPCs - completing Casilda's kill stage despawns Tuut - so re-run the
@@ -777,6 +789,22 @@ namespace Faolan.GameServer.Quest
 			}
 
 			return first;
+		}
+
+		/// <summary>
+		///     The goals of <paramref name="candidates" /> in <paramref name="first" />'s phase that are not yet at their
+		///     required count, in sequence order; <paramref name="first" /> alone when none is open, so a re-fired trigger
+		///     still meets the caller's re-fire guard.
+		/// </summary>
+		private async Task<List<QuestGoalDefinition>> OpenGoalsOfPhase(uint characterId, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition first,
+			IEnumerable<QuestGoalDefinition> candidates)
+		{
+			var open = new List<QuestGoalDefinition>();
+			foreach (var goal in candidates.Where(g => g.Phase == first.Phase))
+				if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal))
+					open.Add(goal);
+
+			return open.Count == 0 ? [first] : open;
 		}
 
 		private async Task<uint> HeldCount(uint characterId, uint itemId)

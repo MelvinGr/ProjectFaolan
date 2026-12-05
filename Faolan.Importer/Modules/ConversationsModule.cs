@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Faolan.Importer.Captures;
 using Faolan.Importer.Cli;
 using Faolan.Importer.Extractors;
+using Microsoft.EntityFrameworkCore;
 
 namespace Faolan.Importer.Modules
 {
@@ -44,7 +45,14 @@ namespace Faolan.Importer.Modules
 				.SelectMany(c => ConversationExtractor.Extract(c.Packets))
 				.ToList();
 			var variants = new List<string>();
-			var split = ConversationVariants.SplitConflicts(extracted, variants);
+			// Which quests send the player to each NPC, so a variant's gate is that NPC's own quest where there is one.
+			var questsTargeting = (await ctx.Db.QuestGoalDefinitions.AsNoTracking()
+					.Where(g => g.TargetTemplateId != null)
+					.Select(g => new { Template = g.TargetTemplateId!.Value, g.QuestDefinitionId })
+					.ToListAsync())
+				.GroupBy(g => g.Template)
+				.ToDictionary(g => g.Key, g => g.Select(x => x.QuestDefinitionId).ToHashSet());
+			var split = ConversationVariants.SplitConflicts(extracted, variants, questsTargeting);
 			foreach (var line in variants)
 				ctx.Out.WriteLine($"[conversations] {line}");
 

@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Faolan.Core.Database;
+using Faolan.Core.Database.Repositories;
+using Faolan.Core.Database.Tables;
+using Faolan.Core.Network;
+using Faolan.Core.Network.Codecs.Quest;
+using Faolan.Core.Network.Server.ChatServer;
+using Faolan.GameServer.Progression;
+using Faolan.GameServer.Quest;
+using Faolan.Tests.Support;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace Faolan.Tests
+{
+	// One talk hands the NPC everything the current phase owes him. "A New Value" (14030) has three Phase 1 goals on
+	// the Blacksmith, one per stall item, and retail satisfies all three in one burst before the quest completes
+	// (a level 1-10 barbarian capture, frames 46679-46830). A later phase still waits for a talk of its own.
+	public class QuestHandInTests : IDisposable
+	{
+		private const uint CharacterId = 0x01000001;
+		private const uint QuestId = 90102;
+		private const string Recipient = "Blacksmith";
+
+		private readonly List<string> _databases = [];
+
+		public void Dispose()
+		{
+			foreach (var path in _databases)
+				TestDb.Delete(path);
+		}
+
+		[Fact]
+		public async Task OneTalk_SatisfiesEveryGoalOfThePhase_ThenCompletes()
+		{
+			var (service, client, outbound) = await Harness((6509, 1), (6516, 1), (6517, 1));
+
+			await service.AdvanceTalkGoals(client, Recipient);
+
+			Assert.Equal([
+				"goal 6509 Satisfied",
+				"goal 6516 Satisfied",
+				"goal 6517 Satisfied",
+				$"quest state {QuestCodec.StateActive}",
+				$"quest state {QuestCodec.StateCompleted}"
+			], outbound.Calls);
+		}
+
+		// "The Barmaid" shape: Tina twice, in two phases. The first talk solves only the first phase.
+		[Fact]
+		public async Task ALaterPhase_WaitsForItsOwnTalk()
+		{
+			var (service, client, outbound) = await Harness((400, 1), (7363, 2));
+
+			await service.AdvanceTalkGoals(client, Recipient);
+
+			Assert.DoesNotContain("goal 7363 Satisfied", outbound.Calls);
+			Assert.Contains("goal 400 Satisfied", outbound.Calls);
+		}
+
+		private async Task<(QuestProgressionService Service, INetworkClient Client, RecordingQuestOutbound Outbound)> Harness(params (uint GoalId, uint Phase)[] goals)
+		{
+			var (options, path) = TestDb.NewSeededDatabase(CharacterId);
+			_databases.Add(path);
+
+			await using (var ctx = new DatabaseContext(options))
+			{
+				ctx.QuestLines.Add(new QuestLine { QuestLineId = 9101 });
+				ctx.QuestDefinitions.Add(new QuestDefinition { QuestId = QuestId, QuestLineId = 9101, Name = "Hand-in", GoalId = goals[0].GoalId });
+				var sequence = 1u;
+				foreach (var (goalId, phase) in goals)
+					ctx.QuestGoalDefinitions.Add(new QuestGoalDefinition
+					{
+						GoalId = goalId, QuestDefinitionId = QuestId, Sequence = sequence++, Phase = phase, GoalType = QuestGoalType.TalkToNpc,
+						RequiredCount = 1, TargetName = Recipient
+					});
+				await ctx.SaveChangesAsync(TestContext.Current.CancellationToken);
+			}
+
+			var database = new DatabaseRepository(new Factory(options));
+			var outbound = new RecordingQuestOutbound();
+			var service = new QuestProgressionService(database, outbound, null!, null!, new ChatServerDispatcher(),
+				new QuestRewardService(database, outbound, null!, (_, _) => Task.CompletedTask, NullLogger.Instance), new DailyChallengeService(database, NullLogger.Instance),
+				NullLogger.Instance);
+
+			var client = new RecordingNetworkClient(CharacterId);
+			await service.Grant(client, QuestId, nameof(QuestHandInTests));
+			outbound.Calls.Clear();
+			return (service, client, outbound);
+		}
+
+		private sealed class Factory(DbContextOptions<DatabaseContext> options) : IDbContextFactory<DatabaseContext>
+		{
+			public DatabaseContext CreateDbContext() => new DatabaseContext(options);
+			public Task<DatabaseContext> CreateDbContextAsync(System.Threading.CancellationToken ct = default) => Task.FromResult(new DatabaseContext(options));
+		}
+	}
+}
