@@ -536,19 +536,7 @@ namespace Faolan.GameServer.Behavior
 					// here - GrantItemToBackpack ticks it, so a pickup counts exactly once.
 					if (await _worldObjects.IsQuestPickup(client, target))
 					{
-						if (await _questProgression.ResolveCollectPickupItem(client, _worldObjects.PickupItemAt(client, target)) is { } pickedItem)
-						{
-							// The node is marked harvested only if something actually arrived: otherwise the pickup
-							// plays the whole animation - fade out, "it grows back in 14s", regrow - and puts nothing in
-							// the bag. Both reasons a grant can fail want the node left standing: a full backpack means
-							// try again after making room, and a template we do not hold means this node can never pay
-							// out and should not pretend to.
-							if (await _economyOutbound.GrantItemToBackpack(client, pickedItem) != null)
-								await _worldObjects.MarkPickupHarvested(client, target);
-							else
-								await _agentServerDispatcher.SendSystemMessage(client.Session.Character.Id, "You cannot carry that.");
-						}
-
+						await StartPickupGather(client, target);
 						break; // inert (no active collect quest) still swallows the use - don't open a window on a brick
 					}
 
@@ -592,6 +580,49 @@ namespace Faolan.GameServer.Behavior
 					break;
 				}
 			}
+		}
+
+		/// <summary>
+		///     A quest pickup is gathered, not grabbed: the player kneels at the object under the pickup progress bar, and
+		///     the item arrives when the gather ends.
+		/// </summary>
+		/// <remarks>
+		///     Retail answers the use with the gather record and pays about three seconds later: the rolling pin's use at
+		///     frame 42480, the gather at 42486, the item, the goal and the prop's fade at 42510 (a level 1-10 barbarian
+		///     capture), the gather's own 3.2 s. Whether the item is wanted is asked twice - before the gather, so an
+		///     inert object plays nothing, and again when it ends, since a pickup elsewhere may have filled the goal
+		///     meanwhile.
+		/// </remarks>
+		private async Task StartPickupGather(INetworkClient client, uint target)
+		{
+			if (client.Session.GatheringPickupHandle == target)
+				return; // the same use again while it runs
+
+			if (await _questProgression.ResolveCollectPickupItem(client, _worldObjects.PickupItemAt(client, target)) is null)
+				return;
+
+			client.Session.GatheringPickupHandle = target;
+			var commandId = _simulation.PlayerWorldEntity(client)?.NextBehaviorCommandId() ?? 1;
+			await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.PlayerGatherPickup(client.Session.Character.Id, target, commandId)));
+
+			Task.RunAfter(TimeSpan.FromSeconds(BehaviorAnimations.PickupGatherSeconds), () => _simulation.RunInZoneOf(client, async () =>
+			{
+				if (client.Session.GatheringPickupHandle != target)
+					return; // the player started on another object
+				client.Session.GatheringPickupHandle = null;
+
+				if (await _questProgression.ResolveCollectPickupItem(client, _worldObjects.PickupItemAt(client, target)) is not { } pickedItem)
+					return;
+
+				// The node is marked harvested only if something actually arrived: otherwise the pickup plays the whole
+				// animation - fade out, "it grows back in 14s", regrow - and puts nothing in the bag. Both reasons a grant
+				// can fail want the node left standing: a full backpack means try again after making room, and a
+				// template we do not hold means this node can never pay out and should not pretend to.
+				if (await _economyOutbound.GrantItemToBackpack(client, pickedItem) != null)
+					await _worldObjects.MarkPickupHarvested(client, target);
+				else
+					await _agentServerDispatcher.SendSystemMessage(client.Session.Character.Id, "You cannot carry that.");
+			}), _logger);
 		}
 
 		private async Task HandleBccUseCharacter(INetworkClient client, byte[] rawPayload, CommandMessage args, uint from, uint target)

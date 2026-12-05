@@ -79,6 +79,19 @@ namespace Faolan.Core.Network.Codecs.Combat
 		public const float VistaGestureSeconds = 5.0f;
 		private const float VistaBlend = VistaGestureSeconds;
 
+		/// <summary>How long a quest pickup's gather runs before the item arrives: the record's blend (0x404CCCCD).</summary>
+		public const float PickupGatherSeconds = 3.2f;
+
+		/// <summary>
+		///     The quest pickup's gather feedback: the "GenericSimpleDynelPickup" object action, with its progress-bar
+		///     caption. Every one of the 59 captured pickups across three captures sends this string unchanged - slot 24,
+		///     the same localized keys - so it is the mechanism's own text rather than the object's.
+		/// </summary>
+		public const string PickupGatherRemoteformat =
+			"<remoteformat token=\"startobjectaction(24)|oninteraction(4)|GenericSimpleDynelPickup\" category=\"50026\" key=\"FL.&#36;1P]-fHohB.SfdI]t\" knubot=\"0\"  >" +
+			"<parameter value=\"7;&lt;localized token=&quot;ProgressbarDescription(34)|GenericSimpleDynelPickup|initialvalue&quot; category=&quot;50025&quot; " +
+			"flags=&quot;&quot; key=&quot;!5MldR&amp;#39;_cra5Ch)2w&amp;#39;l+&quot; &gt;\" name=\"ProgressbarDescription\" /></remoteformat>";
+
 		/// <summary>
 		///     The object class the vista remoteformat names - the client's own word for the mechanism; retail sends
 		///     startobjectaction(7)|interaction(2)|GenericAchievementVista.
@@ -424,6 +437,19 @@ namespace Faolan.Core.Network.Codecs.Combat
 		public static BehaviorControlCenterIIR PlayerViewVista(uint actor, uint targetHandle, string remoteformat)
 		{
 			return ObjectActionAnimation(actor, VistaAnimAction, 5, 0, EntityClass.SimpleDynel, targetHandle, VistaAnimName, 2, 0, VistaBlend, remoteformat, 0x01);
+		}
+
+		/// <summary>
+		///     A quest pickup's gather: the player kneels into <c>social_item_accept_2</c> at the object for
+		///     <see cref="PickupGatherSeconds" />, under the pickup progress bar, and the item arrives when it ends. The
+		///     vista's record with the pickup's own blend and remoteformat. <paramref name="commandId" /> is the player's
+		///     running command-queue id (0x3E, then 0x42 for the next pickup in the capture). Byte-exact against a level
+		///     1-10 barbarian capture, frame 42486.
+		/// </summary>
+		public static BehaviorControlCenterIIR PlayerGatherPickup(uint actor, uint targetHandle, uint commandId)
+		{
+			return ObjectActionAnimation(actor, VistaAnimAction, commandId, 0, EntityClass.SimpleDynel, targetHandle, VistaAnimName, 2, 0, PickupGatherSeconds,
+				PickupGatherRemoteformat, 0x01);
 		}
 
 		/// <summary>
