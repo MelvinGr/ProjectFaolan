@@ -9,7 +9,7 @@ namespace Faolan.Core.Network.Codecs.World
 	///     and retail sends it right after that line's AnswerList, as a one-element GameActionListIIR. The list's frame
 	///     handle is the player for <c>gameactiononplayer</c> and the NPC for <c>gameactiononnpc</c>. The element is
 	///     server-constructed: it carries a live instance counter and the constructor's 0x2f5 seed of 0.
-	///     [V2: 1-10 barbarian.tshark.json f30866 (Turach, ScriptID 18263 on the player) / f37542 (Tina, on the NPC)]
+	///     A level 1-10 barbarian capture: frame 30866 (Turach, ScriptID 18263 on the player) and frame 37542 (Tina, on the NPC).
 	/// </remarks>
 	public static class ClientScryScripts
 	{

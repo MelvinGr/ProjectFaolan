@@ -117,9 +117,7 @@ namespace Faolan.Tests
 				Convert.ToHexStringLower(bytes));
 		}
 
-		// A quest pickup's 3.2 s gather - a level 1-10 barbarian capture, frame 42486: the player 0x0131B54F at the
-		// rolling-pin stall prop 0x67EE, command id 0x3E.
-				// The beach slave's manacles coming off: wrist 0x12 to bag cell 0x11, command id 0x6C.
+		// The beach slave's manacles coming off: wrist 0x12 to bag cell 0x11, command id 0x6C.
 		[Fact]
 		public void ServerUnequip_MatchesCapture()
 		{
@@ -130,6 +128,8 @@ namespace Faolan.Tests
 				Convert.ToHexStringLower(bytes));
 		}
 
+		// A quest pickup's 3.2 s gather - a level 1-10 barbarian capture, frame 42486: the player 0x0131B54F at the
+		// rolling-pin stall prop 0x67EE, command id 0x3E.
 		[Fact]
 		public void PlayerGatherPickup_MatchesCapture()
 		{
