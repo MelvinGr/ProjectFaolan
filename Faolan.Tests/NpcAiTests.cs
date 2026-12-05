@@ -173,6 +173,87 @@ namespace Faolan.Tests
 			Assert.Equal(WorldState.NpcDefaultSightRange, WorldState.SightRangeFor(0, null));
 		}
 
+		// Social aggro. The player stands 10u east of the caller, so the allies west of it are always beyond their own
+		// 15u sight of the player: anything they do is the call, not their own eyes.
+		private static (WorldState World, WorldEntity Caller, WorldEntity Player) Pull(params WorldEntity[] allies)
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var caller = NpcTemplate(1, 0, 0);
+			caller.Community = 60;
+			zone.Add(caller);
+			foreach (var a in allies)
+				zone.Add(a);
+			var player = Player(9, 10, 0);
+			zone.Add(player);
+			world.Tick(WorldState.NpcAttackInterval); // the caller engages and calls
+			world.Tick(0.1); // the allies answer
+			return (world, caller, player);
+		}
+
+		private static WorldEntity Ally(uint handle, float x, uint? community = 60)
+		{
+			var a = NpcTemplate(handle, x, 0);
+			a.Community = community;
+			return a;
+		}
+
+		[Fact]
+		public void SocialAggro_AnAllyInSightOfTheCallerJoins()
+		{
+			var ally = Ally(2, -12);
+			var (_, caller, player) = Pull(ally);
+
+			Assert.True(caller.InCombat);
+			Assert.True(ally.InCombat, "a same-community mob 12u from the engaged one should join");
+			Assert.Same(player, ally.AggroTarget);
+		}
+
+		[Fact]
+		public void SocialAggro_OutOfSightOfTheCaller_StaysPut()
+		{
+			var ally = Ally(2, -17); // beyond its 15u sight of the caller
+			Pull(ally);
+			Assert.False(ally.InCombat);
+		}
+
+		[Fact]
+		public void SocialAggro_AnotherCommunity_StaysPut()
+		{
+			var other = Ally(2, -12, community: 317);
+			Pull(other);
+			Assert.False(other.InCombat);
+		}
+
+		[Fact]
+		public void SocialAggro_APassiveMob_StaysPut()
+		{
+			var slave = Ally(2, -8); // 18u from the player, 8u from the fight
+			slave.Aggressive = false; // the unarmed Slaves of Acheron stood 3-6u from fights and never joined
+			Pull(slave);
+			Assert.False(slave.InCombat);
+		}
+
+		[Fact]
+		public void SocialAggro_IsOneHop()
+		{
+			var near = Ally(2, -12);
+			var far = Ally(3, -24); // in sight of the joiner, not of the caller
+			Pull(near, far);
+			Assert.True(near.InCombat);
+			Assert.False(far.InCombat, "a mob that was called in does not call its own allies");
+		}
+
+		[Fact]
+		public void SameSide_FallsBackToTheTypeWhenNoCommunityIsStated()
+		{
+			var a = WorldEntity.ForNpc(1, 4010, Vector3.Zero, Quaternion.Identity, "Boozed Bully", templateId: 7);
+			var b = WorldEntity.ForNpc(2, 4010, Vector3.Zero, Quaternion.Identity, "Boozed Bully", templateId: 7);
+			var c = WorldEntity.ForNpc(3, 4010, Vector3.Zero, Quaternion.Identity, "Harbor Guard", templateId: 8);
+			Assert.True(WorldState.SameSide(a, b));
+			Assert.False(WorldState.SameSide(a, c));
+		}
+
 		[Fact]
 		public void InvisiblePlayer_DrawsNoAggro()
 		{
