@@ -333,6 +333,20 @@ namespace Faolan.GameServer.Behavior
 							break;
 						}
 
+						// The client cancels a pickup gather itself the moment the player moves: ObjectInteraction at phase
+						// 0x0002, beside its move. The gather ends without paying, and retail answers with the abort
+						// that drops the progress bar (BehaviorAcks.ObjectActionCancelAbort), not the echo-ack below.
+						if (actionType == BehaviorId.ObjectInteraction && client.Session.GatheringPickupHandle is { } gathering
+							&& rawPayload.Length >= 18 && ((rawPayload[16] << 8) | rawPayload[17]) == 0x0002)
+						{
+							client.Session.GatheringPickupHandle = null;
+							await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAcks.ObjectActionCancelAbort(rawPayload, client.Session.Character.Id)));
+							_logger.LogInformation("Pickup: gather on 0x{Handle:X8} cancelled by the client.", gathering);
+							absorbed = true;
+
+							break;
+						}
+
 						// An un-decoded behavior must still get the generic behavior echo-ack (docs/subsystems/combat.md
 						// rule 1), or the client stays stuck in the action's start state forever (cast bar never
 						// finishes, dodge never lands back to idle) and the player soft-locks until relog. Acking with
