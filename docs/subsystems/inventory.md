@@ -98,6 +98,13 @@ sightings persist too — a worn item is an instance like any other.
    The live remove is `DispatchRemoveItem` (s2c 0x201F): byte-exact builder (`RemoveItemCodec`/`SendRemoveItem`,
    body `[container ID32][u32 pos][u32 amount]`, `DispatchRemoveItemTests`); `RemoveItemFromBackpack` clears the
    persisted cell and pushes the live remove, reached from `/inventory delete <slot>`.
+   **A stackable item lands on the stack it matches first.** `GrantItemToBackpack` tops up the player's stacks
+   of that template in the target container, up to the template's `MaxStackSize` (`Item.MaxStackSize`, template
+   property field 212). Each stack it grows gets one `DispatchSetItemStat` StackSize with the new total
+   (`SetItemStats.StackSize`), and no `DispatchAddItem`. Only what does not fit takes a new cell. A level 1-10
+   barbarian capture shows both: a looted Gold Tooth climbs Bag slot 2 from 2 to 9 (frames 6796 to 12481), and
+   the Quarry Stonebricks stack to 3 in Quest slot 0 (frames 28341 and 28417). The opt-in `rdb-item-stacks`
+   import module sets that column alone (`rdb-items` sets it too, along with everything else it reads).
 4. **Bag-poison items**: an item only ever captured worn (never inside an inventory container) can render
    the whole bag empty when placed in a bag cell (repro: 13826 Combatant's Hauberk; client logs
    VisualMeshLoader 1010001 misses). Likely missing local bag/icon resources.

@@ -1812,6 +1812,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<int?>("MaxDamage")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint>("MaxStackSize")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("MinDamage")
                         .HasColumnType("INTEGER");
 
