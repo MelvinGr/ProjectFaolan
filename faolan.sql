@@ -147059,7 +147059,7 @@ INSERT INTO "QuestDefinitions" ("QuestId", "BandLevel", "ChainHeadQuestId", "Fie
 (10890, 0, 0, 0, 0, 0, 0, FALSE, 0, 0, NULL, 0, 0, 0, 0, 0, 0, NULL, 0, 0, 0, 'Visions', NULL, FALSE, 0, 396, FALSE, 0),
 (10915, 4, 10238, 1, 0, 0, 1352, TRUE, 1463177556, 0, NULL, 0, 0, 0, 0, 8, 5, 4022, 1026, 670, 0, 'Nadini', NULL, TRUE, 1042, 241, FALSE, 175),
 (10925, 10, 10163, 1, 0, 0, 1371, TRUE, 1280333105, 0, NULL, 0, 0, 0, 0, 5, 7, 4020, 828, 718, 79, 'Return to Turach', NULL, TRUE, 2, 222, FALSE, 540),
-(10928, 6, 0, 1, 0, 0, 1378, TRUE, 1347506253, 0, NULL, 0, 0, 0, 0, 1, 6, 4022, 933, 715, 0, 'The Trainer of Mages', NULL, FALSE, 2, 386, FALSE, 0),
+(10928, 6, 0, 1, 0, 0, 1378, TRUE, 1347506253, 0, NULL, 0, 0, 0, 0, 1, 6, 4022, 933, 715, 0, 'The Trainer of Mages', 10830, FALSE, 2, 386, FALSE, 0),
 (10936, 0, 0, 0, 0, 0, 0, FALSE, 0, 0, NULL, 0, 0, 0, 0, 2, 0, 4020, 0, 0, 0, 'Dust and Bones', NULL, FALSE, 0, 267, FALSE, 0),
 (10937, 0, 0, 0, 0, 0, 0, FALSE, 0, 0, NULL, 0, 0, 0, 0, 3, 0, 4020, 0, 0, 0, 'Clattering Teeth', NULL, FALSE, 0, 267, FALSE, 0),
 (10956, 0, 0, 0, 0, 0, 0, FALSE, 0, 0, NULL, 0, 0, 0, 0, 0, 0, NULL, 0, 0, 0, 'Collecting Snake Skin', NULL, FALSE, 0, 421, FALSE, 0),
