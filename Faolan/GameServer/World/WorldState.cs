@@ -564,15 +564,14 @@ namespace Faolan.GameServer.World
 						continue;
 					}
 
-					// A pet (OwnerHandle != 0) follows a per-pet formation slot around the leader, not the leader's
-					// exact spot, so multiple pets fan out instead of stacking. The slot is deterministic from the
-					// handle (stable, no per-tick jitter) and settles at a tighter stop so it holds its place.
-					// Escort/quest followers (Casilda, OwnerHandle == 0) keep the exact-follow path.
+					// Anything following a player - an escort like Casilda, or a pet - takes the escort follow: bound to
+					// the player once, walked by the client, re-bound whenever the client may have lost it, and stood
+					// down to face the player once they stop. A pet holds its own slot behind them (FollowOffset).
 					//
-					// An ambient formation follower takes the same slot treatment, and for the same reason retail
-					// does: the four `Black Dragon Guard Patroller`s behind one captain each hold their own corner
-					// of a 3x3 grid rather than standing in his back.
-					var inFormation = entity.OwnerHandle != null || !leader.IsPlayer;
+					// An ambient formation follower steps toward a slot of its own instead, and for the same reason
+					// retail spreads them: the four `Black Dragon Guard Patroller`s behind one captain each hold their
+					// own corner of a 3x3 grid rather than standing in his back.
+					var inFormation = !leader.IsPlayer;
 					if (!inFormation)
 					{
 						TickEscort(entity, leader);
@@ -1003,7 +1002,7 @@ namespace Faolan.GameServer.World
 				}
 
 				// The model walks to the same spot the client is walking her to.
-				var spot = EscortSpot(leader);
+				var spot = EscortSpot(leader, FollowOffset(e));
 				var dx = spot.X - e.Position.X;
 				var dz = spot.Z - e.Position.Z;
 				var dist = MathF.Sqrt(dx * dx + dz * dz);
@@ -1399,15 +1398,40 @@ namespace Faolan.GameServer.World
 		// Leader movement under this per tick counts as standing still (client position jitter).
 		private const float EscortLeaderStillEpsilon = 0.05f;
 
-		// Where the formation puts an escort: EscortFormationDistance straight behind the player's facing. The formation
-		// offset is in the leader's frame, +Z forward (retail's followers carry negative Z offsets to sit behind), and a
-		// facing is a yaw from +Z toward +X (Vector3.FaceTowards).
-		internal static Vector3 EscortSpot(WorldEntity leader)
+		// Where the formation puts a follower: its offset in the leader's frame, +X right and +Z forward (retail's
+		// followers carry negative Z offsets to sit behind), turned by the leader's facing, a yaw from +Z toward +X
+		// (Vector3.FaceTowards). The formation task carries the same offset, so this is where the client walks it.
+		internal static Vector3 EscortSpot(WorldEntity leader, (float X, float Z) offset)
 		{
 			var yaw = 2.0 * Math.Atan2(leader.Rotation.Y, leader.Rotation.W);
-			return new Vector3(leader.Position.X - EscortFormationDistance * (float)Math.Sin(yaw), leader.Position.Y,
-				leader.Position.Z - EscortFormationDistance * (float)Math.Cos(yaw));
+			var (sin, cos) = ((float)Math.Sin(yaw), (float)Math.Cos(yaw));
+			return new Vector3(leader.Position.X + offset.X * cos + offset.Z * sin, leader.Position.Y, leader.Position.Z - offset.X * sin + offset.Z * cos);
 		}
+
+		/// <summary>
+		///     A player's follower's formation offset, in the leader's frame: an escort straight behind at
+		///     <see cref="EscortFormationDistance" />, a pet in its own <see cref="PetFollowOffset" /> slot.
+		/// </summary>
+		internal static (float X, float Z) FollowOffset(WorldEntity follower)
+		{
+			return follower.OwnerHandle != null
+				? PetFollowOffset(follower.Handle)
+				: (0f, -EscortFormationDistance);
+		}
+
+		// A pet's slot behind its owner, so several pets fan out instead of stacking on one spot. The handle picks one of
+		// PetSlotAngles, so pets summoned one after another (consecutive handles) land in different slots, and a second
+		// round of slots sits further back.
+		internal static (float X, float Z) PetFollowOffset(uint handle)
+		{
+			var slot = handle % (uint)PetSlotAngles.Length;
+			var radius = EscortFormationDistance + handle / (uint)PetSlotAngles.Length % 2 * 1.5f;
+			var angle = PetSlotAngles[slot] * MathF.PI / 180f;
+			return (radius * MathF.Sin(angle), radius * MathF.Cos(angle));
+		}
+
+		// Bearings from the leader's forward, in degrees: straight behind first, then fanning out to either side.
+		private static readonly float[] PetSlotAngles = [180f, 150f, 210f, 125f, 235f, 100f, 260f];
 
 		internal static (float X, float Z) FollowFormationOffset(uint handle)
 		{
