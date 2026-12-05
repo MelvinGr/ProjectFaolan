@@ -2011,15 +2011,23 @@ exceptions. The family is the weapon's on an armed NPC. With no weapon it is the
 | two daggers (Scavenger Lackey) | 0x0F | 49732 | 49730 | 49728 | 49733 | 49731 |
 | two one-handers (Poacher, Pillager) | 0x0F | 43809 | 43807 | 43805 | 43810 | 43808 |
 | polearm (Bat Pict Mauler) | 0x0F | 41813 | 41815 | 41814 | 41811 | 41812 |
-| nothing, humanoid (Slave of Acheron, Flesheater) | 0x11 | 195858 | 195856 | 195857 | 195861 | 195860 |
-| nothing, beast (Jungle Ape, Ehtuu-Agh's Panther) | 0x11 | 215362 | 215363 | 215359 | 215360 | 215358 |
+| nothing, humanoid body (a Pict archer at melee range) | 0x11 | 41919 | 41917 | 41920 | 41922 | 41921 |
+| nothing, creature body (Crocodile, Scorpion, Spotted Snake, Flesheater, Mutilator) | 0x11 | 195858 | 195856 | 195857 | 195861 | 195860 |
+| nothing, quadruped body (Jungle Ape, Panther) | 0x11 | 215362 | 215363 | 215359 | 215360 | 215358 |
 | bow, shooting | 0x10 | 77815 | 77814 | 77817 | 77813 | 77816 |
 
-`NpcWeapon.Swing` picks the row and `NpcSwing` holds it. Other families appear in the capture that one session
-cannot tie to a single loadout: a one-hander with a shield or alone, and a bow-holder fighting in melee (41917-41922,
-`Combat:Unarmed`). Those NPCs keep the two-handed blunt family.
-Measured on the 1-10 barbarian capture, every plain NPC swing's action id against its hit-result direction; the
-tables are pinned by `NpcSwingTests`.
+`NpcWeapon.Swing` picks the row and `NpcSwing` holds it. A one-hander with a shield or alone is not tied to a single
+family by the corpus and keeps the two-handed blunt one.
+Measured on the 1-10 barbarian capture, every plain NPC swing's action id against its hit-result direction, and for
+the unarmed rows over the whole corpus (`--report npc-swing-actions`, every id a single direction); the tables are
+pinned by `NpcSwingTests`.
+
+**The body is the stat core's `Bcc` word** (`NpcBodies.Of`): 12488 humanoid, 10237 the creature rig, 3986836
+quadruped. It partitions the death animation exactly over every template with a harvested death (10237 -> 17036 on
+38 types, 12488 -> 41877 on 85, 3986836 -> 215333 on 8), so it also gives an un-harvested type its death
+(`NpcBodies.DeathBehaviorId`): a Pict Panther no capture saw die still plays the cat death. A type with no stat core
+falls back on its morph table (morphs: humanoid, none: creature). Every spawn path stamps both - placed, ambient,
+encounter, GM-summoned and the necromancer's pets.
 
 ### The level-gap penalty is a cliff, not a slope
 

@@ -16,8 +16,11 @@ namespace Faolan.GameServer.Combat
 	///         plays nothing, so an ape sent a humanoid's two-handed overhead stands still while the hit lands.
 	///     </para>
 	///     <para>
-	///         Which family is the weapon's for an armed NPC and the body's for an unarmed one: a beast (ape, panther)
-	///         and an unarmed humanoid (Slave of Acheron, Flesheater) swing different <c>CombatUnarmed</c> families.
+	///         Which family is the weapon's for an armed NPC and the body's (<see cref="NpcBody" />) for an unarmed one.
+	///         Each of the three bodies swings its own <c>CombatUnarmed</c> family, a perfect function of the stat core's
+	///         Bcc across the corpus (<c>--report npc-swing-actions</c>): a quadruped (ape, panther) swings 2153xx, the
+	///         creature rig (crocodile, snake, scorpion, Flesheater, Mutilator) 1958xx, and a humanoid with no weapon in
+	///         reach (a Pict archer at melee range) 419xx.
 	///     </para>
 	/// </remarks>
 	/// <param name="Behavior">The attack behaviour: <c>CombatMelee</c>, <c>CombatUnarmed</c> or <c>CombatRanged</c>.</param>
@@ -34,7 +37,10 @@ namespace Faolan.GameServer.Combat
 		public static readonly NpcSwing Dagger = new(BehaviorId.CombatMelee, [49732, 49730, 49728, 49733, 49731]);
 		public static readonly NpcSwing DualOneHand = new(BehaviorId.CombatMelee, [43809, 43807, 43805, 43810, 43808]);
 		public static readonly NpcSwing Polearm = new(BehaviorId.CombatMelee, [41813, 41815, 41814, 41811, 41812]);
-		public static readonly NpcSwing UnarmedHumanoid = new(BehaviorId.CombatUnarmed, [195858, 195856, 195857, 195861, 195860]);
+		// The three unarmed families are read off every captured CombatUnarmed swing against its result's direction code
+		// (--report npc-swing-actions), each id a single direction with no exceptions.
+		public static readonly NpcSwing UnarmedHumanoid = new(BehaviorId.CombatUnarmed, [41919, 41917, 41920, 41922, 41921]);
+		public static readonly NpcSwing UnarmedCreature = new(BehaviorId.CombatUnarmed, [195858, 195856, 195857, 195861, 195860]);
 		public static readonly NpcSwing UnarmedBeast = new(BehaviorId.CombatUnarmed, [215362, 215363, 215359, 215360, 215358]);
 		public static readonly NpcSwing Ranged = new(BehaviorId.CombatRanged, [77815, 77814, 77817, 77813, 77816]);
 

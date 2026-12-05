@@ -634,6 +634,11 @@ namespace Faolan.Importer.Cli
 				await ComboSwings(ctx.Captures, ctx.Arg);
 				return 0;
 			}),
+			new("npc-swing-actions", "", Needs.Captures, async ctx =>
+			{
+				NpcSwingActions(ctx.Captures, ctx.Arg);
+				return 0;
+			}),
 			new("equip", "", Needs.Captures, async ctx =>
 			{
 				Equip(ctx.Captures, ctx.Arg ?? "Casilda");

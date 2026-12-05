@@ -693,7 +693,10 @@ namespace Faolan.GameServer.World
 			entity.InstanceId = player.InstanceId; // spawn into the summoner's map instance - see SpawnPetForPlayer
 			entity.Level = npc.Level;
 			entity.RangedAttacker = NpcWeapon.IsRanged(npc.Equipment); // the combat kit, as in the zone-load path
-			entity.Swing = NpcWeapon.Swing(npc.Equipment, npc.Morphs.Count > 0);
+			var npcBody = NpcBodies.Of(npc.NpcTemplate.StatCore, npc.Morphs.Count > 0);
+			entity.Swing = NpcWeapon.Swing(npc.Equipment, npcBody);
+			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(npc.NpcTemplate.DeathBehaviorId, npcBody); // its own death, as in the zone-load path
+			entity.DeathActivationTime = npc.NpcTemplate.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(npc.Equipment, WorldState.NpcMeleeRange);
 			entity.MeleeComboId = await _combos.NpcMeleeComboId(npc.Equipment);
 			entity.ClassComboIds = await _combos.NpcClassComboIds(npc.Equipment, entity.Level, npc.NpcTemplate.StatCore?.ComboClass);
@@ -755,7 +758,10 @@ namespace Faolan.GameServer.World
 			var vitals = EntityVitals.FromMax(maxHealth, 0, maxHealth);
 			var entity = WorldEntity.ForNpc(handle, player.MapId, player.Position, player.Rotation, npcType.Name, vitals, npcType.TemplateId);
 			entity.RangedAttacker = NpcWeapon.IsRanged(npcType.Equipment); // the combat kit comes from the type: a pet has no placement row
-			entity.Swing = NpcWeapon.Swing(npcType.Equipment, npcType.Morphs.Count > 0);
+			var petBody = NpcBodies.Of(npcType);
+			entity.Swing = NpcWeapon.Swing(npcType.Equipment, petBody); // a Mutilator swings the creature rig's family
+			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(npcType.DeathBehaviorId, petBody);
+			entity.DeathActivationTime = npcType.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(npcType.Equipment, WorldState.NpcMeleeRange);
 			entity.MeleeComboId = await _combos.NpcMeleeComboId(npcType.Equipment);
 			entity.ClassComboIds = await _combos.NpcClassComboIds(npcType.Equipment, level, npcType.StatCore?.ComboClass);

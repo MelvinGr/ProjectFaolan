@@ -210,7 +210,10 @@ namespace Faolan.GameServer.World
 		{
 			var equipment = type.Equipment;
 			entity.RangedAttacker = NpcWeapon.IsRanged(equipment);
-			entity.Swing = NpcWeapon.Swing(equipment, type.Morphs.Count > 0);
+			var body = NpcBodies.Of(type);
+			entity.Swing = NpcWeapon.Swing(equipment, body);
+			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(type.DeathBehaviorId, body);
+			entity.DeathActivationTime = type.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(equipment, WorldState.NpcMeleeRange);
 			entity.MeleeComboId = await _combos.NpcMeleeComboId(equipment);
 			entity.ClassComboIds = await _combos.NpcClassComboIds(equipment, entity.Level, type.StatCore?.ComboClass);

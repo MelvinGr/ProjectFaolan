@@ -218,7 +218,8 @@ namespace Faolan.GameServer.World
 				// Whether the mob shoots rather than swings, which is worth about a fifth of the damage. Decided here,
 				// off the equipment rows this query already includes, so the combat tick reads a flag rather than a join.
 				entity.RangedAttacker = NpcWeapon.IsRanged(npc.Equipment);
-				entity.Swing = NpcWeapon.Swing(npc.Equipment, npc.Morphs.Count > 0);
+				var npcBody = NpcBodies.Of(npc.NpcTemplate.StatCore, npc.Morphs.Count > 0);
+				entity.Swing = NpcWeapon.Swing(npc.Equipment, npcBody);
 				entity.AttackRange = NpcWeapon.AttackRange(npc.Equipment, WorldState.NpcMeleeRange); // hold a bow's distance
 				// And which generic weapon combo its swings perform, off the same rows.
 				entity.MeleeComboId = await _combos.NpcMeleeComboId(npc.Equipment);
@@ -302,10 +303,9 @@ namespace Faolan.GameServer.World
 					undisposedNames.Add(npc.NpcTemplate.Name ?? $"#{npc.NpcTemplateId}");
 				}
 
-				// The creature's death animation: the type's harvested death behaviour id, else the humanoid default.
-				// The kill path sends it in the death BccIIR, so demons and beasts play their own death.
-				if (npc.NpcTemplate.DeathBehaviorId is { } deathBehavior)
-					entity.DeathBehaviorId = deathBehavior;
+				// The creature's death animation: the type's harvested death behaviour id, else its body's. The kill path
+				// sends it in the death BccIIR, so demons and beasts play their own death.
+				entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(npc.NpcTemplate.DeathBehaviorId, npcBody);
 				entity.DeathActivationTime = npc.NpcTemplate.DeathActivationTime;
 
 				// The loot container this type drops on death - a bag by default, a bigger chest for bosses - which the
