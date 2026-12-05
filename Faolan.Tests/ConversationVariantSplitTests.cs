@@ -68,6 +68,23 @@ namespace Faolan.Tests
 			Assert.Equal(13480u, gated.ConditionQuestId);
 		}
 
+		// The Blacksmith's hand-in greeting was captured with two quests active, and only one of them has goals aimed
+		// at him. The gate is that one, though its id is the higher: gated on the other, a player who owes him the stall
+		// items but has not picked up Stingers and Fangs is never offered the hand-in.
+		[Fact]
+		public void AQuestAimedAtTheNpc_IsPreferredAsTheGate()
+		{
+			const uint blacksmith = 9707;
+			var split = ConversationVariants.SplitConflicts([
+				Entry("", [24338, 14649]) with { NpcTemplateId = blacksmith },
+				Entry("", [24338, 14681], quests: [(12260, QuestState.Active), (14030, QuestState.Active)]) with { NpcTemplateId = blacksmith }
+			], questsTargeting: new Dictionary<uint, HashSet<uint>> { [blacksmith] = [14030] });
+
+			var handIn = Assert.Single(split, e => Signature(e) == "24338,14681");
+			Assert.Equal(14030u, handIn.ConditionQuestId);
+			Assert.Equal(QuestState.Active, handIn.ConditionQuestState);
+		}
+
 		// Casilda's later chain greetings all sit on top of a still-active escort, so active beats completed when both
 		// would do: a gate on a quest the player finished long ago is true from far earlier in the chain, and would win
 		// the runtime's most-recent-quest tiebreak against the beat the player is actually on.

@@ -489,6 +489,16 @@ Tortage stall props of 14020 (goals 6515, 6514 and 6499, all phase 1) each answe
 third completes the quest and grants 14030, the walk back to the Blacksmith, in the same burst. An `Advanced` on the first one tells the client the step is over, and it switches the
 other two props off. `QuestProgress.PhaseComplete` is the gate.
 
+**One talk hands over everything the phase owes the NPC.** 14030 has three phase 1 talk goals on the Blacksmith
+(6509, 6516 and 6517), one per stall item. Retail satisfies all three in one burst, each goal's `Satisfied` right
+after the `DispatchRemoveItem` of its item, and then completes the quest. This is in a level 1-10 barbarian
+capture, frames 46679-46830. So a talk advances every open goal of the first open goal's phase. A later phase
+still waits for a talk of its own: *The Barmaid*'s second goal on Tina (7363) is phase 2. The hand-in greeting
+is gated on 14030 itself. When a screen's variants could be gated on more than one active quest, the importer
+prefers the quest whose goals are aimed at that NPC (`ConversationVariants.SplitConflicts`). In retail, the
+items go over through the NPC trade window (`KnubotStartTrade`, answered by `KnubotFinishTrade`), and this
+server does not open that window yet.
+
 **A `QuestIIR` means the quest changed state, so it appears only on the third shape.** The fourteen captured
 `Progress`/`Advanced` frames carry none — an active-refresh after every objective tick is a packet retail does
 not send.
