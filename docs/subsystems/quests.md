@@ -780,6 +780,15 @@ through to the chain rule. Sassan is the case: he grants *Sassan's Hut* (level 5
 and retail takes him dark the instant the first is accepted, gold again only later on (a level 1-10 barbarian
 capture, frames 32204 and 106208). The lower cutoff is not applied to grants: its gap is fifty levels wide.
 
+**A grant the dialogue cannot reach yet is silver, not gold.** Retail lights Idogbe gold for "Gutting the Beasts"
+(14795), then silver from the moment it is taken while "Evil Deeds of Evil Men" (14792) is still untaken, and gold again
+just before granting it (a 5-10 bear shaman capture, frames 73686, 74305, 107542). His 14792 hangs off a branch gated
+on holding "Traces of the Past" (10607). `QuestMarkerResolver.DialogueGatedGrants` walks the NPC's talk graph with the
+runtime's own picks (the map's roots, the latest-quest gate, the unconditional fallback) and any grant it cannot reach
+counts as outstanding but not offerable. Laranga is the same case: once "Stalkers in the Wild" (12938) is held, his
+Tortage greeting offers nothing, so "Brutal Pirates" (14013) keeps him silver. A grant no root reaches under any quest
+state is a harvest gap and is not counted.
+
 **Necessary, not sufficient.** Being in an untouched line only lights an NPC 20% of the time, so level is
 the second gate rather than a replacement — and neither cutoff can be narrowed further here, since picking a
 number inside an unobserved gap would be inventing data. The
