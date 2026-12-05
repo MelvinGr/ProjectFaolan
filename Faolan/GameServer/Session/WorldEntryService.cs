@@ -461,8 +461,8 @@ namespace Faolan.GameServer.Session
 				// A mob that was already fighting when this viewer built its dynel would otherwise never get the
 				// combat-mode stat: BroadcastNpcCombatMode fires on the engage transition and only reaches viewers who
 				// already know the handle. This is the moment the viewer can render it, behind the same gate as the idle
-				// assert.
-				if (confirmed.InCombat)
+				// assert. A mob running home from a leash is told likewise, or this viewer would see it walk.
+				if (confirmed.InCombat || confirmed.Route.Returning)
 					await NpcBroadcaster.SendNpcCombatMode(client, confirmed);
 			}
 

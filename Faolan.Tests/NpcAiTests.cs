@@ -318,6 +318,36 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void LeashedWalker_RunsHome_AndWalksAgainOnceThere()
+		{
+			// A patroller walks its beat (mode 1), but a leash sends it home at a run rather than trudging back past the
+			// player it gave up on; home again, it walks.
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			npc.MovementMode = 1;
+			npc.Position = new Vector3(WorldState.NpcLeashRange + 5f, 0, 0);
+			zone.Add(npc);
+			zone.Add(Player(2, WorldState.NpcLeashRange + 6f, 0));
+
+			var turned = world.Tick(0.5);
+			Assert.True(npc.Route.Returning);
+			Assert.Equal(2u, npc.CurrentMovementMode);
+			Assert.Equal(MovementSpeeds.DefaultIdle.Run, npc.MoveSpeed); // the segment home is stepped at the run
+			Assert.Contains(turned, e => e.Type == WorldTickEffectType.NpcExitCombat && e.Entity == npc); // viewers told: run
+
+			var toldWalk = false;
+			for (var i = 0; i < 400 && !toldWalk; i++)
+			{
+				foreach (var e in world.Tick(0.5))
+					toldWalk |= e.Type == WorldTickEffectType.NpcExitCombat && e.Entity == npc && !npc.Route.Returning;
+			}
+
+			Assert.True(toldWalk, "home again, viewers are told it walks");
+			Assert.Equal(1u, npc.CurrentMovementMode);
+		}
+
+		[Fact]
 		public void KillingItsPlayer_SendsTheMobHome_AndItLeavesThemAloneOnTheWay()
 		{
 			// A mob that has killed the player it was chasing does not stand over the body: it disengages and goes home,
