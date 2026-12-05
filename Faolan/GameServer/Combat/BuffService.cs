@@ -289,7 +289,7 @@ namespace Faolan.GameServer.Combat
 		/// <summary>
 		///     Shield of the Risen drops the instant the player commits an aggressive action - an offensive cast, a ground
 		///     area effect, or a melee or unarmed swing. Retail's newbie protection breaks on the first attack, not only
-		///     when its 1h or 10h timer runs out.
+		///     when its <see cref="ShieldGraceSeconds" /> run out.
 		/// </summary>
 		/// <remarks>
 		///     Removes the tracked shield's icon with the rank-1 end twin, which the client does not self-remove, drops it
@@ -305,10 +305,10 @@ namespace Faolan.GameServer.Combat
 			var self = client.Session.Character.Id;
 			var appliedId = shieldBase << 8;
 
-			// Retail shows the "lost the grace" on-screen line the instant the shield is lost to an aggressive action,
-			// sent right before the buff-removal twin (conans-castle-exit rec#508); without it the icon vanishes with no
-			// notification. Only fired here, on the aggression loss, never on a playfield swap.
-			await WorldIir.Send(client, FormatFeedbackCodec.Build(self, new FeedbackLiteral(FeedbackXml.LostGraceEffect, FormatFeedbackCodec.EffectLineTypeFlags)));
+			// Retail shows its own line for a shield lost to an attack, in the frame of the buff-removal twin (a level 5-10
+			// bear shaman capture: PerformedHostileActionLostGraceEffect, flags 0, then the end); without it the icon
+			// vanishes with no notification. Never sent on a playfield swap.
+			await WorldIir.Send(client, FormatFeedbackCodec.Build(self, new FeedbackLiteral(FeedbackXml.PerformedHostileActionLostGraceEffect)));
 			await SendBuffRemoval(client, self, self, appliedId); // deregisters the live buff too
 
 			await SyncBuffStats(client);
@@ -610,8 +610,8 @@ namespace Faolan.GameServer.Combat
 		///         The client renders these top-of-screen as a protection banner rather than as a corner buff, and generates
 		///         the "You are protected by Shield of the Risen" chat line from the ApplySpell itself - no separate server
 		///         packet, confirmed absent from the capture. Byte-exact against NecroL80_..._conans-castle-exit rec#165
-		///         (wire 0x3dfa4800, duration 0x57e40) and rec#736 (0x37f38c00, 0x36ee80). The durations resolve from the
-		///         Spells rows, so <see cref="SendMagicBuffIir" /> arms the matching expiry and the buffs clear on time.
+		///         (wire 0x3dfa4800, duration 0x57e40) and rec#736 (0x37f38c00, 0x36ee80). The wire durations resolve from
+		///         the Spells rows; the expiry the tick runs is <see cref="ShieldGraceSeconds" />.
 		///         They use the 54-byte buff-data form, as the spellweave and mount buffs do.
 		///     </para>
 		///     <para>
@@ -636,7 +636,23 @@ namespace Faolan.GameServer.Combat
 
 			await SendShieldBuff(client, self, desired);
 			client.Session.ActiveShieldSpellBase = desired;
+
+			// The wire record states the spell's own 1h or 10h, but retail ends the shield ShieldGraceSeconds after it goes
+			// on, so the registry entry the expiry tick reads carries the grace instead.
+			if (_sim.PlayerWorldEntity(client) is { } entity && entity.ActiveBuffs.TryGetValue(desired << 8, out var applied))
+				entity.ActiveBuffs[desired << 8] = applied with { DurationSeconds = ShieldGraceSeconds };
 		}
+
+		/// <summary>
+		///     How long Shield of the Risen protects a player once it is on.
+		/// </summary>
+		/// <remarks>
+		///     The record still states the spell's 10h (0x36ee80 cs), but retail removes the shield 22 s after applying
+		///     it, with LostGraceEffect: 22.0 s on 15 of the 19 second-stage shields in a level 1-10 barbarian capture and
+		///     two bear shaman captures. Of the other four, two end early on an attack or a death and two run long across a
+		///     teleport or a playfield entry, which suggests the timer does not run while the player is between maps.
+		/// </remarks>
+		public const float ShieldGraceSeconds = 22f;
 
 		/// <summary>
 		///     Walks the `CastNano` (53051) chain - "when this spell lands, also run X", on the same subject.

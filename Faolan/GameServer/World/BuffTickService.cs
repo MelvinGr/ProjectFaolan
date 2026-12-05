@@ -7,6 +7,7 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Codecs.Text;
 using Faolan.GameServer.Combat;
 using Microsoft.Extensions.Logging;
 
@@ -139,6 +140,14 @@ namespace Faolan.GameServer.World
 				foreach (var buff in expired)
 				{
 					_logger.LogInformation("Buff 0x{Buff:X8} expired on {Player}.", buff.Key, pair.Key.Session.Character?.Name);
+
+					// Shield of the Risen running out is announced, the line retail sends in the frame of the end twin.
+					if (pair.Key.Session.ActiveShieldSpellBase is { } shield && shield << 8 == buff.Key)
+					{
+						pair.Key.Session.ActiveShieldSpellBase = null;
+						await WorldIir.Send(pair.Key, FormatFeedbackCodec.Build(pair.Value.Handle, new FeedbackLiteral(FeedbackXml.LostGraceEffect, FormatFeedbackCodec.EffectLineTypeFlags)));
+					}
+
 					// Mirror the apply: applyTo is the affected player and applyFrom the caster - the player for a
 					// self-buff, the NPC for an NPC-cast debuff, which is what CasterHandle carries.
 					await _output.SendBuffRemoval(pair.Key, pair.Value.Handle, buff.Value.CasterHandle, buff.Key);
