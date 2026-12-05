@@ -761,6 +761,7 @@ namespace Faolan.GameServer.Dialogue
 				// Deliver the quest packets immediately before the screen's AnswerList, mirroring retail's order.
 				if (grantDef != null && !grantSent && subOp == ConversationSubOpcode.KnubotAnswerList)
 				{
+					await _questProgression.SolveMarkerGoalsOf(client, node.NpcTemplateId);
 					await _questProgression.SendGrantPackets(client, grantDef);
 					grantSent = true;
 				}
@@ -776,7 +777,10 @@ namespace Faolan.GameServer.Dialogue
 			}
 
 			if (grantDef != null && !grantSent) // no AnswerList on this screen - send after the (terminal) screen
+			{
+				await _questProgression.SolveMarkerGoalsOf(client, node.NpcTemplateId);
 				await _questProgression.SendGrantPackets(client, grantDef);
+			}
 
 			// A line that starts a client-side script ({gameactiononplayer StartClientSideScryScript ScriptID N}) gets the
 			// action right behind its screen, as retail sends it. The client runs the script and reports what it does:
