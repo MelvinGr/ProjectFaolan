@@ -91,6 +91,7 @@ namespace Faolan.GameServer.Combat
 		// World-visible records (a death, an animation) go to everyone who can see the subject, not just to the client
 		// whose action caused them. See WorldBroadcaster.BroadcastEntityRecords for the measurement behind that.
 		private readonly WorldBroadcaster _outbound;
+		private readonly BuffTickService _buffTicks;
 
 		// The spell's own stated hit, so a cast's damage is the spell's rather than the level's. Same catalog the
 		// self-heal path reads (`BuffService`) - a heal and a nuke are one mechanism with opposite signs.
@@ -98,9 +99,10 @@ namespace Faolan.GameServer.Combat
 
 		public CombatService(WorldSimulation sim, ICatalogRepository catalog, ICharacterRepository characters, ICharacterStatRepository stats, QuestProgressionService questProgression, ILogger logger,
 			LevelUpService levelUp, AlternateAdvancementService alternateAdvancement, FatalityService fatality, FactionService factions, WorldBroadcaster outbound, ICsPlayerAgentDispatcher csPlayerAgent,
-			SpellPoolEffects poolEffects, bool killStreaks)
+			SpellPoolEffects poolEffects, BuffTickService buffTicks, bool killStreaks)
 		{
 			_poolEffects = poolEffects;
+			_buffTicks = buffTicks;
 			_csPlayerAgent = csPlayerAgent;
 			_outbound = outbound;
 			_killStreaks = killStreaks;
@@ -959,8 +961,12 @@ namespace Faolan.GameServer.Combat
 				// the next index after its last swing, which is exactly the 5 -> 6 -> 6(abort) -> 7 progression one
 				// captured NPC's records walk. `AttackSwingCounter` is the same counter its swing acks number
 				// themselves with, so death simply continues it.
+				//
+				// The buffs on it end between the target drop and the pose, where retail ends them (see
+				// BuffTickService.EndBuffsOnDeath): a debuff's visual otherwise stays on the corpse.
+				await _outbound.BroadcastEntityRecords(npcEntity, LookAtCodec.Build(LookAts.DropTarget(targetHandle)));
+				await _buffTicks.EndBuffsOnDeath(npcEntity);
 				await _outbound.BroadcastEntityRecords(npcEntity,
-					LookAtCodec.Build(LookAts.DropTarget(targetHandle)),
 					MoveTaskCodec.Build(DeathSequence.Pose(targetHandle, npcEntity.Position)),
 					BehaviorControlCenterCodec.Build(DeathSequence.Bcc(targetHandle, npcEntity.DeathBehaviorId, ++npcEntity.AttackSwingCounter, npcEntity.DeathActivationTime)));
 

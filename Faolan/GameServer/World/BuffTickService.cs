@@ -376,6 +376,35 @@ namespace Faolan.GameServer.World
 			_buffedEntities[entity.Handle] = entity;
 		}
 
+		/// <summary>
+		///     Ends every buff a dying non-player entity carries: each one's end twin goes to its caster (and the viewers
+		///     who see them), and the entity leaves the registry.
+		/// </summary>
+		/// <remarks>
+		///     Called by the kill lifecycle between the dying mob's target drop and its death animation, which is where
+		///     retail puts it: in the Priest of Mitra captures every Spiritual Wrack (Rebuke's debuff) on a mob that dies
+		///     ends in the killing frame, after the mob's <c>LookAtIIR</c> deselect and before its <c>LimboDeath</c> BCC,
+		///     rather than counting out its 15 s on the corpse. The client does not drop a buff's effect when its holder
+		///     dies, so without the twin the visual stays on the corpse until it fades.
+		///     <para>
+		///         A buff whose caster has gone is dropped without a twin, as the tick drops it: no client is left to
+		///         render the end at.
+		///     </para>
+		/// </remarks>
+		public async Task EndBuffsOnDeath(WorldEntity entity)
+		{
+			foreach (var (wireId, buff) in entity.ActiveBuffs.ToArray())
+			{
+				if (!entity.ActiveBuffs.TryRemove(wireId, out _))
+					continue;
+
+				if (ClientForHandle(buff.CasterHandle) is { } owner)
+					await _output.SendBuffRemoval(owner, entity.Handle, buff.CasterHandle, wireId);
+			}
+
+			_buffedEntities.TryRemove(entity.Handle, out _);
+		}
+
 		/// <summary>The world tick for buffs on non-player entities.</summary>
 		/// <remarks>
 		///     <see cref="TickBuffExpiry" />, <see cref="TickDots" /> and <see cref="TickAuras" /> all walk the player
@@ -395,8 +424,9 @@ namespace Faolan.GameServer.World
 			var now = DateTimeOffset.UtcNow;
 			foreach (var (handle, entity) in _buffedEntities.ToArray().Where(b => b.Value.MapId == zone.MapId && b.Value.InstanceId == zone.InstanceId))
 			{
-				// Dead, despawned or clean: the entity leaves the registry. A corpse renders no icon, and a bleed that
-				// kept ticking into a kill lifecycle that has already run would pay the experience twice.
+				// Dead, despawned or clean: the entity leaves the registry. A death's end twins went out with the kill
+				// (EndBuffsOnDeath), and a bleed that kept ticking into a kill lifecycle that has already run would pay
+				// the experience twice.
 				if (entity.ActiveBuffs.IsEmpty || entity.IsDead || !_world.ZoneForEntity(entity).TryGet(handle, out _))
 				{
 					entity.ActiveBuffs.Clear();
