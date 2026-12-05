@@ -694,6 +694,10 @@ namespace Faolan.GameServer.Quest
 					// done, which is what retail sends on the third of three stone bricks, and it closes with Advanced.
 					await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, progress >= required,
 						progress >= required && await PhaseComplete(character.Id, quest, def, goal, progress));
+					// A spent item goes when its goal is satisfied, completion or not. An unlock's key keeps retail's place
+					// after the completion, above.
+					if (progress >= required && goal.SpentItemId != null && QuestProgress.RequiredHeldItemId(goal) == 0)
+						await ConsumeRequiredItem(client!, character.Id, goal);
 					await _agents.SendSystemMessage(character.Id, $"Objective {progress}/{required}.");
 				}
 			}
@@ -722,19 +726,23 @@ namespace Faolan.GameServer.Quest
 		///             that uses it.
 		///         </item>
 		///     </list>
-		///     Only the <c>UseWorldObject</c> half is wired, because it is the only one whose goal names the item it
-		///     spends (<c>QuestItemId</c>, such as 12369's gate goal naming 193186). "Free Casilda" spends a key that
-		///     belongs to an earlier quest's goal and no column says so, so wiring that would mean inventing the link.
+		///     Two goals name what they spend. A <c>UseWorldObject</c> goal names its key in <c>QuestItemId</c> (12369's
+		///     gate goal naming 193186), and the hold check has already demanded it. Any other goal that uses up an earlier
+		///     goal's item names it in <c>SpentItemId</c>, harvested from the captures ("Free Casilda", 5745, spends 319224);
+		///     no check demands that one, so a player who no longer holds it simply has nothing taken.
 		/// </remarks>
 		private async Task ConsumeRequiredItem(INetworkClient client, uint characterId, QuestGoalDefinition goal)
 		{
 			var itemId = QuestProgress.RequiredHeldItemId(goal);
-			if (itemId == 0)
+			if (itemId != 0)
+			{
+				if (await _economy.TakeItemsFromInventory(client, itemId, 1) < 1)
+					_logger.LogWarning("Goal {Goal} spent key {Item}, but character {Character} no longer held it - the hold check passed, so the inventory changed under it.", goal.GoalId, itemId, characterId);
 				return;
+			}
 
-			var taken = await _economy.TakeItemsFromInventory(client, itemId, 1);
-			if (taken < 1)
-				_logger.LogWarning("Goal {Goal} spent key {Item}, but character {Character} no longer held it - the hold check passed, so the inventory changed under it.", goal.GoalId, itemId, characterId);
+			if (goal.SpentItemId is { } spent && await _economy.TakeItemsFromInventory(client, spent, 1) < 1)
+				_logger.LogInformation("Goal {Goal} spends item {Item}, which character {Character} does not hold; nothing taken.", goal.GoalId, spent, characterId);
 		}
 
 		/// <summary>
@@ -817,6 +825,35 @@ namespace Faolan.GameServer.Quest
 				if (await _economy.GrantItemToBackpack(client, itemId, count - held) == null)
 					_logger.LogWarning("Quest {Quest}: could not hand {Char} item {Item} x{Count} for its delivery.", def.QuestId, character.Name, itemId, count - held);
 			}
+		}
+
+		/// <summary>
+		///     Whether every goal of the character's active <paramref name="questId" /> has reached its required count. A
+		///     quest with no goal rows falls back to its primary progress.
+		/// </summary>
+		/// <remarks>
+		///     The giver turn-in asks this rather than reading the primary progress alone: "Shipwrecked V" (12371) has its
+		///     primary goal full at 3 collected bricks while "Deliver 3 stone bricks to Turach" is still open, and
+		///     completing it there skips the hand-in that takes the bricks.
+		/// </remarks>
+		public async Task<bool> EveryGoalComplete(uint characterId, uint questId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+			{
+				if (quest.QuestId != questId)
+					continue;
+
+				if (def.Goals.Count == 0)
+					return quest.GoalRequired > 0 && quest.GoalProgress >= quest.GoalRequired;
+
+				foreach (var goal in def.Goals)
+					if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal))
+						return false;
+
+				return true;
+			}
+
+			return false;
 		}
 
 		/// <summary>
