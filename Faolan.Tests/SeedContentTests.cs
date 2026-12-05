@@ -131,6 +131,18 @@ namespace Faolan.Tests
 			Assert.Equal(10830u, yes.GrantQuestId);
 		}
 
+		// Si-Khu arrives in the Thirsty Dog with "Letter to the King I" (12562) and stays (NpcSpawn.ShowFromQuestId).
+		[Fact]
+		public async Task SiKhu_ArrivesWithLetterToTheKing()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var gates = await db.NpcSpawns.Where(s => s.NpcTemplate.Name == "Si-Khu").Select(s => s.ShowFromQuestId).ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.NotEmpty(gates);
+			Assert.All(gates, q => Assert.Equal(12562u, q));
+		}
+
 		// Ulric and Quesado meet in the Noble District alley only for "The Traitor" (11179): a level 1-10 barbarian
 		// capture streams them while that quest is active and never on the earlier night visits close by.
 		[Fact]
