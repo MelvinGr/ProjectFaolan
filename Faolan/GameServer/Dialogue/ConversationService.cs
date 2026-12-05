@@ -535,6 +535,102 @@ namespace Faolan.GameServer.Dialogue
 		private const string OptionCategoryPrefix = "50001:";
 
 		/// <summary>
+		///     The options of a screen that offer only a quest the player already holds, loaded for
+		///     <see cref="SpentOffers" />.
+		/// </summary>
+		private async Task<IReadOnlySet<uint>> SpentOffersFor(uint characterId, uint nodeId, IReadOnlyList<uint> offered)
+		{
+			var held = (await _database.GetCharacterQuests(characterId)).Select(q => q.QuestId).ToHashSet();
+			if (held.Count == 0)
+				return new HashSet<uint>();
+
+			// The branches below this screen, a breadth-first load bounded well past any captured pitch (the deepest is
+			// four screens) so a cyclic graph cannot run away.
+			var edges = new Dictionary<uint, ConversationEdge[]>();
+			var queue = new Queue<uint>([nodeId]);
+			while (queue.Count > 0 && edges.Count < MaxOfferScreens)
+			{
+				var at = queue.Dequeue();
+				if (edges.ContainsKey(at))
+					continue;
+
+				edges[at] = await _database.GetConversationEdges(at);
+				foreach (var e in edges[at])
+					queue.Enqueue(e.ToNodeId);
+			}
+
+			return SpentOffers(nodeId, offered, edges, held);
+		}
+
+		private const int MaxOfferScreens = 64;
+
+		/// <summary>
+		///     The options on <paramref name="nodeId" /> to leave off because every branch below them ends in granting a
+		///     quest the player already holds.
+		/// </summary>
+		/// <param name="offered">The options the screen offers, by LDB id.</param>
+		/// <param name="edges">The edges out of each screen below this one, keyed by the screen.</param>
+		/// <param name="held">Every quest the player holds, active or completed.</param>
+		/// <remarks>
+		///     <para>
+		///         Retail drops a quest offer once it is taken. Sassan's greeting offers his quest (14510), which leads
+		///         through two screens to the grant of 14014, and "tell me about yourself" (14517), whose screen offers
+		///         14510 again. Once the quest is done, a capture shows the same greeting without the quest and the same
+		///         "tell me about" line with nothing but "Goodbye!". The captured walks never revisit him while it is
+		///         active, and the grant itself never repeats (<c>QuestProgressionService.Grant</c> refuses a held
+		///         quest), so an offer that can no longer give anything is dropped then too.
+		///     </para>
+		///     <para>
+		///         An option is spent when the branches below it grant at least one quest and every quest they grant is
+		///         held. A branch that passes through another option this screen also offers is not the offer itself
+		///         but a detour to it: it is kept, and the other option decides. That is what keeps 14517 while 14510
+		///         goes. "Goodbye" (0) is never spent. Edge gates are not evaluated here; a gated branch counts like
+		///         any other, which can only keep an option, never hide one that leads somewhere new.
+		///     </para>
+		/// </remarks>
+		internal static IReadOnlySet<uint> SpentOffers(uint nodeId, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges, IReadOnlySet<uint> held)
+		{
+			var spent = new HashSet<uint>();
+			if (!edges.TryGetValue(nodeId, out var outOfScreen))
+				return spent;
+
+			foreach (var option in offered.Distinct())
+			{
+				if (option == 0)
+					continue;
+
+				var grants = new HashSet<uint>();
+				var detour = false;
+				var seen = new HashSet<uint>();
+				var queue = new Queue<ConversationEdge>(outOfScreen.Where(e => e.OptionId == option));
+				while (queue.Count > 0 && !detour)
+				{
+					var e = queue.Dequeue();
+					if (e.GrantQuestId is { } grant)
+						grants.Add(grant);
+					if (!seen.Add(e.ToNodeId) || !edges.TryGetValue(e.ToNodeId, out var below))
+						continue;
+
+					foreach (var next in below)
+					{
+						if (next.OptionId != 0 && next.OptionId != option && offered.Contains(next.OptionId))
+						{
+							detour = true;
+							break;
+						}
+
+						queue.Enqueue(next);
+					}
+				}
+
+				if (!detour && grants.Count > 0 && grants.All(held.Contains))
+					spent.Add(option);
+			}
+
+			return spent;
+		}
+
+		/// <summary>
 		///     The roots that may answer on <paramref name="mapId" />: those captured on it and those with no map, where a
 		///     root that names the map replaces a map-less one under the same gate.
 		/// </summary>
@@ -640,6 +736,14 @@ namespace Faolan.GameServer.Dialogue
 				: null;
 			var grantSent = false;
 
+			var offered = orderedPackets
+				.Where(p => p.SubOpcode == ConversationSubOpcode.KnubotAnswerList)
+				.OrderBy(p => p.Sequence)
+				.LastOrDefault()?.Screens.OrderBy(s => s.Sequence).Select(s => s.ScreenId).ToList() ?? [];
+			var spent = character == null || offered.Count == 0
+				? (IReadOnlySet<uint>)new HashSet<uint>()
+				: await SpentOffersFor(character.Id, node.Id, offered);
+
 			foreach (var p in orderedPackets)
 			{
 				// Every conversation packet is stored structured: the importer requires a recognised SubOpcode, so the
@@ -666,7 +770,8 @@ namespace Faolan.GameServer.Dialogue
 				if (subOp == ConversationSubOpcode.SetDialogueCamera)
 					await SendDialogueCamera(client, senderInstance, liveInstance, clickedNpcHandle, CameraArgsOf(p));
 				else
-					await SendConstructedKnubot(client, senderInstance, liveInstance, BuildKnubotFromColumns(p, liveInstance, clickedNpcHandle, playerName, guildName, npcGuildName, playerSex));
+					await SendConstructedKnubot(client, senderInstance, liveInstance,
+						BuildKnubotFromColumns(p, liveInstance, clickedNpcHandle, playerName, guildName, npcGuildName, playerSex, spent));
 			}
 
 			if (grantDef != null && !grantSent) // no AnswerList on this screen - send after the (terminal) screen
@@ -703,10 +808,7 @@ namespace Faolan.GameServer.Dialogue
 			// The option buttons as the client now draws them, so the next KnubotAnswer's index resolves to the
 			// option's own LDB id. Taken from the screen just sent rather than looked up again: the index is only
 			// meaningful against what is actually on the display.
-			client.Session.ConversationOptions = [.. orderedPackets
-				.Where(p => p.SubOpcode == ConversationSubOpcode.KnubotAnswerList)
-				.OrderBy(p => p.Sequence)
-				.LastOrDefault()?.Screens.OrderBy(s => s.Sequence).Select(s => s.ScreenId) ?? []];
+			client.Session.ConversationOptions = [.. offered.Where(o => !spent.Contains(o))];
 			client.Session.ConversationNpcHandle = clickedNpcHandle;
 
 			_logger.LogInformation("Conversation screen (npc={Name}, screen 0x{Node:X8}) -> {Packets} packet(s), {Options} option(s) for NPC 0x{NpcTemplate:X}.", node.NpcName, node.Id,
@@ -926,11 +1028,16 @@ namespace Faolan.GameServer.Dialogue
 		///     there is no raw-data fallback. It is byte-identical to a raw-capture construct for the same inputs
 		///     (ConversationConstructTests). The record carries no length prefix - the sender frames it.
 		/// </remarks>
+		/// <param name="hiddenOptions">
+		///     Options to leave off an AnswerList, by their LDB id (<see cref="SpentOffers" />); null or empty sends the
+		///     list as captured.
+		/// </param>
 		internal static byte[] BuildKnubotFromColumns(ConversationPacket p, uint liveInstance, uint npcHandle, string playerName, string guildName, string npcGuildName = "",
-			Sex playerSex = Sex.None)
+			Sex playerSex = Sex.None, IReadOnlySet<uint>? hiddenOptions = null)
 		{
 			var env = p.Env ?? 0;
 			var screens = ConversationScreenColumns.ToScreens(p.Screens); // ordered RemoteFormatScreen list
+			var screenIds = p.Screens.OrderBy(s => s.Sequence).Select(s => s.ScreenId).ToList();
 
 			if (p.SubOpcode == ConversationSubOpcode.KnubotOpenChatWindow)
 				return KnubotCodec.Build(new KnubotOpenChatWindowIIR(liveInstance, npcHandle, env, p.Flag ?? 0));
@@ -942,7 +1049,8 @@ namespace Faolan.GameServer.Dialogue
 			if (p.SubOpcode == ConversationSubOpcode.KnubotCloseChatWindow)
 				return KnubotCodec.Build(new KnubotCloseChatWindowIIR(liveInstance, npcHandle, env, p.Field ?? 1, screens.Count == 0 ? [] : Screen(0)));
 
-			return KnubotCodec.Build(new KnubotAnswerListIIR(liveInstance, npcHandle, env, screens.Select((_, i) => Screen(i)).ToList()));
+			return KnubotCodec.Build(new KnubotAnswerListIIR(liveInstance, npcHandle, env,
+				Enumerable.Range(0, screens.Count).Where(i => hiddenOptions == null || !hiddenOptions.Contains(screenIds[i])).Select(Screen).ToList()));
 
 			byte[] Screen(int i)
 			{

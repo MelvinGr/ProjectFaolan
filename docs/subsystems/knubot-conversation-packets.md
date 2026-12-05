@@ -64,6 +64,14 @@ DAY]* (18427) beside a quest button, and 18427 was only ever clicked on that gre
 less the quest button) and on a one-button screen; the quest variant is the closer menu, so its branch, which ends in
 the ride back to day Tortage (4020), is the one taken.
 
+An option whose branches only grant quests the player already holds is left off the list
+(`ConversationService.SpentOffers`): retail drops a taken offer. Sassan's greeting offers his quest (14510), which leads
+through two screens to the grant of *Sassan's Hut* (14014), and "tell me about yourself" (14517), whose screen offers
+14510 again; once the quest is done a capture shows the same greeting without 14510 and the same 14517 line with only
+*"Goodbye!"*. A branch that passes through another option of the same screen is a detour to that offer, not the offer,
+so it stays. No capture revisits him while the quest is active; the grant refuses a held quest in any state, so the
+offer is dropped then too.
+
 The tree beneath a screen carries no surrogate ids either: each child is keyed by its parent's key plus its own
 `Sequence` — `ConversationPacket` = `(node, Sequence)`, `ConversationScreen` = `(node, PacketSequence, Sequence)`,
 `ConversationScreenParameter` = `(node, PacketSequence, ScreenSequence, Sequence)`. The three roots are
