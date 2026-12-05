@@ -1998,6 +1998,15 @@ cannot tie to a single loadout: a one-hander with a shield or alone, and a bow-h
 Measured on the 1-10 barbarian capture, every plain NPC swing's action id against its hit-result direction; the
 tables are pinned by `NpcSwingTests`.
 
+### A mob swings on arrival
+
+Retail chases with mode-4 MoveTask segments about every 0.35 s and sends the opening swing, with the mode-8 face bind
+beside it, a median 0.35 s after the last segment: 246 of 439 captured openings come within 0.5 s, and 90% within
+2.1 s (`--report npc-first-swing`, which also prints the first engagements as timelines). The mob does not stand in
+reach and wait. `WorldEntity.WindUpAttack` gives the same: while a mob is out of reach its swing timer keeps
+running down without firing, so it swings as it arrives once `WorldState.NpcAttackInterval` has passed since it took
+the target or last swung, and a target stepping briefly out of reach does not restart the wait.
+
 ### The level-gap penalty is a cliff, not a slope
 
 A mob well below the player barely scratches them, and the drop happens over **two levels**:

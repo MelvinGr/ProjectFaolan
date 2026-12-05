@@ -491,6 +491,62 @@ namespace Faolan.Tests
 			Assert.Equal(npc.Route.SpawnPosition, npc.MoveFrom);
 		}
 
+		// Retail's opening swing lands a median 0.35 s after the mob's last chase segment (--report npc-first-swing): the
+		// run in winds the swing up, so a mob swings the moment it is in reach once an interval has passed since it took
+		// the target, rather than standing there for a full interval after arriving.
+		[Fact]
+		public void AMobThatChased_SwingsOnArrival()
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			var player = Player(2, 40, 0); // out of sight: the mob idles, which arms its swing timer
+			zone.Add(npc);
+			zone.Add(player);
+			world.Tick(0.1);
+			player.Position = new Vector3(14, 0, 0); // inside sight range, well outside melee range
+
+			const double step = 0.1;
+			double? arrived = null;
+			double? swung = null;
+			for (var t = step; t <= 15 && swung == null; t += step)
+			{
+				var effects = world.Tick(step);
+				if (arrived == null && 14 - npc.Position.X <= WorldState.NpcMeleeRange)
+					arrived = t;
+				if (effects.Any(e => e.Type == WorldTickEffectType.NpcAttack))
+					swung = t;
+			}
+
+			Assert.NotNull(arrived);
+			Assert.NotNull(swung);
+			var due = System.Math.Max(arrived!.Value, WorldState.NpcAttackInterval);
+			Assert.True(swung <= due + 2 * step, $"arrived at {arrived:F1}s, due at {due:F1}s, but first swung at {swung:F1}s");
+		}
+
+		// A target that steps out of reach for a moment and back does not restart the mob's swing timer: it swings on
+		// its usual cadence from the last swing.
+		[Fact]
+		public void AStepOutOfReach_DoesNotRestartTheSwingTimer()
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			var player = Player(2, 2, 0);
+			zone.Add(npc);
+			zone.Add(player);
+
+			Assert.Contains(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcAttack); // the first swing
+
+			player.Position = new Vector3(npc.Position.X + WorldState.NpcMeleeRange + 1, 0, 0); // just out of reach
+			Assert.DoesNotContain(world.Tick(0.5), e => e.Type == WorldTickEffectType.NpcAttack);
+			player.Position = new Vector3(npc.Position.X + 2, 0, 0); // back in reach
+
+			// 0.5 s out of reach plus 1.6 s back in is past the 2.0 s interval: the swing is due. Re-arming on the
+			// out-of-reach tick would hold it until 2.0 s after the return.
+			Assert.Contains(world.Tick(1.6), e => e.Type == WorldTickEffectType.NpcAttack);
+		}
+
 		// The ambient idle animation fires on each NPC's own clock, so the "no aggro/attack happened" assertions
 		// filter it out - they care that no combat effect was produced, not that the tick was silent.
 		private static IEnumerable<WorldTickEffect> NonHeartbeat(IReadOnlyList<WorldTickEffect> effects)
