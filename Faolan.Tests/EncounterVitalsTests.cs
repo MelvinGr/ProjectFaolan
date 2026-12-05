@@ -1,3 +1,5 @@
+using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.GameServer.World;
 using Xunit;
 
@@ -21,6 +23,21 @@ namespace Faolan.Tests
 		public void ATinyStatCoreHealth_StillLeavesAKillableNpc()
 		{
 			Assert.Equal(1u, EncounterService.VitalsFromWireHealth(50).MaxHealth);
+		}
+
+		// Mana and stamina come from the stat core as well, the pools the type-built spawn record tells the client. A
+		// mana of 0 here emptied the blue bar on the first hit, as on the 4020 spawn-area scorpions (stat core 19100).
+		[Fact]
+		public void ATypeBuiltNpc_StartsWithTheStatCoresPools()
+		{
+			var core = new NpcStatCore { MaxMana = 19100, MaxStamina = 19100 };
+
+			var vitals = EncounterService.VitalsFromWireHealth(19100, core);
+
+			Assert.Equal(191u, vitals.Mana);
+			Assert.Equal(191u, vitals.MaxMana);
+			Assert.Equal(191u, vitals.Stamina);
+			Assert.Equal(191u, vitals.ToCurrentsBlock()[CharacterStatId.ManaCurrent]);
 		}
 	}
 }

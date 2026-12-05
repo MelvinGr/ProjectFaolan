@@ -424,6 +424,22 @@ namespace Faolan.GameServer.Combat
 			return FromMax(maxHealth, wireMaxMana / NpcWireScale, wireMaxStamina / NpcWireScale);
 		}
 
+		/// <summary>
+		///     An NPC built from its type rather than a placement row (a spawn-area pool member, an encounter boss, a
+		///     summoned pet): its pools come from the stat core, which is what the type-built spawn record states
+		///     (<c>NpcStatCoreColumns.ToStats</c>).
+		/// </summary>
+		/// <remarks>
+		///     Seeding mana at 0 empties the blue bar on the first hit, the bug <see cref="ForNpc" /> fixed for placed
+		///     spawns. A type with no lifted stat core keeps stamina at its health and no mana, as before.
+		/// </remarks>
+		public static EntityVitals ForNpcType(uint maxHealth, NpcStatCore? core)
+		{
+			return core is { MaxMana: { } mana, MaxStamina: { } stamina }
+				? ForNpc(maxHealth, mana, stamina)
+				: FromMax(maxHealth, 0, maxHealth);
+		}
+
 		// The x100 the wire keeps vitals in (CharacterStatId.GetScale).
 		private const uint NpcWireScale = 100;
 
