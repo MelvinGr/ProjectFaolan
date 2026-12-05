@@ -252,7 +252,7 @@ namespace Faolan.GameServer.World
 		/// <summary>
 		///     Send one phase of a creature's cast attack at the player: the <c>Magic:Attack</c> begin, or its complete.
 		/// </summary>
-		Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, bool complete);
+		Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase);
 
 		/// <summary>
 		///     Retail's per-tick vitals regen delta (<c>RegenIIR</c>): health, mana and stamina deltas in the x100 wire

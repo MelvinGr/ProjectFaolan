@@ -453,7 +453,7 @@ namespace Faolan.GameServer.World
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcAggroReleased, hated));
 					}
 
-					entity.CastInFlight = null; // a cast that had not landed dies with its caster
+					AbortCast(zone, entity); // a cast that had not landed dies with its caster
 
 					switch (entity.TickCorpse(deltaSeconds))
 					{
@@ -968,9 +968,20 @@ namespace Faolan.GameServer.World
 				if (e.AggroTarget is { Vitals.IsDead: true } || IsDeadPlayer(z, e.LastAttackerHandle))
 					e.LastAttackerHandle = null;
 
+				var cast = e.Kit!.CastAttack;
+				var reach = cast?.Range ?? NpcMeleeRange;
+
+				// Once engaged it keeps the player it hates for as long as they stay in its reach. Its sight range is
+				// shorter than its spit, and a player who stops hitting it to fight its Feeders is no longer a recent
+				// attacker either; the mobile path closes that gap by chasing, which a rooted creature cannot. Retail
+				// keeps spitting at that player.
+				if (target == null && e.InCombat && e.AggroTarget is { Invisible: false, Vitals.IsDead: false } held
+				    && z.TryGet(held.Handle, out _) && HorizontalDistance(e.Position, held.Position) <= reach)
+					target = held;
+
 				if (target == null)
 				{
-					e.CastInFlight = null;
+					AbortCast(z, e);
 					SetCombat(e, false);
 					if (e.Vitals.Health < e.Vitals.MaxHealth && !e.InCombatWithin(NpcAntiWhittleSeconds))
 						e.Vitals.ReviveToFull();
@@ -996,7 +1007,6 @@ namespace Faolan.GameServer.World
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcFaceTarget, target));
 				}
 
-				var cast = e.Kit!.CastAttack;
 				if (e.CastInFlight is { } inFlight)
 				{
 					e.WindUpAttack(deltaSeconds); // the period runs from the begin, so the cast's own time counts toward it
@@ -1011,7 +1021,6 @@ namespace Faolan.GameServer.World
 					return;
 				}
 
-				var reach = cast?.Range ?? NpcMeleeRange;
 				if (HorizontalDistance(e.Position, target.Position) > reach)
 				{
 					e.WindUpAttack(deltaSeconds);
@@ -1032,6 +1041,18 @@ namespace Faolan.GameServer.World
 
 				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter) { SecondsToLand = cast.CastSeconds };
 				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));
+			}
+
+			// Calls off a cast attack still in flight. The abort closes the cast on the client of the player it was aimed
+			// at; a cast dropped without one leaves that client showing it in progress for good.
+			void AbortCast(Zone z, WorldEntity e)
+			{
+				if (e.CastInFlight is not { } inFlight)
+					return;
+
+				e.CastInFlight = null;
+				if (z.TryGet(inFlight.TargetHandle, out var aimedAt) && aimedAt.IsPlayer)
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackAbort, aimedAt));
 			}
 
 			// Queues a detection bark for every player who has just walked into `e`'s greeting range, and forgets the

@@ -268,9 +268,9 @@ namespace Faolan.GameServer.World
 			return CombatService.SendNpcSpellCast(client, npcHandle, spell);
 		}
 
-		public Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, bool complete)
+		public Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
 		{
-			return CombatService.SendNpcCastAttack(client, npcHandle, targetHandle, cast, counter, complete);
+			return CombatService.SendNpcCastAttack(client, npcHandle, targetHandle, cast, counter, phase);
 		}
 
 		public async Task SendRestTick(INetworkClient client, uint handle, RestGain gains, EntityVitals vitals, uint energyGain, uint energy)

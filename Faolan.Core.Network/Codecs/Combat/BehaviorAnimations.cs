@@ -32,6 +32,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 		public const ushort SeqBegin = 0x0004;
 		public const ushort SeqComplete = 0x000A;
 
+		/// <summary>An action called off before it completed: the cast bar closes without the effect landing.</summary>
+		public const ushort SeqAbort = 0x0007;
+
 		/// <summary>The seq the trailing hold-assert uses (F2801); the leading hold-echo uses SeqBegin (F2793).</summary>
 		public const ushort SeqObjectHold = 0x000F;
 
@@ -597,14 +600,16 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 		/// <summary>
 		///     One phase of a creature's cast attack: a <c>Magic:Attack</c> record aimed at its target, the begin when the
-		///     cast starts and the complete when it lands. The cast's damage is a separate health record sent with the
-		///     complete; this record carries no result block.
+		///     cast starts, the complete when it lands, or the abort when it is called off. The cast's damage is a separate
+		///     health record sent with the complete; this record carries no result block.
 		/// </summary>
 		/// <remarks>
 		///     Byte-exact against the Flesheater's Poison Spit in the 5-10 Bearshaman capture (frames 49249 begin and
 		///     49335 complete, 24 + 14 pairs over the corpus). Its layout is <see cref="RestCast" />'s, and the 22-byte
 		///     tail differs only in its values: <c>[u32 lead][u32 spell base id][0x01][10 x 0x00][u16 activation
-		///     cs][u8 phase]</c>, the phase byte being 0 on the begin and 1 on the complete. The args flags word is 24,
+		///     cs][u8 phase]</c>, the phase byte being 0 on the begin and 1 on the complete. The abort is the begin's bytes
+		///     under sequence 0x0007 (frames 60096 and 62138); without it a cast whose caster gives up leaves the
+		///     target's client showing the cast in progress for good. The args flags word is 24,
 		///     the NPC-originated value melee and ranged swings carry too, and the activation (field 12) repeats the
 		///     tail's.
 		///     <para>
@@ -613,8 +618,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     </para>
 		/// </remarks>
 		public static BehaviorControlCenterIIR NpcMagicAttack(uint caster, uint targetHandle, uint actionId, uint counter, uint spellBaseId, ushort activationCentiseconds, uint lead,
-			bool complete)
+			NpcCastPhase phase)
 		{
+			var complete = phase == NpcCastPhase.Complete;
 			var message = new CommandMessage
 			{
 				BccActionId = actionId,
@@ -628,7 +634,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 			using var tail = new FaolanStream();
 			tail.WriteUInt32(lead).WriteUInt32(spellBaseId).WriteByte(0x01).WriteArray(new byte[10]).WriteUInt16(activationCentiseconds).WriteByte(complete ? (byte)1 : (byte)0);
 
-			return new BehaviorControlCenterIIR(caster, complete ? SeqComplete : SeqBegin, (uint)BehaviorId.MagicAttack, message.ToProtobuf(), tail.ToArray());
+			var sequence = phase switch
+			{
+				NpcCastPhase.Complete => SeqComplete,
+				NpcCastPhase.Abort => SeqAbort,
+				_ => SeqBegin
+			};
+			return new BehaviorControlCenterIIR(caster, sequence, (uint)BehaviorId.MagicAttack, message.ToProtobuf(), tail.ToArray());
 		}
 
 		/// <summary>The standup feedback remoteformat: shows "Standing up" as the on-screen feedback.</summary>
@@ -691,5 +703,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 				Instance = instance
 			};
 		}
+	}
+
+	/// <summary>The phase of a creature's cast attack record (<see cref="BehaviorAnimations.NpcMagicAttack" />).</summary>
+	public enum NpcCastPhase
+	{
+		Begin,
+		Complete,
+		Abort
 	}
 }

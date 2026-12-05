@@ -1222,10 +1222,10 @@ namespace Faolan.GameServer.Combat
 		///     One phase of a creature's cast attack (<see cref="BehaviorAnimations.NpcMagicAttack" />), to the player it
 		///     is aimed at.
 		/// </summary>
-		public static Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, bool complete)
+		public static Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
 		{
 			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcMagicAttack(npcHandle, targetHandle, cast.ActionId, counter, cast.SpellBaseId,
-				cast.ActivationCentiseconds, cast.Lead, complete)));
+				cast.ActivationCentiseconds, cast.Lead, phase)));
 		}
 
 		/// <summary>

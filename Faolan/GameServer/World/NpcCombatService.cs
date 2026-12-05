@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Constants;
 using Faolan.GameServer.Combat;
 using Microsoft.Extensions.Logging;
@@ -196,7 +197,19 @@ namespace Faolan.GameServer.World
 			if (npc.Kit?.CastAttack is not { } cast || npc.CastInFlight is not { } inFlight || target.Client is not { } client)
 				return;
 
-			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, cast, inFlight.Counter, complete: false);
+			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, cast, inFlight.Counter, NpcCastPhase.Begin);
+		}
+
+		/// <summary>
+		///     A creature's cast attack is called off before it lands: the <c>Magic:Attack</c> abort, which closes the
+		///     cast on the target's client.
+		/// </summary>
+		public async Task AbortCastAttack(WorldEntity npc, WorldEntity target)
+		{
+			if (npc.Kit?.CastAttack is not { } cast || target.Client is not { } client)
+				return;
+
+			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, cast, npc.AttackSwingCounter, NpcCastPhase.Abort);
 		}
 
 		/// <summary>
@@ -219,7 +232,7 @@ namespace Faolan.GameServer.World
 			if (vitals.IsDead)
 				return;
 
-			await _output.SendNpcCastAttack(client!, npc.Handle, target.Handle, cast, npc.AttackSwingCounter, complete: true);
+			await _output.SendNpcCastAttack(client!, npc.Handle, target.Handle, cast, npc.AttackSwingCounter, NpcCastPhase.Complete);
 			if (target.GodMode)
 				return;
 

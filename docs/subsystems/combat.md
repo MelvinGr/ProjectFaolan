@@ -993,12 +993,15 @@ captures show for them, keyed by template, and `WorldEntity.ForNpc` stamps the k
 Flesheater (templates 9503, 14688, 15097) is the one kit so far, read off the 5-10 Bearshaman capture on map 4020:
 - **Rooted.** No Flesheater handle in the corpus has a move record, only the StopIIR at its spawn. A rooted creature
   takes its own branch of the tick (`TickRooted` in `WorldState`): no chase, leash, wander or walk home. A target
-  out of its reach is held, and it is neither chased nor attacked.
+  out of its reach is held, and it is neither chased nor attacked. Once engaged, it keeps the player it hates while
+  they stay in reach, even outside its sight and after they stop hitting it, because it cannot chase to close that gap.
 - **Poison Spit**, spell 3187858, a `Magic:Attack` pair built by `BehaviorAnimations.NpcMagicAttack`: the begin,
   then 2.5 s later the complete and a `StatDamageIIR` naming the spell. No `DamageResultIIR` is sent. The next begin
-  follows 7.5 s after the last, and the range is 20 m. The 22-byte tail has `RestCast`'s layout:
+  follows 7.5 s after the last, and the range is 20 m. A cast called off before it lands (the caster disengages or
+  dies) sends the abort, the begin's bytes under sequence 0x0007. Without the abort, the target's client shows the cast
+  in progress for good. The 22-byte tail has `RestCast`'s layout:
   `[u32 lead][u32 spell base id][0x01][10 x 0x00][u16 activation cs][u8 phase]`. The lead is 45 on every Poison Spit
-  and 1 on every player cast, and its meaning is not decoded. Byte-exact against frames 49249 and 49335
+  and 1 on every player cast, and its meaning is not decoded. Byte-exact against frames 49249, 49335 and 60096
   (`RootedCreatureTests`).
 - **Two Lesser Feeders** (template 13921) arrive in the same frame as the Flesheater's first lock on a player. They
   land 14-16 units away and attack at once. All 20 captured Lesser Feeder spawns are these summons, so the zone load
