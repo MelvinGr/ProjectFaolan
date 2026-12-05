@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -345,6 +346,47 @@ namespace Faolan.Tests
 
 			Assert.True(toldWalk, "home again, viewers are told it walks");
 			Assert.Equal(1u, npc.CurrentMovementMode);
+		}
+
+		[Fact]
+		public void ANeutralMob_IgnoresAPasserBy_ButFightsBackWhenHit()
+		{
+			// Yellow (disposition 2) wildlife such as the 4020 scorpions: retail's neutral Spotted Snake never started a
+			// fight, but struck back at the player who hit it.
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0, hostile: false);
+			npc.Disposition = WorldEntity.DispositionNeutral;
+			zone.Add(npc);
+			var player = Player(2, 3, 0);
+			player.Vitals = EntityVitals.FromMax(100, 0, 100);
+			zone.Add(player);
+
+			world.Tick(0.5);
+			Assert.False(npc.InCombat); // standing beside it is not enough
+
+			npc.LastAttackerHandle = player.Handle; // what a hit records (CombatService.ApplyNpcDamage)
+			npc.LastCombatAt = DateTimeOffset.UtcNow;
+			world.Tick(0.5);
+			Assert.True(npc.InCombat);
+			Assert.Same(player, npc.AggroTarget);
+		}
+
+		[Fact]
+		public void AFriendlyNpc_DoesNotFightBack()
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0, hostile: false); // disposition 0
+			zone.Add(npc);
+			var player = Player(2, 3, 0);
+			player.Vitals = EntityVitals.FromMax(100, 0, 100);
+			zone.Add(player);
+
+			npc.LastAttackerHandle = player.Handle;
+			npc.LastCombatAt = DateTimeOffset.UtcNow;
+			world.Tick(0.5);
+			Assert.False(npc.InCombat);
 		}
 
 		[Fact]
