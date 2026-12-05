@@ -252,7 +252,7 @@ namespace Faolan.GameServer.Dialogue
 		/// </returns>
 		private async Task<ConversationEntry?> OpenRoot(INetworkClient client, uint npcTemplateId, ConversationTrigger trigger, uint? worldObjectId, uint npcHandle)
 		{
-			var roots = await _database.GetConversationEntries(npcTemplateId, trigger, worldObjectId);
+			var roots = EligibleRoots(await _database.GetConversationEntries(npcTemplateId, trigger, worldObjectId), client.Session.Character?.MapId);
 			if (roots.Length == 0)
 				return null;
 
@@ -463,6 +463,8 @@ namespace Faolan.GameServer.Dialogue
 		///         if they agree among themselves: the same option list is the same point in the NPC's script. Laranga's
 		///         1062 leads to "I can't let you in." twice, once with her Nadini option and once without, and her
 		///         greeting offers the Nadini option, so it is the variant that carries it.
+		///         With no screen offering exactly that menu, the screens sharing the most of its buttons decide, on the
+		///         same condition.
 		///     </para>
 		/// </remarks>
 		private async Task<ConversationEdge?> SameOptionElsewhere(uint fromNodeId, uint optionId)
@@ -481,7 +483,7 @@ namespace Faolan.GameServer.Dialogue
 		/// <summary>
 		///     The one answer the same option's other branches agree on, or null: none, any of them gated, or two that
 		///     differ in the screen they serve or the quest they grant - unless the branches out of a screen with the
-		///     same menu as <paramref name="displayedContentKey" /> agree. The rule of <see cref="SameOptionElsewhere" />.
+		///     same menu as <paramref name="displayedContentKey" />, or failing that the closest menu, agree. The rule of <see cref="SameOptionElsewhere" />.
 		/// </summary>
 		/// <param name="elsewhere">The option's branches out of the NPC's other screens, with <c>From</c> loaded for the tie-break.</param>
 		/// <param name="displayedContentKey">The ContentKey of the screen on display, or null to apply no tie-break.</param>
@@ -498,9 +500,18 @@ namespace Faolan.GameServer.Dialogue
 
 			var menu = OptionsOf(displayedContentKey);
 			var sameMenu = elsewhere.Where(e => e.From != null && OptionsOf(e.From.ContentKey).SequenceEqual(menu)).ToList();
-			return sameMenu.Count == 0
-				? null
-				: OneAnswer(sameMenu);
+			if (sameMenu.Count > 0)
+				return OneAnswer(sameMenu);
+
+			// No screen offers exactly this menu: the closest one decides, by how many of the displayed buttons it also
+			// offers. Tina's night greeting is the case - its "[NIGHT TO DAY]" was only ever clicked on a quest
+			// variant of that greeting (the same menu less the quest button) and on a one-button screen; the two lead
+			// to the same line with and without "Goodbye!", and the greeting's own variant is the one that matches.
+			var byOverlap = elsewhere.Where(e => e.From != null)
+				.GroupBy(e => OptionsOf(e.From.ContentKey).Count(menu.Contains))
+				.OrderByDescending(g => g.Key)
+				.FirstOrDefault();
+			return byOverlap == null ? null : OneAnswer([.. byOverlap]);
 
 			static ConversationEdge? OneAnswer(IReadOnlyList<ConversationEdge> edges)
 			{
@@ -523,6 +534,28 @@ namespace Faolan.GameServer.Dialogue
 		///     The LDB category of an option button inside a ContentKey (<see cref="ConversationNode.ContentKey" />).
 		/// </summary>
 		private const string OptionCategoryPrefix = "50001:";
+
+		/// <summary>
+		///     The roots that may answer on <paramref name="mapId" />: those captured on it and those with no map, where a
+		///     root that names the map replaces a map-less one under the same gate.
+		/// </summary>
+		/// <remarks>
+		///     One NPC type can stand on several maps and greet differently on each - Tina (2805) by day on 4020 and by
+		///     night on 4022, where only the night greeting offers the [NIGHT TO DAY] trip back. A root captured on the
+		///     other map is never a candidate, so a quest that happens to gate the day greeting cannot serve it at night.
+		///     A map-less root is one no capture placed on a map; it answers everywhere unless the same gate has a root for
+		///     this map, which is then the better-evidenced copy. With no map known (no character),
+		///     nothing is filtered.
+		/// </remarks>
+		internal static ConversationEntry[] EligibleRoots(ConversationEntry[] roots, uint? mapId)
+		{
+			if (mapId is not { } map)
+				return roots;
+
+			var here = Array.FindAll(roots, r => r.MapId == null || r.MapId == map);
+			return Array.FindAll(here, r => r.MapId != null || !Array.Exists(here,
+				o => o.MapId == map && o.ConditionQuestId == r.ConditionQuestId && o.ConditionQuestState == r.ConditionQuestState && o.RepeatGreeting == r.RepeatGreeting));
+		}
 
 		/// <summary>
 		///     The gated row to use when several gates pass at once, or null when none does.

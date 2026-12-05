@@ -58,6 +58,11 @@ takes from that NPC's other screens, provided every such edge agrees on its targ
 option `0` (*"Goodbye"*) is never borrowed, because each screen has its own farewell. Wall-Captain Laranga's greeting
 offers *"I seek to enter the city."* (1062), which no capture picked there; it follows the branch 1062 takes out of
 her Nadini screen.
+When those edges disagree, the ones clicked on a screen offering exactly the menu on display decide; failing that,
+the screens sharing the most of its buttons do, again only if they agree. Tina's night greeting offers *[NIGHT TO
+DAY]* (18427) beside a quest button, and 18427 was only ever clicked on that greeting's quest variant (the same menu
+less the quest button) and on a one-button screen; the quest variant is the closer menu, so its branch, which ends in
+the ride back to day Tortage (4020), is the one taken.
 
 The tree beneath a screen carries no surrogate ids either: each child is keyed by its parent's key plus its own
 `Sequence` — `ConversationPacket` = `(node, Sequence)`, `ConversationScreen` = `(node, PacketSequence, Sequence)`,
@@ -206,6 +211,25 @@ The two groups this does not explain stay reported: Casilda's `0>0>0>0>0` farewe
 *"Farewell, then."* / *"I'll never forget your help."* / *"Gods go with you."*, plainly chain beats the captured
 state cannot separate) and Cavan's greeting, whose two variants differ in their option list too (`6416`
 *[HELPING THE SETTLEMENT]* present on one), so its condition is quest availability rather than a greeting count.
+
+### The map — a third condition
+
+One NPC template can stand on several maps and greet differently on each. Tina (`2805`) tends the Thirsty Dog on day
+Tortage (`4020`) and on night Tortage (`4022`), and only the night greeting, *"Welcome to the Thirsty Dog!"*,
+offers the *[NIGHT TO DAY]* option. `ConversationEntry.MapId` records the map a root
+was captured on: `ConversationExtractor` follows the playfield markers (`PlayfieldFCodec`) through each capture and
+stamps every walk with the map it opened on, and the merge, the conflict split and the fold all key on it, so a day
+and a night greeting are two roots rather than a conflict for the quest split to settle with an invented gate.
+
+A walk that saw no playfield marker yields a map-less root. For an NPC spawned on two or more maps, the conversations
+module then places those roots (`ConversationImportOps.PlaceMaplessRoots`): onto the map of a mapped root of the same
+NPC and trigger that opens the same screen (dropping the map-less copy), or onto the map the gating quest's line
+names, directly or through its region (Tortage daytime / nighttime); a root nothing places stays map-less and answers
+on every map.
+
+At run time `ConversationService.EligibleRoots` keeps the roots captured on the player's map plus the map-less ones,
+and a root naming the map replaces a map-less root under the same gate, before the quest and greeting-count gates
+run. The map joins a root's `DerivedKey` only when it is known, so a map-less root keeps its key.
 
 ### Session slots — regenerated, never stored
 

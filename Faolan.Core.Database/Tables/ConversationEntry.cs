@@ -73,14 +73,33 @@ namespace Faolan.Core.Database.Tables
 		// is the reading a single capture supports.
 		public bool? RepeatGreeting { get; set; }
 
+		// The map the greeting was captured on, or null when no capture said. Retail spawns one NPC type on more than
+		// one map - Tina (2805) tends the Thirsty Dog on day Tortage (4020) and on night Tortage (4022) - and says
+		// different things on each: only the night greeting, "Welcome to the Thirsty Dog!", offers the [NIGHT TO DAY]
+		// option that takes the player back to the day map. Without the map both greetings answer the
+		// same click, and the conflict split invents a quest gate to tell them apart (a daytime quest that happened to
+		// be active on one capture), which then serves the day greeting at night.
+		//
+		// The runtime serves a root on its own map only, and a root that names the map replaces a map-less root with
+		// the same gate (ConversationService.EligibleRoots). Null means every map: a root whose walk saw no playfield
+		// marker, which the conversations module places afterwards (ConversationImportOps.PlaceMaplessRoots) where the
+		// NPC's other roots or the gating quest's line name the map, and leaves null where nothing does. The map joins
+		// the derived Id only when it is known, so a map-less root keeps its key.
+		public uint? MapId { get; set; }
+
 		public uint NodeId { get; set; }
 
 		[ForeignKey(nameof(NodeId))]
 		public virtual ConversationNode Node { get; set; } = null!;
 
 		public static uint ComputeId(uint npcTemplateId, ConversationTrigger trigger, uint? triggerWorldObjectId, uint? conditionQuestId, QuestState? conditionQuestState,
-			bool? repeatGreeting)
+			bool? repeatGreeting, uint? mapId = null)
 		{
+			// The map joins the identity only when it is known, so a root with no map keeps the id it always had and the
+			// day and night roots of one NPC under one gate are two rows rather than a collision.
+			if (mapId is { } map)
+				return DerivedKey.From(ComputeId(npcTemplateId, trigger, triggerWorldObjectId, conditionQuestId, conditionQuestState, repeatGreeting), map);
+
 			return DerivedKey.From(npcTemplateId, (uint)trigger, triggerWorldObjectId, conditionQuestId, conditionQuestState, repeatGreeting switch
 			{
 				null => null,
@@ -91,7 +110,7 @@ namespace Faolan.Core.Database.Tables
 
 		public uint ComputeId()
 		{
-			return ComputeId(NpcTemplateId, Trigger, TriggerWorldObjectId, ConditionQuestId, ConditionQuestState, RepeatGreeting);
+			return ComputeId(NpcTemplateId, Trigger, TriggerWorldObjectId, ConditionQuestId, ConditionQuestState, RepeatGreeting, MapId);
 		}
 
 		public override string ToString()

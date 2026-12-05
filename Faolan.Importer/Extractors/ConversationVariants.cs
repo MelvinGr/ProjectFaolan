@@ -45,7 +45,10 @@ namespace Faolan.Importer.Extractors
 			// groupings cannot disagree.
 			var groups = all.GroupBy(e => (
 				Identity: ConversationExtractor.WalkIdentity(e),
-				e.TypeId, e.AnswerPath, e.TriggerWorldObjectId));
+				e.TypeId, e.AnswerPath, e.TriggerWorldObjectId,
+				// The map too: day and night Tina are one template saying different things, and comparing them as
+				// variants of one screen invents a quest gate for what is a difference of place.
+				e.MapId));
 
 			foreach (var group in groups)
 			{

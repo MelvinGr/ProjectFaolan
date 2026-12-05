@@ -1,3 +1,4 @@
+using System.Linq;
 using Faolan.Core.Database.Tables;
 using Faolan.GameServer.Dialogue;
 using Xunit;
@@ -12,6 +13,49 @@ namespace Faolan.Tests
 	// (X, Active), so the gate is a plain state match rather than an interpreter.
 	public class ConversationConditionTests
 	{
+		// Tina (2805) tends the Thirsty Dog by day (4020) and by night (4022) and greets differently on each. A root
+		// captured on one map is never served on the other - the day greeting gated on "Dry Times" (13041) must not
+		// answer at night - and a root that names the map replaces a map-less one under the same gate.
+		[Fact]
+		public void EligibleRoots_ServeARootOnItsOwnMapOnly()
+		{
+			var dayDryTimes = Root(1, 4020, 13041);
+			var nightGreeting = Root(2, 4022, null);
+			var oldUngated = Root(3, null, null);
+			var oldNightQuest = Root(4, null, 11176);
+			ConversationEntry[] roots = [dayDryTimes, nightGreeting, oldUngated, oldNightQuest];
+
+			Assert.Equal([2u, 4u], ConversationService.EligibleRoots(roots, 4022).Select(r => r.Id));
+			Assert.Equal([1u, 3u, 4u], ConversationService.EligibleRoots(roots, 4020).Select(r => r.Id));
+			Assert.Equal(roots, ConversationService.EligibleRoots(roots, null));
+		}
+
+		// The map joins a root's derived id only when it is known, so the roots stored before maps were recorded keep
+		// their ids, and a day and a night root under one gate are two rows.
+		[Fact]
+		public void RootId_ChangesOnlyWhenAMapIsKnown()
+		{
+			var plain = ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, null, null, null);
+
+			Assert.Equal(plain, ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, null, null, null, null));
+			Assert.NotEqual(plain, ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, null, null, null, 4022));
+			Assert.NotEqual(ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, null, null, null, 4020),
+				ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, null, null, null, 4022));
+		}
+
+		private static ConversationEntry Root(uint id, uint? mapId, uint? quest)
+		{
+			return new ConversationEntry
+			{
+				Id = id,
+				NpcTemplateId = 2805,
+				NpcName = "Tina",
+				MapId = mapId,
+				ConditionQuestId = quest,
+				ConditionQuestState = quest == null ? null : QuestState.Active
+			};
+		}
+
 		[Fact]
 		public void ActiveGate_MatchesOnlyWhileInProgress()
 		{
