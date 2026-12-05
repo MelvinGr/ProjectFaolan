@@ -312,7 +312,7 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public static Task SendNpcCombatMode(INetworkClient client, WorldEntity npc)
 		{
-			return WorldIir.Send(client, CombatModeBody(npc, true));
+			return WorldIir.Send(client, CombatModeBody(npc, npc.InCombat));
 		}
 
 		private static byte[] CombatModeBody(WorldEntity npc, bool inCombat)
@@ -320,9 +320,9 @@ namespace Faolan.GameServer.World
 			var stats = new CharacterStatBlock().Set(CharacterStatId.CombatMode, inCombat
 				? NpcCombatModeValue
 				: NpcIdleStateValue)
-				// The mode switches with the fight - an NPC that walks its beat runs at its target - so the client moves
-				// it at the speed the server steps it at (WorldEntity.CurrentMovementMode).
-				.Set(CharacterStatId.CurrentMovementMode, inCombat && npc.MovementMode is 1 or 4 ? 2u : npc.MovementMode);
+				// The mode switches with the fight - an NPC that walks its beat runs at its target, and runs home when it
+				// leashes - so the client moves it at the speed the server steps it at (WorldEntity.CurrentMovementMode).
+				.Set(CharacterStatId.CurrentMovementMode, npc.RunsFromWalk(inCombat || npc.Route.Returning));
 
 			return StatUpdateCodec.Build(npc.Handle, stats);
 		}

@@ -593,9 +593,13 @@ namespace Faolan.GameServer.World
 		public uint MovementMode { get; set; } = 2;
 
 		// The mode the NPC moves in right now: an engaged NPC spawned walking runs at its target, as retail's chasers do
-		// (they close at ~6.9 u/s, the combat set's run, never its 2.2 walk); otherwise its spawn mode. Viewers are told
-		// with the combat-mode stat update (CharacterStatId.CurrentMovementMode, NpcBroadcaster.CombatModeBody).
-		public uint CurrentMovementMode => InCombat && MovementMode is 1 or 4 ? 2u : MovementMode;
+		// (they close at ~6.9 u/s, the combat set's run, never its 2.2 walk), and runs home again when it leashes;
+		// otherwise its spawn mode. Viewers are told with the combat-mode stat update
+		// (CharacterStatId.CurrentMovementMode, NpcBroadcaster.CombatModeBody).
+		public uint CurrentMovementMode => RunsFromWalk(InCombat || Route.Returning);
+
+		/// <summary>The mode to move in, given whether the NPC is fighting or running home: a walker runs then.</summary>
+		public uint RunsFromWalk(bool running) => running && MovementMode is 1 or 4 ? 2u : MovementMode;
 
 		// The movement sets this NPC's model moves by out of combat and in it (MonsterMovement), or null when its model
 		// has none imported. The client switches to the combat set with the combat-mode stat (InCombat): retail chases

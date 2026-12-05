@@ -649,9 +649,10 @@ namespace Faolan.GameServer.World
 				var homeDist = MathF.Sqrt(homeDx * homeDx + homeDz * homeDz);
 
 				// Leash: once led too far from its territory, disengage and keep returning home until arrived (ignoring
-				// re-aggro) so a player hovering at the edge cannot ping-pong it. A returning NPC walks back, then
-				// heals to full on arrival. Territory is spawn plus - for a patroller - its route; measured against
-				// spawn alone, the wander and this check would fight over every far anchor.
+				// re-aggro) so a player hovering at the edge cannot ping-pong it. A returning NPC runs back, walker or
+				// not (WorldEntity.CurrentMovementMode), then heals to full on arrival. Territory is spawn plus - for a
+				// patroller - its route; measured against spawn alone, the wander and this check would fight over every
+				// far anchor.
 				// The player it was fighting is dead: the fight is won, so it goes home instead of standing over the body
 				// until the player revives beside it and is picked up again. Its grudge goes too, or RecentAttackerOf
 				// would re-engage the revived player from across the clearing.
@@ -662,6 +663,7 @@ namespace Faolan.GameServer.World
 						entity.Route.Returning = true;
 				}
 
+				var wasReturning = entity.Route.Returning;
 				if (entity.Route.BeyondLeash(entity.Position, homeDist, NpcLeashRange))
 					entity.Route.Returning = true;
 
@@ -684,7 +686,12 @@ namespace Faolan.GameServer.World
 
 				if (entity.Route.Returning)
 				{
-					SetCombat(entity, false); // disengaged: sheathe the weapon while walking home
+					// Turning for home switches a walker to run. Leaving combat says so with the mode update that
+					// sheathes the weapon; one that had already left (the de-aggro delay) is told on its own, or the
+					// client walks it home while the model runs it.
+					if (!wasReturning && !entity.InCombat && entity.CurrentMovementMode != entity.MovementMode)
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcExitCombat));
+					SetCombat(entity, false); // disengaged: sheathe the weapon while running home
 					entity.ArmAttackCooldown(NpcAttackInterval);
 					entity.Route.RouteInterrupted = true; // walked off its beat - rejoin at the nearest waypoint after
 					if (homeDist > NpcMeleeRange)
@@ -698,6 +705,9 @@ namespace Faolan.GameServer.World
 					}
 
 					entity.Route.Returning = false;
+					// A walker ran home; the mode update that sheathed it said run, so tell viewers it walks again.
+					if (entity.CurrentMovementMode != entity.RunsFromWalk(true))
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcExitCombat));
 					// Home again - plant the spawn's altitude. The walk down closes the height gap in proportion to
 					// the horizontal one, but it stops NpcMeleeRange short of the spawn, so that same fraction of the
 					// gap would be left standing. Arriving is the point to be exact about it.
