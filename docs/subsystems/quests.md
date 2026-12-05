@@ -498,6 +498,16 @@ still waits for a talk of its own: *The Barmaid*'s second goal on Tina (7363) is
 is gated on 14030 itself. When a screen's variants could be gated on more than one active quest, the importer
 prefers the quest whose goals are aimed at that NPC (`ConversationVariants.SplitConflicts`).
 
+**A quest the NPC's own dialogue finishes is finished on the answer, not the greeting.** When one of the NPC's
+dialogue branches grants a quest's successor, that quest's spoken goals on the NPC wait for the answer that grants
+it (`QuestProgressionService.AdvanceTalkGoals`, `grantedHere` and `finishing`); hand-ins stay with the trade window.
+The answer then sends the goal's `Satisfied`, the completion and the successor's detail after the NPC's line and
+before the answer list, where a grant goes. All five such quests in the shipped data are captured this way, in a
+1-10 barbarian capture: *The Guard* (10286 g399) on Laranga's "[ACCEPT]I'll bring her your note." (frame 31385),
+*The Blacksmith* (10320 g436) on Turach's "This river won't dam itself" (22562), *The Barmaid* (10287 g7363) on Tina's
+"Then I'll see you tonight. (Night)" (32587), *Trainer of Rogues* (11317 g1947, 34222) and *The Red Hand Guard*
+(13041 g4833, 40839). Met on the greeting, *The Barmaid* completed before the player had asked Tina about Nadini.
+
 **A delivery goes through the NPC trade window, never through the greeting.** Every retail hand-in has the same
 shape. The player picks the hand-in answer, and the NPC says its "hand it over" line ("My thanks. May I see?"
 for the Blacksmith). Then the server sends `KnubotStartTrade`, and the rest of the screen waits. When the client

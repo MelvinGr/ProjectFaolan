@@ -177,9 +177,24 @@ namespace Faolan.GameServer.Quest
 		///     False leaves the hand-in goals for the trade window (<see cref="HandInItems" />): retail takes the items and
 		///     satisfies those goals only once the client answers <c>KnubotFinishTrade</c>, not on the greeting.
 		/// </param>
-		public Task AdvanceTalkGoals(INetworkClient client, string npcName, uint? npcTemplateId = null, bool includeDeliveries = true)
+		/// <param name="grantedHere">
+		///     The quests the NPC's own dialogue grants. A quest whose successor is one of them is finished by that
+		///     dialogue: its spoken goals for this NPC wait for the answer that grants the successor
+		///     (<paramref name="finishing" />) rather than being met on the greeting. Tina's "Ask Tina about Nadini" (10287
+		///     goal 7363) is met as the player takes "Then I'll see you tonight. (Night)", the answer that grants 10915, two
+		///     screens after the Nadini question - a 1-10 barbarian capture, frame 32587. Hand-ins are not held back: they
+		///     stay with the trade window.
+		/// </param>
+		/// <param name="finishing">
+		///     The quest an answer is granting: only the quests it succeeds advance, their held-back goals included.
+		/// </param>
+		public Task AdvanceTalkGoals(INetworkClient client, string npcName, uint? npcTemplateId = null, bool includeDeliveries = true, IReadOnlySet<uint>? grantedHere = null,
+			uint? finishing = null)
 		{
-			return Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId, includeDeliveries: includeDeliveries);
+			return Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId, includeDeliveries: includeDeliveries,
+				talkFilter: (def, goal) => finishing is { } next
+					? def.NextQuestId == next
+					: QuestProgress.IsDelivery(goal) || def.NextQuestId is not { } successor || grantedHere == null || !grantedHere.Contains(successor));
 		}
 
 		/// <summary>
@@ -567,7 +582,7 @@ namespace Faolan.GameServer.Quest
 		///     by its whole count, so picking up three bricks at once is three of the three.
 		/// </param>
 		private async Task Advance(INetworkClient client, QuestGoalType triggerType, string targetName, uint? targetTemplateId = null, uint step = 1,
-			uint? npcTemplateId = null, bool includeDeliveries = true)
+			uint? npcTemplateId = null, bool includeDeliveries = true, Func<QuestDefinition, QuestGoalDefinition, bool>? talkFilter = null)
 		{
 			var character = client.Session.Character;
 			if (character == null || (string.IsNullOrEmpty(targetName) && targetTemplateId is null))
@@ -580,7 +595,7 @@ namespace Faolan.GameServer.Quest
 			{
 				// The talk goals this trigger may advance. A greeting leaves the deliveries for the trade window.
 				IEnumerable<QuestGoalDefinition> Talks() => QuestProgress.MatchingGoals(def.Goals, triggerType, targetName, npcTemplateId)
-					.Where(g => includeDeliveries || !QuestProgress.IsDelivery(g));
+					.Where(g => (includeDeliveries || !QuestProgress.IsDelivery(g)) && (talkFilter == null || talkFilter(def, g)));
 
 				// Match the goal to advance: a kill by the stable target template id with the name as fallback; a
 				// collect by its item id (TrailingRefId); an escort by the escortee's template (TrailingRefId); a loot

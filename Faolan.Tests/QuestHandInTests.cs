@@ -73,6 +73,38 @@ namespace Faolan.Tests
 			Assert.Empty(outbound.Calls);
 		}
 
+		// "The Barmaid" again, as Tina's own dialogue finishes it: the answer "Then I'll see you tonight. (Night)" grants its
+		// successor (10915), and that answer - not a greeting - asks her about Nadini (a 1-10 barbarian capture, frame
+		// 32587). A greeting that knows her dialogue grants the successor leaves the goal for that answer. (The letter,
+		// goal 400, is a hand-in and stays with the trade window.)
+		[Fact]
+		public async Task AGoalTheDialogueFinishes_WaitsForTheAnswerThatGrantsTheSuccessor()
+		{
+			_next = SuccessorId;
+			var (service, client, outbound) = await Harness((7363, 1));
+
+			await service.AdvanceTalkGoals(client, Recipient, grantedHere: new HashSet<uint> { SuccessorId });
+			Assert.Empty(outbound.Calls);
+
+			await service.AdvanceTalkGoals(client, Recipient, finishing: SuccessorId);
+			Assert.Equal(["goal 7363 Satisfied", $"quest state {QuestCodec.StateActive}", $"quest state {QuestCodec.StateCompleted}"], outbound.Calls.GetRange(0, 3));
+		}
+
+		// Only the quest the answer succeeds advances on it.
+		[Fact]
+		public async Task AnAnswerGrantingSomethingElse_FinishesNothing()
+		{
+			_next = SuccessorId;
+			var (service, client, outbound) = await Harness((7363, 1));
+
+			await service.AdvanceTalkGoals(client, Recipient, finishing: SuccessorId + 1);
+
+			Assert.Empty(outbound.Calls);
+		}
+
+		private const uint SuccessorId = 90103;
+		private uint? _next;
+
 		private Task<(QuestProgressionService Service, INetworkClient Client, RecordingQuestOutbound Outbound)> Harness(params (uint GoalId, uint Phase)[] goals)
 		{
 			return Harness(false, goals);
@@ -86,7 +118,9 @@ namespace Faolan.Tests
 			await using (var ctx = new DatabaseContext(options))
 			{
 				ctx.QuestLines.Add(new QuestLine { QuestLineId = 9101 });
-				ctx.QuestDefinitions.Add(new QuestDefinition { QuestId = QuestId, QuestLineId = 9101, Name = "Hand-in", GoalId = goals[0].GoalId });
+				ctx.QuestDefinitions.Add(new QuestDefinition { QuestId = QuestId, QuestLineId = 9101, Name = "Hand-in", GoalId = goals[0].GoalId, NextQuestId = _next });
+				if (_next is { } next)
+					ctx.QuestDefinitions.Add(new QuestDefinition { QuestId = next, QuestLineId = 9101, Name = "Successor" });
 				var sequence = 1u;
 				foreach (var (goalId, phase) in goals)
 					ctx.QuestGoalDefinitions.Add(new QuestGoalDefinition

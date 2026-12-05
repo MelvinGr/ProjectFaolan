@@ -406,7 +406,7 @@ namespace Faolan.GameServer.Dialogue
 			// An NPC who takes hand-ins through the trade window keeps its delivery goals for the window: retail takes
 			// the items only once the client answers KnubotFinishTrade (FinishTrade below), never on the greeting.
 			await _questProgression.AdvanceTalkGoals(client, opened.NpcName, npcTemplateId,
-				includeDeliveries: !await _database.TakesHandInsByTrade(npcTemplateId));
+				includeDeliveries: !await _database.TakesHandInsByTrade(npcTemplateId), grantedHere: await GrantedBy(npcTemplateId));
 			return true;
 		}
 
@@ -778,9 +778,34 @@ namespace Faolan.GameServer.Dialogue
 			// AppendText, QuestLogList (0x504B7924, the J-panel list), QuestFullUpdate (0x63268258, the detail), then
 			// AnswerList, with no QuestIIR and no QuestJournal (capture randochar-login-get-casilda-quest frames
 			// 687-688). The QuestLogList is what populates the log; sending only the detail leaves it empty.
-			var grantDef = grantQuestId is > 0 and { } granted
+			// An answer that grants the successor of a quest the player is on finishes that quest instead, when its last
+			// words were to this NPC (AdvanceTalkGoals' grantedHere): the goal's Satisfied, the quest's completion and the
+			// successor's detail, which the completion grants. Retail sends them after the NPC's line and before the
+			// answers, where a grant goes - Turach's "This river won't dam itself..." then goal 436 and 12371, a 1-10
+			// barbarian capture, frame 22562.
+			var finishing = grantQuestId is > 0 and { } successor && character != null &&
+			                (await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active)).Any(q => q.Item2.NextQuestId == successor)
+				? grantQuestId
+				: null;
+			var grantDef = finishing == null && grantQuestId is > 0 and { } granted
 				? await _questProgression.Grant(client, granted, $"{node.NpcName}'s dialogue")
 				: null;
+
+			// The quest packets of this answer, at the point of the screen retail sends them.
+			async Task SendGrant()
+			{
+				if (finishing is { } next)
+				{
+					await _questProgression.AdvanceTalkGoals(client, node.NpcName, node.NpcTemplateId, finishing: next);
+					// Its goals not all met yet, the predecessor is still open: the answer grants as any other does.
+					grantDef = await _questProgression.Grant(client, next, $"{node.NpcName}'s dialogue");
+					if (grantDef == null)
+						return;
+				}
+
+				await _questProgression.SolveMarkerGoalsOf(client, node.NpcTemplateId);
+				await _questProgression.SendGrantPackets(client, grantDef!);
+			}
 			var grantSent = false;
 
 			var offered = orderedPackets
@@ -808,10 +833,9 @@ namespace Faolan.GameServer.Dialogue
 					continue; // already on the client, before the trade window
 
 				// Deliver the quest packets immediately before the screen's AnswerList, mirroring retail's order.
-				if (grantDef != null && !grantSent && subOp == ConversationSubOpcode.KnubotAnswerList)
+				if ((grantDef != null || finishing != null) && !grantSent && subOp == ConversationSubOpcode.KnubotAnswerList)
 				{
-					await _questProgression.SolveMarkerGoalsOf(client, node.NpcTemplateId);
-					await _questProgression.SendGrantPackets(client, grantDef);
+					await SendGrant();
 					grantSent = true;
 				}
 
@@ -830,8 +854,8 @@ namespace Faolan.GameServer.Dialogue
 				    p.Screens.Any(s => s.Category == TradeLineCategory && s.ScreenId == tradeLine) &&
 				    await _questProgression.HandInItems(client, node.NpcName, node.NpcTemplateId) is { Count: > 0 } handIn)
 				{
-					if (grantDef != null && !grantSent)
-						await _questProgression.SendGrantPackets(client, grantDef);
+					if ((grantDef != null || finishing != null) && !grantSent)
+						await SendGrant();
 
 					await SendConstructedKnubot(client, senderInstance, liveInstance,
 						BuildTradeWindow(p, liveInstance, clickedNpcHandle, handIn, playerName, guildName, npcGuildName, playerSex));
@@ -847,11 +871,8 @@ namespace Faolan.GameServer.Dialogue
 				}
 			}
 
-			if (grantDef != null && !grantSent) // no AnswerList on this screen - send after the (terminal) screen
-			{
-				await _questProgression.SolveMarkerGoalsOf(client, node.NpcTemplateId);
-				await _questProgression.SendGrantPackets(client, grantDef);
-			}
+			if ((grantDef != null || finishing != null) && !grantSent) // no AnswerList on this screen - send after the (terminal) screen
+				await SendGrant();
 
 			// A line that starts a client-side script ({gameactiononplayer StartClientSideScryScript ScriptID N}) gets the
 			// action right behind its screen, as retail sends it. The client runs the script and reports what it does:
@@ -866,7 +887,7 @@ namespace Faolan.GameServer.Dialogue
 			// Accepting the quest changed the player's quest state, so the giver's '!' must update in place - retail
 			// clears it to 0x00 the instant the quest is accepted (capture frame 698) - rather than persisting until
 			// the NPC re-streams. The clicked NPC is the giver and is in view.
-			if (grantDef != null)
+			if (grantDef != null || finishing != null)
 			{
 				await _questBroadcaster.RefreshQuestGiverMarker(client, clickedNpcHandle);
 				// Accepting a quest may reveal quest-gated NPCs - Scavenger Tuut, once the player holds Casilda's kill
@@ -1134,8 +1155,15 @@ namespace Faolan.GameServer.Dialogue
 				return;
 
 			var npcHandle = client.Session.ConversationNpcHandle ?? 0;
-			await _questProgression.AdvanceTalkGoals(client, node.NpcName, node.NpcTemplateId);
+			await _questProgression.AdvanceTalkGoals(client, node.NpcName, node.NpcTemplateId, grantedHere: await GrantedBy(node.NpcTemplateId));
 			await ServeScreen(client, node, npcHandle, resumeAfterSequence: after);
+		}
+
+		/// <summary>The quests an NPC's own dialogue grants, on any of its branches.</summary>
+		private async Task<IReadOnlySet<uint>> GrantedBy(uint npcTemplateId)
+		{
+			var (_, edges) = await _database.GetConversationGraph(npcTemplateId);
+			return edges.Where(e => e.GrantQuestId != null).Select(e => e.GrantQuestId!.Value).ToHashSet();
 		}
 
 		/// <summary>The category of an NPC's spoken lines, where <see cref="ConversationNode.TradeLineId" /> lives.</summary>
