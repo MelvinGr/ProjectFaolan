@@ -248,6 +248,23 @@ namespace Faolan.GameServer.World
 			return CombatService.SendNpcSpellCast(client, npcHandle, spell);
 		}
 
+		public async Task SendRestTick(INetworkClient client, uint handle, RestGain gains, EntityVitals vitals, uint energyGain, uint energy)
+		{
+			if (gains.Health > 0)
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.HealthCurrent, vitals.Health * 100, (int)gains.Health * 100)));
+			if (gains.Stamina > 0)
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.StaminaCurrent, vitals.Stamina * 100, (int)gains.Stamina * 100)));
+			if (gains.Mana > 0)
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.ManaCurrent, vitals.Mana * 100, (int)gains.Mana * 100)));
+
+			// Retail puts the sprint bar at the new energy in front of energy's own Resting record.
+			if (energyGain > 0)
+			{
+				await EnergyService.SendSprintBar(client, energy);
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.Energy, energy, (int)energyGain)));
+			}
+		}
+
 		public Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta)
 		{
 			return CombatService.SendRegen(client, handle, healthDelta, manaDelta, staminaDelta);
