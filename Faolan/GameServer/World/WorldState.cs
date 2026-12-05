@@ -73,11 +73,6 @@ namespace Faolan.GameServer.World
 		// the ground.
 		public const float RouteWalkSpeed = 2.2f;
 
-		// How close a route walker must get to a waypoint to count as having reached it and take the next one. Small
-		// relative to the 5.8u median gap between waypoints, so the walk stays on the harvested polyline rather than
-		// cutting each corner - the corners are what keep it in the street.
-		public const float RouteWaypointReached = 0.75f;
-
 		// How long after a viewer streams an NPC in before its beat is issued. Retail's median gap between a creature's
 		// spawn record and its first patrol (p50 4.02s over 2,519 captured NPCs; only 3% inside 0.1s).
 		public const double RoutePatrolDelaySeconds = 4.0;
@@ -1120,6 +1115,16 @@ namespace Faolan.GameServer.World
 				{
 					e.Route.RejoinRouteAtNearest(e.Position); // chased or leashed off the beat: pick it up where it now stands
 					e.Route.RouteReissueDue = true; // ...and the client's copy of the walk is now wrong, so re-issue it
+
+					// The beat replaces the chase or return segment the client may still be walking, so that move is
+					// over here too. Left running, the model walked the rest of the segment and the beat at once, and
+					// the segment's held stop went out after the beat and halted it - both left the NPC drawn short of
+					// the model, and the next segment snapped it on.
+					e.ResetMoveStream();
+
+					// And it goes out now. A turnaround pause left over from before the chase would hold the beat while
+					// the client walked the old segment out, so the beat started back where the model had stopped.
+					e.Route.ArmRouteDwell(0);
 				}
 
 				if (!e.Route.TickRouteDwell(deltaSeconds))
@@ -1130,44 +1135,57 @@ namespace Faolan.GameServer.World
 				// 3.09/s corpus maximum, make the NPC run (the chase form carries no duration, so the client paces it off
 				// its run attribute), and tug it back once per segment. Retail sends this form: of the 759 captured
 				// multi-point patrol nodes, 535 carry [duration][remaining], where 423 of 425 two-point ones do not.
+				// A viewer that just streamed this NPC in is told the beat a few seconds later, as retail does - see
+				// RoutePatrolDelaySeconds. Sent with the spawn, the client dashes to reconcile.
+				//
+				// Until then that viewer has the NPC standing where the spawn put it, so the model stands there too.
+				// Walking on would put it ~9u down the beat by the time the beat is sent, and the beat - anchored at the
+				// model - would snap the NPC there, as would a chase if it aggroed first.
+				if (e.Route.RoutePatrolDelayRemaining > 0)
+				{
+					e.Route.RoutePatrolDelayRemaining -= deltaSeconds;
+					if (e.Route.RoutePatrolDelayRemaining > 0)
+						return;
+
+					e.Route.RoutePatrolDelayRemaining = 0;
+					e.Route.RouteReissueDue = true;
+				}
+
 				if (e.Route.RouteReissueDue)
 				{
 					e.Route.RouteReissueDue = false;
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcPatrol));
 				}
 
-				// A viewer that just streamed this NPC in is told the beat a few seconds later, as retail does - see
-				// RoutePatrolDelaySeconds. Sent with the spawn, the client dashes to reconcile.
-				if (e.Route.RoutePatrolDelayRemaining > 0)
+				// The model only - no broadcast. It advances at the route's speed so the server's idea of where the NPC
+				// stands tracks what the client is rendering, which is what death-pose/loot/aggro need. A tick that
+				// reaches a waypoint spends the rest of its time on the next leg, so the model covers exactly
+				// RouteSpeed x time along the polyline: landing on a waypoint from short of it instead gained ~0.6u on
+				// the client at every one, and down a long beat that lead snapped the NPC forward at the next segment.
+				var remaining = deltaSeconds;
+				while (remaining > 0)
 				{
-					e.Route.RoutePatrolDelayRemaining -= deltaSeconds;
-					if (e.Route.RoutePatrolDelayRemaining <= 0)
+					var waypoint = e.Route.RouteWaypoint;
+					var dx = waypoint.X - e.Position.X;
+					var dz = waypoint.Z - e.Position.Z;
+					var distance = MathF.Sqrt(dx * dx + dz * dz);
+					if (distance > e.Route.RouteSpeed * remaining)
 					{
-						e.Route.RoutePatrolDelayRemaining = 0;
-						e.Route.RouteReissueDue = true;
+						StepToward(e, dx, dz, distance, remaining, 0f, waypoint.Y, e.Route.RouteSpeed);
+						return;
 					}
-				}
 
-				var waypoint = e.Route.RouteWaypoint;
-				var dx = waypoint.X - e.Position.X;
-				var dz = waypoint.Z - e.Position.Z;
-				var distance = MathF.Sqrt(dx * dx + dz * dz);
-				if (distance > RouteWaypointReached)
-				{
-					// The model only - no broadcast. It advances at the route's own captured speed so the server's idea of
-					// where the NPC stands tracks what the client is rendering, which is what death-pose/loot/aggro need.
-					StepToward(e, dx, dz, distance, deltaSeconds, 0f, waypoint.Y, e.Route.RouteSpeed);
-					return;
-				}
-
-				// Arrived. Land exactly on it (so the next leg starts from the polyline, not a fraction short of it) and
-				// take the next waypoint; pause only where the route turns round or a lap closes - and re-issue the beat
-				// there, since that is where the client's own copy of the walk has run out.
-				e.Position = new Vector3(waypoint.X, waypoint.Y, waypoint.Z);
-				if (e.Route.AdvanceRoute())
-				{
-					e.Route.ArmRouteDwell(RouteTurnaroundDwellSeconds);
-					e.Route.RouteReissueDue = true;
+					// Arrived. Land exactly on it (so the next leg starts from the polyline) and take the next waypoint;
+					// pause only where the route turns round or a lap closes - and re-issue the beat there, since that
+					// is where the client's own copy of the walk has run out.
+					remaining -= distance / e.Route.RouteSpeed;
+					e.Position = new Vector3(waypoint.X, waypoint.Y, waypoint.Z);
+					if (e.Route.AdvanceRoute())
+					{
+						e.Route.ArmRouteDwell(RouteTurnaroundDwellSeconds);
+						e.Route.RouteReissueDue = true;
+						return;
+					}
 				}
 			}
 

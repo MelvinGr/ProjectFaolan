@@ -155,8 +155,10 @@ namespace Faolan.GameServer.World
 		/// <summary>The speed, in units per second, at which this NPC walks its beat.</summary>
 		/// <remarks>
 		///     Both the model and the patrol body handed to the client use it, so the server's idea of where the NPC is
-		///     tracks what is rendered; the two drifting apart puts a killed patroller's corpse in the wrong place.
-		///     Measured from captures - see <see cref="WorldState.RouteWalkSpeed" />.
+		///     tracks what is rendered; the two drifting apart puts a killed patroller's corpse in the wrong place and
+		///     snaps a patroller that aggros onto the model. It is the creature's own walk speed, the pace the client
+		///     walks a mode-1 path task at (<c>ZonePopulationLoader</c> sets it); the default is the humanoid walk,
+		///     <see cref="WorldState.RouteWalkSpeed" />.
 		/// </remarks>
 		public float RouteSpeed { get; set; } = WorldState.RouteWalkSpeed;
 
