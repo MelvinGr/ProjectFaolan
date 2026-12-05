@@ -43,6 +43,25 @@ namespace Faolan.Tests
 				ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, null, null, null, 4022));
 		}
 
+		// Tina's letter greeting is gated on The Barmaid (10287, all its goals on her) and another on Bushwhacking (10359,
+		// "Slay Flesh Eaters"). A player holding both, Bushwhacking the newer, is greeted for the quest that has business
+		// with Tina; with no such quest the roots pass through untouched for the latest-quest rule.
+		[Fact]
+		public void AimedAt_PrefersTheGateOfAQuestWithAGoalOnThisNpc()
+		{
+			var barmaid = Root(1, 4020, 10287);
+			var bushwhacking = Root(2, 4020, 10359);
+			ConversationEntry[] roots = [barmaid, bushwhacking];
+			(CharacterQuest, QuestDefinition)[] active =
+			[
+				(new CharacterQuest { QuestId = 10287 }, new QuestDefinition { QuestId = 10287, Goals = [new QuestGoalDefinition { GoalId = 7363, TargetName = "Tina", TargetTemplateId = 2805 }] }),
+				(new CharacterQuest { QuestId = 10359 }, new QuestDefinition { QuestId = 10359, Goals = [new QuestGoalDefinition { GoalId = 5504, TargetName = "Flesheater", TargetTemplateId = 9503 }] })
+			];
+
+			Assert.Equal([1u], ConversationService.AimedAt(roots, active, 2805, "Tina").Select(r => r.Id));
+			Assert.Equal(roots, ConversationService.AimedAt(roots, active[1..], 2805, "Tina"));
+		}
+
 		private static ConversationEntry Root(uint id, uint? mapId, uint? quest)
 		{
 			return new ConversationEntry

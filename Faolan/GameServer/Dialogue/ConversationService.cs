@@ -275,7 +275,11 @@ namespace Faolan.GameServer.Dialogue
 			if (eligible.Length == 0)
 				eligible = roots; // the captures only ever caught this NPC on the other meeting - serve what we have
 
-			var opening = PickByLatestQuest(eligible, quests);
+			// A greeting gated on a quest that has business with this NPC beats one gated on a quest that merely happened to
+			// be active when it was captured (AimedAt).
+			var opening = PickByLatestQuest(character == null
+				? eligible
+				: AimedAt(eligible, await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active), npcTemplateId, roots[0].NpcName), quests);
 			if (opening == null)
 			{
 				// No gate matched. For an NPC whose greetings are quest-gated, that means the player is in a state no
@@ -694,6 +698,29 @@ namespace Faolan.GameServer.Dialogue
 			var here = Array.FindAll(roots, r => r.MapId == null || r.MapId == map);
 			return Array.FindAll(here, r => r.MapId != null || !Array.Exists(here,
 				o => o.MapId == map && o.ConditionQuestId == r.ConditionQuestId && o.ConditionQuestState == r.ConditionQuestState && o.RepeatGreeting == r.RepeatGreeting));
+		}
+
+		/// <summary>
+		///     The roots gated on an active quest with a goal aimed at this NPC, when there are any; otherwise all of them.
+		/// </summary>
+		/// <remarks>
+		///     The importer gates a greeting on the quest state it was captured in, which includes quests that have nothing
+		///     to do with the NPC. Tina's "Can I get you something?" carrying the Nadini question is gated on Bushwhacking
+		///     (10359, "Slay Flesh Eaters") because a capture caught it while that quest was active; a player who takes
+		///     Bushwhacking from Laranga before delivering his letter holds it more recently than The Barmaid (10287), and
+		///     the latest-quest rule then served that greeting, which has no "Are you Tina?" and so no way to hand the
+		///     letter over. The Barmaid's goals are all on Tina, so its greeting is the one for this visit.
+		/// </remarks>
+		internal static ConversationEntry[] AimedAt(ConversationEntry[] roots, IEnumerable<(CharacterQuest Quest, QuestDefinition Def)> active, uint npcTemplateId, string npcName)
+		{
+			var aimed = active.Where(q => q.Def.Goals.Any(g => g.TargetTemplateId == npcTemplateId ||
+			                                                   (g.TargetTemplateId is null or 0 && string.Equals(g.TargetName, npcName, StringComparison.OrdinalIgnoreCase))))
+				.Select(q => q.Quest.QuestId)
+				.ToHashSet();
+			var forThisNpc = Array.FindAll(roots, r => r.ConditionQuestId is { } gate && r.ConditionQuestState == QuestState.Active && aimed.Contains(gate));
+			return forThisNpc.Length > 0
+				? forThisNpc
+				: roots;
 		}
 
 		/// <summary>

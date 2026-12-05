@@ -182,6 +182,11 @@ Casilda's escort greeting (`12407` Active) and the two greetings after it all pa
 that by serving the variant gated on the quest the player accepted most recently
 (`ConversationService.PickByLatestQuest` — `CharacterQuest` is insert-ordered, so the highest row id is the beat
 the player is on), falling back to the unconditional variant when no gate passes.
+Before that rule, the variants gated on an active quest with a goal aimed at the NPC win
+(`ConversationService.AimedAt`): a gate is the quest state a screen was captured in, which can be a quest with
+no business with the NPC. Tina's Nadini greeting is gated on *Bushwhacking* (10359, "Slay Flesh Eaters"), so a
+player who took Bushwhacking from Laranga before delivering his letter was greeted without *"Are you Tina?"* and
+had no way to hand the letter over; *The Barmaid* (10287), whose goals are all on Tina, now decides.
 
 A gate keyed on capture file names would be authoritative for every NPC it named and silently drop a screen from
 any capture nobody listed; derived from the data, Casilda's gates are her in-progress greeting plus four further
