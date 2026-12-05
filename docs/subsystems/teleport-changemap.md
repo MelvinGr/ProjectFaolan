@@ -121,6 +121,12 @@ The four words after the position are a quaternion, not `facingX, 0, facingZ` wi
 non-zero. Writing a horizontal facing direction into two of those slots encodes a rotation of twice the intended
 yaw.
 
+A same-map relocate's quaternion is the door's arrival facing, the same on every use of one door: the Thirsty Dog Inn's
+door lands the player at (45, 158, 124) facing `(0, 0.7934, 0, 0.6087)` on day Tortage and `(0, 0.7660, 0, 0.6428)` on night Tortage, into the
+room, in a level 1-10 barbarian capture. `WorldTeleportExtractor` harvests it into
+`WorldObject.DestinationRotation` and `WorldSimulation.RelocateSameMap` sends it and keeps it; a relocate with no stated facing
+(a wagoner trip, a revive) keeps the player's own.
+
 `0x9C50` and the playfield token are `proxy[6]`/`proxy[7]` inside the PlayfieldProxy (with `proxy[5]=1` a
 ready/valid flag), and the position + `destDescriptor` form a 20-byte length-prefixed blob — `[u32 0x18704][x][y][z][u32 descriptor]` — read by the
 `FUN_00cbf5d0` sub-stream (a generic `[u32 len][len bytes]` reader). `destDescriptor` is the blob's trailing word.
@@ -151,7 +157,7 @@ sources, in a strict precedence, and which one a row has decides what happens on
 
 | # | source | what it yields | what the server does |
 |--:|---|---|---|
-| 1 | **The wire.** A captured `UseObject` → `IntendedTeleport` + `n3Teleport` (`WorldTeleportExtractor`) | destination map and arrival position | teleports to the exact arrival — same-playfield doors relocate with no loading screen |
+| 1 | **The wire.** A captured `UseObject` → `IntendedTeleport` + `n3Teleport` (`WorldTeleportExtractor`) | destination map and arrival position, plus the arrival facing on a same-map relocate | teleports to the exact arrival — same-playfield doors relocate with no loading screen and turn the player to the facing the door states (`WorldObject.DestinationRotation`) |
 | 2 | **The client's own teleport table**, RDB **1000087** — `RdbTeleportExtractor` | destination map only | change-maps to that map's default spawn |
 | 3 | **The door's own name.** Its name is the playfield behind it, matched against the client's playfield table (`Maps`, RDB 1070003) — `ZoneLineNames` | destination map only | as above |
 | — | none of them | nothing | the door reports that it has no known destination |

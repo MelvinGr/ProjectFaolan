@@ -1224,5 +1224,24 @@ namespace Faolan.Tests
 			Assert.Equal(975369919u, goals[1].TargetWorldObjectId); // the "Acheronian Gate" world object
 			Assert.Equal(193186u, goals[1].QuestItemId); // ...which needs the key in hand to open
 		}
+
+		// The Thirsty Dog Inn's door turns the player to face into the inn, as retail's same-map n3Teleport does: a level
+		// 1-10 barbarian capture lands at (45, 158, 124) facing (0, 0.7934, 0, 0.6087) by day and (0, 0.7660, 0, 0.6428)
+		// by night.
+		[Theory]
+		[InlineData(4020u, 0.7934f, 0.6088f)]
+		[InlineData(4022u, 0.7660f, 0.6428f)]
+		public async Task ThirstyDogDoor_FacesTheArrivalIntoTheInn(uint mapId, float y, float w)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var door = await db.WorldObjects.SingleAsync(o => o.MapId == mapId && o.Name == "Thirsty Dog Inn" && o.DestinationMapId == mapId, TestContext.Current.CancellationToken);
+
+			var facing = Assert.NotNull(door.DestinationRotation);
+			Assert.Equal(0, facing.X);
+			Assert.Equal(y, facing.Y, 4);
+			Assert.Equal(0, facing.Z);
+			Assert.Equal(w, facing.W, 4);
+		}
 	}
 }
