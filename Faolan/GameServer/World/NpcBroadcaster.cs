@@ -471,6 +471,43 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     Tell a viewer that has just built this NPC's dynel about the walk it is already on, from where it now is.
+		/// </summary>
+		/// <remarks>
+		///     A segment is broadcast once, to the viewers that knew the NPC when it set off. A viewer that streams it in
+		///     mid-walk is sent it standing, so without this the client held it there while the model walked on - a
+		///     wander hop runs up to ~30u - and the NPC's next move snapped it the whole way. The rest of the walk is
+		///     sent the way the segment was: timed for a streamed chase or return, untimed for a hop.
+		/// </remarks>
+		public static Task SendNpcWalkInFlight(INetworkClient client, WorldEntity npc)
+		{
+			return WalkInFlight(npc) is { } walk
+				? WorldIir.Send(client, MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.Position, walk)))
+				: Task.CompletedTask;
+		}
+
+		/// <summary>
+		///     The rest of the segment the NPC is walking, from where the model has it now; null when it is not walking
+		///     one. Sent the way the segment was: timed for a streamed chase or return, untimed for a hop. The spawn record
+		///     carries it too (<see cref="NpcSpawnBuilder.WithMoveTask" />), so the dynel is built already walking.
+		/// </summary>
+		public static MoveTaskNode? WalkInFlight(WorldEntity npc)
+		{
+			if (npc.SegmentEnd is not { } end || npc.IsDead)
+				return null;
+
+			var dx = end.X - npc.Position.X;
+			var dz = end.Z - npc.Position.Z;
+			var remaining = MathF.Sqrt(dx * dx + dz * dz);
+			if (remaining < 0.05f)
+				return null;
+
+			return npc.MoveSegmentSeconds > 0f && npc.MoveSpeed > 0f
+				? MoveTaskNodes.WalkTimed(npc.Position, end, remaining / npc.MoveSpeed)
+				: MoveTaskNodes.Walk(npc.Position, end);
+		}
+
+		/// <summary>
 		///     An NPC in attack range of its target: bind its facing to the target with retail's mode-8 approach/face task,
 		///     so the client turns it toward the target as the target moves around it.
 		/// </summary>
