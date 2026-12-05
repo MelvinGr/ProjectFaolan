@@ -35,6 +35,19 @@ namespace Faolan.Tests
 			Assert.Null(QuestObjectiveText.UniqueCatalogName(read.DescribedRecipient, QuestObjectiveText.UniqueCatalogNames(Catalog)));
 		}
 
+		// The name reader takes two Capitalised words, so a longer catalog name the sentence continues is the NPC meant;
+		// a recipient that is a catalog name, or that no longer name continues, is left as read.
+		[Theory]
+		[InlineData("Give the Poisonous Extract to Red Hand Sergeant", "Red Hand Sergeant")]
+		[InlineData("Talk to Velona", "Velona")]
+		[InlineData("Give the note to Red Hand Smith", "Red Hand")]
+		public void ARecipientExtendsToTheCatalogNameTheSentenceContinues(string objective, string expected)
+		{
+			var read = QuestObjectiveText.Read(objective);
+
+			Assert.Equal(expected, QuestObjectiveText.ExtendToCatalogName(read.Recipient!, read.RecipientTail, Catalog));
+		}
+
 		// A sentence that names its recipient directly keeps that reading and offers no described one.
 		[Fact]
 		public void ANamedRecipientIsReadAsBefore()
