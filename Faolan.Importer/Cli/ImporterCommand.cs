@@ -37,6 +37,7 @@ namespace Faolan.Importer.Cli
 		private static readonly Option<bool> List = new Option<bool>("--list") { Description = "List every module (and which are opt-in) and exit." };
 		private static readonly Option<string> Report = new Option<string>("--report") { Description = "Run a read-only diagnostic instead of importing (`--report list` names every one)." };
 		private static readonly Option<string> ReportArg = new Option<string>("--report-arg") { Description = "The report's argument (its meaning is per report)." };
+		private static readonly Option<string> ModuleArg = new Option<string>("--module-arg") { Description = "An opt-in module's argument (its meaning is per module, e.g. npc-fill's <mapId>[:<npc name>])." };
 		private static readonly Option<string> Out = new Option<string>("--out") { Description = "Output directory for reports that write files." };
 		private static readonly Option<string> Skeleton = new Option<string>("--skeleton") { Description = "Skeleton id for the rdb-rig report." };
 		private static readonly Option<string> TerrainOut = new Option<string>("--terrain-out") { Description = "The baked-terrain folder terrain-export writes and the terrain reports read (default: Content:TerrainDir, the folder the server reads)." };
@@ -57,7 +58,7 @@ namespace Faolan.Importer.Cli
 			{
 				ConnectionString, Provider, RdbDir,
 				Captures, Only, Skip, Mode, DryRun, Force, List,
-				Report, ReportArg, Out, Skeleton, TerrainOut, DumpMesh, DumpTemplates, RdbProxy
+				Report, ReportArg, ModuleArg, Out, Skeleton, TerrainOut, DumpMesh, DumpTemplates, RdbProxy
 			};
 
 			if (FaolanCommandLine.Parse(command, args, out exitCode) is not { } result)
@@ -66,7 +67,7 @@ namespace Faolan.Importer.Cli
 			return new ImporterOptions(
 				result.GetValue(Captures), result.GetValue(Only), result.GetValue(Skip), result.GetValue(Mode),
 				result.GetValue(DryRun), result.GetValue(Force), result.GetValue(List),
-				result.GetValue(Report), result.GetValue(ReportArg), result.GetValue(Out), result.GetValue(Skeleton), result.GetValue(TerrainOut),
+				result.GetValue(Report), result.GetValue(ReportArg), result.GetValue(ModuleArg), result.GetValue(Out), result.GetValue(Skeleton), result.GetValue(TerrainOut),
 				result.GetValue(DumpMesh), result.GetValue(DumpTemplates), result.GetValue(RdbProxy),
 				FaolanCommandLine.Build(result, ConnectionString, Provider, RdbDir));
 		}
@@ -79,7 +80,7 @@ namespace Faolan.Importer.Cli
 	public sealed record ImporterOptions(
 		string? Captures, string? Only, string? Skip, string? Mode,
 		bool DryRun, bool Force, bool List,
-		string? Report, string? ReportArg, string? Out, string? Skeleton, string? TerrainOut,
+		string? Report, string? ReportArg, string? ModuleArg, string? Out, string? Skeleton, string? TerrainOut,
 		bool DumpMesh, string? DumpTemplates, string? RdbProxy,
 		IConfiguration Configuration);
 }
