@@ -326,7 +326,7 @@ namespace Faolan.GameServer
 					// The player picked one of the rewards a completing quest offered. The body names its own quest, so
 					// QuestRewardService re-checks that this character actually completed it and has not already been
 					// rewarded - the packet is not evidence of either.
-					var pick = QuestRewardSelectionCodec.Parse(body.ToArray());
+					var pick = QuestRewardSelectionCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
 					await _questRewards.TryGrant(client, pick.QuestId, pick.Index);
 
 					break;
