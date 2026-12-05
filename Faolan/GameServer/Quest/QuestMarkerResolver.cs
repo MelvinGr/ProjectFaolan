@@ -8,6 +8,7 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Quest;
+using Faolan.GameServer.Dialogue;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
 
@@ -250,6 +251,7 @@ namespace Faolan.GameServer.Quest
 			// proven.
 			var outstanding = false;
 			var offerable = false;
+			var dialogueGated = await DialogueGatedGrants(npc.NpcTemplateId, context);
 			foreach (var questId in questIds)
 			{
 				// There is deliberately no map gate here. `QuestDefinition.MapId` is the objective's marker pin - where
@@ -281,6 +283,13 @@ namespace Faolan.GameServer.Quest
 					continue;
 
 				outstanding = true;
+				// Outstanding but not offerable when the NPC's dialogue cannot reach the grant yet: Idogbe's 14792 hangs
+				// off a branch that needs "Traces of the Past" (10607) in hand, so a player carrying his 14795 without it
+				// sees him silver, as retail sends (a 5-10 bear shaman capture: 0x02 to frame 73686, 0x01 from the 14795
+				// grant at 74305 on, 0x02 again at 107542 just before 14792 is granted).
+				if (dialogueGated.Contains(questId))
+					continue;
+
 				offerable |= giverQuest == null || await IsLineReady(giverQuest, context);
 			}
 
@@ -485,6 +494,81 @@ namespace Faolan.GameServer.Quest
 		private static async Task<bool> IsLineReady(QuestLineMembership quest, QuestMarkerContext context)
 		{
 			return quest.JournalSequence == 0 || LineReached(quest.JournalSequence, await context.LineSteps(quest.QuestLineId), context.Quests);
+		}
+
+		// NPC template -> its bare talk graph, loaded the first time a marker asks about it. Static data.
+		private readonly ConcurrentDictionary<uint, (ConversationEntry[] Entries, ConversationEdge[] Edges)> _graphs =
+			new ConcurrentDictionary<uint, (ConversationEntry[], ConversationEdge[])>();
+
+		private async Task<IReadOnlySet<uint>> DialogueGatedGrants(uint npcTemplateId, QuestMarkerContext context)
+		{
+			if (!_graphs.TryGetValue(npcTemplateId, out var graph))
+				_graphs[npcTemplateId] = graph = await _npcs.GetConversationGraph(npcTemplateId);
+
+			return DialogueGatedGrants(graph.Entries, graph.Edges, context.Quests, context.Character.MapId);
+		}
+
+		/// <summary>
+		///     The grants an NPC's dialogue holds that the player cannot reach in their present quest state, though some
+		///     other state could.
+		/// </summary>
+		/// <remarks>
+		///     The walk picks as the runtime does (<c>ConversationService.OpenRoot</c> and <c>PickConversationEdge</c>):
+		///     the roots for the player's map, the one gated on the quest accepted most recently or else the unconditional
+		///     one, and per option the latest-gated branch or else the unconditional one. Both greetings are walked where
+		///     an NPC has a first and a repeat one. A grant the graph reaches under no state at all is not reported, so a
+		///     harvest gap leaves the marker as the line rule decides rather than darkening it.
+		/// </remarks>
+		internal static IReadOnlySet<uint> DialogueGatedGrants(ConversationEntry[] entries, IReadOnlyCollection<ConversationEdge> edges,
+			IReadOnlyCollection<CharacterQuest> quests, uint? mapId)
+		{
+			var byNode = edges.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
+
+			var everything = Walk(entries.Select(e => e.NodeId), byNode, null);
+			var roots = ConversationService.EligibleRoots(entries, mapId);
+			var openings = new List<uint>();
+			foreach (var repeat in new[] { false, true })
+			{
+				var eligible = Array.FindAll(roots, r => r.RepeatGreeting == null || r.RepeatGreeting == repeat);
+				if (eligible.Length == 0)
+					eligible = roots;
+				if ((ConversationService.PickByLatestQuest(eligible, quests) ?? Array.Find(eligible, r => r.ConditionQuestId == null)) is { } opening)
+					openings.Add(opening.NodeId);
+			}
+
+			everything.ExceptWith(Walk(openings, byNode, quests));
+			return everything;
+		}
+
+		// Null `quests` walks every branch, gated or not: what the dialogue can give under any quest state.
+		private static HashSet<uint> Walk(IEnumerable<uint> roots, Dictionary<uint, ConversationEdge[]> byNode, IReadOnlyCollection<CharacterQuest>? quests)
+		{
+			var grants = new HashSet<uint>();
+			var seen = new HashSet<uint>();
+			var queue = new Queue<uint>(roots);
+			while (queue.TryDequeue(out var node))
+			{
+				if (!seen.Add(node) || !byNode.TryGetValue(node, out var outgoing))
+					continue;
+
+				foreach (var option in outgoing.GroupBy(e => e.OptionId))
+				{
+					var branches = option.ToArray();
+					IEnumerable<ConversationEdge> taken = quests == null || branches.Length == 1
+						? branches
+						: [ConversationService.PickByLatestQuest(branches, quests) ?? Array.Find(branches, e => e.ConditionQuestId == null)];
+					foreach (var edge in taken)
+					{
+						if (edge == null)
+							continue;
+						if (edge.GrantQuestId is { } grant)
+							grants.Add(grant);
+						queue.Enqueue(edge.ToNodeId);
+					}
+				}
+			}
+
+			return grants;
 		}
 
 		// The rule itself, split from the fetch so it can be tested against the real quest lines without a database.

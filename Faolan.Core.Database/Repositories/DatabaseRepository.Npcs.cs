@@ -18,6 +18,9 @@ namespace Faolan.Core.Database.Repositories
 
 		// The branches out of one screen, each with its destination screen loaded.
 		Task<ConversationEdge[]> GetConversationEdges(uint fromNodeId);
+		// One NPC's whole talk graph, bare: its talk roots and every branch out of its screens, with no screen content
+		// loaded. What the quest marker walks to find which of the NPC's grants a player can reach.
+		Task<(ConversationEntry[] Entries, ConversationEdge[] Edges)> GetConversationGraph(uint npcTemplateId);
 
 		// The branches that option `optionId` takes out of the OTHER screens of the NPC who says `fromNodeId`, each with
 		// its destination screen and the screen it leaves loaded: what the same answer does elsewhere in that NPC's
@@ -128,6 +131,18 @@ namespace Faolan.Core.Database.Repositories
 				.AsSplitQuery()
 				.Where(e => e.FromNodeId == fromNodeId)
 				.ToArrayAsync();
+		}
+
+		public async Task<(ConversationEntry[] Entries, ConversationEdge[] Edges)> GetConversationGraph(uint npcTemplateId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var entries = await ctx.ConversationEntries.AsNoTracking()
+				.Where(e => e.NpcTemplateId == npcTemplateId && e.Trigger == ConversationTrigger.Talk)
+				.ToArrayAsync();
+			var edges = await ctx.ConversationEdges.AsNoTracking()
+				.Where(e => e.From.NpcTemplateId == npcTemplateId)
+				.ToArrayAsync();
+			return (entries, edges);
 		}
 
 		public async Task<ConversationEdge[]> GetSameOptionEdgesElsewhere(uint fromNodeId, uint optionId)
