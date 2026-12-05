@@ -439,6 +439,12 @@ the prop's fade follow when it ends. All 59 captured pickups send the same recor
 then grants on a timer. A second use of the object while the gather runs is ignored, a use of another object replaces
 it, and the item is asked for again when the timer fires, since another pickup may have filled the goal meanwhile.
 
+Moving cancels the gather, and the client decides that, not the server: the moment the player moves it sends the gather
+back as `ObjectInteraction` phase 0x0002 beside its move. Retail answers with the abort that drops the progress bar,
+which is that cancel at seq 0x0007 without its `anim_random` (`BehaviorAcks.ObjectActionCancelAbort`, byte-exact
+against a 5-10 bear shaman capture, 6345 -> 6352 and 97338 -> 97343), and pays nothing. Retail also aborts a gather
+itself when combat starts (a level 1-10 barbarian capture, frame 25158); that path is not built.
+
 An item the `Items` catalog does not hold cannot be granted at all (`GrantItemToBackpack` needs the row), so
 those objectives cannot complete — 51 of the 74 referenced items are uncatalogued. They ship in the RDB
 but their templates are `RDBH`-encrypted with a per-item key only a capture yields, so this is a catalog-coverage
