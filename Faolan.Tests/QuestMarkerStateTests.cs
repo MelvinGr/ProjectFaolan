@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.GameServer.Quest;
 using Faolan.GameServer.World;
 using Faolan.Tests.Support;
@@ -34,6 +35,7 @@ namespace Faolan.Tests
 		private const uint GiverQuest = 13479; // "The Scavenger", step 1 of line 1054
 		private const uint SecondQuest = 13563; // a second grant from the same NPC, for the Alyssa-shaped case
 		private const uint GiverLine = 1054;
+		private const uint SecondLine = 528;
 		private const uint GiverHandle = 0x000315cc; // her handle in the capture, for provenance only
 		private const uint ErrandQuest = 12373, ErrandGoal = 3498, ErrandLine = 241;
 
@@ -147,6 +149,36 @@ namespace Faolan.Tests
 			Assert.Equal(expected, await h.Resolver.MarkerStateFor(h.Client, h.Npc));
 		}
 
+		[Theory]
+		[InlineData(ConanClass.Necromancer, QuestMarkerResolver.None)]
+		[InlineData(ConanClass.Barbarian, QuestMarkerResolver.Available)]
+		public async Task AnotherArchetypesDestinyStep_IsNotOnOffer(ConanClass playerClass, byte expected)
+		{
+			// Nadini: she grants each archetype's "Awakening I" and her dialogue branches on the class. Retail clears her
+			// marker the instant a rogue takes 11317, with the other three still untaken (a level 1-10 barbarian
+			// capture, 0x04 at frame 33048, 0x00 from 33517). A mage carrying the mage one is likewise done with her;
+			// the rogue step stays gold for a rogue.
+			var h = await Harness(alsoGrants: (SecondQuest, 1), giverLineName: "[Destiny Mage 5 - 9] The Awakening I",
+				secondLineName: "[Destiny Rogue 5-9] The Awakening I");
+			h.Client.Session.Character.Class = playerClass;
+			await h.Database.SetCharacterQuest(Player, GiverQuest, QuestState.Active, goalProgress: 0, goalRequired: 1);
+
+			Assert.Equal(expected, await h.Resolver.MarkerStateFor(h.Client, h.Npc));
+		}
+
+		[Theory]
+		[InlineData("[Destiny Rogue 5-9] The Awakening I", ConanArchetype.Rogue)]
+		[InlineData("[Destiny Mage 10 - 14] The Awakening II", ConanArchetype.Mage)]
+		[InlineData("[Destiny Warrior 15-19] The Awakening III", ConanArchetype.Soldier)]
+		[InlineData("[Destiny Priest 5-9] The Awakening I", ConanArchetype.Priest)]
+		[InlineData("[Destiny Quest 1-5] Shipwrecked", null)]
+		[InlineData("[Destiny 20 Cimmeria] Traveling Home", null)]
+		[InlineData(null, null)]
+		public void DestinyArchetype_ReadsTheLineName(string? lineName, ConanArchetype? expected)
+		{
+			Assert.Equal(expected, QuestMarkerResolver.DestinyArchetype(lineName));
+		}
+
 		[Fact]
 		public async Task AGiverStandingOffTheQuestSOwnMap_StillWearsTheMarker()
 		{
@@ -161,7 +193,7 @@ namespace Faolan.Tests
 		}
 
 		private async Task<Harnessed> Harness(uint giverSequence = 1, (uint QuestId, uint Sequence)? earlierStep = null, (uint QuestId, uint Sequence)? alsoGrants = null,
-			uint? questMapId = null, uint secondLevel = 0, uint? reachPinOffset = null)
+			uint? questMapId = null, uint secondLevel = 0, uint? reachPinOffset = null, string? giverLineName = null, string? secondLineName = null)
 		{
 			var (options, path) = TestDb.NewSeededDatabase(Player);
 			_databases.Add(path);
@@ -171,7 +203,7 @@ namespace Faolan.Tests
 				// The seeded DB only carries Tortage Beach; a quest pinned elsewhere needs that map to exist for the FK.
 				if (questMapId is { } pin && pin != Map.TortageBeachId)
 					ctx.Maps.Add(new Map { Id = pin, Name = "Somewhere else" });
-				ctx.QuestLines.Add(new QuestLine { QuestLineId = GiverLine });
+				ctx.QuestLines.Add(new QuestLine { QuestLineId = GiverLine, Name = giverLineName });
 				// A step only counts as part of its line once it has journal text - that is the filter
 				// GetQuestDefinitionsByLine applies to keep the client's catalog-only quests out of a line (see there).
 				ctx.QuestDefinitions.Add(Step(GiverQuest, "The Scavenger", giverSequence, questMapId));
@@ -181,6 +213,12 @@ namespace Faolan.Tests
 				{
 					var secondStep = Step(second.QuestId, "A second quest from the same giver", second.Sequence);
 					secondStep.Level = secondLevel;
+					if (secondLineName != null)
+					{
+						ctx.QuestLines.Add(new QuestLine { QuestLineId = SecondLine, Name = secondLineName });
+						secondStep.QuestLineId = SecondLine;
+					}
+
 					ctx.QuestDefinitions.Add(secondStep);
 				}
 

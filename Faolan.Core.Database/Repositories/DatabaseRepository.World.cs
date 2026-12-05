@@ -348,7 +348,7 @@ namespace Faolan.Core.Database.Repositories
 			{
 				var rows = await ctx.QuestDefinitions.AsNoTracking()
 					.Where(q => chunk.Contains(q.QuestId))
-					.Select(q => new QuestLineMembership(q.QuestId, q.QuestLineId, q.Level, q.JournalSequence))
+					.Select(q => new QuestLineMembership(q.QuestId, q.QuestLineId, q.Level, q.JournalSequence, q.Line.Name))
 					.ToArrayAsync();
 				foreach (var row in rows)
 					result[row.QuestId] = row;
@@ -497,6 +497,7 @@ namespace Faolan.Core.Database.Repositories
 	}
 
 	// The quest-marker rules' view of a definition: its line, its level (the silver band), its step (the
-	// line-reached gate). See IWorldRepository.GetQuestLineMembership.
-	public sealed record QuestLineMembership(uint QuestId, uint QuestLineId, uint Level, uint JournalSequence);
+	// line-reached gate) and its line's internal name (the archetype a Destiny line is for). See
+	// IWorldRepository.GetQuestLineMembership.
+	public sealed record QuestLineMembership(uint QuestId, uint QuestLineId, uint Level, uint JournalSequence, string? LineName = null);
 }
