@@ -571,6 +571,21 @@ namespace Faolan.GameServer.World
 		public PendingCast? CastInFlight { get; set; }
 
 		/// <summary>
+		///     The cast the tick has just resolved, landed or called off, for the effect handler that sends its complete
+		///     or abort. The tick clears <see cref="CastInFlight" /> as it resolves, so the handler reads this one.
+		/// </summary>
+		public PendingCast? CastResolved { get; set; }
+
+		/// <summary>
+		///     Seconds until each of the kit's casts may begin again, by spell base id. Absent or at or below zero means
+		///     ready; the most negative is the longest overdue, which is cast first.
+		/// </summary>
+		public Dictionary<uint, double> CastCooldowns { get; } = [];
+
+		/// <summary>Seconds until any cast may begin again: the kit's <see cref="CreatureKit.CastGapSeconds" />.</summary>
+		public double CastGapRemaining { get; set; }
+
+		/// <summary>
 		///     Whether this creature has called its kit's minions this life. It calls them once, on its first engagement;
 		///     a respawn clears it.
 		/// </summary>
@@ -1080,7 +1095,8 @@ namespace Faolan.GameServer.World
 	/// <summary>A creature's cast attack between its begin and its complete.</summary>
 	/// <param name="TargetHandle">The player the cast is aimed at.</param>
 	/// <param name="Counter">The swing counter both records carry.</param>
-	public sealed record PendingCast(uint TargetHandle, uint Counter)
+	/// <param name="Cast">The ability being cast.</param>
+	public sealed record PendingCast(uint TargetHandle, uint Counter, CreatureCastAttack Cast)
 	{
 		/// <summary>World-tick seconds until the complete goes out and the damage lands.</summary>
 		public double SecondsToLand { get; set; }

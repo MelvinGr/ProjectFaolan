@@ -989,24 +989,55 @@ interpolation (a small teleport/snap) and a **walk** gait. Findings from the Mov
 ### Rooted creatures, cast attacks and summoned minions
 
 Some creature types fight in ways their stat core and equipment do not state. `CreatureKits` holds what the
-captures show for them, keyed by template, and `WorldEntity.ForNpc` stamps the kit on every spawn path. The
-Flesheater (templates 9503, 14688, 15097) is the one kit so far, read off the 5-10 Bearshaman capture on map 4020:
-- **Rooted.** No Flesheater handle in the corpus has a move record, only the StopIIR at its spawn. A rooted creature
-  takes its own branch of the tick (`TickRooted` in `WorldState`): no chase, leash, wander or walk home. A target
-  out of its reach is held, and it is neither chased nor attacked. Once engaged, it keeps the player it hates while
-  they stay in reach, even outside its sight and after they stop hitting it, because it cannot chase to close that gap.
-- **Poison Spit**, spell 3187858, a `Magic:Attack` pair built by `BehaviorAnimations.NpcMagicAttack`: the begin,
-  then 2.5 s later the complete and a `StatDamageIIR` naming the spell. No `DamageResultIIR` is sent. The next begin
-  follows 7.5 s after the last, and the range is 20 m. A cast called off before it lands (the caster disengages or
-  dies) sends the abort, the begin's bytes under sequence 0x0007. Without the abort, the target's client shows the cast
-  in progress for good. The 22-byte tail has `RestCast`'s layout:
-  `[u32 lead][u32 spell base id][0x01][10 x 0x00][u16 activation cs][u8 phase]`. The lead is 45 on every Poison Spit
-  and 1 on every player cast, and its meaning is not decoded. Byte-exact against frames 49249, 49335 and 60096
-  (`RootedCreatureTests`).
-- **Two Lesser Feeders** (template 13921) arrive in the same frame as the Flesheater's first lock on a player. They
-  land 14-16 units away and attack at once. All 20 captured Lesser Feeder spawns are these summons, so the zone load
-  skips any stored placement of a kit's summon type (`CreatureKits.SummonedTemplateIds`). The summon is once per life
-  and is spawned by `EncounterService.SummonMinions` from the type, like a quest ambusher.
+captures show for them, keyed by template, and `WorldEntity.ForNpc` stamps the kit on every spawn path. A kit says
+whether the creature is rooted, whether it stands off, which spells it casts and which minions it summons.
+
+**Cast attacks.** Every NPC that retail captures landing a damage spell (a `Magic:Attack` pair from an NPC handle,
+the template resolved from the handle's latest spawn) has a kit:
+
+| Caster | Templates | Casts | Style |
+|---|---|---|---|
+| Flesheater | 9503, 14688, 15097 | Poison Spit | rooted, stands off |
+| Darkwitch of Acheron, Slave of Acheron, Bat Pict Shaman Apprentice | 14400, 9320, 14390 | Flamestrike, Flameburst | stands off |
+| Heretic of Acheron | 14399 | Lightning Strike, Vital Shock | stands off |
+| Panther Pict Shaman | 8381 | Smite, Rebuke | mixed |
+| Bat Pict Shaman | 14051 | Frost Spike | mixed |
+| Head Poacher | 4887 | Electrocute | mixed |
+
+- A cast's range, cast time and recast are the spell's own `Range`, `CastTime` and `RecastCentiseconds`
+  (`CreatureCasterTests` holds the catalog to the seed rows); only who casts what, and with which animation, is read
+  off the wire. Humanoid casters carry action 52738 and creatures 66765.
+- A creature picks the ready cast that has waited longest and that its target is in range of. A spell is ready again
+  once its cast time and recast have run from its begin. A Flamestrike has no recast, so the fire casters chain it
+  back to back with a Flameburst between, which matches the captures (begins a median 2.5 s apart).
+- A **stand-off** caster (none of them was captured swinging) walks only to its longest cast range and never swings.
+- A **mixed** caster closes to melee and casts when a cast is ready and at least `MixedCastGapSeconds` (9 s) has
+  passed since its last begin. It does not swing while casting. The Head Poacher begins an Electrocute a median 9.1 s
+  after the last, with swings between. [V0: the shamans' cadence is not measured; they were captured casting two to
+  three times each.]
+- The wire: the begin, then after the cast time the complete and a `StatDamageIIR` naming the spell. No
+  `DamageResultIIR` is sent. A cast called off before it lands sends the abort, which is the begin's bytes under
+  sequence 0x0007. A cast is called off when the target dies, leaves the spell's range, or the caster disengages or
+  dies. Without the abort, the target's client shows the cast in progress for good. The 22-byte tail has `RestCast`'s
+  layout: `[u32 lead][u32 spell base id][0x01][10 x 0x00][u16 activation cs][u8 phase]`. The lead is 45 on every
+  NPC cast and 1 on every player cast, and its meaning is not decoded. Byte-exact against Poison Spit frames 49249,
+  49335 and 60096 (`RootedCreatureTests`).
+- Damage is the level-based NPC magic formula, mitigated as magic. The spells' own damage rows scale off a stat that
+  NPCs do not model.
+- Left out, because they are not a hit: the self-auras of the Mercenary of Acheron, Poacher, Scavenger Lackey and
+  Seasoned Trapper (a 20 s buff whose pulses name a second spell), the Bat Demon's Knockback, the Ape King's
+  Repenting (a damage over time) and Saddur's Rooted (a hold).
+
+**Rooted.** No Flesheater handle in the corpus has a move record, only the StopIIR at its spawn. A rooted creature
+takes its own branch of the tick (`TickRooted` in `WorldState`): no chase, leash, wander or walk home. A target out
+of its reach is held, and it is neither chased nor attacked. Once engaged, it keeps the player it hates while they
+stay in reach, even outside its sight and after they stop hitting it, because it cannot chase to close that gap.
+Poison Spit begins a median 7.2 s apart in the 5-10 Bearshaman capture on map 4020; its cast and recast give 6.5 s.
+
+**Two Lesser Feeders** (template 13921) arrive in the same frame as the Flesheater's first lock on a player. They
+land 14-16 units away and attack at once. All 20 captured Lesser Feeder spawns are these summons, so the zone load
+skips any stored placement of a kit's summon type (`CreatureKits.SummonedTemplateIds`). The summon is once per life
+and is spawned by `EncounterService.SummonMinions` from the type, like a quest ambusher.
 
 ## NPC weapon-draw / combat stance
 

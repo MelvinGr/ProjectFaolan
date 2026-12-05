@@ -42,7 +42,7 @@ namespace Faolan.Tests
 			{
 				var npc = WorldEntity.ForNpc(1, 4020, Vector3.Zero, Quaternion.Identity, "Flesheater", EntityVitals.FromMax(100, 0, 100), template);
 				Assert.True(npc.Rooted);
-				Assert.Same(CreatureKits.PoisonSpit, npc.Kit!.CastAttack);
+				Assert.Equal([CreatureKits.PoisonSpit], npc.Kit!.Casts);
 				Assert.Equal(13921u, npc.Kit.Summon!.TemplateId);
 				Assert.Equal(2, npc.Kit.Summon.Count);
 			}
@@ -59,14 +59,15 @@ namespace Faolan.Tests
 			Assert.Contains(effects, e => e.Type == WorldTickEffectType.NpcSummonMinions);
 			Assert.Contains(effects, e => e.Type == WorldTickEffectType.NpcCastAttackBegin);
 
-			// The cast lands 2.5 s after it began, and the next begins 7.5 s after the first.
+			// The cast lands 2.5 s after it began, and the next begins 6.5 s after the first: the cast, then Poison Spit's
+			// own 4 s recast. Retail's begins are a median 7.2 s apart.
 			var timeline = Enumerable.Range(1, 30)
 				.SelectMany(i => world.Tick(0.5).Select(e => (At: i * 0.5, e.Type)))
 				.ToList();
 
 			Assert.DoesNotContain(timeline, t => t.Type is WorldTickEffectType.NpcMove or WorldTickEffectType.NpcSummonMinions);
-			Assert.Equal([2.5, 10.0], timeline.Where(t => t.Type == WorldTickEffectType.NpcCastAttackComplete).Select(t => t.At));
-			Assert.Equal([7.5, 15.0], timeline.Where(t => t.Type == WorldTickEffectType.NpcCastAttackBegin).Select(t => t.At));
+			Assert.Equal([2.5, 9.0], timeline.Where(t => t.Type == WorldTickEffectType.NpcCastAttackComplete).Select(t => t.At));
+			Assert.Equal([6.5, 13.0], timeline.Where(t => t.Type == WorldTickEffectType.NpcCastAttackBegin).Select(t => t.At));
 			Assert.Equal(Vector3.Zero, npc.Position);
 		}
 

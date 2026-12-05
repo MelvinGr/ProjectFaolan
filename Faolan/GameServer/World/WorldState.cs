@@ -486,7 +486,9 @@ namespace Faolan.GameServer.World
 
 					if (!entity.Route.NoRespawn && entity.TickRespawn(deltaSeconds))
 					{
-						entity.MinionsSummoned = false; // a new life calls its minions afresh
+						entity.MinionsSummoned = false; // a new life calls its minions afresh, with every cast ready
+						entity.CastCooldowns.Clear();
+						entity.CastGapRemaining = 0;
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcRespawned));
 					}
 
@@ -727,6 +729,7 @@ namespace Faolan.GameServer.World
 					// client walks it home while the model runs it.
 					if (!wasReturning && !entity.InCombat && entity.CurrentMovementMode != entity.MovementMode)
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcExitCombat));
+					AbortCast(zone, entity); // a caster turning for home calls its cast off
 					SetCombat(entity, false); // disengaged: sheathe the weapon while running home
 					entity.ArmAttackCooldown(NpcAttackInterval);
 					entity.Route.RouteInterrupted = true; // walked off its beat - rejoin at the nearest waypoint after
@@ -755,6 +758,7 @@ namespace Faolan.GameServer.World
 
 				if (target == null)
 				{
+					AbortCast(zone, entity);
 					SetCombat(entity, false); // no target in range: disengage and sheathe
 					entity.ArmAttackCooldown(NpcAttackInterval); // re-aggro should not swing instantly
 
@@ -826,6 +830,8 @@ namespace Faolan.GameServer.World
 				// A fresh engagement calls the mob's allies in; one already fighting has called them already.
 				if (!entity.InCombat && target.IsPlayer)
 					CallForHelp(zone, entity, target);
+				if (entity.Kit != null)
+					EngageWithKit(zone, entity, target, callAllies: false); // its minions; the allies were called above
 				SetCombat(entity, true, target);
 				entity.Route.RouteInterrupted = true; // a chase leaves the beat; the walk rejoins at the nearest waypoint
 
@@ -854,6 +860,20 @@ namespace Faolan.GameServer.World
 				var toTargetZ = target.Position.Z - entity.Position.Z;
 				var targetDistance = MathF.Sqrt(toTargetX * toTargetX + toTargetZ * toTargetZ);
 
+				// A kit caster casts whenever a cast is ready and the target is in its range, approach or not, and stands
+				// still for it: the walk in flight is finished and stopped, and it turns to its target.
+				if (TickCasts(zone, entity, target, targetDistance))
+				{
+					EndMove(entity, true);
+					if (entity.FacingTargetHandle != target.Handle && entity.SegmentEnd == null)
+					{
+						entity.FacingTargetHandle = target.Handle;
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcFaceTarget, target));
+					}
+
+					continue;
+				}
+
 				// How close this creature needs to be to attack, and how close it therefore walks. A melee mob keeps
 				// the measured pair: swing range 3u, walk into contact at 1.5u so it visibly closes instead of
 				// stopping a swing away. An archer stops at its weapon's own `Attack Range` - 17.5u for every
@@ -863,11 +883,17 @@ namespace Faolan.GameServer.World
 				// The stand-off is the weapon range less the client's own `TWK_RangeCheckSlack` (1.25), so the shot
 				// is inside range rather than exactly on the boundary, where a step of player movement would break
 				// it and restart the approach.
-				var attackRange = entity.RangedAttacker
-					? entity.AttackRange
+				//
+				// A pure caster (CreatureKit.StandOff) stands off the same way, at its longest cast's range.
+				var standOff = entity.Kit is { StandOff: true, Casts.Count: > 0 };
+				var holdRange = standOff
+					? entity.Kit!.CastRange
+					: entity.AttackRange;
+				var attackRange = entity.RangedAttacker || standOff
+					? holdRange
 					: NpcMeleeRange;
-				var walkTo = entity.RangedAttacker
-					? MathF.Max(NpcContactRange, entity.AttackRange - RangeCheckSlack)
+				var walkTo = entity.RangedAttacker || standOff
+					? MathF.Max(NpcContactRange, holdRange - RangeCheckSlack)
 					: NpcContactRange;
 
 				// Already in attack range it holds its ground and lets the face bind below turn it, rather than shuffling
@@ -906,6 +932,10 @@ namespace Faolan.GameServer.World
 					entity.WindUpAttack(deltaSeconds); // still out of range: the chase winds the swing up for arrival
 					continue;
 				}
+
+				// In range and between casts: a pure caster waits for its next cast rather than swinging.
+				if (standOff)
+					continue;
 
 				if (entity.TickAttackReady(deltaSeconds, NpcAttackInterval))
 					// A caster NPC casts a spell on the same cadence; everyone else swings.
@@ -958,18 +988,12 @@ namespace Faolan.GameServer.World
 			// A rooted creature's tick (WorldEntity.Rooted). It never moves, so everything the mobile path does with
 			// distance - chase, leash, de-aggro walk home - collapses into "is the target in reach from here". Out of
 			// reach it holds its fire and waits; with no target it disengages where it stands.
-			//
-			// A creature with a cast attack (the Flesheater's Poison Spit) casts it as a timed pair: the begin when it
-			// fires and the complete, with the damage, CastSeconds later, the next begin RecoverySeconds after that -
-			// retail's 2.5 s cast and ~7.5 s period. The cast in flight lives on the entity so the complete lands on a
-			// later tick rather than with the begin, which would cut the cast animation off.
 			void TickRooted(Zone z, WorldEntity e, WorldEntity? target)
 			{
 				if (e.AggroTarget is { Vitals.IsDead: true } || IsDeadPlayer(z, e.LastAttackerHandle))
 					e.LastAttackerHandle = null;
 
-				var cast = e.Kit!.CastAttack;
-				var reach = cast?.Range ?? NpcMeleeRange;
+				var reach = e.Kit!.Casts.Count > 0 ? e.Kit.CastRange : NpcMeleeRange;
 
 				// Once engaged it keeps the player it hates for as long as they stay in its reach. Its sight range is
 				// shorter than its spit, and a player who stops hitting it to fight its Feeders is no longer a recent
@@ -988,11 +1012,38 @@ namespace Faolan.GameServer.World
 					return;
 				}
 
-				// The first lock on a player calls the allies in and, for a creature that has them, its minions - retail
-				// spawns the Flesheater's two Lesser Feeders in the same frame as its LockedToChanged.
+				EngageWithKit(z, e, target);
+				if (e.FacingTargetHandle != target.Handle)
+				{
+					e.FacingTargetHandle = target.Handle;
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcFaceTarget, target));
+				}
+
+				var distance = HorizontalDistance(e.Position, target.Position);
+				if (TickCasts(z, e, target, distance) || e.Kit.StandOff)
+					return;
+
+				if (distance > NpcMeleeRange)
+				{
+					e.WindUpAttack(deltaSeconds);
+					return;
+				}
+
+				if (e.TickAttackReady(deltaSeconds, NpcAttackInterval))
+					effects.Add(new WorldTickEffect(e, e.IsCaster
+						? WorldTickEffectType.NpcCast
+						: WorldTickEffectType.NpcAttack, target));
+			}
+
+			// The first lock on a player: call the allies in, as every mob does, and for a creature whose kit has them,
+			// its minions - retail spawns the Flesheater's two Lesser Feeders in the same frame as its LockedToChanged.
+			// Then engage. The mobile path calls the allies itself and only needs the minions from here.
+			void EngageWithKit(Zone z, WorldEntity e, WorldEntity target, bool callAllies = true)
+			{
 				if (!e.InCombat && target.IsPlayer)
 				{
-					CallForHelp(z, e, target);
+					if (callAllies)
+						CallForHelp(z, e, target);
 					if (e.Kit?.Summon != null && !e.MinionsSummoned)
 					{
 						e.MinionsSummoned = true;
@@ -1001,46 +1052,71 @@ namespace Faolan.GameServer.World
 				}
 
 				SetCombat(e, true, target);
-				if (e.FacingTargetHandle != target.Handle)
-				{
-					e.FacingTargetHandle = target.Handle;
-					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcFaceTarget, target));
-				}
+			}
+
+			// The cast half of a kit creature's tick: land or call off the cast in flight, else begin the longest-overdue
+			// ready cast the target is in range of. True while it is casting - the cast began or is still running - so the
+			// caller neither moves it nor swings.
+			//
+			// A cast is a timed pair: the begin when it fires and the complete, with the damage, CastSeconds later. It lives
+			// on the entity so the complete lands on a later tick rather than with the begin, which would cut the cast
+			// animation off. Each spell may begin again CycleSeconds after its last begin (its cast time, then its own
+			// recast), and the kit's CastGapSeconds spaces any two casts apart, which is what leaves a mixed caster time
+			// to swing.
+			bool TickCasts(Zone z, WorldEntity e, WorldEntity target, float targetDistance)
+			{
+				var kit = e.Kit;
+				if (kit is not { Casts.Count: > 0 })
+					return false;
+
+				foreach (var spell in e.CastCooldowns.Keys.ToList())
+					e.CastCooldowns[spell] -= deltaSeconds;
+				e.CastGapRemaining -= deltaSeconds;
 
 				if (e.CastInFlight is { } inFlight)
 				{
-					e.WindUpAttack(deltaSeconds); // the period runs from the begin, so the cast's own time counts toward it
+					// Aimed at someone who has gone (logged out, zoned, died) or who has walked out of the spell's reach:
+					// the cast is called off rather than landed.
+					if (!z.TryGet(inFlight.TargetHandle, out var aimedAt) || !aimedAt.IsPlayer || aimedAt.Vitals is { IsDead: true }
+					    || HorizontalDistance(e.Position, aimedAt.Position) > inFlight.Cast.Range + RangeCheckSlack)
+					{
+						AbortCast(z, e);
+						return false;
+					}
+
 					inFlight.SecondsToLand -= deltaSeconds;
 					if (inFlight.SecondsToLand > 0)
-						return;
+						return true;
 
 					e.CastInFlight = null;
-					// Aimed at someone who has since gone (logged out, zoned): the cast simply never lands.
-					if (z.TryGet(inFlight.TargetHandle, out var aimedAt) && aimedAt.IsPlayer)
-						effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackComplete, aimedAt));
-					return;
+					e.CastResolved = inFlight;
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackComplete, aimedAt));
+					return true;
 				}
 
-				if (HorizontalDistance(e.Position, target.Position) > reach)
+				if (e.CastGapRemaining > 0)
+					return false;
+
+				CreatureCastAttack? next = null;
+				var overdue = double.MaxValue;
+				foreach (var cast in kit.Casts)
 				{
-					e.WindUpAttack(deltaSeconds);
-					return;
+					var cooldown = e.CastCooldowns.GetValueOrDefault(cast.SpellBaseId);
+					if (cooldown > 0 || targetDistance > cast.Range || cooldown >= overdue)
+						continue;
+
+					next = cast;
+					overdue = cooldown;
 				}
 
-				if (cast == null)
-				{
-					if (e.TickAttackReady(deltaSeconds, NpcAttackInterval))
-						effects.Add(new WorldTickEffect(e, e.IsCaster
-							? WorldTickEffectType.NpcCast
-							: WorldTickEffectType.NpcAttack, target));
-					return;
-				}
+				if (next == null)
+					return false;
 
-				if (!e.TickAttackReady(deltaSeconds, cast.CastSeconds + cast.RecoverySeconds))
-					return;
-
-				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter) { SecondsToLand = cast.CastSeconds };
+				e.CastCooldowns[next.SpellBaseId] = next.CycleSeconds;
+				e.CastGapRemaining = kit.CastGapSeconds;
+				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, next) { SecondsToLand = next.CastSeconds };
 				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));
+				return true;
 			}
 
 			// Calls off a cast attack still in flight. The abort closes the cast on the client of the player it was aimed
@@ -1051,6 +1127,7 @@ namespace Faolan.GameServer.World
 					return;
 
 				e.CastInFlight = null;
+				e.CastResolved = inFlight;
 				if (z.TryGet(inFlight.TargetHandle, out var aimedAt) && aimedAt.IsPlayer)
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackAbort, aimedAt));
 			}

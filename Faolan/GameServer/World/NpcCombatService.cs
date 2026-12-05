@@ -194,10 +194,10 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public async Task BeginCastAttack(WorldEntity npc, WorldEntity target)
 		{
-			if (npc.Kit?.CastAttack is not { } cast || npc.CastInFlight is not { } inFlight || target.Client is not { } client)
+			if (npc.CastInFlight is not { } inFlight || target.Client is not { } client)
 				return;
 
-			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, cast, inFlight.Counter, NpcCastPhase.Begin);
+			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, inFlight.Cast, inFlight.Counter, NpcCastPhase.Begin);
 		}
 
 		/// <summary>
@@ -206,10 +206,10 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public async Task AbortCastAttack(WorldEntity npc, WorldEntity target)
 		{
-			if (npc.Kit?.CastAttack is not { } cast || target.Client is not { } client)
+			if (npc.CastResolved is not { } called || target.Client is not { } client)
 				return;
 
-			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, cast, npc.AttackSwingCounter, NpcCastPhase.Abort);
+			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, called.Cast, called.Counter, NpcCastPhase.Abort);
 		}
 
 		/// <summary>
@@ -225,14 +225,16 @@ namespace Faolan.GameServer.World
 		{
 			var client = target.Client;
 			var character = client?.Session.Character;
-			if (npc.Kit?.CastAttack is not { } cast || character == null || npc.IsDead)
+			if (npc.CastResolved is not { } landed || character == null || npc.IsDead)
 				return;
+
+			var cast = landed.Cast;
 
 			var vitals = target.Vitals ??= EntityVitals.FromCharacter(character, target.GearBonuses, target.ClassBase);
 			if (vitals.IsDead)
 				return;
 
-			await _output.SendNpcCastAttack(client!, npc.Handle, target.Handle, cast, npc.AttackSwingCounter, NpcCastPhase.Complete);
+			await _output.SendNpcCastAttack(client!, npc.Handle, target.Handle, cast, landed.Counter, NpcCastPhase.Complete);
 			if (target.GodMode)
 				return;
 
