@@ -91,6 +91,23 @@ namespace Faolan.Core.Database.Tables
 		[MaxLength(128)]
 		public string NpcName { get; set; } = null!;
 
+		/// <summary>
+		///     The client-side scry script this screen starts, from a <c>{gameactiononplayer|gameactiononnpc
+		///     StartClientSideScryScript ScriptID N}</c> directive in one of its lines, or null when it starts none.
+		/// </summary>
+		/// <remarks>
+		///     The directive is in the LDB text, which the server never holds, so the <c>rdb-dialogue-scripts</c> import
+		///     module reads it from the client install and stores it here. The script runs on the client, which reports what
+		///     it does: Turach's hand-in line starts 18263, and that script raises <c>ShacklesOff</c>.
+		/// </remarks>
+		public uint? ClientScriptId { get; set; }
+
+		/// <summary>
+		///     Whether <see cref="ClientScriptId" /> runs on the NPC (<c>gameactiononnpc</c>) rather than on the player.
+		///     The GameActionListIIR names the NPC's handle instead of the player's in that case.
+		/// </summary>
+		public bool ClientScriptOnNpc { get; set; }
+
 		public static uint ComputeId(uint npcTemplateId, string contentKey, uint discriminator)
 		{
 			return DerivedKey.From(npcTemplateId, contentKey, discriminator);

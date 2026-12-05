@@ -29,6 +29,20 @@ namespace Faolan.Tests
 		private const string WorldEntryBody = // frame 0x01316E71, dynel 0xCF0D, empty numeric action tail
 			"f508f4c10000c35001316e7100000007e20000cf0d000000000000000400000000000000010000000000000001000000090000000000";
 
+		// Turach's brick hand-in line starts ScriptID 18263 on the player, the script that raises ShacklesOff; Tina's starts
+		// 3242117 on herself, so the frame handle is hers. Both server-constructed, with a live instance counter.
+		[Theory]
+		[InlineData(0x0131B54Fu, 0x33E8u, 18263u,
+			"f508f4c10000c3500131b54f00000007e20000cfed000033e8000000040000000000000001000000000000000100000000000047570000000000")]
+		[InlineData(0x0000FA00u, 0x4531u, 3242117u,
+			"f508f4c10000c3500000fa0000000007e20000cfed00004531000000040000000000000001000000000000000100000000003178850000000000")]
+		public void StartClientSideScryScript_MatchesCapture(uint on, uint instance, uint scriptId, string captured)
+		{
+			var bytes = GameActionListCodec.Build(on, ClientScryScripts.Start(scriptId, instance), true);
+
+			Assert.Equal(captured, Convert.ToHexStringLower(bytes));
+		}
+
 		[Fact]
 		public void Parse_DecodesTheCreateEditorTemplateChoiceRecord()
 		{
