@@ -1002,6 +1002,11 @@ namespace Faolan.GameServer.Dialogue
 				if (held == null || held.State != QuestState.Active || held.GoalRequired == 0 || held.GoalProgress < held.GoalRequired)
 					continue;
 
+				// The primary goal being full is not the quest being done: an open hand-in goal is completed by the hand-in,
+				// which takes the items (12371's bricks go to Turach after its primary "Get 3 stone bricks" is full).
+				if (!await _questProgression.EveryGoalComplete(character.Id, held.QuestId))
+					continue;
+
 				await _database.SetCharacterQuest(character.Id, held.QuestId, QuestState.Completed, held.GoalProgress, held.GoalRequired, held.GoalTargetName);
 				_questBroadcaster.ForgetMarkerContext(character.Id);
 				await QuestBroadcaster.SendQuestIir(client, held.QuestId, QuestCodec.StateActive);

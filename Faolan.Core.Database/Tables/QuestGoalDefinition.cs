@@ -107,6 +107,22 @@ namespace Faolan.Core.Database.Tables
 		public virtual Item? QuestItem { get; set; }
 
 		/// <summary>
+		///     The quest item this goal uses up when it is satisfied, an item that belongs to an earlier goal and that no
+		///     other column names. "Free Casilda" (5745) spends the Scavenger's Key (319224) that "Get the Scavenger's
+		///     Key" looted: retail removes it from the quest bag in the burst that frees her (a level 1-10 barbarian
+		///     capture, packet 5756, right after quest 13480 completes in 5746).
+		/// </summary>
+		/// <remarks>
+		///     Harvested from the captures by the <c>quest-spent-items</c> module: a quest-bag removal that follows a goal's
+		///     Satisfied and is no delivery's hand-over. A delivery's item (<see cref="QuestItemId" /> or the wire's
+		///     trailing reference) and an unlock's key are taken by their own rules and never land here.
+		/// </remarks>
+		public uint? SpentItemId { get; set; }
+
+		[ForeignKey(nameof(SpentItemId))]
+		public virtual Item? SpentItem { get; set; }
+
+		/// <summary>
 		///     The world object this goal is about - the door, gate or lever a <see cref="QuestGoalType.UseWorldObject" />
 		///     goal is solved by using. Server-side only, like <see cref="TargetName" /> and
 		///     <see cref="TargetTemplateId" /> beside it, and for the same reason: the goal record names its target

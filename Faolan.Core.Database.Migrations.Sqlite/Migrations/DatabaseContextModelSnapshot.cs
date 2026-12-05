@@ -3382,6 +3382,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("Sequence")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint?>("SpentItemId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<uint>("SubId")
                         .HasColumnType("INTEGER");
 
@@ -3424,6 +3427,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasIndex("QuestItemId");
 
                     b.HasIndex("RegionId");
+
+                    b.HasIndex("SpentItemId");
 
                     b.HasIndex("TargetTemplateId");
 
@@ -5725,6 +5730,10 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .WithMany()
                         .HasForeignKey("RegionId");
 
+                    b.HasOne("Faolan.Core.Database.Tables.Item", "SpentItem")
+                        .WithMany()
+                        .HasForeignKey("SpentItemId");
+
                     b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "TargetTemplate")
                         .WithMany()
                         .HasForeignKey("TargetTemplateId");
@@ -5801,6 +5810,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Navigation("QuestItem");
 
                     b.Navigation("Region");
+
+                    b.Navigation("SpentItem");
 
                     b.Navigation("TargetTemplate");
 

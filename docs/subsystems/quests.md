@@ -666,9 +666,18 @@ hand-in does. The delivery removal is in the corpus too: in `..._play2` the slot
 The two orderings are retail's: the unlock's removal lands after its completion packets and the delivery's before.
 `ConsumeRequiredItem` is called after `CompleteObjective` for exactly that reason.
 
-Only the `UseWorldObject` half is wired, because it is the only one whose goal names the item it spends
-(`QuestItemId` — 12369's gate goal names 193186). *"Free Casilda"* spends a key belonging to an earlier quest's goal
-and no column says so, so wiring it would mean inventing the link. Open work tracked in Gitea #843.
+Two goals name what they spend. A `UseWorldObject` goal names its key in `QuestItemId` (12369's gate goal names
+193186). Any other goal that uses up an earlier goal's item names it in `QuestGoalDefinition.SpentItemId`, which the
+opt-in `quest-spent-items` module harvests from the captures (`QuestSpentItemExtractor`): a quest-bag removal that
+follows a goal's Satisfied within one burst and is no goal's own hand-over. *"Free Casilda"* (5745) spends the
+Scavenger's Key (319224) this way: in a level 1-10 barbarian capture the goal is satisfied and 13480 completes in
+packet 5746, the chain's visual changes and the key leaves the bag in 5756. A hand-in runs the other way round, each
+item leaving before its own goal's Satisfied, which is how the module tells the two apart. `ConsumeRequiredItem`
+takes either item when its goal reaches its count; a spent item nothing demanded is simply not taken if it is gone.
+
+**The giver turn-in completes only a quest whose every goal is done** (`QuestProgressionService.EveryGoalComplete`),
+never one whose primary goal alone is full. *"Shipwrecked V"* (12371) is full at 3 collected bricks while *"Deliver 3
+stone bricks to Turach"* is still open, and completing it on the greeting would skip the hand-in that takes the bricks.
 
 ## Turn-in: the text goes out first, the state follows it
 
