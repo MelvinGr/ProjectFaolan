@@ -1032,6 +1032,19 @@ a second set. It is deliberately not backpack-only: a quest item lives in the Qu
 The removal is in the corpus: the delivered item's slot empties just before the delivery completes (see the quest
 container section above).
 
+**What the giver hands over arrives with the quest.** A delivery whose item no other goal of the same quest has
+the player fetch is carried in from the giver, so `QuestProgress.HandedOverItems` lists it and
+`QuestProgressionService` grants it as the quest starts, on an accepted grant and on a supersession alike, before
+the quest's `QuestFullUpdate`. That is retail's order: Laranga's *"The Barmaid"* (10287) adds 222055 *Personal
+Letter* to the quest container in the same burst as the quest's full update (a level 1-10
+barbarian capture, frame 31396). A delivery of something the quest itself fetches (the Quarry's bricks,
+a looted head) is earned and left out, and a count the player already holds is not granted again.
+
+**A quest can send the player to the same NPC twice.** *"The Barmaid"* hands Tina the letter (400), then asks her
+about Nadini (7363). The talk trigger takes the first goal on that NPC that is still open
+(`QuestProgress.MatchingGoals`), so the second visit reaches the second goal rather than re-matching the finished
+first one.
+
 ### The escort ends at the city door, and the farewell follows the completion
 
 Decoded from `xxx_mage-necromancer_login_play1_beach-to-enter-tortage_city` (and identical in the `mage-demo`

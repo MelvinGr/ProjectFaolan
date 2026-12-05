@@ -392,6 +392,59 @@ namespace Faolan.Tests
 			Assert.True(QuestProgress.CanHandIn(single, 1));
 		}
 
+		// What the giver hands over at the start is what a delivery hands in and nothing in the quest fetches. The Barmaid
+		// (10287) delivers Laranga's letter, and retail adds it to the quest bag as the quest starts; the Quarry (12371)
+		// delivers bricks its own collect goal has the player dig up, so those are earned rather than given.
+		[Fact]
+		public void HandedOverItems_AreDeliveriesNothingInTheQuestFetches()
+		{
+			QuestGoalDefinition Deliver(uint goalId, uint item, uint count = 1)
+			{
+				return new QuestGoalDefinition
+				{
+					GoalId = goalId,
+					GoalType = QuestGoalType.TalkToNpc,
+					Separator = (uint)QuestGoalKind.Deliver,
+					TrailingCategory = QuestProgress.ItemNameCategory,
+					TrailingRefId = item,
+					RequiredCount = count
+				};
+			}
+
+			var barmaid = new[] { Deliver(400, 222055), GoalSeq(2, 7363, QuestGoalType.TalkToNpc, "Tina") };
+			Assert.Equal([(222055u, 1u)], QuestProgress.HandedOverItems(barmaid));
+
+			var quarry = new[]
+			{
+				new QuestGoalDefinition { GoalId = 3495, GoalType = QuestGoalType.CollectItem, TrailingRefId = 193400, RequiredCount = 3 },
+				Deliver(3497, 193400, 3)
+			};
+			Assert.Empty(QuestProgress.HandedOverItems(quarry));
+
+			var loot = new[]
+			{
+				new QuestGoalDefinition { GoalId = 1, GoalType = QuestGoalType.LootFromNpc, QuestItemId = 785151 },
+				Deliver(6502, 785151)
+			};
+			Assert.Empty(QuestProgress.HandedOverItems(loot));
+		}
+
+		// A quest that sends the player to the same NPC twice must let the second visit reach the second goal: every
+		// talk goal on Tina is a candidate, in sequence, and the service takes the first one still open.
+		[Fact]
+		public void MatchingGoals_ListsEveryGoalOnTheNpcInSequence()
+		{
+			var goals = new[]
+			{
+				GoalSeq(2, 7363, QuestGoalType.TalkToNpc, "Tina"),
+				GoalSeq(1, 400, QuestGoalType.TalkToNpc, "Tina"),
+				GoalSeq(3, 9, QuestGoalType.TalkToNpc, "Laranga")
+			};
+
+			Assert.Equal([400u, 7363u], QuestProgress.MatchingGoals(goals, QuestGoalType.TalkToNpc, "Tina").Select(g => g.GoalId));
+			Assert.Equal(400u, QuestProgress.MatchingGoal(goals, QuestGoalType.TalkToNpc, "Tina")!.GoalId);
+		}
+
 		// The second delivery shape: a hand-in whose evidence is the client's plaintext objective sentence rather than
 		// a captured wire record. 7,147 goals come from the quest catalog, which carries no kind tag and no trailing
 		// reference at all, so a hand-in there is one whose item was resolved from its own words - "Give the Crate of

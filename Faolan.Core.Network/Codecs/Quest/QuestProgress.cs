@@ -106,6 +106,40 @@ namespace Faolan.Core.Network.Codecs.Quest
 		}
 
 		/// <summary>
+		///     The items the quest giver hands over when the quest starts: each delivery's item that no other goal of the
+		///     same quest has the player acquire, with the count the delivery asks for.
+		/// </summary>
+		/// <remarks>
+		///     A delivery of something the quest itself has the player fetch (the Quarry's stone bricks, a looted head, the
+		///     Sparkling Blue Stones) is earned, not given, so its item is left out. What remains is carried in from the
+		///     giver: Laranga's letter to Tina, a note to Redrik. Retail grants it in the same burst that starts the
+		///     quest, a DispatchAddItem into the quest container just before the QuestFullUpdate (1-10 barbarian capture,
+		///     packet 31396: item 222055 "Personal Letter" ahead of quest 10287 "The Barmaid", whose first goal hands it to
+		///     Tina). An item fetched by an earlier quest of the chain is still listed; the caller grants only what the
+		///     player does not already hold.
+		/// </remarks>
+		public static IReadOnlyList<(uint ItemId, uint Count)> HandedOverItems(IEnumerable<QuestGoalDefinition> goals)
+		{
+			var all = goals.ToList();
+			var acquired = all.Where(g => !IsDelivery(g))
+				.SelectMany(g => g.GoalType switch
+				{
+					QuestGoalType.CollectItem => new[] { g.TrailingRefId },
+					QuestGoalType.LootFromNpc => new[] { g.QuestItemId ?? 0 },
+					_                         => [g.QuestItemId ?? 0]
+				})
+				.Where(id => id != 0)
+				.ToHashSet();
+
+			return all.Where(IsDelivery)
+				.Select(g => (ItemId: DeliveryItemId(g), Count: Math.Max(1u, g.RequiredCount)))
+				.Where(d => d.ItemId != 0 && !acquired.Contains(d.ItemId))
+				.GroupBy(d => d.ItemId)
+				.Select(grp => (grp.Key, grp.Max(d => d.Count)))
+				.ToList();
+		}
+
+		/// <summary>
 		///     Whether <paramref name="heldCount" /> of the delivered item is enough to hand the goal in. Non-deliveries
 		///     always pass, so this is a no-op on kills, collects and reaches.
 		/// </summary>
@@ -336,9 +370,23 @@ namespace Faolan.Core.Network.Codecs.Quest
 			if (string.IsNullOrEmpty(targetName) && targetTemplateId is not > 0)
 				return null;
 
+			return MatchingGoals(goals, triggerType, targetName, targetTemplateId).FirstOrDefault();
+		}
+
+		/// <summary>
+		///     Every goal of <paramref name="triggerType" /> aimed at the NPC, in sequence order. A quest can send the
+		///     player to the same NPC twice - "The Barmaid" hands Tina the letter (goal 400), then asks her about Nadini
+		///     (goal 7363) - so a trigger must be able to reach the later goal once the earlier one is done.
+		/// </summary>
+		public static IEnumerable<QuestGoalDefinition> MatchingGoals(IEnumerable<QuestGoalDefinition> goals, QuestGoalType triggerType, string targetName,
+			uint? targetTemplateId = null)
+		{
+			if (string.IsNullOrEmpty(targetName) && targetTemplateId is not > 0)
+				return [];
+
 			return goals
 				.OrderBy(g => g.Sequence)
-				.FirstOrDefault(g => g.GoalType == triggerType && TargetsNpc(g, targetTemplateId, targetName));
+				.Where(g => g.GoalType == triggerType && TargetsNpc(g, targetTemplateId, targetName));
 		}
 
 		/// <summary>
