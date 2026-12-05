@@ -423,8 +423,21 @@ namespace Faolan.GameServer.Dialogue
 		private async Task<ConversationEdge?> PickConversationEdge(INetworkClient client, uint fromNodeId, uint optionId)
 		{
 			var branches = Array.FindAll(await _database.GetConversationEdges(fromNodeId), e => e.OptionId == optionId);
+			if (branches.Length == 0 && optionId != 0)
+			{
+				// A greeting variant with the very menu of another is the same point in the NPC's script, so it answers
+				// the way that one does, gates and all (SameMenuBranches).
+				var sameMenu = SameMenuBranches(await _database.GetSameOptionEdgesElsewhere(fromNodeId, optionId), await _database.GetConversationContentKey(fromNodeId));
+				if (!sameMenu.Any(e => e.ConditionQuestId != null))
+					return await SameOptionElsewhere(fromNodeId, optionId);
+
+				_logger.LogInformation("Conversation: option {Option} was never walked out of screen 0x{Node:X8}; taking the gated branches of a screen with the same menu.", optionId,
+					fromNodeId);
+				branches = [.. sameMenu];
+			}
+
 			if (branches.Length == 0)
-				return await SameOptionElsewhere(fromNodeId, optionId);
+				return null;
 			if (branches.Length == 1)
 				return branches[0];
 
@@ -482,6 +495,32 @@ namespace Faolan.GameServer.Dialogue
 				_logger.LogInformation("Conversation: option {Option} was never walked out of screen 0x{Node:X8}; taking the branch the same option takes elsewhere (to 0x{To:X8}).",
 					optionId, fromNodeId, borrowed.ToNodeId);
 			return borrowed;
+		}
+
+		/// <summary>
+		///     The option's branches out of the NPC's screens offering exactly the menu of <paramref name="displayedContentKey" />,
+		///     gates kept, one of each distinct branch.
+		/// </summary>
+		/// <remarks>
+		///     The captures fold each greeting variant into a screen of its own, and a walk is stored only under the
+		///     variant it was clicked on. Laranga's 10286 greeting is the case: "Hail, I am Wall-Captain Laranga." and
+		///     "Another day on Tortage..." offer the same "[SHACKLES REMOVED]No slave irons, Laranga. Let me in.", the
+		///     road to her letter for Tina (a 1-10 barbarian and a level 5-10 bear shaman capture both walk it), but only
+		///     the second carries the branch - and that branch is gated on quest 10320, which <see cref="BorrowSameOption" />
+		///     refuses to lend. A screen with the identical menu is the same moment, so its gated branches are lent whole
+		///     and the gate is decided on the player, as on the screen itself.
+		/// </remarks>
+		internal static IReadOnlyList<ConversationEdge> SameMenuBranches(IReadOnlyList<ConversationEdge> elsewhere, string? displayedContentKey)
+		{
+			if (displayedContentKey == null)
+				return [];
+
+			var menu = OptionsOf(displayedContentKey);
+			return
+			[
+				.. elsewhere.Where(e => e.OptionId != 0 && e.From != null && OptionsOf(e.From.ContentKey).SequenceEqual(menu))
+					.DistinctBy(e => (e.ToNodeId, e.ConditionQuestId, e.ConditionQuestState, e.GrantQuestId))
+			];
 		}
 
 		/// <summary>
