@@ -310,7 +310,13 @@ namespace Faolan.GameServer.Combat
 			// A cast the server opened (rest) is aborted differently - see ServerCastInterruptAbort. It is marked by
 			// PendingCastMode 0, which no client cast can carry, because the mode is the client's command id.
 			if (beginArgs != null && client.Session.PendingCastMode == 0)
+			{
 				await CombatService.SendServerCastInterruptAbort(client, beginArgs, rawPayload, args.CommandqueueClientId);
+				// Rest is the server-opened cast, and standing up ends its heal: retail's last rest tick precedes the
+				// cancel (1-10 barbarian capture fr55381 tick, fr55392 cancel, fr55396 abort, no tick after).
+				if (_sim.PlayerWorldEntity(client) is { } rester)
+					rester.RestingUntil = null;
+			}
 			else if (beginArgs != null)
 			{
 				await CombatService.SendCastInterruptAbort(client, beginArgs, rawPayload, client.Session.PendingCastMode);

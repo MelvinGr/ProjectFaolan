@@ -96,6 +96,14 @@ namespace Faolan.GameServer.World
 		// Vitals regen cadence (rate-based; dt-scaled by the real elapsed time when it fires).
 		private const double RegenIntervalSeconds = 1.0;
 
+		// The rest channel's heal cadence and size: every 0.5 s, 5% of max health and 5% of max stamina, measured on
+		// the 1-10 barbarian capture (fr55354..55377: +1987 of 39740 health and +1950 of 39000 stamina each tick, the
+		// last tick +283 / +740 topping both off). Mana is the same 5%: a 5-10 bear shaman capture raises it +2010 a tick
+		// beside +1860 health and +1770 stamina. Energy, the sprint bar, rises 10% of its max (+1400 of 14000) in both.
+		private const double RestIntervalSeconds = 0.5;
+		private const uint RestGainPercent = 5;
+		private const uint RestEnergyGainPercent = 10;
+
 
 		// Local-say range in world units. Built-NPC tests showed a +4-unit offset renders "beside" the player, so
 		// units are ~metres; ~50 is a generous "nearby" for /say. Tunable; same-map is the hard filter either way.
@@ -598,6 +606,57 @@ namespace Faolan.GameServer.World
 			}
 		}
 
+		// The rest channel's heal (StanceService.PerformRestCast opens the window): each resting player regains a fixed
+		// share of max health and stamina per tick, announced as Resting StatDamage records and then pinned with the
+		// changed currents. Nothing is sent once both pools are full; the channel keeps running until it elapses or the
+		// client cancels it by moving.
+		private async Task RestConnectedPlayers(Zone zone)
+		{
+			foreach (var pair in Players.In(zone))
+			{
+				var entity = pair.Value;
+				if (!entity.IsResting || entity.Vitals is not { IsDead: false } vitals)
+					continue;
+
+				var gains = RestGains(vitals);
+				var session = pair.Key.Session;
+				var energyGain = RestEnergyGain(session.Energy, session.EnergyMax);
+				if (gains is { Health: 0, Stamina: 0, Mana: 0 } && energyGain == 0)
+					continue;
+
+				vitals.Regenerate(gains.Health, gains.Stamina, gains.Mana);
+				session.Energy += energyGain;
+				await _output.SendRestTick(pair.Key, entity.Handle, gains, vitals, energyGain, session.Energy);
+				await _output.PushVitals(pair.Key, vitals);
+			}
+		}
+
+		/// <summary>
+		///     What one rest tick adds to the vitals: <see cref="RestGainPercent" /> of each max, at least 1, capped at what
+		///     is missing.
+		/// </summary>
+		internal static RestGain RestGains(EntityVitals vitals)
+		{
+			return new RestGain(Gain(vitals.Health, vitals.MaxHealth, RestGainPercent), Gain(vitals.Stamina, vitals.MaxStamina, RestGainPercent),
+				Gain(vitals.Mana, vitals.MaxMana, RestGainPercent));
+		}
+
+		/// <summary>
+		///     What one rest tick adds to the energy pool (x100, as the session holds it): <see cref="RestEnergyGainPercent" />
+		///     of its max, capped at what is missing. 0 before the pool is initialised (a max of 0), when it is full anyway.
+		/// </summary>
+		internal static uint RestEnergyGain(uint energy, uint max)
+		{
+			return Gain(energy, max, RestEnergyGainPercent);
+		}
+
+		private static uint Gain(uint current, uint max, uint percent)
+		{
+			return current >= max
+				? 0
+				: Math.Min(max - current, Math.Max(1, (uint)Math.Round(max * percent / 100.0)));
+		}
+
 		// The server game loop: a 10 Hz base tick that advances continuous systems every tick with the real elapsed dt
 		// (NPC respawn and AI, player death timers, boundary-crossing tests) and runs rate-based systems (vitals regen,
 		// ambient pools) through a TickAccumulator at their own dt-scaled interval. Wall-clock dt is measured so a late
@@ -890,6 +949,9 @@ namespace Faolan.GameServer.World
 				if (clocks.Regen.Advance(dt, out var regenElapsed))
 					await RegenerateConnectedPlayers(zone, regenElapsed);
 
+				if (clocks.Rest.Advance(dt, out _))
+					await RestConnectedPlayers(zone);
+
 				if (clocks.InterestSweep.Advance(dt, out _))
 				{
 					foreach (var client in Players.In(zone).Select(p => p.Key).ToList())
@@ -999,6 +1061,7 @@ namespace Faolan.GameServer.World
 			public long LastTick { get; set; }
 			public int ConsecutiveFailures { get; set; }
 			public TickAccumulator Regen { get; } = new TickAccumulator(RegenIntervalSeconds);
+			public TickAccumulator Rest { get; } = new TickAccumulator(RestIntervalSeconds);
 			public TickAccumulator InterestSweep { get; } = new TickAccumulator(InterestSweepIntervalSeconds);
 			public TickAccumulator AmbientMaintain { get; } = new TickAccumulator(AmbientMaintainIntervalSeconds);
 			public TickMetrics Metrics { get; } = new TickMetrics(1.0 / BaseTickSeconds);

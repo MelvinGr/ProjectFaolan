@@ -1,8 +1,12 @@
 using System;
 using System.Threading.Tasks;
+using Faolan.Core.Constants;
+using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Constants;
+using Faolan.Core.Network.Protocol;
+using Faolan.GameServer.Wire;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
 
@@ -18,6 +22,10 @@ namespace Faolan.GameServer.Combat
 		// ("Recovering health, mana, energy, and stamina"), whose 20,500 ms cast time is exactly the 2050 centiseconds
 		// retail puts in the rest behaviour record.
 		private const int RestingChannelMs = 20_500;
+
+		// The Rest ability the press names (slot 106 = ability 269272), and how long retail greys its button.
+		private const uint RestAbilityTemplateId = 269272;
+		private const float RestLockSeconds = 10f;
 
 		/// <summary>
 		///     The search stance: retail's answer to PerformSpecialAction 0x064 is one player-addressed
@@ -96,11 +104,9 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		/// <remarks>
 		///     The record is class-independent - the cast animation 177216 is shared with the Path of Asura recall -
-		///     and byte-identical across four captured characters, so there is no per-class map here. Only the cast is
-		///     emitted: the regen rate while resting is not modelled, because no capture measures it and the tick's
-		///     rates are corpus-verified numbers (<see cref="RegenRates" />) that a guessed rest multiplier would
-		///     quietly break. The resting window is tracked so the tick can be taught the real rate once one is
-		///     measured, and it is cleared when the channel elapses.
+		///     and byte-identical across four captured characters, so there is no per-class map here. The heal itself is
+		///     the world tick's (<c>WorldSimulation.RestConnectedPlayers</c>), which reads the resting window set here;
+		///     the window ends when the channel elapses or the client cancels it by moving.
 		/// </remarks>
 		public async Task PerformRestCast(INetworkClient client)
 		{
@@ -112,6 +118,11 @@ namespace Faolan.GameServer.Combat
 			var restCast = BehaviorControlCenterCodec.Build(record);
 			await WorldIir.Send(client, restCast);
 			await broadcaster.BroadcastBehaviorToViewers(client, restCast);
+
+			// In the same frame as the begin, retail greys the Rest button for 10 s (1-10 barbarian capture fr13330 and
+			// fr55349: DispatchLockTemplate 269272, 10.0).
+			await client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
+				GameCharInterfaceMethods.DispatchLockTemplate, s => s.WriteArray(LockTemplateCodec.Build(RestAbilityTemplateId, RestLockSeconds))));
 
 			// Rest is a cast, so it has to arm the cast path's cancel state or it can never be cancelled. The client
 			// ends this channel the way it ends any other: it sends the c2s cancel BCC (seq 0x0002) when the player
