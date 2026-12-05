@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.GameServer.Dialogue;
@@ -290,6 +291,13 @@ namespace Faolan.GameServer.Quest
 				if (giverQuest != null && AboveLitBand(context.Character.Level, giverQuest.Level))
 					continue;
 
+				// Never on offer: another archetype's Destiny step. Nadini gives all four "Awakening I" trainer quests
+				// and her dialogue branches on the class, so a rogue only ever reaches 11317. Retail clears her marker
+				// the instant that one is granted although the mage, warrior and priest ones stay untaken (a level 1-10
+				// barbarian capture: 0x04 at frame 33048, 11317 granted at 33502, 0x00 from 33517 on).
+				if (giverQuest != null && DestinyArchetype(giverQuest.LineName) is { } archetype && archetype != ConanArchetypes.ArchetypeOf(context.Character.Class))
+					continue;
+
 				outstanding = true;
 				// Outstanding but not offerable when the NPC's dialogue cannot reach the grant yet: Idogbe's 14792 hangs
 				// off a branch that needs "Traces of the Past" (10607) in hand, so a player carrying his 14795 without it
@@ -405,6 +413,32 @@ namespace Faolan.GameServer.Quest
 		public static bool LightsSilver(IEnumerable<QuestDefinition?> throughQuests, ISet<uint> startedLines, uint playerLevel, bool applyLevelBand = true)
 		{
 			return LightsSilverByMembership(throughQuests.Select(d => d == null ? null : new QuestLineMembership(d.QuestId, d.QuestLineId, d.Level, d.JournalSequence)), startedLines, playerLevel, applyLevelBand);
+		}
+
+		/// <summary>
+		///     The archetype a Destiny quest line is for, or null for a line any character can take.
+		/// </summary>
+		/// <remarks>
+		///     The client's line catalog names the per-archetype Destiny steps by archetype - "[Destiny Rogue 5-9] The
+		///     Awakening I", "[Destiny Mage 10 - 14] The Awakening II" - and the quest rows carry no class of their own.
+		///     The catalog says "Warrior" for the Soldier archetype.
+		/// </remarks>
+		internal static ConanArchetype? DestinyArchetype(string? lineName)
+		{
+			const string prefix = "[Destiny ";
+			if (lineName == null || !lineName.StartsWith(prefix, StringComparison.Ordinal))
+				return null;
+
+			var word = lineName.AsSpan(prefix.Length);
+			var end = word.IndexOfAny(' ', ']');
+			return (end < 0 ? word : word[..end]) switch
+			{
+				"Warrior" => ConanArchetype.Soldier,
+				"Priest" => ConanArchetype.Priest,
+				"Rogue" => ConanArchetype.Rogue,
+				"Mage" => ConanArchetype.Mage,
+				_ => null
+			};
 		}
 
 		// The lean form the live resolver runs on; the QuestDefinition overload above is the report's and the tests'
