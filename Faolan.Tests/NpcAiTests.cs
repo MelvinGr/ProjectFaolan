@@ -418,6 +418,26 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void AMoveStartingTheTickAStopComesDue_SendsNoStop()
+		{
+			// The last approach ended and its held stop comes due this tick, but the target has stepped off and the mob
+			// sets off again the same tick. The stop is built after the tick from the walk's end, so sending it would
+			// put the mob at the end of a segment it has not started, and the walk would snap it back.
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			npc.StopPending = true;
+			npc.ClientWalkRemaining = 0.05;
+			zone.Add(npc);
+			zone.Add(Player(2, 8, 0));
+
+			var effects = world.Tick(0.1);
+
+			Assert.Contains(effects, e => e.Type == WorldTickEffectType.NpcMove && e.Entity == npc);
+			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcStopped && e.Entity == npc);
+		}
+
+		[Fact]
 		public void LiveNpc_EmitsHeartbeat_OncePerInterval()
 		{
 			// An ordinary NPC's idle behaviour is the ambient animation, on its own per-entity clock - there is no

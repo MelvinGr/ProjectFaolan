@@ -1077,6 +1077,13 @@ namespace Faolan.GameServer.World
 					? HorizontalDistance(e.Position, end) / e.MoveSpeed
 					: 0f;
 
+				// A stop queued earlier this tick (the last move ended, and the client has walked it out) is moot now this
+				// walk replaces it - and harmful: the broadcaster builds the stop after the tick from MoveEnd, which is
+				// about to be this segment's end, so the client would be put at the end of a walk it has not started and
+				// then snapped back to its start.
+				effects.RemoveAll(x => x.Type == WorldTickEffectType.NpcStopped && ReferenceEquals(x.Entity, e));
+				e.StopPending = false;
+
 				e.MoveFrom = e.Position; // the segment the broadcaster sends (MoveFrom -> MoveTo)
 				e.MoveTo = end; // pinned: the model moves on before the broadcast goes out after the tick
 				e.SegmentEnd = end;
