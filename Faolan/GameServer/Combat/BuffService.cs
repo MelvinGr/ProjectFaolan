@@ -590,15 +590,32 @@ namespace Faolan.GameServer.Combat
 				return;
 
 			var changed = await _buffStats.Sync(entity);
-			if (changed.Count == 0)
+			var told = StatsTheClientIsTold(changed);
+			if (told.Count == 0)
 				return;
 
 			var block = new CharacterStatBlock();
-			foreach (var (stat, value) in changed)
+			foreach (var (stat, value) in told)
 				block.Set(stat, value);
 
 			await SendStatUpdate(client, block, entity.Handle);
-			_logger.LogInformation("Buff stats for {Name}: {Stats}.", client.Session.Character?.Name, string.Join(", ", changed.Select(c => $"{c.Stat}={c.Value}")));
+			_logger.LogInformation("Buff stats for {Name}: {Stats}.", client.Session.Character?.Name, string.Join(", ", told.Select(c => $"{c.Stat}={c.Value}")));
+		}
+
+		/// <summary>
+		///     The buff-moved stats the client is sent: all of them except the three max pools.
+		/// </summary>
+		/// <remarks>
+		///     The server's max pool is the whole bar, base plus gear plus buffs, and the server clamps healing to it. The
+		///     wire's <c>HealthMax</c> is not that: retail states it below the current value (HealthMax 14700 beside
+		///     HealthCurrent 16300, 1-10 barbarian), and the client adds its own gear and buff terms on top. Retail sends
+		///     no max update when a buff lands; Hearty Meal is followed by a current-health record alone (1-10 barbarian,
+		///     1-5 priest of mitra). Pushing the server's total there made the client add the bonuses a second time. A
+		///     level-8 character drew 408 against the server's 279, and every heal stopped at 279.
+		/// </remarks>
+		internal static IReadOnlyList<(CharacterStatId Stat, uint Value)> StatsTheClientIsTold(IReadOnlyList<(CharacterStatId Stat, uint Value)> changed)
+		{
+			return changed.Where(c => c.Stat is not (CharacterStatId.HealthMax or CharacterStatId.ManaMax or CharacterStatId.StaminaMax)).ToList();
 		}
 
 		/// <summary>
