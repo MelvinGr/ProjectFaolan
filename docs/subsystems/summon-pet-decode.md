@@ -187,7 +187,24 @@ step-`+1`-with-no-gaps counter shows nothing is dropped.
   the server heap the spawn scaffold leaks ([`../re/retail-server-heap-leak.md`](../re/retail-server-heap-leak.md)).
   We send a pet's idle assert once, which is what the other 7,968 captured actors get.
 
+## Assisting the owner
+
+A necromancer's Mutilators in a level 5-10 bear shaman capture (36 pets over the session) fight the way
+`WorldState`'s pet tick plays them:
+
+- **Engage.** Every pet out draws its weapon (`BccAction` 16994, combat mode 4) as its owner's fight starts, often
+  a frame before the owner's own attack record, runs in, and binds its facing to the owner's target (`LookAt`). A pet
+  here takes up the fight of any mob within `PetAssistRange` of its owner that hates the owner or was last hit by them.
+- **Swing.** Melee on the NPC clock: the captured swings are 1.6-2.4 s apart, 2.0 s the mode
+  (`WorldState.NpcAttackInterval`). 838 hits land a median 415 on the wire (41 to 2170), about the NPC damage curve at
+  a pet of that band's level, which is what `NpcCombatService.ApplyPetAttack` deals. The hit is credited to the owner
+  (experience, corpse, kill credit) and the number floats from the pet.
+- **Stand down.** Within a second of the mob's death the pets sheathe (16984, combat mode 1) and walk back to heel,
+  until the owner's next fight. The mobs kept hating the players throughout, never the pets, so a pet pulls no aggro.
+
+The pet bar's Follow and Cease Fire hold a pet's fire, and Assist or Defend lift it (`PetService.HandlePetCommand`).
+
 ## Not modelled
 
-Pet-side combat AI (the stance commands), pet persistence, and despawn on the owner's death or logout. Open work
-tracked in Gitea #307 and #823.
+The Defend stance as distinct from Assist, Attack-tag, the Mutilation damage-over-time one pet applies, pet
+persistence, and despawn on the owner's death or logout. Open work tracked in Gitea #307 and #823.
