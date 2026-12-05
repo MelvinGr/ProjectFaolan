@@ -60,6 +60,7 @@ namespace Faolan.Importer.Captures
 			await SeedBeachQuestGoals(db);
 			await SeedShipwreckedCityChain(db);
 			await SeedCasildaChain(db);
+			await SeedEmptyStallsChain(db);
 			await SeedCasildaQuestSnapshot(db);
 			await TypeItemGoalsFromTrailingCategory(db); // first of the rules, and the only one that retypes a row
 			await TypeTalkGoalsFromCatalogName(db);
@@ -257,6 +258,20 @@ namespace Faolan.Importer.Captures
 				findKey.Partial = false;
 
 			await db.SaveChangesAsync();
+		}
+
+		/// <summary>
+		///     "[NPE] Empty Stalls": Dead Men's Tools (14020) is superseded by 14030, the walk back to the Blacksmith.
+		///     Idempotent.
+		/// </summary>
+		/// <remarks>
+		///     Retail completes 14020 on the third stall pickup and sends 14030's QuestFullUpdate in the same burst, with
+		///     no dialogue in between, in both captures that run it (a level 1-10 barbarian capture, frames 44140-44141;
+		///     a level 5-10 bear shaman capture, frames 26207-26218). Without the chain the quest line stopped at 14020.
+		/// </remarks>
+		private static async Task SeedEmptyStallsChain(DatabaseContext db)
+		{
+			await Chain(db, 14020, 14030);
 		}
 
 		/// <summary>

@@ -148576,7 +148576,7 @@ INSERT INTO "QuestDefinitions" ("QuestId", "BandLevel", "ChainHeadQuestId", "Fie
 (14016, 8, 0, 1, 0, 0, 6495, TRUE, 1362709324, 0, NULL, 0, 0, 0, 0, 1, 8, 4020, 977, 645, 0, 'Bloody Revenge', NULL, FALSE, 2, 1785, FALSE, 0),
 (14018, 10, 14018, 1, 610, 90, 6497, TRUE, 1129132620, 0, NULL, 0, 0, 0, 0, 1, 6, 4020, 992, 810, 0, 'A Dying Town', NULL, TRUE, 2, 1787, FALSE, 0),
 (14019, 10, 14019, 1, 820, 120, 6498, TRUE, 1412978226, 0, NULL, 0, 0, 0, 0, 1, 6, 4020, 1167, 582, 0, 'Salted Meat', NULL, TRUE, 2, 1788, FALSE, 0),
-(14020, 5, 14020, 1, 370, 44, 6499, TRUE, 1296648786, 0, NULL, 0, 0, 0, 0, 1, 6, 4020, 1049, 753, 0, 'Dead Men''s Tools', NULL, TRUE, 2, 1789, FALSE, 0),
+(14020, 5, 14020, 1, 370, 44, 6499, TRUE, 1296648786, 0, NULL, 0, 0, 0, 0, 1, 6, 4020, 1049, 753, 0, 'Dead Men''s Tools', 14030, TRUE, 2, 1789, FALSE, 0),
 (14022, 6, 0, 1, 0, 0, 6512, TRUE, 825700944, 0, NULL, 0, 0, 0, 0, 2, 6, 4020, 963, 703, 0, 'The House of Lust', NULL, FALSE, 2, 1781, FALSE, 0),
 (14023, 6, 0, 1, 0, 0, 6502, TRUE, 1363757881, 0, NULL, 0, 0, 0, 0, 2, 6, 4020, 913, 717, 0, 'Report back to Laranga', NULL, FALSE, 2, 1782, FALSE, 0),
 (14024, 9, 0, 1, 0, 0, 6503, TRUE, 1095709237, 0, NULL, 0, 0, 0, 0, 2, 9, 4020, 949, 707, 0, 'Return to Sassan', NULL, FALSE, 2, 1783, FALSE, 0),

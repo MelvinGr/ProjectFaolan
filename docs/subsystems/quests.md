@@ -487,7 +487,7 @@ which in the corpus is 34 s to 8 minutes later. All ten sightings are that pair,
 
 **Goals that share a phase are open together, and none of them is left behind until all are met.** The three
 Tortage stall props of 14020 (goals 6515, 6514 and 6499, all phase 1) each answer with a lone `Satisfied`, and the
-third completes the quest. An `Advanced` on the first one tells the client the step is over, and it switches the
+third completes the quest and grants 14030, the walk back to the Blacksmith, in the same burst. An `Advanced` on the first one tells the client the step is over, and it switches the
 other two props off. `QuestProgress.PhaseComplete` is the gate.
 
 **A `QuestIIR` means the quest changed state, so it appears only on the third shape.** The fourteen captured
@@ -677,7 +677,9 @@ the turn-in line. `TryTurnInQuests` and `AdvanceTalkGoals` therefore both run af
 **Not every quest ends at a giver.** In the same captures, 13479 (*The Scavenger*) and 13563 (*The
 Scavenger's Key*) complete on the kill and the loot with no dialogue at all — goal satisfied, `QuestIIR`
 2 → 4, and the next stage granted in the same burst. A chain stage supersedes where its goal is met; only the
-talk-goal stage (13480) completes in a conversation.
+talk-goal stage (13480) completes in a conversation. *Dead Men's Tools* (14020) supersedes to 14030 the same way, on its third
+pickup. No wire field states a chain, so each one is seeded in `QuestGoalWiring`, and a missing seed ends the
+line silently at the stage before it.
 
 ## The marker over a giver's head: silver is "not yet", never "in progress"
 
