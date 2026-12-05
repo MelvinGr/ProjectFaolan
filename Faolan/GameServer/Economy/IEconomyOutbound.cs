@@ -60,6 +60,12 @@ namespace Faolan.GameServer.Economy
 		Task<uint> TakeItemsFromInventory(INetworkClient client, uint itemTemplateId, uint count);
 
 		/// <summary>
+		///     Takes the Slave Manacles off the player's wrist when the client reports its <c>ShacklesOff</c> script.
+		/// </summary>
+		/// <returns>True when the wrist held the manacles and they are gone.</returns>
+		Task<bool> TakeOffShackles(INetworkClient client);
+
+		/// <summary>
 		///     A gem went into a socket: DispatchAddToItemSlot naming the cell that received it, then an ordinary
 		///     DispatchRemoveItem for the cell the gem left.
 		/// </summary>
