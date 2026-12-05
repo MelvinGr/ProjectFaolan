@@ -937,7 +937,8 @@ shaman capture the player stood 1-3 u from him for seconds without it firing, an
 that grants "The Blacksmith" (10320), its Satisfied and completion riding the grant's frame (22062-22082 and 3369).
 So a goal with no region whose pin has a placed NPC within 2 u (Laranga, Varinia 0.3 u, Zefat 1.0 u; the next
 nearest NPC to any pin is 4.5 u off) is not a proximity target: `QuestProgressionService.SolveMarkerGoalsOf` solves
-it when that NPC's dialogue hands over a quest. Solving it by proximity first leaves the player past the greeting
+it when that NPC's dialogue hands over a quest. While it is open the NPC wears the gold '?', as for a talk goal
+(Laranga is 0x04 until the pick, 0x01 after it, in both captures). Solving it by proximity first leaves the player past the greeting
 retail serves at that moment, gated on the quest still being active, so the NPC has nothing to say.
 
 ## Wiring is bootstrap-only

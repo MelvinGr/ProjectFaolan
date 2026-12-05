@@ -35,6 +35,7 @@ namespace Faolan.Tests
 		private const uint SecondQuest = 13563; // a second grant from the same NPC, for the Alyssa-shaped case
 		private const uint GiverLine = 1054;
 		private const uint GiverHandle = 0x000315cc; // her handle in the capture, for provenance only
+		private const uint ErrandQuest = 12373, ErrandGoal = 3498, ErrandLine = 241;
 
 		private readonly List<string> _databases = [];
 
@@ -42,6 +43,20 @@ namespace Faolan.Tests
 		{
 			foreach (var path in _databases)
 				TestDb.Delete(path);
+		}
+
+		// Laranga, while "The City of Tortage" is active: its reach goal is pinned on him and solved in his dialogue, so
+		// he wears the gold '?' as for a talk goal, outranking the '!' of what he has to give (retail 0x04 at frames
+		// 20096-20142 of a level 1-10 barbarian capture). A pin a few units off is a place, not him.
+		[Theory]
+		[InlineData(0u, QuestMarkerResolver.TurnIn)]
+		[InlineData(5u, QuestMarkerResolver.Available)]
+		public async Task AReachGoalPinnedOnTheNpc_IsTheGoldQuestionMark(uint pinOffset, byte expected)
+		{
+			var h = await Harness(reachPinOffset: pinOffset);
+			await h.Database.SetCharacterQuest(Player, ErrandQuest, QuestState.Active, goalProgress: 0, goalRequired: 1);
+
+			Assert.Equal(expected, await h.Resolver.MarkerStateFor(h.Client, h.Npc));
 		}
 
 		[Fact]
@@ -146,7 +161,7 @@ namespace Faolan.Tests
 		}
 
 		private async Task<Harnessed> Harness(uint giverSequence = 1, (uint QuestId, uint Sequence)? earlierStep = null, (uint QuestId, uint Sequence)? alsoGrants = null,
-			uint? questMapId = null, uint secondLevel = 0)
+			uint? questMapId = null, uint secondLevel = 0, uint? reachPinOffset = null)
 		{
 			var (options, path) = TestDb.NewSeededDatabase(Player);
 			_databases.Add(path);
@@ -167,6 +182,22 @@ namespace Faolan.Tests
 					var secondStep = Step(second.QuestId, "A second quest from the same giver", second.Sequence);
 					secondStep.Level = secondLevel;
 					ctx.QuestDefinitions.Add(secondStep);
+				}
+
+				// "The City of Tortage"-shaped errand: a quest on another line whose one goal is a ReachArea pinned
+				// `reachPinOffset` units from where the NPC stands.
+				if (reachPinOffset is { } offset)
+				{
+					ctx.NpcSpawns.Add(new NpcSpawn
+					{
+						Id = NpcSpawn.ComputeId(Map.TortageBeachId, 500, 0, 500, null),
+						MapId = Map.TortageBeachId, NpcTemplateId = GiverTemplate, PositionX = 500, PositionZ = 500, Level = 5
+					});
+					ctx.QuestLines.Add(new QuestLine { QuestLineId = ErrandLine });
+					var errand = Step(ErrandQuest, "The City", 1);
+					errand.QuestLineId = ErrandLine;
+					errand.Goals = [new QuestGoalDefinition { GoalId = ErrandGoal, Phase = 1, GoalType = QuestGoalType.ReachArea, MapId = Map.TortageBeachId, MarkerX = 500 + offset, MarkerY = 500 }];
+					ctx.QuestDefinitions.Add(errand);
 				}
 
 				// The giver map is derived from the dialogue graph, so the NPC only counts as a giver once some branch

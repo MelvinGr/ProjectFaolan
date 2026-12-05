@@ -49,7 +49,7 @@ namespace Faolan.GameServer.Quest
 		// How close a placed NPC must stand to a ReachArea goal's marker for the goal to be "go and see them" rather than
 		// a place: Laranga stands 0.5 u from "The City of Tortage"'s pin, Varinia 0.3 u and Zefat 1.0 u from theirs,
 		// and the next nearest NPC to any reach pin is 4.5 u off.
-		private const float MarkerNpcRadius = 2f;
+		internal const float MarkerNpcRadius = 2f;
 		private readonly IChatServerDispatcher _agents;
 		private readonly IDatabaseRepository _database;
 
@@ -330,7 +330,7 @@ namespace Faolan.GameServer.Quest
 					// A pin with an NPC standing on it is that NPC's to solve, in their dialogue (SolveMarkerGoalsOf):
 					// retail players stood 1-3 u from Laranga for seconds without "The City of Tortage" completing, and it
 					// completed only on the dialogue pick that handed over "The Blacksmith".
-					if (goal.Region == null && await MarkerNpcOf(goal) != null)
+					if (goal.RegionId == null && await MarkerNpcOf(goal) != null)
 						continue;
 
 					// The client's real trigger volume where the goal carries one, else the marker radius. The region's
@@ -363,7 +363,7 @@ namespace Faolan.GameServer.Quest
 
 			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
 			{
-				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.ReachArea && g.Region == null))
+				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.ReachArea && g.RegionId == null))
 				{
 					if (await MarkerNpcOf(goal) != npcTemplateId || await GoalProgressOf(character.Id, quest, def, goal) >= GoalRequired(quest, def, goal))
 						continue;
