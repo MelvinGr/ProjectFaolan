@@ -118,6 +118,19 @@ namespace Faolan.Tests
 			Assert.Equal(next, linked);
 		}
 
+		// "Save him, and I'll help you. Do we have a deal?" - Cramaleico's "Yes." takes the player to the same screen as
+		// the captured "You ask much..." -> "I'll do it.": "The only sensible choice!", which grants Rescue Arias.
+		[Fact]
+		public async Task CramaleicosYes_GrantsRescueArias()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var yes = await db.ConversationEdges.SingleAsync(e => e.FromNodeId == 0x43DC4C30 && e.OptionId == 12259, TestContext.Current.CancellationToken);
+
+			Assert.Equal(0xA16A3CA6u, yes.ToNodeId);
+			Assert.Equal(10830u, yes.GrantQuestId);
+		}
+
 		// Ulric and Quesado meet in the Noble District alley only for "The Traitor" (11179): a level 1-10 barbarian
 		// capture streams them while that quest is active and never on the earlier night visits close by.
 		[Fact]

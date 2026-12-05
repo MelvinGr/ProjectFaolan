@@ -508,7 +508,9 @@ before the answer list, where a grant goes. Five such quests in the shipped data
 (13041 g4833, 40839). Met on the greeting, *The Barmaid* completed before the player had asked Tina about Nadini.
 *The Trainer of Mages* (10928) is the one uncaptured member, chained by hand to *Rescue Arias* (10830) as its rogue
 twin is (`QuestGoalWiring`), so Cramaleico finishes it and offers its reward window on the answer that grants 10830
-rather than on the greeting.
+rather than on the greeting. His "Do we have a deal?" screen offers "Yes." beside "You ask much from a complete
+stranger."; the captures only walked the second, whose "I'll do it." reaches "The only sensible choice! ...Take this
+with you" (`{resolvegoal}`, the 10830 grant). "Yes." is wired by hand to that same screen.
 
 **A delivery goes through the NPC trade window, never through the greeting.** Every retail hand-in has the same
 shape. The player picks the hand-in answer, and the NPC says its "hand it over" line ("My thanks. May I see?"
