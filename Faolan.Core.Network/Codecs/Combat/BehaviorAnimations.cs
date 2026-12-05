@@ -178,7 +178,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     The client redraws the worn gear from this record. Without it, the item is gone from the equipment panel
 		///     but still drawn on the character. Retail sends it when the beach slave's manacles come off, ahead of the
 		///     DispatchRemoveItem: wrist 0x12 to bag cell 0x11, command id 0x6C.
-		///     [V2: 1-10 barbarian.tshark.json f30883]
+		///     A level 1-10 barbarian capture, frame 30883.
 		/// </remarks>
 		public static BehaviorControlCenterIIR ServerUnequip(uint handle, uint commandId, uint fromSlot, uint toBagCell)
 		{
