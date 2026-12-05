@@ -409,6 +409,24 @@ namespace Faolan.GameServer.Combat
 			};
 		}
 
+		/// <summary>
+		///     An NPC's live pools: <paramref name="maxHealth" /> for health, and the mana and stamina its spawn record
+		///     states, so the currents a hit pushes agree with the bars the client drew from that record.
+		/// </summary>
+		/// <remarks>
+		///     The spawn's pools are wire values (x100) and these are display values. Every captured NPC states full pools
+		///     (mana and stamina equal to its life on all 3,990 rows), and the hit's three-current block restates mana and
+		///     stamina beside health, as retail's blocks for other entities do. Seeding mana at 0 there emptied the blue bar
+		///     on the first hit while the health bar barely moved.
+		/// </remarks>
+		public static EntityVitals ForNpc(uint maxHealth, uint wireMaxMana, uint wireMaxStamina)
+		{
+			return FromMax(maxHealth, wireMaxMana / NpcWireScale, wireMaxStamina / NpcWireScale);
+		}
+
+		// The x100 the wire keeps vitals in (CharacterStatId.GetScale).
+		private const uint NpcWireScale = 100;
+
 		/// <summary>Creates a full-health entity (current == max) from max values.</summary>
 		public static EntityVitals FromMax(uint health, uint mana, uint stamina)
 		{

@@ -848,9 +848,12 @@ namespace Faolan.Importer.Captures
 				row.HearingSkill = core.HearingSkill;
 				row.SightSkill = core.SightSkill;
 				row.SmellingSkill = core.SmellingSkill;
-				row.WireHealth = core.Health != core.Life
+				// Only when wire Health diverges from Life, and never 0: that is a creature captured dead, the state of
+				// that second rather than its placement, and stored it spawns the NPC with no health at all (a Tortage
+				// Pirate on map 4020 stood at 0 HP and drew as friendly).
+				row.WireHealth = core.Health != core.Life && core.Health != 0
 					? core.Health
-					: null; // only when wire Health diverges from Life
+					: null;
 			}
 
 			row.Morphs.Clear();

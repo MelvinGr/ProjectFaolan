@@ -208,7 +208,7 @@ namespace Faolan.GameServer.World
 				var maxHealth = npc.Health > 0
 					? npc.Health
 					: CombatResolver.NpcMaxHealthForLevel(npc.Level);
-				var vitals = EntityVitals.FromMax(maxHealth, 0, maxHealth);
+				var vitals = EntityVitals.ForNpc(maxHealth, npc.MaxMana, npc.MaxStamina);
 				// World entry is burst-less: every NPC streams in on the player's first move (interest), under the handle
 				// this zone mints for it.
 				var handle = zone.AllocateHandle();
