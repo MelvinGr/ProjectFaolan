@@ -2593,6 +2593,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<float>("RotationZ")
                         .HasColumnType("REAL");
 
+                    b.Property<uint?>("ShowFromQuestId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<uint?>("ShowWhileQuestId")
                         .HasColumnType("INTEGER");
 
@@ -2616,6 +2619,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasIndex("NpcSpawnAreaId");
 
                     b.HasIndex("NpcTemplateId");
+
+                    b.HasIndex("ShowFromQuestId");
 
                     b.HasIndex("ShowWhileQuestId");
 
@@ -5570,6 +5575,11 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "ShowFromQuest")
+                        .WithMany()
+                        .HasForeignKey("ShowFromQuestId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "ShowWhileQuest")
                         .WithMany()
                         .HasForeignKey("ShowWhileQuestId")
@@ -5580,6 +5590,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Navigation("NpcSpawnArea");
 
                     b.Navigation("NpcTemplate");
+
+                    b.Navigation("ShowFromQuest");
 
                     b.Navigation("ShowWhileQuest");
                 });

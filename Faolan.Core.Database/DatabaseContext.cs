@@ -580,6 +580,7 @@ namespace Faolan.Core.Database
 			// un-links these rows rather than deleting them; `.graduatenpcgroup` deletes the linked rows explicitly.
 			modelBuilder.Entity<NpcSpawn>().HasOne(n => n.NpcSpawnArea).WithMany().OnDelete(DeleteBehavior.SetNull);
 			modelBuilder.Entity<NpcSpawn>().HasOne(n => n.ShowWhileQuest).WithMany().OnDelete(DeleteBehavior.SetNull);
+			modelBuilder.Entity<NpcSpawn>().HasOne(n => n.ShowFromQuest).WithMany().OnDelete(DeleteBehavior.SetNull);
 
 			// The NPC type table: one row per TemplateId, deduping the type identity duplicated across every
 			// placement. A spawn (instance) and a spell point at their type by the NpcTemplate PK (NpcTemplateId).

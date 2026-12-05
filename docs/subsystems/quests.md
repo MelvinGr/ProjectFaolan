@@ -1060,6 +1060,11 @@ entry). Ulric and Quesado in the Noble District alley are staged for *The Traito
 capture streams them at frame 73780 while it is active, and never on the earlier night visits a few dozen units
 away. Editorial, like the goal flag.
 
+An NPC a quest brings who then stays is staged by `NpcSpawn.ShowFromQuestId` instead (`WorldEntity.ShowFromQuestId`):
+streamed once the player holds the quest, active or completed. Si-Khu stands in the Thirsty Dog, on the inn door's
+arrival point, from *Letter to the King I* (12562) on: in the same capture Tina's `SiKhuSpawn` event spawns him as she
+grants it (frame 75048), the earlier visits to the inn never stream him, and the later ones always do (77996, 86742).
+
 Membership is set by hand, not derived from "a `Kill` goal that has a `TargetName`": `NoRespawn` caps a goal at
 however many spawns exist, so a derived rule turns quest 12057 (*kill 9 Vanir Polluters*, 8 spawns in the world)
 into a permanently uncompletable quest, stuck at 8/9 with nothing left alive.
