@@ -118,6 +118,10 @@ namespace Faolan.Core.Database.Repositories
 				.ThenInclude(n => n.Packets)
 				.ThenInclude(p => p.Screens)
 				.ThenInclude(s => s.Parameters)
+				// Split, as every screen load here is: as one JOIN, a screen's ~10 parameters per string multiply against
+				// its packets and strings, and a greeting took 200-330 ms (15 ms split) - the pause before an NPC
+				// answers. The builders order packets, strings and parameters by Sequence, never by read order.
+				.AsSplitQuery()
 				.Where(e => e.NpcTemplateId == npcTemplateId && e.Trigger == trigger && e.TriggerWorldObjectId == worldObjectId)
 				.ToArrayAsync();
 		}
@@ -132,6 +136,7 @@ namespace Faolan.Core.Database.Repositories
 				.ThenInclude(n => n.Packets)
 				.ThenInclude(p => p.Screens)
 				.ThenInclude(s => s.Parameters)
+				.AsSplitQuery()
 				.Where(e => e.FromNodeId == fromNodeId)
 				.ToArrayAsync();
 		}
@@ -158,6 +163,7 @@ namespace Faolan.Core.Database.Repositories
 				.ThenInclude(n => n.Packets)
 				.ThenInclude(p => p.Screens)
 				.ThenInclude(s => s.Parameters)
+				.AsSplitQuery()
 				.Where(e => e.OptionId == optionId && e.FromNodeId != fromNodeId && npcTemplateId.Contains(e.From.NpcTemplateId))
 				.ToArrayAsync();
 		}
@@ -175,6 +181,7 @@ namespace Faolan.Core.Database.Repositories
 				.ConversationNodes.Include(n => n.Packets)
 				.ThenInclude(p => p.Screens)
 				.ThenInclude(s => s.Parameters)
+				.AsSplitQuery()
 				.SingleOrDefaultAsync(n => n.Id == nodeId);
 		}
 
