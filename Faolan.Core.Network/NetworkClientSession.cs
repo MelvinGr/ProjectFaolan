@@ -237,6 +237,10 @@ namespace Faolan.Core.Network
 		// The NPC of the ACTIVE dialogue, or null when no conversation is open.
 		uint? ConversationNpcHandle { get; set; }
 
+		// While a hand-in's trade window is open: the sequence of the screen packet it opened after, so the rest of the
+		// screen (ConversationNodeId) is served once the client answers KnubotFinishTrade. Null when no window is open.
+		int? ConversationTradeAfterSequence { get; set; }
+
 		// The world object that opened the active dialogue - a door or gate whose use triggered it - or null when the
 		// player opened it themselves. Kept because a script event fired at the end of the conversation may need the
 		// place it was opened at: Casilda's `RunToTortage` sends her to the city gate the player just used, by which
@@ -416,6 +420,7 @@ namespace Faolan.Core.Network
 		public uint? ConversationAgentInstance { get; set; }
 		public uint? ConversationEndedNpcHandle { get; set; }
 		public uint? ConversationNpcHandle { get; set; }
+		public int? ConversationTradeAfterSequence { get; set; }
 		public uint? ConversationTriggerObjectId { get; set; }
 		public HashSet<uint> ApproachedConversationNpcs { get; } = [];
 		public HashSet<uint> GreetedConversationNpcs { get; } = [];

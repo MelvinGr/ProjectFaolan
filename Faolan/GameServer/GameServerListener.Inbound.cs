@@ -158,6 +158,15 @@ namespace Faolan.GameServer
 					break;
 				}
 
+				case IirTypes.KnubotFinishTradeIIR:
+				{
+					// The player handed the goods over in a quest hand-in's trade window. Parsed whole so a malformed
+					// record throws here rather than completing a quest.
+					KnubotFinishTradeCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
+					await _conversation.FinishTrade(client);
+					break;
+				}
+
 				case IirTypes.KnubotCloseChatWindowIIR:
 				{
 					// The player closed the NPC chat window (ESC/X). The client signals this with its own

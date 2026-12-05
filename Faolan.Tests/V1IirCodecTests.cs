@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.Inventory;
@@ -103,14 +104,21 @@ namespace Faolan.Tests
 			Assert.Equal(body, KnubotFinishTradeCodec.Build(k));
 		}
 
+		// The Blacksmith's hand-in window, shape for shape: the three stall items by their goals' ACGHash names, each at
+		// its quest-bag slot, then the window text (shortened here). The grammar parses all 20 retail windows to the end.
 		[Fact]
-		public void KnubotStartTrade_FramesAndCarriesTheDialoguePayloadVerbatim()
+		public void KnubotStartTrade_RoundTripsTheHandInGrammar()
 		{
-			// [len=0x1f][subop 4b2a47bf][c350][handle][env][18-byte payload] - the Knubot XML shop payload rides verbatim.
-			var body = Record("0000001f4b2a47bf0000c35001316e710000010000c35000004fec00000000deadbeef");
+			var body = Record("000000b5" +
+			                  "4b2a47bf0000c35001316e710000010000c35000004fec00000000000000000000000300043251503200000000010000007101316e71000000010004554d504500000000010000007101316e710000000000045859475800000000010000007101316e7100000002004b3c72656d6f7465666f726d61742069643d222d31222063617465676f72793d22353030303322206b65793d226b22206b6e75626f743d22302220203e3c2f72656d6f7465666f726d61743e");
 			var k = KnubotStartTradeCodec.Parse(body);
 			Assert.Equal(0x01316e71u, k.Handle);
-			Assert.Equal(Convert.FromHexString("00010000c35000004fec00000000deadbeef"), k.Payload);
+			Assert.Equal((ushort)1, k.Version);
+			Assert.Equal(0x00004fecu, k.TargetInstance);
+			Assert.Equal(["2QP2", "UMPE", "XYGX"], k.Items.Select(i => i.Name));
+			Assert.Equal([1u, 0u, 2u], k.Items.Select(i => i.Slot));
+			Assert.All(k.Items, i => Assert.Equal(0x71u, i.Container));
+			Assert.Equal("<remoteformat id=\"-1\" category=\"50003\" key=\"k\" knubot=\"0\"  ></remoteformat>", System.Text.Encoding.Latin1.GetString(k.Text));
 			Assert.Equal(body, KnubotStartTradeCodec.Build(k));
 		}
 

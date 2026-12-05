@@ -61,7 +61,24 @@ namespace Faolan.Tests
 			Assert.Contains("goal 400 Satisfied", outbound.Calls);
 		}
 
-		private async Task<(QuestProgressionService Service, INetworkClient Client, RecordingQuestOutbound Outbound)> Harness(params (uint GoalId, uint Phase)[] goals)
+		// An NPC who takes hand-ins through the trade window keeps its deliveries for the window: the greeting must not
+		// take the goods, which retail only does on KnubotFinishTrade.
+		[Fact]
+		public async Task AGreetingThatLeavesDeliveries_TakesNothing()
+		{
+			var (service, client, outbound) = await Harness(delivery: true, (6509, 1), (6516, 1), (6517, 1));
+
+			await service.AdvanceTalkGoals(client, Recipient, includeDeliveries: false);
+
+			Assert.Empty(outbound.Calls);
+		}
+
+		private Task<(QuestProgressionService Service, INetworkClient Client, RecordingQuestOutbound Outbound)> Harness(params (uint GoalId, uint Phase)[] goals)
+		{
+			return Harness(false, goals);
+		}
+
+		private async Task<(QuestProgressionService Service, INetworkClient Client, RecordingQuestOutbound Outbound)> Harness(bool delivery, params (uint GoalId, uint Phase)[] goals)
 		{
 			var (options, path) = TestDb.NewSeededDatabase(CharacterId);
 			_databases.Add(path);
@@ -75,7 +92,10 @@ namespace Faolan.Tests
 					ctx.QuestGoalDefinitions.Add(new QuestGoalDefinition
 					{
 						GoalId = goalId, QuestDefinitionId = QuestId, Sequence = sequence++, Phase = phase, GoalType = QuestGoalType.TalkToNpc,
-						RequiredCount = 1, TargetName = Recipient
+						RequiredCount = 1, TargetName = Recipient,
+						// The captured Deliver shape: "deliver the item to the NPC" (QuestProgress.IsDelivery).
+						Separator = delivery ? (uint)QuestGoalKind.Deliver : 0, TrailingCategory = delivery ? QuestProgress.ItemNameCategory : 0,
+						TrailingRefId = delivery ? 784930 + goalId : 0
 					});
 				await ctx.SaveChangesAsync(TestContext.Current.CancellationToken);
 			}
@@ -87,7 +107,15 @@ namespace Faolan.Tests
 				NullLogger.Instance);
 
 			var client = new RecordingNetworkClient(CharacterId);
-			await service.Grant(client, QuestId, nameof(QuestHandInTests));
+			if (delivery)
+			{
+				// Held Active directly: a grant hands the delivery items over, which needs the economy this harness omits.
+				await using var ctx = new DatabaseContext(options);
+				ctx.CharacterQuests.Add(new CharacterQuest { CharacterId = CharacterId, QuestId = QuestId, State = QuestState.Active, GoalRequired = 1, GoalTargetName = Recipient });
+				await ctx.SaveChangesAsync(TestContext.Current.CancellationToken);
+			}
+			else
+				await service.Grant(client, QuestId, nameof(QuestHandInTests));
 			outbound.Calls.Clear();
 			return (service, client, outbound);
 		}

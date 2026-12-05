@@ -495,9 +495,23 @@ after the `DispatchRemoveItem` of its item, and then completes the quest. This i
 capture, frames 46679-46830. So a talk advances every open goal of the first open goal's phase. A later phase
 still waits for a talk of its own: *The Barmaid*'s second goal on Tina (7363) is phase 2. The hand-in greeting
 is gated on 14030 itself. When a screen's variants could be gated on more than one active quest, the importer
-prefers the quest whose goals are aimed at that NPC (`ConversationVariants.SplitConflicts`). In retail, the
-items go over through the NPC trade window (`KnubotStartTrade`, answered by `KnubotFinishTrade`), and this
-server does not open that window yet.
+prefers the quest whose goals are aimed at that NPC (`ConversationVariants.SplitConflicts`).
+
+**A delivery goes through the NPC trade window, never through the greeting.** Every retail hand-in has the same
+shape. The player picks the hand-in answer, and the NPC says its "hand it over" line ("My thanks. May I see?"
+for the Blacksmith). Then the server sends `KnubotStartTrade`, and the rest of the screen waits. When the client
+answers `KnubotFinishTrade`, the server takes each item with its goal's `Satisfied`, completes the quest, and
+says the closing line ("This is a fine haul, my friend."). The captures hold 20 windows across 16 lines and 13
+NPCs, including Turach's bricks and Tina's note. A level 1-10 barbarian capture shows the Blacksmith's whole
+exchange, frames 46679-46830.
+
+The window is built, not replayed (`KnubotStartTradeCodec`). It has one entry per open delivery goal aimed at the
+NPC: the goal's ACGHash name for the item (`QuestProgress.TargetAcgHash`), the goal's count, and the quest-bag
+slot that holds the item. After the entries comes the line's own parameter block under the window's fixed root
+(`KnubotTradeWindows.Title`). Which line a window follows is in the captures only, so the opt-in
+`conversation-trades` import module stamps it on the screen (`ConversationNode.TradeLineId`). An NPC with such a
+screen keeps its delivery goals out of the greeting's talk advance, and `ConversationService.FinishTrade`
+satisfies them. Retail also sends a `DispatchUpdateCash` (+0) first on FinishTrade; this server does not.
 
 **A `QuestIIR` means the quest changed state, so it appears only on the third shape.** The fourteen captured
 `Progress`/`Advanced` frames carry none — an active-refresh after every objective tick is a packet retail does
