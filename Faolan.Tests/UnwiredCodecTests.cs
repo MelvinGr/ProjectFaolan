@@ -31,7 +31,6 @@ namespace Faolan.Tests
 			["AreaFormulaCodec"] = "area/cone target selection - unblocked by Spell.AreaRadius (#349) but the selection itself is not implemented",
 			["CrimeCodec"] = "blocked on the criminal system itself (#503)",
 			["ClientAddGuildRenownCodec"] = "guild renown is never awarded, so nothing calls it",
-			["CharacterActionCodec"] = "a create-editor record the live create flow omits; the client accepts creation without it",
 
 			// Methods the corpus carries that nothing here ever sends. Decoded and byte-exact-pinned
 			// (UnsentMethodCodecTests) so the facts are executable, but each one's trigger belongs elsewhere -

@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Codecs.Combat;
@@ -133,6 +134,13 @@ namespace Faolan.GameServer.Progression
 				ReadOnlySpan<uint> deltas = [currentXp, thisXp, nextXp, 1u, 8u, 0u];
 				await WorldIir.Send(client, NewLevelCodec.Build(instance, lvl, deltas));
 
+				// The class-progression entry for the new level, which is where the client reads the five attributes
+				// and the class's MaxHealth term from. The spawn carries it at login; without this the client keeps
+				// drawing the login level's attributes and health until the next relog, while the server's own ceiling
+				// moves on.
+				if (ClassProgressionGrant(instance, character.Class, (ushort)lvl) is { } progression)
+					await WorldIir.Send(client, progression);
+
 				// The combos this class unlocks at this level, from the class-to-combo access map (ClassCombo) - retail
 				// sends them right after the NewLevelIIR (combat-levelup capture ordering). The map ships empty until
 				// it is populated from dumps, so this is a no-op until then.
@@ -211,6 +219,23 @@ namespace Faolan.GameServer.Progression
 		{
 			if (_sim.PlayerWorldEntity(client) is { } leveled)
 				leveled.Level = level;
+		}
+
+		/// <summary>
+		///     The <c>CharacterActionIIR</c> grant of a class's progression entry for <paramref name="level" />: the next
+		///     rank of its <c>Class Feat 001</c>, which a ding moves the character to.
+		/// </summary>
+		/// <remarks>
+		///     Retail sends one right after every <c>NewLevelIIR</c>, in all three ding captures: the barbarian 1-10
+		///     (124401 at level 2 ... 124405 at 6), the priest of Mitra 1-5 (198001 at 2 ... 198004 at 5) and the bear
+		///     shaman 5-10 (244305 at 6 ... 244309 at 10). Each is <see cref="PlayerSpawnScaffoldRows.ClassProgressionIdFor" />
+		///     of the new level, the same entry the spawn carries at login.
+		/// </remarks>
+		internal static byte[]? ClassProgressionGrant(uint instance, ConanClass @class, ushort level)
+		{
+			return PlayerSpawnScaffoldRows.ClassProgressionIdFor(@class, level) is { } id
+				? CharacterActionCodec.Build(new CharacterActionIIR(instance, id))
+				: null;
 		}
 
 		// What makes a just-learned spell castable: the class skill scaffold, and nothing else.
