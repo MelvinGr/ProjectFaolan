@@ -218,6 +218,14 @@ namespace Faolan.GameServer.Quest
 				var qGoal = QuestProgress.InPlayOrder(qDef.Goals).FirstOrDefault();
 				if (qGoal?.GoalType == QuestGoalType.TalkToNpc && QuestProgress.TargetsNpc(qGoal, npc.NpcTemplateId, npcName))
 					return TurnIn;
+
+				// A reach goal pinned on this NPC is the same errand - it is solved in their dialogue (see
+				// QuestProgressionService.SolveMarkerGoalsOf) - and retail lights it the same way: Laranga is gold '?'
+				// while "The City of Tortage" is active and silver from the pick that completes it (a level 1-10
+				// barbarian capture, 0x04 at frames 20096-20142, 0x01 from 22090; a 5-10 bear shaman capture, 0x04 at
+				// 423, 0x01 from 3400).
+				if (qGoal is { GoalType: QuestGoalType.ReachArea, RegionId: null } && await MarkerNpcOf(qGoal) == npc.NpcTemplateId)
+					return TurnIn;
 			}
 
 			if (!(await Givers()).TryGetValue(npc.NpcTemplateId, out var questIds))
@@ -494,6 +502,21 @@ namespace Faolan.GameServer.Quest
 		private static async Task<bool> IsLineReady(QuestLineMembership quest, QuestMarkerContext context)
 		{
 			return quest.JournalSequence == 0 || LineReached(quest.JournalSequence, await context.LineSteps(quest.QuestLineId), context.Quests);
+		}
+
+		// Reach goal id -> the NPC standing on its pin (or none), looked up once. Static data.
+		private readonly ConcurrentDictionary<uint, uint?> _markerNpcs = new ConcurrentDictionary<uint, uint?>();
+
+		private async Task<uint?> MarkerNpcOf(QuestGoalDefinition goal)
+		{
+			if (_markerNpcs.TryGetValue(goal.GoalId, out var cached))
+				return cached;
+
+			var npc = goal is { MapId: { } map, MarkerX: { } x, MarkerY: { } z }
+				? await _npcs.GetNpcTemplateNear(map, x, z, QuestProgressionService.MarkerNpcRadius)
+				: null;
+			_markerNpcs[goal.GoalId] = npc;
+			return npc;
 		}
 
 		// NPC template -> its bare talk graph, loaded the first time a marker asks about it. Static data.
