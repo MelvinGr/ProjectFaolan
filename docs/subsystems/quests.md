@@ -455,12 +455,13 @@ than watching a node dissolve for nothing.
 ## A goal update has three shapes, and the quest picks which one
 
 What a goal move puts on the wire is decided by the state of the quest, not by the goal or by what triggered
-it. There are exactly three shapes across the corpus:
+it. There are four shapes across the corpus:
 
 | the goal | what retail sends |
 |---|---|
 | moved, still short of its count | `QuestGoal(Progress)` |
-| met, and the quest still has an unfinished goal | `QuestGoal(Satisfied)`, `QuestGoal(Advanced)` |
+| met, and a goal of the same phase is still open | `QuestGoal(Satisfied)` |
+| met, its phase is done, and the quest still has an unfinished goal | `QuestGoal(Satisfied)`, `QuestGoal(Advanced)` |
 | met, and that was the last one | `QuestGoal(Satisfied)`, `QuestIIR` 2 (active), `QuestIIR` 4 (completed) |
 
 Two things follow that are easy to get wrong in either direction.
@@ -469,6 +470,11 @@ Two things follow that are easy to get wrong in either direction.
 as that goal's own `Satisfied`; the successor's `Satisfied` lands whenever the successor is actually solved,
 which in the corpus is 34 s to 8 minutes later. All ten sightings are that pair, on four quests:
 12371 g3495→g3497, 10238 g1448→g3490, 12369 g7134→g3492 and 10287 g400→g7363.
+
+**Goals that share a phase are open together, and none of them is left behind until all are met.** The three
+Tortage stall props of 14020 (goals 6515, 6514 and 6499, all phase 1) each answer with a lone `Satisfied`, and the
+third completes the quest. An `Advanced` on the first one tells the client the step is over, and it switches the
+other two props off. `QuestProgress.PhaseComplete` is the gate.
 
 **A `QuestIIR` means the quest changed state, so it appears only on the third shape.** The fourteen captured
 `Progress`/`Advanced` frames carry none — an active-refresh after every objective tick is a packet retail does

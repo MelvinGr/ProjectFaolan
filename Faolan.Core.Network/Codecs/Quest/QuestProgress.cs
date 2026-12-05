@@ -28,6 +28,29 @@ namespace Faolan.Core.Network.Codecs.Quest
 		}
 
 		/// <summary>
+		///     True when <paramref name="justTicked" /> and every goal sharing its Phase have reached their RequiredCount:
+		///     the moment a step of the quest closes and the next one opens.
+		/// </summary>
+		/// <remarks>
+		///     Goals that share a Phase are parallel objectives, open together. Retail answers each one's completion
+		///     with <c>Satisfied</c> alone and sends no <c>Advanced</c> until the whole phase is done; an <c>Advanced</c>
+		///     on the first of them tells the client the step is over, and it switches off the siblings' pickups. [V2:
+		///     the Tortage stall props, quest 14020 goals 6515, 6514, 6499 (all phase 1) in a level 1-10 barbarian
+		///     capture, frames 42510, 42731, 44140: one <c>Satisfied</c> each, no <c>Advanced</c>.] A goal with Phase
+		///     0, which the catalog does not order, is a phase of its own.
+		/// </remarks>
+		public static bool PhaseComplete(IEnumerable<QuestGoalDefinition> goals, QuestGoalDefinition justTicked, Func<QuestGoalDefinition, uint> progressOf)
+		{
+			if (progressOf(justTicked) < Math.Max(justTicked.RequiredCount, 1))
+				return false;
+			if (justTicked.Phase == 0)
+				return true;
+
+			return goals.Where(g => !g.Partial && g.Phase == justTicked.Phase && g.GoalId != justTicked.GoalId)
+				.All(g => progressOf(g) >= Math.Max(g.RequiredCount, 1));
+		}
+
+		/// <summary>
 		///     A quest's goals in the order they are played, which is the client's Phase rather than Sequence.
 		/// </summary>
 		/// <remarks>
