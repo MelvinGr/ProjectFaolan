@@ -831,8 +831,17 @@ namespace Faolan.GameServer.World
 					? MathF.Max(NpcContactRange, entity.AttackRange - RangeCheckSlack)
 					: NpcContactRange;
 
-				if (horizontal > walkTo)
+				// Already in attack range it holds its ground and lets the face bind below turn it, rather than shuffling
+				// to its ring slot every time the target moves. Those shuffles are short walks that reverse the last one
+				// (28 of the 36 reversals in one ape fight were under 3u), and a reversal made in combat starts the
+				// client's walk-back, which a creature with no walk-back animation cannot play: the client logs
+				// "HACK_WalkBackStart but animation is empty", the ape stalls, and the next segment snaps it. A walk
+				// already in flight still finishes, so an approach still ends on the ring.
+				if (horizontal > walkTo && targetDistance > attackRange)
+				{
 					StepAndStream(entity, dx, dz, horizontal, walkTo, WorldTickEffectType.NpcMove, target);
+					entity.FacingTargetHandle = null; // the walk replaced the bind on the client: bind again on arrival
+				}
 				else
 					// In position: the last approach segment ends at the slot (no StopIIR -
 					// the swing/combat-mode draw plants it).

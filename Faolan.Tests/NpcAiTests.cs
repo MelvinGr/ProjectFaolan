@@ -239,6 +239,28 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void InAttackRange_TheMobHoldsItsGround_AsTheTargetMovesAroundIt()
+		{
+			// A target stepping round a mob it is already in reach of does not make it shuffle to a new ring slot: the
+			// shuffle reverses its last walk, which in combat starts a walk-back a beast cannot play.
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			zone.Add(npc);
+			var player = Player(2, 2, 0);
+			zone.Add(player);
+			world.Tick(0.5);
+			Assert.True(npc.InCombat);
+
+			foreach (var (x, z) in new[] { (0f, 2f), (-2f, 0.5f), (0.5f, -2f) })
+			{
+				player.Position = new Vector3(x, 0, z);
+				var effects = world.Tick(0.5);
+				Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcMove && e.Entity == npc);
+			}
+		}
+
+		[Fact]
 		public void LiveNpc_EmitsHeartbeat_OncePerInterval()
 		{
 			// An ordinary NPC's idle behaviour is the ambient animation, on its own per-entity clock - there is no
