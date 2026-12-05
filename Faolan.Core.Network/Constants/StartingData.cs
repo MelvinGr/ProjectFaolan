@@ -152,9 +152,32 @@ namespace Faolan.Core.Network.Constants
 		public static readonly ImmutableDictionary<ConanClass, uint> StartingWeapon = new Dictionary<ConanClass, uint>
 		{
 			[ConanClass.Assassin] = 3735601, // Marlin Spike
+			[ConanClass.Barbarian] = 23246, // Broken Oar (barbarian create capture: bag slot 0 at "IntroDone", then equipped to slot 6)
 			[ConanClass.Necromancer] = 3395744, // Broken Bottle (0x33D0A0; necro create capture, BccIIR slot-6)
 			[ConanClass.TempestOfSet] = 215711 // Broken Bottle (0x34A9F - the OTHER bottle; tempest create capture, BccIIR slot-6)
 		}.ToImmutableDictionary();
+
+		// The race's dance emote, learned when the character reaches RaceDanceLevel. It is not a class spell, so the
+		// class spell tables cannot carry it. The client's feat schedule auto-trains the four `Dance:` emotes at level 5
+		// (docs/subsystems/feats.md), and a capture shows the grant is per race: a fresh Cimmerian barbarian learns
+		// Dance: Cimmerian alone, in the burst right after its level-5 NewLevelIIR, and a level-10 Cimmerian bear
+		// shaman knows that one dance and no other.
+		public const uint RaceDanceLevel = 5;
+
+		public static readonly ImmutableDictionary<Race, uint> RaceDance = new Dictionary<Race, uint>
+		{
+			[Race.Khitan] = 4307372, // Dance: Khitan
+			[Race.Aquilonian] = 4307373, // Dance: Aquilonian
+			[Race.Stygian] = 4307374, // Dance: Stygian
+			[Race.Cimmerian] = 4307375 // Dance: Cimmerian
+		}.ToImmutableDictionary();
+
+		// The race dance a ding from previousLevel to newLevel grants, or null when the ding does not cross
+		// RaceDanceLevel or no dance is known for the race. A multi-level jump (`.level 10`) crosses it too.
+		public static uint? RaceDanceCrossed(Race race, uint previousLevel, uint newLevel)
+		{
+			return previousLevel < RaceDanceLevel && newLevel >= RaceDanceLevel && RaceDance.TryGetValue(race, out var dance) ? dance : null;
+		}
 
 		public static readonly Vector3 EditorSpawnPosition = new Vector3(260.0f, 0.0f, 290.0f);
 	}

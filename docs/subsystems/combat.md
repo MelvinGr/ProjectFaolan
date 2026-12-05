@@ -864,9 +864,17 @@ the target (horizontal, at `WorldEntity.ClientSpeed` - its movement set at its c
 sends it as a stream of walk segments of up to `MoveBroadcastSegment`, each sent as it starts and re-aimed when the
 target moves off it, so nearby viewers watch it move. In melee range
 (`NpcMeleeRange` 3u) it swings (the attack-animation ack above). **Leash:** past `NpcLeashRange` (45u) from
-spawn it disengages *immediately*, walks home (ignoring re-aggro, `NpcRoute.Returning`), and heals on arrival.
+spawn it disengages *immediately*, runs home (ignoring re-aggro, `NpcRoute.Returning`), and heals on arrival. A
+walker runs home too: `WorldEntity.CurrentMovementMode` is run while returning, sent with the stat update that sheathes
+it, and walk again once it is home.
 Losing the target out in the field also sends it home, but only after `NpcChaseDeaggroDelaySeconds` of standing
 its ground (`NpcRoute.TargetLostAt`), so stepping out of aggro range and straight back in is one engagement.
+Killing its player sends it home at once, without the delay and with its grudge (`WorldEntity.LastAttackerHandle`)
+cleared, and a dead player draws no aggro, so a player revived nearby is not picked straight back up.
+A mob already in attack range of its target holds its ground (the mode-8 face bind turns it) instead of walking to
+a new ring slot as the target moves: such a shuffle reverses its last walk, and a reversal in combat starts the client's
+walk-back, which a beast has no animation for (the client logs `HACK_WalkBackStart but animation is empty` and the
+ape stalls until the next segment snaps it).
 Verified in-client (it moves + leashes + stops on de-aggro).
 
 ### Each attacker chases its own slot, and the ring is retail's
@@ -1433,10 +1441,12 @@ A brand-new beach character is seeded its slave outfit in `CharacterCreationServ
   gown (chest) + matching bottom (legs), one of `StartingFemaleOutfits`. Garment colour is randomised per character
   in retail, so one representative set is picked at random per female character.
 - **Weapon by class** (main-hand-**left** slot 0x06, `StartingData.StartingWeapon`): Assassin → Marlin Spike,
-  Necromancer → Broken Bottle (0x33D0A0), Tempest of Set → Broken Bottle (215711, the other bottle). **Per-class,
-  not per-archetype** (Conqueror + Guardian are both Soldiers and do
-  not share a weapon). Coverage is only the classes the create dumps contain; the rest start unarmed. The Fleshy
-  Club (a level-2 char) and Broken Oar (a login capture) are not create-flow starters and are excluded.
+  Barbarian → Broken Oar (23246), Necromancer → Broken Bottle (0x33D0A0), Tempest of Set → Broken Bottle (215711,
+  the other bottle). **Per-class, not per-archetype** (Conqueror + Guardian are both Soldiers and do
+  not share a weapon). Coverage is only the classes the create dumps contain; the rest start unarmed. Retail hands
+  the barbarian's oar over when the intro ends (`IntroDone`): it lands in bag slot 0 and is equipped to slot 6
+  seconds later; the server equips it at creation. The Fleshy Club (a level-2 char) is not a create-flow starter
+  and is excluded.
 
 ## Armour mitigation: the client's own pipeline
 

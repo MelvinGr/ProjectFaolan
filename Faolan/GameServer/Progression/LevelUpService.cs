@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Codecs.Spawn;
@@ -174,6 +175,10 @@ namespace Faolan.GameServer.Progression
 				await _outbound.LearnSpell(client, spellId);
 				await _progression.AddCharacterSpell(character.Id, spellId);
 			}
+
+			// The race's dance, at the level retail grants it. Not a class spell, so it rides its own table.
+			if (StartingData.RaceDanceCrossed(character.Race, previousLevel, character.Level) is { } dance && await _progression.AddCharacterSpell(character.Id, dance))
+				await _outbound.LearnSpell(client, dance);
 
 			await GrantCastabilityFor(character);
 		}
