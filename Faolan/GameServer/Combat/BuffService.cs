@@ -56,9 +56,13 @@ namespace Faolan.GameServer.Combat
 		private readonly SpellAreaCatalog _spellAreas;
 		private readonly WorldSimulation _sim;
 
+		// The registry of buffs on mobs, which the world tick expires and a kill ends.
+		private readonly BuffTickService _buffTicks;
+
 		public BuffService(ICatalogRepository catalog, ICharacterStatRepository stats, IWorldRepository world, WorldSimulation sim, WorldBroadcaster broadcaster,
-			SpellAreaCatalog spellAreas, SpellPoolEffects poolEffects, BuffStatEffects buffStats, ILogger logger)
+			SpellAreaCatalog spellAreas, SpellPoolEffects poolEffects, BuffStatEffects buffStats, BuffTickService buffTicks, ILogger logger)
 		{
+			_buffTicks = buffTicks;
 			_catalog = catalog;
 			_stats = stats;
 			_world = world;
@@ -446,6 +450,12 @@ namespace Faolan.GameServer.Combat
 				await SendBuffRemoval(client, applyTo, previous.CasterHandle, spellId);
 				_logger.LogDebug("Buff 0x{Buff:X8} re-applied to {Target:X8} - cleared the previous instance first so the client shows one icon, not a stack.", spellId, applyTo);
 			}
+			else if (SubjectEntity(client, applyTo) is { IsPlayer: false } mob && mob.ActiveBuffs.TryRemove(spellId, out var mobPrevious))
+			{
+				// The same one-instance rule on a mob, whose entry the world tick owns. Retail re-casting Rebuke on a
+				// mob still carrying its Spiritual Wrack ends the old one in the same frame as it applies the new.
+				await SendBuffRemoval(client, applyTo, mobPrevious.CasterHandle, spellId);
+			}
 
 			// The ApplySpell carrier body - the same layout for player and NPC casts (NpcSpellCastCodecTests). Built
 			// once so the identical bytes go to the caster and to nearby viewers below.
@@ -459,9 +469,8 @@ namespace Faolan.GameServer.Combat
 			await _broadcaster.BroadcastSpellToViewers(client, body);
 
 			// The registry lives on the player's entity, so what decides whether a record belongs in it is whose bar it
-			// lands on - which the `entity.Handle != applyTo` check below asks. A buff landing on a mob falls out
-			// there, because the entity resolved is the client's player; the world tick owns a mob's registry
-			// (`BuffTickService.ApplyEffectToEntity`).
+			// lands on - which the `entity.Handle != applyTo` check below asks. A buff landing on a mob goes
+			// to the world tick's registry there instead (`BuffTickService.TrackEffect`).
 			//
 			// Measured with `--report npc-debuff`: across the corpus retail's mob-onto-player records are 87 distinct
 			// (player, mob, spell) pairings, a median of one apply each and never more than four, with the end twin
@@ -490,8 +499,18 @@ namespace Faolan.GameServer.Combat
 			}
 
 			var entity = _sim.PlayerWorldEntity(client);
-			if (entity == null || entity.Handle != applyTo)
+			if (entity == null)
 				return;
+
+			// Landing on a mob: the world tick's registry takes it, so it ends when it runs out and when the mob dies.
+			// Untracked, the end twin never goes out and the client keeps the effect's visual on the mob, and then on
+			// its corpse.
+			if (entity.Handle != applyTo)
+			{
+				if (SubjectEntity(client, applyTo) is { IsPlayer: false } target)
+					_buffTicks.TrackEffect(target, applyFrom, spellId, durationMs);
+				return;
+			}
 
 			entity.ActiveBuffs[spellId] = new ActiveBuff(spellId, applyFrom, DateTimeOffset.UtcNow, durationMs / 1000f);
 			// The buff may carry stat deltas (armor, ratings, attributes) - fold them into the live stats.

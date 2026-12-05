@@ -184,6 +184,52 @@ namespace Faolan.Tests
 			Assert.Equal(2, output.Removals.Count);
 		}
 
+		// A debuff a targeted cast sent onto a mob (Rebuke's Spiritual Wrack, through BuffService) is tracked, so the
+		// kill ends it - the path the area-landed effects already had.
+		[Fact]
+		public async Task ATrackedCastEffect_EndsOnTheKill()
+		{
+			var (buffs, _, output, _, _, mob) = Harness();
+
+			buffs.TrackEffect(mob, PlayerHandle, EffectWireId, 15000);
+			await buffs.EndBuffsOnDeath(mob);
+
+			var removal = Assert.Single(output.Removals);
+			Assert.Equal(EffectWireId, removal.SpellId);
+			Assert.Equal(MobHandle, removal.ApplyTo);
+		}
+
+		// ...and, on a mob that lives, ends when it runs out, as retail's Saddur shows (applied, ended 15 s later).
+		[Fact]
+		public async Task ATrackedCastEffect_ExpiresWithItsEndTwin()
+		{
+			var (buffs, _, output, _, _, mob) = Harness();
+
+			buffs.TrackEffect(mob, PlayerHandle, EffectWireId, 15000);
+			mob.ActiveBuffs[EffectWireId] = Buff(DateTimeOffset.UtcNow.AddSeconds(-16), 15f); // backdate past its 15 s
+			await TickNpcBuffs(buffs);
+
+			Assert.Equal(EffectWireId, Assert.Single(output.Removals).SpellId);
+			Assert.Empty(mob.ActiveBuffs);
+		}
+
+		// A player's bar is BuffService's registry, and a corpse or an instant has no lifetime to track.
+		[Fact]
+		public void TrackEffect_IgnoresPlayersDeadMobsAndInstants()
+		{
+			var (buffs, sim, _, _, client, mob) = Harness();
+
+			buffs.TrackEffect(sim.Players[client], PlayerHandle, EffectWireId, 15000);
+			buffs.TrackEffect(mob, PlayerHandle, EffectWireId, 0);
+			Assert.Empty(sim.Players[client].ActiveBuffs);
+			Assert.Empty(mob.ActiveBuffs);
+
+			mob.Vitals = EntityVitals.FromMax(100, 0, 0);
+			mob.Vitals.ApplyHealthDelta(-1000);
+			buffs.TrackEffect(mob, PlayerHandle, EffectWireId, 15000);
+			Assert.Empty(mob.ActiveBuffs);
+		}
+
 		// A debuff whose caster has gone still leaves with the mob, but there is no client to send its end to.
 		[Fact]
 		public async Task AKill_DropsABuffWhoseCasterIsGone_WithoutATwin()

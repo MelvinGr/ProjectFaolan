@@ -386,6 +386,26 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     Registers a timed buff that another path has already sent onto a non-player entity, so the tick expires it
+		///     (sending its end twin) and a kill ends it (<see cref="EndBuffsOnDeath" />).
+		/// </summary>
+		/// <remarks>
+		///     The registry half of <see cref="ApplyEffectToEntity" /> for a buff whose ApplySpell went out elsewhere:
+		///     <c>BuffService.SendMagicBuffIir</c> is how a player's targeted cast lands its effect (Rebuke's Spiritual
+		///     Wrack). Without the entry nothing ever ends that buff, so its visual outlives both its 15 s and the mob.
+		///     It carries no damage-over-time: the cast resolves its own damage, and this tracks only the lifetime.
+		/// </remarks>
+		public void TrackEffect(WorldEntity victim, uint casterHandle, uint wireId, uint durationMs)
+		{
+			if (victim.IsPlayer || victim.IsDead || durationMs == 0)
+				return;
+
+			var now = DateTimeOffset.UtcNow;
+			victim.ActiveBuffs[wireId] = new ActiveBuff(wireId, casterHandle, now, durationMs / 1000f) { LastDotTick = now };
+			TrackBuffedEntity(victim);
+		}
+
+		/// <summary>
 		///     Ends every buff a dying non-player entity carries: each one's end twin goes to its caster (and the viewers
 		///     who see them), and the entity leaves the registry.
 		/// </summary>
