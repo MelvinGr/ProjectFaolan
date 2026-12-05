@@ -29,6 +29,12 @@ namespace Faolan.Core.Database.Repositories
 
 		// The ContentKey of one screen (what it says and which options it offers), or null when it is not stored.
 		Task<string?> GetConversationContentKey(uint nodeId);
+
+		// One screen with its content loaded, or null when it is not stored.
+		Task<ConversationNode?> GetConversationNode(uint nodeId);
+
+		// Whether any of the NPC's screens opens a hand-in's trade window (ConversationNode.TradeLineId).
+		Task<bool> TakesHandInsByTrade(uint npcTemplateId);
 		Task<Dictionary<uint, uint>> GetEscortHiddenNpcMap();
 
 		// The NPC templates whose server-opened conversation is triggered by using world object `worldObjectId`.
@@ -160,6 +166,22 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.ConversationNodes.Where(n => n.Id == nodeId).Select(n => n.ContentKey).SingleOrDefaultAsync();
+		}
+
+		public async Task<ConversationNode?> GetConversationNode(uint nodeId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx
+				.ConversationNodes.Include(n => n.Packets)
+				.ThenInclude(p => p.Screens)
+				.ThenInclude(s => s.Parameters)
+				.SingleOrDefaultAsync(n => n.Id == nodeId);
+		}
+
+		public async Task<bool> TakesHandInsByTrade(uint npcTemplateId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.ConversationNodes.AnyAsync(n => n.NpcTemplateId == npcTemplateId && n.TradeLineId != null);
 		}
 
 		// The distinct NPCs whose server-opened conversation this world object triggers. Retail's city door is the

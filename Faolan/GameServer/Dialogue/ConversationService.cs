@@ -402,7 +402,11 @@ namespace Faolan.GameServer.Dialogue
 			// the Shipwrecked stone brick). `QuestGoalDefinition.TargetTemplateId` is the id to match on, resolved at
 			// import from the name the client's own RDB data states. Both are passed because only 278 goals have
 			// resolved so far; the rest name NPCs on maps that have not been imported and still match on the string.
-			await _questProgression.AdvanceTalkGoals(client, opened.NpcName, npcTemplateId);
+			//
+			// An NPC who takes hand-ins through the trade window keeps its delivery goals for the window: retail takes
+			// the items only once the client answers KnubotFinishTrade (FinishTrade below), never on the greeting.
+			await _questProgression.AdvanceTalkGoals(client, opened.NpcName, npcTemplateId,
+				includeDeliveries: !await _database.TakesHandInsByTrade(npcTemplateId));
 			return true;
 		}
 
@@ -693,7 +697,10 @@ namespace Faolan.GameServer.Dialogue
 		///     The quest the branch that got here grants, not a property of the screen: the same screen reached two ways
 		///     can grant on one route and not the other, as Turach's 2832 does.
 		/// </param>
-		private async Task ServeScreen(INetworkClient client, ConversationNode node, uint clickedNpcHandle, uint? grantQuestId = null)
+		/// <param name="resumeAfterSequence">
+		///     Serve only the packets after this sequence: the rest of a screen a trade window paused (<see cref="FinishTrade" />).
+		/// </param>
+		private async Task ServeScreen(INetworkClient client, ConversationNode node, uint clickedNpcHandle, uint? grantQuestId = null, int? resumeAfterSequence = null)
 		{
 			var liveInstance = client.Session.Character.Id;
 
@@ -758,6 +765,9 @@ namespace Faolan.GameServer.Dialogue
 				if (hasAnswerList && subOp == ConversationSubOpcode.KnubotCloseChatWindow)
 					continue; // skip the spurious close so the option list stays interactive
 
+				if (resumeAfterSequence is { } resumeAfter && p.Sequence <= resumeAfter)
+					continue; // already on the client, before the trade window
+
 				// Deliver the quest packets immediately before the screen's AnswerList, mirroring retail's order.
 				if (grantDef != null && !grantSent && subOp == ConversationSubOpcode.KnubotAnswerList)
 				{
@@ -774,6 +784,28 @@ namespace Faolan.GameServer.Dialogue
 				else
 					await SendConstructedKnubot(client, senderInstance, liveInstance,
 						BuildKnubotFromColumns(p, liveInstance, clickedNpcHandle, playerName, guildName, npcGuildName, playerSex, spent));
+
+				// A hand-in pauses the screen at the NPC's "hand it over" line: the trade window opens, and the rest of
+				// the screen waits for the client's KnubotFinishTrade. With nothing to hand over the line just plays on.
+				if (resumeAfterSequence == null && subOp == ConversationSubOpcode.KnubotAppendText && node.TradeLineId is { } tradeLine &&
+				    p.Screens.Any(s => s.Category == TradeLineCategory && s.ScreenId == tradeLine) &&
+				    await _questProgression.HandInItems(client, node.NpcName, node.NpcTemplateId) is { Count: > 0 } handIn)
+				{
+					if (grantDef != null && !grantSent)
+						await _questProgression.SendGrantPackets(client, grantDef);
+
+					await SendConstructedKnubot(client, senderInstance, liveInstance,
+						BuildTradeWindow(p, liveInstance, clickedNpcHandle, handIn, playerName, guildName, npcGuildName, playerSex));
+					client.Session.ConversationNpcName = node.NpcName;
+					client.Session.ConversationNodeId = node.Id;
+					client.Session.ConversationNpcHandle = clickedNpcHandle;
+					client.Session.ConversationServedAt = DateTimeOffset.UtcNow;
+					client.Session.ConversationOptions = [];
+					client.Session.ConversationTradeAfterSequence = p.Sequence;
+					_logger.LogInformation("Conversation: {Name} opened the trade window for {Count} hand-in item(s) after line {Line} (screen 0x{Node:X8}).", node.NpcName,
+						handIn.Count, tradeLine, node.Id);
+					return;
+				}
 			}
 
 			if (grantDef != null && !grantSent) // no AnswerList on this screen - send after the (terminal) screen
@@ -1002,6 +1034,7 @@ namespace Faolan.GameServer.Dialogue
 			client.Session.ConversationNpcName = null!;
 			client.Session.ConversationNpcHandle = null;
 			client.Session.ConversationAgentInstance = null;
+			client.Session.ConversationTradeAfterSequence = null;
 		}
 
 		public static Task SendConversationClose(INetworkClient client, uint? npcHandle = null)
@@ -1032,6 +1065,51 @@ namespace Faolan.GameServer.Dialogue
 			});
 
 			return SendConstructedKnubot(client, agentInstance, id, record);
+		}
+
+		/// <summary>
+		///     The client closed a hand-in's trade window with the goods (<c>KnubotFinishTrade</c>): takes the items,
+		///     satisfies their goals and completes the quest, then serves the rest of the paused screen.
+		/// </summary>
+		/// <remarks>
+		///     That is retail's order on the Blacksmith's stall items: each DispatchRemoveItem with its goal's Satisfied,
+		///     then the quest's completion, then "This is a fine haul, my friend." and its Goodbye. A level 1-10 barbarian
+		///     capture, frames 46697 to 46723. A FinishTrade with no window open is ignored.
+		/// </remarks>
+		public async Task FinishTrade(INetworkClient client)
+		{
+			if (client.Session.ConversationTradeAfterSequence is not { } after || client.Session.ConversationNodeId is not { } nodeId)
+			{
+				_logger.LogWarning("Conversation: KnubotFinishTrade with no trade window open; ignored.");
+				return;
+			}
+
+			client.Session.ConversationTradeAfterSequence = null;
+			var node = await _database.GetConversationNode(nodeId);
+			if (node == null)
+				return;
+
+			var npcHandle = client.Session.ConversationNpcHandle ?? 0;
+			await _questProgression.AdvanceTalkGoals(client, node.NpcName, node.NpcTemplateId);
+			await ServeScreen(client, node, npcHandle, resumeAfterSequence: after);
+		}
+
+		/// <summary>The category of an NPC's spoken lines, where <see cref="ConversationNode.TradeLineId" /> lives.</summary>
+		private const uint TradeLineCategory = 50002;
+
+		/// <summary>
+		///     The trade window a hand-in opens after <paramref name="line" />: the items it asks for, under a text that
+		///     carries the line's own parameter block (<see cref="KnubotTradeWindows.Title" />).
+		/// </summary>
+		internal static byte[] BuildTradeWindow(ConversationPacket line, uint liveInstance, uint npcHandle, IReadOnlyList<KnubotTradeItem> items, string playerName,
+			string guildName, string npcGuildName = "", Sex playerSex = Sex.None)
+		{
+			var screen = ConversationScreenColumns.ToScreens(line.Screens)[0];
+			if (!string.IsNullOrEmpty(playerName))
+				screen = RemoteFormatSession.WithLivePlayer(screen, playerName, guildName ?? "", npcGuildName ?? "", playerSex);
+
+			var text = Encoding.Latin1.GetBytes(RemoteFormatScreenCodec.Build(KnubotTradeWindows.Title(screen)));
+			return KnubotStartTradeCodec.Build(new KnubotStartTradeIIR(liveInstance, 0, 1, EntityClass.Character, npcHandle, 0, items, text));
 		}
 
 		/// <summary>

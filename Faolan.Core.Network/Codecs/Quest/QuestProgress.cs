@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Extensions;
 
 namespace Faolan.Core.Network.Codecs.Quest
 {
@@ -126,6 +127,28 @@ namespace Faolan.Core.Network.Codecs.Quest
 			return !IsDelivery(goal)
 				? 0
 				: goal.QuestItemId ?? goal.TrailingRefId;
+		}
+
+		/// <summary>The reserved-slot marker that says the identity beside it is an ACGHash name rather than an LDB id.</summary>
+		public const uint AcgHashMarker = 70099;
+
+		/// <summary>
+		///     The 4-character ACGHash name of the goal's target, from its first reserved slot (<c>Extra1</c> the
+		///     <see cref="AcgHashMarker" />, <c>Extra2</c> the name), or null when the slot holds none.
+		/// </summary>
+		/// <remarks>
+		///     A hand-in's trade window names each item it asks for by this: Tina's note is 3VWC, Turach's stone bricks
+		///     XE7W. A level 1-10 barbarian capture: frames 32534 and 30830.
+		/// </remarks>
+		public static string? TargetAcgHash(QuestGoalDefinition goal)
+		{
+			ArgumentNullException.ThrowIfNull(goal);
+			if (goal.Extra1 != AcgHashMarker || goal.Extra2 == 0)
+				return null;
+
+			Span<byte> name = stackalloc byte[4];
+			name.WriteU32Be(0, goal.Extra2);
+			return System.Text.Encoding.Latin1.GetString(name);
 		}
 
 		/// <summary>

@@ -7,6 +7,7 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Server.ChatServer;
 using Faolan.GameServer.Economy;
@@ -172,9 +173,50 @@ namespace Faolan.GameServer.Quest
 		///     <paramref name="npcTemplateId" /> is the greeted NPC's stable type; the name stays for goals with no
 		///     resolved template, since the greeter may be on a map whose creatures are not imported.
 		/// </remarks>
-		public Task AdvanceTalkGoals(INetworkClient client, string npcName, uint? npcTemplateId = null)
+		/// <param name="includeDeliveries">
+		///     False leaves the hand-in goals for the trade window (<see cref="HandInItems" />): retail takes the items and
+		///     satisfies those goals only once the client answers <c>KnubotFinishTrade</c>, not on the greeting.
+		/// </param>
+		public Task AdvanceTalkGoals(INetworkClient client, string npcName, uint? npcTemplateId = null, bool includeDeliveries = true)
 		{
-			return Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId);
+			return Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId, includeDeliveries: includeDeliveries);
+		}
+
+		/// <summary>
+		///     What the trade window asks for when the player hands <paramref name="npcName" /> the goods: one entry per
+		///     open delivery goal aimed at the NPC whose item the player holds, in goal order.
+		/// </summary>
+		/// <remarks>
+		///     Each entry names the item by the goal's ACGHash (<see cref="QuestProgress.TargetAcgHash" />), wants the goal's
+		///     count, and points at the quest-bag slot that holds it. The Blacksmith's stall items are 2QP2, UMPE and XYGX in
+		///     goal order (6509, 6516, 6517), each at its own slot. A level 1-10 barbarian capture, frame 46689.
+		/// </remarks>
+		public async Task<List<KnubotTradeItem>> HandInItems(INetworkClient client, string npcName, uint? npcTemplateId = null)
+		{
+			var items = new List<KnubotTradeItem>();
+			var character = client.Session.Character;
+			if (character == null)
+				return items;
+
+			var held = await _database.GetCharacterItems(character.Id);
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+			{
+				var talks = QuestProgress.MatchingGoals(def.Goals, QuestGoalType.TalkToNpc, npcName, npcTemplateId).Where(QuestProgress.IsDelivery).ToList();
+				if (talks.Count == 0 || await FirstOpenGoal(character.Id, quest, def, talks) is not { } first)
+					continue;
+
+				foreach (var goal in await OpenGoalsOfPhase(character.Id, quest, def, first, talks))
+				{
+					var itemId = QuestProgress.DeliveryItemId(goal);
+					var item = held.Where(i => i.TemplateId == itemId).OrderBy(i => i.Container == ContainerKind.Quest ? 0 : 1).ThenBy(i => i.Slot).FirstOrDefault();
+					if (item == null || await GoalProgressOf(character.Id, quest, def, goal) >= GoalRequired(quest, def, goal))
+						continue;
+
+					items.Add(new KnubotTradeItem(QuestProgress.TargetAcgHash(goal) ?? "", 0, GoalRequired(quest, def, goal), (uint)item.Container, character.Id, (uint)item.Slot));
+				}
+			}
+
+			return items;
 		}
 
 		/// <summary>
@@ -525,7 +567,7 @@ namespace Faolan.GameServer.Quest
 		///     by its whole count, so picking up three bricks at once is three of the three.
 		/// </param>
 		private async Task Advance(INetworkClient client, QuestGoalType triggerType, string targetName, uint? targetTemplateId = null, uint step = 1,
-			uint? npcTemplateId = null)
+			uint? npcTemplateId = null, bool includeDeliveries = true)
 		{
 			var character = client.Session.Character;
 			if (character == null || (string.IsNullOrEmpty(targetName) && targetTemplateId is null))
@@ -536,6 +578,10 @@ namespace Faolan.GameServer.Quest
 			var changed = false;
 			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
 			{
+				// The talk goals this trigger may advance. A greeting leaves the deliveries for the trade window.
+				IEnumerable<QuestGoalDefinition> Talks() => QuestProgress.MatchingGoals(def.Goals, triggerType, targetName, npcTemplateId)
+					.Where(g => includeDeliveries || !QuestProgress.IsDelivery(g));
+
 				// Match the goal to advance: a kill by the stable target template id with the name as fallback; a
 				// collect by its item id (TrailingRefId); an escort by the escortee's template (TrailingRefId); a loot
 				// by the bag's source NPC and the item received; a talk by the greeted NPC.
@@ -552,7 +598,7 @@ namespace Faolan.GameServer.Quest
 					QuestGoalType.LootFromNpc => QuestProgress.MatchingLootGoal(def.Goals, targetName, targetTemplateId ?? 0, npcTemplateId),
 					QuestGoalType.Escort      => QuestProgress.MatchingEscortGoal(def.Goals, targetTemplateId ?? 0),
 					QuestGoalType.UseWorldObject => QuestProgress.MatchingUseObjectGoal(def.Goals, targetTemplateId ?? 0),
-					_                         => await FirstOpenGoal(character.Id, quest, def, QuestProgress.MatchingGoals(def.Goals, triggerType, targetName, npcTemplateId))
+					_                         => await FirstOpenGoal(character.Id, quest, def, Talks())
 				};
 
 				// A talk hands over everything the NPC is owed at once: every open goal of the phase that aims at it, not only
@@ -561,7 +607,7 @@ namespace Faolan.GameServer.Quest
 				// frames 46679-46830). Goals in a later phase still wait for their turn: "The Barmaid" asks Tina about the
 				// letter (Phase 1) and only then about Nadini (Phase 2), two separate talks.
 				var goals = triggerType == QuestGoalType.TalkToNpc && single != null
-					? await OpenGoalsOfPhase(character.Id, quest, def, single, QuestProgress.MatchingGoals(def.Goals, triggerType, targetName, npcTemplateId))
+					? await OpenGoalsOfPhase(character.Id, quest, def, single, Talks())
 					: single == null ? [] : new List<QuestGoalDefinition> { single };
 				foreach (var goal in goals)
 				{

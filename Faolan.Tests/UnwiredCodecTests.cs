@@ -30,8 +30,6 @@ namespace Faolan.Tests
 			["SpellBookCodec"] = "the spell book rides the login snapshot instead, so the standalone message has no caller",
 			["AreaFormulaCodec"] = "area/cone target selection - unblocked by Spell.AreaRadius (#349) but the selection itself is not implemented",
 			["CrimeCodec"] = "blocked on the criminal system itself (#503)",
-			["KnubotStartTradeCodec"] = "the NPC trade window is not implemented",
-			["KnubotFinishTradeCodec"] = "the NPC trade window is not implemented",
 			["ClientAddGuildRenownCodec"] = "guild renown is never awarded, so nothing calls it",
 			["CharacterActionCodec"] = "a create-editor record the live create flow omits; the client accepts creation without it",
 

@@ -1198,6 +1198,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("NpcTemplateId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint?>("TradeLineId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("Verified")
                         .HasColumnType("INTEGER");
 

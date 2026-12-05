@@ -108,6 +108,18 @@ namespace Faolan.Core.Database.Tables
 		/// </summary>
 		public bool ClientScriptOnNpc { get; set; }
 
+		/// <summary>
+		///     The LDB id (category 50002) of this screen's line after which a quest hand-in opens the trade window, or null
+		///     when the screen opens none.
+		/// </summary>
+		/// <remarks>
+		///     Retail sends <c>KnubotStartTrade</c> right after the NPC's "hand it over" line and holds the rest of the
+		///     screen until the client answers <c>KnubotFinishTrade</c>. Only then does it take the items, complete the
+		///     goals and say the closing line. The conversation import keeps the dialogue records only, so the
+		///     <c>conversation-trades</c> import module finds the line in the captures and stamps it here.
+		/// </remarks>
+		public uint? TradeLineId { get; set; }
+
 		public static uint ComputeId(uint npcTemplateId, string contentKey, uint discriminator)
 		{
 			return DerivedKey.From(npcTemplateId, contentKey, discriminator);
