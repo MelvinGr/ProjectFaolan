@@ -759,6 +759,12 @@ delta and the gaps either side of the band hold no observation at all:
 * quest above the player: lit at −2, dark at −7 → `−7 < T ≤ −2`
 * quest below the player: lit at +1, dark at +56 → `1 < T ≤ 56`
 
+A giver's own grants take the upper cutoff too (`QuestMarkerResolver.AboveLitBand`): a quest more than two
+levels above the player is not on offer, so it lights neither gold nor silver from the giver fold and the NPC falls
+through to the chain rule. Sassan is the case: he grants *Sassan's Hut* (level 5) and *Under Your Skin* (level 10),
+and retail takes him dark the instant the first is accepted, gold again only later on (a level 1-10 barbarian
+capture, frames 32204 and 106208). The lower cutoff is not applied to grants: its gap is fifty levels wide.
+
 **Necessary, not sufficient.** Being in an untouched line only lights an NPC 20% of the time, so level is
 the second gate rather than a replacement — and neither cutoff can be narrowed further here, since picking a
 number inside an unobserved gap would be inventing data. The

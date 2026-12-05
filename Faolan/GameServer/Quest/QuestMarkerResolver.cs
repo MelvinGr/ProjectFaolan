@@ -99,6 +99,15 @@ namespace Faolan.GameServer.Quest
 		/// </remarks>
 		public const int LitBandBelowPlayer = -2, LitBandAbovePlayer = 1;
 
+		/// <summary>
+		///     Whether a quest sits further above the player than any level retail lights a marker for
+		///     (<see cref="LitBandBelowPlayer" />). An unknown quest level (0) is never above the band.
+		/// </summary>
+		public static bool AboveLitBand(uint playerLevel, uint questLevel)
+		{
+			return questLevel > 0 && (int)playerLevel - (int)questLevel < LitBandBelowPlayer;
+		}
+
 		private readonly ICharacterQuestRepository _quests;
 		private readonly INpcRepository _npcs;
 		private readonly IWorldRepository _world;
@@ -262,6 +271,13 @@ namespace Faolan.GameServer.Quest
 				// xxx_mage-necromancer_login_play3 - Tina carries '?' at t=59.3 and 69.6, quest 10287 completes at
 				// t=101.7, and she is set to 0x00 at t=102.0, three packets, the instant it finishes.
 				if (held != null)
+					continue;
+
+				// Not on offer yet either: a quest further above the player than the lit band. Retail lights nothing for
+				// one - Sassan goes dark the instant his level 5 quest is taken although his level 10 one is still
+				// untaken, and turns gold for it only later (a level 1-10 barbarian capture, frames 32204 and 106208) -
+				// so it does not count as outstanding, and the NPC falls through to the chain rule below.
+				if (giverQuest != null && AboveLitBand(context.Character.Level, giverQuest.Level))
 					continue;
 
 				outstanding = true;
