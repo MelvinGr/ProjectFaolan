@@ -1148,8 +1148,10 @@ the ability re-grant. The set lives in the per-character `CharacterSpell` table 
 `GrantCharacterSpells` replays it on world entry (before the FullChar snapshot, via `SendLearnSpell`, so the
 client absorbs them silently — see `SendWorldEntry`), and `CaptureSpellImporter.ImportLearnedSpellsAsync` seeds captured characters from the grants in
 the pcaps (attributed via the grant's RpcHeader **receiver instance** = the character id; the GameCharAgent→
-GameCharInterface class pair disambiguates the 0x200A opcode collisions). Level-up auto-grant is not implemented —
-captures don't say which spell is learned at which level.
+GameCharInterface class pair disambiguates the 0x200A opcode collisions). Before the replay, `GrantCharacterSpells`
+catches the rows up with what the character's level grants: `GetStartingSpells` for its class and level, plus the
+race dance (`StartingData.RaceDance`, level 5). A ding grants only the band it crosses, so a character that dinged
+before a grant was known would otherwise never learn it. Spells bought in the feat tree are not in that set.
 
 The sibling ops `DispatchForgetSpell 0x200B`, `RemoveSpecialAbility 0x2053`, `UntrainSingleFeat 0x2011` and
 `PassiveAbilityEquip/Unequip` have zero packets on this class in any capture, so no byte-exact oracle.

@@ -328,11 +328,13 @@ unlock level — the assassin was 23 when captured, so all the data says is "by 
 conservative direction. Gated by `SeedContentTests.AbilitiesEveryLevelledClassEarns_ReachAllTwelveClasses`,
 which asserts both halves: the three reach twelve classes, and the class kit does not.
 
-A capture of the dings themselves states the unlock level exactly, and two classes have one. A fresh barbarian is
+A capture of the dings themselves states the unlock level exactly, and three classes have one. A fresh barbarian is
 granted Rest at 2, Path of Asura at 4, Hide at 5, and Search with its Reaver Stance and Blood Rage Stance at 10;
-a bear shaman holds Rest, Path of Asura and Renewal at 5 and is granted Search at 10, with no Hide by then. Their
-`ClassAbility` rows carry those levels (Path of Asura at 4 and Rest at 2 on the bear shaman too, inside the
-"by 5" its capture states). The other classes keep the upper bound until a capture of their dings lands.
+a fresh priest of Mitra is granted Rest at 2 and Path of Asura at 4, and holds neither Hide nor Search at 5;
+a bear shaman holds Rest, Path of Asura and Renewal at 5 and is granted Search at 10, with no Hide by then. Neither
+create burst carries Rest. Rest at 2 and Path of Asura at 4 hold for every class with a captured ding, so all twelve
+carry them (`DingGrantLevelTests`). Hide and Search keep the upper bound outside the barbarian and the bear shaman
+until a capture of another class's dings lands.
 
 ## Code
 
