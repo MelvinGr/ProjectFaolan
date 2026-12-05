@@ -535,6 +535,42 @@ namespace Faolan.Tests
 			return (world, player, pet, mob);
 		}
 
+		// A settled pet holds its ground while its slot behind the owner is close: a short step or a turn on the spot does
+		// not walk it. Once the slot is further off than PetSlotSlack it goes back into formation.
+		[Fact]
+		public void Tick_ASettledPet_OnlyMovesOnceItsSlotIsFarFromIt()
+		{
+			var world = new WorldState();
+			var player = Player(1, 0, 0);
+			player.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2); // facing +X
+			world.Place(player, 2040, player.Position, player.Rotation);
+			var pet = WorldEntity.ForNpc(20, 2040, new Vector3(-3, 0, 0), Quaternion.Identity, "Pet", EntityVitals.FromMax(100, 0, 100));
+			world.Place(pet, 2040, pet.Position, Quaternion.Identity);
+			pet.OwnerHandle = player.Handle;
+			pet.FollowTargetHandle = player.Handle;
+
+			for (var i = 0; i < 60; i++)
+				world.Tick(0.1);
+			Assert.True(pet.EscortFacing);
+			var stood = pet.Position;
+
+			// A short step and a quarter turn: the slot moves, but not far.
+			var effects = new List<WorldTickEffect>();
+			player.Position += new Vector3(1.5f, 0, 0);
+			player.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 3);
+			for (var i = 0; i < 20; i++)
+				effects.AddRange(world.Tick(0.1));
+			Assert.True(pet.EscortFacing, "a pet near its slot stays where it is");
+			Assert.Equal(stood, pet.Position);
+			Assert.DoesNotContain(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcFollow);
+
+			// Walked off: the slot is now well away, so the pet follows.
+			player.Position += new Vector3(4f, 0, 0);
+			effects.AddRange(world.Tick(0.1));
+			Assert.False(pet.EscortFacing);
+			Assert.Contains(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcFollow);
+		}
+
 		[Fact]
 		public void EscortSpot_TurnsTheOffsetWithTheLeader()
 		{

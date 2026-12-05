@@ -979,10 +979,13 @@ namespace Faolan.GameServer.World
 
 				if (e.EscortFacing)
 				{
-					var ax = leader.Position.X - e.EscortAnchor.X;
-					var az = leader.Position.Z - e.EscortAnchor.Z;
-					if (ax * ax + az * az <= EscortReleaseDistance * EscortReleaseDistance)
-						return; // still close: the client keeps her turned toward the player
+					// A pet stays put while its own slot behind the owner is within PetSlotSlack of where it stands, so
+					// a step, a strafe or a turn on the spot does not walk it; an escort goes by how far the player has
+					// walked from where she stood down.
+					if (e.OwnerHandle != null
+						? HorizontalDistance(e.Position, EscortSpot(leader, FollowOffset(e))) <= PetSlotSlack
+						: HorizontalDistance(leader.Position, e.EscortAnchor) <= EscortReleaseDistance)
+						return; // still close: the client keeps it turned toward the player
 
 					// The player has walked off: back into formation, bound from where she stands.
 					e.EscortFacing = false;
@@ -1414,6 +1417,10 @@ namespace Faolan.GameServer.World
 		internal const float EscortSettledDistance = 0.5f;
 
 		internal const float EscortReleaseDistance = 5f;
+
+		// How far a settled pet's slot behind its owner may drift from where the pet stands before the pet walks back to
+		// it. Inside this it holds its ground and only turns to face the owner.
+		internal const float PetSlotSlack = 4f;
 
 		// Leader movement under this per tick counts as standing still (client position jitter).
 		private const float EscortLeaderStillEpsilon = 0.05f;
