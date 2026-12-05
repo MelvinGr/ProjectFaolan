@@ -256,10 +256,16 @@ Three things make this the best-evidenced action on the page rather than the wea
 
 [V3: PlayerStanceCodecTests.RestCast_MatchesTheCapturedRecord]
 
-What the server emits is the cast. The regen rate while resting is not modelled: no capture measures
-it, and the tick's rates are corpus-verified (`RegenRates`) numbers a guessed rest multiplier would quietly
-break. `WorldEntity.RestingUntil` holds the channel — its length taken from the spell row, not chosen — so the
-tick can apply a real rate once one is measured.
+In the same frame as the cast, retail locks the Rest ability (template 269272) for 10 s with
+`DispatchLockTemplate`. `WorldEntity.RestingUntil` holds the channel, and its length comes from the spell row.
+While it runs, the zone tick heals the player every 0.5 s by 5% of max health and 5% of max stamina, capped at
+what is missing. Each tick is one `Resting` `StatDamageIIR` per pool that rose (health, then stamina: stat id,
+the new value and the rise, both ×100, caster the player, idx 1, spell 3164147, magnitude 6), followed by the
+changed currents. Once both pools are full, nothing is sent. When the player moves, the client cancels the
+cast; the server answers with the abort and the heal stops. Mana and energy are not healed: the capture's
+barbarian has neither, so their rates are unmeasured.
+Measured on the 1-10 barbarian capture: frame 55349 cast and lock, frames 55354..55381 ticks (+1987/39740 health,
++1950/39000 stamina), frame 55392 cancel, frame 55396 abort. The tick record is pinned by `RestTests`.
 
 ## `SetShadowCoverageIIR` (0xD6C1F0CC)
 
@@ -320,6 +326,12 @@ The universal pass yields exactly Search, Hide and Path of Asura, at level 23. T
 unlock level — the assassin was 23 when captured, so all the data says is "by 23", and granting at 23 is the
 conservative direction. Gated by `SeedContentTests.AbilitiesEveryLevelledClassEarns_ReachAllTwelveClasses`,
 which asserts both halves: the three reach twelve classes, and the class kit does not.
+
+A capture of the dings themselves states the unlock level exactly, and two classes have one. A fresh barbarian is
+granted Rest at 2, Path of Asura at 4, Hide at 5, and Search with its Reaver Stance and Blood Rage Stance at 10;
+a bear shaman holds Rest, Path of Asura and Renewal at 5 and is granted Search at 10, with no Hide by then. Their
+`ClassAbility` rows carry those levels (Path of Asura at 4 and Rest at 2 on the bear shaman too, inside the
+"by 5" its capture states). The other classes keep the upper bound until a capture of their dings lands.
 
 ## Code
 

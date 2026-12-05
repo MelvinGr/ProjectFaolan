@@ -632,7 +632,8 @@ row from the captured-spellbook source; ranks 2–5 have no other source.
 
 **`Level > 0` only, and that exclusion is the whole safety of it.** Every class auto-trains the four `Dance:`
 emotes at level 5, and a Level-0 record belongs to no class — mounts, pets, emotes and travel unlocks are
-restored from the character's own rows on login, never from a class query. It is the difference between 12 rows
+restored from the character's own rows on login, never from a class query. A character learns only its own race's dance (a capture's Cimmerian learns
+Dance: Cimmerian alone, at its level-5 ding), and the level path grants it from `StartingData.RaceDance`. It is the difference between 12 rows
 and 57.
 
 No captured character can be over-offered by this: the Herald spells all gate at 30+ and the only captured
