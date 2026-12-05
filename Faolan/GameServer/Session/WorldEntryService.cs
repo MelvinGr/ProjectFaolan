@@ -391,9 +391,25 @@ namespace Faolan.GameServer.Session
 		///     on every world entry (NecroL80 always relearns her 5, DemoL80 his 9); the client silently no-ops spells it
 		///     already knows. The set is the character's CharacterSpells rows.
 		/// </summary>
+		/// <remarks>
+		///     First it catches the rows up with what the character's level grants: the class spells the level path
+		///     teaches by now and the race dance. A character that dinged before a grant was known (the dance, a captured
+		///     <c>ClassSpell.GrantLevel</c>) would otherwise never learn it, because a ding grants only the band it
+		///     crosses. Spells bought in the feat tree are not in that set, so an untrained feat's spells stay forgotten.
+		/// </remarks>
 		private async Task GrantCharacterSpells(INetworkClient client)
 		{
 			var character = client.Session.Character;
+
+			var owed = (await _database.GetStartingSpells(character.Level, character.Class)).ToList();
+			if (StartingData.RaceDanceCrossed(character.Race, 0, character.Level) is { } dance)
+				owed.Add(dance);
+			var caughtUp = 0;
+			foreach (var spellId in owed)
+				if (await _database.AddCharacterSpell(character.Id, spellId))
+					caughtUp++;
+			if (caughtUp > 0)
+				_logger.LogInformation("GrantCharacterSpells: '{Name}' (level {Level}) learned {Count} spell(s) its level grants that it had missed.", character.Name, character.Level, caughtUp);
 
 			var spells = await _database.GetCharacterSpells(character.Id);
 			foreach (var spell in spells)
