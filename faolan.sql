@@ -347552,7 +347552,6 @@ INSERT INTO "SpellStatEffectCriteria" ("SpellId", "Sequence", "Pos", "CriterionI
 (5075612, 4, 1, 54, 2, 83);
 INSERT INTO "TravelDestinations" ("FromNodeId", "OptionId", "ArrivalX", "ArrivalY", "ArrivalZ", "Cost", "DelaySeconds", "DestinationMapId", "FromDialogueDirective", "NpcName") VALUES
 (52556955, 0, 759, 166, 1093, NULL, 0, 3000, FALSE, 'Juris'),
-(199677652, 0, 112, 70, 39, NULL, 0, 1092, FALSE, 'Laranga'),
 (234848275, 18389, 210, 11, 205, NULL, 6, 4579, TRUE, 'Tortage Smuggler'),
 (414918718, 0, 246.89999389648438, 11, 173.3000030517578, NULL, 0, 2003, FALSE, 'Lordana'),
 (475630799, 21157, 348.5, 82.80000305175781, 558.7999877929688, NULL, 0, 1000, TRUE, 'Wagoner Dhurin'),
@@ -347561,9 +347560,7 @@ INSERT INTO "TravelDestinations" ("FromNodeId", "OptionId", "ArrivalX", "Arrival
 (828448910, 29189, 1204, 298, 778, 70000, 0, 1090, FALSE, 'Wagoner Treva'),
 (974284754, 18429, 55, 158, 113, NULL, 0, 4022, FALSE, 'Tina'),
 (1021563361, 18435, 55, 158, 113, NULL, 0, 4022, FALSE, 'Tina'),
-(1031868877, 2041, 55, 158, 113, NULL, 0, 4022, FALSE, 'Tina'),
 (1081546589, 29125, 1136, 133, 223, 50000, 0, 1020, FALSE, 'Wagoner Cordelia'),
-(1103147752, 0, 64, 127.19999694824219, 319.6000061035156, NULL, 0, 4025, FALSE, 'Turach'),
 (1133968550, 18431, 55, 158, 113, NULL, 0, 4020, FALSE, 'Tina'),
 (1193242565, 17387, 349, NULL, 564, NULL, 3, 1000, TRUE, 'Wagoner Polus'),
 (1316858713, 0, 292.3999938964844, 44, 306.5, NULL, 0, 1004, FALSE, 'Fenor'),

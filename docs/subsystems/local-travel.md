@@ -138,6 +138,12 @@ Harvested, not hand-authored: `TravelDestinationExtractor` reads the branch from
 picks, the destination and arrival from the trip's own action, and the fare from the wallet delta across the
 conversation. The `travel-wiring` importer module writes them.
 
+A trip belongs to the player who opened the conversation: only that client's picks and its own teleport count. A
+dump can carry several clients, and another player's teleport after the recorded one said goodbye is no trip of
+this dialogue's. Missing that check shipped "Turach takes you to the Acheronian Ruins (4025)" off his "Goodbye",
+from a second character's teleport 36 s later in a level 1-10 barbarian capture (frame 24350). Retail closes
+Turach's window and moves nobody in both captures of that screen.
+
 ```zsh
 dotnet run --project Faolan.Importer -- --only travel-wiring --mode overwrite --captures <data-repo>/Captures
 ```

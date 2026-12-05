@@ -45,6 +45,7 @@ namespace Faolan.Importer.Extractors
 			// The live conversation: which NPC, which screen the player is looking at, which option they last clicked,
 			// and what the wallet did while it was open.
 			uint npc = 0;
+			uint talker = 0; // the player who opened it: in a multi-client dump, the only client whose picks and moves are its
 			var screen = new List<byte[]>(); // the packets of the screen currently on the player's display
 			var fromContentKey = "";
 			uint optionId = 0;
@@ -116,6 +117,7 @@ namespace Faolan.Importer.Extractors
 				// signals ConversationExtractor keys its own tree on, so the paths agree by construction.
 				if (p.IsDownload && p.TryParse(KnubotCodec.Parse, out var opened) && opened is KnubotOpenChatWindowIIR open)
 				{
+					talker = open.PlayerInstance;
 					npc = open.NpcHandle;
 					screen = [p.Bytes];
 					fromContentKey = "";
@@ -130,7 +132,7 @@ namespace Faolan.Importer.Extractors
 				// list, and a trip we cannot name the branch of is not one we can wire up.
 				if (!p.IsDownload && p.TryParse(KnubotCodec.Parse, out var picked) && picked is KnubotAnswerIIR pick)
 				{
-					if (!active)
+					if (!active || pick.PlayerInstance != talker)
 						continue;
 
 					var offered = ConversationGraph.OptionIdsOf(ConversationGraph.Columnize(screen));
@@ -183,6 +185,13 @@ namespace Faolan.Importer.Extractors
 				if (p is { IsDownload: true, SubOpcode: TeleportCodec.N3Opcode } && active && npc != 0 && fromContentKey.Length > 0)
 				{
 					if (!p.TryParse(TeleportCodec.Parse, out var teleport) || teleport is not N3TeleportIIR n3)
+						continue;
+
+					// Only the talker's own move. A multi-client dump carries every client's teleports, and another
+					// player's is no trip of this dialogue's: a level 1-10 barbarian capture shows a second character
+					// (0x0131B549) teleported to the Acheronian Ruins (4025) 36 s after the recorded one said goodbye
+					// to Turach, which was written up as "Turach takes you to 4025" and sent the player there.
+					if (n3.ClientInstance != talker)
 						continue;
 
 					// A named spawn point states no coordinates, so there is no arrival to record - the ACG
