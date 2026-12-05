@@ -94,6 +94,28 @@ namespace Faolan.Tests
 				[Edge(7, 0xA, from: "50002:2,50001:7,50001:0"), Edge(7, 0xB, from: "50002:3,50001:7,50001:0")], displayed));
 		}
 
+		// No screen has the menu on display: the one sharing the most of its buttons decides. Tina's night greeting
+		// offers [NIGHT TO DAY] (7 here) beside a quest button no other screen has; its quest variant, the same menu
+		// less that button, beats a screen offering [NIGHT TO DAY] alone.
+		[Fact]
+		public void BranchesThatDisagree_WithNoSameMenu_TakeTheClosestMenu()
+		{
+			const string displayed = "50002:1,50001:9,50001:7,50001:8,50001:0";
+			var borrowed = ConversationService.BorrowSameOption(
+				[Edge(7, 0xA, from: "50002:2,50001:7"), Edge(7, 0xB, from: "50002:3,50001:7,50001:8,50001:0")], displayed);
+
+			Assert.Equal(0xBu, borrowed?.ToNodeId);
+		}
+
+		// Two equally close screens that disagree still borrow nothing.
+		[Fact]
+		public void EquallyCloseMenusThatDisagree_BorrowNothing()
+		{
+			const string displayed = "50002:1,50001:9,50001:7,50001:0";
+			Assert.Null(ConversationService.BorrowSameOption(
+				[Edge(7, 0xA, from: "50002:2,50001:7,50001:0"), Edge(7, 0xB, from: "50002:3,50001:7,50001:0")], displayed));
+		}
+
 		// The tie-break never overrides a gate: a gated branch anywhere still borrows nothing.
 		[Fact]
 		public void TheSameMenu_NeverBorrowsPastAGate()

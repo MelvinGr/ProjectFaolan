@@ -56,6 +56,10 @@ namespace Faolan.Importer.Modules
 			foreach (var line in result.Report)
 				ctx.Out.WriteLine($"[conversations] {line}");
 
+			// The roots harvested before the map was recorded, for an NPC on more than one map: see PlaceMaplessRoots.
+			var (placed, duplicates, left) = await ConversationImportOps.PlaceMaplessRoots(ctx.Db);
+			ctx.Out.WriteLine($"[conversations] map-less roots of multi-map NPCs: {placed} given a map, {duplicates} dropped as copies of a mapped root, {left} left on every map");
+
 			var held = result.Protected > 0 ? $", {result.Protected} left as hand-verified" : "";
 
 			return new ImportResult(append

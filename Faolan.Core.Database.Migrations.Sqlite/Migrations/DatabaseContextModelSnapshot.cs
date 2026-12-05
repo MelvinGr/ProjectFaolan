@@ -1132,6 +1132,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<int?>("ConditionQuestState")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint?>("MapId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<uint>("NodeId")
                         .HasColumnType("INTEGER");
 

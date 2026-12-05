@@ -113,7 +113,7 @@ namespace Faolan.Importer.Captures
 
 				db.ConversationEntries.Add(new ConversationEntry
 				{
-					Id = ConversationEntry.ComputeId(e.NpcTemplateId, e.Trigger, e.TriggerWorldObjectId, e.ConditionQuestId, e.ConditionQuestState, e.RequiresRepeatGreeting),
+					Id = ConversationEntry.ComputeId(e.NpcTemplateId, e.Trigger, e.TriggerWorldObjectId, e.ConditionQuestId, e.ConditionQuestState, e.RequiresRepeatGreeting, e.MapId),
 					NpcName = e.NpcName,
 					NpcTemplateId = e.NpcTemplateId,
 					Trigger = e.Trigger,
@@ -123,6 +123,7 @@ namespace Faolan.Importer.Captures
 					ConditionQuestId = e.ConditionQuestId,
 					ConditionQuestState = e.ConditionQuestState,
 					RepeatGreeting = e.RequiresRepeatGreeting,
+					MapId = e.MapId,
 					NodeId = e.NodeId
 				});
 				entries++;
@@ -302,7 +303,7 @@ namespace Faolan.Importer.Captures
 					continue;
 				}
 
-				var id = ConversationEntry.ComputeId(e.NpcTemplateId, e.Trigger, e.TriggerWorldObjectId, e.ConditionQuestId, e.ConditionQuestState, e.RequiresRepeatGreeting);
+				var id = ConversationEntry.ComputeId(e.NpcTemplateId, e.Trigger, e.TriggerWorldObjectId, e.ConditionQuestId, e.ConditionQuestState, e.RequiresRepeatGreeting, e.MapId);
 				if (storedEntries.TryGetValue(id, out var storedNode))
 				{
 					if (storedNode != e.NodeId)
@@ -322,6 +323,7 @@ namespace Faolan.Importer.Captures
 					ConditionQuestId = e.ConditionQuestId,
 					ConditionQuestState = e.ConditionQuestState,
 					RepeatGreeting = e.RequiresRepeatGreeting,
+					MapId = e.MapId,
 					NodeId = e.NodeId
 				});
 				storedEntries[id] = e.NodeId;
@@ -388,6 +390,100 @@ namespace Faolan.Importer.Captures
 		///     and the rows skipped as hand-verified. <c>Report</c> carries what the fold could not do cleanly - a
 		///     content group it had to discriminate, a branch whose option list was never captured.
 		/// </summary>
+		/// <summary>
+		///     Gives a map to the stored roots that have none, for an NPC type that stands on more than one map, where the
+		///     evidence settles which.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         The roots harvested before the map was recorded answer a click on every map, which is wrong only for the
+		///         NPC types placed on two or more: Tina (2805) on day and night Tortage. Two pieces of evidence, the
+		///         stronger first:
+		///     </para>
+		///     <list type="bullet">
+		///         <item>A root that already names a map opens the same screen: the map-less copy is that greeting.</item>
+		///         <item>
+		///             The root's quest gate: the gating quest's line is set on one of the NPC's maps, or its region
+		///             (the journal's "Tortage daytime" 4 / "Tortage nighttime" 5, QuestLine.RegionRefId) is the region of
+		///             exactly one of them. A map's region is the one every quest line set on that map carries. Tina's
+		///             13041 root is gated on "Dry Times", a region-4 line, so it is her day greeting (4020).
+		///         </item>
+		///     </list>
+		///     A root neither settles keeps no map. Re-keying a root changes its derived id, so it is removed and added
+		///     back; where the map-tagged copy already exists the map-less one is simply removed.
+		/// </remarks>
+		public static async Task<(int Placed, int Duplicates, int Left)> PlaceMaplessRoots(DatabaseContext db)
+		{
+			var mapsByTemplate = (await db.NpcSpawns.AsNoTracking().Select(s => new { s.NpcTemplateId, s.MapId }).Distinct().ToListAsync())
+				.GroupBy(x => x.NpcTemplateId)
+				.ToDictionary(g => g.Key, g => g.Select(x => x.MapId).ToHashSet());
+			var lines = await db.QuestLines.AsNoTracking().Select(l => new { l.QuestLineId, l.MapRefId, l.RegionRefId }).ToListAsync();
+			var lineById = lines.GroupBy(l => l.QuestLineId).ToDictionary(g => g.Key, g => g.First());
+			var regionOfMap = lines.Where(l => l is { MapRefId: not 0, RegionRefId: not 0 })
+				.GroupBy(l => l.MapRefId)
+				.Where(g => g.Select(l => l.RegionRefId).Distinct().Count() == 1)
+				.ToDictionary(g => g.Key, g => g.First().RegionRefId);
+			var lineOfQuest = await db.QuestDefinitions.AsNoTracking().ToDictionaryAsync(q => q.QuestId, q => q.QuestLineId);
+
+			var all = await db.ConversationEntries.ToListAsync();
+			var ids = all.Select(e => e.Id).ToHashSet();
+			int placed = 0, duplicates = 0, left = 0;
+			foreach (var e in all.Where(e => e.MapId == null).ToList())
+			{
+				if (!mapsByTemplate.TryGetValue(e.NpcTemplateId, out var maps) || maps.Count < 2)
+					continue;
+
+				uint? map = null;
+				var sameScreen = all.Where(o => o.MapId != null && o.NpcTemplateId == e.NpcTemplateId && o.Trigger == e.Trigger && o.NodeId == e.NodeId)
+					.Select(o => o.MapId!.Value)
+					.Distinct()
+					.ToList();
+				if (sameScreen.Count == 1)
+					map = sameScreen[0];
+				else if (e.ConditionQuestId is { } quest && lineOfQuest.TryGetValue(quest, out var lineId) && lineById.TryGetValue(lineId, out var line))
+				{
+					if (maps.Contains(line.MapRefId))
+						map = line.MapRefId;
+					else if (maps.Where(m => regionOfMap.TryGetValue(m, out var r) && r == line.RegionRefId).ToList() is [var only])
+						map = only;
+				}
+
+				if (map == null)
+				{
+					left++;
+					continue;
+				}
+
+				var moved = new ConversationEntry
+				{
+					NpcName = e.NpcName,
+					NpcTemplateId = e.NpcTemplateId,
+					Trigger = e.Trigger,
+					TriggerWorldObjectId = e.TriggerWorldObjectId,
+					ConditionQuestId = e.ConditionQuestId,
+					ConditionQuestState = e.ConditionQuestState,
+					RepeatGreeting = e.RepeatGreeting,
+					MapId = map,
+					NodeId = e.NodeId
+				};
+				moved.Id = moved.ComputeId();
+				db.ConversationEntries.Remove(e);
+				ids.Remove(e.Id);
+				if (!ids.Add(moved.Id))
+				{
+					duplicates++;
+					continue;
+				}
+
+				db.ConversationEntries.Add(moved);
+				all.Add(moved);
+				placed++;
+			}
+
+			await db.SaveChangesAsync();
+			return (placed, duplicates, left);
+		}
+
 		public sealed record ConversationImportResult(int Nodes, int Edges, int Entries, int Protected, List<string> Report);
 
 		/// <summary>

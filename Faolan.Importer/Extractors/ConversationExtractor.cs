@@ -10,6 +10,7 @@ using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Codecs.Spawn;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Protobuf;
 using Faolan.Importer.Captures;
 
@@ -52,7 +53,8 @@ namespace Faolan.Importer.Extractors
 		string ParentContentKey = "",
 		uint OptionId = 0,
 		bool RepeatGreeting = false,
-		bool? RequiresRepeatGreeting = null);
+		bool? RequiresRepeatGreeting = null,
+		uint? MapId = null);
 
 	// Reconstructs each NPC's dialogue as a tree of screens keyed by answer-index path, from the captured request/
 	// response flow. The grammar (memory protocol_conversation_routing): a conversation instance = TalkToNpc(f3=0)
@@ -183,10 +185,22 @@ namespace Faolan.Importer.Extractors
 			// Keyed by the clicked handle, which is the specific NPC the player re-approached.
 			var greeted = new HashSet<uint>();
 			var instanceRepeat = false;
+			// The playfield the player is on, and the one they were on when the active instance opened. One NPC type can
+			// stand on several maps and say different things on each (Tina by day and by night), so the map is part of
+			// what a greeting is. Cleared, never kept, on a map change that will not parse or is an epic copy - the same
+			// rule NpcSpawnExtractor follows, so a greeting is never credited to the map the player just left.
+			uint currentMap = 0;
+			uint instanceMap = 0;
 
 			foreach (var p in packets)
 			{
 				index++;
+				if (p is { IsIirCarrier: true, SubOpcode: PlayfieldFCodec.Opcode })
+				{
+					currentMap = p.TryParse(PlayfieldFCodec.Parse, out var change) && !change.Proxy.IsEpic ? change.MapId : 0;
+					continue;
+				}
+
 				if (p is { IsDownload: false, IsIirCarrier: true, SubOpcode: BehaviorControlCenterCodec.Opcode })
 				{
 					if (!p.TryParse(BehaviorControlCenterCodec.Parse, out var interact))
@@ -216,6 +230,7 @@ namespace Faolan.Importer.Extractors
 					// A greeting opens a new conversation instance: flush the previous one's last screen, then reset.
 					Flush();
 					active = true;
+					instanceMap = currentMap;
 					serverInitiated = false;
 					serverNpcTemplate = 0;
 					serverTrigger = null;
@@ -242,6 +257,7 @@ namespace Faolan.Importer.Extractors
 					// an active instance is that instance's own, and is collected as a response below.
 					Flush();
 					active = true;
+					instanceMap = currentMap;
 					serverInitiated = true;
 					serverNpcTemplate = 0; // resolved from the first text screen's `npcname` parameter
 					// Gate the conversation on the quest beat it belongs to. Casilda's two server-opened screens
@@ -393,7 +409,8 @@ namespace Faolan.Importer.Extractors
 						: null,
 					GrantQuestId: grant, QuestContextId: instanceContext, ServerInitiated: serverInitiated,
 					TriggerWorldObjectId: serverTrigger, QuestStates: new Dictionary<uint, QuestState>(instanceQuests),
-					ParentContentKey: parentContentKey, OptionId: optionId, RepeatGreeting: instanceRepeat));
+					ParentContentKey: parentContentKey, OptionId: optionId, RepeatGreeting: instanceRepeat,
+					MapId: instanceMap == 0 ? null : instanceMap));
 			}
 		}
 
@@ -501,7 +518,7 @@ namespace Faolan.Importer.Extractors
 
 		public static List<ConversationWalk> Merge(IEnumerable<ConversationWalk> all)
 		{
-			var best = new Dictionary<(string, uint, string, uint?, QuestState?, uint?, bool?), (int score, ConversationWalk entry)>();
+			var best = new Dictionary<(string, uint, string, uint?, QuestState?, uint?, bool?, uint?), (int score, ConversationWalk entry)>();
 			foreach (var e in all)
 			{
 				var identity = WalkIdentity(e);
@@ -513,7 +530,8 @@ namespace Faolan.Importer.Extractors
 				// "{hidegoodbye}Friend?" opener) loses to the longer.
 				// RequiresRepeatGreeting likewise: a first-meeting welcome and its terse repeat are one screen at one
 				// answer path with the same quest state, so without it the packet-count tiebreak drops one of them.
-				var key = (identity, e.TypeId, e.AnswerPath, e.ConditionQuestId, e.ConditionQuestState, e.TriggerWorldObjectId, e.RequiresRepeatGreeting);
+				// And the map, for the same reason: one NPC type on two maps has a greeting per map.
+				var key = (identity, e.TypeId, e.AnswerPath, e.ConditionQuestId, e.ConditionQuestState, e.TriggerWorldObjectId, e.RequiresRepeatGreeting, e.MapId);
 				var score = e.Packets.Count;
 				if (!best.TryGetValue(key, out var cur) || score > cur.score)
 				{
