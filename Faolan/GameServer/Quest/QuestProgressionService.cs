@@ -109,6 +109,8 @@ namespace Faolan.GameServer.Quest
 
 			await _database.SetCharacterQuest(character.Id, questId, QuestState.Active, goalRequired: goalRequired, goalTargetName: goalTargetName);
 			_outbound.ForgetQuestMarkers(character.Id);
+			if (def != null)
+				await GrantHandedOverItems(client, def);
 			_logger.LogInformation("Quest {QuestId} granted to {Name} from {Source} (goalRequired={Req}, target={Target}).", questId, character.Name, source, goalRequired,
 				goalTargetName ?? "-");
 			return def;
@@ -484,7 +486,7 @@ namespace Faolan.GameServer.Quest
 					QuestGoalType.LootFromNpc => QuestProgress.MatchingLootGoal(def.Goals, targetName, targetTemplateId ?? 0, npcTemplateId),
 					QuestGoalType.Escort      => QuestProgress.MatchingEscortGoal(def.Goals, targetTemplateId ?? 0),
 					QuestGoalType.UseWorldObject => QuestProgress.MatchingUseObjectGoal(def.Goals, targetTemplateId ?? 0),
-					_                         => QuestProgress.MatchingGoal(def.Goals, triggerType, targetName, npcTemplateId)
+					_                         => await FirstOpenGoal(character.Id, quest, def, QuestProgress.MatchingGoals(def.Goals, triggerType, targetName, npcTemplateId))
 				};
 				if (goal == null)
 					continue;
@@ -669,6 +671,47 @@ namespace Faolan.GameServer.Quest
 		///     How many of <paramref name="itemId" /> the character holds, summed across slots: a stack can be split over
 		///     several cells, and a split stack is still the items.
 		/// </summary>
+		/// <summary>
+		///     Gives the player what the quest giver hands over as the quest starts (<see cref="QuestProgress.HandedOverItems" />),
+		///     topping up to the count its delivery asks for, so a hand-in such as "Give Laranga's letter to Tina" has
+		///     something to hand in.
+		/// </summary>
+		/// <remarks>
+		///     Called before the quest's QuestFullUpdate, the order retail sends them in (DispatchAddItem 222055, then the
+		///     QuestFullUpdate for 10287, both in packet 31396 of the 1-10 barbarian capture). What the player already
+		///     holds is not granted again, so an item an earlier stage of the chain had them fetch is not duplicated.
+		/// </remarks>
+		private async Task GrantHandedOverItems(INetworkClient client, QuestDefinition def)
+		{
+			var character = client.Session.Character;
+			foreach (var (itemId, count) in QuestProgress.HandedOverItems(def.Goals))
+			{
+				var held = await HeldCount(character.Id, itemId);
+				if (held >= count)
+					continue;
+
+				if (await _economy.GrantItemToBackpack(client, itemId, count - held) == null)
+					_logger.LogWarning("Quest {Quest}: could not hand {Char} item {Item} x{Count} for its delivery.", def.QuestId, character.Name, itemId, count - held);
+			}
+		}
+
+		/// <summary>
+		///     The first of <paramref name="candidates" /> not yet at its required count, or the first candidate when all
+		///     are done, so a re-fired trigger on a finished objective still meets the caller's re-fire guard.
+		/// </summary>
+		private async Task<QuestGoalDefinition?> FirstOpenGoal(uint characterId, CharacterQuest quest, QuestDefinition def, IEnumerable<QuestGoalDefinition> candidates)
+		{
+			QuestGoalDefinition? first = null;
+			foreach (var goal in candidates)
+			{
+				first ??= goal;
+				if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal))
+					return goal;
+			}
+
+			return first;
+		}
+
 		private async Task<uint> HeldCount(uint characterId, uint itemId)
 		{
 			return (await _database.GetCharacterItems(characterId)).Where(i => i.TemplateId == itemId).Aggregate(0u, (sum, i) => sum + Math.Max(1u, i.Count));
@@ -719,7 +762,10 @@ namespace Faolan.GameServer.Quest
 			await _database.SetCharacterQuest(character.Id, nextQuestId, QuestState.Active, 0, nextGoal?.RequiredCount ?? 0, nextGoal?.TargetName);
 			_outbound.ForgetQuestMarkers(character.Id);
 			if (nextDef != null)
+			{
+				await GrantHandedOverItems(client, nextDef);
 				await _outbound.SendQuestFullUpdate(client, nextDef);
+			}
 
 			// If the next stage is "talk to NPC X" - 13563 loot leading to 13480 talk Casilda - push X's '?' marker now.
 			// The supersession happens away from X, at Tuut's corpse, so without this the marker would not appear until
