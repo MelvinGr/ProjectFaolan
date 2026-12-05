@@ -258,14 +258,15 @@ Three things make this the best-evidenced action on the page rather than the wea
 
 In the same frame as the cast, retail locks the Rest ability (template 269272) for 10 s with
 `DispatchLockTemplate`. `WorldEntity.RestingUntil` holds the channel, and its length comes from the spell row.
-While it runs, the zone tick heals the player every 0.5 s by 5% of max health and 5% of max stamina, capped at
-what is missing. Each tick is one `Resting` `StatDamageIIR` per pool that rose (health, then stamina: stat id,
-the new value and the rise, both ×100, caster the player, idx 1, spell 3164147, magnitude 6), followed by the
-changed currents. Once both pools are full, nothing is sent. When the player moves, the client cancels the
-cast; the server answers with the abort and the heal stops. Mana and energy are not healed: the capture's
-barbarian has neither, so their rates are unmeasured.
+While it runs, the zone tick heals the player every 0.5 s by 5% of max health, stamina and mana and 10% of max
+energy, each capped at what is missing. Each tick is one `Resting` `StatDamageIIR` per pool that rose, in retail's
+order: health, stamina, mana, then the sprint bar at the new energy followed by energy's own record (stat id, the
+new value and the rise, ×100 for the vitals and as-is for energy, which the session already holds ×100; caster
+the player, idx 1, spell 3164147, magnitude 6), followed by the changed currents. Once every pool is full, nothing
+is sent. When the player moves, the client cancels the cast; the server answers with the abort and the heal stops.
 Measured on the 1-10 barbarian capture: frame 55349 cast and lock, frames 55354..55381 ticks (+1987/39740 health,
-+1950/39000 stamina), frame 55392 cancel, frame 55396 abort. The tick record is pinned by `RestTests`.
++1950/39000 stamina, +1400/14000 energy), frame 55392 cancel, frame 55396 abort. Mana's 5% is from a 5-10 bear
+shaman capture (+2010 a tick beside +1860 health and +1770 stamina). The tick records are pinned by `RestTests`.
 
 ## `SetShadowCoverageIIR` (0xD6C1F0CC)
 

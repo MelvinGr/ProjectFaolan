@@ -250,6 +250,13 @@ namespace Faolan.GameServer.World
 		Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta);
 
 		/// <summary>
+		///     One rest tick on the resting player: a <c>Resting</c> StatDamageIIR per pool that rose, in retail's order -
+		///     health, stamina, mana, then the sprint bar at the new energy and energy's own record. A pool whose gain is 0
+		///     sends nothing. The vitals are player-facing and the record carries them x100; energy is already x100.
+		/// </summary>
+		Task SendRestTick(INetworkClient client, uint handle, RestGain gains, EntityVitals vitals, uint energyGain, uint energy);
+
+		/// <summary>
 		///     The "resurrection point discovered" banner: retail's toast, sent in the same frame as the spots re-send.
 		/// </summary>
 		/// <param name="nameKey">
@@ -376,6 +383,5 @@ namespace Faolan.GameServer.World
 		///     the viewer.
 		/// </summary>
 		Task SendPetAttackAnimation(INetworkClient client, uint petHandle, uint targetHandle, uint damage, uint swingCounter, SwingDirection direction, NpcSwing swing);
-
 	}
 }
