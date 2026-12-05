@@ -69,6 +69,39 @@ namespace Faolan.Tests
 			Assert.False(QuestProgress.AllGoalsComplete([real, partial], g => g.GoalId == 100 ? 1u : 0u));
 		}
 
+		// The Tortage stall props: three goals of one phase, open together. The first two met leave the phase open, so
+		// retail sends them Satisfied alone; an Advanced would switch off the props still to be picked up.
+		[Fact]
+		public void PhaseComplete_ParallelGoals_CloseTogether()
+		{
+			var cleaver = GoalReq(6499, 1);
+			var leather = GoalReq(6514, 1);
+			var pin = GoalReq(6515, 1);
+			foreach (var g in new[] { cleaver, leather, pin })
+				g.Phase = 1;
+			QuestGoalDefinition[] goals = [cleaver, leather, pin];
+			var done = new HashSet<uint> { 6515 };
+
+			Assert.False(QuestProgress.PhaseComplete(goals, pin, g => done.Contains(g.GoalId) ? 1u : 0u));
+			done.Add(6514);
+			Assert.False(QuestProgress.PhaseComplete(goals, leather, g => done.Contains(g.GoalId) ? 1u : 0u));
+			done.Add(6499);
+			Assert.True(QuestProgress.PhaseComplete(goals, cleaver, g => done.Contains(g.GoalId) ? 1u : 0u));
+		}
+
+		// A chained goal (10238 g1448, phase 1, before g3490 in phase 2) closes its phase alone: the Advanced retail sends.
+		[Fact]
+		public void PhaseComplete_ChainedGoal_ClosesItsOwnPhase()
+		{
+			var first = GoalReq(1448, 1);
+			var second = GoalReq(3490, 1);
+			first.Phase = 1;
+			second.Phase = 2;
+
+			Assert.True(QuestProgress.PhaseComplete([first, second], first, g => g.GoalId == 1448 ? 1u : 0u));
+			Assert.False(QuestProgress.PhaseComplete([first, second], first, _ => 0u));
+		}
+
 		[Fact]
 		public void BuildQuestFullUpdate_MatchesCasildaCapture()
 		{

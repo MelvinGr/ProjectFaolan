@@ -362,7 +362,7 @@ namespace Faolan.GameServer.Quest
 				if (await AllGoalsComplete(character.Id, quest, def, goal, required))
 					await CompleteObjective(client!, character, quest, def!, goal, required);
 				else
-					await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, true); // this goal done, others pending -> Satisfied + Advanced
+					await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, true, await PhaseComplete(character.Id, quest, def, goal, required));
 
 				_logger.LogInformation("Quest {Quest} goal {Goal} solved (reach) for {Char}.", quest.QuestId, goalId, character.Name);
 			}
@@ -586,7 +586,8 @@ namespace Faolan.GameServer.Quest
 				// An objective tick - 2/5 kills, or one of several goals done: refresh the HUD and leave the quest
 				// Active. A tick that reaches the required count says Satisfied even though the quest as a whole is not
 				// done, which is what retail sends on the third of three stone bricks, and it closes with Advanced.
-				await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, progress >= required);
+				await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, progress >= required,
+					progress >= required && await PhaseComplete(character.Id, quest, def, goal, progress));
 				await _agents.SendSystemMessage(character.Id, $"Objective {progress}/{required}.");
 			}
 
@@ -743,9 +744,21 @@ namespace Faolan.GameServer.Quest
 		/// </remarks>
 		private async Task<bool> AllGoalsComplete(uint characterId, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition justTicked, uint justProgress)
 		{
+			return QuestProgress.AllGoalsComplete(def.Goals, await ProgressAfterTick(characterId, quest, def, justTicked, justProgress));
+		}
+
+		private async Task<bool> PhaseComplete(uint characterId, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition justTicked, uint justProgress)
+		{
+			return QuestProgress.PhaseComplete(def.Goals, justTicked, await ProgressAfterTick(characterId, quest, def, justTicked, justProgress));
+		}
+
+		// Every goal's progress as it stands once `justTicked` has moved to `justProgress`.
+		private async Task<Func<QuestGoalDefinition, uint>> ProgressAfterTick(uint characterId, CharacterQuest quest, QuestDefinition def,
+			QuestGoalDefinition justTicked, uint justProgress)
+		{
 			var primary = QuestProgress.InPlayOrder(def.Goals).FirstOrDefault();
 			var rows = await _database.GetCharacterQuestGoals(characterId, quest.QuestId);
-			return QuestProgress.AllGoalsComplete(def.Goals, g =>
+			return g =>
 			{
 				if (g.GoalId == justTicked.GoalId)
 					return justProgress;
@@ -753,7 +766,7 @@ namespace Faolan.GameServer.Quest
 					return quest.GoalProgress;
 
 				return rows.FirstOrDefault(r => r.GoalId == g.GoalId)?.Progress ?? 0;
-			});
+			};
 		}
 
 		/// <summary>
@@ -914,7 +927,12 @@ namespace Faolan.GameServer.Quest
 		///     <code>
 		///     still short of the count        -&gt; QuestGoal(Progress)
 		///     count reached, quest not done   -&gt; QuestGoal(Satisfied), QuestGoal(Advanced)
+		///     count reached, phase still open -&gt; QuestGoal(Satisfied)
 		///     </code>
+		///     <para>
+		///         The last line is a goal with open siblings in its phase (see <c>QuestProgress.PhaseComplete</c>): the
+		///         step has not closed, so there is nothing to hand off.
+		///     </para>
 		///     <para>
 		///         Advanced is the hand-off marker on the goal being left behind: it rides in the same frame as that goal's
 		///         own Satisfied, and the successor goal's Satisfied follows whenever it is actually solved, up to eight
@@ -927,13 +945,13 @@ namespace Faolan.GameServer.Quest
 		///         Satisfied then QuestIIR 2/4 and no Advanced. No QuestIIR appears in any Progress or Advanced frame.]
 		///     </para>
 		/// </remarks>
-		private async Task SendGoalUpdate(INetworkClient client, uint questId, uint goalId, bool satisfied)
+		private async Task SendGoalUpdate(INetworkClient client, uint questId, uint goalId, bool satisfied, bool closesPhase)
 		{
 			await _outbound.SendQuestGoal(client, questId, goalId, satisfied
 				? QuestGoalUpdate.Satisfied
 				: QuestGoalUpdate.Progress);
 
-			if (satisfied)
+			if (satisfied && closesPhase)
 				await _outbound.SendQuestGoal(client, questId, goalId, QuestGoalUpdate.Advanced);
 		}
 
