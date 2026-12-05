@@ -197,6 +197,19 @@ Rules and edge cases:
   appearance, so its `insert` behaves like `upsert`. The full append, with nothing upstream overwritten:
   `--only npcs --mode insert --skip items,spell-effects,spells` and then
   `--only npc-placements,npc-disposition,npc-type-appearance,npc-script-events,npc-combo-class,npc-death-behaviors,npc-ambient-animations,npc-follow-pairs --mode insert --skip items,spell-effects,spells,npcs,quests,maps,world-objects,conversations`.
+  Run `--only items --mode insert` before it: an appended spawn's equipment references its item rows, and an item
+  the stored catalog lacks fails the whole append on a foreign key.
+- **A whole capture, appended.** The order that leaves nothing upstream overwritten:
+  1. `--only items --mode insert`
+  2. `--only quests,quest-wiring,quest-rewards,quest-reward-items --skip items,spell-effects,spells,npcs,maps,world-objects`
+  3. the NPC append and its follow-ups (above)
+  4. `--only world-objects --mode insert --skip items,spell-effects,spells,npcs,maps,quests`
+  5. the conversations append, then `--only rdb-quest-text` (above)
+
+  Steps 2 and 4 are upserts, so a value captured at one moment (a quest's `Level`, `BandLevel` and
+  `QuestLineFlags`, an item's `Type`, a door's open or closed `GeometryName`) is replaced by the last capture's.
+  Diff the database against its backup afterwards: a blank that was filled is the append working, while a value
+  that changed between two captures is a disagreement to restore from the backup rather than accept.
 - **Characters** advertise `insert` (the default: add what is missing, never touch an existing row) and
   `overwrite`, which is the **refresh**: a character whose row carries `Character.ImportedFromCapture` is deleted
   and rebuilt from the current corpus, so a re-dumped capture can update an imported bag / worn set / stat sheet

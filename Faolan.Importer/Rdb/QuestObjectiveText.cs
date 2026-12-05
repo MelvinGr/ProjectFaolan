@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace Faolan.Importer.Rdb
@@ -74,7 +75,28 @@ namespace Faolan.Importer.Rdb
 		// candidate: the caller takes it through `UniqueCatalogName`, which accepts it when exactly one NPC template is
 		// named that. A role several templates carry ("the Tortage Smuggler", "the Refugee from Corvo") would complete
 		// on any of them, so it stays unwired.
-		public readonly record struct ObjectiveRead(bool IsTalkShape, string? Recipient, uint? RequiredLevel, string? RequiredRankTitle, uint? RequiredRank, string? DescribedRecipient = null);
+		//
+		// `RecipientTail` is the sentence from the recipient's first word on, for `ExtendToCatalogName`.
+		public readonly record struct ObjectiveRead(bool IsTalkShape, string? Recipient, uint? RequiredLevel, string? RequiredRankTitle, uint? RequiredRank, string? DescribedRecipient = null,
+			string? RecipientTail = null);
+
+		// The longest catalog name the sentence states from the recipient on, when the recipient itself is not one.
+		// `Recipient` stops after two Capitalised words, so "…to Red Hand Sergeant" reads "Red Hand"; a name that
+		// continues the recipient word for word in the sentence is the NPC the sentence means. Returns the recipient
+		// unchanged when it is a catalog name, or when no longer name continues it.
+		public static string ExtendToCatalogName(string recipient, string? tail, IEnumerable<string?> catalogNames)
+		{
+			if (tail is not { Length: > 0 } || catalogNames.Any(n => string.Equals(n, recipient, StringComparison.OrdinalIgnoreCase)))
+				return recipient;
+
+			var longer = catalogNames
+				.Where(n => n is { Length: > 0 } && n.Length > recipient.Length && tail.StartsWith(n, StringComparison.OrdinalIgnoreCase)
+				            && (tail.Length == n.Length || !char.IsLetterOrDigit(tail[n.Length])))
+				.Select(n => n!)
+				.OrderByDescending(n => n.Length)
+				.FirstOrDefault();
+			return longer ?? recipient;
+		}
 
 		// Catalog names held by exactly one template, mapped case-insensitively to the catalog spelling. The set
 		// `DescribedRecipient` is resolved against.
@@ -121,17 +143,19 @@ namespace Faolan.Importer.Rdb
 				: objective;
 
 			// "Ask X about Y" names X directly after the verb; every other shape names it after a to/with.
-			var named = ask.Success
-				? ask.Groups[1].Value
+			var nameGroup = ask.Success
+				? ask.Groups[1]
 				: Recipient.Matches(nameText) is { Count: > 0 } m
-					? m[^1].Groups[1].Value
+					? m[^1].Groups[1]
 					: null;
+			var named = nameGroup?.Value;
+			var tail = nameGroup is null ? null : nameText[nameGroup.Index..].Trim();
 
 			var recipient = named?.Trim() is { Length: > 0 } who ? who : null;
 			var described = isTalk && recipient is null ? Described(LevelPrecondition.Replace(nameText, "").Trim()) : null;
 
 			return new ObjectiveRead(isTalk, recipient,
-				level, rank.Success ? rank.Groups[1].Value.Trim() : null, rank.Success ? uint.Parse(rank.Groups[2].Value) : null, described);
+				level, rank.Success ? rank.Groups[1].Value.Trim() : null, rank.Success ? uint.Parse(rank.Groups[2].Value) : null, described, tail);
 		}
 
 		private static string? Described(string text)

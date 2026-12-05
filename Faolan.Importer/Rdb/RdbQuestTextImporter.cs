@@ -107,6 +107,7 @@ namespace Faolan.Importer.Rdb
 				// wherever it exists, because the catalog is what the runtime compares against. Only an UNAMBIGUOUS
 				// single template may claim the name (measured: no goal in the shipped data has two), so a title that
 				// several NPCs share leaves the short form alone rather than picking one.
+				recipient = QuestObjectiveText.ExtendToCatalogName(recipient, read.RecipientTail, templateNames);
 				if (!npcNames.Contains(recipient))
 				{
 					var titled = npcNames.Where(n => n.EndsWith(' ' + recipient, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
