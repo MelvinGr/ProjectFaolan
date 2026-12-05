@@ -4250,6 +4250,18 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint?>("DestinationPlayfieldClass")
                         .HasColumnType("INTEGER");
 
+                    b.Property<float?>("DestinationRotationW")
+                        .HasColumnType("REAL");
+
+                    b.Property<float?>("DestinationRotationX")
+                        .HasColumnType("REAL");
+
+                    b.Property<float?>("DestinationRotationY")
+                        .HasColumnType("REAL");
+
+                    b.Property<float?>("DestinationRotationZ")
+                        .HasColumnType("REAL");
+
                     b.Property<float?>("DestinationX")
                         .HasColumnType("REAL");
 

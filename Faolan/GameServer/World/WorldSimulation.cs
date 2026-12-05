@@ -350,7 +350,11 @@ namespace Faolan.GameServer.World
 		///     already on 4020). Contrast DoTeleport, which cross-maps through a full 0x2002 handoff and reconnect, and so
 		///     shows a loading screen.
 		/// </remarks>
-		public async Task RelocateSameMap(INetworkClient client, Vector3 destination)
+		/// <param name="rotation">
+		///     The facing the player arrives with, when the door states one (<c>WorldObject.DestinationRotation</c>); null
+		///     keeps the player's own facing, as a wagoner trip or a revive does.
+		/// </param>
+		public async Task RelocateSameMap(INetworkClient client, Vector3 destination, Quaternion? rotation = null)
 		{
 			var entity = PlayerWorldEntity(client);
 			var character = client.Session.Character;
@@ -359,6 +363,11 @@ namespace Faolan.GameServer.World
 
 			entity.Position = destination;
 			character.Position = destination;
+			if (rotation is { } facing)
+			{
+				entity.Rotation = facing;
+				character.Rotation = facing;
+			}
 			await _characters.SaveCharacterTransform(character.Id, destination, character.Rotation, character.MapId);
 
 			var liveToken = World.ZoneForEntity(entity).PlayfieldToken;

@@ -63,6 +63,7 @@ namespace Faolan.Importer.Modules
 					o.InteractAction = InteractAction.None;
 					o.DestinationMapId = null;
 					o.DestinationX = o.DestinationY = o.DestinationZ = null;
+					o.DestinationRotationX = o.DestinationRotationY = o.DestinationRotationZ = o.DestinationRotationW = null;
 					o.DestinationPlayfieldClass = null;
 					cleared++;
 				}
@@ -91,6 +92,10 @@ namespace Faolan.Importer.Modules
 				row.DestinationX = link.DestX;
 				row.DestinationY = link.DestY;
 				row.DestinationZ = link.DestZ;
+				row.DestinationRotationX = link.DestRotation?.X;
+				row.DestinationRotationY = link.DestRotation?.Y;
+				row.DestinationRotationZ = link.DestRotation?.Z;
+				row.DestinationRotationW = link.DestRotation?.W;
 				// non-zero only when the server answered this door with an ACG bind box. Stored as the wire
 				// class word rather than a bool - see WorldObject.DestinationPlayfieldClass for why.
 				row.DestinationPlayfieldClass = link.AcgPlayfieldClass == 0
@@ -198,6 +203,7 @@ namespace Faolan.Importer.Modules
 				row.InteractAction = InteractAction.ProxyTeleport;
 				row.DestinationMapId = dest;
 				row.DestinationX = row.DestinationY = row.DestinationZ = null;
+				row.DestinationRotationX = row.DestinationRotationY = row.DestinationRotationZ = row.DestinationRotationW = null;
 				if (dest == null)
 					ambiguous++;
 				else
@@ -279,6 +285,7 @@ namespace Faolan.Importer.Modules
 				// no arrival: the table does not carry one, and the runtime already falls back to the destination
 				// map's default spawn for exactly this case. Writing an invented position would be the worse bug.
 				row.DestinationX = row.DestinationY = row.DestinationZ = null;
+				row.DestinationRotationX = row.DestinationRotationY = row.DestinationRotationZ = row.DestinationRotationW = null;
 				resolved++;
 			}
 
