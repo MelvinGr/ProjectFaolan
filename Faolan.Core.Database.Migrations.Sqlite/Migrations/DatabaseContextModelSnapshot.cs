@@ -4296,6 +4296,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("ObjectId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint?>("PickupItemId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<float>("PositionX")
                         .HasColumnType("REAL");
 

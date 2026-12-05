@@ -425,6 +425,14 @@ quest silently un-completable, which reads in-game as an engine bug.
 The quest-pickup node path (a `QuestItemEffect` dynel) therefore only resolves which item to hand over
 (`ResolveCollectPickupItem`) and lets the grant do the counting; advancing in both places double-counts.
 
+A pickup hands over its own item (`WorldObject.PickupItemId`) and nothing else, and only while a collect goal wants
+it. The object's message names no item, so the pairing comes from the captures: the player's UseDynel on the object
+and the DispatchAddItem about three seconds later (`QuestPickupExtractor`, the `quest-pickups` module). The Tortage
+market stalls give a Rolling Pin, a Roll of Leather and a Meat Cleaver (a level 1-10 barbarian capture, frames
+42480-44140); handing over the first open collect goal's item instead credited *Sparkling Blue Stones* for them. A
+pickup no capture used and no identical object explains gives the one item an open goal wants when exactly one is
+wanted, and nothing when several are (`QuestProgressionService.PickupItemFor`).
+
 An item the `Items` catalog does not hold cannot be granted at all (`GrantItemToBackpack` needs the row), so
 those objectives cannot complete — 51 of the 74 referenced items are uncatalogued. They ship in the RDB
 but their templates are `RDBH`-encrypted with a per-item key only a capture yields, so this is a catalog-coverage
