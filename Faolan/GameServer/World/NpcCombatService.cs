@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Constants;
@@ -35,6 +36,34 @@ namespace Faolan.GameServer.World
 		public void BindOutbound(IWorldOutbound output)
 		{
 			_output = output;
+		}
+
+		/// <summary>
+		///     A pet's swing at the mob it is assisting its owner against: the swing for every player who has the pet
+		///     streamed, then the hit, credited to the owner.
+		/// </summary>
+		/// <remarks>
+		///     The damage is the NPC curve at the pet's level against the mob's. In a level 5-10 bear shaman capture a
+		///     necromancer's Mutilators land 838 hits on mobs of that band, a median of 4.15 health a hit (415 on the wire,
+		///     0.41 to 21.7), about what the curve gives a pet of that level. A pet with no level of its
+		///     own takes its owner's. A swing is a plain one: the captured pet swings carry no combo.
+		/// </remarks>
+		public async Task ApplyPetAttack(WorldEntity pet, WorldEntity target, WorldEntity owner, IEnumerable<WorldEntity> viewers)
+		{
+			if (owner.Client is not { } ownerClient || target.IsDead)
+				return;
+
+			var level = pet.Level > 0
+				? pet.Level
+				: (uint)(ownerClient.Session.Character?.Level ?? 1);
+			var damage = CombatResolver.ResolveNpcAttackDamage(level, target.Level);
+			var direction = CombatShieldRose.RollSwingDirection(Random.Shared);
+			var counter = ++pet.AttackSwingCounter;
+			foreach (var viewer in viewers)
+				if (viewer.Client != null && viewer.Knowledge.Known.Contains(pet.Handle))
+					await _output.SendPetAttackAnimation(viewer.Client, pet.Handle, target.Handle, damage, counter, direction, pet.Swing);
+
+			await _output.ApplyPetHit(ownerClient, target.Handle, pet.Handle, (int)damage);
 		}
 
 		/// <summary>

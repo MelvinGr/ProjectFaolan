@@ -157,6 +157,12 @@ namespace Faolan.GameServer.World
 		// slots stay distinct (a 4u stop would let two pets share one slot).
 		public const float PetFollowSlotStop = 1.5f;
 
+		/// <summary>
+		///     How far from its owner a pet takes up the owner's fight. A mob further off than this is left alone, and a pet
+		///     whose target has been dragged past it gives up and comes back to heel.
+		/// </summary>
+		public const float PetAssistRange = 30f;
+
 		// The shared instance id every Shared map (and every pre-instancing call site) uses - one zone per map.
 		public const uint DefaultInstance = 0;
 
@@ -543,6 +549,11 @@ namespace Faolan.GameServer.World
 						EndMove(entity, true);
 						continue;
 					}
+
+					// A pet fights for its owner before it follows them; with nothing to fight it falls through to the
+					// follow below.
+					if (entity.OwnerHandle != null && leader.IsPlayer && TickPet(zone, entity, leader))
+						continue;
 
 					// Anything following a player - an escort like Casilda, or a pet - takes the escort follow: bound to
 					// the player once, walked by the client, re-bound whenever the client may have lost it, and stood
@@ -1128,6 +1139,83 @@ namespace Faolan.GameServer.World
 				{
 					e.Route.ArmRouteDwell(RouteTurnaroundDwellSeconds);
 					e.Route.RouteReissueDue = true;
+				}
+			}
+
+			// A pet assisting its owner, as the necromancer's Mutilators do in a level 5-10 bear shaman capture. Each pet
+			// takes up the fight the moment the owner's target turns on them (weapon drawn: BccAction 16994 and combat
+			// mode 4), runs in and binds its facing to that mob (the captured LookAt), and swings on the NPC clock - the
+			// captured swings are 1.6-2.4 s apart, 2.0 s the mode, NpcAttackInterval's own value. When the mob dies the
+			// pets sheathe (16984, combat mode 1) within a second and walk back to heel, until the owner's next fight.
+			// The mobs keep hating the players, not the pets, so nothing here touches the mob's own aggro.
+			//
+			// Returns true while the pet is busy fighting; false hands it back to the follow.
+			bool TickPet(Zone z, WorldEntity pet, WorldEntity owner)
+			{
+				var target = pet.PetHoldFire
+					? null
+					: pet.PetTargetHandle is { } held && z.TryGet(held, out var current) && IsPrey(current)
+						? current
+						: z.EntitiesInRange(owner.Position, PetAssistRange, pet.Handle)
+							.Where(IsPrey)
+							.OrderBy(m => Vector3.DistanceSquared(m.Position, pet.Position))
+							.FirstOrDefault();
+
+				if (target == null)
+				{
+					if (pet.PetTargetHandle == null)
+						return false;
+
+					// The fight is over: sheathe, and let the escort follow bind the pet to its owner afresh.
+					pet.PetTargetHandle = null;
+					EndMove(pet, false);
+					SetCombat(pet, false);
+					pet.FormationBoundTo = null;
+					pet.EscortFacing = false;
+					return false;
+				}
+
+				if (pet.PetTargetHandle != target.Handle)
+				{
+					// A new fight, or the next mob after the last one died: the follow's client task is replaced by the
+					// chase, so the follow must bind again once this ends.
+					pet.PetTargetHandle = target.Handle;
+					pet.FormationBoundTo = null;
+					pet.EscortFacing = false;
+					pet.FacingTargetHandle = null;
+					SetCombat(pet, true); // no target: a pet's engage pushes no hate on the mob's victim
+					pet.ArmAttackCooldown(NpcAttackInterval);
+				}
+
+				var dx = target.Position.X - pet.Position.X;
+				var dz = target.Position.Z - pet.Position.Z;
+				var dist = MathF.Sqrt(dx * dx + dz * dz);
+				if (dist > NpcMeleeRange)
+				{
+					StepAndStream(pet, dx, dz, dist, NpcContactRange, WorldTickEffectType.NpcMove, target);
+					pet.FacingTargetHandle = null;
+					pet.ArmAttackCooldown(NpcAttackInterval); // still out of reach: wind up for arrival
+					return true;
+				}
+
+				EndMove(pet, false);
+				if (pet.FacingTargetHandle != target.Handle && pet.SegmentEnd == null)
+				{
+					pet.FacingTargetHandle = target.Handle;
+					effects.Add(new WorldTickEffect(pet, WorldTickEffectType.NpcFaceTarget, target));
+				}
+
+				if (pet.TickAttackReady(deltaSeconds, NpcAttackInterval))
+					effects.Add(new WorldTickEffect(pet, WorldTickEffectType.PetAttack, target));
+				return true;
+
+				// A mob in the owner's fight: alive, nobody's pet, and either hating the owner or last hit by them while
+				// still engaged. Anything past PetAssistRange of the owner is not this pet's business.
+				bool IsPrey(WorldEntity m)
+				{
+					return m is { IsPlayer: false, OwnerHandle: null, IsDead: false, InCombat: true }
+					       && (m.AggroTarget == owner || m.LastAttackerHandle == owner.Handle)
+					       && HorizontalDistance(m.Position, owner.Position) <= PetAssistRange;
 				}
 			}
 

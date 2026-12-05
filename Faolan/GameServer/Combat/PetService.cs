@@ -143,10 +143,9 @@ namespace Faolan.GameServer.Combat
 		///         docs/subsystems/summon-pet-decode.md for the derivation.
 		///     </para>
 		///     <para>
-		///         Dismissal is the only family that acts: retail's PetIIR mode-1 remove plus the n3ToClientQuit
-		///         despawn. The stance commands need pet-side combat AI - a pet picking and engaging a target - which
-		///         does not exist, since a summoned minion only follows. They are logged rather than silently dropped
-		///         so the bar's traffic stays visible.
+		///         Dismissal is retail's PetIIR mode-1 remove plus the n3ToClientQuit despawn. A pet assists its owner
+		///         by default (<see cref="WorldState" />'s pet tick); Follow and Cease Fire hold its fire so it only
+		///         follows, and Assist or Defend lift that. Attack-tag is logged and otherwise not acted on.
 		///     </para>
 		///     <para>
 		///         All three dismissal codes are honoured, not just the captured one: <c>DismissFollower</c> (0x1F8) is
@@ -163,7 +162,20 @@ namespace Faolan.GameServer.Combat
 			_logger.LogInformation("QueuePetCommand from {Owner:X8}: pet 0x{Pet:X8}, command {Command}.", client.Session.Character.Id, petHandle, command);
 
 			if (command is PetCommand.DismissFollower or PetCommand.Dismiss or PetCommand.AllDismiss)
+			{
 				await this.DismissPet(client, petHandle);
+				return;
+			}
+
+			if (command is not (PetCommand.Follow or PetCommand.AllFollow or PetCommand.CeaseFire or PetCommand.Assist or PetCommand.AllAssist or PetCommand.Defend
+			    or PetCommand.AllDefend) || _simulation.PlayerWorldEntity(client) is not { } owner)
+				return;
+
+			// An all-pets command reaches every pet the owner has out; a per-pet one only the pet it names.
+			var hold = command is PetCommand.Follow or PetCommand.AllFollow or PetCommand.CeaseFire;
+			var all = command is PetCommand.AllFollow or PetCommand.AllAssist or PetCommand.AllDefend;
+			foreach (var pet in _simulation.World.ZoneForEntity(owner).Entities.Where(e => e.OwnerHandle == owner.Handle && (all || e.Handle == petHandle)))
+				pet.PetHoldFire = hold; // the world tick drops a held pet's fight on its next pass
 		}
 	}
 }

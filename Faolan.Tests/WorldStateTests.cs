@@ -457,6 +457,84 @@ namespace Faolan.Tests
 			Assert.True(Horizontal(pets[0].Position, pets[1].Position) > 1f, "two pets hold different slots");
 		}
 
+		// The necromancer's Mutilators in a level 5-10 bear shaman capture: a pet takes up the fight of a mob that has
+		// turned on its owner - weapon drawn, run in, facing bound - swings on the 2 s NPC clock, and sheathes and goes
+		// back to its owner once the mob dies.
+		[Fact]
+		public void Tick_APet_FightsTheMobItsOwnerIsFighting_ThenComesBackToHeel()
+		{
+			var (world, player, pet, mob) = PetFight();
+
+			var effects = new List<WorldTickEffect>();
+			for (var i = 0; i < 100; i++)
+				effects.AddRange(world.Tick(0.1));
+
+			Assert.Equal(mob.Handle, pet.PetTargetHandle);
+			Assert.Contains(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcEnterCombat && e.Target == null);
+			Assert.Contains(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcMove && e.Target == mob);
+			Assert.Contains(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcFaceTarget && e.Target == mob);
+			var swings = effects.Count(e => e.Entity == pet && e.Type == WorldTickEffectType.PetAttack && e.Target == mob);
+			Assert.InRange(swings, 3, 5); // ten seconds, the first two of them spent winding up on the run in
+			Assert.True(Horizontal(pet.Position, mob.Position) <= WorldState.NpcMeleeRange);
+
+			mob.Vitals!.ApplyHealthDelta(-10_000);
+			mob.MarkDead(); // what the kill path does
+			effects.Clear();
+			effects.AddRange(world.Tick(0.1));
+
+			Assert.Null(pet.PetTargetHandle);
+			Assert.False(pet.InCombat);
+			Assert.Contains(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcExitCombat);
+			for (var i = 0; i < 100; i++)
+				effects.AddRange(world.Tick(0.1));
+			Assert.DoesNotContain(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.PetAttack);
+			Assert.True(Horizontal(pet.Position, player.Position) < 5f, "the pet walks back to its owner");
+		}
+
+		// A pet ignores a mob nobody is fighting, and a pet told to hold its fire stays at heel through its owner's fight.
+		[Fact]
+		public void Tick_APet_LeavesAloneWhatItsOwnerIsNotFighting_AndHoldsFireWhenTold()
+		{
+			var (world, _, pet, mob) = PetFight();
+			mob.InCombat = false;
+			mob.AggroTarget = null;
+			mob.LastAttackerHandle = null;
+			mob.Aggressive = false;
+
+			var effects = new List<WorldTickEffect>();
+			for (var i = 0; i < 30; i++)
+				effects.AddRange(world.Tick(0.1));
+			Assert.Null(pet.PetTargetHandle);
+
+			var (world2, _, held, mob2) = PetFight();
+			held.PetHoldFire = true;
+			for (var i = 0; i < 30; i++)
+				effects.AddRange(world2.Tick(0.1));
+			Assert.Null(held.PetTargetHandle);
+			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.PetAttack);
+			Assert.True(mob2.InCombat);
+		}
+
+		private static (WorldState World, WorldEntity Player, WorldEntity Pet, WorldEntity Mob) PetFight()
+		{
+			var world = new WorldState();
+			var player = Player(1, 0, 0);
+			world.Place(player, 2040, player.Position, player.Rotation);
+
+			var pet = WorldEntity.ForNpc(20, 2040, new Vector3(-3, 0, 0), Quaternion.Identity, "Pet", EntityVitals.FromMax(100, 0, 100));
+			world.Place(pet, 2040, pet.Position, Quaternion.Identity);
+			pet.OwnerHandle = player.Handle;
+			pet.FollowTargetHandle = player.Handle;
+
+			var mob = WorldEntity.ForNpc(30, 2040, new Vector3(2, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(10_000, 0, 100));
+			world.Place(mob, 2040, mob.Position, Quaternion.Identity);
+			mob.Hostile = true;
+			mob.InCombat = true;
+			mob.AggroTarget = player;
+			mob.LastAttackerHandle = player.Handle;
+			return (world, player, pet, mob);
+		}
+
 		[Fact]
 		public void EscortSpot_TurnsTheOffsetWithTheLeader()
 		{

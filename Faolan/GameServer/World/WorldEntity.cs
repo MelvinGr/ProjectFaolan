@@ -796,6 +796,17 @@ namespace Faolan.GameServer.World
 		// If this entity is a pet, the handle of the owner (the summoner's client instance); null = not a pet. Set
 		// when the pet is bound via PetIIR owner-assign; QueuePetCommand validates the commander owns it.
 		public uint? OwnerHandle { get; set; }
+
+		/// <summary>
+		///     The mob a pet is fighting for its owner (<see cref="WorldState" />'s pet assist); null while it follows.
+		/// </summary>
+		public uint? PetTargetHandle { get; set; }
+
+		/// <summary>
+		///     The owner told the pet to stand down (the pet bar's Follow or Cease Fire): it follows and assists nothing
+		///     until an Assist or Defend command lifts it.
+		/// </summary>
+		public bool PetHoldFire { get; set; }
 		// The three component shapes: where an NPC lives and walks, what it shows, what a player knows.
 		public NpcRoute Route { get; } = new();
 		public NpcPresentation Presentation { get; } = new();
