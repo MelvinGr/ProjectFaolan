@@ -117,6 +117,21 @@ namespace Faolan.Tests
 			Assert.Equal(QuestMarkerResolver.Available, await h.Resolver.MarkerStateFor(h.Client, h.Npc));
 		}
 
+		[Theory]
+		[InlineData((ushort)7, QuestMarkerResolver.None)]
+		[InlineData((ushort)8, QuestMarkerResolver.Available)]
+		public async Task ATwoQuestGiver_StaysDarkWhileItsNextQuestIsAboveTheLitBand(ushort playerLevel, byte expected)
+		{
+			// Sassan: his level 5 quest taken, his level 10 one untaken. Retail goes dark the instant the first is
+			// accepted and gold for the second only later (a level 1-10 barbarian capture, frames 32204 and 106208): a
+			// quest more than two levels above the player lights nothing.
+			var h = await Harness(alsoGrants: (SecondQuest, 2), secondLevel: 10);
+			h.Client.Session.Character.Level = playerLevel;
+			await h.Database.SetCharacterQuest(Player, GiverQuest, QuestState.Completed);
+
+			Assert.Equal(expected, await h.Resolver.MarkerStateFor(h.Client, h.Npc));
+		}
+
 		[Fact]
 		public async Task AGiverStandingOffTheQuestSOwnMap_StillWearsTheMarker()
 		{
@@ -131,7 +146,7 @@ namespace Faolan.Tests
 		}
 
 		private async Task<Harnessed> Harness(uint giverSequence = 1, (uint QuestId, uint Sequence)? earlierStep = null, (uint QuestId, uint Sequence)? alsoGrants = null,
-			uint? questMapId = null)
+			uint? questMapId = null, uint secondLevel = 0)
 		{
 			var (options, path) = TestDb.NewSeededDatabase(Player);
 			_databases.Add(path);
@@ -148,7 +163,11 @@ namespace Faolan.Tests
 				if (earlierStep is { } earlier)
 					ctx.QuestDefinitions.Add(Step(earlier.QuestId, "An earlier step", earlier.Sequence));
 				if (alsoGrants is { } second)
-					ctx.QuestDefinitions.Add(Step(second.QuestId, "A second quest from the same giver", second.Sequence));
+				{
+					var secondStep = Step(second.QuestId, "A second quest from the same giver", second.Sequence);
+					secondStep.Level = secondLevel;
+					ctx.QuestDefinitions.Add(secondStep);
+				}
 
 				// The giver map is derived from the dialogue graph, so the NPC only counts as a giver once some branch
 				// of theirs grants the quest. One self-looping edge is the smallest shape that says so.
