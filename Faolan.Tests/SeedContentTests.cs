@@ -104,6 +104,20 @@ namespace Faolan.Tests
 		// seed - or present with no respawn point - means the Totem silently does nothing for everyone of that race.
 		// Both failures are content gaps a row count cannot see, and the map ids are hand-authored constants rather
 		// than imported rows, which is exactly the kind of thing that rots when the seed is re-harvested.
+		// The Trainer of Mages completes, and offers its reward window, on the Cramaleico answer that grants Rescue
+		// Arias, as Tina's last answer does for Trainer of Rogues (QuestGoalWiring.SeedMageTrainerChain).
+		[Theory]
+		[InlineData(10928u, 10830u)]
+		[InlineData(11317u, 11176u)]
+		public async Task TrainerQuests_ChainToTheStepTheirTrainerGrants(uint trainerQuest, uint next)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var linked = await db.QuestDefinitions.Where(q => q.QuestId == trainerQuest).Select(q => q.NextQuestId).SingleAsync(TestContext.Current.CancellationToken);
+
+			Assert.Equal(next, linked);
+		}
+
 		// Ulric and Quesado meet in the Noble District alley only for "The Traitor" (11179): a level 1-10 barbarian
 		// capture streams them while that quest is active and never on the earlier night visits close by.
 		[Fact]

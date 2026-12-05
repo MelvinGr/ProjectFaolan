@@ -61,6 +61,7 @@ namespace Faolan.Importer.Captures
 			await SeedShipwreckedCityChain(db);
 			await SeedCasildaChain(db);
 			await SeedEmptyStallsChain(db);
+			await SeedMageTrainerChain(db);
 			await SeedCasildaQuestSnapshot(db);
 			await TypeItemGoalsFromTrailingCategory(db); // first of the rules, and the only one that retypes a row
 			await TypeTalkGoalsFromCatalogName(db);
@@ -271,6 +272,22 @@ namespace Faolan.Importer.Captures
 		private static async Task SeedEmptyStallsChain(DatabaseContext db)
 		{
 			await Chain(db, 14020, 14030);
+		}
+
+		/// <summary>
+		///     The mage's "Awakening I" opens with The Trainer of Mages (10928), handed in at Cramaleico, who grants
+		///     Rescue Arias (10830). Idempotent.
+		/// </summary>
+		/// <remarks>
+		///     The rogue twin is captured: Tina's last answer satisfies 11317 "Trainer of Rogues", offers its reward
+		///     window and grants 11176 in one burst (a level 1-10 barbarian capture, frames 34222-34225), and
+		///     <c>quest-chains</c> links it from that frame. No capture walks the mage's turn-in, but Cramaleico's graph
+		///     grants 10830, the line's step 2, from the same kind of last answer. With the link the talk goal waits for
+		///     that answer, as Tina's does, instead of completing 10928 and offering its rewards on the greeting.
+		/// </remarks>
+		private static async Task SeedMageTrainerChain(DatabaseContext db)
+		{
+			await Chain(db, 10928, 10830);
 		}
 
 		/// <summary>
