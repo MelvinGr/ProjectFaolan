@@ -18,7 +18,8 @@ using Xunit;
 namespace Faolan.Tests
 {
 	// The client raises "ShacklesOff" when Turach's brick hand-in completes, and retail answers by deleting the Slave
-	// Manacles from the wrist cell: a DispatchRemoveItem for Equipped 0x12, then both containers whole.
+	// Manacles from the wrist cell: the unequip behaviour that redraws the wrist, a DispatchRemoveItem for Equipped 0x12,
+	// then both containers whole.
 	public class ShacklesOffTests
 	{
 		private const uint CharacterId = 7;
@@ -28,11 +29,11 @@ namespace Faolan.Tests
 		{
 			await WithWrist(StartingData.StartingWristItem, async (economy, repo, client) =>
 			{
-				Assert.True(await economy.TakeOffShackles(client));
+				Assert.True(await economy.TakeOffShackles(client, 0x6C));
 
 				Assert.Null(await repo.GetCharacterItemSlot(CharacterId, ContainerKind.Equipped, (int)CharacterEquipmentSlot.Wrist));
 				Assert.DoesNotContain(await repo.GetCharacterItems(CharacterId), i => i.TemplateId == StartingData.StartingWristItem);
-				Assert.Equal(3, client.Sent.Count); // the removal, then Equipped and Bag in full
+				Assert.Equal(4, client.Sent.Count); // the unequip behaviour, the removal, then Equipped and Bag in full
 			});
 		}
 
@@ -42,7 +43,7 @@ namespace Faolan.Tests
 		{
 			await WithWrist(4242, async (economy, repo, client) =>
 			{
-				Assert.False(await economy.TakeOffShackles(client));
+				Assert.False(await economy.TakeOffShackles(client, 0x6C));
 
 				Assert.Equal(4242u, (await repo.GetCharacterItemSlot(CharacterId, ContainerKind.Equipped, (int)CharacterEquipmentSlot.Wrist))?.TemplateId);
 				Assert.Empty(client.Sent);
