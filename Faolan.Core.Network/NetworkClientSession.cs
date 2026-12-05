@@ -133,6 +133,7 @@ namespace Faolan.Core.Network
 		// when the client reports it has left the cinematic: the whole scene is bracketed by the client's own
 		// CinematicTransition pair, so this is what the leave half resolves against.
 		ActiveVistaScene? ActiveVista { get; set; }
+		uint? GatheringPickupHandle { get; set; }
 
 
 		// True once this connection has completed world entry. Gates the in-world behaviours that must not fire on a
@@ -390,6 +391,10 @@ namespace Faolan.Core.Network
 		public bool SeatedHoldConfirmed { get; set; }
 		public uint EditorMaleTemplateQueueId { get; set; }
 		public ActiveVistaScene? ActiveVista { get; set; }
+
+		// The quest pickup the player is gathering, until its timer pays out. A second use of the same object while it
+		// runs is ignored, and a use of another one replaces it, so only the latest gather can pay.
+		public uint? GatheringPickupHandle { get; set; }
 		public bool WorldEntered { get; set; }
 		public bool WorldEntryDelivered { get; set; }
 		public byte[] PendingCastArgs { get; set; } = null!;
