@@ -178,7 +178,12 @@ namespace Faolan.GameServer.World
 			// What the member shoots with and how far, both taken from the outfit it was dressed in, which is a real
 			// harvested placement's kit.
 			entity.RangedAttacker = NpcWeapon.IsRanged(wearing?.Equipment);
-			entity.Swing = NpcWeapon.Swing(wearing?.Equipment, wearing is { Morphs.Count: > 0 });
+			// The body is the pool type's, the morphs the outfit's: the outfit is a real placement of a type that looks
+			// like it, which is what says whether the member is humanoid when the stat core does not.
+			var npcBody = NpcBodies.Of(pool.Type.StatCore, wearing is { Morphs.Count: > 0 });
+			entity.Swing = NpcWeapon.Swing(wearing?.Equipment, npcBody);
+			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(pool.Type.DeathBehaviorId, npcBody);
+			entity.DeathActivationTime = pool.Type.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(wearing?.Equipment, WorldState.NpcMeleeRange);
 			// And which combos it swings, from the same outfit index.
 			var combos = pool.Combos[Math.Min(slot, pool.Combos.Length - 1)];
