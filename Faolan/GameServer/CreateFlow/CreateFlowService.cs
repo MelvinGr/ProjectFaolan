@@ -347,7 +347,7 @@ namespace Faolan.GameServer.CreateFlow
 				// world connection rather than in the editor, and retail answers by taking the manacles off.
 				case "ShacklesOff":
 				{
-					if (character != null && await _economy.TakeOffShackles(client))
+					if (character != null && await _economy.TakeOffShackles(client, _simulation.PlayerWorldEntity(client)?.NextBehaviorCommandId() ?? 1))
 						_logger.LogInformation("{Character}'s Slave Manacles came off.", character.Name);
 					break;
 				}

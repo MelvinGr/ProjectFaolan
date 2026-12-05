@@ -119,6 +119,17 @@ namespace Faolan.Tests
 
 		// A quest pickup's 3.2 s gather - a level 1-10 barbarian capture, frame 42486: the player 0x0131B54F at the
 		// rolling-pin stall prop 0x67EE, command id 0x3E.
+				// The beach slave's manacles coming off: wrist 0x12 to bag cell 0x11, command id 0x6C.
+		[Fact]
+		public void ServerUnequip_MatchesCapture()
+		{
+			var bytes = BehaviorControlCenterCodec.Build(BehaviorAnimations.ServerUnequip(0x0131B54F, 0x6C, 0x12, 0x11));
+			Assert.Equal(
+				"642cd3d60000c3500131b54f0004000000090000000a089ac802186c2818300000000012000000110000000000000000000000000000000000000000" +
+				"b290805c29e627cab290805c29e627cab290805c29e627cab290805c29e627cab290805c29e627cab290805c29e627ca000000010000000100000001",
+				Convert.ToHexStringLower(bytes));
+		}
+
 		[Fact]
 		public void PlayerGatherPickup_MatchesCapture()
 		{

@@ -8,6 +8,7 @@ using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Constants;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Economy;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Codecs.Inventory;
@@ -15,6 +16,7 @@ using Faolan.Core.Network.Protocol;
 using Faolan.Core.Protobuf;
 using Faolan.GameServer.Inventory;
 using Faolan.GameServer.Wire;
+using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
 using ProtoBuf;
 
@@ -476,12 +478,20 @@ namespace Faolan.GameServer.Economy
 		///         bracer the player put on, or nothing - is left alone.
 		///     </para>
 		/// </remarks>
-		public async Task<bool> TakeOffShackles(INetworkClient client)
+		public async Task<bool> TakeOffShackles(INetworkClient client, uint commandId)
 		{
+			var characterId = client.Session.Character.Id;
 			var wrist = (int)CharacterEquipmentSlot.Wrist;
-			var worn = await _inventory.GetCharacterItemSlot(client.Session.Character.Id, ContainerKind.Equipped, wrist);
+			var worn = await _inventory.GetCharacterItemSlot(characterId, ContainerKind.Equipped, wrist);
 			if (worn?.TemplateId != StartingData.StartingWristItem)
 				return false;
+
+			// The unequip behaviour first, as retail sends it: the client redraws the worn gear from it, and the removal
+			// alone leaves the manacles drawn on the wrist. Its destination is the first free bag cell, the cell the
+			// item would land in; the removal right behind it deletes the item, so nothing is put there.
+			var usedCells = (await _inventory.GetCharacterItems(characterId)).Where(i => i.Container == ContainerKind.Bag).Select(i => i.Slot).ToHashSet();
+			var freeCell = Enumerable.Range(0, int.MaxValue).First(cell => !usedCells.Contains(cell));
+			await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.ServerUnequip(characterId, commandId, (uint)wrist, (uint)freeCell)));
 
 			return await RemoveItemAt(client, ContainerKind.Equipped, wrist);
 		}
