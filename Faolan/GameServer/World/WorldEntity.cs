@@ -555,6 +555,27 @@ namespace Faolan.GameServer.World
 
 		public bool IsCaster => Spells.Count > 0;
 
+		/// <summary>
+		///     What this creature's type does in a fight beyond its stat core - rooted, a cast attack, summoned minions
+		///     (<see cref="CreatureKits" />). Null for a player and for most NPCs.
+		/// </summary>
+		public CreatureKit? Kit { get; init; }
+
+		/// <summary>Whether this creature fights from its spawn and never moves.</summary>
+		public bool Rooted => Kit?.Rooted == true;
+
+		/// <summary>
+		///     The cast attack in flight: the target it is aimed at and when it lands. Null between casts. Set by the
+		///     tick when the begin goes out and cleared when the complete does, or when the fight ends first.
+		/// </summary>
+		public PendingCast? CastInFlight { get; set; }
+
+		/// <summary>
+		///     Whether this creature has called its kit's minions this life. It calls them once, on its first engagement;
+		///     a respawn clears it.
+		/// </summary>
+		public bool MinionsSummoned { get; set; }
+
 		// Dead = has vitals and they hit zero. A dead entity is excluded from combat and counts down to respawn.
 		public bool IsDead => Vitals?.IsDead == true;
 
@@ -1050,9 +1071,19 @@ namespace Faolan.GameServer.World
 				Rotation = rotation,
 				Route = { SpawnPosition = position, SpawnRotation = rotation },
 				Vitals = vitals!,
-				NpcTemplateId = templateId
+				NpcTemplateId = templateId,
+				Kit = CreatureKits.For(templateId)
 			};
 		}
+	}
+
+	/// <summary>A creature's cast attack between its begin and its complete.</summary>
+	/// <param name="TargetHandle">The player the cast is aimed at.</param>
+	/// <param name="Counter">The swing counter both records carry.</param>
+	public sealed record PendingCast(uint TargetHandle, uint Counter)
+	{
+		/// <summary>World-tick seconds until the complete goes out and the damage lands.</summary>
+		public double SecondsToLand { get; set; }
 	}
 
 	// A spell a caster NPC casts at its target: the full wire spell id + the captured ApplySpell effect payload

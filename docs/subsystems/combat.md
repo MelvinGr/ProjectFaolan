@@ -986,6 +986,25 @@ interpolation (a small teleport/snap) and a **walk** gait. Findings from the Mov
 - The `0x05` "pace" form (len 69) is `[05][const 12][f32][vec3][vec3]` — a speed float + two positions (a linear
   move with speed). Full MoveTask grammar: `docs/re/spawn-dissection.md`.
 
+### Rooted creatures, cast attacks and summoned minions
+
+Some creature types fight in ways their stat core and equipment do not state. `CreatureKits` holds what the
+captures show for them, keyed by template, and `WorldEntity.ForNpc` stamps the kit on every spawn path. The
+Flesheater (templates 9503, 14688, 15097) is the one kit so far, read off the 5-10 Bearshaman capture on map 4020:
+- **Rooted.** No Flesheater handle in the corpus has a move record, only the StopIIR at its spawn. A rooted creature
+  takes its own branch of the tick (`TickRooted` in `WorldState`): no chase, leash, wander or walk home. A target
+  out of its reach is held, and it is neither chased nor attacked.
+- **Poison Spit**, spell 3187858, a `Magic:Attack` pair built by `BehaviorAnimations.NpcMagicAttack`: the begin,
+  then 2.5 s later the complete and a `StatDamageIIR` naming the spell. No `DamageResultIIR` is sent. The next begin
+  follows 7.5 s after the last, and the range is 20 m. The 22-byte tail has `RestCast`'s layout:
+  `[u32 lead][u32 spell base id][0x01][10 x 0x00][u16 activation cs][u8 phase]`. The lead is 45 on every Poison Spit
+  and 1 on every player cast, and its meaning is not decoded. Byte-exact against frames 49249 and 49335
+  (`RootedCreatureTests`).
+- **Two Lesser Feeders** (template 13921) arrive in the same frame as the Flesheater's first lock on a player. They
+  land 14-16 units away and attack at once. All 20 captured Lesser Feeder spawns are these summons, so the zone load
+  skips any stored placement of a kit's summon type (`CreatureKits.SummonedTemplateIds`). The summon is once per life
+  and is spawned by `EncounterService.SummonMinions` from the type, like a quest ambusher.
+
 ## NPC weapon-draw / combat stance
 
 An NPC swing renders **empty-handed** (the swing plays but no weapon is in hand) unless the client has put the

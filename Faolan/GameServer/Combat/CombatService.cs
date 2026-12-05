@@ -1219,6 +1219,16 @@ namespace Faolan.GameServer.Combat
 		private const uint RangedActivationTime = 81;
 
 		/// <summary>
+		///     One phase of a creature's cast attack (<see cref="BehaviorAnimations.NpcMagicAttack" />), to the player it
+		///     is aimed at.
+		/// </summary>
+		public static Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, bool complete)
+		{
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcMagicAttack(npcHandle, targetHandle, cast.ActionId, counter, cast.SpellBaseId,
+				cast.ActivationCentiseconds, cast.Lead, complete)));
+		}
+
+		/// <summary>
 		///     Sends a caster NPC's spell cast to the player it targets: the ApplySpell (MagicBuffIIR) framed from the NPC
 		///     handle (applyFrom = npc, applyTo = player), built from the NPC's NpcSpell row - the counterpart of the
 		///     melee <see cref="SendNpcAttackAnimation" />. The HP move rides the caller's PushVitals; this is the cast

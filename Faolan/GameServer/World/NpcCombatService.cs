@@ -188,6 +188,55 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     A creature starts its kit's cast attack (<see cref="CreatureCastAttack" />) at the target player: the
+		///     <c>Magic:Attack</c> begin. The damage waits for <see cref="CompleteCastAttack" />.
+		/// </summary>
+		public async Task BeginCastAttack(WorldEntity npc, WorldEntity target)
+		{
+			if (npc.Kit?.CastAttack is not { } cast || npc.CastInFlight is not { } inFlight || target.Client is not { } client)
+				return;
+
+			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, cast, inFlight.Counter, complete: false);
+		}
+
+		/// <summary>
+		///     A creature's cast attack lands: the <c>Magic:Attack</c> complete, then the health record naming the
+		///     ability.
+		/// </summary>
+		/// <remarks>
+		///     Retail sends exactly those two records for a Poison Spit hit and no <c>DamageResultIIR</c>, so no floating
+		///     number is pushed here. The magnitude is the melee-scaled NPC damage mitigated as magic, the interim
+		///     <see cref="ApplyNpcCast" /> uses; the spell's own damage is not decoded.
+		/// </remarks>
+		public async Task CompleteCastAttack(WorldEntity npc, WorldEntity target)
+		{
+			var client = target.Client;
+			var character = client?.Session.Character;
+			if (npc.Kit?.CastAttack is not { } cast || character == null || npc.IsDead)
+				return;
+
+			var vitals = target.Vitals ??= EntityVitals.FromCharacter(character, target.GearBonuses, target.ClassBase);
+			if (vitals.IsDead)
+				return;
+
+			await _output.SendNpcCastAttack(client!, npc.Handle, target.Handle, cast, npc.AttackSwingCounter, complete: true);
+			if (target.GodMode)
+				return;
+
+			var damage = CombatResolver.ApplyMagicMitigation((int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level), target.Protection, character.Level,
+				target.AttributeWireScore(CharacterStatId.Intelligence));
+			target.LastAttackerHandle = npc.Handle;
+			target.LastCombatAt = DateTimeOffset.UtcNow;
+			vitals.ApplyHealthDelta(-damage);
+			await _output.SendStatDamage(client!, target.Handle, vitals.Health, -damage, (uint)DamageSchool.Generic, npc.Handle, cast.SpellBaseId);
+			await _output.PushVitals(client!, vitals);
+			await ThrowFromMountIfBattered(target, damage);
+
+			if (vitals.IsDead)
+				_logger.LogInformation("Combat: {Player} was killed by {NpcTemplate}'s cast attack.", character.Name, npc.Name);
+		}
+
+		/// <summary>
 		///     A caster NPC's tick action: cast a spell at the target player and apply its damage, mirroring
 		///     <see cref="ApplyNpcAttack" />.
 		/// </summary>

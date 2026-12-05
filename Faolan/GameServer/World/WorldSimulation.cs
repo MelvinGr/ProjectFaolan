@@ -790,6 +790,27 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
+						case WorldTickEffectType.NpcCastAttackBegin:
+						{
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.BeginCastAttack(effect.Entity, effect.Target!);
+							break;
+						}
+
+						case WorldTickEffectType.NpcCastAttackComplete:
+						{
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.CompleteCastAttack(effect.Entity, effect.Target!);
+							break;
+						}
+
+						case WorldTickEffectType.NpcSummonMinions:
+						{
+							if (NpcAutoAttackEnabled)
+								await _output.SummonMinions(effect.Entity, effect.Target!);
+							break;
+						}
+
 						case WorldTickEffectType.NpcPatrol:
 						{
 							await _output.BroadcastNpcPatrol(effect.Entity); // idle patrol - not gated on the combat simulation

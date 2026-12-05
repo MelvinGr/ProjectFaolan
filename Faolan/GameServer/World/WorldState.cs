@@ -453,6 +453,8 @@ namespace Faolan.GameServer.World
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcAggroReleased, hated));
 					}
 
+					entity.CastInFlight = null; // a cast that had not landed dies with its caster
+
 					switch (entity.TickCorpse(deltaSeconds))
 					{
 						case CorpseStage.Drop:
@@ -483,7 +485,10 @@ namespace Faolan.GameServer.World
 					}
 
 					if (!entity.Route.NoRespawn && entity.TickRespawn(deltaSeconds))
+					{
+						entity.MinionsSummoned = false; // a new life calls its minions afresh
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcRespawned));
+					}
 
 					continue;
 				}
@@ -666,6 +671,14 @@ namespace Faolan.GameServer.World
 					: entity.Disposition == WorldEntity.DispositionNeutral
 						? RecentAttackerOf(zone, entity)
 						: null;
+
+				// A rooted creature fights from its spawn and takes none of the movement below: no chase, no leash, no
+				// wander, no walk home.
+				if (entity.Rooted)
+				{
+					TickRooted(zone, entity, target);
+					continue;
+				}
 
 				var homeDx = entity.Route.SpawnPosition.X - entity.Position.X;
 				var homeDz = entity.Route.SpawnPosition.Z - entity.Position.Z;
@@ -940,6 +953,85 @@ namespace Faolan.GameServer.World
 				{
 					e.ShieldDistribution = 0;
 				}
+			}
+
+			// A rooted creature's tick (WorldEntity.Rooted). It never moves, so everything the mobile path does with
+			// distance - chase, leash, de-aggro walk home - collapses into "is the target in reach from here". Out of
+			// reach it holds its fire and waits; with no target it disengages where it stands.
+			//
+			// A creature with a cast attack (the Flesheater's Poison Spit) casts it as a timed pair: the begin when it
+			// fires and the complete, with the damage, CastSeconds later, the next begin RecoverySeconds after that -
+			// retail's 2.5 s cast and ~7.5 s period. The cast in flight lives on the entity so the complete lands on a
+			// later tick rather than with the begin, which would cut the cast animation off.
+			void TickRooted(Zone z, WorldEntity e, WorldEntity? target)
+			{
+				if (e.AggroTarget is { Vitals.IsDead: true } || IsDeadPlayer(z, e.LastAttackerHandle))
+					e.LastAttackerHandle = null;
+
+				if (target == null)
+				{
+					e.CastInFlight = null;
+					SetCombat(e, false);
+					if (e.Vitals.Health < e.Vitals.MaxHealth && !e.InCombatWithin(NpcAntiWhittleSeconds))
+						e.Vitals.ReviveToFull();
+					return;
+				}
+
+				// The first lock on a player calls the allies in and, for a creature that has them, its minions - retail
+				// spawns the Flesheater's two Lesser Feeders in the same frame as its LockedToChanged.
+				if (!e.InCombat && target.IsPlayer)
+				{
+					CallForHelp(z, e, target);
+					if (e.Kit?.Summon != null && !e.MinionsSummoned)
+					{
+						e.MinionsSummoned = true;
+						effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcSummonMinions, target));
+					}
+				}
+
+				SetCombat(e, true, target);
+				if (e.FacingTargetHandle != target.Handle)
+				{
+					e.FacingTargetHandle = target.Handle;
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcFaceTarget, target));
+				}
+
+				var cast = e.Kit!.CastAttack;
+				if (e.CastInFlight is { } inFlight)
+				{
+					e.WindUpAttack(deltaSeconds); // the period runs from the begin, so the cast's own time counts toward it
+					inFlight.SecondsToLand -= deltaSeconds;
+					if (inFlight.SecondsToLand > 0)
+						return;
+
+					e.CastInFlight = null;
+					// Aimed at someone who has since gone (logged out, zoned): the cast simply never lands.
+					if (z.TryGet(inFlight.TargetHandle, out var aimedAt) && aimedAt.IsPlayer)
+						effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackComplete, aimedAt));
+					return;
+				}
+
+				var reach = cast?.Range ?? NpcMeleeRange;
+				if (HorizontalDistance(e.Position, target.Position) > reach)
+				{
+					e.WindUpAttack(deltaSeconds);
+					return;
+				}
+
+				if (cast == null)
+				{
+					if (e.TickAttackReady(deltaSeconds, NpcAttackInterval))
+						effects.Add(new WorldTickEffect(e, e.IsCaster
+							? WorldTickEffectType.NpcCast
+							: WorldTickEffectType.NpcAttack, target));
+					return;
+				}
+
+				if (!e.TickAttackReady(deltaSeconds, cast.CastSeconds + cast.RecoverySeconds))
+					return;
+
+				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter) { SecondsToLand = cast.CastSeconds };
+				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));
 			}
 
 			// Queues a detection bark for every player who has just walked into `e`'s greeting range, and forgets the
