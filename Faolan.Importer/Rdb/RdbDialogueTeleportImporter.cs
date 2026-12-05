@@ -27,7 +27,7 @@ namespace Faolan.Importer.Rdb
 	//   Sigurd            "Then I wish you luck.{gameactiononnpc …}{teleportplayer 55.7 113.9 y 158.1 4020}{showgoodbye}"
 	//
 	// Sigurd is the same mechanism with no `{delay}` (retail teleports as the line lands) and an extra
-	// `{gameactiononnpc StartClientSideScryScript}` that plays a cutscene - unwired, and independent of the trip.
+	// `{gameactiononnpc StartClientSideScryScript}` that plays a cutscene - RdbDialogueScriptImporter carries that, independent of the trip.
 	//
 	// Grammar, from the three of them plus the capture that confirms one:
 	//

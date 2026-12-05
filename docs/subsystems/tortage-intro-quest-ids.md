@@ -93,3 +93,11 @@ prior quest grant is the city quest 10286. So it fires after the beach→city tr
 wall lift: sending it on the beach Casilda-free leaves the wall up in-client. The beach "invisible wall" is not a
 standalone "wall down" packet on the beach; the most likely release is the beach→city transition itself (the
 destiny confinement ending when the player takes the exit to the city).
+
+The server starts it, and the client only reports it. Turach's brick hand-in line (LDB 50002:13073) opens with
+`{gameactiononplayer StartClientSideScryScript ScriptID 18263}`. Retail sends that as a GameActionListIIR (type
+`0xCFED`) on the player, right after the line's AnswerList. The client runs script 18263 and raises `ShacklesOff`,
+and the server answers by taking the Slave Manacles off the wrist. [V2: 1-10 barbarian.tshark.json f30866 ->
+f30868 -> f30883] The directive is only in the client's LDB text. The opt-in `rdb-dialogue-scripts` import module
+reads it and stamps the script on the conversation node (`ConversationNode.ClientScriptId`), and
+`ConversationService` sends the action when it serves that screen.
