@@ -1047,6 +1047,12 @@ They are also read differently. The visibility map deliberately reveals a gated 
 unobtainable); `GetStoryKillTargets` is a property of the
 target and does no such widening.
 
+A placement that no goal names is staged by the spawn row itself: `NpcSpawn.ShowWhileQuestId` streams that one spawn
+only to a player holding the quest active (`ZonePopulationLoader` stamps it as the spawn's sole `GateQuestIds`
+entry). Ulric and Quesado in the Noble District alley are staged for *The Traitor* (11179): a level 1-10 barbarian
+capture streams them at frame 73780 while it is active, and never on the earlier night visits a few dozen units
+away. Editorial, like the goal flag.
+
 Membership is set by hand, not derived from "a `Kill` goal that has a `TargetName`": `NoRespawn` caps a goal at
 however many spawns exist, so a derived rule turns quest 12057 (*kill 9 Vanir Polluters*, 8 spawns in the world)
 into a permanently uncompletable quest, stuck at 8/9 with nothing left alive.
