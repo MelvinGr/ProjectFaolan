@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
@@ -35,6 +36,42 @@ namespace Faolan.Tests
 			Assert.NotNull(borrowed);
 			Assert.Equal(CannotLetYouInWithNadiniOption, borrowed.ToNodeId);
 			Assert.Null(borrowed.GrantQuestId);
+		}
+
+		// Laranga's 10286 greeting on Tortage (0x2A3FFF71, "Hail, I am Wall-Captain Laranga.") offers "[SHACKLES
+		// REMOVED]No slave irons, Laranga. Let me in." (1064) with no branch of its own; her other greetings with the same
+		// three buttons (0x5284AE6A among them) carry it, gated on 10320 completed and ungated, on to the letter that grants 10287.
+		[Fact]
+		public async Task Laranga_ShacklesRemoved_TakesTheSameMenuGreetingsGatedBranches()
+		{
+			var repo = new DatabaseRepository(new Factory(TestDb.ReadOnly(TestDb.GameDatabase)));
+			const uint tortageGreeting = 0x2A3FFF71;
+			const uint shacklesRemoved = 1064;
+
+			Assert.DoesNotContain(await repo.GetConversationEdges(tortageGreeting), e => e.OptionId == shacklesRemoved);
+			var lent = ConversationService.SameMenuBranches(await repo.GetSameOptionEdgesElsewhere(tortageGreeting, shacklesRemoved),
+				await repo.GetConversationContentKey(tortageGreeting));
+
+			// Past The Blacksmith (10320 completed), as both captures were: "Why, how rare!", on to the letter.
+			Assert.Contains(lent, e => e is { ConditionQuestId: 10320, ConditionQuestState: QuestState.Completed, ToNodeId: 0x1D7A2BEE });
+			Assert.Contains(lent, e => e.ConditionQuestId == null);
+		}
+
+		[Fact]
+		public void SameMenuBranches_KeepGates_AndIgnoreOtherMenus()
+		{
+			var same = new ConversationNode { Id = 1, ContentKey = "50002:1,50001:7,50001:0" };
+			var other = new ConversationNode { Id = 2, ContentKey = "50002:2,50001:7,50001:9,50001:0" };
+			ConversationEdge[] elsewhere =
+			[
+				new() { FromNodeId = 1, From = same, OptionId = 7, ToNodeId = 0xA, ConditionQuestId = 10320, ConditionQuestState = QuestState.Completed },
+				new() { FromNodeId = 1, From = same, OptionId = 7, ToNodeId = 0xB },
+				new() { FromNodeId = 2, From = other, OptionId = 7, ToNodeId = 0xC }
+			];
+
+			var lent = ConversationService.SameMenuBranches(elsewhere, "50002:9,50001:7,50001:0");
+
+			Assert.Equal([0xAu, 0xBu], lent.Select(e => e.ToNodeId).ToArray());
 		}
 
 		[Fact]

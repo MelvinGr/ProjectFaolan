@@ -63,6 +63,13 @@ the screens sharing the most of its buttons do, again only if they agree. Tina's
 DAY]* (18427) beside a quest button, and 18427 was only ever clicked on that greeting's quest variant (the same menu
 less the quest button) and on a one-button screen; the quest variant is the closer menu, so its branch, which ends in
 the ride back to day Tortage (4020), is the one taken.
+A quest-gated branch is lent only by a screen offering exactly the menu on display, and then with all its branches,
+gates kept, the gate decided on the player as on that screen (`ConversationService.SameMenuBranches`): a greeting
+variant with the same buttons is the same point in the NPC's script. Laranga's 10286 greeting on Tortage
+(*"Hail, I am Wall-Captain Laranga."*) offers *"[SHACKLES REMOVED]No slave irons, Laranga. Let me in."* (1064) with no
+branch of its own, while her other greetings with the same three buttons carry it, gated on *The Blacksmith* (10320)
+completed, on to the letter for Tina whose acceptance grants *The Barmaid* (10287) - the walk a 1-10 barbarian and a
+level 5-10 bear shaman capture both make.
 
 An option whose branches only grant quests the player already holds is left off the list
 (`ConversationService.SpentOffers`): retail drops a taken offer. Sassan's greeting offers his quest (14510), which leads
