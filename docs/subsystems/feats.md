@@ -408,6 +408,11 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
     five attributes and the MaxHealth it draws. So it is **derived per character** at spawn time
     (`PlayerSpawnScaffoldRows.ClassProgressionIdFor`) and never replayed from a row — a stored copy goes stale on
     every ding.
+    A ding moves it mid-session: retail sends the new level's entry as a `CharacterActionIIR` grant right after every
+    `NewLevelIIR` (barbarian 1-10: `124401` at 2 ... `124405` at 6; priest of Mitra 1-5: `198001` ... `198004`; bear
+    shaman 5-10: `244305` ... `244309`), and `LevelUpService.ClassProgressionGrant` does the same. Without it the
+    client keeps the login level's attributes and health until a relog while the server's ceiling moves on: a ranger
+    dinged from 1 to 5 drew 237 health against the server's 309 (`LevelUpProgressionGrantTests`).
   - **The tradeskill profession rungs**, which are what that player had **trained** (`.tradeskill` →
     `AddCharacterFeats`, [tradeskill-recipes.md](tradeskill-recipes.md)). The
     captured Necromancer's were `Weaponsmith`/`Armorsmith Grandmaster` and four Masters; the Demonologist's eight more at its own ranks; the Assassin's a lone
