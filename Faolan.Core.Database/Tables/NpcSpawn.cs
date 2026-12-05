@@ -74,6 +74,23 @@ namespace Faolan.Core.Database.Tables
 		[ForeignKey(nameof(NpcSpawnAreaId))]
 		public virtual NpcSpawnArea? NpcSpawnArea { get; set; }
 
+		/// <summary>
+		///     The quest a staged placement belongs to: the spawn is streamed only to a player holding this quest active.
+		///     Null = visible as the rest of the population is.
+		/// </summary>
+		/// <remarks>
+		///     For actors a quest step sets up rather than NPCs who live there. Ulric and Quesado meet in the alley below
+		///     the Noble District roofs only for "The Traitor" (11179): a level 1-10 barbarian capture streams them at
+		///     frame 73780, while that quest is active, and never on the earlier night visits to Nadini and Ulric's
+		///     Mansion a few dozen units away. Editorial, set by hand: no capture states the gate. A goal's
+		///     <see cref="QuestGoalDefinition.GatesTargetVisibility" /> is the same gate for a goal's own target; this one
+		///     is for a placement no goal names. SetNull when the quest is deleted.
+		/// </remarks>
+		public uint? ShowWhileQuestId { get; set; }
+
+		[ForeignKey(nameof(ShowWhileQuestId))]
+		public virtual QuestDefinition? ShowWhileQuest { get; set; }
+
 		// The NPC type this placement is an instance of: the type identity (TemplateId, Name, Community) lives on
 		// NpcTemplate, reached via the NpcTemplate navigation. Required - a real spawn always resolves to a type.
 		public uint NpcTemplateId { get; set; }

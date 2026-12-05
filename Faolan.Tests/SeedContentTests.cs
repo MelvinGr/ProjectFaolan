@@ -104,6 +104,21 @@ namespace Faolan.Tests
 		// seed - or present with no respawn point - means the Totem silently does nothing for everyone of that race.
 		// Both failures are content gaps a row count cannot see, and the map ids are hand-authored constants rather
 		// than imported rows, which is exactly the kind of thing that rots when the seed is re-harvested.
+		// Ulric and Quesado meet in the Noble District alley only for "The Traitor" (11179): a level 1-10 barbarian
+		// capture streams them while that quest is active and never on the earlier night visits close by.
+		[Fact]
+		public async Task UlricAndQuesado_AreStagedForTheTraitor()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var staged = await db.NpcSpawns.Where(s => s.MapId == 4022 && (s.NpcTemplate.Name == "Ulric" || s.NpcTemplate.Name == "Quesado"))
+				.Select(s => s.ShowWhileQuestId).ToListAsync(ct);
+
+			Assert.Equal(2, staged.Count);
+			Assert.All(staged, q => Assert.Equal(11179u, q));
+		}
+
 		[Fact]
 		public async Task EveryRacialHomeMap_HasADefaultSpawn()
 		{
