@@ -82,6 +82,16 @@ namespace Faolan.Core.Network.Codecs.Economy
 			return new SetItemStat(container, charInstance, slot, FlagsStat, flags | BoundFlag);
 		}
 
+		/// <summary>
+		///     A stack's new size: how retail answers an item arriving on a stack the player already holds, instead of a
+		///     DispatchAddItem. A level 1-10 barbarian capture, frame 6796: <c>Bag slot 2 StackSize = 2</c>, a looted Gold
+		///     Tooth landing on the first.
+		/// </summary>
+		public static SetItemStat StackSize(ContainerKind container, uint charInstance, uint slot, uint size)
+		{
+			return new SetItemStat(container, charInstance, slot, (uint)CharacterStatId.StackSize, size);
+		}
+
 		// Stat 0 is the entry's `Flags` word; bit 26 is "bound to whoever holds it".
 		private const uint FlagsStat = 0;
 		private const uint BoundFlag = 1u << 26;

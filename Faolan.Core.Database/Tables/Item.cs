@@ -185,6 +185,18 @@ namespace Faolan.Core.Database.Tables
 		public uint GemSlots { get; set; }
 
 		/// <summary>
+		///     How many of the item one inventory cell holds: the template's <c>MaxStackSize</c> (property field 212, the
+		///     client's stat 0xD4). 0 or 1 is an item that does not stack.
+		/// </summary>
+		/// <remarks>
+		///     A grant tops up a stack the player already holds before it takes a free cell, which is what retail does:
+		///     a looted item that lands on a stack is one DispatchSetItemStat StackSize with the new total and no
+		///     DispatchAddItem. A level 1-10 barbarian capture: Bag slot 2 climbing from 2 to 9 over eight loots
+		///     (frames 6796 to 12481), and the stone bricks stacking in Quest slot 0 (frames 28341 and 28417).
+		/// </remarks>
+		public uint MaxStackSize { get; set; }
+
+		/// <summary>
 		///     Whether wearing this item binds it to the character - the client's own predicate, transcribed from
 		///     <c>ItemInfoView</c>'s <c>FUN_014d51a0</c>:
 		///     <code>

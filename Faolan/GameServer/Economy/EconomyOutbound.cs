@@ -117,9 +117,52 @@ namespace Faolan.GameServer.Economy
 			var capacity = isQuestItem
 				? 48 // quest tab holds 48 (NewContainer(QuestKind, 48))
 				: await BackpackCapacity(characterId); // backpack = 24 base + the equipped bag's extra slots
+
+			// A stackable item tops up the stacks the player already holds before it takes a free cell, and only what
+			// does not fit there goes on. Retail answers an arrival on a stack with one DispatchSetItemStat StackSize
+			// carrying the new total and no DispatchAddItem: a level 1-10 barbarian capture, frames 6796 to 12481, a
+			// looted Gold Tooth climbing Bag slot 2 from 2 to 9, and the Quarry Stonebricks in Quest slot 0 (frames
+			// 28341 and 28417). A hand-over keeps its instance, so it is never merged.
+			var granted = count;
+			int? stackedSlot = null;
+			if (transferring == null && item.MaxStackSize > 1)
+			{
+				foreach (var held in (await _inventory.GetCharacterItems(characterId, kind))
+				         .Where(i => i.TemplateId == itemTemplateId && Math.Max(1u, i.Count) < item.MaxStackSize)
+				         .OrderBy(i => i.Slot))
+				{
+					if (count == 0)
+						break;
+
+					var size = Math.Max(1u, held.Count);
+					var added = Math.Min(count, item.MaxStackSize - size);
+					if (!await _inventory.SetCharacterItemCount(characterId, kind, held.Slot, size + added))
+						continue;
+
+					await SendStackSize(client, kind, (uint)held.Slot, size + added);
+					stackedSlot ??= held.Slot;
+					count -= added;
+				}
+
+				if (count == 0)
+				{
+					await _advanceCollectGoals(client, itemTemplateId, granted);
+					return stackedSlot;
+				}
+			}
 			var slot = await FindFreeContainerSlot(characterId, kind, capacity, isQuestItem
 				? null
 				: preferredSlot);
+			if (slot == null && stackedSlot != null)
+			{
+				// Part of it went onto a stack and the rest has nowhere to go. What did land is the player's, and it
+				// still counts toward a collect goal; the rest is lost to a full bag the same way a whole item is.
+				_logger.LogInformation("Grant for {Char}: {Stacked} of {Count} {Name} went onto a stack, and no free {Kind} slot took the other {Rest}.",
+					client.Session.Character.Name, granted - count, granted, item.Name, kind, count);
+				await _advanceCollectGoals(client, itemTemplateId, granted - count);
+				return stackedSlot;
+			}
+
 			if (slot == null)
 			{
 				// An ordinary player condition rather than a defect, so it is informational. It is still stated,
@@ -160,8 +203,15 @@ namespace Faolan.GameServer.Economy
 			// The item is now in the player's inventory, so any collect objective asking for it ticks, however it got
 			// here: quest-pickup node, corpse bag, vendor, harvest, claim or GM command. This is the one choke point
 			// every grant passes through, which is why the hook lives here rather than in each caller.
-			await _advanceCollectGoals(client, itemTemplateId, count);
-			return slot;
+			await _advanceCollectGoals(client, itemTemplateId, granted);
+			return stackedSlot ?? slot;
+		}
+
+		/// <summary>A stack the player holds changed size: <see cref="SetItemStats.StackSize" />.</summary>
+		private static Task SendStackSize(INetworkClient client, ContainerKind container, uint slot, uint size)
+		{
+			return client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), SetItemStatCodec.Method,
+				SetItemStatCodec.Build(SetItemStats.StackSize(container, client.Session.Character.Id, slot, size))));
 		}
 
 		/// <summary>
