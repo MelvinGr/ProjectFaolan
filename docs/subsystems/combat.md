@@ -843,7 +843,21 @@ take the most recent hit — in-client "the first hit is fine, everything follow
 carry; 20 is the next most common). Retail aggro sits on it: over the 98 hate-list entries of a level 1-10 capture
 on Tortage Island and the City of Tortage, whose mobs all carry `SightSkill` 15, the player stood a median 14.1u
 from the mob, 59 of them inside 15u. The entries beyond 20u (20 of 98) are packs and scripted fights joining an
-engagement already under way, which proximity does not model.
+engagement already under way.
+
+**Social aggro** (`WorldState.CallForHelp`): when a mob engages a player, each idle, aggressive ally that can see it
+joins against the same player. An ally is a hostile NPC of the same side (`WorldState.SameSide`: the type's
+`Community`, else the same type where neither states one) within its own sight range of the engaging mob, inside the
+vertical band and with line of sight to it. It joins by being handed the player as its attacker, so it engages
+through `RecentAttackerOf` on its next tick and is bounded by the leash like any chase. It is one hop: a mob that
+was called in (`WorldEntity.CalledToHelpAt`, within `NpcIrritationForgetSeconds`) does not call its own allies, so
+pulling one mob brings its neighbours rather than chaining across a camp.
+
+The same capture is the evidence. Every mob that joined within a second of another engaging shared its community
+and stood 2–14u from it (Pillagers, Bat Picts, Pirates, Slaves of Acheron); same-community mobs 15–19u away stayed
+put, and the unarmed Slaves of Acheron 3–6u from a fight never joined, the passive mobs `WorldEntity.Aggressive`
+already marks. Joins later in a fight came 15–40u from the first mob after the chase had moved, which is the joiner
+seeing the player itself.
 
 Once engaged, `WorldState.Tick` steps the NPC toward
 the target (horizontal, at `WorldEntity.ClientSpeed` - its movement set at its current mode, which switches a walker to run once engaged (`WorldEntity.CurrentMovementMode`, sent with the combat-mode stat) - 7u/s for a humanoid in combat - keeping terrain Y). `NpcBroadcaster.BroadcastNpcMove`

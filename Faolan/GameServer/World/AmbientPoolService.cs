@@ -175,6 +175,7 @@ namespace Faolan.GameServer.World
 			// The same split as the placed spawns: the colour is the disposition, the aggression is the kit.
 			entity.Aggressive = NpcWeapon.Initiates(wearing?.Equipment, wearing is { Morphs.Count: > 0 });
 			entity.SightRange = WorldState.SightRangeFor(wearing?.SightSkill, pool.Type.StatCore?.SightSkill);
+			entity.Community = pool.Type.StatCore?.Community;
 			entity.LootContainer = pool.Type.LootContainerTemplateId; // drop this type's container on death
 			// What the member shoots with and how far, both taken from the outfit it was dressed in, which is a real
 			// harvested placement's kit.
