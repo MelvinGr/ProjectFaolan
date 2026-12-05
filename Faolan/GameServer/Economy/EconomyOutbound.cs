@@ -7,6 +7,7 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Codecs.Economy;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Codecs.Inventory;
@@ -455,12 +456,48 @@ namespace Faolan.GameServer.Economy
 		/// <returns>True when an item was there to remove.</returns>
 		public async Task<bool> RemoveItemFromBackpack(INetworkClient client, int slot, uint amountToRemove = 0)
 		{
-			var characterId = client.Session.Character.Id;
-			if (await _inventory.GetCharacterItemSlot(characterId, ContainerKind.Bag, slot) == null)
+			return await RemoveItemAt(client, ContainerKind.Bag, slot, amountToRemove);
+		}
+
+		/// <summary>
+		///     Takes the Slave Manacles off the player's wrist for good, when the client reports its
+		///     <c>ShacklesOff</c> script: the end of Turach's brick hand-in, the moment the beach slave is freed.
+		/// </summary>
+		/// <returns>True when the wrist held the manacles and they are gone.</returns>
+		/// <remarks>
+		///     <para>
+		///         The client raises the script itself once the quest completes, and retail answers with a
+		///         DispatchRemoveItem for the Equipped container's wrist cell (0x12) and then both containers whole
+		///         (a level 1-10 barbarian capture, frames 30868-30887). The manacles go nowhere: neither container
+		///         carries them afterwards.
+		///     </para>
+		///     <para>
+		///         Only the manacles come off. The script is a client claim, so a wrist holding anything else - a
+		///         bracer the player put on, or nothing - is left alone.
+		///     </para>
+		/// </remarks>
+		public async Task<bool> TakeOffShackles(INetworkClient client)
+		{
+			var wrist = (int)CharacterEquipmentSlot.Wrist;
+			var worn = await _inventory.GetCharacterItemSlot(client.Session.Character.Id, ContainerKind.Equipped, wrist);
+			if (worn?.TemplateId != StartingData.StartingWristItem)
 				return false;
 
-			await _inventory.SetCharacterItemSlot(characterId, ContainerKind.Bag, slot, null);
-			await SendRemoveItem(client, ContainerKind.Bag, (uint)slot, amountToRemove);
+			return await RemoveItemAt(client, ContainerKind.Equipped, wrist);
+		}
+
+		/// <summary>
+		///     Deletes the persisted item in one cell and tells the client: DispatchRemoveItem, then both containers in
+		///     full.
+		/// </summary>
+		private async Task<bool> RemoveItemAt(INetworkClient client, ContainerKind container, int slot, uint amountToRemove = 0)
+		{
+			var characterId = client.Session.Character.Id;
+			if (await _inventory.GetCharacterItemSlot(characterId, container, slot) == null)
+				return false;
+
+			await _inventory.SetCharacterItemSlot(characterId, container, slot, null);
+			await SendRemoveItem(client, container, (uint)slot, amountToRemove);
 
 			// Retail follows a server-initiated removal with both containers in full, which is exactly this case: the
 			// server took something out of the bag, the player did not move it, and that is the shape the ShacklesOff

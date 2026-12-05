@@ -37,6 +37,7 @@ namespace Faolan.Tests
 		private static readonly Dictionary<string, string> Allowed = new()
 		{
 			["ItemTransferTests.cs"] = "seeds its own Account/Realm/Character scaffold, then moves items between them",
+			["ShacklesOffTests.cs"] = "seeds its own Character and the item on its wrist, then takes it off",
 			["CharacterEquipmentStatSlotsTests.cs"] = "seeds its own character and equips it",
 			["EquippedStatItemsDuplicateTests.cs"] = "seeds its own character and equips it",
 			["SocketedGemStatsTests.cs"] = "seeds its own character and sockets a gem into its item",
