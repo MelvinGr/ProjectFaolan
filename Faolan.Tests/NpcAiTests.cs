@@ -318,6 +318,54 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void KillingItsPlayer_SendsTheMobHome_AndItLeavesThemAloneOnTheWay()
+		{
+			// A mob that has killed the player it was chasing does not stand over the body: it disengages and goes home,
+			// forgetting the grudge, so a player revived nearby is not picked straight back up.
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			zone.Add(npc);
+			var player = Player(2, 15, 0);
+			player.Vitals = EntityVitals.FromMax(100, 0, 100);
+			zone.Add(player);
+
+			for (var i = 0; i < 20 && Vector3.Distance(npc.Position, player.Position) > WorldState.NpcMeleeRange; i++)
+				world.Tick(0.5);
+			Assert.True(npc.InCombat);
+			npc.LastAttackerHandle = player.Handle;
+
+			player.Vitals.ApplyHealthDelta(-1000);
+			world.Tick(0.5);
+			Assert.False(npc.InCombat);
+			Assert.True(npc.Route.Returning);
+			Assert.Null(npc.LastAttackerHandle);
+
+			// Revived where it died: the mob on its way home ignores it.
+			player.Vitals.ReviveToFull();
+			world.Tick(0.5);
+			Assert.False(npc.InCombat);
+			Assert.True(npc.Route.Returning);
+		}
+
+		[Fact]
+		public void ADeadPlayer_DrawsNoAggro()
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			zone.Add(npc);
+			var player = Player(2, 3, 0);
+			player.Vitals = EntityVitals.FromMax(100, 0, 100);
+			player.Vitals.ApplyHealthDelta(-1000);
+			zone.Add(player);
+
+			var effects = world.Tick(0.5);
+			Assert.False(npc.InCombat);
+			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcAttack);
+		}
+
+		[Fact]
 		public void LiveNpc_EmitsHeartbeat_OncePerInterval()
 		{
 			// An ordinary NPC's idle behaviour is the ambient animation, on its own per-entity clock - there is no

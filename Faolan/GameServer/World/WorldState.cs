@@ -672,6 +672,16 @@ namespace Faolan.GameServer.World
 				// re-aggro) so a player hovering at the edge cannot ping-pong it. A returning NPC walks back, then
 				// heals to full on arrival. Territory is spawn plus - for a patroller - its route; measured against
 				// spawn alone, the wander and this check would fight over every far anchor.
+				// The player it was fighting is dead: the fight is won, so it goes home instead of standing over the body
+				// until the player revives beside it and is picked up again. Its grudge goes too, or RecentAttackerOf
+				// would re-engage the revived player from across the clearing.
+				if (entity.AggroTarget is { Vitals.IsDead: true } || IsDeadPlayer(zone, entity.LastAttackerHandle))
+				{
+					entity.LastAttackerHandle = null;
+					if (homeDist > NpcMeleeRange)
+						entity.Route.Returning = true;
+				}
+
 				if (entity.Route.BeyondLeash(entity.Position, homeDist, NpcLeashRange))
 					entity.Route.Returning = true;
 
@@ -1317,6 +1327,12 @@ namespace Faolan.GameServer.World
 			}
 		}
 
+		// Whether a handle names a player lying dead in this zone.
+		private static bool IsDeadPlayer(Zone zone, uint? handle)
+		{
+			return handle is { } h && zone.TryGet(h, out var player) && player is { IsPlayer: true, Vitals.IsDead: true };
+		}
+
 		// The player this mob is already fighting - whoever hit it last, while the combat memory holds - or null.
 		//
 		// This is the aggro source proximity cannot supply: a mob attacked from beyond its sight range has nobody "in
@@ -1395,7 +1411,7 @@ namespace Faolan.GameServer.World
 			if (npc.LastAttackerHandle is not { } attacker || !npc.InCombatWithin(NpcIrritationForgetSeconds))
 				return null;
 
-			return zone.TryGet(attacker, out var player) && player is { IsPlayer: true, Invisible: false }
+			return zone.TryGet(attacker, out var player) && player is { IsPlayer: true, Invisible: false } && player.Vitals is not { IsDead: true }
 				? player
 				: null;
 		}
@@ -1408,6 +1424,8 @@ namespace Faolan.GameServer.World
 			foreach (var player in zone.PlayersInRange(npc.Position, range))
 			{
 				if (player.Invisible) // .invisible: a hidden player draws no aggro
+					continue;
+				if (player.Vitals is { IsDead: true }) // a corpse is not a target
 					continue;
 				if (!npc.IsVisibleTo(player)) // a quest-gated NPC (e.g. Scavenger Tuut) must not aggro/attack a player it
 					continue; // was never streamed to - else the player takes hits from an invisible body
