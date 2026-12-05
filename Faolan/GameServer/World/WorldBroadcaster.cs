@@ -1017,6 +1017,12 @@ namespace Faolan.GameServer.World
 				? NpcSpawnBuilder.WithSpawnAnimation(source)
 				: (byte[])source.Clone();
 
+			// An NPC streamed in mid-walk is built walking, the rest of its segment in the record's move-task slot, as
+			// retail sends a moving NPC. Built standing, the client held it at the spawn point while the model walked on,
+			// and the next segment snapped it the whole way - up to a wander hop's ~30u.
+			if (NpcBroadcaster.WalkInFlight(subject) is { } walk)
+				body = NpcSpawnBuilder.WithMoveTask(body, walk);
+
 			SpawnTransformPatch.WritePosition(body, subject.Position);
 
 			// Re-stamp the playfield-instance token to the live value at send time. The token baked into SpawnBody at map

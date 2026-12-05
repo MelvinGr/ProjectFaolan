@@ -3,6 +3,7 @@ using System.Linq;
 using System.Numerics;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
+using Faolan.Tests.Support;
 using Xunit;
 
 namespace Faolan.Tests
@@ -75,6 +76,23 @@ namespace Faolan.Tests
 			npc.Route.RouteInterrupted = true;
 
 			Assert.Contains(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcPatrol && e.Entity == npc);
+		}
+
+		[Fact]
+		public void StreamedInMidWalk_TheViewerIsSentTheRestOfIt()
+		{
+			// A wander hop is sent once, to whoever knew the NPC when it set off; a viewer that builds it mid-hop must be
+			// told the rest, or it holds the NPC where it spawned while the model walks on.
+			var npc = WorldEntity.ForNpc(10, 4010, new Vector3(0, 0, 0), Quaternion.Identity, "Jungle Ape", EntityVitals.FromMax(100, 0, 100));
+			var viewer = new RecordingNetworkClient(0x02000001);
+
+			NpcBroadcaster.SendNpcWalkInFlight(viewer, npc).GetAwaiter().GetResult();
+			Assert.Empty(viewer.Sent); // standing: nothing to tell
+
+			npc.SegmentEnd = new Vector3(0, 0, 20);
+			npc.MoveSpeed = 5f;
+			NpcBroadcaster.SendNpcWalkInFlight(viewer, npc).GetAwaiter().GetResult();
+			Assert.Single(viewer.Sent);
 		}
 
 		[Fact]

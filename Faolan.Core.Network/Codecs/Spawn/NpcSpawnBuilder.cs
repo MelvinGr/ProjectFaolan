@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using Faolan.Core.Database.Interfaces;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Protobuf;
 
 namespace Faolan.Core.Network.Codecs.Spawn
@@ -80,6 +81,27 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			// Retail never sends 0: the field is unset or 1, i.e. a presence flag.
 			npc.SpawnAnimation = 1;
 
+			return SimpleCharFullUpdateCodec.Build(record);
+		}
+
+		/// <summary>
+		///     The same spawn record carrying the move the NPC is already on, so a viewer it streams in for builds it
+		///     walking rather than standing.
+		/// </summary>
+		/// <remarks>
+		///     The post-IIR's first record slot is a MoveTask in the MoveTaskIIR grammar, and retail fills it for an NPC
+		///     that is moving when it is sent: 3,247 of 17,400 captured NPC spawn slots carry a task, almost all a waypoint
+		///     path [V3: SimpleCharFullUpdateCorpusTests.EveryFirstRecordSlot_IsAMoveTask]. Re-encoded for the same reason
+		///     as <see cref="WithSpawnAnimation" />. A record with no slot - a player's - comes back untouched.
+		/// </remarks>
+		public static byte[] WithMoveTask(byte[] body, MoveTaskNode task)
+		{
+			ArgumentNullException.ThrowIfNull(task);
+			var record = SimpleCharFullUpdateCodec.Parse(body);
+			if (!record.Post.HasMoveTaskSlot)
+				return body;
+
+			record.Post.MoveTask = task;
 			return SimpleCharFullUpdateCodec.Build(record);
 		}
 
