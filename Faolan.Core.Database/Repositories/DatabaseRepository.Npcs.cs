@@ -77,6 +77,8 @@ namespace Faolan.Core.Database.Repositories
 		Task<int> GraduateSpawnArea(uint areaId);
 		Task<int> LinkNpcSpawnsToArea(uint areaId, uint templateId, float selectedX, float selectedZ);
 		Task<NpcSpawn[]> SearchNpcSpawns(string nameSubstring, int limit = 50);
+		// The template of an NPC placed within `radius` (horizontal) of (x, z) on the map, the nearest one; null when none.
+		Task<uint?> GetNpcTemplateNear(uint mapId, float x, float z, float radius);
 		Task<bool> SetNpcSpawnAreaCreature(uint areaId, uint? templateId);
 		Task<int> UnlinkNpcSpawnsFromArea(uint areaId);
 	}
@@ -607,6 +609,21 @@ namespace Faolan.Core.Database.Repositories
 				s.NpcSpawnAreaId = areaId;
 			await ctx.SaveChangesAsync();
 			return toLink.Count;
+		}
+
+		public async Task<uint?> GetNpcTemplateNear(uint mapId, float x, float z, float radius)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var near = await ctx.NpcSpawns.AsNoTracking()
+				.Where(n => n.MapId == mapId && n.PositionX >= x - radius && n.PositionX <= x + radius && n.PositionZ >= z - radius && n.PositionZ <= z + radius)
+				.Select(n => new { n.NpcTemplateId, n.PositionX, n.PositionZ })
+				.ToListAsync();
+			return near
+				.Select(n => (n.NpcTemplateId, DistSq: (n.PositionX - x) * (n.PositionX - x) + (n.PositionZ - z) * (n.PositionZ - z)))
+				.Where(n => n.DistSq <= radius * radius)
+				.OrderBy(n => n.DistSq)
+				.Select(n => (uint?)n.NpcTemplateId)
+				.FirstOrDefault();
 		}
 
 		public async Task<NpcSpawn[]> SearchNpcSpawns(string nameSubstring, int limit = 50)

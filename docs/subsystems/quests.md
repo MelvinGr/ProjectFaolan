@@ -78,7 +78,7 @@ mechanism itself is real.
 | `LootFromNpc` | `LootService` when an item leaves a corpse bag | the bag's source NPC (template, name as fallback) and the item id |
 | `TalkToNpc` | `ConversationService` on the NPC greeting | the target template, `TargetName` as fallback. Solves the goal (jumps to required) rather than +1, so a "deliver N to X" hand-in completes in one talk |
 | `Escort` | the `UseObject` handler, on the object that plays the escortee's farewell | `TrailingRefId` — the escortee's template, resolved from `ConversationNode.TriggerWorldObjectId`, see below |
-| `ReachArea` | the move handler, per accepted move | the goal's region if it has one, else a 40-unit radius around its map marker |
+| `ReachArea` | the move handler, per accepted move; the pinned NPC's dialogue for a pin an NPC stands on | the goal's region if it has one, else a 40-unit radius around its map marker |
 | `CollectItem` | any item reaching the inventory | `TrailingRefId == item template id` |
 | `UseItem` | `UseInventoryItem`, on the right-click that applies the item's own effect | `TrailingRefId == item template id` |
 | `UseWorldObject` | the `UseDynel` handler, on any phase of a world-object use (only the begin phase says "It is locked") | `TargetWorldObjectId == the used object`, plus `QuestItemId` held if it names one |
@@ -930,6 +930,15 @@ Worked example — the beach starter, quest 10238 goal 1448: `TrailingRefId 180`
 A `51200` reference does not by itself make a goal a reach objective. Goal 11712 carries one with
 `RequiredCount 3`, so its region *scopes* the objective rather than being it — confirmed by its
 text, *"Overcome the Emperor's Manifested Nightmares"*, which is a defeat objective inside that room.
+
+**A pin with an NPC standing on it is that NPC, not a place.** "The City of Tortage" (12373, goal 3498) is pinned
+0.5 u from Laranga, and retail never completes it by walking up: in a level 1-10 barbarian capture and a 5-10 bear
+shaman capture the player stood 1-3 u from him for seconds without it firing, and it completed on the dialogue pick
+that grants "The Blacksmith" (10320), its Satisfied and completion riding the grant's frame (22062-22082 and 3369).
+So a goal with no region whose pin has a placed NPC within 2 u (Laranga, Varinia 0.3 u, Zefat 1.0 u; the next
+nearest NPC to any pin is 4.5 u off) is not a proximity target: `QuestProgressionService.SolveMarkerGoalsOf` solves
+it when that NPC's dialogue hands over a quest. Solving it by proximity first leaves the player past the greeting
+retail serves at that moment, gated on the quest still being active, so the NPC has nothing to say.
 
 ## Wiring is bootstrap-only
 

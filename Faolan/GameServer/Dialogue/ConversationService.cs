@@ -760,6 +760,7 @@ namespace Faolan.GameServer.Dialogue
 				// Deliver the quest packets immediately before the screen's AnswerList, mirroring retail's order.
 				if (grantDef != null && !grantSent && subOp == ConversationSubOpcode.KnubotAnswerList)
 				{
+					await _questProgression.SolveMarkerGoalsOf(client, node.NpcTemplateId);
 					await _questProgression.SendGrantPackets(client, grantDef);
 					grantSent = true;
 				}
@@ -775,7 +776,10 @@ namespace Faolan.GameServer.Dialogue
 			}
 
 			if (grantDef != null && !grantSent) // no AnswerList on this screen - send after the (terminal) screen
+			{
+				await _questProgression.SolveMarkerGoalsOf(client, node.NpcTemplateId);
 				await _questProgression.SendGrantPackets(client, grantDef);
+			}
 
 			// Accepting the quest changed the player's quest state, so the giver's '!' must update in place - retail
 			// clears it to 0x00 the instant the quest is accepted (capture frame 698) - rather than persisting until

@@ -45,6 +45,11 @@ namespace Faolan.GameServer.Quest
 		// are approximate - Shipwrecked's "Enter the jungle" is at 416/701, about 28 u off the spawn-to-Saddur path - so
 		// this is generous enough to fire while walking past, yet far enough (94 u) not to trip at the spawn.
 		private const float ReachRadius = 40f;
+
+		// How close a placed NPC must stand to a ReachArea goal's marker for the goal to be "go and see them" rather than
+		// a place: Laranga stands 0.5 u from "The City of Tortage"'s pin, Varinia 0.3 u and Zefat 1.0 u from theirs,
+		// and the next nearest NPC to any reach pin is 4.5 u off.
+		private const float MarkerNpcRadius = 2f;
 		private readonly IChatServerDispatcher _agents;
 		private readonly IDatabaseRepository _database;
 
@@ -322,6 +327,12 @@ namespace Faolan.GameServer.Quest
 						continue;
 					}
 
+					// A pin with an NPC standing on it is that NPC's to solve, in their dialogue (SolveMarkerGoalsOf):
+					// retail players stood 1-3 u from Laranga for seconds without "The City of Tortage" completing, and it
+					// completed only on the dialogue pick that handed over "The Blacksmith".
+					if (goal.Region == null && await MarkerNpcOf(goal) != null)
+						continue;
+
 					// The client's real trigger volume where the goal carries one, else the marker radius. The region's
 					// own MapId wins when the goal has none: goal 14073 carries no map at all, and its region
 					// (`BossRoom`) is what says which playfield it is on.
@@ -331,6 +342,45 @@ namespace Faolan.GameServer.Quest
 			}
 
 			return targets;
+		}
+
+		/// <summary>
+		///     Solves the player's open ReachArea goals whose pin this NPC stands on. Called from the dialogue at the
+		///     moment it hands over a quest.
+		/// </summary>
+		/// <remarks>
+		///     Retail completes "The City of Tortage" (12373, goal 3498, pinned on Laranga) on the dialogue pick that
+		///     grants "The Blacksmith" (10320): the goal's Satisfied and the quest's completion ride the same frame as
+		///     that grant, after the screen's text and before its options (a level 1-10 barbarian capture, frames
+		///     22062-22082; a 5-10 bear shaman capture, frame 3369). Neither player had completed it while standing at
+		///     him for seconds before, so the pin is not a proximity trigger.
+		/// </remarks>
+		public async Task SolveMarkerGoalsOf(INetworkClient client, uint npcTemplateId)
+		{
+			var character = client.Session.Character;
+			if (character == null)
+				return;
+
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+			{
+				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.ReachArea && g.Region == null))
+				{
+					if (await MarkerNpcOf(goal) != npcTemplateId || await GoalProgressOf(character.Id, quest, def, goal) >= GoalRequired(quest, def, goal))
+						continue;
+
+					_logger.LogInformation("Quest {Quest} goal {Goal} solved in the dialogue of the NPC on its pin (template {Npc}) for {Char}.", quest.QuestId, goal.GoalId,
+						npcTemplateId, character.Name);
+					await SolveGoal(client, goal.GoalId);
+				}
+			}
+		}
+
+		// The NPC standing on a reach goal's pin, if any.
+		private Task<uint?> MarkerNpcOf(QuestGoalDefinition goal)
+		{
+			return goal is { MapId: { } map, MarkerX: { } x, MarkerY: { } z }
+				? _database.GetNpcTemplateNear(map, x, z, MarkerNpcRadius)
+				: Task.FromResult<uint?>(null);
 		}
 
 		/// <summary>
