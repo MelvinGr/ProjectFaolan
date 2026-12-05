@@ -327,6 +327,7 @@ namespace Faolan.Tests
 			var world = new WorldState();
 			var npc = WorldEntity.ForNpc(10, 2040, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
 			npc.Hostile = true;
+			npc.SightRange = 20f; // sees 17.3u out, so the chase runs a few segments
 			var player = Player(1, 17.3f, 0); // a chase of a few segments
 			world.Place(npc, 2040, npc.Position, Quaternion.Identity);
 			world.Place(player, 2040, player.Position, Quaternion.Identity);

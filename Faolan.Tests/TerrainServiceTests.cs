@@ -153,6 +153,7 @@ namespace Faolan.Tests
 			var world = new WorldState(terrain);
 			var npc = WorldEntity.ForNpc(10, MapId, Npc with { Y = Slope(10) }, Quaternion.Identity, "Mob", Faolan.GameServer.Combat.EntityVitals.FromMax(100, 0, 100));
 			npc.Hostile = true;
+			npc.SightRange = 20f; // the player starts 16u out; this is about the chase, not the reach
 			var player = new WorldEntity(0x02000001, MapId, true, "Target", null!) { Position = new Vector3(26, Slope(26), 32) };
 			world.Place(npc, MapId, npc.Position, Quaternion.Identity);
 			world.Place(player, MapId, player.Position, Quaternion.Identity);

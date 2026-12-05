@@ -269,7 +269,7 @@ namespace Faolan.GameServer.Gm
 				.ToArray();
 
 			var engaged = nearby.Where(e => e.Npc.InCombat).ToArray();
-			var idle = nearby.Where(e => !e.Npc.InCombat && e.Distance <= WorldState.NpcAggroRange).ToArray();
+			var idle = nearby.Where(e => !e.Npc.InCombat && e.Distance <= e.Npc.SightRange).ToArray();
 
 			if (nearby.Length == 0)
 			{
@@ -613,9 +613,11 @@ namespace Faolan.GameServer.Gm
 				return;
 			}
 
-			// Everyone around the epicentre is pushed away from it, so the source is the subject's own position.
+			// Everyone around the epicentre is pushed away from it, so the source is the subject's own position. The
+			// 20u radius is a test-command reach, ours.
+			const float areaRadius = 20f;
 			var knocked = 0;
-			foreach (var victim in zone.EntitiesInRange(subject.Position, WorldState.NpcAggroRange, subject.Handle).ToArray())
+			foreach (var victim in zone.EntitiesInRange(subject.Position, areaRadius, subject.Handle).ToArray())
 			{
 				if (await _knockback.Knock(victim, subject.Position, distance))
 					knocked++;

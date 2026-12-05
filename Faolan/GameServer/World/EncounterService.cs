@@ -96,6 +96,7 @@ namespace Faolan.GameServer.World
 			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, boss.Name, VitalsFromWireHealth(bossHealth), boss.TemplateId);
 			entity.InstanceId = zone.InstanceId;
 			entity.Level = bossLevel;
+			entity.SightRange = WorldState.SightRangeFor(null, boss.StatCore?.SightSkill);
 			entity.Disposition = WorldEntity.DispositionHostile; // the trap has sprung - the boss attacks
 			entity.Hostile = true;
 			entity.LootContainer = boss.LootContainerTemplateId;
@@ -136,6 +137,7 @@ namespace Faolan.GameServer.World
 			var entity = WorldEntity.ForNpc(handle, zone.MapId, boss.Position, boss.Rotation, lure.Name, VitalsFromWireHealth(lureHealth), lure.TemplateId);
 			entity.InstanceId = zone.InstanceId;
 			entity.Level = lureLevel;
+			entity.SightRange = WorldState.SightRangeFor(null, lure.StatCore?.SightSkill);
 			entity.SpawnBody = NpcSpawnBuilder.BuildFromType(lure, handle, boss.Position, boss.Rotation, zone.PlayfieldToken,
 				normalsetOverride: zone.IsEpic ? EpicDecorations.NormalsetFor(lure.StatCore) : null);
 			await StampCombatKit(entity, lure);
@@ -241,6 +243,7 @@ namespace Faolan.GameServer.World
 			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, type.Name, VitalsFromWireHealth(health), type.TemplateId);
 			entity.InstanceId = zone.InstanceId;
 			entity.Level = level;
+			entity.SightRange = WorldState.SightRangeFor(null, type.StatCore?.SightSkill);
 			entity.Disposition = WorldEntity.DispositionHostile; // it is an ambush - it attacks on arrival
 			entity.Hostile = true;
 			entity.LootContainer = type.LootContainerTemplateId;

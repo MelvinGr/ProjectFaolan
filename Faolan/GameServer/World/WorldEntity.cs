@@ -460,6 +460,13 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public bool Aggressive { get; set; } = true;
 
+		/// <summary>
+		///     How close a player must come, in world units, for this NPC to notice and engage them when
+		///     <see cref="Aggressive" />: its <c>SightSkill</c>, stamped at spawn by <see cref="WorldState.SightRangeFor" />.
+		///     Being hit engages it at any distance regardless.
+		/// </summary>
+		public float SightRange { get; set; } = WorldState.NpcDefaultSightRange;
+
 		// Whether this NPC shoots rather than swings - its main hand holds a bow/crossbow/thrown weapon
 		// (`NpcWeapon.IsRanged`). Stamped from the spawn's equipment at load, because that is where the rows are
 		// already Included; combat then only needs the flag. False for a player, an animal and anything unarmed.
