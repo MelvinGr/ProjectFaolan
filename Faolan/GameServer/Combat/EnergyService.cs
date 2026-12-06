@@ -28,18 +28,9 @@ namespace Faolan.GameServer.Combat
 	/// </remarks>
 	public sealed class EnergyService
 	{
-		private const int EnergyRegenPerTick = 600;
-		private const int EnergyTickMs = 1000;
-
-		// How many energy ticks between two CharacterStatId.Energy mirrors. Retail's own-handle cadence is a push every
-		// ~3-7s while the pool is moving and nothing at all once it is back at the max, so this is the floor of that
-		// range and the "did it change" guard supplies the silence (RunEnergyMirror).
-		private const int EnergyMirrorTicks = 3;
-
-		// Server-side energy mirror for sprint: the client owns the yellow bar's visual during a sprint, but the same
-		// drain and regen are tracked into session.Energy silently, with no packets, so spellweaving starts from the
-		// real value and the zero-crossing is known. The rate is approximate - no capture states the sprint drain.
-		private const int SprintEnergyDrainPerTick = 900; // ~necro 9000 -> ~10s of continuous sprint.
+		// The loop's step. Short, because the first push after a sprint starts from a full bar is what tells the client
+		// the pool has left the max (EnergyPool), and retail sends it within ~20 ms of the grant.
+		private const int EnergyTickMs = 100;
 
 		private readonly BuffService _buffs;
 		private readonly ILogger _logger;
@@ -83,19 +74,11 @@ namespace Faolan.GameServer.Combat
 		///         exits only on disconnect. <c>EnergyLoopActive</c> guards against a second loop.
 		///     </para>
 		///     <para>
-		///         It also mirrors the pool to the client as <see cref="CharacterStatId.Energy" />, which is not a
-		///         decoration: 1000028 is the value the client's own energy model holds (FUN_0112ad70 caches it and
-		///         drives the Exhausted state off it), and it seeds the sprint bar's view. Retail streams exactly this
-		///         - 1,650 records across the corpus, on StatUpdateIIR (0x96B8DC59), per entity - with a cadence of a
-		///         push every 3-7 s while the pool is moving, going silent once it is back at the max (a captured run
-		///         reads 14000 -> 13977 -> 14000 -> quiet, with roughly 4800-point drops for real sprints).
-		///         <see cref="EnergyMirrorTicks" /> and the <c>!= mirrored</c> guard reproduce that shape.
-		///     </para>
-		///     <para>
-		///         This is a mirror, not the visual. The client sprints and drains locally with no server traffic at
-		///         all, which is why retail sends no 0x200E during a sprint, so what this restores is the server's
-		///         number rather than the bar. Only the spellweave drain is server-driven, and it owns the 0x200E
-		///         stream (see <see cref="SpellweaveService" />).
+		///         The client sprints, drains and regenerates its own copy of the pool with no server traffic, and draws
+		///         the sprint bar from that copy. What this loop sends is the <see cref="CharacterStatId.Energy" />
+		///         push that keeps the copy in step (1000028, the value FUN_0112ad70 caches and drives the Exhausted
+		///         state off), on the steps <see cref="EnergyPool" /> picks out, plus the regen-delay clear. Only the
+		///         spellweave drain is server-driven, and it owns the 0x200E stream (see <see cref="SpellweaveService" />).
 		///     </para>
 		/// </remarks>
 		private async Task RunEnergyMirror(INetworkClient client)
@@ -103,11 +86,9 @@ namespace Faolan.GameServer.Combat
 			client.Session.EnergyLoopActive = true;
 			try
 			{
-				// What was last put on the wire as CharacterStatId.Energy, so the mirror only speaks when the pool
-				// actually moved. uint.MaxValue is "nothing sent yet" rather than 0, which is a legal energy value.
-				var mirrored = uint.MaxValue;
-				var sinceMirror = 0;
+				var pool = new EnergyPool(client.Session.Energy);
 				var exhausted = false;
+				var clock = TimeProvider.System.GetTimestamp();
 
 				using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(EnergyTickMs));
 				while (await timer.WaitForNextTickAsync())
@@ -120,14 +101,23 @@ namespace Faolan.GameServer.Combat
 					await _sim.RunInZoneOf(client, async () =>
 					{
 						var session = client.Session;
+						var now = TimeProvider.System.GetTimestamp();
+						var seconds = TimeProvider.System.GetElapsedTime(clock, now).TotalSeconds;
+						clock = now;
 
 						if (session.IsSpellweaving)
 							return; // the weave owns the energy this tick
 
-						if (session.IsSprinting)
-							session.Energy -= (uint)Math.Min(SprintEnergyDrainPerTick, (int)session.Energy);
-						else if (session.Energy < session.EnergyMax)
-							session.Energy = Math.Min(session.EnergyMax, session.Energy + EnergyRegenPerTick);
+						var step = pool.Step(seconds, session.IsSprinting, session.Energy, session.EnergyMax);
+						session.Energy = step.Energy;
+
+						if (step.ClearRegenDelay)
+							await SendSprintFlag(client, GameCharInterfaceProjectMethods.DispatchSyncRegenDelayed, false);
+
+						// The push goes first: retail's Energy 0 precedes the refusal and the Exhausted apply.
+						if (step.Push && session.Character != null)
+							await GameWire.SendStatUpdate(client, new CharacterStatBlock { [CharacterStatId.Energy] = session.Energy },
+								session.Character.Id);
 
 						// Exhausted rides the pool, not the weave: retail applies it the instant Energy reaches 0 and sends
 						// the end twin on the first push that lifts it back above zero, sprint included
@@ -152,20 +142,12 @@ namespace Faolan.GameServer.Combat
 
 								await SendSprintFlag(client, GameCharInterfaceProjectMethods.DispatchSyncCanSprint, false);
 							}
-							else if (session.Energy > 0 && exhausted)
+							else if (session.Energy > 0 && exhausted && step.Push)
 							{
 								exhausted = false;
 								await _buffs.SendBuffRemoval(client, self.Id, self.Id, SpellweaveCatalog.ExhaustedBuff);
 								await SendSprintFlag(client, GameCharInterfaceProjectMethods.DispatchSyncCanSprint, true);
 							}
-						}
-
-						if (++sinceMirror >= EnergyMirrorTicks && session.Energy != mirrored && session.Character != null)
-						{
-							sinceMirror = 0;
-							mirrored = session.Energy;
-							await GameWire.SendStatUpdate(client, new CharacterStatBlock { [CharacterStatId.Energy] = session.Energy },
-								session.Character.Id);
 						}
 					});
 				}
@@ -226,12 +208,9 @@ namespace Faolan.GameServer.Combat
 			session.IsSprinting = granted;
 			await SendSprintFlag(client, GameCharInterfaceProjectMethods.DispatchSetIsSprinting, granted);
 
-			// A sprint ending is where retail puts most of its regen-delayed sends (514 of them follow an
-			// `isSprinting = 0`, median 820 ms later). Every captured frame carries 0 - the corpus shows the clear and
-			// never the set - so only the clear is sent.
+			// The regen-delay clear that follows a stop is the loop's, sent when EnergyPool's delay runs out. Every
+			// captured frame carries 0 - the corpus shows the clear and never the set - so only the clear is sent.
 			// [V0: what sets regenDelayed - no capture carries a 1]
-			if (!granted)
-				await SendSprintFlag(client, GameCharInterfaceProjectMethods.DispatchSyncRegenDelayed, false);
 		}
 	}
 }

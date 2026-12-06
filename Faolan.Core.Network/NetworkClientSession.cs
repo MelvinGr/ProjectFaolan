@@ -252,7 +252,8 @@ namespace Faolan.Core.Network
 
 		// The universal energy pool (the yellow sprint bar, DispatchUpdateSprintbar). Tracked server-side so spellweaving
 		// drains from the current value rather than always from full, and so the server can apply Exhausted at 0. The
-		// client owns the visual during sprint; the server mirrors the drain and regen silently. EnergyMax 0 means
+		// client draws the bar from its own copy of the pool; the server runs the same drain and regen (EnergyPool) and pushes
+		// the value when the client's copy needs it. EnergyMax 0 means
 		// uninitialised.
 		uint Energy { get; set; }
 		uint EnergyMax { get; set; }
