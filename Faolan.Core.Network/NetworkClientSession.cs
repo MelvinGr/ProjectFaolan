@@ -186,6 +186,11 @@ namespace Faolan.Core.Network
 		// screen, including one a loop returns to, and the branch out of it is a row.
 		uint? ConversationNodeId { get; set; }
 
+		// When the screen on display was served. A second greeting for the same NPC this soon after is the client's own
+		// double-fire (a double click, or a click plus the interact key), not a new talk - see
+		// ConversationService.TryReplayConversation.
+		System.DateTimeOffset ConversationServedAt { get; set; }
+
 		// The option buttons on the player's display, in the order the client drew them - the LDB string id of each. A
 		// KnubotAnswer carries an index into this list, and the index is only meaningful against the screen actually on
 		// display (the same screen offers different lists in different quest states), so it is resolved here and never
@@ -389,6 +394,7 @@ namespace Faolan.Core.Network
 		public uint ActiveComboCentiseconds { get; set; }
 		public int SpellweaveBuffStack { get; set; }
 		public uint? ConversationNodeId { get; set; }
+		public System.DateTimeOffset ConversationServedAt { get; set; }
 		public List<uint> ConversationOptions { get; set; } = [];
 		public string ConversationNpcName { get; set; } = null!;
 		public uint ActiveCastToken { get; set; }

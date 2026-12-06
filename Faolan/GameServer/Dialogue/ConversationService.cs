@@ -41,6 +41,15 @@ namespace Faolan.GameServer.Dialogue
 		// content - XML, options, value - is lifted from the captured record and rebuilt with the live player and NPC
 		// endpoints, byte-identical to a substitution (ConversationConstruct tests) but routed through the typed codec.
 
+		/// <summary>
+		///     How soon after a screen is served a repeat greeting for the same NPC counts as the client's double-fire
+		///     rather than a new talk. The in-client double-fire arrived 0.38 s after the first request and 0.19 s after the
+		///     screen went out, which is what this is measured from; 0.75 s is that with headroom for lag. It only ever
+		///     applies while the conversation is still open server-side - closing the window clears it, so a deliberate
+		///     re-talk after a close is never held up by this.
+		/// </summary>
+		internal static readonly TimeSpan DuplicateGreetingWindow = TimeSpan.FromSeconds(0.75);
+
 		// A KnubotCloseChatWindow (0xC4AF39EB) body, captured verbatim. It closes the NPC chat window with an empty
 		// answer list - the remoteformat is id="0" with no options - which is retail's "this NPC has nothing more to
 		// say" reply. The remoteformat, including its key, is byte-identical across every capture, so it is a reusable
@@ -332,6 +341,19 @@ namespace Faolan.GameServer.Dialogue
 			if (field3 != 0)
 				return client.Session.ConversationNodeId != null;
 
+			// A second greeting for the NPC whose screen was just served is the client firing the talk twice - a double
+			// click, or a click plus the interact key - and is absorbed the same way. Answered, it re-opens the window
+			// over the one on display; the client then closes one of the two, which ends the conversation here, and
+			// the answer the player picks on the window left standing is dropped, locking them in the dialogue camera.
+			// Only inside DuplicateGreetingWindow, so a server that thinks a dialogue is still open never refuses a
+			// deliberate talk for good.
+			if (clickedNpcHandle != 0 && client.Session.ConversationNodeId != null && client.Session.ConversationNpcHandle == clickedNpcHandle &&
+			    DateTimeOffset.UtcNow - client.Session.ConversationServedAt < DuplicateGreetingWindow)
+			{
+				_logger.LogInformation("Conversation: absorbed a duplicate greeting for NPC 0x{NpcTemplate:X} while its screen is open.", clickedNpcHandle);
+				return true;
+			}
+
 			// Absorb the reflexive greeting the client re-fires right after a close: it keeps the NPC targeted and
 			// re-talks with no new SelectDeselect. Suppressed until the player re-selects the NPC, so a deliberate
 			// re-talk still opens. This is what makes an unknown path exit and stay exited rather than instantly
@@ -560,6 +582,7 @@ namespace Faolan.GameServer.Dialogue
 
 			client.Session.ConversationNpcName = node.NpcName;
 			client.Session.ConversationNodeId = node.Id;
+			client.Session.ConversationServedAt = DateTimeOffset.UtcNow;
 			// The option buttons as the client now draws them, so the next KnubotAnswer's index resolves to the
 			// option's own LDB id. Taken from the screen just sent rather than looked up again: the index is only
 			// meaningful against what is actually on the display.
