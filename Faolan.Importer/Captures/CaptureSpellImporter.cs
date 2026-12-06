@@ -9,6 +9,7 @@ using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Spawn;
+using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -525,6 +526,12 @@ namespace Faolan.Importer.Captures
 			{
 				if (!Enum.IsDefined((ConanClass)cls) || !known.Contains(spellId))
 					continue; // an uncataloged grant id is a catalog gap (learned_spells_not_subset_of_catalog), not a fake spell - skip rather than FK-fault
+
+				// A race dance is the race's, never the class's: the barbarian 1-10 capture's level-5 ding teaches its
+				// Cimmerian Dance: Cimmerian, and a class row would teach it to every barbarian whatever the race. It rides
+				// StartingData.RaceDance instead.
+				if (StartingData.RaceDance.ContainsValue(spellId))
+					continue;
 
 				if (!existing.TryGetValue((cls, spellId), out var row))
 				{
