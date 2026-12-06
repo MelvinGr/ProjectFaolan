@@ -18,9 +18,9 @@ namespace Faolan.Tests
 	// ConversationGraphTests pins the fold itself; this pins that what the fold produced survives the round-trip -
 	// including the FK shape, which is where an edge naming two nodes is easy to get wrong.
 	//
-	// The fold is a global partition over every harvested walk, so a dump cannot be merged into a database that has
-	// forgotten the walks the rest came from; the merge rule ("the most complete capture of a screen wins") runs
-	// inside the fold.
+	// The fold is a global partition over every harvested walk, so a rebuild needs the whole corpus; the merge rule
+	// ("the most complete capture of a screen wins") runs inside the fold. Appending to a graph whose corpus is gone
+	// is the separate insert-only path, pinned by the An*Append* tests below.
 	public class ConversationImportTests
 	{
 		private const uint QuestLineId = 241;
@@ -88,6 +88,69 @@ namespace Faolan.Tests
 			});
 		}
 
+		// Appending is how a database whose corpus is gone takes a new capture: the stored screen keeps its row and its
+		// id, and the new capture adds the screen and the branch it reached. The ids are the ones a full rebuild over
+		// both would write, which is what keeps faolan.sql from churning when the corpus does come back.
+		[Fact]
+		public async Task AnAppendAddsWhatARebuildOverBothWouldWrite()
+		{
+			var rebuilt = await GraphIdsAfter(db => ConversationImportOps.ImportConversations(db, [Walk(""), Walk("0")]));
+			var appended = await GraphIdsAfter(async db =>
+			{
+				await ConversationImportOps.ImportConversations(db, [Walk("")]);
+				var result = await ConversationImportOps.AppendConversations(db, [Walk(""), Walk("0")]);
+
+				Assert.Equal(1, result.Nodes);
+				Assert.Equal(1, result.Edges);
+				Assert.Equal(0, result.Entries);
+			});
+
+			Assert.Equal(rebuilt, appended);
+		}
+
+		// An append never deletes: a screen the new captures do not hold is a screen they did not reach, not one that
+		// stopped being true.
+		[Fact]
+		public async Task AnAppendDeletesNothing()
+		{
+			await WithDatabase(async db =>
+			{
+				await ConversationImportOps.ImportConversations(db, [Walk(""), Walk("0")]);
+				var result = await ConversationImportOps.AppendConversations(db, [Walk("")]);
+
+				Assert.Equal(0, result.Nodes);
+				Assert.Equal(2, await db.ConversationNodes.CountAsync(TestContext.Current.CancellationToken));
+				Assert.Equal(1, await db.ConversationEdges.CountAsync(TestContext.Current.CancellationToken));
+				Assert.Equal(1, await db.ConversationEntries.CountAsync(TestContext.Current.CancellationToken));
+			});
+		}
+
+		// A group already holding two variants was numbered against walks this harvest may not have, so neither the
+		// screen nor the wiring touching it can be matched - the append leaves the whole group, and its branches, alone.
+		[Fact]
+		public async Task AnAppendSkipsAGroupWithMoreThanOneVariant()
+		{
+			await WithDatabase(async db =>
+			{
+				await ConversationImportOps.ImportConversations(db, [Walk("")]);
+				var root = await db.ConversationNodes.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+				db.ConversationNodes.Add(new ConversationNode
+				{
+					NpcName = root.NpcName,
+					NpcTemplateId = root.NpcTemplateId,
+					ContentKey = root.ContentKey,
+					Discriminator = 1
+				});
+				await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+				var result = await ConversationImportOps.AppendConversations(db, [Walk(""), Walk("0")]);
+
+				Assert.Equal(1, result.Nodes); // the child, which is in a group of its own
+				Assert.Equal(0, result.Edges); // the branch leaves the ambiguous root
+				Assert.Contains(result.Report, l => l.Contains("more than one variant"));
+			});
+		}
+
 		// Every shipped node's id must be the function of its own columns - the same contract DatabaseConventionTests
 		// enforces over faolan.db, checked here on a freshly written graph so a broken ComputeId fails at the import
 		// rather than at the next full harvest.
@@ -126,6 +189,21 @@ namespace Faolan.Tests
 			packet.WriteU32Be(8, 0); // rpcHeader length
 			Buffer.BlockCopy(record, 0, packet, 12, record.Length);
 			return packet;
+		}
+
+		private static async Task<string> GraphIdsAfter(Func<DatabaseContext, Task> import)
+		{
+			var ids = "";
+			await WithDatabase(async db =>
+			{
+				await import(db);
+				var ct = TestContext.Current.CancellationToken;
+				var nodes = await db.ConversationNodes.Select(n => n.Id).OrderBy(i => i).ToListAsync(ct);
+				var edges = await db.ConversationEdges.Select(e => e.Id).OrderBy(i => i).ToListAsync(ct);
+				var entries = await db.ConversationEntries.Select(e => e.Id).OrderBy(i => i).ToListAsync(ct);
+				ids = $"nodes {string.Join(",", nodes)} edges {string.Join(",", edges)} entries {string.Join(",", entries)}";
+			});
+			return ids;
 		}
 
 		private static async Task WithDatabase(Func<DatabaseContext, Task> body)

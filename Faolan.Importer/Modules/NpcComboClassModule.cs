@@ -20,7 +20,8 @@ namespace Faolan.Importer.Modules
 		public IReadOnlySet<WriteMode> SupportedModes => new HashSet<WriteMode>
 		{
 			WriteMode.Upsert,
-			WriteMode.Overwrite
+			WriteMode.Overwrite,
+			WriteMode.Insert
 		};
 
 		public ImportSource Source => ImportSource.Captures;
@@ -52,10 +53,15 @@ namespace Faolan.Importer.Modules
 			// and that is the measurement this module reports, not an assumption it makes.
 			var conflicted = votes.Where(v => v.Value.Count > 1).ToList();
 
+			// Insert stamps only a stat core with no class yet, leaving one the stored corpus voted on as it is.
+			var insertOnly = ctx.ModeFor(Name) == WriteMode.Insert;
 			var cores = await ctx.Db.NpcStatCores.ToListAsync();
 			var updated = 0;
 			foreach (var core in cores)
 			{
+				if (insertOnly && core.ComboClass != null)
+					continue;
+
 				if (!votes.TryGetValue(core.NpcTemplateId, out var byClass))
 					continue; // never caught swinging a class family -> stays NULL, generic set only
 

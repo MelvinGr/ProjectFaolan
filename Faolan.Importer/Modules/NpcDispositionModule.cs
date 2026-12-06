@@ -29,7 +29,8 @@ namespace Faolan.Importer.Modules
 		public IReadOnlySet<WriteMode> SupportedModes => new HashSet<WriteMode>
 		{
 			WriteMode.Upsert,
-			WriteMode.Overwrite
+			WriteMode.Overwrite,
+			WriteMode.Insert
 		};
 
 		public ImportSource Source => ImportSource.Captures;
@@ -101,11 +102,17 @@ namespace Faolan.Importer.Modules
 			// observation and why the module reports how it scores instead of just how often it fired: the shape it
 			// has to avoid is the 2026-07-11 regression, a rule that was right for wildlife and wrong for townsfolk.
 			// `--report disposition-rule` is the measurement, against the directly-polled templates.
+			// Insert fills only a stat core that has no disposition yet: a stored one was voted over captures this run may
+			// not hold, so a smaller set must not out-vote it.
+			var insertOnly = ctx.ModeFor(Name) == WriteMode.Insert;
 			var updated = 0;
 			var hostile = 0;
 			var byTier = new Dictionary<NpcDispositionTiers.Tier, int>();
 			foreach (var core in cores)
 			{
+				if (insertOnly && core.Disposition != null)
+					continue;
+
 				var (resolved, tier) = NpcDispositionTiers.Resolve(core, templateDisposition, seenAttacking, commDisposition);
 				byTier[tier] = byTier.GetValueOrDefault(tier) + 1;
 				if (resolved is not { } disposition)

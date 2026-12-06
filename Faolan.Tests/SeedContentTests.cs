@@ -450,8 +450,9 @@ namespace Faolan.Tests
 		// machinery owns it - `IsDelivery` reads those two captured fields.
 		//
 		// The invariant is not "no hand-in is typed" - it is "a typed hand-in is gateable". `TypeHandInGoalsFromCatalogName`
-		// types the nine whose sentence resolves both ends and records the item in `QuestItemId`, which is precisely
-		// what `CanHandIn` reads. What must never appear is a hand-in typed `TalkToNpc` with neither.
+		// types the ones whose sentence resolves both ends and records the item in `QuestItemId`, which is precisely
+		// what `CanHandIn` reads. What must never appear is a hand-in typed `TalkToNpc` with neither. The set shrinks as
+		// captures arrive: a goal whose wire record is captured gains a `Separator` and leaves the scope, still gated.
 		//
 		// (One captured hand-in is genuinely ungated and stays that way, which is why the scope above matters: goal 400
 		// "Give Laranga's letter to Tina" is a `Deliver` whose wire record carries no trailing reference - the corpus
@@ -483,7 +484,7 @@ namespace Faolan.Tests
 					$"goal {handIn.GoalId} '{handIn.Name}' hands over item {handIn.QuestItemId}, which is not in the catalog.");
 
 			// ...and both sentence rules really did run, so none of this is vacuous.
-			Assert.True(handIns.Count >= 9, $"only {handIns.Count} catalog-only hand-in goals are typed; the rule types 9.");
+			Assert.True(handIns.Count >= 7, $"only {handIns.Count} catalog-only hand-in goals are typed; the rule types 7.");
 			var talk = await db.QuestGoalDefinitions.CountAsync(g => g.GoalType == QuestGoalType.TalkToNpc && g.Separator == null, ct);
 			Assert.True(talk >= 700, $"only {talk} catalog-only goals are typed TalkToNpc; the sentence rules type 762.");
 		}

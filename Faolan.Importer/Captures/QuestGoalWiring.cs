@@ -64,6 +64,7 @@ namespace Faolan.Importer.Captures
 			await TypeItemGoalsFromTrailingCategory(db); // first of the rules, and the only one that retypes a row
 			await TypeTalkGoalsFromCatalogName(db);
 			await TypeHandInGoalsFromCatalogName(db);
+			await CorrectTruncatedTargetNames(db);
 			// Orthogonal to the typing rules - it fills a count, not a trigger - so it is not IsWired-guarded.
 			await SetGoalCountsFromCatalogName(db);
 			await TypeKillGoalsFromCatalogName(db);
@@ -406,7 +407,9 @@ namespace Faolan.Importer.Captures
 		private static async Task TypeTalkGoalsFromCatalogName(DatabaseContext db)
 		{
 			var goals = await db.QuestGoalDefinitions.Where(g => g.Name != null && g.Name != "").ToListAsync();
-			var npcNames = (await db.NpcTemplates.Where(t => t.Name != null).Select(t => t.Name!).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var templateNames = await db.NpcTemplates.Where(t => t.Name != null).Select(t => t.Name!).ToListAsync();
+			var npcNames = templateNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var uniqueNames = QuestObjectiveText.UniqueCatalogNames(templateNames);
 			// A TalkToNpc goal advances only once a greeting is served, so an NPC with no ConversationNode rows cannot
 			// complete one however correctly it is wired. Counted apart from "NPC missing" because the fix differs: one
 			// needs the map's spawns, the other a capture of the dialogue.
@@ -422,14 +425,16 @@ namespace Faolan.Importer.Captures
 				if (!read.IsTalkShape)
 					continue;
 
-				if (read.Recipient is not { } recipient)
+				// "Talk to the Red Hand Sergeant" names its NPC only through an article-led phrase, taken when exactly
+				// one template carries it; "Talk to the city guard" names a role, which only the goal's marker could
+				// resolve, and many goals have none.
+				if ((read.Recipient ?? QuestObjectiveText.UniqueCatalogName(read.DescribedRecipient, uniqueNames)) is not { } recipient)
 				{
-					// The sentence names a role, not a name - "Talk to the city guard", "Talk to the Red Hand
-					// Sergeant". Only the goal's marker can say which NPC that is, and many goals have none.
 					noName++;
 					continue;
 				}
 
+				recipient = QuestObjectiveText.ExtendToCatalogName(recipient, read.RecipientTail, templateNames);
 				if (!npcNames.Contains(recipient))
 				{
 					var titled = npcNames.Where(n => n.EndsWith(' ' + recipient, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
@@ -469,6 +474,45 @@ namespace Faolan.Importer.Captures
 			Console.WriteLine($"Typed {typed} talk goal(s) from the client's own plaintext objective name ({withoutNpc} naming an NPC we do not "
 			                  + $"hold yet, {withoutDialogue} held but with no captured dialogue, so inert either way); {reconciled} short name(s) "
 			                  + $"reconciled to the catalog spelling, {gated} precondition(s) recorded, {noName} naming a role rather than a name.");
+		}
+
+		/// <summary>
+		///     Extends a wired goal's <c>TargetName</c> to the NPC its own sentence names, when the stored name is the
+		///     two-word prefix the name reader took: "Talk to Watch Commander Vascus" stored as <c>Watch Commander</c>.
+		/// </summary>
+		/// <remarks>
+		///     A TargetName is compared for equality against the live entity's name, so a truncated one reads as wired
+		///     and never fires. The rules now extend a recipient before storing it
+		///     (<see cref="QuestObjectiveText.ExtendToCatalogName" />), but a goal is wired once and skipped after, so
+		///     rows typed before that need this pass. It changes a name only when the stored one is no catalog name and
+		///     a longer catalog name continues it in the goal's own sentence.
+		/// </remarks>
+		private static async Task CorrectTruncatedTargetNames(DatabaseContext db)
+		{
+			var templateNames = await db.NpcTemplates.Where(t => t.Name != null).Select(t => t.Name!).ToListAsync();
+			var npcNames = templateNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var goals = await db.QuestGoalDefinitions.Where(g => g.TargetName != null && g.Name != null && g.GoalType != QuestGoalType.None).ToListAsync();
+
+			var corrected = 0;
+			foreach (var goal in goals)
+			{
+				if (npcNames.Contains(goal.TargetName!))
+					continue;
+				var at = goal.Name!.IndexOf(goal.TargetName!, StringComparison.OrdinalIgnoreCase);
+				if (at < 0)
+					continue;
+
+				var extended = QuestObjectiveText.ExtendToCatalogName(goal.TargetName!, goal.Name[at..].Trim(), npcNames);
+				if (extended == goal.TargetName)
+					continue;
+
+				goal.TargetName = extended;
+				corrected++;
+			}
+
+			if (corrected > 0)
+				await db.SaveChangesAsync();
+			Console.WriteLine($"Corrected {corrected} goal target name(s) truncated to their first two words.");
 		}
 
 		/// <summary>
@@ -522,6 +566,7 @@ namespace Faolan.Importer.Captures
 					continue;
 				}
 
+				recipient = QuestObjectiveText.ExtendToCatalogName(recipient, read.RecipientTail, npcNames);
 				if (!npcNames.Contains(recipient))
 				{
 					var titled = npcNames.Where(n => n.EndsWith(' ' + recipient, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();

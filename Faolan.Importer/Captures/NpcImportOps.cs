@@ -413,6 +413,200 @@ namespace Faolan.Importer.Captures
 		}
 
 		/// <summary>
+		///     The radius, in world units on the ground plane, inside which a harvested spawn is taken to be an NPC the
+		///     database already places: one of the same type, on the same map and class copy, standing or patrolling there.
+		/// </summary>
+		/// <remarks>
+		///     Spawns are keyed on exact position, and a second capture sees most NPCs somewhere else: a patroller
+		///     anywhere along its beat, a wanderer anywhere in its leash. Appended by key, every one of them would become a
+		///     second NPC beside the first. The radius is what separates "the same NPC seen again" from "an NPC of that type
+		///     the database has never placed", which is the only thing an append may add.
+		/// </remarks>
+		public const float AppendSameNpcRadius = 25f;
+
+		/// <summary>
+		///     How far outside an ambient spawn area's bounds a creature of its type still belongs to it: the bounds are
+		///     the area's spawn points, and a creature wanders a little past them.
+		/// </summary>
+		public const float AppendAreaMargin = 5f;
+
+		/// <summary>
+		///     Adds the NPCs a set of captures holds to a populated world without deleting or changing a stored row: new
+		///     types, new placements, the routes of those placements, and new (type, spell) pairs.
+		/// </summary>
+		/// <remarks>
+		///     This is the import for a database whose world came from captures that are no longer at hand, where the
+		///     per-map overwrite would replace every map these captures visit with only what they saw. A harvested spawn is
+		///     added only where no stored spawn of its type, on its map and class copy, stands or patrols within
+		///     <see cref="AppendSameNpcRadius" />: anything nearer is that NPC seen again. A route is attached only to a
+		///     spawn this run added, so a stored patrol is never replaced, and a stored type keeps its name and stat core.
+		/// </remarks>
+		/// <returns>The per-outcome counts, one line each, for the module's report.</returns>
+		public static async Task<List<string>> AppendNpcSpawns(DatabaseContext db, List<NpcSpawnEntry> spawns, List<PatrolPathEntry> patrols, List<NpcSpawnEntry> observedTypes)
+		{
+			var typeByTemplate = await UpsertNpcTypes(db, observedTypes, insertOnly: true);
+
+			// Where each type already is, per map and class copy: every stored spawn's own position plus every waypoint
+			// of its route, so a patroller caught mid-beat matches the route it walks.
+			var spawnPoints = await db.NpcSpawns.AsNoTracking()
+				.Select(n => new { n.MapId, n.ClassId, n.NpcTemplateId, n.PositionX, n.PositionZ })
+				.ToListAsync();
+			var routePoints = await db.PatrolNodeWaypoints.AsNoTracking()
+				.Select(w => new { w.PatrolNode.NpcSpawn.MapId, w.PatrolNode.NpcSpawn.ClassId, w.PatrolNode.NpcSpawn.NpcTemplateId, w.PositionX, w.PositionZ })
+				.ToListAsync();
+			var known = new Dictionary<(uint Map, ConanClass? Class, uint Template), List<(float X, float Z)>>();
+			foreach (var p in spawnPoints)
+				AddPoint(p.MapId, p.ClassId, p.NpcTemplateId, p.PositionX, p.PositionZ);
+			foreach (var p in routePoints)
+				AddPoint(p.MapId, p.ClassId, p.NpcTemplateId, p.PositionX, p.PositionZ);
+
+			// The ambient spawn areas the server populates itself, up to each one's MaxCount. A capture sees the area's
+			// creatures standing inside it, and an unlinked placement there would stand on top of the pool rather than
+			// count toward it, so a spawn of the area's type inside its bounds is the area's own.
+			var areas = await db.NpcSpawnAreas.AsNoTracking()
+				.Where(a => a.NpcTemplateId != null)
+				.Select(a => new { a.MapId, a.NpcTemplateId, a.BoundsMinX, a.BoundsMaxX, a.BoundsMinZ, a.BoundsMaxZ })
+				.ToListAsync();
+
+			var storedIds = (await db.NpcSpawns.Select(n => n.Id).ToListAsync()).ToHashSet();
+
+			var added = new List<NpcSpawn>();
+			int same = 0, untyped = 0, newType = 0, inArea = 0, spotTaken = 0;
+			var nearest = new SortedDictionary<int, int>();
+			foreach (var e in spawns)
+			{
+				if (e.TemplateId == 0 || !typeByTemplate.TryGetValue(e.TemplateId, out var npc))
+				{
+					untyped++;
+					continue;
+				}
+
+				if (areas.Any(a => a.MapId == e.MapId && a.NpcTemplateId == e.TemplateId && e.X >= a.BoundsMinX - AppendAreaMargin && e.X <= a.BoundsMaxX + AppendAreaMargin &&
+				                   e.Z >= a.BoundsMinZ - AppendAreaMargin && e.Z <= a.BoundsMaxZ + AppendAreaMargin))
+				{
+					inArea++;
+					continue;
+				}
+
+				var key = (e.MapId, e.ClassId, e.TemplateId);
+				if (known.TryGetValue(key, out var points))
+				{
+					var d = points.Min(p => MathF.Sqrt((p.X - e.X) * (p.X - e.X) + (p.Z - e.Z) * (p.Z - e.Z)));
+					var bucket = d < 1 ? 0 : d < 5 ? 5 : d < 10 ? 10 : d < 25 ? 25 : d < 50 ? 50 : d < 100 ? 100 : 1000;
+					nearest[bucket] = nearest.GetValueOrDefault(bucket) + 1;
+					if (d < AppendSameNpcRadius)
+					{
+						same++;
+						continue;
+					}
+				}
+				else
+					newType++;
+
+				// The id is the placement itself, so a stored NPC of another type on this exact spot already owns it.
+				var id = NpcSpawn.ComputeId(e.MapId, e.X, e.Y, e.Z, e.ClassId);
+				if (!storedIds.Add(id))
+				{
+					spotTaken++;
+					continue;
+				}
+
+				var row = new NpcSpawn
+				{
+					Id = id,
+					MapId = e.MapId,
+					PositionX = e.X,
+					PositionY = e.Y,
+					PositionZ = e.Z,
+					ClassId = e.ClassId
+				};
+				Populate(row, e);
+				row.NpcTemplateId = npc.TemplateId;
+				db.NpcSpawns.Add(row);
+				added.Add(row);
+
+				// A second harvested spawn of the type within the radius of this one is the same NPC again.
+				AddPoint(e.MapId, e.ClassId, e.TemplateId, e.X, e.Z);
+			}
+
+			await db.SaveChangesAsync();
+
+			var routes = 0;
+			var addedIds = added.Select(a => a.Id).ToHashSet();
+			var routeFor = new Dictionary<uint, (NpcSpawn Spawn, MoveTaskNode Task)>();
+			foreach (var p in patrols)
+			{
+				var spawn = added.FirstOrDefault(a => a.MapId == p.MapId && a.PositionX == p.Position.X && a.PositionY == p.Position.Y && a.PositionZ == p.Position.Z && a.ClassId == p.ClassId);
+				if (spawn == null)
+					continue; // the route of a stored NPC, or of one seen again: the stored patrol stands
+				if (routeFor.TryGetValue(spawn.Id, out var kept) && RouteWeight(kept.Task).CompareTo(RouteWeight(p.Task)) >= 0)
+					continue;
+				routeFor[spawn.Id] = (spawn, p.Task);
+			}
+
+			foreach (var (spawn, task) in routeFor.Values)
+			{
+				AddNodeTree(spawn, PatrolNodeMapper.ToNode(task));
+				spawn.PlacementId = PatrolRoute.PlacementKey(spawn.PatrolNodes, spawn.NpcTemplateId);
+				routes++;
+			}
+
+			await db.SaveChangesAsync();
+
+			var report = new List<string>
+			{
+				$"append: {added.Count} spawn(s) added ({newType} of a type the map had not placed), {same} the same NPC seen again within {AppendSameNpcRadius}u - kept as stored, {inArea} inside a spawn area of their type - left to the area, {spotTaken} on a spot another type holds, {untyped} with no resolvable type - dropped",
+				$"append: nearest stored spawn or waypoint of the same type: {string.Join(", ", nearest.Select(kv => $"<{kv.Key}u {kv.Value}"))}",
+				$"append: {routes} route(s) attached to added spawns; stored patrols untouched"
+			};
+			foreach (var map in added.GroupBy(a => a.MapId).OrderBy(g => g.Key))
+			{
+				var names = map.GroupBy(a => typeByTemplate[a.NpcTemplateId].Name).OrderByDescending(g => g.Count()).Select(g => g.Count() > 1 ? $"{g.Key} x{g.Count()}" : g.Key);
+				report.Add($"append: map {map.Key} added: {string.Join(", ", names)}");
+			}
+
+			return report;
+
+			void AddPoint(uint map, ConanClass? cls, uint template, float x, float z)
+			{
+				var k = (map, cls, template);
+				if (!known.TryGetValue(k, out var list))
+					known[k] = list = [];
+				list.Add((x, z));
+			}
+		}
+
+		/// <summary>
+		///     Adds the (NpcTemplate type, spell id) pairs not stored yet and leaves every stored pair as it is.
+		/// </summary>
+		public static async Task<int> AppendNpcSpells(DatabaseContext db, List<NpcSpellEntry> spells)
+		{
+			var playerNames = (await db.Characters.Select(c => c.Name).ToListAsync()).Where(n => !string.IsNullOrEmpty(n)).Select(n => n!.ToLowerInvariant()).ToHashSet();
+			var typeByName = (await db.NpcTemplates.Where(n => n.Name != null).ToListAsync()).GroupBy(n => n.Name.ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First().TemplateId);
+			var stored = (await db.NpcSpells.Select(s => new { s.NpcTemplateId, s.SpellId }).ToListAsync()).Select(s => (s.NpcTemplateId, s.SpellId)).ToHashSet();
+
+			var inserted = 0;
+			foreach (var e in spells)
+			{
+				var name = e.Name.ToLowerInvariant();
+				if (playerNames.Contains(name) || !typeByName.TryGetValue(name, out var npcId) || !stored.Add((npcId, e.SpellId)))
+					continue;
+
+				var s = new NpcSpell
+				{
+					NpcTemplateId = npcId,
+					SpellId = e.SpellId
+				};
+				ApplyEffect(s, e.Payload);
+				db.NpcSpells.Add(s);
+				inserted++;
+			}
+
+			await db.SaveChangesAsync();
+			return inserted;
+		}
+
+		/// <summary>
 		///     Caster NPCs' spells, upserted by (NpcTemplate type, spell id). The caster name is resolved to its
 		///     NpcTemplate id - the types were upserted by <see cref="ImportNpcSpawns" /> just before - and stored only
 		///     as that foreign key, so a cast whose caster has no captured type is dropped; the loader reads spells
@@ -749,9 +943,16 @@ namespace Faolan.Importer.Captures
 		/// <summary>
 		///     Upserts the NpcTemplate type rows, keyed by TemplateId so the id stays stable across re-imports.
 		/// </summary>
-		private static async Task<Dictionary<uint, NpcTemplate>> UpsertNpcTypes(DatabaseContext db, List<NpcSpawnEntry> entries)
+		/// <param name="insertOnly">
+		///     Add the types not stored yet and leave every stored type as it is: its name, its lifted stat core and the
+		///     per-spawn-event modes, which another run measured over sightings this one may not hold.
+		/// </param>
+		private static async Task<Dictionary<uint, NpcTemplate>> UpsertNpcTypes(DatabaseContext db, List<NpcSpawnEntry> entries, bool insertOnly = false)
 		{
 			var byTemplate = await db.NpcTemplates.Include(n => n.StatCore).ToDictionaryAsync(n => n.TemplateId);
+			var stored = insertOnly
+				? byTemplate.Keys.ToHashSet()
+				: [];
 
 			// Four fields are rolled per spawn event rather than being properties of the type, so the modal value over
 			// every captured sighting decides them instead of whatever the representative spawn was doing:
@@ -786,7 +987,7 @@ namespace Faolan.Importer.Captures
 
 			foreach (var e in entries)
 			{
-				if (e.TemplateId == 0)
+				if (e.TemplateId == 0 || stored.Contains(e.TemplateId))
 					continue;
 
 				if (byTemplate.TryGetValue(e.TemplateId, out var npc))

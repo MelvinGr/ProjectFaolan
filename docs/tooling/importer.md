@@ -77,7 +77,7 @@ Capture- and DB-sourced, in the default set:
 | `abilities` | ability grants | — |
 | `class-spells` | per-class spell access map (create grants) | — |
 | `characters` | captured characters (incl. other players) and their bodies/gear | `items` |
-| `conversations` | the NPC dialogue graph (whole-corpus rebuild, overwrite-only) | `npcs`, `quests` |
+| `conversations` | the NPC dialogue graph (whole-corpus rebuild; `insert` appends new captures) | `npcs`, `quests` |
 | `character-state` | wallets, hotbar | `characters` |
 | `learned-spells` | per-character learned spell sets | `characters`, `spells` |
 | `character-abilities` | per-character ability sets + combo books | `characters`, `abilities`, `character-state` |
@@ -85,7 +85,7 @@ Capture- and DB-sourced, in the default set:
 | `character-bank` | per-character bank contents | `characters`, `items` |
 | `character-sockets` | gems socketed into characters' items | `characters`, `items` |
 | `shops` | vendor shop windows | `items`, `npcs` |
-| `npcs` | NPC spawns/types/spells/patrol (overwrite is scoped to the maps the run saw) | `items`, `spell-effects` |
+| `npcs` | NPC spawns/types/spells/patrol (overwrite is scoped to the maps the run saw; `insert` appends new captures) | `items`, `spell-effects` |
 | `npc-placements` | pools the stationary spawn rows the corpus proves are one NPC seen twice (`PlacementId`) | — |
 | `npc-disposition` | NPC hostility disposition (from `RequestAggroStatus`) | — |
 | `npc-type-appearance` | lifts each creature's morph table + worn equipment from a placement onto its TYPE (DB-sourced) | — |
@@ -150,21 +150,66 @@ The write strategy is an explicit, selectable dimension — orthogonal to *which
 
 Rules and edge cases:
 
-- **Per-module support.** Not every module supports every mode (`SupportedModes`). Conversations are *always*
-  a clean rebuild, so it advertises `overwrite` only — the fold is a global partition over every harvested walk
-  (which screens merge, and which need a `Discriminator`, is decided by comparing them against each other), so
-  folding one capture against a database that no longer remembers the rest cannot reproduce the classification.
+- **Per-module support.** Not every module supports every mode (`SupportedModes`). Conversations support
+  `overwrite` (what the default `upsert` falls back to) and `insert`, and the two answer different questions:
+  - **`overwrite` is a clean rebuild.** The fold is a global partition over every harvested walk (which screens
+    merge, and which need a `Discriminator`, is decided by comparing them against each other), so it is correct only
+    over a corpus that is a superset of the one that built the table. Over a smaller set it deletes every screen the
+    missing captures produced.
+  - **`insert` appends** (`ConversationImportOps.AppendConversations`): the given captures are folded on their own and
+    each screen, branch and root is inserted only where its derived id is not stored yet. Nothing is deleted or
+    changed, so a hand-verified row is never touched. This is the mode for adding new captures to a `faolan.db` whose
+    corpus is not at hand:
+    `--only conversations --mode conversations=insert --skip npcs,quests,items,maps,world-objects,spell-effects,spells`.
+    The `--skip` keeps the dependencies from running, because `npcs` would rebuild the spawns of every map the
+    captures visit. The append still needs each speaking NPC's template to be stored: a walk naming one that is not
+    is dropped and counted, so append the captures' NPCs first (`npcs` in `insert`, below). Follow it with
+    `--only rdb-quest-text` (same `--skip`): the talk and hand-in goals whose NPC has just gained dialogue are typed
+    from the client's objective text there, not by the append.
 
-  `--report conversation-fold-stability` measures how much that matters: it folds the corpus, then folds it again
-  with each capture held out in turn, and counts the node ids that MOVE when it is added back. Every
-  dialogue-carrying capture is append-stable (zero ids move).
+  The append is sound because of a fact about the DATA, not about the fold. A node's id is
+  `ComputeId(template, contentKey, discriminator)` and the discriminator is the variant's **index** within its
+  `(template, contentKey)` group, so folding a subset reproduces the full fold's ids whenever every group it touches
+  holds one variant on both sides. A group with more than one, in the harvest or in the database, can only be
+  numbered against the walks that built it: the append skips it with its branches and roots and reports the count.
+  A branch or root stored with a different target, and a stored screen the new capture holds more packets of, keep
+  the stored row and are counted, never applied. `--report conversation-fold-stability` measures the same property
+  over a corpus: it folds the corpus, then folds it again with each capture held out in turn, and counts the node ids
+  that MOVE when it is added back.
+- **NPCs** support `overwrite` (what `upsert` falls back to) and `insert`. Overwrite replaces the spawns of every map,
+  or (map, class) copy, the run saw, so over a smaller corpus it deletes what the missing captures placed there.
+  **`insert` appends** (`NpcImportOps.AppendNpcSpawns`). Spawns are keyed on exact position and a second capture
+  sees most NPCs somewhere else, so a harvested spawn is added only where none of these already covers it:
+  - a stored spawn or patrol waypoint of the same type, on the same map and class copy, within
+    `NpcImportOps.AppendSameNpcRadius` (that is the same NPC seen again);
+  - a stored ambient spawn area of its type, within `NpcImportOps.AppendAreaMargin` of the bounds (the server fills
+    the area itself, so a placement there would stand on top of the pool);
+  - a stored NPC of another type on the exact spot (its derived id is taken).
 
-  The reason is a fact about the DATA, not about the fold. A node's id is
-  `ComputeId(template, contentKey, discriminator)` and the discriminator is the class's **index** within its
-  `(template, contentKey)` group, so an append can only move an existing id by renumbering a group that holds
-  more than one class. The corpus has **zero** nodes above discriminator 0. An incremental importer could be
-  built on that, but it would want this report in its acceptance path (or a discriminator derived from the class
-  rather than from its position, which removes the failure mode outright).
+  New types are added and stored types are left untouched. A route attaches only to a spawn the run added, and
+  (type, spell) pairs are only added. The report lists every addition per map, which is the line to read before
+  committing. NPCs that a quest script spawns (a dialogue `{spawn ...}`, a cutscene) become permanent placements
+  here exactly as they do in overwrite; only `NpcAmbushes` and `NpcEncounters` keep a trigger spawn out.
+
+  The type-level follow-ups re-measure from the run's captures, so in `upsert` they replace values the stored
+  corpus measured. `npc-disposition`, `npc-combo-class`, `npc-death-behaviors` and `npc-ambient-animations` take
+  `insert`, which fills only a type with no value yet. `npc-type-appearance` never touches a type that already has an
+  appearance, so its `insert` behaves like `upsert`. The full append, with nothing upstream overwritten:
+  `--only npcs --mode insert --skip items,spell-effects,spells` and then
+  `--only npc-placements,npc-disposition,npc-type-appearance,npc-script-events,npc-combo-class,npc-death-behaviors,npc-ambient-animations,npc-follow-pairs --mode insert --skip items,spell-effects,spells,npcs,quests,maps,world-objects,conversations`.
+  Run `--only items --mode insert` before it: an appended spawn's equipment references its item rows, and an item
+  the stored catalog lacks fails the whole append on a foreign key.
+- **A whole capture, appended.** The order that leaves nothing upstream overwritten:
+  1. `--only items --mode insert`
+  2. `--only quests,quest-wiring,quest-rewards,quest-reward-items --skip items,spell-effects,spells,npcs,maps,world-objects`
+  3. the NPC append and its follow-ups (above)
+  4. `--only world-objects --mode insert --skip items,spell-effects,spells,npcs,maps,quests`
+  5. the conversations append, then `--only rdb-quest-text` (above)
+
+  Steps 2 and 4 are upserts, so a value captured at one moment (a quest's `Level`, `BandLevel` and
+  `QuestLineFlags`, an item's `Type`, a door's open or closed `GeometryName`) is replaced by the last capture's.
+  Diff the database against its backup afterwards: a blank that was filled is the append working, while a value
+  that changed between two captures is a disagreement to restore from the backup rather than accept.
 - **Characters** advertise `insert` (the default: add what is missing, never touch an existing row) and
   `overwrite`, which is the **refresh**: a character whose row carries `Character.ImportedFromCapture` is deleted
   and rebuilt from the current corpus, so a re-dumped capture can update an imported bag / worn set / stat sheet

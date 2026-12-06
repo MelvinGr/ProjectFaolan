@@ -24,8 +24,8 @@ namespace Faolan.Importer.Captures
 		///     Whole-corpus only. The fold is a global partition over every walk - which screens merge, and which need a
 		///     Discriminator, is decided by comparing them against each other - so folding one capture against a
 		///     database that no longer remembers the walks it came from cannot reproduce the same classification. The
-		///     module therefore advertises Overwrite only, and the merge rule "the most complete capture of a screen
-		///     wins" is applied inside the fold, across all captures at once.
+		///     merge rule "the most complete capture of a screen wins" is applied inside the fold, across all captures
+		///     at once. Adding captures to a graph whose corpus is not at hand is <see cref="AppendConversations" />.
 		///     A row marked Verified is hand-reviewed and survives untouched unless <paramref name="force" />. That is
 		///     what makes "import the bulk, correct the tail by hand" a workflow. Edges and entries always rebuild: they
 		///     are wiring between screens, not content, and half a rebuilt graph is not a graph.
@@ -38,36 +38,7 @@ namespace Faolan.Importer.Captures
 				? []
 				: (await db.ConversationNodes.Where(n => n.Verified).Select(n => n.Id).ToListAsync()).ToHashSet();
 
-			// A conversation NPC's template must exist to be the FK target, and it is also the screen's identity - so a
-			// walk whose template is not imported is dropped rather than downgraded to a name-only row. The world is
-			// pruned, so this can legitimately happen; the count is reported.
-			var knownTemplates = (await db.NpcTemplates.Select(t => t.TemplateId).ToListAsync()).ToHashSet();
-			var knownQuests = (await db.QuestDefinitions.Select(q => q.QuestId).ToListAsync()).ToHashSet();
-			var knownObjects = (await db.WorldObjects.Select(o => o.Id).ToListAsync()).ToHashSet();
-
-			// The name is only a label, so it is stored as harvested - empty where the capture never named the NPC.
-			// What must be present is the template: a walk pointing at one that is not imported cannot be a row, so
-			// it is filtered out here and the fold reports the rest (a walk with no template at all).
-			var unknownTemplate = conversations.Count(e => e.NpcTemplateId is { } t && !knownTemplates.Contains(t));
-			var harvested = conversations
-				.Where(e => e.NpcTemplateId is not { } t || knownTemplates.Contains(t))
-				.Select(e => new ConversationGraph.Harvested(e, [.. e.Packets.Select(BuildPacket)]))
-				.ToList();
-
-			var graph = ConversationGraph.Fold(harvested);
-			if (unknownTemplate > 0)
-				graph.Report.Add($"{unknownTemplate} walk(s) name an NPC template that is not imported - dropped (the world is pruned)");
-
-			// The ids are derived from each row's identity, so a re-harvest of the same corpus reproduces them exactly
-			// and faolan.sql does not churn. Two rows hashing to one id is either the same screen twice (the fold
-			// should already have merged it) or a genuine hash collision - both are import bugs, so name the pair and
-			// fail rather than let one silently overwrite the other.
-			var byId = new Dictionary<uint, string>();
-			foreach (var n in graph.Nodes)
-			{
-				if (!byId.TryAdd(n.Id, $"{n.NpcName} ({n.NpcTemplateId}) {n.ContentKey}#{n.Discriminator}"))
-					throw new InvalidOperationException($"Conversation node id 0x{n.Id:X8} is not unique: '{n.NpcName} ({n.NpcTemplateId}) {n.ContentKey}' collides with '{byId[n.Id]}'.");
-			}
+			var (graph, knownQuests, knownObjects) = await FoldAsync(db, conversations);
 
 			// TravelDestinations FK a node and do cascade, so the delete below takes them with it - and the nodes then
 			// come straight back under the same derived ids, so nothing about the trip has stopped being true. Snapshot
@@ -185,6 +156,231 @@ namespace Faolan.Importer.Captures
 				graph.Report.Add($"{dropped} edge(s)/entrie(s) point at a screen that did not survive the fold - dropped");
 
 			return new ConversationImportResult(inserted, edges, entries, verified.Count, graph.Report);
+		}
+
+		/// <summary>
+		///     Adds the dialogue a set of captures holds to a populated graph without deleting or changing a stored row:
+		///     the walks are folded on their own, and each screen, branch and root is inserted only where its derived id
+		///     is not stored yet.
+		/// </summary>
+		/// <remarks>
+		///     This is the import for a database whose graph came from captures that are no longer at hand, where a
+		///     whole-corpus rebuild would delete everything those captures produced.
+		///     The fold is append-stable only because a node's id is <c>(template, contentKey, discriminator)</c> and
+		///     the discriminator is the variant's index within its <c>(template, contentKey)</c> group. Folding a subset
+		///     reproduces the corpus fold's ids exactly when every group it touches holds one variant on both sides. A
+		///     group that holds several, in the harvest or in the database, can only be numbered against the walks that
+		///     built it, so the whole group is skipped and reported, and only a full rebuild can add it.
+		///     A disagreement this harvest cannot settle keeps the stored row: a branch or root whose id is stored with
+		///     another target, or a screen whose new capture holds more packets than the stored one. Each is counted in
+		///     the report, never applied, so a hand-verified row is never touched.
+		/// </remarks>
+		public static async Task<ConversationImportResult> AppendConversations(DatabaseContext db, List<ConversationWalk> conversations)
+		{
+			ArgumentNullException.ThrowIfNull(conversations);
+
+			var (graph, knownQuests, knownObjects) = await FoldAsync(db, conversations);
+
+			var stored = await db.ConversationNodes.AsNoTracking()
+				.Select(n => new
+				{
+					n.Id,
+					n.NpcTemplateId,
+					n.ContentKey,
+					n.Discriminator,
+					PacketCount = n.Packets.Count
+				})
+				.ToListAsync();
+			var storedById = stored.ToDictionary(n => n.Id);
+
+			// A group several variants share is numbered against the walks that built it, which this harvest may not
+			// hold - so neither side's ids can be trusted to line up, and the group is left for a full rebuild.
+			var ambiguous = stored.GroupBy(n => (n.NpcTemplateId, n.ContentKey))
+				.Where(g => g.Count() > 1 || g.Any(n => n.Discriminator > 0))
+				.Select(g => g.Key)
+				.Concat(graph.Nodes.GroupBy(n => (n.NpcTemplateId, n.ContentKey))
+					.Where(g => g.Count() > 1 || g.Any(n => n.Discriminator > 0))
+					.Select(g => g.Key))
+				.ToHashSet();
+
+			// The branches and roots that touch such a group belong to whichever variant the walk was in, which the
+			// group's own numbering is what tells apart - so they are skipped with it.
+			var ambiguousIds = graph.Nodes.Where(n => ambiguous.Contains((n.NpcTemplateId, n.ContentKey))).Select(n => n.Id).ToHashSet();
+
+			var inserted = 0;
+			var skippedAmbiguous = 0;
+			var richer = 0;
+			var nodeIds = storedById.Keys.ToHashSet();
+			foreach (var n in graph.Nodes)
+			{
+				if (ambiguous.Contains((n.NpcTemplateId, n.ContentKey)))
+				{
+					skippedAmbiguous++;
+					continue;
+				}
+
+				if (storedById.TryGetValue(n.Id, out var existing))
+				{
+					if (n.Packets.Count > existing.PacketCount)
+						richer++;
+					continue;
+				}
+
+				db.ConversationNodes.Add(new ConversationNode
+				{
+					Id = n.Id,
+					NpcName = n.NpcName,
+					ContentKey = n.ContentKey,
+					Discriminator = n.Discriminator,
+					NpcTemplateId = n.NpcTemplateId,
+					Packets = n.Packets
+				});
+				nodeIds.Add(n.Id);
+				inserted++;
+			}
+
+			await db.SaveChangesAsync();
+
+			var storedEdges = await db.ConversationEdges.AsNoTracking().ToDictionaryAsync(e => e.Id, e => e.ToNodeId);
+			var edges = 0;
+			var edgeConflicts = 0;
+			var edgesDangling = 0;
+			var wiringAmbiguous = 0;
+			foreach (var e in graph.Edges)
+			{
+				if (ambiguousIds.Contains(e.FromNodeId) || ambiguousIds.Contains(e.ToNodeId))
+				{
+					wiringAmbiguous++;
+					continue;
+				}
+
+				if (!nodeIds.Contains(e.FromNodeId) || !nodeIds.Contains(e.ToNodeId))
+				{
+					edgesDangling++;
+					continue;
+				}
+
+				var id = ConversationEdge.ComputeId(e.FromNodeId, e.OptionId, e.ConditionQuestId, e.ConditionQuestState);
+				if (storedEdges.TryGetValue(id, out var storedTarget))
+				{
+					if (storedTarget != e.ToNodeId)
+						edgeConflicts++;
+					continue;
+				}
+
+				db.ConversationEdges.Add(new ConversationEdge
+				{
+					Id = id,
+					FromNodeId = e.FromNodeId,
+					OptionId = e.OptionId,
+					ToNodeId = e.ToNodeId,
+					ConditionQuestId = e.ConditionQuestId,
+					ConditionQuestState = e.ConditionQuestState,
+					GrantQuestId = e.GrantQuestId is { } q && knownQuests.Contains(q)
+						? q
+						: null
+				});
+				storedEdges[id] = e.ToNodeId;
+				edges++;
+			}
+
+			var storedEntries = await db.ConversationEntries.AsNoTracking().ToDictionaryAsync(e => e.Id, e => e.NodeId);
+			var entries = 0;
+			var entryConflicts = 0;
+			var entriesDangling = 0;
+			foreach (var e in graph.Entries)
+			{
+				if (ambiguousIds.Contains(e.NodeId))
+				{
+					wiringAmbiguous++;
+					continue;
+				}
+
+				if (!nodeIds.Contains(e.NodeId))
+				{
+					entriesDangling++;
+					continue;
+				}
+
+				var id = ConversationEntry.ComputeId(e.NpcTemplateId, e.Trigger, e.TriggerWorldObjectId, e.ConditionQuestId, e.ConditionQuestState, e.RequiresRepeatGreeting);
+				if (storedEntries.TryGetValue(id, out var storedNode))
+				{
+					if (storedNode != e.NodeId)
+						entryConflicts++;
+					continue;
+				}
+
+				db.ConversationEntries.Add(new ConversationEntry
+				{
+					Id = id,
+					NpcName = e.NpcName,
+					NpcTemplateId = e.NpcTemplateId,
+					Trigger = e.Trigger,
+					TriggerWorldObjectId = e.TriggerWorldObjectId is { } w && knownObjects.Contains(w)
+						? w
+						: null,
+					ConditionQuestId = e.ConditionQuestId,
+					ConditionQuestState = e.ConditionQuestState,
+					RepeatGreeting = e.RequiresRepeatGreeting,
+					NodeId = e.NodeId
+				});
+				storedEntries[id] = e.NodeId;
+				entries++;
+			}
+
+			await db.SaveChangesAsync();
+
+			graph.Report.Add($"append: {inserted} new screen(s), {graph.Nodes.Count - inserted - skippedAmbiguous} already stored");
+			if (skippedAmbiguous > 0)
+				graph.Report.Add($"append: {skippedAmbiguous} screen(s) and {wiringAmbiguous} branch(es)/root(s) in a group with more than one variant - skipped, only a full rebuild can number them");
+			if (richer > 0)
+				graph.Report.Add($"append: {richer} stored screen(s) have fewer packets than this harvest - kept as stored");
+			if (edgeConflicts + entryConflicts > 0)
+				graph.Report.Add($"append: {edgeConflicts} branch(es) and {entryConflicts} root(s) are stored with another target - kept as stored");
+			if (edgesDangling + entriesDangling > 0)
+				graph.Report.Add($"append: {edgesDangling} branch(es) and {entriesDangling} root(s) point at a screen that is not stored - dropped");
+
+			return new ConversationImportResult(inserted, edges, entries, 0, graph.Report);
+		}
+
+		/// <summary>
+		///     Columnizes and folds the harvested walks, dropping a walk whose NPC template is not imported (it cannot be
+		///     a row), and loads the quest and world-object ids a branch or root may reference.
+		/// </summary>
+		private static async Task<(ConversationGraph.Graph Graph, HashSet<uint> KnownQuests, HashSet<uint> KnownObjects)> FoldAsync(DatabaseContext db, List<ConversationWalk> conversations)
+		{
+			// A conversation NPC's template must exist to be the FK target, and it is also the screen's identity - so a
+			// walk whose template is not imported is dropped rather than downgraded to a name-only row. The world is
+			// pruned, so this can legitimately happen; the count is reported.
+			var knownTemplates = (await db.NpcTemplates.Select(t => t.TemplateId).ToListAsync()).ToHashSet();
+			var knownQuests = (await db.QuestDefinitions.Select(q => q.QuestId).ToListAsync()).ToHashSet();
+			var knownObjects = (await db.WorldObjects.Select(o => o.Id).ToListAsync()).ToHashSet();
+
+			// The name is only a label, so it is stored as harvested - empty where the capture never named the NPC.
+			// What must be present is the template: a walk pointing at one that is not imported cannot be a row, so
+			// it is filtered out here and the fold reports the rest (a walk with no template at all).
+			var unknownTemplate = conversations.Count(e => e.NpcTemplateId is { } t && !knownTemplates.Contains(t));
+			var harvested = conversations
+				.Where(e => e.NpcTemplateId is not { } t || knownTemplates.Contains(t))
+				.Select(e => new ConversationGraph.Harvested(e, [.. e.Packets.Select(BuildPacket)]))
+				.ToList();
+
+			var graph = ConversationGraph.Fold(harvested);
+			if (unknownTemplate > 0)
+				graph.Report.Add($"{unknownTemplate} walk(s) name an NPC template that is not imported - dropped (the world is pruned)");
+
+			// The ids are derived from each row's identity, so a re-harvest of the same corpus reproduces them exactly
+			// and faolan.sql does not churn. Two rows hashing to one id is either the same screen twice (the fold
+			// should already have merged it) or a genuine hash collision - both are import bugs, so name the pair and
+			// fail rather than let one silently overwrite the other.
+			var byId = new Dictionary<uint, string>();
+			foreach (var n in graph.Nodes)
+			{
+				if (!byId.TryAdd(n.Id, $"{n.NpcName} ({n.NpcTemplateId}) {n.ContentKey}#{n.Discriminator}"))
+					throw new InvalidOperationException($"Conversation node id 0x{n.Id:X8} is not unique: '{n.NpcName} ({n.NpcTemplateId}) {n.ContentKey}' collides with '{byId[n.Id]}'.");
+			}
+
+			return (graph, knownQuests, knownObjects);
 		}
 
 		/// <summary>

@@ -36,7 +36,9 @@ namespace Faolan.Importer.Rdb
 			var ciphertext = EnglishEncryptedStrings(rdbDir, cdnBase);
 			// Every goal, not just the deliveries: the same "who does this name" rule types a talk objective too.
 			var goals = await db.QuestGoalDefinitions.ToListAsync();
-			var npcNames = (await db.NpcTemplates.Select(t => t.Name).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var templateNames = await db.NpcTemplates.Select(t => t.Name).ToListAsync();
+			var npcNames = templateNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var uniqueNames = QuestObjectiveText.UniqueCatalogNames(templateNames);
 			// A TalkToNpc goal advances only once a GREETING is served, so an NPC with no ConversationNode rows can never
 			// complete one however correctly it is wired. Counted separately from "NPC missing" because the fix differs:
 			// one needs the map's spawns, the other needs a capture of the dialogue.
@@ -73,7 +75,7 @@ namespace Faolan.Importer.Rdb
 					continue;
 				}
 
-				if (read.Recipient is not { } recipient)
+				if ((read.Recipient ?? QuestObjectiveText.UniqueCatalogName(read.DescribedRecipient, uniqueNames)) is not { } recipient)
 				{
 					noName++;
 					continue;
@@ -105,6 +107,7 @@ namespace Faolan.Importer.Rdb
 				// wherever it exists, because the catalog is what the runtime compares against. Only an UNAMBIGUOUS
 				// single template may claim the name (measured: no goal in the shipped data has two), so a title that
 				// several NPCs share leaves the short form alone rather than picking one.
+				recipient = QuestObjectiveText.ExtendToCatalogName(recipient, read.RecipientTail, templateNames);
 				if (!npcNames.Contains(recipient))
 				{
 					var titled = npcNames.Where(n => n.EndsWith(' ' + recipient, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
