@@ -190,13 +190,15 @@ live-session inspection, GM-command routing).
 ## Capture data
 
 The retail traces (~350 MB), the Ghidra project and the baked terrain live in the separate private repo
-**ProjectFaolan-Data** on the same Gitea host, so this repo stays small and can go public. Clone it near this repo (it
-holds `Captures/`, `Ghidra/`, `Terrain/`) and pass its `Captures/` dir to importer commands as
-`--captures <data-repo>/Captures` (and `--Content:RdbDir` likewise). You only need it to rebuild the fixture archive or
-to run `Faolan.Importer` and its reports. `Terrain/` is the `Content:TerrainDir` key in `faolan.json`; if it is missing
-the server logs that ground-snap and line-of-sight are disabled and carries on, so check that log line rather than
-assuming. The importer's DB comes from the `Database` section of faolan.json (`Database:Provider`,
-`Database:ConnectionString`), the same as the server; override it with
+**ProjectFaolan-Data** on the same Gitea host, so this repo stays small and can go public. Clone it into `local/` at
+this repo's root (it holds `Captures/`, `Ghidra/`, `Terrain/`); `.gitignore` ignores `/local/`, and as a repo of its
+own nothing of it is ever tracked here. `<data-repo>` in this file and the other docs means that folder. Never run
+`git clean -fdx` here: it deletes ignored files and would take the whole clone. Pass its `Captures/` dir to importer
+commands as `--captures <data-repo>/Captures` (and `--Content:RdbDir` likewise). You only need it to rebuild the
+fixture archive or to run `Faolan.Importer` and its reports. `Terrain/` is the `Content:TerrainDir` key in
+`faolan.json`; if it is missing the server logs that ground-snap and line-of-sight are disabled and carries on, so
+check that log line rather than assuming. The importer's DB comes from the `Database` section of faolan.json
+(`Database:Provider`, `Database:ConnectionString`), the same as the server; override it with
 `--Database:ConnectionString "<conn string>"`.
 
 **Measuring against captures:**
