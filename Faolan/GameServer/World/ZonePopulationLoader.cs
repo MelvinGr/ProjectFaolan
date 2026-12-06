@@ -285,6 +285,7 @@ namespace Faolan.GameServer.World
 				// attacking, a faction roll-up, then the static mob rule. That takes 645 placements over 154 types down
 				// to 102 over 61, and what is left is Refugees, Commoners, a Target Dummy and named story NPCs - the
 				// population the friendly default is right for.
+				entity.SightRange = WorldState.SightRangeFor(npc.SightSkill, npc.NpcTemplate.StatCore?.SightSkill);
 				entity.Disposition = npc.NpcTemplate.StatCore?.Disposition ?? WorldEntity.DispositionFriendly;
 				entity.Hostile = entity.Disposition == WorldEntity.DispositionHostile;
 				// Hostile-coloured is not hostile-behaved. An armed humanoid engages; an unarmed one is a civilian

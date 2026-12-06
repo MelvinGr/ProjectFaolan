@@ -48,8 +48,28 @@ namespace Faolan.GameServer.World
 		// this is left on it, so float error in the countdown cannot hold the next segment back a whole tick.
 		internal const double ClientWalkEpsilon = 1e-3;
 
-		// How close a player must be for a hostile NPC to aggro + attack (world units).
-		public const float NpcAggroRange = 20f;
+		/// <summary>
+		///     The sight range, in world units, of an NPC whose spawn and type state no <c>SightSkill</c>: 15, the value
+		///     most typed NPCs carry (345 of the 515 stat cores that state one). An aggressive NPC engages a player inside
+		///     its <see cref="WorldEntity.SightRange" />.
+		/// </summary>
+		/// <remarks>
+		///     Retail aggro sits on that number: over the 98 hate-list entries of a level 1-10 capture (Tortage Island and
+		///     City of Tortage, whose mobs all carry <c>SightSkill</c> 15) the player stood a median 14.1u from the mob,
+		///     59 of them inside 15u.
+		/// </remarks>
+		public const float NpcDefaultSightRange = 15f;
+
+		/// <summary>
+		///     An NPC's sight range: the spawn's own <c>SightSkill</c>, else its type's, else
+		///     <see cref="NpcDefaultSightRange" />.
+		/// </summary>
+		public static float SightRangeFor(uint? spawnSightSkill, uint? typeSightSkill)
+		{
+			return spawnSightSkill is > 0 ? spawnSightSkill.Value
+				: typeSightSkill is > 0 ? typeSightSkill.Value
+				: NpcDefaultSightRange;
+		}
 
 		// The speed an NPC walks its idle beat at. Capture-measured by watching where retail's patrollers actually were
 		// over time, not by reading a field.
@@ -622,7 +642,7 @@ namespace Faolan.GameServer.World
 				// Only hostile NPCs (mobs) aggro; talk-to NPCs (quest-givers/vendors) never attack.
 				//
 				// Being hit aggros too, not just proximity: `NearestPlayerInRange` alone would engage only someone
-				// who walks inside NpcAggroRange, so a player attacking from further out - any ranged attack, and
+				// who walks inside its sight range, so a player attacking from further out - any ranged attack, and
 				// any spell - would hit a mob that never engages, and an unengaged mob takes the `target == null`
 				// branch below and revives to full.
 				// Initiation and retaliation are separately gated. `Aggressive` decides whether walking past is
@@ -630,7 +650,7 @@ namespace Faolan.GameServer.World
 				// unprovoked rather than inert - attack him and he still defends himself.
 				var target = entity.Hostile
 					? (entity.Aggressive
-						? NearestPlayerInRange(zone, entity, NpcAggroRange)
+						? NearestPlayerInRange(zone, entity, entity.SightRange)
 						: null) ?? RecentAttackerOf(zone, entity)
 					: null;
 
@@ -1216,7 +1236,7 @@ namespace Faolan.GameServer.World
 
 		// The player this mob is already fighting - whoever hit it last, while the combat memory holds - or null.
 		//
-		// This is the aggro source proximity cannot supply: a mob attacked from beyond NpcAggroRange has nobody "in
+		// This is the aggro source proximity cannot supply: a mob attacked from beyond its sight range has nobody "in
 		// range" to engage, so without this it stays disengaged no matter how hard it is hit. It deliberately applies
 		// none of NearestPlayerInRange's gates - not range, not line of sight, not the vertical band - because they all
 		// answer "would this mob notice that player", and a mob that has been hit has already noticed. The leash is
@@ -1365,7 +1385,7 @@ namespace Faolan.GameServer.World
 
 			// An NPC that never initiates keeps idling while a player stands beside it - it is not about to fight, so
 			// it has no reason to drop its ambient animation.
-			return !entity.Hostile || !entity.Aggressive || NearestPlayerInRange(zone, entity, NpcAggroRange) == null;
+			return !entity.Hostile || !entity.Aggressive || NearestPlayerInRange(zone, entity, entity.SightRange) == null;
 		}
 
 		// A pause drawn from an exponential with the given median - the shape the measured ambient-animation gaps have

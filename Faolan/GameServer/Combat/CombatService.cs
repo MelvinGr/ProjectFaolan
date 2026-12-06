@@ -862,7 +862,7 @@ namespace Faolan.GameServer.Combat
 				return; // already dead this life; ignore overkill until it respawns
 
 			// Being hit puts the mob in combat with whoever hit it. The world tick reads both: the handle is the aggro
-			// source proximity cannot give it (a caster/archer standing outside NpcAggroRange), and the timestamp is
+			// source proximity cannot give it (a caster/archer standing outside the mob's sight range), and the timestamp is
 			// what stops the anti-whittle full-heal from resetting a mob mid-fight.
 			if (npcEntity != null)
 			{

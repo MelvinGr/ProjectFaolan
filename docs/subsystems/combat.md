@@ -834,15 +834,22 @@ Retail keeps the two in agreement the same way: over the whole corpus **250 of 2
 
 ## NPC chase / aggro movement
 
-A hostile NPC aggros a player two ways: proximity — a player inside `NpcAggroRange` (20u) — or **being hit**,
+A hostile NPC aggros a player two ways: proximity — a player inside its `WorldEntity.SightRange` — or **being hit**,
 which engages it with its attacker for `NpcIrritationForgetSeconds` regardless of distance
 (`WorldState.RecentAttackerOf`, off the attacker + timestamp `CombatService.ApplyNpcDamage` stamps on the NPC).
 The damage half applies none of the proximity gates (range, line of sight, the vertical band): those answer
 "would this mob notice you", and a mob that has been hit already has. The leash below still bounds the chase.
 
 Both halves matter for health, not just movement. A disengaged NPC full-heals (the anti-whittle rule below),
-so if damage did not aggro, any mob attacked from outside 20u would reset to full on the next tick and only ever
+so if damage did not aggro, any mob attacked from outside its sight range would reset to full on the next tick and only ever
 take the most recent hit — in-client "the first hit is fine, everything following is not".
+
+**The sight range is the mob's own `SightSkill`**, the spawn's value over its type's
+(`WorldState.SightRangeFor`), else `NpcDefaultSightRange` (15u, the value 345 of the 515 stat cores that state one
+carry; 20 is the next most common). Retail aggro sits on it: over the 98 hate-list entries of a level 1-10 capture
+on Tortage Island and the City of Tortage, whose mobs all carry `SightSkill` 15, the player stood a median 14.1u
+from the mob, 59 of them inside 15u. The entries beyond 20u (20 of 98) are packs and scripted fights joining an
+engagement already under way, which proximity does not model.
 
 Once engaged, `WorldState.Tick` steps the NPC toward
 the target (horizontal, at `WorldEntity.ClientSpeed` - its movement set at its current mode, which switches a walker to run once engaged (`WorldEntity.CurrentMovementMode`, sent with the combat-mode stat) - 7u/s for a humanoid in combat - keeping terrain Y). `NpcBroadcaster.BroadcastNpcMove`
@@ -2483,7 +2490,7 @@ NPC and its target, suppressing aggro on open beach. On the envelope bake
 | 6 u | 97.9% | 0.1% | 2.0% |
 | 12 u | 92.4% | 1.1% | 6.6% |
 | 15 u | 85.9% | 3.0% | 11.1% |
-| **20 u** (`NpcAggroRange`) | **73.0%** | **9.7%** | **17.2%** |
+| **20 u** (the widest common `SightSkill`) | **73.0%** | **9.7%** | **17.2%** |
 
 The spawn-to-ground deltas run min −0.17 / median 0 / max **1.46 u**, and of the 42 spawns sitting below ground
 none is more than the 1.5 u eye height below.

@@ -145,6 +145,34 @@ namespace Faolan.Tests
 			Assert.Same(player, enter.Target);
 		}
 
+		// Aggro reaches as far as the mob's own SightSkill: Tortage's mobs carry 15, and retail's hate-list entries
+		// sit a median 14.1u from the player.
+		[Theory]
+		[InlineData(15f, 14f, true)]
+		[InlineData(15f, 17f, false)]
+		[InlineData(20f, 17f, true)]
+		public void ProximityAggro_ReachesTheMobsSightRange(float sight, float distance, bool engages)
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			npc.SightRange = sight;
+			zone.Add(npc);
+			zone.Add(Player(2, distance, 0));
+
+			var entered = world.Tick(WorldState.NpcAttackInterval).Any(e => e.Type == WorldTickEffectType.NpcEnterCombat);
+			Assert.Equal(engages, entered);
+		}
+
+		[Fact]
+		public void SightRange_IsTheSpawnsSightSkill_ElseTheTypes_ElseTheDefault()
+		{
+			Assert.Equal(10f, WorldState.SightRangeFor(10, 15));
+			Assert.Equal(20f, WorldState.SightRangeFor(null, 20));
+			Assert.Equal(WorldState.NpcDefaultSightRange, WorldState.SightRangeFor(null, null));
+			Assert.Equal(WorldState.NpcDefaultSightRange, WorldState.SightRangeFor(0, null));
+		}
+
 		[Fact]
 		public void InvisiblePlayer_DrawsNoAggro()
 		{
