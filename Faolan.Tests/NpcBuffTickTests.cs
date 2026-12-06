@@ -159,6 +159,91 @@ namespace Faolan.Tests
 			Assert.Empty(mob.ActiveBuffs);
 		}
 
+		// A kill ends the mob's debuffs with their end twins, as retail does in the killing frame (Rebuke's Spiritual
+		// Wrack in the Priest of Mitra captures): the client keeps a debuff's visual on the corpse until told it ended.
+		[Fact]
+		public async Task AKill_EndsEveryBuffOnTheMob_WithItsEndTwin()
+		{
+			var (buffs, _, output, _, _, mob) = Harness();
+			const uint secondWireId = 4887864u << 8; // Rebuke lands two Spiritual Wrack records
+			Track(buffs, mob, Buff(DateTimeOffset.UtcNow, 15f));
+			Track(buffs, mob, new ActiveBuff(secondWireId, PlayerHandle, DateTimeOffset.UtcNow, 15f));
+
+			await buffs.EndBuffsOnDeath(mob);
+
+			Assert.Equal([EffectWireId, secondWireId], output.Removals.Select(r => r.SpellId).Order());
+			Assert.All(output.Removals, r =>
+			{
+				Assert.Equal(MobHandle, r.ApplyTo);
+				Assert.Equal(PlayerHandle, r.ApplyFrom);
+			});
+			Assert.Empty(mob.ActiveBuffs);
+
+			// Ended once: the tick that follows has nothing left to expire or end again.
+			await TickNpcBuffs(buffs);
+			Assert.Equal(2, output.Removals.Count);
+		}
+
+		// A debuff a targeted cast sent onto a mob (Rebuke's Spiritual Wrack, through BuffService) is tracked, so the
+		// kill ends it - the path the area-landed effects already had.
+		[Fact]
+		public async Task ATrackedCastEffect_EndsOnTheKill()
+		{
+			var (buffs, _, output, _, _, mob) = Harness();
+
+			buffs.TrackEffect(mob, PlayerHandle, EffectWireId, 15000);
+			await buffs.EndBuffsOnDeath(mob);
+
+			var removal = Assert.Single(output.Removals);
+			Assert.Equal(EffectWireId, removal.SpellId);
+			Assert.Equal(MobHandle, removal.ApplyTo);
+		}
+
+		// ...and, on a mob that lives, ends when it runs out, as retail's Saddur shows (applied, ended 15 s later).
+		[Fact]
+		public async Task ATrackedCastEffect_ExpiresWithItsEndTwin()
+		{
+			var (buffs, _, output, _, _, mob) = Harness();
+
+			buffs.TrackEffect(mob, PlayerHandle, EffectWireId, 15000);
+			mob.ActiveBuffs[EffectWireId] = Buff(DateTimeOffset.UtcNow.AddSeconds(-16), 15f); // backdate past its 15 s
+			await TickNpcBuffs(buffs);
+
+			Assert.Equal(EffectWireId, Assert.Single(output.Removals).SpellId);
+			Assert.Empty(mob.ActiveBuffs);
+		}
+
+		// A player's bar is BuffService's registry, and a corpse or an instant has no lifetime to track.
+		[Fact]
+		public void TrackEffect_IgnoresPlayersDeadMobsAndInstants()
+		{
+			var (buffs, sim, _, _, client, mob) = Harness();
+
+			buffs.TrackEffect(sim.Players[client], PlayerHandle, EffectWireId, 15000);
+			buffs.TrackEffect(mob, PlayerHandle, EffectWireId, 0);
+			Assert.Empty(sim.Players[client].ActiveBuffs);
+			Assert.Empty(mob.ActiveBuffs);
+
+			mob.Vitals = EntityVitals.FromMax(100, 0, 0);
+			mob.Vitals.ApplyHealthDelta(-1000);
+			buffs.TrackEffect(mob, PlayerHandle, EffectWireId, 15000);
+			Assert.Empty(mob.ActiveBuffs);
+		}
+
+		// A debuff whose caster has gone still leaves with the mob, but there is no client to send its end to.
+		[Fact]
+		public async Task AKill_DropsABuffWhoseCasterIsGone_WithoutATwin()
+		{
+			var (buffs, sim, output, _, client, mob) = Harness();
+			sim.Players.TryRemove(client, out _);
+			Track(buffs, mob, Buff(DateTimeOffset.UtcNow, 15f));
+
+			await buffs.EndBuffsOnDeath(mob);
+
+			Assert.Empty(output.Removals);
+			Assert.Empty(mob.ActiveBuffs);
+		}
+
 		private static ActiveBuff Buff(DateTimeOffset appliedAt, float durationSeconds, int dotDelta = 0, uint dotIntervalMs = 0)
 		{
 			return new ActiveBuff(EffectWireId, PlayerHandle, appliedAt, durationSeconds)

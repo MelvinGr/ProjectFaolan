@@ -47,6 +47,12 @@ place) + a **death-behavior `BehaviorControlCenterIIR`** (0x642CD3D6, behaviorId
 world tick (`WorldState.Tick`) then drives the corpse sequence (`WorldEntity.TickCorpse` → `CorpseStage`) and,
 independently, the respawn timer.
 
+**A kill ends the dying mob's buffs.** Between the mob's target drop (`LookAtIIR`) and its death pair, every buff
+on it gets its end twin (`BuffTickService.EndBuffsOnDeath`), sent to its caster and the viewers who see them. Retail
+does the same in the killing frame: in the `1-5 priest of mitra` capture each Rebuke debuff (Spiritual Wrack) on a
+mob that dies ends right after the deselect and before `LimboDeath`, instead of running out its 15 s. The client
+does not drop a buff's visual when its holder dies, so without the twin the effect stays on the corpse.
+
 **The bag is not the corpse, and the body does not pop.** Measured over 275 NPC deaths in 134 captures
 (`--report corpse-timing`): the loot bag is a **separate dynel spawned in the same packet burst as the death**,
 and the body lies **beside** it for another half-minute.
