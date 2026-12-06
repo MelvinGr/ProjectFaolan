@@ -15,7 +15,7 @@ namespace Faolan.Tests
 	// words vary that BuildPlayfieldFiir wrote as constants. The two per-map ones are now imported and sent from the
 	// Maps table (PlayfieldFieldA @30 and PlayfieldFieldC @95, which a single constant gets wrong for six of the
 	// twelve captured maps). The other two - field58 @58 and the blob's last word @83 - vary within a map, so they are
-	// per-entry state, supplied by the caller as constants and still undecoded. Open work tracked in Gitea #451.
+	// per-entry state, supplied by the caller as constants and still undecoded.
 	//
 	// This golden uses a capture whose four words equal the values the create path supplies, which is exactly why it
 	// can pass while that half of the gap is open.

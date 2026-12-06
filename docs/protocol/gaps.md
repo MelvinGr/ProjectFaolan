@@ -9,24 +9,8 @@ The point of this file is that a gap can never go silent. A doc that quietly omi
 > **Not the same as the coverage matrix.** [`gen/coverage.md`](gen/coverage.md) counts *message types* with no
 > builder. This file lists *facts* inside messages we DO build — the fields we copy verbatim without understanding.
 
-Each gap below whose work is open points at its Gitea issue (`Open work tracked in Gitea #NNN.`). A gap with no
-open ticket is one that no known capture or RE route closes; it stays listed so it cannot go silent.
-
-`ProtocolCitationTests` cannot check that a pointed-at issue is still OPEN, only that the V0's text appears in this
-file, and it has no network. So when closing a ticket that owns a gap, audit the pointers by hand:
-
-```zsh
-python3 - <<'EOF'
-import json, urllib.request, re
-tok = open('<your gitea token path>').read().strip()
-for n in sorted({int(m) for m in re.findall(r'tracked in Gitea #(\d+)', open('docs/protocol/gaps.md').read())}):
-    d = json.load(urllib.request.urlopen(urllib.request.Request(
-        '<gitea api base>/repos/<owner>/projectfaolan/issues/%d' % n,
-        headers={'Authorization': 'token ' + tok})))
-    if d['state'] == 'closed':
-        print('#%d is CLOSED but still tracks a gap: %s' % (n, d['title']))
-EOF
-```
+Every gap stays listed here until the fact behind it is decoded, so it cannot go silent; open work on a gap is
+tracked as a GitHub issue.
 
 ### The hostile-flip `CarsGroup` restate's second copy
 When a conversation turns its NPC on the player, retail restates the creature's collision group to the mob one
@@ -66,13 +50,11 @@ The weapon min/max damage FIELDS are decoded (RDB item-template 286/285, `docs/r
 but the exact SCALE those raw values display/combat at, and the real per-hit melee formula, are not: retail computes
 damage server-side (spell-power × weapon × mitigation × gear, a GDB formula not in the client exe or a plain wire
 field). `CombatResolver` uses a provisional `WeaponDamageScale` of 100 and a weapon-avg-plus-level figure. Close it
-by correlating captured DamageResult numbers against a known equipped weapon, or tune in-client. Open work tracked
-in Gitea #395.
+by correlating captured DamageResult numbers against a known equipped weapon, or tune in-client.
 `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
 
 ### What a quest pays in XP and cash
-Completing a quest awards nothing on our server, and the payout cannot be measured here. Open work tracked in
-Gitea #820.
+Completing a quest awards nothing on our server, and the payout cannot be measured here.
 
 **Retail never sends the player's experience in a stat update.** `--report quest-xp` over the whole corpus:
 **10,016** `StatUpdateIIR` stat blocks parse cleanly, carrying **20,213** records across **33** distinct stat
@@ -119,7 +101,7 @@ creature the best-attested 150 s.
 
 **One capture decides it**: kill a **Panther in City of Tortage** — a beast on the humanoid's playfield — and
 stand there for three minutes. 120 s means the creature picks the number; 150 s means the playfield does. (A
-humanoid killed in Poitain is the same experiment from the other side.) Open work tracked in Gitea #855.
+humanoid killed in Poitain is the same experiment from the other side.)
 
 Two traps. The obvious `death(handle)` → `spawn(same handle)` test finds **nothing**,
 because a respawn is a new entity id. And "the client watched for N seconds and nothing came back" is not a usable
@@ -150,8 +132,7 @@ a deliberate stationary capture, per creature.
 attached. `otherName` is a second latin1 string after the guild name, non-empty in only 10 of the 1000 captured
 rows (`"Fury (Dead)"`, `"Yellow Lotus (RP)"`), and the `[u32 tail][u8 tailFlag]` pair after it is non-zero in
 exactly those same 10 rows — so the two vary together, and nothing else in the corpus moves with them. Close it
-by capturing a board with more variety, or by finding the client's consumer of the two columns. Open work
-tracked in Gitea #146.
+by capturing a board with more variety, or by finding the client's consumer of the two columns.
 `[V0: the Massive-PvP board's otherName / tail columns]`
 
 ### The `Phase1And2` battlekeep record's highlighted ID32
@@ -165,7 +146,7 @@ and one of its words stays unnamed: the ID32 at struct `+0x20` that the window r
 the attacker list. The client does not use it to find the viewer's own guild (the Withdraw/DeclareWar predicate
 walks the list for that), and retail's battle-queue feedback names a designated *Top Guild* per keep
 (`TopGuildInQueue` / `NoLongerTopGuildInQueue` / `WinnerOfQueue`), so the reading is the queue's Top Guild; a body
-in phase 0 or 1 showing the highlighted row is the top-ranked one would close it. Open work tracked in Gitea #147.
+in phase 0 or 1 showing the highlighted row is the top-ranked one would close it.
 `[V0: the Phase1And2 record's highlighted ID32]`
 
 ### `PvPMatchRules_c` C/D/E/H columns
@@ -181,7 +162,7 @@ build — no call site constructs its row item, the page it sits on is never ope
 `PvPMatchMakingSearchForMatches` (its only sender has no caller), so a `SearchResult` body cannot be captured by
 playing — and **no capture contains a single instance** of the element. Close it by filling a queue
 in a capture (`YouJoinedMatch` / `MatchInfo` carry the same element), or by an in-client run of the create-match
-window with known values typed into it. Open work tracked in Gitea #146.
+window with known values typed into it.
 `[V0: the PvPMatchRules_c C/D/E/H columns]`
 
 ### `MinigameScore_c`'s six unnamed scalars
@@ -195,7 +176,7 @@ six scalars at `+0x04`, `+0x08`, `+0x0c`, `+0x10`, `+0x24` and `+0x28`, and the 
 entry, have no consumer that names them. **No capture contains a single instance** — no captured session ever
 scores in a minigame — so this is why the server ends a match without pushing a score. Close it by capturing a
 minigame with kills in it, or by finding a consumer for those offsets on `PvPMatchMaking_c` (`+0x170`, `+0x174`,
-`+0x178`, `+0x17c`, `+0x190`, `+0x194`). Open work tracked in Gitea #146.
+`+0x178`, `+0x17c`, `+0x190`, `+0x194`).
 `[V0: the MinigameScore_c scalars at +0x04/+0x08/+0x0c/+0x10/+0x24/+0x28 and the entry's fifth value word]`
 
 ### The matchmaking board's innermost map key
@@ -203,7 +184,7 @@ minigame with kills in it, or by finding a consumer for those offsets on `PvPMat
 captured bodies (`PvpMatchMakingInfoCodec`), but its innermost key is **0 in every one of them**. It is read as
 `queueType` because that is the one field both `PvPMatchMakingRequestInfo` and `PvPMatchMakingPutIntoMatchMaking`
 carry and both hold at 0 throughout — inference from the neighbouring messages, not measurement. Close it with a
-capture where a client asks about, or signs up under, a non-zero queue type. Open work tracked in Gitea #882.
+capture where a client asks about, or signs up under, a non-zero queue type.
 `[V0: the innermost map key of the matchmaking board]`
 
 ### `i_AsTeamMember` on a matchmaking signup
@@ -211,7 +192,7 @@ capture where a client asks about, or signs up under, a non-zero queue type. Ope
 captured acks are `1, 0` without exception — the capture was solo, and `i_bBringTeam` is 0 in all eight signups
 that caused them. So the corpus shows only one side of both flags. The server sets `i_AsTeamMember` on the
 members a `bringTeam` signup drags along, which is the field's evident purpose but is not something a capture has
-confirmed. Close it by queueing as a team. Open work tracked in Gitea #882.
+confirmed. Close it by queueing as a team.
 `[V0: i_AsTeamMember with a team]`
 
 ---
@@ -227,14 +208,14 @@ separates the two populations and is what the server sends on
 (`GroupFinderActivityCatalog.IsFinderDestination`). That is certainly NARROWER than "is a dungeon" —
 a dungeon walked into on foot must send `01` too — but no capture shows one, and no client data table we hold
 carries a dungeon flag to widen it with. Close it by capturing a walk-in dungeon entry, or by finding the
-client-side table retail's server read this off. Open work tracked in Gitea #309.
+client-side table retail's server read this off.
 `[V0: the dungeon flag for a playfield the finder does not queue into]`
 
 ### `DispatchGroupFinderRemoved`'s `silent` flag
 The trailing byte of the finder's removal push (CSPlayerInterface `0xC5`; the client's own argument list is
 `(reason, silent)`). It is 1 on the login push and 0 on every other captured frame — the instance exit and all
 three `LeaveGroupFinder` answers — and three values do not say what makes the login one different. The server
-sends each captured reason with the flag that reason carried. Open work tracked in Gitea #882.
+sends each captured reason with the flag that reason carried.
 `[V0: DispatchGroupFinderRemoved's silent flag]`
 
 ### `DispatchSendPlayfieldLockoutData`'s six `lockoutInfo` fields
@@ -246,7 +227,7 @@ byte-constructible today (`docs/subsystems/playfield-instance-ownership.md`).
 What is missing is what the six carry. The reader names only `lockoutInfo` as a whole - there are no per-field
 bail-out strings the way the guild-name refusals have - and **no capture in the corpus carries this message**, so
 there is nothing to correlate the columns against. A reset timer and an instance name are the obvious readings
-and are exactly the guess that must not be shipped. Open work tracked in Gitea #309.
+and are exactly the guess that must not be shipped.
 
 `[V0: DispatchSendPlayfieldLockoutData's six lockoutInfo fields]`
 
@@ -262,7 +243,6 @@ measured and the server sends the quad on both: a LEVEL-UP (15 of 18 captured `N
 within 0.1 s) and the COMBAT TOGGLE (13 of 13 captured `PerformSpecialAction` 0x4E2 presses, 0.31-1.61 s later).
 Most bursts follow neither, so what triggers the rest is open — a stat-sheet recompute is the obvious candidate, and
 gear changes are the obvious thing to measure. The value is settled; the full cadence is not.
-Open work tracked in Gitea #505.
 `[V0: what else makes retail re-send the quad]`
 
 ---
@@ -276,7 +256,7 @@ measures four of them across 406 node series — `+25 / 15 s`, `+16 / 60 s`, `+2
 name (two Oak Trees in one capture regrow at different steps is not something the corpus shows either way, and no
 column we hold distinguishes them), not the max health (every node caps at 1000), and no RDB field has been tied
 to it. Close it by finding the client-side or RDB source of the rate, or by measuring enough named nodes to prove
-it is per name after all. Open work tracked in Gitea #494.
+it is per name after all.
 `[V0: what selects a node's regrowth step]`
 
 ---
@@ -290,7 +270,7 @@ own annotation *"got incinerated by lava"* — inside the normal annotation lag 
 annotation two minutes earlier maps to an ordinary 41877 death, so an environmental death appears to play its
 own animation. Two records is not enough to wire a rule on and nothing selects it today. Close it with a capture
 of a second environmental death (lava, drowning, a fall) — or of a fatality, which is the other candidate for a
-"special" death. Open work tracked in Gitea #781.
+"special" death.
 `[V0: what selects the 128031 death animation]`
 
 ---
@@ -305,7 +285,7 @@ here. If it turns out to need a capture we don't have, say so here rather than d
 ## Teams and player trade
 
 ### The team member record's four per-character opaque words
-Open work tracked in Gitea #101. [V0: the team member record's four per-character opaque words] The team member descriptor
+[V0: the team member record's four per-character opaque words] The team member descriptor
 ([`../subsystems/teams-trade-friends.md`](../subsystems/teams-trade-friends.md)) ends with four u32 and a flag. The
 split is settled — the client's own reader `FUN_005574d0` takes exactly that — but the meaning is not. The first two words differ per character
 (`0x00000301 0x59EA5C54` and `0x00018181 0x3BC035EC` for the capture's two players) while every field around them
@@ -316,7 +296,7 @@ byte-exact) and send zero for our own members until an in-client check says what
 character appears in two sessions would settle whether it is per-character or per-session.
 
 ### The team-search row's trailing string
-Open work tracked in Gitea #889. [V0: the team-search row's trailing string is the looking-for-members message] A
+[V0: the team-search row's trailing string is the looking-for-members message] A
 `DispatchTeamSearchResult` row is a whole `cTeam` followed by a string - that much is the client's own reader
 (`FUN_0134e9c0` calls the `cTeam` reader `FUN_00557960` then the string read `FUN_0048f840` per element). WHAT the
 string says is not, because all six captured replies are the empty result: no traced session had a team flagged as
@@ -327,7 +307,7 @@ in-client search against a flagged team settles it, and would also settle whethe
 all.
 
 ### The team settings block's master-looter slot and second flag
-Open work tracked in Gitea #669. [V0: the team settings block's master-looter slot and second flag] The 18 bytes that close
+[V0: the team settings block's master-looter slot and second flag] The 18 bytes that close
 a `cTeam` are five fields, not one blob: `[u32 lootMode][u8 useNeedGreed][u8 flag][ProtoID32 masterLooter]
 [u32 lootThreshold]`. Three of them are corroborated by `TeamSetLootOption`'s captured c2s body (`00000000 01
 00000002` — the same 0 / true / 2). The other two are not. The master-looter slot is read with the ID32 idiom and
@@ -336,7 +316,7 @@ carries `(0, 0)`, so nothing observed distinguishes it from two more zero words;
 counterpart at all. A capture of a group that sets a master looter closes both at once.
 
 ### The two unnamed trade replies
-Open work tracked in Gitea #101. [V0: the two unnamed trade replies 0x206B and 0x206D] Both are EMPTY-bodied s2c replies in
+[V0: the two unnamed trade replies 0x206B and 0x206D] Both are EMPTY-bodied s2c replies in
 the player-trade flow and both are `Reserved0x…` (methods `0x6B` / `0x6D` on GameCharInterface) in our catalog, i.e.
 the client's string table gave no name.
 Their ROLE is unambiguous from the capture — `0x206B` acks your own accept, `0x206D` lands on both sides as the
@@ -411,7 +391,7 @@ send the same; what `2` and `3` mean is simply not in the corpus, and
 
 
 ### The skill-point curve above level 1, 5, 23, 24 and 80
-Open work tracked in Gitea #507. [V0: the skill-point pool for the 75 uncaptured levels] `CharacterStatId.SkillPoints`
+[V0: the skill-point pool for the 75 uncaptured levels] `CharacterStatId.SkillPoints`
 (stat `0x0F3`) is the pool the client reports as "gained N skillpoints", and it is a pure function of LEVEL —
 identical for every character at a level regardless of class (two level-23 characters of different classes both
 carry 402; two level-24 characters both carry 642). So it is not an award to grant on a trigger.
@@ -426,7 +406,7 @@ none contains 154, 402, 642 or 1892 in either endianness. The cheap source is ca
 snapshot per level fills a row with no decoding at all.
 
 ### What records a learned tradeskill
-Open work tracked in Gitea #735. [V0: what records a learned tradeskill] A character must LEARN a tradeskill profession,
+[V0: what records a learned tradeskill] A character must LEARN a tradeskill profession,
 which comes in ranks, and that is what gates the recipe book. We DO carry the state and DO send it correctly — it
 rides the spawn scaffold's feat/ability list (`CharacterSkills`, `[u8 rank][u32 id]`), imported per character and
 replayed verbatim, which is why an imported character's professions match retail. What is unknown is where the
@@ -449,7 +429,7 @@ would help: each is a recipe taught by a specific piece of content, and grouping
 professions without a capture.
 
 ### Whether a harvest node under one swing's worth can still be harvested
-Open work tracked in Gitea #732. [V0: whether a node under 100 health can still be harvested] The decrement is measured:
+[V0: whether a node under 100 health can still be harvested] The decrement is measured:
 a swing costs exactly **100** of the 1000 max and grants exactly **1** unit, so a full node is ten
 swings (`docs/subsystems/resource-harvesting.md`). What is still unmeasured is the FLOOR. Retail leaves nodes
 sitting at 31 and 28 and lets them regrow, so a node does not bottom out at a fixed value and despawn; and nobody
@@ -467,7 +447,7 @@ the floor.
 ## Raids
 
 ### The raid fan-out's routing
-Open work tracked in Gitea #669. [V0: the raid fan-out's routing] **No session in the corpus ever forms a raid** — a sweep
+[V0: the raid fan-out's routing] **No session in the corpus ever forms a raid** — a sweep
 of all 120 dumps finds zero raid traffic of any kind — so every one of the 30 messages in
 [`../subsystems/raids.md`](../subsystems/raids.md) comes from the client's own tables rather than from retail
 bytes. Their PARAMETER LISTS are the client's (`docs/re/aoc-client-rpc-methods.json`) and their BODY LAYOUTS are its
@@ -477,7 +457,7 @@ learns a join, the joining side learns the whole raid — which is the same anal
 not evidence. A retail raid on tape settles it.
 
 ### The `cMatch` tail
-Open work tracked in Gitea #669. [V0: the cMatch tail] `DispatchYouJoinedRaid`'s body ends, after the member teams and the
+[V0: the cMatch tail] `DispatchYouJoinedRaid`'s body ends, after the member teams and the
 per-character flag map, with an ID32, a word, a flag, a second ID32 and three more words. The client's reader
 (`FUN_005584c0`) gives their ORDER and WIDTH and nothing else — it stores each straight into a field of the raid
 object. The two bools of each flag-map entry are in the same position. We send zeros, which is the same "we model
@@ -485,7 +465,7 @@ none of this" the empty flag list states. The raid UI is what consumes them, so 
 on those fields would name them; a capture would too.
 
 ### What a `cMatch`'s HEADER team is
-Open work tracked in Gitea #669. [V0: the cMatch header team] A `cMatch` opens with a whole `cTeam` and then lists the raid's
+[V0: the cMatch header team] A `cMatch` opens with a whole `cTeam` and then lists the raid's
 member teams. Nothing says what the header one is FOR. We send it as the raid's own header — the raid id, the raid
 leader, an EMPTY member list and the raid's settings — because listing the raid's people there as well as in the
 sub-teams would duplicate them, and because the settings have to live somewhere. The alternative reading, that the
@@ -497,7 +477,7 @@ the slot a team id rides, so we stamp `0xDEA9`.
 ## Quest sharing
 
 ### The quest-share message bodies
-Open work tracked in Gitea #101. [V0: the quest-share message bodies] No capture performs a quest share — teams, trade and
+[V0: the quest-share message bodies] No capture performs a quest share — teams, trade and
 the friend list all came off `login_2-clients_group-trade-friend`, but neither client in it ever shares a quest — so
 the five `0x2047`-`0x2054` bodies ([`../subsystems/quest-sharing.md`](../subsystems/quest-sharing.md)) are recovered
 from the client's own readers rather than observed, and nothing gates them byte-exactly. Two of the recovered facts
@@ -508,7 +488,7 @@ byte-swaps a single dword and streams 4 bytes, where the ID32 writer streams 8),
 check that the window opens and the accept grants.
 
 ### The quest-share feedback codes
-Open work tracked in Gitea #101. [V0: the quest-share feedback codes] The twelve codes and which of the two feedback methods
+[V0: the quest-share feedback codes] The twelve codes and which of the two feedback methods
 each rides are read off the client's two jump tables (`FUN_01396ef0` accepts 0,1,2,5,6,7; `FUN_013970e0` accepts
 3,4,8,9,10,11), and each case's LDB message key names it. That makes the SET exhaustive and the names certain. What
 it does not settle is when retail SENDS each one, and two are not implementable from it at all:
@@ -516,7 +496,7 @@ it does not settle is when retail SENDS each one, and two are not implementable 
 catalog states, and `ShareFeedbackDoesNotHaveExpansion` needs a per-account expansion entitlement we do not model.
 
 ### The quest-share range and timeout
-Open work tracked in Gitea #101. [V0: the quest-share range and timeout] The share window's own tick (`FUN_01220bb0`) drops
+[V0: the quest-share range and timeout] The share window's own tick (`FUN_01220bb0`) drops
 it with `QuestSharePlayerMovedOutOfRange` once the sharer is further than **60.0** units, which is where the server's
 range test comes from — but that is the CLIENT's leash, and whether retail's server applies the same distance before
 offering (rather than only while the window is open) is not established. The window also times out on a countdown
@@ -537,7 +517,7 @@ kind of mount settles it in one sample.
 ## Guilds
 
 ### The guild management fan-out
-Open work tracked in Gitea #104. [V0: the guild management fan-out] Leave, kick, promote, demote and the invite reply are
+[V0: the guild management fan-out] Leave, kick, promote, demote and the invite reply are
 the guild actions **no capture performs**, so the nine bodies in
 [`../subsystems/guilds.md`](../subsystems/guilds.md) come from the client's `CSPlayerInterfaceDispatch_t` readers
 rather than from retail bytes, and nothing gates them byte-exactly. The FIELD widths are certain (each reader names
@@ -547,7 +527,7 @@ string, `FUN_00cba1b0(dst,1)` one byte). What is NOT settled is who retail sends
 the only thing the inviter's toast can need. A two-client retail guild-management session settles all of it.
 
 ### Retail's 0x003D on a guild leave/kick
-Open work tracked in Gitea #663. [V0: retail's 0x003D on a guild leave/kick] The `~Guild` chat-channel SUBSCRIPTION is
+[V0: retail's 0x003D on a guild leave/kick] The `~Guild` chat-channel SUBSCRIPTION is
 captured twice (a create and a guilded login - see
 [`../subsystems/create-guild-decode.md`](../subsystems/create-guild-decode.md)), but no session in the corpus
 ever leaves or is kicked from a guild, so the drop is not. We send the `ChannelUnsubscribe` (0x003D) on that
@@ -581,7 +561,7 @@ with every threshold. It does pin the message bodies — see `GuildTransferMoney
 `GuildUpdateCashCodec`.
 
 ### What sets the MagicBuff apply payload's hostile flag
-Open work tracked in Gitea #464. [V0: what separates the 134 from those 554] `descriptor[4]` of the 54-byte
+[V0: what separates the 134 from those 554] `descriptor[4]` of the 54-byte
 `MagicBuffIIR` apply payload is a boolean — its only non-zero value is `1` — and it is clear on every one of the
 2,241 captured SELF-applies, so "the caster is not the target" is a necessary condition for it. It is not a
 sufficient one: 554 of the 688 non-self applies leave it clear. The ten spells that do carry it are hostile
@@ -595,7 +575,7 @@ two of the descriptor's seven words, and this is not one of them
 larger corpus can characterise it further.
 
 ### Whether an interpolated ACG item's flags can differ from its template1's
-Open work tracked in Gitea #756. [V0: whether an interpolated ACG item's flags can differ from template1's] The client's
+[V0: whether an interpolated ACG item's flags can differ from template1's] The client's
 bind-on-pickup test is bit 26 of `AcgItemData_t::GetInterpolatedItem(quad)[+0xC8]`, and that dword is the item's
 `Flags` word — `InventoryGame_c::AddTemplateItem` copies it straight into stat 0, and retail's arrivals match the
 template's own `Flags` 174 times out of 179. On that reading `Bindings of Dark Terror` (3762969, template `Flags`
@@ -606,7 +586,7 @@ there is no ACG composition that could make the interpolated flags differ. One i
 tooltip still renders "Binds when Equipped" against the full quad.
 
 ### The gem/slot colour match
-Open work tracked in Gitea #754. [V0: the gem/slot COLOUR match - the client asserts on "Invalid gem slot colour" and the
+[V0: the gem/slot COLOUR match - the client asserts on "Invalid gem slot colour" and the
 stat table names GemSlot1Color..GemSlot4Color (694-697) against the gem's own GemColor (698), but neither is stored
 yet] Socketing enforces the socket COUNT (`Item.GemSlots`, template field 114) and not the colour. The client
 validates both — it draws each slot in its colour and asserts on a mismatch in `ItemInfoView::UpdateFromItem` — so
@@ -626,7 +606,7 @@ asymmetry (`DailyPvPKills` alone saturates at its target) is in the reset-timest
 
 ## The daily-challenge reset timestamps are never on the wire
 
-Open work tracked in Gitea #509. [V0: the reset timestamps' wire form.] The daily-challenge block is twelve contiguous
+[V0: the reset timestamps' wire form.] The daily-challenge block is twelve contiguous
 character stats (1000066–1000077, see [daily-challenges.md](../subsystems/daily-challenges.md)), and retail
 pushes the **nine counters** routinely — each occurs in 46–72 of the 134 captures. The three RESET INSTANTS
 (`DailyResetTimestamp` 1000066, `WeeklyResetTimestamp` 1000067, `MonthlyResetTimestamp` 1000068) occur **zero**
@@ -648,7 +628,7 @@ question is why that one counter is bounded when the other two are not.
 
 ## How many vulnerability-window changes a guild gets
 
-Open work tracked in Gitea #147. [V0: how many window changes a guild gets.] The client refuses a move with *"There are
+[V0: how many window changes a guild gets.] The client refuses a move with *"There are
 no more changes left to the vulnerability window."* (LDB 100/245141412), so a cap exists — but no string, tweak
 or table states its value, and no capture performs a move.
 

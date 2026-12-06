@@ -42,7 +42,7 @@ holds **12** `Debug*` methods, nine of them the minigame/matchmaking dev control
 `DebugPvPMatchForceStartMatch`, `DebugPvPMatchForceEnterAll`, `DebugPvPMatchForcePlayerIntoCurrentMatch`,
 `DebugPvPMatchMakingDoMatchMaking`, `DebugPvPMatchMakingRestart`, `DebugPvPMatchMakingSetNewTimeLimit`,
 `DebugPvPMatchMakingShowDebugInfo`, `DebugPvPMatchMakingStopAllMatches`, `DebugPvPMatchMakingStopCurrentMatch`.
-They are server methods the client can call, so they are a minigames lead (Gitea #146), not a client config one.
+They are server methods the client can call, so they are a minigames lead, not a client config one.
 
 `DebugToggleFlyingMode` being an input action rather than a lever is consistent with what fly mode is: the `/luke`
 command, not a config flag.
@@ -50,4 +50,4 @@ command, not a config flag.
 ## What needs the client
 
 Whether `IsDeveloperUniverse=True` actually unlocks `/gm`, and what verb surface appears if it does, can only be
-answered by launching the retail client with the key set. Open work tracked in Gitea #448.
+answered by launching the retail client with the key set.

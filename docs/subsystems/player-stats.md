@@ -64,7 +64,7 @@ disagreement with the client.
 ### What `BuffStatEffects` honors, and the test that decides it
 
 Of the 5,369 imported `SpellStatEffect` rows, 2,624 (49%) are applied — 2,179 as lasting stat deltas here and 445 as
-instant pool moves by `SpellPoolEffects` (healing is open work tracked in Gitea #702). The rest split into two very different piles, and
+instant pool moves by `SpellPoolEffects`. The rest split into two very different piles, and
 conflating them is the mistake to avoid:
 
 | dropped by | rows | what they are |
@@ -85,7 +85,7 @@ rows the kind gate drops, 5 are on a modelled stat. The report prints that as it
 rule and covers every id; reading it as the admission test leaves stats wrongly held back. Knockback Resistance
 (`Turtle Formation`'s +100; `KnockbackService.Knock` reads it off `BuffedStats`), Damage Deflection (`Phoenix Cloak`'s
 +40/+50) and Chance of Being Staggered (the −20 every horse's `Mounted` buff carries) are honored; the last two are
-sheet-only, because nothing server-side reads them — there is no stagger mechanic (open work tracked in Gitea #699).
+sheet-only, because nothing server-side reads them — there is no stagger mechanic.
 
 **The test that does work is the baseline.** `Recompute` computes `gear + sum(buffs)`, so a stat is
 admissible only if its baseline is zero. A multiplier stat is not:
@@ -96,7 +96,7 @@ admissible only if its baseline is zero. A multiplier stat is not:
   +20% effect.
 
 So the rule is: add a stat when its records add to zero, whatever their scale; leave it off when they scale a
-total. The multiplier family needs a model that knows the baseline (open work tracked in Gitea #700), not a place on
+total. The multiplier family needs a model that knows the baseline, not a place on
 the list.
 [V3: BuffStatEffectsTests.AdditiveFamilies_AreHonoredWhileMultiplierStatsStayOut]
 

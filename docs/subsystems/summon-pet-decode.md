@@ -207,4 +207,4 @@ The pet bar's Follow and Cease Fire hold a pet's fire, and Assist or Defend lift
 ## Not modelled
 
 The Defend stance as distinct from Assist, Attack-tag, the Mutilation damage-over-time one pet applies, pet
-persistence, and despawn on the owner's death or logout. Open work tracked in Gitea #307 and #823.
+persistence, and despawn on the owner's death or logout.

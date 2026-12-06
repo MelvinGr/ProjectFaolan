@@ -85,5 +85,3 @@ level boost with nobody on the other end of it.
   spans two connections), so it resolves clients through `ConnectionRegistry`.
 - `Faolan/GameServer/GameServerListener.Inbound.cs` — the four c2s cases.
 - `Faolan.Tests/ApprenticeTests.cs` — the bodies against the signatures, the rules against the strings.
-
-Open work tracked in Gitea #144.

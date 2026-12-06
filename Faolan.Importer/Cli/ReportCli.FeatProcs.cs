@@ -30,8 +30,6 @@ namespace Faolan.Importer.Cli
 	// measured is that it is not free: 0/1 occur only with EffectKind 53212 (a proc on a combo) and 2/3 only with
 	// 53070 (a proc on a spell line), and within each pair one value carries the chance-bearing rows while the other
 	// carries only always-fire amounts. That narrows it; it does not name it.
-	//
-	// Open work tracked in Gitea #697.
 	public static partial class ReportCli
 	{
 		private static async Task FeatProcs(string? rdbDir = null)

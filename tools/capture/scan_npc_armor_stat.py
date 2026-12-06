@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Does retail ever send an NPC's ARMOUR to the client? (Gitea #401, the player->NPC half)
+"""Does retail ever send an NPC's ARMOUR to the client? (the player->NPC half)
 
 Player-side mitigation is wired: the client's own armour/protection reduce incoming damage. The other half -
 a player's hit being reduced by the NPC's armour - is decided SERVER-side, so the question is whether the wire

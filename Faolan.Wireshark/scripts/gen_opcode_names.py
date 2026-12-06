@@ -9,7 +9,7 @@ Wireshark `value_string` tables keyed by the RpcHeader receiver class id, mirror
 the C# ProtocolCatalog.ResolveName() semantics for every RPC class.
 
 Every table is keyed by the `method_instance` CONSTANT - the whole varint of RpcHeader
-field 4 - which is what each `*Methods` member now holds (Gitea #615). It used to be two
+field 4 - which is what each `*Methods` member now holds. It used to be two
 kinds of table: the index-registered classes keyed by the 16-bit opcode the enums were
 written as (`0x2000 + index`), and the two hash-registered classes keyed by the constant
 because their opcode names two methods at once (#613). Since the enum member IS the

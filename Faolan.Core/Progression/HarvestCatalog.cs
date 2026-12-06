@@ -117,7 +117,7 @@ namespace Faolan.Core.Progression
 		///         why the item importer's seven harvest sources produce nothing), and the <c>Archive/</c> p_items
 		///         dumps from the original Faolan project (not one of the nine appears in any of the three). The one
 		///         live route left is <c>itemref://</c> chat links, which carry a key quad for items the capturing
-		///         character never held. Open work tracked in Gitea #751.
+		///         character never held.
 		///     </para>
 		/// </summary>
 		public static readonly ImmutableDictionary<uint, HarvestNode> Nodes = new HarvestNode[]

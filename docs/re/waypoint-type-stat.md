@@ -115,5 +115,3 @@ Our server implements this as `Zone.MarkGathering` / `Zone.TickGatheringPins` (t
 `WorldObjectService.RestoreNodeWaypointType` (the tick's call through `IWorldOutbound`). Gated by
 `HarvestGatheringPinTests`. A node whose row holds no `WaypointType` gets nothing — it never had a pin, and there
 is no kind to come back to.
-
-Open work tracked in Gitea #921.

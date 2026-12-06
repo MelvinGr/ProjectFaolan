@@ -181,7 +181,7 @@ namespace Faolan.GameServer.Combat
 		///         <c>MovementMultiplier</c> (0x0F0) has a baseline of 100 and <c>Turtle Formation</c> carries -50 on
 		///         it, so summing from zero would tell the client "movement 50%" for what the buff means as "-50%", and
 		///         <c>MagicDamageModifier</c> (0x218) has a baseline of 10000 that a live read shows moving to 12000
-		///         for +20%. Those need a model that knows the baseline. Open work tracked in Gitea #700.
+		///         for +20%. Those need a model that knows the baseline.
 		///     </para>
 		///     <para>
 		///         So: add a stat here when its records add to zero, whatever their scale; leave it off when they scale

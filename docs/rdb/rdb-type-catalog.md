@@ -240,7 +240,7 @@ asks: it never renders an effect - it sends an id and the client does the rest -
 **One authored field is genuinely server-side: `<loopcountmax>`.** It separates a one-shot effect, which ends
 by itself, from one that runs until something stops it - retail's authoring tool writes "forever" as a saturated
 `50000000` / `2000000000` rather than a flag. That is the "does this id need a paired STOP, and how long does it
-last" question, which is what a transient effect on a world object has to answer (open work tracked in Gitea #698).
+last" question, which is what a transient effect on a world object has to answer.
 It does NOT say which id to send. See [`../re/iir-readers-combat-world.md`](../re/iir-readers-combat-world.md).
 
 **Totals:** 873,588 entries · 410,382 local · 463,206 CDN · 84.6 GB indexed.

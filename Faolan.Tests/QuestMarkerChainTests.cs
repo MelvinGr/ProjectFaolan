@@ -23,7 +23,7 @@ namespace Faolan.Tests
 	// Necessary, not sufficient, and shipped knowing it. Measured by `--report quest-markers`, the rule lights 6
 	// packets across 2 NPCs that retail leaves dark (0.03% of the dark population) and cannot demonstrate a positive
 	// hit at all, because every one of the 50 silver packets whose viewer level the corpus captured sits on an NPC the
-	// quest harvest holds no relation for. A third condition almost certainly exists; open work tracked in Gitea #848.
+	// quest harvest holds no relation for. A third condition almost certainly exists.
 	public class QuestMarkerChainTests
 	{
 		private const uint UnstartedLine = 222, StartedLine = 1054;

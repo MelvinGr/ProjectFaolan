@@ -606,7 +606,6 @@ namespace Faolan.GameServer
 				// 0x206C AbortTrade (empty) and 0x2066 DeclineTrade([ID32]) - the cancel, and refusing the request before
 				// the window opens. Both end the session; neither has moved anything, since the exchange only happens on
 				// the double accept. What the server owes the partner to close their window is not decoded.
-				// Open work tracked in Gitea #427.
 				case GameCharAgentMethods.AbortTrade:
 				{
 					_trade.Abandon(client.Session.Character.Id);
@@ -1383,7 +1382,6 @@ namespace Faolan.GameServer
 					// The client telling the server which tag it has selected. Remembered on the session so a
 					// tag-driven feature can read it; nothing consumes it yet, and it is deliberately not persisted -
 					// a selection is UI state, and no capture shows it surviving a relog.
-					// Open work tracked in Gitea #748.
 					var tagId = body.ReadUInt32();
 					client.Session.SelectedTagId = tagId;
 					Logger.LogInformation("Tags: {Char} selected tag {Tag}.", client.Session.Character.Name, tagId);

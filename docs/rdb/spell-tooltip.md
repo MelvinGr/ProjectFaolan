@@ -522,7 +522,7 @@ record word 13 / byte 52. So the flag needs no new field: it is **bit 24 of a wo
 **The renderer flags it rather than acting on it.** Only bits 1–2 of that word are proven to reach the client
 verbatim, and suppressing on an unproven bit makes lines *disappear* — the failure a screenshot diff cannot see,
 where over-drawing is the one it can. So an element whose referenced spell carries the bit renders normally with
-a `retail draws nothing here` marker. Open work tracked in Gitea #789.
+a `retail draws nothing here` marker.
 
 ### `AddAbsorb` (53046): four slots in sentence order, and the first is a STAT
 

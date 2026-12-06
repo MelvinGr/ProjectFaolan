@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read a character's ABILITY/SKILL SCAFFOLD out of the capture dumps (Gitea #251).
+"""Read a character's ABILITY/SKILL SCAFFOLD out of the capture dumps.
 
 This reads the SKILL/ability scaffold, NOT the feat tree (this file was formerly mis-named `decode_feats.py`).
 The scaffold is the player spawn's POST-IIR id-list; the FEAT tree is a different region + id-space (the spawn's
@@ -10,7 +10,7 @@ scaffold still matter (the list gates spell usability, #298), it's just skills, 
 
 The ability/skill list a high-level character carries is the SKILL list of its own FA015807 player spawn.
 
-!! CARVE CORRECTION (Gitea #466): the client reads this list as a ListFrame'd `[u32 id][u8 rank]` - the id FIRST -
+!! CARVE CORRECTION: the client reads this list as a ListFrame'd `[u32 id][u8 rank]` - the id FIRST -
 opening with the archetype ability (100/200/300/400) and framed by the word the old carve called "the closer tag".
 This tool still parses the OLD 8-bytes-off grouping (`[u8 rank][u32 id]` behind a trailing terminator), which walks
 the same bytes but pairs each rank with the WRONG NEIGHBOUR (the id after it) and drops the first skill. The

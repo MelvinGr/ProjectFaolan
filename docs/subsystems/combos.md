@@ -106,7 +106,6 @@ rung modifies Necromancer spell lines from inside a Demonologist ladder. An aban
 **Two more rules the trance record states**, neither of them wired: the trance buff casts
 `Spellweaving Remover` (4079805) when `CombatMode != 39`, so leaving the weaving stance cancels the weave;
 and every `Knockback` spell in the catalog casts that same remover, so **being knocked back ends your weave**.
-Open work tracked in Gitea #141 and #496 (knockback).
 
 ## Which class gets which combo
 
@@ -261,7 +260,7 @@ than re-derived from the class.
 The five uncovered classes are handled by the combo-chain exclusion above rather than by the feat gate, which
 takes 29 of the 68 they were offered. What survives it is the Conqueror's `Colossus of War (1..20)` — twenty
 stacking increments of a `Colossus of War` that carries no class row, so no exclusion reaches them — plus four
-strays. Open work tracked in Gitea #854.
+strays.
 
 ### 4. The gating feat — the source that leads
 
@@ -630,7 +629,7 @@ attempt already under way runs to its finisher rather than being cut off mid-seq
 A refused opener resolves as an ordinary white swing and **nothing else is sent**. That is the same refusal shape
 the spell recast gate uses, for the same reason: retail's client will not *send* a combo whose own recast is still
 running (its timer greys the icon), so retail's server has no captured answer to one. There is no on-screen
-refusal line to send — every `FormatFeedback` template resolves a client-validated content hash (Gitea #664) — and
+refusal line to send — every `FormatFeedback` template resolves a client-validated content hash — and
 a chat line would be text retail never sends here, so the refusal is logged instead.
 
 The key is the combo **id**, not a line: unlike a spell, whose ranks share one `SetSpellLineRecastTime` group, a
@@ -696,7 +695,7 @@ is applied, shared with the spell-line boost.
 
 `ChangeInheritedWeaponAttack`'s other two axes have no consumer and are deliberately not faked: the hate
 column needs a threat model we have none of (it is 2 rows in the whole catalog), and the damage-type column is
-zero on every shipped record. Open work tracked in Gitea #697 (with the proc and per-spell-stat tables).
+zero on every shipped record.
 
 ## NPC combos — the weapon picks the generic row, the archetype picks the class one
 
@@ -857,7 +856,7 @@ the ack moving.
 **The rung's own stat payload is not modelled in `SpellweaveService`.** The ladder's `Modify BaseSpellDamage`, its
 `Modify NaturalEnergyRegeneration -15000` and the `SpellLineStatModifier` splash package are ordinary
 GameAction elements on the rung's own record, so they land through the generic element engine (the `CastNano`
-chain walk and criteria evaluation), not through anything bespoke. Open work tracked in Gitea #141 and #784. The same
+chain walk and criteria evaluation), not through anything bespoke. The same
 `-15000` regen is also the mechanism behind the energy bar draining: retail does not stream the drain, it
 sets the regen rate negative and lets the client simulate.
 
@@ -913,4 +912,4 @@ form catches 437 spells where the narrow one catches 383. It is also what keeps 
 **What this does not have is a positive Conqueror reading.** The oracle covers four characters of four
 classes and none of them is a Conqueror, so the support is an absence. What makes that acceptable is that the
 rule is structural and its one false-positive candidate is excluded by *narrowing the rule*, not by listing an
-exception. Open work tracked in Gitea #854.
+exception.

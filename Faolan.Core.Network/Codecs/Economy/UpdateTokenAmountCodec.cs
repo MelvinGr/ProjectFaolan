@@ -26,9 +26,9 @@ namespace Faolan.Core.Network.Codecs.Economy
 	///     </para>
 	///     <para>
 	///         What earns an AA token is not pinned: the corpus has 32 quest completions, 26 of them Destiny steps, and 2
-	///         paid, with nothing here separating the two - docs/re/alternate-advancement-perks.md. Open work tracked in
-	///         Gitea #150. The server never sends this message, no token pool being modelled, so the codec exists to write
-	///         the decode down where the next caller looks.
+	///         paid, with nothing here separating the two - docs/re/alternate-advancement-perks.md. The server never
+	///         sends this message, no token pool being modelled, so the codec exists to write the decode down where the
+	///         next caller looks.
 	///     </para>
 	/// </remarks>
 	public static class UpdateTokenAmountCodec

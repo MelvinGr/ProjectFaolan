@@ -422,7 +422,7 @@ namespace Faolan.Importer.Cli
 			var repeated = sightings.Where(s => s.Value > 1).Select(s => s.Key).ToHashSet();
 			Console.WriteLine("field-stability: is a captured NPC field a property of the TYPE or of the PLACEMENT?");
 			Console.WriteLine("Measured over retail's own spawns - no DB row is read, so this says nothing about our lift,");
-			Console.WriteLine("only about whether there is a type-level value TO lift (Gitea #602).");
+			Console.WriteLine("only about whether there is a type-level value TO lift.");
 			Console.WriteLine();
 			Console.WriteLine($"{sightings.Count} templates, {repeated.Count} of them sighted more than once "
 				+ $"({sightings.Count - repeated.Count} single-sighting templates excluded - they are trivially constant).");

@@ -93,7 +93,7 @@ either absent from the exe or registered with zero references**, `TWK_PvPCowardB
 
 `GuildRenown_LevelingGainBase` 115 and `GuildRenown_LevelingGainMultiplier` 0.05 are the levelling half of the
 same ladder, registered and unreferenced. What none of them states is the FORMULA the base and multiplier go
-into, so nothing computes renown gain; open work tracked in Gitea #147.
+into, so nothing computes renown gain.
 
 ## Out-of-combat regen: the attribute modifiers
 

@@ -7,7 +7,7 @@
 //     -scriptPath tools/ghidra -postScript DumpStatNameTable.java
 // Output: $FAOLAN_GHIDRA_OUT/stat_name_table.txt  (TSV: statId <tab> hex <tab> name)
 //
-// ⚠️ THE PAIR IS FOUND BY THE DESCRIPTOR SLOT, NOT BY THE ID (Gitea #625). The first version of this script kept a
+// ⚠️ THE PAIR IS FOUND BY THE DESCRIPTOR SLOT, NOT BY THE ID. The first version of this script kept a
 // pair when the STORED VALUE looked like a plausible stat id, which is a guess about the data rather than a bound
 // on the table - and below 768 the false pairs dominated it, so the whole sub-768 range had to be thrown away (an
 // audio-preset init nearby stores `8` "Cave", `11` "Carpeted Hallway", `2` "LoadingMusic" in exactly this shape).

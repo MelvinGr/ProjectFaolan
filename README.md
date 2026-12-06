@@ -16,7 +16,7 @@ decoded and working; others are partially implemented or gated on further revers
 
 What you can actually do, by subsystem. This is a research/preservation project, so "works" means _reproduced
 byte-for-byte against a retail capture and (usually) confirmed in a real game client_ — not production-hardened.
-Open work is tracked as Gitea issues; the `#NNN` refs point to the relevant issue.
+Open work is tracked as GitHub issues.
 
 **Legend:** ✅ working · 🟡 partial / needs work · ⬜ not started (roadmap)
 
@@ -667,7 +667,7 @@ dotnet run --project Faolan.Importer -- --report terrain-export   # one <mapId>.
   (the orientation guide for anyone, human or AI, working in the codebase). The rules for one folder are in a
   nested `AGENTS.md` there: `Faolan/`, `Faolan.Core.Database/`, `Faolan.Core.Network/Codecs/`, `Faolan.Importer/`,
   `Faolan.Tests/`.
-- **Gitea issues** (the `projectfaolan` repo) — the tracker of open work, grouped by `area:*` labels.
+- **GitHub issues** — the tracker of open work.
 - **[`docs/protocol/`](docs/protocol/README.md)** — the verified wire-protocol reference: framing, opcodes,
   message layouts and encodings, where every stated fact carries a verification tag a test resolves and the
   machine-derivable pages are generated from the code. Start at its `README.md`.

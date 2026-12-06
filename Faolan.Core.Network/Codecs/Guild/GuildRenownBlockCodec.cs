@@ -167,7 +167,7 @@ namespace Faolan.Core.Network.Codecs.Guild
 
 		// The captured "Sepulchra Invictus" block as structured fields; building it reproduces the capture byte-for-byte
 		// (GuildRenownBlockTests). It is a cosmetic placeholder: the large values (0x01C9C380 / 0x3A1D51C0, the feat and city
-		// stats) are that guild's own, not generic. Open work tracked in Gitea #335.
+		// stats) are that guild's own, not generic.
 		public static GuildRenownBlock CapturedPlaceholder()
 		{
 			return new GuildRenownBlock

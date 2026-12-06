@@ -221,5 +221,3 @@ capture-derived (`CaptureRecipeImporter` reads `TradeskillReplyIIR`) and the imp
 - `Header1` / `MidFlag` / `Tail` / `TrailingFlag` are stored faithfully but their gameplay meaning is not decoded
   (they reproduce the wire exactly regardless).
 - The `type=1` single-`RecipeLearnt` form and the `LearnRecipe` GameAction (`FUN_0112d750`) are not built.
-
-Open work tracked in Gitea #735.

@@ -42,7 +42,6 @@ namespace Faolan.Tests
 		// reproduce the captured payload from the stored columns alone.
 		//
 		// Except the trailing u64 ExpiryStamp: `NpcSpell` has no column for it, so the live path sends a zero there.
-		// Open work tracked in Gitea #480.
 		[Theory, InlineData("0000000000000000000002BC000000000001000000000031644900000001000000000000000000000000000000010000000000541455"),
 		 InlineData("000000000000000000000DAC00010000000100000000001191210000000E000000000000000000000000000000150000000000CACCE3")]
 		public void Columns_RebuildTheCapturedPayload(string hex)

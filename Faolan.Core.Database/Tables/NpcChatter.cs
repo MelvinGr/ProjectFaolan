@@ -44,7 +44,7 @@ namespace Faolan.Core.Database.Tables
 
 		// The conversation group the token names (e.g. "RenownBystanderLovers"). Shared across NPC types - 11852 and
 		// 14165 carry byte-identical line sets because both are bystander lovers - so this is a normalisation seam:
-		// the lines really belong to the group, with types referencing it (open work tracked in Gitea).
+		// the lines really belong to the group, with types referencing it.
 		[MaxLength(64)]
 		public string Group { get; set; } = null!;
 

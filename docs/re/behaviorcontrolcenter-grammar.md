@@ -322,8 +322,7 @@ answer it:
 
 So a mob names no ability — it has none — but it **does** state its swing's direction, in the result type, and it
 uses all five zones where the captured players use the three they had unlocked. The arc is therefore observable,
-and our ack states the direction the mitigation charged for, via `BehaviorAcks.SwingDirectionCode` (open work
-tracked in Gitea #673).
+and our ack states the direction the mitigation charged for, via `BehaviorAcks.SwingDirectionCode`.
 
 ### The whole five-zone alphabet, from the exe [V1: tools/ghidra/DecompileFns.java]
 
@@ -531,4 +530,4 @@ The animation ids are per creature and in the same space as `NpcStatCore.AnimIdl
 
 Built by `BehaviorAnimations.AmbientEmote` (byte-exact against frame 90 of `NecroL80_..._chat-annotated-3`), stored
 per creature type as `NpcAmbientAnimation` (harvested by the `npc-ambient-animations` module), and driven by
-`WorldState.Tick`. Open work tracked in Gitea #766.
+`WorldState.Tick`.

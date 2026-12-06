@@ -22,7 +22,7 @@ position, which also makes the junk slice in map 2000 drop out for free.
 4:3, and neither number went into computing the other.
 
 The output is a plain PNG, which is exactly what `render_spawn_map.py --map-image` accepts, so this is the whole
-of the 1010209 -> 1010013 basemap swap (Gitea #492). The world -> pixel transform is unchanged and is NOT ours to
+of the 1010209 -> 1010013 basemap swap. The world -> pixel transform is unchanged and is NOT ours to
 invent - the client's `RegionMapRenderer` divides by the playfield's `1070003 <tilemap>` extent PAIR:
 
     pixelX = worldX             * (imageWidth  / extentX)

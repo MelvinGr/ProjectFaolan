@@ -236,7 +236,7 @@ static const char *class_name(wmem_allocator_t *pool, uint32_t class_id)
    protobuf field - tag 0x20 (field 4, varint) holding the method's registration constant - and this
    reassembles it: the opcode's low byte is the varint's first group, each trailing byte adds seven
    more bits. On the 15 index-registered classes the constant IS the method index; on the two
-   hash-registered ones it is the 32-bit constant. Gitea #610. */
+   hash-registered ones it is the 32-bit constant. */
 static uint32_t method_constant(tvbuff_t *tvb, uint16_t opcode, uint32_t tail_start, uint32_t tail_end)
 {
     uint32_t constant = (uint32_t)(opcode & 0x7F);

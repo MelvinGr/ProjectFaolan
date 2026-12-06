@@ -48,7 +48,7 @@ per-session nor a layout offset.
 
 The number is assigned by retail's server and the client only ever learns it from the grant — there is no
 static table to dump and nothing derives it from the ability record id. That is what keeps an unwitnessed
-class's selector out of reach (open work tracked in Gitea #895).
+class's selector out of reach.
 
 ```
 0x064 = 100  Search           0x103 = 259  Switch Weapons     0x4E1 = 1249  Path of Asura
@@ -335,5 +335,3 @@ which asserts both halves: the three reach twelve classes, and the class kit doe
 - `StartingData.SpellweaveToggleAction` — the per-class spellweave selector.
 - `SpellweaveService` — the trance state machine ([docs/subsystems/combos.md](combos.md)).
 - `BehaviorAnimations.Registration` — the BCC record every action is answered with.
-
-Open work tracked in Gitea #505.

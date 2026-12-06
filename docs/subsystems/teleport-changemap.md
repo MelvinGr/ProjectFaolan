@@ -69,7 +69,7 @@ Two limits, both refused by name rather than half-done:
   this is not a world-editing primitive.
 - **Same zone only.** Crossing to another map means taking a handle out of one `Zone` and into another while
   every viewer of the old one still holds it. `/teleporttarget` says so when a playfield is named for an NPC
-  target. Open work tracked in Gitea #917.
+  target.
 
 `MoveFrom` travels with `Position`: it is the FROM point of the segment the tick's broadcaster sends, so leaving
 it at the old spot would render the entity's next ordinary step as a walk all the way back across the map.
@@ -230,5 +230,4 @@ decompiled (`tools/ghidra/DumpTeleportReaders.java` → `FUN_005bfce0` / `FUN_00
 position-blob reader `FUN_00cbf5d0` is a generic `[u32 len][len bytes]` sub-stream) and every dest byte is
 accounted for. The guild renown block is likewise a typed builder (`Faolan.Core.Network/Codecs/Guild/GuildRenownBlockCodec.cs`, `GuildRenownBlockCodecTests`; full reader walk
 documented in `docs/subsystems/guilds.md`). `destDescriptor` is placed and round-trips but nothing names what it
-selects, and the GM teleport path has never been checked against the retail client — open work tracked in
-Gitea #665.
+selects, and the GM teleport path has never been checked against the retail client.

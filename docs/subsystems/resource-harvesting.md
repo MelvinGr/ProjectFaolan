@@ -264,5 +264,3 @@ The bounds the corpus does give:
   a name-keyed check.
 - **`Birch Tree`** yields Birch **3927910**, outside the `1611xx` band every other resource sits in. Included
   because the row is structurally identical, but it is the one entry whose id space does not corroborate it.
-
-Open work tracked in Gitea #494, #678, #732 and #921.

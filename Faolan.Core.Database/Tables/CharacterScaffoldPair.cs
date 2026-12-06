@@ -11,7 +11,7 @@ namespace Faolan.Core.Database.Tables
 	// Children of Yag-kosha -14375, 20 = Yellow Priests of Yun +14375, 60 = Scarlet Circle +25325, ...). So faction
 	// standings ride the player's FA015807 spawn scaffold (PlayerSpawnScaffold.EndPairs -> PlayerSpawnBuilder),
 	// imported from the capture; there is no separate faction table yet - a CharacterFaction model, a faction
-	// catalog and standing changes from quests/kills are still to come. Open work tracked in Gitea #315.
+	// catalog and standing changes from quests/kills are still to come.
 	public class CharacterScaffoldPair : BaseEntity
 	{
 		public uint CharacterId { get; set; }

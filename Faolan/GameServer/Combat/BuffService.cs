@@ -542,7 +542,7 @@ namespace Faolan.GameServer.Combat
 		///         Wired into equip and unequip, but not into the weapon-set swap in <c>WorldBroadcaster</c>, which
 		///         changes <c>ActiveWeaponSet</c>: <c>GetEquippedStatItems(characterId, set)</c> is set-dependent, so
 		///         swapping sets changes the gear aggregate just as equipping does. That needs a seam from the
-		///         broadcaster back to here. Open work tracked in Gitea #3.
+		///         broadcaster back to here.
 		///     </para>
 		/// </remarks>
 		public async Task RefreshGearBonuses(INetworkClient client)

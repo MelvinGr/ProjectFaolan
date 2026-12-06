@@ -120,7 +120,7 @@ dispatcher refuses a verb whose mask the caller's `Account.GmLevel` does not con
 (any GM), the client's own convention. The ten verbs that are also retail verbs reuse retail's mask exactly
 (pinned against [`gm-command-registry.tsv`](../re/gm-command-registry.tsv) by `GmCommandTableTests`); the rest
 are our own verbs, so their bit is a family choice, commented as such in the table, not a recovered fact. Our
-`.help` lists only what the caller's mask passes, like the client's own filter. Open work tracked in Gitea #904.
+`.help` lists only what the caller's mask passes, like the client's own filter.
 
 ## The command catalog
 
@@ -251,8 +251,7 @@ So the hierarchy is **playfield ⊂ server ⊂ dimension**, and `/broadcast` —
 selector exists only where a class has verbs to tell apart.
 
 `/sitecast`'s dimension is wider than one realm and a realm host holds only its own players, so ours reaches this
-realm and says so rather than implying a cross-realm fanout that does not exist. Open work tracked in Gitea #919
-and #324.
+realm and says so rather than implying a cross-realm fanout that does not exist.
 
 The teleport family — one class, `FanaticTeleportCommand_c`, serving all four verbs:
 
@@ -326,7 +325,7 @@ Three gates keep it honest: `EveryRetailVerb_IsEitherImplementedOrCatalogued` (c
 registry), `CataloguedVerbs_CarryRetailsOwnMask` (a placeholder reply is still gated on retail's real bit, and
 every entry must say what it needs), and `NoVerb_IsBothImplementedAndCatalogued`.
 
-Open work tracked in Gitea #914. Two rules govern it:
+Two rules govern it:
 
 * **Retail's `/` verb wins.** Where one of our invented `.` verbs does the same job as a retail verb, ours is
   removed rather than kept as an alias — the client's own UI can only ever emit registry verbs, so a second name
@@ -391,7 +390,7 @@ Both are in the protobuf schema, both unset by us, and both have a meaning:
   whose own help text is *"Turns on/off cloaking. off turns it off, everyting else turns it on"*.
 
 Their value semantics are not decoded — what LDB category `gm_ldb_name` indexes, and what the cloak level's magnitude
-means, would be guesses. Open work tracked in Gitea #448.
+means, would be guesses.
 
 ## Flying
 

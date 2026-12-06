@@ -1,7 +1,7 @@
 // VT=<vtable base hex> [FROM=] [TO=]: dump the FULL disassembly of every vtable slot's target, following one
 // adjustor thunk (`SUB ECX,[ECX-4]; JMP target`). Writes $FAOLAN_GHIDRA_OUT/vtable_bodies.txt, one
 // `#### slot N fn=... [thunk from ...]` header per slot, so a parser downstream can pick out whatever shape it
-// is after (Gitea #801 wanted `LEA ECX,[EAX + <signal offset>]`, which the decompiler drops).
+// is after (DumpSignalSlots wanted `LEA ECX,[EAX + <signal offset>]`, which the decompiler drops).
 //   VT=1fa4524 FROM=0 TO=211 analyzeHeadless ... -postScript DumpVtableBodies.java
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;

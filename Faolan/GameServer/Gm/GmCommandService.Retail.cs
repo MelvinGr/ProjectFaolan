@@ -790,7 +790,6 @@ namespace Faolan.GameServer.Gm
 		//
 		// Retail prints six things and four are held here. The float and the rank are not modelled, so they are named
 		// as missing rather than printed as zero - a zero rank would read as a real answer.
-		// Open work tracked in Gitea #507.
 		private async Task GetSkillCommand(INetworkClient client, string arguments)
 		{
 			var characterId = client.Session.Character.Id;

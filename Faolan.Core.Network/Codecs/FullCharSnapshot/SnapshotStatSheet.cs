@@ -34,12 +34,12 @@ namespace Faolan.Core.Network.Codecs.FullCharSnapshot
 			CharacterStatId.Level, CharacterStatId.Exp, CharacterStatId.MaxExp, CharacterStatId.ExpCurrentLevelBase,
 			CharacterStatId.Money, CharacterStatId.PvPTotalKills, CharacterStatId.PvPTotalDeaths, CharacterStatId.PlayerId,
 			// Authored conditionally - only for the levels SkillPointCurve has measured. Declared here regardless, because the
-			// slot varies across captured characters and this is where that is accounted for. Open work tracked in Gitea #507.
+			// slot varies across captured characters and this is where that is accounted for.
 			CharacterStatId.SkillPoints,
 
 			// The level-derived rating quad - see CombatRatingCurve.
 			CharacterStatId.AttackRating, CharacterStatId.DefenseRating, CharacterStatId.MagicRating, CharacterStatId.MagicalResist,
-			// The murder-point pool, derived from the character. Open work tracked in Gitea #503.
+			// The murder-point pool, derived from the character.
 			CharacterStatId.MurderPoints,
 			// Stat 0x0A9 `HeroicMode`, likewise - authored as an opaque wire number, since the client never reads the stat back
 			// and so cannot say what a given value selects.
@@ -129,7 +129,7 @@ namespace Faolan.Core.Network.Codecs.FullCharSnapshot
 			// whatever level the character was imported at and goes stale the moment it dings. Deliberately conditional: only 5
 			// of the 80 levels have ever been captured (SkillPointCurve.Measured), and the curve has no formula to interpolate
 			// with, so an unmeasured level yields nothing and keeps the baseline's own value rather than having a guess written
-			// over it. Open work tracked in Gitea #507.
+			// over it.
 			if (SkillPointCurve.For(character.Level) is { } skillPoints)
 				yield return (CharacterStatId.SkillPoints, skillPoints);
 
@@ -144,7 +144,6 @@ namespace Faolan.Core.Network.Codecs.FullCharSnapshot
 			// The PvP murder-point pool: stat 0x449, which the client's own LDB string table names "Murder Points", with the
 			// wire value the capture shows moving at a player kill. Carried unconditionally - 0 is the correct value for a
 			// character that has never murdered anyone, and it is what every captured character holds.
-			// Open work tracked in Gitea #503.
 			yield return (CharacterStatId.MurderPoints, character.MurderPoints);
 
 			// Stat 0x0A9, which the client's descriptor registry names `HeroicMode`. One captured character carries 1 and 183

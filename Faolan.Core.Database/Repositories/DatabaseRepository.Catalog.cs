@@ -204,7 +204,7 @@ namespace Faolan.Core.Database.Repositories
 		///         The opposite error is a different, open problem: the class-to-spell harvest does not know about whole
 		///         bands the captured level-80s hold - the <c>Undead Minion:</c> / <c>Deathless Acolyte:</c> pet lines,
 		///         mounts, companions, and the <c>Dance:</c> emotes, which are race-gated rather than class-gated. A
-		///         passing spellbook is not a solved one. Open work tracked in Gitea #851 and #852.
+		///         passing spellbook is not a solved one.
 		///     </para>
 		///     <para>
 		///         The gate is <c>ClassSpell.GrantLevel</c> where a capture has caught the grant and <c>Spells.Level</c>
@@ -335,8 +335,7 @@ namespace Faolan.Core.Database.Repositories
 		///     <para>
 		///         For those five the gate is <b>off</b> and nothing changes: they keep today's answer, wrong as it is
 		///         (the Conqueror's 38 are mostly <c>Colossus of War (1..20)</c> and combo debuffs). Silence is not a
-		///         statement - gating on it would ship an empty spellbook, and no capture exists to notice. Open work
-		///         tracked in Gitea #852.
+		///         statement - gating on it would ship an empty spellbook, and no capture exists to notice.
 		///     </para>
 		/// </remarks>
 		private static Task<bool> FeatMapCovers(DatabaseContext ctx, ConanClass @class)

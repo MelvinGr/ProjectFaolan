@@ -222,7 +222,7 @@ namespace Faolan.Importer.Rdb
 				}
 
 				if (perkCostRows < perkCosts.Count)
-					logger?.LogWarning("RdbFeatImporter: {Dropped} of {Total} feat point-cost rows name a featclass row the table does not carry - dropped (Gitea #150).",
+					logger?.LogWarning("RdbFeatImporter: {Dropped} of {Total} feat point-cost rows name a featclass row the table does not carry - dropped.",
 						perkCosts.Count - perkCostRows, perkCosts.Count);
 			}
 
@@ -425,7 +425,7 @@ namespace Faolan.Importer.Rdb
 			// Never silent: a mis-sliced element is data we chose not to import, and the count is the only place that
 			// says so - see the type-id guard in ParseSpellStatModifiers.
 			if (misSlicedElements > 0)
-				logger?.LogWarning("RdbFeatImporter: {MisSliced} spell stat-modifier elements rejected as mis-sliced (a slot held a GameAction type id) - see Gitea #595.", misSlicedElements);
+				logger?.LogWarning("RdbFeatImporter: {MisSliced} spell stat-modifier elements rejected as mis-sliced (a slot held a GameAction type id).", misSlicedElements);
 
 			logger?.LogInformation(
 				"RdbFeatImporter: {Found} feat templates ({Unnamed} unnamed, skipped); {Added} added, {Updated} updated, {Effects} effects, {Map} id-map rows, {Prereq} prereq edges, {SpellMods} spell modifiers, {SpellStats} spell stat modifiers, {Grants} spell grants, {ComboMods} combo upgrades, {ComboAttackMods} combo-attack modifiers, {Procs} procs, {ClassRows} featclass rows, {PerkCostRows} AA perk costs, {GrantLevels} class-spell grant levels.",

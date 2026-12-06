@@ -77,7 +77,7 @@ from the session** — not just a verbatim replay.
   two independent captures), not a per-send nonce.
 - **No literal text crosses the wire.** Every FIFO template references a localized RDB string id (the area-name
   points at string 3474586) and the plain-token lines (`AttributeChanged`, ...) are token-driven, so server-authored
-  custom text has no path here. Open work tracked in Gitea #664.
+  custom text has no path here.
 - Resurrection-point discovered banner (verified in-client): byte-exact `RespawnPointDiscoveredCodec` + goldens,
   sent by `PlayerDeathService.DiscoverNearbyRespawnPoints` alongside the spots re-send. Its `<parameter>` is a nested
   `<localized>` naming the point by its own id under category 270 — the client resolves the text, so no name crosses
@@ -91,8 +91,7 @@ from the session** — not just a verbatim replay.
   capture-era client; the same text is cat-50025 id 19303910 in the current one (a client patch rewrote the RDB
   index). Likewise "Bridge of Vilerus I" is `20356377`/`32857349` locally, not the corpus's `3373519`. So a harvested
   id can silently stop resolving after a client patch, and the durable form is to carry the area name and resolve it
-  to the running client's id (crib-picking the English page the way `RdbLdbNameImporter` does). Open work tracked in
-  Gitea #377.
+  to the running client's id (crib-picking the English page the way `RdbLdbNameImporter` does).
 - **`id=` vs `token=` — do not enumerate feedback by `token=` alone.** A `remoteformat` identifies its string by
   either; across the captures 175 frames use `token="…"` and 8 use `id="…"` (message ids 218327236, 64771509, 23).
   The resurrection-point banner is one of the `id=` ones, so a `token=`-only scan concludes that retail sends no
@@ -118,7 +117,7 @@ saddle with this exact record on `ChatTextIIR`, the channel retail uses (not a C
 **A parameterised message can only be reproduced for the parameters a capture recorded.** Every `key` is the
 string's LDB decryption key, which cannot be derived or invented — so "must not have *X* running" for some other
 blocking buff means an LDB id we hold no key for, and a wrong key renders blank. Reproduce captured refusals;
-do not compose new ones. Open work tracked in Gitea #744.
+do not compose new ones.
 
 ## Scripted FIFO messages are content, not a gate
 

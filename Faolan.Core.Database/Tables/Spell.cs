@@ -16,7 +16,7 @@ namespace Faolan.Core.Database.Tables
 		///     only because <c>faolan.sql</c> carries them - a fresh import rebuilds those spells with <c>Level = 0</c>.
 		///     They must not be cleared: this is the gate <c>GetClassSpellsUnlockedBetween</c> queries, so zeroing them
 		///     would grant those spells at level 0. No column marks which rows are which; the set is computable by
-		///     blanking the column and diffing a re-import. Open work tracked in Gitea #650.
+		///     blanking the column and diffing a re-import.
 		///     <para>
 		///         Where the two client sources both speak they never contradict each other (the 8 overlaps are all
 		///         <c>generic_*</c> effect templates, whose combo <c>level="1"</c> is a sentinel and is excluded). The

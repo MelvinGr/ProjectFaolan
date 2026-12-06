@@ -399,7 +399,7 @@ namespace Faolan.Core.Database.Tables
 		///     <para>
 		///         Not yet imported from the RDB: <c>ItemTemplateProperties</c> is a prefix read that stops at the
 		///         display-name string, and the fix is to teach it the tail's record grammar rather than to grep for
-		///         a key. Open work tracked in Gitea #762.
+		///         a key.
 		///         [V0: the item-template tail's full record grammar - what the 53xxx keys enumerate]
 		///     </para>
 		/// </remarks>

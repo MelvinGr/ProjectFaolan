@@ -106,7 +106,7 @@ race, monster_data) and only `faction_id`/`profession_type` are eliminated, by b
 kills that matched nothing, 151 never see that creature again in the dump and 89 more only see a re-streamed
 handle. One capture would decide it: kill a Panther in City of Tortage and stand there three minutes — a beast
 on the humanoid's map. `NpcTemplate` has no respawn column, and `NpcRoute.DefaultRespawnDelaySeconds` takes the
-best-attested cluster (**150 s**) for everything. Open work tracked in Gitea #855.
+best-attested cluster (**150 s**) for everything.
 
 **Do not re-derive this from "the client watched for N seconds and nothing came back."** That bound cannot tell
 *no respawn* from *the client was out of range when it happened*, and it is wrong by a factor of five here: the
@@ -171,7 +171,6 @@ triggers** — decoded from
     earlier maps to an ordinary 41877 death. So an environmental death appears to play its own animation. Two
     records is not enough to wire a rule on, and nothing selects it.
     [V0: what selects the 128031 death animation]
-    Open work tracked in Gitea #781.
 - **Player death** uses `SimpleCharKilledByUpdateIIR_t` (**0xB066AFC2**) — the "you were killed by X"
   record that drives the local release/resurrect UI, absent from NPC kills. Record:
   `[subop][0000C350][dyingHandle][00][01][0000C350][killerEndpoint]`, built by `SimpleCharKilledByUpdateCodec`
@@ -221,7 +220,7 @@ Elixirs of Resurgence and the Phoenix Bloods — plus the class abilities `Cheat
 tears the world connection down — an option lost by walking through a door would contradict "persist until it is
 used". It is not persisted, so it does not survive a server restart, the same narrowing the consumable cooldowns
 have. Taking it revives **in place**, at the position the player fell, restoring the offer's percentage of
-all three pools. Open work tracked in Gitea #890.
+all three pools.
 
 **Resurrection spots (`DispatchValidResurrectionSpots`, s2c 0x2024) — body fully decoded.** The body is a
 reference position + a **list** of the points a player may revive at, built by `ValidResurrectionSpotsCodec`:
@@ -515,8 +514,6 @@ heartbeat's gating — the rose is drawn on the dynel; the owner is skipped, hav
 `CombatService.SendNormalAttackResponse` reads the swing's arc and scales the damage by the table. An NPC's rose
 closes on disengage and on death, so each fight opens on a fresh one; a player's is theirs for the session.
 
-Open work tracked in Gitea #20 and #673.
-
 ## Retail's world-object interest is a grid, not a radius
 
 Not combat, but it is measured with the same corpus tooling.
@@ -612,8 +609,6 @@ viewer already holds it and ignored if it does not. Spawning into the band would
 [V3: StandingPlayerInterestTests.AWalkerPacingTheBoundary_IsNotRespawnedEveryLap]
 [V3: StandingPlayerInterestTests.AnUnknownNpcInsideTheHysteresisBand_IsNotSpawned]
 
-Open work tracked in Gitea #778.
-
 ## NPC counter-attack animation ack
 
 When an NPC swings at the player, retail sends a second `BehaviorControlCenterIIR` (0x642CD3D6) whose
@@ -668,7 +663,7 @@ that never considers it stays aggressive rather than silently pacifying its NPC.
 
 The humanoid signal is whether the spawn carries a **morph table**, which is harvest-dependent: a humanoid
 whose morphs were never captured reads as an animal and stays aggressive. That errs toward leaving mobs alone
-rather than pacifying them. Open work tracked in Gitea #822.
+rather than pacifying them.
 
 A trap: **three** templates share the name *"Red Hand Sentry"* (2271 and 2279
 hostile, 9551 friendly). Comparing by name gives a completely wrong picture of the dispositions.
@@ -735,7 +730,7 @@ group 3 the mobs (Wolf, Bear, Warg, Vanir Berserker, Mercenary Archer, Pict Ripp
 Result: **645 unanswered placements over 154 types down to 102 over 61**, and the residue is Refugees, Commoners, a Target
 Dummy and named story NPCs — the population the friendly default is actually right for. `ZonePopulationLoader`
 warns per zone with the count and the names, because a world quietly missing its monsters looks exactly like a
-world that has none. Open work tracked in Gitea #715.
+world that has none.
 
 ### Turning a peaceful NPC hostile mid-session — the collision-group restate
 
@@ -925,7 +920,6 @@ fights while the attackers' relative spacing is untouched.
 The walk aims at the slot; the **range check still measures the target**. They differ by up to the ring
 radius, so reusing the slot distance would let a mob swing from out of range on one side and refuse a legitimate
 swing on the other. Gated by `AttackerSlotTests`, which compares each crowd size against the retail median above.
-Open work tracked in Gitea #908.
 
 **Three AI clocks are retail's own** (from the client's tuning sheet RDB 1000516 —
 `docs/rdb/client-tweak-table.md`): `AIDefaults_MaximumChaseRadius` 45 → `NpcLeashRange`,
@@ -1090,8 +1084,6 @@ records across 43 captures**, and per (capture, handle) **25% are sent more than
 So an already-fighting NPC re-asserts its state to a viewer at the moment that viewer confirms it has built
 the dynel (`HandleWorldEntrySpawnPoll`, the same structural gate the idle assert uses).
 
-Open work tracked in Gitea #905.
-
 ## Level-up feedback
 On a ding (XP-driven or the GM `.level` set) retail sends, in order: a burst of **`AttributeChanged`/`Increased`**
 on-screen feedback lines — **one per primary attribute that rose** (the 5 category-615 ids 804/806/808/810/814) —
@@ -1147,7 +1139,6 @@ captures don't say which spell is learned at which level.
 
 The sibling ops `DispatchForgetSpell 0x200B`, `RemoveSpecialAbility 0x2053`, `UntrainSingleFeat 0x2011` and
 `PassiveAbilityEquip/Unequip` have zero packets on this class in any capture, so no byte-exact oracle.
-Open work tracked in Gitea #915 (removing a known spell).
 
 ## Buffs: ApplySpell self-buffs, the mount buff, the login shield
 Buffs ride **`0x6B87E316` ApplySpell (MagicBuff)**, the same op as a combat cast. A **self-buff** is
@@ -1271,8 +1262,6 @@ body** the actor's own client receives, only the frame receiver differs. Two rel
   `0x01316cee` on NPC targets) to the observer, framed to the observer's endpoint. Verbatim-relay + Known-gating
   locked by `CrossPlayerSpellRelayTests` against the captured body.
 
-Open work tracked in Gitea #912 and #403.
-
 ## The kill chain
 
 Retail announces a kill streak with `ChainKillIIR` (`0x0EED7068`) on the **player's own handle**. The whole
@@ -1395,8 +1384,7 @@ so a character rolls the best tier its level qualifies for — `FatalityService.
    `fighting_fatality_<class-family>_<school>` → the effectset's resources started on attractors. `AnimSys` naming
    no `*fatality*` animation is not evidence of absence; the base-animation layer is simply not where it lives.
    Unresolved: the mapping from the effectset name to those resource ids, and whether a melee fatality instead
-   uses 1010219's paired `selftargetanimation`/`targetanimation`. Open work tracked in Gitea #440 (and the
-   Furious Inspiration over-grant in #813).
+   uses 1010219's paired `selftargetanimation`/`targetanimation`.
 
    (The client's rig also carries a bone named `rig_bone_decapitationhelp`.)
 
@@ -1483,8 +1471,6 @@ exactly `RecastCentiseconds / 100`: `Flesh to Worms` is a 1.2 s cast with a 6.0 
 with a 2.0 s recast): it would send nothing, because the recast has already elapsed by the time the cast
 finishes, where retail sends a full 2.00. (The partial values `LockTemplateCodec` documents are the restore
 shape — a relog re-stating time left on a running lock — not the cast shape.)
-
-Open work tracked in Gitea #271 and #764 (potion shared cooldowns).
 
 ## Starting gear
 A brand-new beach character is seeded its slave outfit in `CharacterCreationService.SeedStarterEquipment`, from the `StartingData` constants harvested from the `*create*` captures
@@ -1699,7 +1685,7 @@ and both land on the number the template states for the caster's own level — *
 
 Both casters' levels are independently known from the same sessions, so the level is not fitted. The stated
 minimum shows up too: `Flesh to Worms`'s smallest observed hit is **489** against the 480 its level-2 endpoint
-states. Open work tracked in Gitea #395.
+states.
 
 **The same join says the model is incomplete at level 80.** Five spells cast by the level-80 necromancer all
 land at a consistent **≈4.7×** their stated hit — `Ice Strike (Rank 6)` 4.1, `Pestilential Blast (Rank 6)` 4.7,
@@ -1707,7 +1693,7 @@ land at a consistent **≈4.7×** their stated hit — `Ice Strike (Rank 6)` 4.1
 magnitudes that differ by 3×. A constant *additive* term would not do that (the implied addend ranges 23k-66k);
 a multiplier does, and the spread is what a roll across each spell's own stated range produces. So
 there is a multiplier on top of the stated hit that we model as a flat addend (`ResolveMagicDamage`), worth ~4.7×
-averaged over a level-80 necromancer's targets and ~1.0× to a Tortage character. Open work tracked in Gitea #924.
+averaged over a level-80 necromancer's targets and ~1.0× to a Tortage character.
 
 What is established about that multiplier:
 
@@ -1800,7 +1786,7 @@ does the conversion once, where a spell row becomes a live effect, so the health
 disagree; the stored column stays wire so its captured provenance stays readable. Unconverted, a DoT hits 100×
 too hard — worse than an unconverted melee curve, which is bounded by the mob's level, because a DoT is a flat
 constant that ignores both level and pool: `Rend` at −54/1.5s would empty a level-1 player's 88-point pool in three
-ticks, and the corpus reaches −258,352 (`Chill (Rank 5)`). Open work tracked in Gitea #693.
+ticks, and the corpus reaches −258,352 (`Chill (Rank 5)`).
 
 **What that delta does at the other end: it is the only field that moves a health bar.** The client's apply is
 `StatDamageIIR_t` vtable slot 2, `FUN_008d5960`, and its whole stat write is one line —
@@ -1903,8 +1889,7 @@ where the two rules disagree.
 
 A spell's `SpellStatEffects` rows carry two different things, told apart by the record's kind: the **lasting**
 stat deltas `BuffStatEffects` owns (+62 Hit Rating for 20 minutes) and the **instant** pool moves
-`SpellPoolEffects` owns (a heal) — 52 class-castable spells and every health potion in the catalog. Open work
-tracked in Gitea #702.
+`SpellPoolEffects` owns (a heal) — 52 class-castable spells and every health potion in the catalog.
 
 | kind | | unit |
 | --- | --- | --- |
@@ -1991,7 +1976,7 @@ spells crit. `Fires of Gehenna` and `Shockstrike` do; most of the catalog does n
 Roughly half the carriers hold a bare `1` on one or both columns, and it is deliberately not special-cased.
 Read literally, a 1 is a 0.01% chance of a crit worth +0.01% — a spell that does not meaningfully crit, which is
 self-consistent and is what a heal or a utility spell should look like. Special-casing it would be inventing a
-sentinel the client does not have. Open work tracked in Gitea #633.
+sentinel the client does not have.
 
 **The school numbering appends Cold after the nine** (placing Cold at 5 shifts everything after it one too high,
 and a necromancer's unholy nukes read as *Holy* and their frost as *Siege*): `Slashing 1 · Piercing 2 · Crushing 3 · Fire 4 ·
@@ -2123,8 +2108,7 @@ which points the right way but is one hit each — and a higher-level mob alread
 **The top of the level range sits ~3× above this table**, and ranged mobs a fifth below it. Both are independent
 of the gap, so neither is evidence against the curve — see below.
 
-Still thin: caster NPCs above level ~10, and any capture pinning the player's own Critical Damage Rating. Open
-work tracked in Gitea #479.
+Still thin: caster NPCs above level ~10, and any capture pinning the player's own Critical Damage Rating.
 
 ### Attributing NPC damage: two measurement faults to avoid
 
@@ -2353,7 +2337,7 @@ restart drops them, the same narrowing the resurrection offer has.
 
 Already-expired buffs are dropped rather than carried: the tick removes an expired buff and sends its twin, so
 one still present at tear-down is one the tick has not reached yet, and carrying a dead one would re-arm an icon
-the client has already been told about. Open work tracked in Gitea #907.
+the client has already been told about.
 
 ## An observer learns a streamed-in entity's buffs from the spawn
 
@@ -2371,7 +2355,7 @@ Each record is `[spellId][kind][sourceHandle][stamp][timerTotal][timerRemaining]
 - **`SourceHandle` / `TargetHandle`** — the attribution.
 
 The server-side half is open: NPC-cast buffs are not tracked across the streaming boundary, so there is nothing to
-put in the list. The wire side needs no decode. Open work tracked in Gitea #677.
+put in the list. The wire side needs no decode.
 [V3: SpawnBuffRecordTests.RetailAttachesBuffsToTheSPAWN_NotAFanOutAfterIt]
 
 ## An area is a chain, not a blast
@@ -2436,8 +2420,7 @@ spread at one victim however many it had reached.
 
 **Everything is attributed to `ActiveBuff.CasterHandle`'s player, all the way down the chain**, even where
 the emitter is an infected mob: a bleed that lands the killing blow has to name a killer the XP/loot lifecycle
-can pay. If that player has gone, the buff is dropped rather than left ticking for nobody. Open work tracked in
-Gitea #776.
+can pay. If that player has gone, the buff is dropped rather than left ticking for nobody.
 [V3: NpcBuffTickTests.AnInfectedMob_EmitsTheEffectsOwnArea_CentredOnItself]
 
 ### Walking the chain
@@ -2473,7 +2456,7 @@ Three things the walk deliberately does:
 **A chain edge's period is not honoured.** 486 rows carry a non-zero `0x2d6`, which on an area element is
 the aura cadence — but on a chain edge it fits "re-run every N" and "run once after N" equally well, and
 nothing read so far decides. The edge runs once when the carrier lands, which is the reading that cannot
-over-apply. Open work tracked in Gitea #784.
+over-apply.
 [V3: SpellChainWalkTests.AnEffectLandingOnAMob_AlsoLandsTheSpellItsChainEdgeNames]
 
 ## A chain walk applies at most one member of a stacking line
@@ -2540,7 +2523,7 @@ The 14 ungated tables keep arrival order, which is the honest residue rather tha
 
 `BuffService.ApplyChainedSpells` evaluates the run through `CriteriaEvaluator` before `SpellChainWalk.TryEnter`,
 so the stacking-line rule still admits exactly one member — the member the ladder selects rather than
-whichever edge happens to be listed first. Open work tracked in Gitea #813.
+whichever edge happens to be listed first.
 [V3: RankTableLadderTests.EachProc_UpgradesByExactlyOneRank]
 
 ## Terrain line-of-sight
@@ -2619,4 +2602,4 @@ shows only in the all-spawns 4020 row (terrain 9.5% → 7.2%): a spawn a few uni
 still inside the band. The dominant column on both maps is the vertical band, and on this report that is mostly
 the sampling — a 20 u circle around a beach spawn reaches sea-stack tops and cliff faces no player can stand on.
 
-This is not an in-client observation either. Open work tracked in Gitea #577.
+This is not an in-client observation either.

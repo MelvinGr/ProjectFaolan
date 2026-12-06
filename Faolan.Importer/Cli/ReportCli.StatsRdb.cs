@@ -24,7 +24,7 @@ namespace Faolan.Importer.Cli
 		//
 		// Each record is keyed [race][class]; fields 2..4 are the L1 base health/mana/stamina (/100) and 5..7 their
 		// per-level growth (/1000), so `base/100 + (level-1) * growth/1000` reproduces the captured snapshot sheet's stat
-		// 1 / 507 / 505 exactly for every captured character. See docs/rdb/client-tweak-table.md. Gitea #3.
+		// 1 / 507 / 505 exactly for every captured character. See docs/rdb/client-tweak-table.md.
 		// the class attribute base. It lives in RDB type 1000020 - the item-template type - as plaintext templates
 		// (no TEA key), one per class per level, each naming itself "<Class> Class Feat <NNN>". Their stat records are
 		// read by the ordinary item parser, so this only became readable once that scan went byte-granular.

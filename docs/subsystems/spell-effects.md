@@ -59,5 +59,3 @@ neighbouring mechanisms are keyed by something else:
 The wire side is the `ISpellEffectOutbound` port (apply a self-buff, summon a pet, summon-or-extend a timed pet),
 implemented by `SpellEffectOutbound` over `BuffService` and `PetService`, so the service holds a narrow port rather
 than the listener.
-
-Open work tracked in Gitea #307.

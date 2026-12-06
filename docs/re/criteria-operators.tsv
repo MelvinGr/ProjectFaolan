@@ -1,4 +1,4 @@
-# CriteriaItem_t::CheckCriteria (FUN_006dd970) operator switch - Gitea #790
+# CriteriaItem_t::CheckCriteria (FUN_006dd970) operator switch
 # Composed from the byte index table at 0x6e67d0 and the target table at 0x6e6630 by
 # tools/ghidra/DumpSwitchTable.java; the names come from each branch's own log text via
 # tools/ghidra/DumpSwitchBranchStrings.java. See docs/re/criteria-grammar.md.

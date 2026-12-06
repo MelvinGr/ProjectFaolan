@@ -82,7 +82,7 @@ report line rather than stored as an unreachable row — the runtime could never
 Quest goals follow the same rule. `QuestGoalDefinition.TargetTemplateId` resolves
 the goal's target to a template at import, so both the TalkToNpc goal match and `GetQuestGatedNpcMap` compare
 template against template; the name survives as the fallback for the 586 goals naming NPCs on maps not yet
-imported (open work tracked in Gitea #521); a name-keyed gate hides the wrong same-named NPC — see
+imported; a name-keyed gate hides the wrong same-named NPC — see
 [`quests.md`](quests.md). The Escort goal never needed it: its `TrailingRefId` really is the escortee's template
 (Casilda 9411 on quest 12407). A TalkToNpc goal's `TrailingRefId` is the item the player hands over, not the NPC —
 quest 12371's Turach goal carries `193400`, the Shipwrecked stone brick — so it has no id of its own to match on
@@ -274,5 +274,3 @@ stores the GameCharAgent sender instance + the param bytes in the `SenderInstanc
 columns, and the runtime builds the packet from those columns via
 `SetDialogueCameraCodec` (framed by `ConversationService.BuildDialogueCameraPacket`) re-addressed to the live player + NPC handles (byte-exact in
 `ConversationConstructTests`). The interleaved quest-grant packets are built by the `Codecs/Quest` codecs.
-
-Open work tracked in Gitea #642.

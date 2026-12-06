@@ -119,7 +119,7 @@ string `ACGHash` appears in that one function and nowhere else in the image: the
 digits, only stored and compared as an opaque word, so no consumer can treat `_` arithmetically at all.
 
 A minted token is also **identifiable** (`AcgHash.IsMinted`), so a synthesized token can be told from a
-harvested one after the fact. Open work tracked in Gitea #899.
+harvested one after the fact.
 
 ### The 0x0009 "new claims" glow
 
@@ -145,5 +145,4 @@ the button for every account.
 - **Seeding:** the `.claim add <itemId> [count]` GM command (`.claim list` to inspect). Nothing else populates
   claims (no item-shop or reward grant).
 - **Double XP:** the multi-charge decrement + `0x05` ack and the potion's on-use buff (data-driven through
-  `Items.OnUseSpell`, `ItemUseService`) are implemented; retail's no-op-if-you-already-hold-one gate is not. Open
-  work tracked in Gitea #360.
+  `Items.OnUseSpell`, `ItemUseService`) are implemented; retail's no-op-if-you-already-hold-one gate is not.

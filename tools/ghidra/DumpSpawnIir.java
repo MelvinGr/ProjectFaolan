@@ -1,5 +1,5 @@
 // Decompile SimpleCharFullUpdateIIR_t::ReadSubClass (the FA015807 reader) to recover the 227-byte pre-IIR
-// scaffold block layout (the last un-lifted part of the NPC spawn, Gitea #185). Anchors on the unique error
+// scaffold block layout (the last un-lifted part of the NPC spawn). Anchors on the unique error
 // strings inside the method. Run:
 //   /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc -process AgeOfConan.exe -noanalysis \
 //     -scriptPath tools/ghidra -postScript DumpSpawnIir.java

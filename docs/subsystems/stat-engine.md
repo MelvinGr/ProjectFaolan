@@ -33,8 +33,6 @@ See [`../re/spell-recast-source.md`](../re/spell-recast-source.md).
   3000 cs, and the field is 0 on 2,334 of the 3,567 records that carry it across just 36 distinct values — far too
   coarse for a catalog whose recasts run from 1 to 180,000.
 
-Open work tracked in Gitea #271.
-
 ## The computation pipeline
 
 Spell-object stat accessors → generic getter `FUN_008d6c80` → stat-scaling `FUN_008d7080`:
@@ -71,7 +69,6 @@ final           = + a stat-0x17d scaling layer            // FUN_008d7080, vtabl
 The field ids are wire stat ids, so LDB category 615 names them: `0x36` `Level` · `0x4B` `AwardedOmniTekTokens` ·
 `0x7B` `Rank` · `0x80` the spell line · `0x81` `SpellCriticalDamage` · `0x93` `SpellCriticalChance` · `0x227`
 `StackingOrder` · `0x34C` `AttackRatingType`. [spell-record-fields.md](../rdb/spell-record-fields.md) has all 111.
-Open work tracked in Gitea #633.
 
 ### The one place a spell template does name a stat
 The increasing field run carries magnitudes without saying what they modify. The `[2][9]` region in the same

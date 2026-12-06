@@ -19,8 +19,6 @@ namespace Faolan.Importer.Cli
 	// With `--report-arg <bucket>` it lists every region in that bucket and, where the database already holds data the
 	// bucket can be checked against, the cross-check. That is the point of the report: a bucket is safe to import only
 	// once it can be corroborated, and the hazard families are the standing example of what happens without that.
-	//
-	// Open work tracked in Gitea #513.
 	public static partial class ReportCli
 	{
 		// The id space above this is a variant playfield numbering (0x40000000 | <playfield>) that is not a Map.Id - the

@@ -606,7 +606,7 @@ one in its tree: `Electric Wards`, `Fire Wards` and `Pressing Strikes` sit at ti
 Necromancer's `1000184`, five ranks each. RDB **1000099** ("feat point cost info") then gives each of those rows
 its point cost — 2,880 placements, priced in the two AA point pools at 1..50 — and it covers the AA trees and
 *nothing else*. All of that is imported: `FeatClassEntry` for the placement, `FeatPerkCost` for the price. What
-is missing is a capture of the AA UI or of a perk being bought; open work tracked in Gitea #150.
+is missing is a capture of the AA UI or of a perk being bought.
 
 ### And the AA CURRENCY is named too — by the tuning sheet
 
@@ -791,7 +791,7 @@ The reward is a DESCRIPTION, not a grant: the row carries no item, recipe or spe
 becomes available is stated in prose and would have to be wired per line. That is a content statement about the
 table, not a decode gap — there is no fourth column.
 
-Related: guild cities (open work tracked in Gitea #147) and the renown block on the guild full-update (Gitea #335).
+Related: guild cities and the renown block on the guild full-update.
 
 ## Decoded: 1000520 `CoreTokenHolder` — the alternate-CURRENCY catalog
 
@@ -933,8 +933,7 @@ resource id, and naming it needs the accessor's consumers rather than the table.
 
 ### What the rulesets turn out to BE, read through the playfields that use them
 
-Resolving every playfield id against `Maps` partitions the 13 rulesets along exactly the PvP zone types (open
-PvP work tracked in Gitea #146 / #503):
+Resolving every playfield id against `Maps` partitions the 13 rulesets along exactly the PvP zone types:
 
 | ruleset | used by |
 |---:|---|

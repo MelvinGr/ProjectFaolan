@@ -1,5 +1,5 @@
 // Settles what the client does with the NPC stat-core's `npc_type` (NpcStats protobuf field 14): it is the
-// nameplate's RANK title — 1 `Minion`, 2 `MiniBoss`, 3 `Boss`, 4 nothing (Gitea #508, named in #797).
+// nameplate's RANK title — 1 `Minion`, 2 `MiniBoss`, 3 `Boss`, 4 nothing.
 //
 // The captures cannot answer it. They establish that Keaira and King Conan — the pair the chat annotation
 // compares ("talked to npc keira (skulls next to name. like king conan)") — both carry npc_type 3, and that the

@@ -221,7 +221,6 @@ namespace Faolan.GameServer.Quest
 		///     This is the one place that changes when there is one. Null means "not met" in
 		///     QuestProgress.PreconditionMet, so the three rank-gated goals stay inert and start working the moment this
 		///     can answer, with no goal re-wired and no capture re-harvested.
-		///     Open work tracked in Gitea #310.
 		/// </remarks>
 		private static uint? ResolveFactionRank(string factionTitle)
 		{

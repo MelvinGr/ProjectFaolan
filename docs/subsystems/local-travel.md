@@ -229,5 +229,3 @@ which is likewise the conservative choice rather than a captured one.
 .travel Wagoner Cordelia          # list the branches, destinations and fares
 .travel Wagoner Cordelia 0>3      # run that trip directly (skips the fare, which a screen earlier charges)
 ```
-
-Open work tracked in Gitea #506.

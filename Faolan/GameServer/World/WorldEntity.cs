@@ -778,7 +778,7 @@ namespace Faolan.GameServer.World
 		// For a loot bag: the player handle allowed to loot it (the killer, or the spawning player). Sent as the
 		// NewAllowedLooterIIR's looter at spawn - retail's loot-permission grant, so a drop belongs to whoever earned it
 		// rather than everyone in range. 0 = unowned (anyone). The take is not gated on it; Tortage is
-		// single-player-instanced, so nobody else can reach the bag. Open work tracked in Gitea #101.
+		// single-player-instanced, so nobody else can reach the bag.
 		public uint AllowedLooterHandle { get; set; }
 
 		// The player's aggregated physical armor rating from worn gear, summed once at world entry and used to

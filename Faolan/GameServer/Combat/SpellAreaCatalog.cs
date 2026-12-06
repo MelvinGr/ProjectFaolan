@@ -95,7 +95,7 @@ namespace Faolan.GameServer.Combat
 		///     <para>
 		///         Of the 483 chain edges that carry an interval, 263 state <c>Repeats == -1</c> and belong here; the
 		///         other 220 state <c>Repeats == 1</c>, so they run once and their interval is a delay. That half needs
-		///         a one-shot timer and is not wired. Open work tracked in Gitea #786.
+		///         a one-shot timer and is not wired.
 		///     </para>
 		/// </remarks>
 		public virtual async Task<IReadOnlyList<SpellAreaEffect>> RepeatingChains(uint spellId)

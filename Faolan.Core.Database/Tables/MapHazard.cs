@@ -40,8 +40,7 @@ namespace Faolan.Core.Database.Tables
 	// records hold hundreds of other hazard-shaped names (`TrapBA`, `BA_SpikeTrap`, `SnakePitBA`, `PlayerDrowns_Dies`,
 	// `BA_PoisonFog`, `BA_WaterDamage-`, `BADeathBridge`, ...) whose behaviour nothing in the corpus shows. Giving them
 	// rows would mean shipping hundreds of guessed kill-volumes, and a mis-guessed one silently kills players on a map
-	// nobody is testing - strictly worse than not having them. The families are enumerated on the Gitea follow-up so
-	// adding one is a small, evidenced change.
+	// nobody is testing - strictly worse than not having them.
 	[PrimaryKey(nameof(RegionId))]
 	public class MapHazard
 	{

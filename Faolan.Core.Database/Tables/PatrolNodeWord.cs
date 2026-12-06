@@ -17,7 +17,7 @@ namespace Faolan.Core.Database.Tables
 	// round-trip bit-for-bit. What the corpus shows so far: the mode-1 triple is [small int, dir, dir] (the ints run
 	// 0..41, the dirs are floats), and Vec7 reads as a position + a unit quaternion - e.g. (1147.29, 199.54,
 	// 1758.06) + (0, -0.204, 0, 0.979). Modes 5/7 have no rows in the corpus at all, so their words stay unnamed on
-	// purpose. Open work tracked in Gitea #410.
+	// purpose.
 	[PrimaryKey(nameof(NpcSpawnId), nameof(OrdinalPath), nameof(Ordinal))]
 	public class PatrolNodeWord
 	{

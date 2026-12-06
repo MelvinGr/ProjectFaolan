@@ -170,5 +170,4 @@ yaw-only facing, written out unmasked. Unit length holds for 100% of its 3,540 c
 build/parse byte-exact, golden-tested in `DeadReckoningCodecTests`. The sim emits a `StopIIR` (`StopCodec`) when an
 NPC arrives home and stops moving (`WorldTickEffectType.NpcStopped` → `BroadcastNpcStop`); the per-tick NPC move
 uses `MoveTaskCodec`. All self-contained records are sent via `WorldIir.Send`, which writes the carrier's
-`[u32 len]` because that length belongs to the sender; the codecs emit a bare record. Open work tracked in Gitea
-#662.
+`[u32 len]` because that length belongs to the sender; the codecs emit a bare record.

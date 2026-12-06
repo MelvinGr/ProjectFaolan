@@ -153,7 +153,7 @@ Imported by `RdbItemImporter` onto `Item`, read by `EquipSlotResolver`:
 **Bits 6 and 8 mean "a main hand" and "an off hand", not slots 6 and 8.** Slots 20/21 are weapon set 2 and are
 set-neutral — either set holds any weapons — so which set a hand bit lands in is the wearer's choice, not
 a property of the item. That single decision is the only thing `EquipSlotResolver` adds to the template data; it
-fills set 1 first and falls through to set 2. Open work tracked in Gitea #400 (the active weapon set).
+fills set 1 first and falls through to set 2.
 
 4,022 of the 5,071 templates are equippable. `Placement` `0` on the other 1,049 is a statement, not a gap: they
 are keys, notes, pelts and crates.
@@ -171,7 +171,7 @@ of two swords is better — the template data does not answer that), `UnequipAll
 backpack and stops cleanly when the bag fills. Both persist and return what moved; the caller sends a
 `DispatchRemoveItem` + `DispatchAddItem` pair per move, which is what a server-driven inventory change looks
 like on the wire (a client-driven equip needs neither — the client is the one that moved it). GM verbs:
-`.inventory equipall` / `.inventory unequipall`. Open work tracked in Gitea #916.
+`.inventory equipall` / `.inventory unequipall`.
 
 ## Sockets (gems)
 
@@ -223,7 +223,6 @@ already there.
 
 `[V0: the gem/slot COLOUR match - the client asserts on "Invalid gem slot colour" and the stat table names
 GemSlot1Color..GemSlot4Color (694-697) against the gem's own GemColor (698), but neither is stored]`
-Open work tracked in Gitea #754.
 
 Stored as `ItemInstanceSocket` `(ItemInstanceId, SocketIndex) -> GemItemId`, and emitted back by
 `SnapshotItems`. The socket contents are the truth; the stats are derived — which is why sockets are their own
@@ -334,7 +333,7 @@ rather than swapped: both captured moves land in a free cell, so what retail doe
 wrong guess costs somebody else's deposit.
 
 The money half is separate and lives on the CS tier (`GuildService`), because a balance change is pushed to every
-online member. Gated by `GuildBankVaultTests`. Open work tracked in Gitea #654.
+online member. Gated by `GuildBankVaultTests`.
 
 ### Binding
 
@@ -361,5 +360,5 @@ only bind-on-equip needs it, since a bind-on-pickup item's own template word alr
 / `LiveAddEntry` only: a caller holding no instance is describing an item nobody owns, which is never bound.
 
 Binding is one-way — nothing unbinds an item in the corpus or the client's method table. Not enforced: a bound
-item can still be traded, mailed and AH-sold. Open work tracked in Gitea #756. Full derivation in
+item can still be traded, mailed and AH-sold. Full derivation in
 [`../rdb/item-template-stats.md`](../rdb/item-template-stats.md); measured by `--report item-binding`.

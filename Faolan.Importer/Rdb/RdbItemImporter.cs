@@ -457,8 +457,7 @@ namespace Faolan.Importer.Rdb
 				//
 				// Nothing replaces it. 972 names an attribute but states no amount (it reads like the spell record's
 				// ScalingAttribute - what the weapon scales off, not a bonus it grants), and 971/973 are crit stats
-				// whose wire scale is unmeasured, so emitting them would be inventing a number. Open work tracked in
-				// Gitea #631.
+				// whose wire scale is unmeasured, so emitting them would be inventing a number.
 				//
 				// Read by key (`ParseSpellStatEffects`), not by position, and branch on the element's kind.
 				// Both were assumptions inherited rather than measured, and `--report item-effect-kinds` measured

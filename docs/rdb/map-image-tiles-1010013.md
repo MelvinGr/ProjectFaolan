@@ -118,5 +118,3 @@ which is exactly the failure the extent-pair note above warns about from the oth
 Carving on the `FF D8 FF` SOI alone **over-counts**: a JPEG may embed an EXIF thumbnail carrying its own SOI
 (map 2000 reads as 768 tiles that way). Each image is taken from its SOI to its own `FF D9` EOI and the
 scan resumes after that.
-
-Open work tracked in Gitea #492.

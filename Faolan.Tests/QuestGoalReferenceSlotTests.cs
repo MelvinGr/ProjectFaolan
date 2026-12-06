@@ -30,7 +30,7 @@ namespace Faolan.Tests
 	//     the 50200 goals and with the NPC on the 51000 goals.
 	//
 	// The slots float - goal 11252 uses [1] and [3] - so these gates are written over "whichever slots are
-	// occupied", never over a fixed position. The lead word [0] is still undecoded; open work tracked in Gitea #550.
+	// occupied", never over a fixed position. The lead word [0] is still undecoded.
 	//
 	// A token -> object map is closed as not recoverable: the client never dereferences a token, so the
 	// twelve Deliver recipients are read out of the objective text by design rather than as a stopgap. See

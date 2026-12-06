@@ -179,8 +179,7 @@ data comes from.
   combo's damage delta and 67 its reuse-time delta, both signed hundredths of a percent
   ([gameactionlist-grammar.md](../re/gameactionlist-grammar.md)). Every reference resolves against `Combos.Id`.
   `Dread Lord` carries `-100` cooldown across the whole `Leech Life` ladder and `Hexer` `+100` damage across
-  `Blood for Aid`, matching each feat's own description. Nothing consumes the cooldown half; open work tracked in
-  Gitea #271.
+  `Blood for Aid`, matching each feat's own description. Nothing consumes the cooldown half.
 
 - **The proc family — 876 rows in `FeatProc`.** 53212 `AddComboProc` and 53070 `AddSpellLineProc` are one
   shape with the target space swapped (a combo vs a spell line), so they share a table the way 53054/53062 and
@@ -197,7 +196,7 @@ data comes from.
   them from `ComboFinisher` (a combo landing: both combo triggers) and `CastService` (a cast completing: Cast on
   any cast, SpellDamage on an offensive one), each firing an ordinary `ApplySpell` of the self and/or target spell.
   Two stated approximations: an offensive cast counts as "spell damage" whether or not the spell states a hit, and
-  an instant cast's event length is floored at 1 s. Not verified in-client; open work tracked in Gitea #697.
+  an instant cast's event length is floored at 1 s. Not verified in-client.
 
 - **53030 `ChangeHitPercent` — 954 rows, folded into `FeatSpellModifier`.** The per-spell twin of 53075:
   the same three slots with the line slot (key 1) replaced by the spell slot (key 187), the same signed percent
@@ -410,7 +409,7 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
     (`PlayerSpawnScaffoldRows.ClassProgressionIdFor`) and never replayed from a row — a stored copy goes stale on
     every ding.
   - **The tradeskill profession rungs**, which are what that player had **trained** (`.tradeskill` →
-    `AddCharacterFeats`, [tradeskill-recipes.md](tradeskill-recipes.md); open work tracked in Gitea #735). The
+    `AddCharacterFeats`, [tradeskill-recipes.md](tradeskill-recipes.md)). The
     captured Necromancer's were `Weaponsmith`/`Armorsmith Grandmaster` and four Masters; the Demonologist's eight more at its own ranks; the Assassin's a lone
     `Mining Apprentice`.
 
@@ -514,7 +513,7 @@ from what the next ding would do.
    1,548** grants are automatic, so a query missing the filter would be visibly wrong.
 
 The level check is therefore not that guard restated: it covers the *other* overlap, a tree feat teaching a spell
-the class ladder hands out anyway. Open work tracked in Gitea #920 and #915.
+the class ladder hands out anyway.
 
 ## Why a learned spell may still refuse to cast — the feat criterion
 

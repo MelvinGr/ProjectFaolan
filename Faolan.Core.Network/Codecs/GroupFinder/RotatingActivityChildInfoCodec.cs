@@ -20,7 +20,6 @@ namespace Faolan.Core.Network.Codecs.GroupFinder
 	///         What the corpus does not pin is what makes a child current: every capture was taken in one sitting, so
 	///         <c>2</c> and <c>3</c> are one moment of retail's rotation schedule rather than a measured relationship
 	///         to <c>1</c>. No rotation is modelled, so <c>GroupFinderService</c> answers with that captured pair.
-	///         Open work tracked in Gitea #882.
 	///     </para>
 	/// </remarks>
 	public static class RotatingActivityChildInfoCodec

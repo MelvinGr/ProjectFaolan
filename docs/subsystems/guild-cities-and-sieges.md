@@ -229,5 +229,3 @@ the cap without giving it). Both are caller-supplied. `[V0: how many window chan
   `CanChangeVulnerabilityWindow` bit this page needs.
 * The **three Border Kingdoms playfields** — in `Maps`.
 * City **plots as destructibles** (`Location Object - Walls/Towers/…`) — the captured world-side trace.
-
-Open work tracked in Gitea #147.

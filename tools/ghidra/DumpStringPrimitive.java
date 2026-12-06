@@ -1,4 +1,4 @@
-// Settles two open questions at once (Gitea #388 + the ASCII/UTF-8/Latin1 inconsistency):
+// Settles two open questions at once (the string length width and the ASCII/UTF-8/Latin1 inconsistency):
 //
 //   1. What LENGTH WIDTH does the client's string reader use? Our codecs model the same <remoteformat> content
 //      two ways - QuestcRecord reads [u16 BE len][text] while QuestObjectiveGoal reads [0x00][u8 len][text].

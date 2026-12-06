@@ -270,7 +270,7 @@ namespace Faolan.GameServer.Economy
 		///         checked: a workshop is a guild-city building and a question of where the character is standing,
 		///         not a feat they train, and there is no guild-city model to check against. Enforcing it as if it
 		///         were a personal feat would refuse every artisan-and-up recipe for a reason that is not the real
-		///         one. Open work tracked in Gitea #761.
+		///         one.
 		///     </para>
 		/// </remarks>
 		public async Task<List<Recipe>> BookFor(uint characterId, IReadOnlyList<Recipe> catalog)
@@ -519,7 +519,7 @@ namespace Faolan.GameServer.Economy
 		///     </para>
 		///     <para>
 		///         Retail also regrows a node in place (+33/+26/+16 per 60 s, per node) rather than despawning it at
-		///         the floor. This despawns and respawns on exhaustion instead. Open work tracked in Gitea #732.
+		///         the floor. This despawns and respawns on exhaustion instead.
 		///     </para>
 		/// </remarks>
 		public async Task Harvest(INetworkClient client, LiveWorldObject node)
@@ -558,7 +558,7 @@ namespace Faolan.GameServer.Economy
 			// refusals are. Never silent: the alternative reads as a broken node.
 			if (harvest.ResourceItemId is not { } resourceId)
 			{
-				_logger.LogInformation("Harvest: '{Node}' 0x{Handle:X8} has no resource item in the catalog, so {Player} was granted nothing (Gitea #746/#203).",
+				_logger.LogInformation("Harvest: '{Node}' 0x{Handle:X8} has no resource item in the catalog, so {Player} was granted nothing.",
 					name, node.Handle, character.Name);
 				await _chat.CharacterSay(node.Handle, $"({name}: not yet harvestable)", [character.Id]);
 				return;

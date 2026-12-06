@@ -63,5 +63,3 @@ misread:
 |---|---:|---:|
 | coverage landing on the heuristic's islands | 56.5% | 43.9% |
 | heuristic island the mesh never draws | 3.6% | 10.6% |
-
-Open work tracked in Gitea #294.

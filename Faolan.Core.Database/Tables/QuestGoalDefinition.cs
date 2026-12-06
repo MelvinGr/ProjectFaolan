@@ -291,7 +291,6 @@ namespace Faolan.Core.Database.Tables
 		/// <summary>
 		///     The faction title the client names ("Acolyte", "Pickpocket", "Thug"), verbatim. A string rather than an
 		///     FK because the faction/reputation system does not exist yet; when it does, this is what resolves to it.
-		///     Open work tracked in Gitea #310.
 		/// </summary>
 		[MaxLength(64)]
 		public string? RequiredRankTitle { get; set; }

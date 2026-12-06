@@ -48,7 +48,7 @@ namespace Faolan.Core.Network.Constants
 		// are the client's own - its minigame window labels every queue "0/24" or "0/12" (Conquest on The Call of
 		// Jhebbal Sag at 24; the three Capture The Skull maps and Annihilate Opposing Team on Totem Torrent at 12),
 		// so 12v12 and 6v6. Where the client keeps the number is not recovered, so this records what its window
-		// displays. Open work tracked in Gitea #146.
+		// displays.
 		public static readonly ImmutableDictionary<uint, int> MinigameQueueCapacity = new Dictionary<uint, int>
 		{
 			[5006] = 24, // The Call of Jhebbal Sag - Conquest
@@ -69,7 +69,7 @@ namespace Faolan.Core.Network.Constants
 		//
 		// Only the two classes a capture shows are listed, for the same reason SpellweaveToggleAction stops at two: an
 		// unmapped class logs and does nothing, which is visible, where a borrowed id would play the wrong animation
-		// and read as working. Open work tracked in Gitea #505.
+		// and read as working.
 		public static readonly ImmutableDictionary<ConanClass, uint> SearchStanceAction = new Dictionary<ConanClass, uint>
 		{
 			[ConanClass.Necromancer] = 42013,

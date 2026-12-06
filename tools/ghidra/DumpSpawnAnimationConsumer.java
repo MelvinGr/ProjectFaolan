@@ -1,4 +1,4 @@
-// Settles what the client DOES with the NPC stat-core's `spawn_animation` (NpcStats protobuf field 8, Gitea #800):
+// Settles what the client DOES with the NPC stat-core's `spawn_animation` (NpcStats protobuf field 8):
 // it is a one-shot "play your entrance animation NOW" trigger, and the client falls back to the creature's IDLE
 // animation when it declares no entrance one.
 //

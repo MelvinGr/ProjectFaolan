@@ -156,8 +156,6 @@ last told. Points first, then rank, since a rank is a threshold *on* the points.
 
 ## What is not built
 
-Open work tracked in Gitea #310.
-
 - **The encounter tier.** Tiers 1–5 (solo boss, group normal/boss, raid normal/boss) are imported and only tier 0
   is selectable, because the tier is a property of the encounter — how many players engaged it, and whether the
   creature is a boss — and the simulation models neither. Paying tier 0 for everything **under**-grants a group

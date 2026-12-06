@@ -101,8 +101,7 @@ A second capture (`…_annotated_group-finder-dungeon`, a Black Castle run) adds
 requested activity echoed back. What a rotation would key on is not decoded.
 
 Six group-finder methods still have zero frames — the ready-check rejection, the two playfield-info pushes, the
-featured-raid role counter, and the two client echoes — and every one is what a second player exercises. Open
-work tracked in Gitea #882.
+featured-raid role counter, and the two client echoes — and every one is what a second player exercises.
 
 ## The "Select instance" window — `DispatchInstanceSelectionForCurrentPlayfield`
 
@@ -226,5 +225,3 @@ An epic zone serves the normal map's population wearing the elite frames (`EpicD
 (npc_type 4 → 13, npc_type 1 → 9; mini-bosses/bosses unmeasured and left alone), and a normal zone is untouched.
 The health retune is not modelled (the ~8× is not a flat multiplier and one dungeon cannot pin the rule), and
 `NpcSpawnExtractor` skips epic windows so the tuning never enters the normal stat columns.
-
-Open work tracked in Gitea #309 and #511.

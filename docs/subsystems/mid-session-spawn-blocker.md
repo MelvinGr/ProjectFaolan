@@ -98,4 +98,4 @@ Any change here needs an in-client render to confirm — packet/golden tests can
 Helper scripts: `tools/ghidra/{DumpVtableX,ReadSlotFn,Xrefs}.java`. Ghidra's headless bundle loader fails on a script
 path containing `#` or a space, so copy a `.java` to a plain temp directory before running it headless.
 
-Related open work: interest is re-resolved only when the player moves, tracked in Gitea #778.
+Related open work: interest is re-resolved only when the player moves.

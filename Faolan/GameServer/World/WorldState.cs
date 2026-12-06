@@ -105,8 +105,7 @@ namespace Faolan.GameServer.World
 		// aggro a player. Aggro range is otherwise a 3D sphere, so without this an NPC aggros a player standing directly
 		// above/below it - through a floor/ceiling or across a big drop. Gating on a vertical delta stops that with no
 		// collision data; true wall/terrain occlusion (the RDB heightmap 1066611 / PhysX collision 1000012) is the
-		// higher tier, applied in NearestPlayerInRange when the assets are available. ~6u is one storey. Open work
-		// tracked in Gitea #284.
+		// higher tier, applied in NearestPlayerInRange when the assets are available. ~6u is one storey.
 		public const float NpcAggroVerticalRange = 6f;
 
 		// How close a chasing NPC actually walks up to its target (well inside NpcMeleeRange so it reaches contact and

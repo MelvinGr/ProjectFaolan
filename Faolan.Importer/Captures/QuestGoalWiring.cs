@@ -142,7 +142,6 @@ namespace Faolan.Importer.Captures
 		///     Stage III's goal 3498 is a reach at the city marker (4020, 913/718), so entering the city completes it.
 		///     Stage III is chain-final: the later stages have no imported goal targets yet. Markers and types here are
 		///     best-effort rather than byte-exact. Idempotent.
-		///     Open work tracked in Gitea #358.
 		/// </remarks>
 		private static async Task SeedShipwreckedCityChain(DatabaseContext db)
 		{

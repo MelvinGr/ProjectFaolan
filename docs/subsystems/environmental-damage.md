@@ -179,4 +179,4 @@ attacks knock back — and guessing would put a shove on attacks that never had 
 ## Scope
 
 Only the lava hazard family is imported; the other hazard families the client ships (traps, spikes, drowning,
-poison fog, …) have no wire evidence for what they do. Open work tracked in Gitea #504, #495 and #496.
+poison fog, …) have no wire evidence for what they do.

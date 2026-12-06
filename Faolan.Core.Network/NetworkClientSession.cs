@@ -106,7 +106,7 @@ namespace Faolan.Core.Network
 		bool SprintInputRequested { get; set; }
 
 		// The tag the client says it has selected (c2s SetSelectedTag). UI state, not persisted: no capture shows a
-		// selection surviving a relog. Open work tracked in Gitea #748.
+		// selection surviving a relog.
 		uint SelectedTagId { get; set; }
 
 		// True on the outgoing connection while a teleport/changemap handoff is in flight. DoTeleport has already
@@ -292,7 +292,7 @@ namespace Faolan.Core.Network
 		// null when no box is outstanding. The client echoes the box's (ThreadCtxId, Cookie) pair back verbatim in
 		// ScryMessageBoxAnswer, so this is what a confirm resumes, and no server-side script thread is needed. Cleared
 		// on the answer, and replaced rather than queued if a second box goes out: only the newest box can be the one
-		// being answered. Open work tracked in Gitea #637.
+		// being answered.
 		PendingTravelConfirm? PendingTravelConfirm { get; set; }
 
 		PendingAcgTeleport? PendingAcgTeleport { get; set; }

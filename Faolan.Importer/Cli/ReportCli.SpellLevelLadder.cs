@@ -186,7 +186,7 @@ namespace Faolan.Importer.Cli
 			if (stale.Count == 0)
 			{
 				Console.WriteLine("  ✅ every remaining collapse has no second source in the effect bands - they answer partially, "
-				                  + "step down with rank or run past the level cap. `ClassSpell.GrantLevel` answers them instead (Gitea #853).");
+				                  + "step down with rank or run past the level cap. `ClassSpell.GrantLevel` answers them instead.");
 				return 0;
 			}
 

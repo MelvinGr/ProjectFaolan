@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-capture field classification for the FA015807 NPC-spawn pre-IIR scaffold (Gitea #185).
+"""Cross-capture field classification for the FA015807 NPC-spawn pre-IIR scaffold.
 
 Decodes the 6 u8 flags + 53 u32 words of every count==0 FA015807 record across ALL captures,
 tags each record by its embedded CoreCharacter NPC name, and classifies every field so we know

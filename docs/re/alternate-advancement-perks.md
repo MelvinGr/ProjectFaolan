@@ -72,7 +72,7 @@ client, and therefore a list of exactly which questions a perk purchase has to a
 | `GetAATokenCount` | `FUN_01505ff0` | the character's balance in one pool |
 | `IsAAFeatTrainable` / `TrainAAFeat` / `HasFeat` | `FUN_015066a0` / `FUN_01506510` / `FUN_01506670` | the purchase, and it goes through the **ordinary `FeatHolder`** — which is why AA adds no messages. `TrainAAFeat` reads stats `0x130` / `0x12E` (the offline-training pair), then either starts the offline system (`FUN_01136730`, training mode `e_TrainUsingOfflineSystem`) or calls the FeatHolder's train virtual (`vtable+0xC`, `(featId, 1)`), which lands in `FeatHolder::TrainClassFeat` (`FUN_011386e0`, log channel `Feats/TrainClassFeat`): the same `FeatWrongLevel` / `FeatCategoryPointsMissing` / `FeatsNoMorePoints` / `FeatDependencyFailed` checks a class feat gets, then the id is queued for the `FeatIIR` state-`0x04` train request. So an AA purchase reaches a server as an ordinary feat train carrying a perk id; our `FeatService` charges a perk's `FeatPerkCost` against its token pool. What retail answers a token spend with is uncaptured |
 | `GetAAXPCap` / `GetAANextGiveAwayCompletionPercentage` | `LAB_01506180` / `FUN_01506130` | the XP pool against `AlternateAdvancement_XPCap` — the arithmetic is below |
-| `SetTrainingMode` / `GetTrainingMode` / `IsOfflineTrainingAvailable` / `ResetOfflineTraining` | `FUN_01504bc0`, … | the offline training half (open work tracked in Gitea #143) |
+| `SetTrainingMode` / `GetTrainingMode` / `IsOfflineTrainingAvailable` / `ResetOfflineTraining` | `FUN_01504bc0`, … | the offline training half |
 
 It also registers two enums outright, which is where the numbering below comes from:
 
@@ -233,5 +233,3 @@ character receiving one where the surrounding event is unambiguous.
   the equip gate is client-side and driven by state we already send.
 * The UI is `perk_window` / `PerkView` / `PerkList` / `PerkListView` / `SPPerkItem.xml`, and the bar is
   `Toggle_Perkbar` / `PerkbarActive` / `PerkBarSwitchButton`.
-
-Open work tracked in Gitea #150.

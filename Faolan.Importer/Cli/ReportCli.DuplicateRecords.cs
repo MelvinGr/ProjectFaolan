@@ -21,8 +21,6 @@ namespace Faolan.Importer.Cli
 	// Adjacency is required, not just recurrence: a stat that is simply sent often would dominate any count of
 	// repeats, so a pair counts only when the second copy is the very next StatIIR for that entity with nothing
 	// between them, which is what the observation actually is.
-	//
-	// Open work tracked in Gitea #842.
 	public static partial class ReportCli
 	{
 		// The `CarsGroup` value a dialogue-driven hostile flip sets (`NpcStatCore.MobCarsGroup`).

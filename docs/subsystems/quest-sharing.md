@@ -161,5 +161,3 @@ The share code itself is undecoded. The client's handler for this method is a **
 (`FUN_0139cce0` → `FUN_013998c0` → `FUN_0044b1c0`, a generic slot dispatcher), not a jump table like the two feedback
 methods, so there is no per-value branch in the binary to read a name off. `CancelTeamQuestListCodec.RetailNoList`
 ships the observed constant and does not claim to know what 2 means.
-
-Open work tracked in Gitea #101.

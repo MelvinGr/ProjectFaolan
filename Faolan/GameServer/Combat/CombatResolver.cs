@@ -48,8 +48,7 @@ namespace Faolan.GameServer.Combat
 	///     <para>
 	///         The corpus only reaches level 6 densely: levels 1-6 have hundreds of hits each, above that it is single
 	///         digits (level 41: 20 hits spanning 182..28,368; levels 42/44/80: 1-4 hits). The measured curves are
-	///         extrapolated past level 6, so the high end is not verified. Open work tracked in Gitea #479, which lists
-	///         the fights worth recording.
+	///         extrapolated past level 6, so the high end is not verified.
 	///     </para>
 	/// </remarks>
 	public static class CombatResolver

@@ -138,7 +138,7 @@ namespace Faolan.Tests
 		}
 
 		// The three places `MagicBuffDatas.Apply` is provably wrong, each pinned to its measured count so it cannot
-		// drift unnoticed. Open work tracked in Gitea #658.
+		// drift unnoticed.
 		//
 		//   * descriptor[0] - built as the constant 1, captioned "the only descriptor word that is a non-zero constant
 		//     across every captured apply". It is 1 on 2,606, 2 on 321 and 3 on 2, and it varies within a spell on only

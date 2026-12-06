@@ -1143,7 +1143,7 @@ namespace Faolan.GameServer.Session
 			var active = await _database.GetCharacterQuests(character.Id, QuestState.Active);
 			var definitions = (await _database.GetQuestDefinitions([.. active.Select(q => q.QuestId)])).ToDictionary(d => d.QuestId);
 			// The gate also needs each line's length: the index block states the held quest's step number against it,
-			// and a multi-step line no capture has ordered cannot state one. Open work tracked in Gitea #926.
+			// and a multi-step line no capture has ordered cannot state one.
 			var lineSteps = await _database.GetQuestDefinitionsByLines([.. definitions.Values.Select(d => d.QuestLineId).Distinct()]);
 			foreach (var cq in active)
 			{

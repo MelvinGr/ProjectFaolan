@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Dissector for the Age of Conan RDB RenderMesh resource (type 1010001) - the geometry blob a MESHINDEXFILE
-(1010030) points at via <RenderMesh file="ID"/>. Gitea #275 Phase 1: prove the geometry is decodable.
+(1010030) points at via <RenderMesh file="ID"/>. It proves the geometry is decodable.
 
 Layout recovered from the simplest decor meshes (flat strips where min_y==max_y==0 give a clean bbox oracle):
 

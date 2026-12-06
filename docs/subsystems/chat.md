@@ -223,8 +223,6 @@ loitering on the boundary is not greeted, forgotten and greeted again every few 
 would be worse than not greeting them; nothing shipped states an NPC's detection radius, and the one annotated
 capture times a crier line without pinning the distance the player crossed to earn it.
 
-Open work tracked in Gitea #502 (the Damsel's encounter).
-
 ### The CamelCase sweep is a closed route
 
 `--report chatter-groups` restores CamelCase over the 5,810 lowercased pool names and sweeps them: vocabulary from
@@ -304,5 +302,3 @@ non-circular because the key comes from the link and never from the database.
   empty one and a level only fills a 0. `ChatItemLinks.In` counts the anchors it could not read rather than
   swallowing them.
   [V3: ItemRefLinkCodecTests.ALinkedItemWeHold_AgreesWithTheStoredKeyQuad]
-
-Open work tracked in Gitea #663 and #668 (in-client check of the ~Guild and ~Team tabs).

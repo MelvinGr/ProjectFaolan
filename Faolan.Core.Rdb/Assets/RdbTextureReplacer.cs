@@ -15,7 +15,6 @@ namespace Faolan.Core.Rdb.Assets
 	///         Nothing in the solution calls this, so it is unexercised and should be re-verified against a real
 	///         texture before being relied on. The parts it drives — <see cref="FctxConverter" />,
 	///         <see cref="FctxEncoder" /> and <see cref="RdbWriter" /> — are used and covered elsewhere.
-	///         Open work tracked in Gitea #295.
 	///     </para>
 	/// </remarks>
 	public static class RdbTextureReplacer
