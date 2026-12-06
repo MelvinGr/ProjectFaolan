@@ -665,9 +665,9 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		/// <remarks>
 		///     The record still states the spell's 10h (0x36ee80 cs), but retail removes the shield 22 s after applying
-		///     it, with LostGraceEffect: 22.0 s on 15 of the 19 second-stage shields in a level 1-10 barbarian capture and
-		///     two bear shaman captures. Of the other four, two end early on an attack or a death and two run long across a
-		///     teleport or a playfield entry, which suggests the timer does not run while the player is between maps.
+		///     it, with LostGraceEffect: 110 of the 118 shield endings in the corpus come 21.5 to 22.8 s after the
+		///     10h shield's apply. The 1h instanced shield is never seen to time out on its own (retail replaces it with
+		///     the 10h one within seconds), so its grace is the same constant by assumption; every map is shared today.
 		/// </remarks>
 		public const float ShieldGraceSeconds = 22f;
 

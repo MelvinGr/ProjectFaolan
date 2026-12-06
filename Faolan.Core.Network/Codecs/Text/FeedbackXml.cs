@@ -16,17 +16,17 @@ namespace Faolan.Core.Network.Codecs.Text
 	/// </remarks>
 	public static class FeedbackXml
 	{
-		// The "you have lost the grace" on-screen line retail shows the instant a player loses the Shield of the Risen
-		// protection (an aggressive action), sent right before the buff-removal twin (NecroL80_..._conans-castle-exit
-		// rec#508: LostGraceEffect feedback then the shield remove, while the aggro-status stream shows the player in
-		// combat). It is not sent on a playfield swap of the shield. Framed with FormatFeedbackCodec.EffectLineTypeFlags.
-		// The same line closes the shield when its grace runs out (BuffTickService.TickBuffExpiry) and on death; an
-		// attack sends PerformedHostileActionLostGraceEffect instead.
+		// The "you have lost the grace" on-screen line retail shows when Shield of the Risen's grace runs out, sent right
+		// before the buff-removal twin (NecroL80_..._conans-castle-exit rec#508: LostGraceEffect feedback then the shield
+		// remove, 22.1 s after the shield went on). BuffTickService.TickBuffExpiry sends it. It is not sent on a playfield
+		// swap of the shield, and an attack sends PerformedHostileActionLostGraceEffect instead. Framed with
+		// FormatFeedbackCodec.EffectLineTypeFlags.
 		public const string LostGraceEffect = "<remoteformat token=\"LostGraceEffect\" category=\"100\" key=\"RO5SQlZn.h/DvvaH&#36;WGu\" knubot=\"0\"  ></remoteformat>";
 
 		// The line retail shows when an attack ends Shield of the Risen early, in place of LostGraceEffect, sent right
-		// before the buff's end twin (a level 5-10 bear shaman capture: a CombatMelee commit, then this and the end in one
-		// frame). Framed with FormatFeedbackCodec.FifoBannerTypeFlags (0), where LostGraceEffect carries 0x42000020.
+		// before the buff's end twin (chat-annotated gameplay capture f13966: the player's attack, then this and the end
+		// in one frame, 18 s into the grace). Framed with FormatFeedbackCodec.FifoBannerTypeFlags (0), where
+		// LostGraceEffect carries 0x42000020.
 		public const string PerformedHostileActionLostGraceEffect = "<remoteformat token=\"PerformedHostileActionLostGraceEffect\" category=\"100\" key=\".5gF0WCDyG[q@&amp;?qL1%0\" knubot=\"0\"  ></remoteformat>";
 
 		// The "trade completed" toast both parties get the instant a player trade commits, immediately after the empty

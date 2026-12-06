@@ -421,7 +421,7 @@ namespace Faolan.GameServer.Combat
 		/// </remarks>
 		public static EntityVitals ForNpc(uint maxHealth, uint wireMaxMana, uint wireMaxStamina)
 		{
-			return FromMax(maxHealth, wireMaxMana / NpcWireScale, wireMaxStamina / NpcWireScale);
+			return FromMax(maxHealth, wireMaxMana / CharacterStatId.ManaMax.GetScale(), wireMaxStamina / CharacterStatId.StaminaMax.GetScale());
 		}
 
 		/// <summary>
@@ -439,9 +439,6 @@ namespace Faolan.GameServer.Combat
 				? ForNpc(maxHealth, mana, stamina)
 				: FromMax(maxHealth, 0, maxHealth);
 		}
-
-		// The x100 the wire keeps vitals in (CharacterStatId.GetScale).
-		private const uint NpcWireScale = 100;
 
 		/// <summary>Creates a full-health entity (current == max) from max values.</summary>
 		public static EntityVitals FromMax(uint health, uint mana, uint stamina)
