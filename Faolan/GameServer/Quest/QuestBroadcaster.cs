@@ -178,7 +178,8 @@ namespace Faolan.GameServer.Quest
 			return SendQuestRewardNotify(client, QuestRewardNotifies.Confirm(client.Session.Character.Id, questId));
 		}
 
-		// The answer to a pick the bag has no room for: the reward stays owed, and the client offers to claim it later.
+		// The answer to a pick the bag has no room for: the client warns that the inventory is full and keeps the window
+		// up, and the reward stays owed whether the player retries or cancels.
 		public static Task SendQuestRewardHeld(INetworkClient client, uint questId)
 		{
 			return SendQuestRewardNotify(client, QuestRewardNotifies.Held(client.Session.Character.Id, questId));

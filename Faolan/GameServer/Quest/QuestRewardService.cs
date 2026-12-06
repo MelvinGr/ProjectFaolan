@@ -32,8 +32,10 @@ namespace Faolan.GameServer.Quest
 	//
 	//   completion -> the offer, marked "no room" (QuestRewardNotifies.OfferNoRoomTrailing)
 	//   c2s        -> QuestRewardSelectionIIR, as often as the player retries
-	//   refusal    -> the held confirm (QuestRewardNotifies.HeldTrailing): nothing paid, the client puts the claim on
-	//                 its minimap
+	//   refusal    -> the held confirm (QuestRewardNotifies.HeldTrailing): nothing paid; the client warns that the
+	//                 inventory is full and keeps the window up for another pick
+	//   (cancel)   -> nothing on the wire: cancelling the window, logging out or disconnecting leaves the reward owed,
+	//                 and the client parks the claim on its minimap
 	//   c2s        -> RequestNextQuestPendingReward, once the player has made room and clicks it
 	//   re-offer   -> the same offer, now with room, and the exchange runs as above
 	//

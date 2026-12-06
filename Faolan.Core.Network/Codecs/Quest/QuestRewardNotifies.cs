@@ -34,8 +34,9 @@ namespace Faolan.Core.Network.Codecs.Quest
 		}
 
 		/// <summary>
-		///     The answer to a pick the bag has no room for: nothing is paid, and the reward stays owed until the client
-		///     asks for it again (<c>RequestNextQuestPendingReward</c>).
+		///     The answer to a pick the bag has no room for: nothing is paid, the client warns that the inventory is full
+		///     and keeps the window up, and the reward stays owed until it is picked again or, after a cancel, claimed
+		///     from the minimap (<c>RequestNextQuestPendingReward</c>).
 		/// </summary>
 		public static QuestRewardNotifyIIR Held(uint clientInstance, uint questId)
 		{
