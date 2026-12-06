@@ -40,11 +40,14 @@ namespace Faolan.Tests
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 
 			var all = await db.Abilities.ToListAsync(TestContext.Current.CancellationToken);
-			Assert.Equal(265, all.Count); // the client's full set: 1000020 templates named in LDB cat 50210, not item-named
+			// The client's full set: 265 RDB 1000020 templates named in LDB cat 50210 and not item-named, plus the
+			// barbarian's Reaver Stance and Blood Rage Stance, granted at level 10 in a capture and named only by
+			// their own decrypted template - the LDB page does not list them.
+			Assert.Equal(267, all.Count);
 
 			// Only the captured ones carry a key - and the grantable set must be exactly those, never a name-only row.
 			var grantable = all.Where(a => a.IsGrantable).ToList();
-			Assert.Equal(27, grantable.Count);
+			Assert.Equal(30, grantable.Count);
 			Assert.All(grantable, a => Assert.NotEqual(0u, a.Slot));
 		}
 

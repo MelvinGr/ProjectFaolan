@@ -865,7 +865,9 @@ the target (horizontal, at `WorldEntity.ClientSpeed` - its movement set at its c
 sends it as a stream of walk segments of up to `MoveBroadcastSegment`, each sent as it starts and re-aimed when the
 target moves off it, so nearby viewers watch it move. In melee range
 (`NpcMeleeRange` 3u) it swings (the attack-animation ack above). **Leash:** past `NpcLeashRange` (45u) from
-spawn it disengages *immediately*, walks home (ignoring re-aggro, `NpcRoute.Returning`), and heals on arrival.
+spawn it disengages *immediately*, runs home (ignoring re-aggro, `NpcRoute.Returning`), and heals on arrival. A
+walker runs home too: `WorldEntity.CurrentMovementMode` is run while returning, sent with the stat update that sheathes
+it, and walk again once it is home.
 Losing the target out in the field also sends it home, but only after `NpcChaseDeaggroDelaySeconds` of standing
 its ground (`NpcRoute.TargetLostAt`), so stepping out of aggro range and straight back in is one engagement.
 Killing its player sends it home at once, without the delay and with its grudge (`WorldEntity.LastAttackerHandle`)
@@ -1134,8 +1136,10 @@ the ability re-grant. The set lives in the per-character `CharacterSpell` table 
 `GrantCharacterSpells` replays it on world entry (before the FullChar snapshot, via `SendLearnSpell`, so the
 client absorbs them silently — see `SendWorldEntry`), and `CaptureSpellImporter.ImportLearnedSpellsAsync` seeds captured characters from the grants in
 the pcaps (attributed via the grant's RpcHeader **receiver instance** = the character id; the GameCharAgent→
-GameCharInterface class pair disambiguates the 0x200A opcode collisions). Level-up auto-grant is not implemented —
-captures don't say which spell is learned at which level.
+GameCharInterface class pair disambiguates the 0x200A opcode collisions). Before the replay, `GrantCharacterSpells`
+catches the rows up with what the character's level grants: `GetStartingSpells` for its class and level, plus the
+race dance (`StartingData.RaceDance`, level 5). A ding grants only the band it crosses, so a character that dinged
+before a grant was known would otherwise never learn it. Spells bought in the feat tree are not in that set.
 
 The sibling ops `DispatchForgetSpell 0x200B`, `RemoveSpecialAbility 0x2053`, `UntrainSingleFeat 0x2011` and
 `PassiveAbilityEquip/Unequip` have zero packets on this class in any capture, so no byte-exact oracle.
@@ -1480,10 +1484,12 @@ A brand-new beach character is seeded its slave outfit in `CharacterCreationServ
   gown (chest) + matching bottom (legs), one of `StartingFemaleOutfits`. Garment colour is randomised per character
   in retail, so one representative set is picked at random per female character.
 - **Weapon by class** (main-hand-**left** slot 0x06, `StartingData.StartingWeapon`): Assassin → Marlin Spike,
-  Necromancer → Broken Bottle (0x33D0A0), Tempest of Set → Broken Bottle (215711, the other bottle). **Per-class,
-  not per-archetype** (Conqueror + Guardian are both Soldiers and do
-  not share a weapon). Coverage is only the classes the create dumps contain; the rest start unarmed. The Fleshy
-  Club (a level-2 char) and Broken Oar (a login capture) are not create-flow starters and are excluded.
+  Barbarian → Broken Oar (23246), Necromancer → Broken Bottle (0x33D0A0), Tempest of Set → Broken Bottle (215711,
+  the other bottle). **Per-class, not per-archetype** (Conqueror + Guardian are both Soldiers and do
+  not share a weapon). Coverage is only the classes the create dumps contain; the rest start unarmed. Retail hands
+  the barbarian's oar over when the intro ends (`IntroDone`): it lands in bag slot 0 and is equipped to slot 6
+  seconds later; the server equips it at creation. The Fleshy Club (a level-2 char) is not a create-flow starter
+  and is excluded.
 
 ## Armour mitigation: the client's own pipeline
 

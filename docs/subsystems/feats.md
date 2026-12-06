@@ -408,6 +408,15 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
     five attributes and the MaxHealth it draws. So it is **derived per character** at spawn time
     (`PlayerSpawnScaffoldRows.ClassProgressionIdFor`) and never replayed from a row — a stored copy goes stale on
     every ding.
+    A ding moves it mid-session: retail sends the new level's entry as a `CharacterActionIIR` grant right after every
+    `NewLevelIIR` (barbarian 1-10: `124401` at 2 ... `124405` at 6; priest of Mitra 1-5: `198001` ... `198004`; bear
+    shaman 5-10: `244305` ... `244309`), and `LevelUpService.DingFeatGrants` does the same. It is one of a set: the
+    ding carries one grant per feat the class's feat-class schedule auto-trains at the new level (`FeatClassEntry`
+    rows with `Autotrain`), ordered by the feat's `FeatIdMaps.BaseIndex` and then wire id - skill ranks, slot unlocks, the equip ranks at 10, Dancing at 5 -
+    and the captured set equals those rows exactly at every barbarian ding from 2 to 13 and every priest of Mitra
+    ding from 2 to 5 (`DingFeatGrantTests`). Without the progression entry the
+    client keeps the login level's attributes and health until a relog while the server's ceiling moves on: a ranger
+    dinged from 1 to 5 drew 237 health against the server's 309.
   - **The tradeskill profession rungs**, which are what that player had **trained** (`.tradeskill` →
     `AddCharacterFeats`, [tradeskill-recipes.md](tradeskill-recipes.md)). The
     captured Necromancer's were `Weaponsmith`/`Armorsmith Grandmaster` and four Masters; the Demonologist's eight more at its own ranks; the Assassin's a lone
@@ -632,7 +641,8 @@ row from the captured-spellbook source; ranks 2–5 have no other source.
 
 **`Level > 0` only, and that exclusion is the whole safety of it.** Every class auto-trains the four `Dance:`
 emotes at level 5, and a Level-0 record belongs to no class — mounts, pets, emotes and travel unlocks are
-restored from the character's own rows on login, never from a class query. It is the difference between 12 rows
+restored from the character's own rows on login, never from a class query. A character learns only its own race's dance (a capture's Cimmerian learns
+Dance: Cimmerian alone, at its level-5 ding), and the level path grants it from `StartingData.RaceDance`. It is the difference between 12 rows
 and 57.
 
 No captured character can be over-offered by this: the Herald spells all gate at 30+ and the only captured

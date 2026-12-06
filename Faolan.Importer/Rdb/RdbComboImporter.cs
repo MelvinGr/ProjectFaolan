@@ -228,6 +228,12 @@ namespace Faolan.Importer.Rdb
 				if (NpcComboPrefixes.Any(p => combo.Name.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
 					continue;
 
+				// A combo the client itself names unused is not a class grant. The barbarian's Reaver Savage Rage line
+				// (13/20/40/64, all `_UNUSED`) is the case: the 10-13 barbarian capture's level-13 ding puts
+				// Whirlwind I on the combo book and not Savage Rage I.
+				if (combo.Name.EndsWith(UnusedComboSuffix, StringComparison.OrdinalIgnoreCase))
+					continue;
+
 				if (!lineBySpell.TryGetValue(combo.GameActionId, out var line) || line % 1000 < firstClassLineIndex)
 					continue;
 
@@ -259,6 +265,8 @@ namespace Faolan.Importer.Rdb
 
 		// NPC/monster/generic combo name prefixes - not player combos, and excluded here for the same reason
 		// CaptureAbilityImporter excludes them.
+		private const string UnusedComboSuffix = "_UNUSED";
+
 		private static readonly string[] NpcComboPrefixes = ["combo_npc_", "monster_", "generic_", "Ghauhk_"];
 
 		// (Class, ComboId) identity - the table's own primary key - so an existing row is recognised regardless of

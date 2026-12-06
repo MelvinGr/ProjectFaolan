@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Codecs.Spawn;
@@ -132,6 +136,12 @@ namespace Faolan.GameServer.Progression
 				ReadOnlySpan<uint> deltas = [currentXp, thisXp, nextXp, 1u, 8u, 0u];
 				await WorldIir.Send(client, NewLevelCodec.Build(instance, lvl, deltas));
 
+				// The feats the class auto-trains at the new level, one CharacterActionIIR each - among them the
+				// class-progression entry, which is where the client reads the five attributes and the class's MaxHealth
+				// term from. See DingFeatGrants.
+				foreach (var grant in DingFeatGrants(instance, character.Class, (ushort)lvl, await _catalog.GetClassAutotrainFeatsAt(character.Class, lvl)))
+					await WorldIir.Send(client, grant);
+
 				// The combos this class unlocks at this level, from the class-to-combo access map (ClassCombo) - retail
 				// sends them right after the NewLevelIIR (combat-levelup capture ordering). The map ships empty until
 				// it is populated from dumps, so this is a no-op until then.
@@ -175,6 +185,10 @@ namespace Faolan.GameServer.Progression
 				await _progression.AddCharacterSpell(character.Id, spellId);
 			}
 
+			// The race's dance, at the level retail grants it. Not a class spell, so it rides its own table.
+			if (StartingData.RaceDanceCrossed(character.Race, previousLevel, character.Level) is { } dance && await _progression.AddCharacterSpell(character.Id, dance))
+				await _outbound.LearnSpell(client, dance);
+
 			await GrantCastabilityFor(character);
 		}
 
@@ -208,6 +222,29 @@ namespace Faolan.GameServer.Progression
 				leveled.Level = level;
 		}
 
+		/// <summary>
+		///     The <c>CharacterActionIIR</c> grants a ding to <paramref name="level" /> carries: every feat the class's
+		///     feat-class schedule auto-trains at that level (<paramref name="autotrainFeats" />), and the class-progression
+		///     entry, in the schedule's order.
+		/// </summary>
+		/// <remarks>
+		///     The captures state the set exactly. Every ding of the barbarian 1-10 and 10-13 captures (levels 2 to 13) and
+		///     the priest of Mitra 1-5 carries precisely the class's <c>Autotrain</c> <c>FeatClassEntry</c> rows for the new
+		///     level and nothing else: skill ranks (Hide In Shadows, Lockpicking, Climbing), the slot unlocks, the weapon and
+		///     armour equip ranks at 10, Dancing at 5, and the progression entry. Retail sends them ordered by the feat's
+		///     base index (<c>FeatIdMaps.BaseIndex</c>) and then wire id, with the ability, combo and spell grants a feat
+		///     brings interleaved after it; those go out on their own paths here. The progression entry is added even when
+		///     the schedule is not loaded, so the client's attributes never lag the level.
+		/// </remarks>
+		internal static IEnumerable<byte[]> DingFeatGrants(uint instance, ConanClass @class, ushort level, IEnumerable<uint> autotrainFeats)
+		{
+			var ids = autotrainFeats.ToList();
+			if (PlayerSpawnScaffoldRows.ClassProgressionIdFor(@class, level) is { } progression && !ids.Contains(progression))
+				ids.Add(progression);
+
+			return ids.Select(id => CharacterActionCodec.Build(new CharacterActionIIR(instance, id)));
+		}
+
 		// What makes a just-learned spell castable: the class skill scaffold, and nothing else.
 		//
 		// The server must not train the feats that teach those spells, even though the client's criteria evaluator
@@ -218,8 +255,9 @@ namespace Faolan.GameServer.Progression
 		//     a per-class level -> feat map from them (`FUN_0078c990`, which logs "Autotrain feat: <id> for class:
 		//     <class> at level: <level>"). `Spell Unlocking 20-40`, `<Class> Class Feat NNN` and `Pet Mastery` are
 		//     exactly those rows.
-		//   * Retail therefore never sends one, and the captures agree without exception: all 56 feat ids across the
-		//     four captured characters are `Autotrain = false`, and the level-80 Necromancer casts all 109 of her
+		//   * Retail therefore never puts one in a character's trained-feat list (it grants them as the ding's
+		//     CharacterActionIIRs instead, see DingFeatGrants), and the captures agree without exception: all 56 trained
+		//     feat ids across the four captured characters are `Autotrain = false`, and the level-80 Necromancer casts all 109 of her
 		//     spells carrying 25 tree feats and not one automatic feat.
 		//   * `FeatHolder::TrainFeat` (`Feat\FeatHolder.cpp:74`) refuses a class feat outright and logs "called
 		//     TrainFeat on class feat : %d ( will break feats! )", so sending one is harmful rather than redundant.
