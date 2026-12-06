@@ -93,7 +93,7 @@ namespace Faolan.GameServer.World
 			var handle = _handles.Next();
 			var body = NpcSpawnBuilder.BuildFromType(boss, handle, position, rotation, zone.PlayfieldToken,
 				normalsetOverride: zone.IsEpic ? EpicDecorations.NormalsetFor(boss.StatCore) : null);
-			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, boss.Name, VitalsFromWireHealth(bossHealth), boss.TemplateId);
+			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, boss.Name, VitalsFromWireHealth(bossHealth, boss.StatCore), boss.TemplateId);
 			entity.InstanceId = zone.InstanceId;
 			entity.Level = bossLevel;
 			entity.SightRange = WorldState.SightRangeFor(null, boss.StatCore?.SightSkill);
@@ -135,7 +135,7 @@ namespace Faolan.GameServer.World
 			var zone = _sim.World.ZoneForEntity(boss);
 			var encounter = await _database.GetNpcEncounter(zone.MapId, lureTemplateId);
 			var handle = _handles.Next();
-			var entity = WorldEntity.ForNpc(handle, zone.MapId, boss.Position, boss.Rotation, lure.Name, VitalsFromWireHealth(lureHealth), lure.TemplateId);
+			var entity = WorldEntity.ForNpc(handle, zone.MapId, boss.Position, boss.Rotation, lure.Name, VitalsFromWireHealth(lureHealth, lure.StatCore), lure.TemplateId);
 			entity.InstanceId = zone.InstanceId;
 			entity.Level = lureLevel;
 			entity.SightRange = WorldState.SightRangeFor(null, lure.StatCore?.SightSkill);
@@ -227,10 +227,10 @@ namespace Faolan.GameServer.World
 		///     <see cref="EntityVitals" /> holds player-facing hit points (Saddur: stat core 46000, placement 460). Used
 		///     unscaled, a level-5 Bat Demon got 18000 hit points instead of 180 and never visibly lost health.
 		/// </remarks>
-		internal static EntityVitals VitalsFromWireHealth(uint wireHealth)
+		internal static EntityVitals VitalsFromWireHealth(uint wireHealth, NpcStatCore? core = null)
 		{
 			var health = Math.Max(1u, wireHealth / CharacterStatId.HealthMax.GetScale());
-			return EntityVitals.FromMax(health, 0, health);
+			return EntityVitals.ForNpcType(health, core);
 		}
 
 		private async Task SpawnAmbusher(Zone zone, NpcAmbush ambush, Vector3 position, Quaternion rotation)
@@ -310,7 +310,7 @@ namespace Faolan.GameServer.World
 		private async Task<WorldEntity> BuildHostileFromType(Zone zone, NpcTemplate type, uint health, uint level, Vector3 position, Quaternion rotation)
 		{
 			var handle = _handles.Next();
-			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, type.Name, VitalsFromWireHealth(health), type.TemplateId);
+			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, type.Name, VitalsFromWireHealth(health, type.StatCore), type.TemplateId);
 			entity.InstanceId = zone.InstanceId;
 			entity.Level = level;
 			entity.SightRange = WorldState.SightRangeFor(null, type.StatCore?.SightSkill);

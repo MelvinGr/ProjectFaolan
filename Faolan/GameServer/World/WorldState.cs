@@ -659,11 +659,19 @@ namespace Faolan.GameServer.World
 				// Initiation and retaliation are separately gated. `Aggressive` decides whether walking past is
 				// enough; `Hostile` alone is enough to fight back once hit, so a passive NPC (the Town Crier) is
 				// unprovoked rather than inert - attack him and he still defends himself.
+				//
+				// A neutral (yellow) NPC never initiates but does fight back, the same as a passive hostile one. Retail
+				// shows it across the captures: the player hit Spotted Snake, Guard of Acheron and Saddur, all
+				// disposition 2, and each struck back (25, 28 and 30 hits on the player). Neutral stays out of
+				// `Hostile` because that flag is also the splash and cleave target filter, which must not pull a
+				// bystander into a fight; only being hit directly does.
 				var target = entity.Hostile
 					? (entity.Aggressive
 						? NearestPlayerInRange(zone, entity, entity.SightRange)
 						: null) ?? RecentAttackerOf(zone, entity)
-					: null;
+					: entity.Disposition == WorldEntity.DispositionNeutral
+						? RecentAttackerOf(zone, entity)
+						: null;
 
 				// A rooted creature fights from its spawn and takes none of the movement below: no chase, no leash, no
 				// wander, no walk home.

@@ -409,6 +409,40 @@ namespace Faolan.GameServer.Combat
 			};
 		}
 
+		/// <summary>
+		///     An NPC's live pools: <paramref name="maxHealth" /> for health, and the mana and stamina its spawn record
+		///     states, so the currents a hit pushes agree with the bars the client drew from that record.
+		/// </summary>
+		/// <remarks>
+		///     The spawn's pools are wire values (x100) and these are display values. Every captured NPC states full pools
+		///     (mana and stamina equal to its life on all 3,990 rows), and the hit's three-current block restates mana and
+		///     stamina beside health, as retail's blocks for other entities do. Seeding mana at 0 there emptied the blue bar
+		///     on the first hit while the health bar barely moved.
+		/// </remarks>
+		public static EntityVitals ForNpc(uint maxHealth, uint wireMaxMana, uint wireMaxStamina)
+		{
+			return FromMax(maxHealth, wireMaxMana / NpcWireScale, wireMaxStamina / NpcWireScale);
+		}
+
+		/// <summary>
+		///     An NPC built from its type rather than a placement row (a spawn-area pool member, an encounter boss, a
+		///     summoned pet): its pools come from the stat core, which is what the type-built spawn record states
+		///     (<c>NpcStatCoreColumns.ToStats</c>).
+		/// </summary>
+		/// <remarks>
+		///     Seeding mana at 0 empties the blue bar on the first hit, the bug <see cref="ForNpc" /> fixed for placed
+		///     spawns. A type with no lifted stat core keeps stamina at its health and no mana, as before.
+		/// </remarks>
+		public static EntityVitals ForNpcType(uint maxHealth, NpcStatCore? core)
+		{
+			return core is { MaxMana: { } mana, MaxStamina: { } stamina }
+				? ForNpc(maxHealth, mana, stamina)
+				: FromMax(maxHealth, 0, maxHealth);
+		}
+
+		// The x100 the wire keeps vitals in (CharacterStatId.GetScale).
+		private const uint NpcWireScale = 100;
+
 		/// <summary>Creates a full-health entity (current == max) from max values.</summary>
 		public static EntityVitals FromMax(uint health, uint mana, uint stamina)
 		{

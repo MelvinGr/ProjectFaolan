@@ -208,8 +208,12 @@ not the text.
 
 These do not land in a rating field. A pool is `base + gear + buffs`, so `BuffStatEffects` re-applies the whole bonus
 through `EntityVitals.SetMaxFromBonus`, which also clamps CURRENT when the max comes back down - a player left above
-their own bar would never regen and would read as permanently full. It is also the one honored stat where the value
-pushed to the client is not the buffed total: the wire's `HealthMax` is the whole pool, not the bonus.
+their own bar would never regen and would read as permanently full. That total is the server's own ceiling, and it is
+never pushed. The wire's `HealthMax` is a base the client adds its own gear and buff terms to: retail states it below
+the current value, and sends no max update when a buff lands (Hearty Meal is followed by a current-health record
+alone). `BuffService.StatsTheClientIsTold` drops the three max pools from a buff sync's push. Sending the server's
+total made the client add the bonuses a second time: a level-8 character drew 408 against the server's 279, and
+every heal stopped at 279.
 
 ## What this region is NOT
 

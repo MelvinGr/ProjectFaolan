@@ -167,7 +167,7 @@ namespace Faolan.GameServer.World
 			var body = NpcSpawnBuilder.BuildFromType(pool.Type, handle, pos, Quaternion.Identity, zone.PlayfieldToken, wearing,
 				zone.IsEpic ? EpicDecorations.NormalsetFor(pool.Type.StatCore) : null);
 
-			var entity = WorldEntity.ForNpc(handle, zone.MapId, pos, Quaternion.Identity, pool.Type.Name, EntityVitals.FromMax(pool.MaxHealth, 0, pool.MaxHealth), pool.Type.TemplateId);
+			var entity = WorldEntity.ForNpc(handle, zone.MapId, pos, Quaternion.Identity, pool.Type.Name, EntityVitals.ForNpcType(pool.MaxHealth, pool.Type.StatCore), pool.Type.TemplateId);
 			entity.InstanceId = zone.InstanceId;
 			entity.Level = pool.Level;
 			entity.Disposition = pool.Disposition;

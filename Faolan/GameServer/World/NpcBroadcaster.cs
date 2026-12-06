@@ -723,7 +723,7 @@ namespace Faolan.GameServer.World
 				var maxHealth = npc.Health > 0
 					? npc.Health
 					: CombatResolver.NpcMaxHealthForLevel(npc.Level);
-				vitals = EntityVitals.FromMax(maxHealth, 0, maxHealth);
+				vitals = EntityVitals.ForNpc(maxHealth, npc.MaxMana, npc.MaxStamina);
 			}
 
 			var entity = WorldEntity.ForNpc(handle, player.MapId, player.Position, player.Rotation, npc.NpcTemplate.Name ?? npcName, vitals, npc.NpcTemplateId);
@@ -792,7 +792,7 @@ namespace Faolan.GameServer.World
 			var maxHealth = level > 0
 				? CombatResolver.NpcMaxHealthForLevel(level)
 				: 1;
-			var vitals = EntityVitals.FromMax(maxHealth, 0, maxHealth);
+			var vitals = EntityVitals.ForNpcType(maxHealth, npcType.StatCore);
 			var entity = WorldEntity.ForNpc(handle, player.MapId, player.Position, player.Rotation, npcType.Name, vitals, npcType.TemplateId);
 			entity.RangedAttacker = NpcWeapon.IsRanged(npcType.Equipment); // the combat kit comes from the type: a pet has no placement row
 			var petBody = NpcBodies.Of(npcType);
