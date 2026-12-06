@@ -247,8 +247,8 @@ namespace Faolan.GameServer.World
 
 				// Attach this NPC's captured route, linked by exact spawn position, replaying the captured MoveTask
 				// re-addressed to this entity. The original form carries the real speed and flags, so the client walks
-				// the route at the right pace; a rebuilt mode-1 path loses the speed and crawls. The cycle timer - path
-				// time plus dwell - re-issues it so the route keeps looping.
+				// the route at the right pace; a rebuilt mode-1 path loses the speed and crawls. The walk speed and the
+				// cycle timer are set once the movement sets are known, below.
 				if (npc.PatrolNodes is { Count: > 0 } patrol)
 				{
 					var waypoints = PatrolRoute.Waypoints(patrol);
@@ -263,12 +263,6 @@ namespace Faolan.GameServer.World
 						entity.Route.RouteLoops = waypoints.Count > 2 && Vector3.Distance(waypoints[0], waypoints[^1]) <= RouteClosedTolerance;
 						entity.Route.RejoinRouteAtNearest(entity.Position);
 						entity.Route.PatrolBody = MoveTaskCodec.Build(new MoveTaskIIR(handle, entity.Position, MoveTaskNodes.Patrol(patrol)));
-						// A beat is walked, at the speed retail's own patrollers are observed moving at - not the chase
-						// speed, and not the route's trailer scalar, which is not a ground speed; see
-						// WorldState.RouteWalkSpeed for the measurement that rules it out.
-						entity.Route.RouteSpeed = WorldState.RouteWalkSpeed;
-						entity.Route.PatrolCycleSeconds = PatrolRoute.TotalLength(entity.Position, entity.Route.PatrolWaypoints) / entity.Route.RouteSpeed + PatrolDwellSeconds;
-						entity.Route.ArmPatrolCycle();
 					}
 				}
 
@@ -356,6 +350,14 @@ namespace Faolan.GameServer.World
 				{
 					unpaced++;
 				}
+
+				// A beat is walked at the creature's own walk speed, which needs the movement sets above. The client paces
+				// the path task off the spawn's mode-1 speed, so a model stepped at any other number drifts off the NPC the
+				// client draws, and the next segment it sends - a chase on aggro, a re-issued beat - snaps the NPC onto
+				// the model: a Jungle Ape walks 0.8 u/s, and stepped at the humanoid 2.2 it was far down its beat ahead of
+				// where the player saw it. A set with no walk speed keeps WorldState.RouteWalkSpeed, the humanoid walk.
+				if (entity.Route.WalksRoute)
+					PaceRoute(entity);
 
 				// A quest escortee gets a second body for after its rescue, built here rather than at the rescue
 				// because this is where the row is in hand. What differs is the pose: AnimIdleId is the pose the
@@ -563,6 +565,17 @@ namespace Faolan.GameServer.World
 			}
 
 			_logger.LogDebug("World: #741 bound {Bound} of {Total} formation follower(s) to a leader within {Range}u.", bound, followers.Count, FormationBindRange);
+		}
+
+		/// <summary>
+		///     Paces a route walker's beat at its own walk speed, the speed the client walks a mode-1 path task at, and
+		///     arms the cycle timer from it. Needs the entity's movement sets and mode already set.
+		/// </summary>
+		internal static void PaceRoute(WorldEntity entity)
+		{
+			entity.Route.RouteSpeed = entity.ClientSpeed > 0f ? entity.ClientSpeed : WorldState.RouteWalkSpeed;
+			entity.Route.PatrolCycleSeconds = PatrolRoute.TotalLength(entity.Position, entity.Route.PatrolWaypoints) / entity.Route.RouteSpeed + PatrolDwellSeconds;
+			entity.Route.ArmPatrolCycle();
 		}
 	}
 }

@@ -44,6 +44,19 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public List<(uint Target, uint Pet, int Damage)> PetHits { get; } = [];
+
+		public Task ApplyPetHit(INetworkClient owner, uint targetHandle, uint petHandle, int damage)
+		{
+			PetHits.Add((targetHandle, petHandle, damage));
+			return Task.CompletedTask;
+		}
+
+		public Task SendPetAttackAnimation(INetworkClient client, uint petHandle, uint targetHandle, uint damage, uint swingCounter, SwingDirection direction, NpcSwing swing)
+		{
+			return Task.CompletedTask;
+		}
+
 		public Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets)
 		{
 			Areas.Add((sourceHandle, effectSpellId, radius, maxTargets));

@@ -93,11 +93,6 @@ namespace Faolan.GameServer.World
 		// the ground.
 		public const float RouteWalkSpeed = 2.2f;
 
-		// How close a route walker must get to a waypoint to count as having reached it and take the next one. Small
-		// relative to the 5.8u median gap between waypoints, so the walk stays on the harvested polyline rather than
-		// cutting each corner - the corners are what keep it in the street.
-		public const float RouteWaypointReached = 0.75f;
-
 		// How long after a viewer streams an NPC in before its beat is issued. Retail's median gap between a creature's
 		// spawn record and its first patrol (p50 4.02s over 2,519 captured NPCs; only 3% inside 0.1s).
 		public const double RoutePatrolDelaySeconds = 4.0;
@@ -176,6 +171,12 @@ namespace Faolan.GameServer.World
 		// A pet holds a tighter distance to its formation slot than a lone escort keeps to the player, so the fan-out
 		// slots stay distinct (a 4u stop would let two pets share one slot).
 		public const float PetFollowSlotStop = 1.5f;
+
+		/// <summary>
+		///     How far from its owner a pet takes up the owner's fight. A mob further off than this is left alone, and a pet
+		///     whose target has been dragged past it gives up and comes back to heel.
+		/// </summary>
+		public const float PetAssistRange = 30f;
 
 		// The shared instance id every Shared map (and every pre-instancing call site) uses - one zone per map.
 		public const uint DefaultInstance = 0;
@@ -571,15 +572,19 @@ namespace Faolan.GameServer.World
 						continue;
 					}
 
-					// A pet (OwnerHandle != 0) follows a per-pet formation slot around the leader, not the leader's
-					// exact spot, so multiple pets fan out instead of stacking. The slot is deterministic from the
-					// handle (stable, no per-tick jitter) and settles at a tighter stop so it holds its place.
-					// Escort/quest followers (Casilda, OwnerHandle == 0) keep the exact-follow path.
+					// A pet fights for its owner before it follows them; with nothing to fight it falls through to the
+					// follow below.
+					if (entity.OwnerHandle != null && leader.IsPlayer && TickPet(zone, entity, leader))
+						continue;
+
+					// Anything following a player - an escort like Casilda, or a pet - takes the escort follow: bound to
+					// the player once, walked by the client, re-bound whenever the client may have lost it, and stood
+					// down to face the player once they stop. A pet holds its own slot behind them (FollowOffset).
 					//
-					// An ambient formation follower takes the same slot treatment, and for the same reason retail
-					// does: the four `Black Dragon Guard Patroller`s behind one captain each hold their own corner
-					// of a 3x3 grid rather than standing in his back.
-					var inFormation = entity.OwnerHandle != null || !leader.IsPlayer;
+					// An ambient formation follower steps toward a slot of its own instead, and for the same reason
+					// retail spreads them: the four `Black Dragon Guard Patroller`s behind one captain each hold their
+					// own corner of a 3x3 grid rather than standing in his back.
+					var inFormation = !leader.IsPlayer;
 					if (!inFormation)
 					{
 						TickEscort(entity, leader);
@@ -674,9 +679,10 @@ namespace Faolan.GameServer.World
 				var homeDist = MathF.Sqrt(homeDx * homeDx + homeDz * homeDz);
 
 				// Leash: once led too far from its territory, disengage and keep returning home until arrived (ignoring
-				// re-aggro) so a player hovering at the edge cannot ping-pong it. A returning NPC walks back, then
-				// heals to full on arrival. Territory is spawn plus - for a patroller - its route; measured against
-				// spawn alone, the wander and this check would fight over every far anchor.
+				// re-aggro) so a player hovering at the edge cannot ping-pong it. A returning NPC runs back, walker or
+				// not (WorldEntity.CurrentMovementMode), then heals to full on arrival. Territory is spawn plus - for a
+				// patroller - its route; measured against spawn alone, the wander and this check would fight over every
+				// far anchor.
 				// The player it was fighting is dead: the fight is won, so it goes home instead of standing over the body
 				// until the player revives beside it and is picked up again. Its grudge goes too, or RecentAttackerOf
 				// would re-engage the revived player from across the clearing.
@@ -687,6 +693,7 @@ namespace Faolan.GameServer.World
 						entity.Route.Returning = true;
 				}
 
+				var wasReturning = entity.Route.Returning;
 				if (entity.Route.BeyondLeash(entity.Position, homeDist, NpcLeashRange))
 					entity.Route.Returning = true;
 
@@ -710,7 +717,12 @@ namespace Faolan.GameServer.World
 				if (entity.Route.Returning)
 				{
 					AbortCast(zone, entity); // a caster turning for home calls its cast off
-					SetCombat(entity, false); // disengaged: sheathe the weapon while walking home
+					// Turning for home switches a walker to run. Leaving combat says so with the mode update that
+					// sheathes the weapon; one that had already left (the de-aggro delay) is told on its own, or the
+					// client walks it home while the model runs it.
+					if (!wasReturning && !entity.InCombat && entity.CurrentMovementMode != entity.MovementMode)
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcExitCombat));
+					SetCombat(entity, false); // disengaged: sheathe the weapon while running home
 					entity.ArmAttackCooldown(NpcAttackInterval);
 					entity.Route.RouteInterrupted = true; // walked off its beat - rejoin at the nearest waypoint after
 					if (homeDist > NpcMeleeRange)
@@ -724,6 +736,9 @@ namespace Faolan.GameServer.World
 					}
 
 					entity.Route.Returning = false;
+					// A walker ran home; the mode update that sheathed it said run, so tell viewers it walks again.
+					if (entity.CurrentMovementMode != entity.RunsFromWalk(true))
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcExitCombat));
 					// Home again - plant the spawn's altitude. The walk down closes the height gap in proportion to
 					// the horizontal one, but it stops NpcMeleeRange short of the spawn, so that same fraction of the
 					// gap would be left standing. Arriving is the point to be exact about it.
@@ -873,8 +888,17 @@ namespace Faolan.GameServer.World
 					? MathF.Max(NpcContactRange, holdRange - RangeCheckSlack)
 					: NpcContactRange;
 
-				if (horizontal > walkTo)
+				// Already in attack range it holds its ground and lets the face bind below turn it, rather than shuffling
+				// to its ring slot every time the target moves. Those shuffles are short walks that reverse the last one
+				// (28 of the 36 reversals in one ape fight were under 3u), and a reversal made in combat starts the
+				// client's walk-back, which a creature with no walk-back animation cannot play: the client logs
+				// "HACK_WalkBackStart but animation is empty", the ape stalls, and the next segment snaps it. A walk
+				// already in flight still finishes, so an approach still ends on the ring.
+				if (horizontal > walkTo && targetDistance > attackRange)
+				{
 					StepAndStream(entity, dx, dz, horizontal, walkTo, WorldTickEffectType.NpcMove, target);
+					entity.FacingTargetHandle = null; // the walk replaced the bind on the client: bind again on arrival
+				}
 				else
 					// In position: the last approach segment ends at the slot (no StopIIR -
 					// the swing/combat-mode draw plants it).
@@ -1179,10 +1203,13 @@ namespace Faolan.GameServer.World
 
 				if (e.EscortFacing)
 				{
-					var ax = leader.Position.X - e.EscortAnchor.X;
-					var az = leader.Position.Z - e.EscortAnchor.Z;
-					if (ax * ax + az * az <= EscortReleaseDistance * EscortReleaseDistance)
-						return; // still close: the client keeps her turned toward the player
+					// A pet stays put while its own slot behind the owner is within PetSlotSlack of where it stands, so
+					// a step, a strafe or a turn on the spot does not walk it; an escort goes by how far the player has
+					// walked from where she stood down.
+					if (e.OwnerHandle != null
+						? HorizontalDistance(e.Position, EscortSpot(leader, FollowOffset(e))) <= PetSlotSlack
+						: HorizontalDistance(leader.Position, e.EscortAnchor) <= EscortReleaseDistance)
+						return; // still close: the client keeps it turned toward the player
 
 					// The player has walked off: back into formation, bound from where she stands.
 					e.EscortFacing = false;
@@ -1200,7 +1227,7 @@ namespace Faolan.GameServer.World
 				}
 
 				// The model walks to the same spot the client is walking her to.
-				var spot = EscortSpot(leader);
+				var spot = EscortSpot(leader, FollowOffset(e));
 				var dx = spot.X - e.Position.X;
 				var dz = spot.Z - e.Position.Z;
 				var dist = MathF.Sqrt(dx * dx + dz * dz);
@@ -1231,6 +1258,13 @@ namespace Faolan.GameServer.World
 				var seconds = e.MoveSpeed > 0f
 					? HorizontalDistance(e.Position, end) / e.MoveSpeed
 					: 0f;
+
+				// A stop queued earlier this tick (the last move ended, and the client has walked it out) is moot now this
+				// walk replaces it - and harmful: the broadcaster builds the stop after the tick from MoveEnd, which is
+				// about to be this segment's end, so the client would be put at the end of a walk it has not started and
+				// then snapped back to its start.
+				effects.RemoveAll(x => x.Type == WorldTickEffectType.NpcStopped && ReferenceEquals(x.Entity, e));
+				e.StopPending = false;
 
 				e.MoveFrom = e.Position; // the segment the broadcaster sends (MoveFrom -> MoveTo)
 				e.MoveTo = end; // pinned: the model moves on before the broadcast goes out after the tick
@@ -1291,6 +1325,16 @@ namespace Faolan.GameServer.World
 				{
 					e.Route.RejoinRouteAtNearest(e.Position); // chased or leashed off the beat: pick it up where it now stands
 					e.Route.RouteReissueDue = true; // ...and the client's copy of the walk is now wrong, so re-issue it
+
+					// The beat replaces the chase or return segment the client may still be walking, so that move is
+					// over here too. Left running, the model walked the rest of the segment and the beat at once, and
+					// the segment's held stop went out after the beat and halted it - both left the NPC drawn short of
+					// the model, and the next segment snapped it on.
+					e.ResetMoveStream();
+
+					// And it goes out now. A turnaround pause left over from before the chase would hold the beat while
+					// the client walked the old segment out, so the beat started back where the model had stopped.
+					e.Route.ArmRouteDwell(0);
 				}
 
 				if (!e.Route.TickRouteDwell(deltaSeconds))
@@ -1301,44 +1345,134 @@ namespace Faolan.GameServer.World
 				// 3.09/s corpus maximum, make the NPC run (the chase form carries no duration, so the client paces it off
 				// its run attribute), and tug it back once per segment. Retail sends this form: of the 759 captured
 				// multi-point patrol nodes, 535 carry [duration][remaining], where 423 of 425 two-point ones do not.
+				// A viewer that just streamed this NPC in is told the beat a few seconds later, as retail does - see
+				// RoutePatrolDelaySeconds. Sent with the spawn, the client dashes to reconcile.
+				//
+				// Until then that viewer has the NPC standing where the spawn put it, so the model stands there too.
+				// Walking on would put it ~9u down the beat by the time the beat is sent, and the beat - anchored at the
+				// model - would snap the NPC there, as would a chase if it aggroed first.
+				if (e.Route.RoutePatrolDelayRemaining > 0)
+				{
+					e.Route.RoutePatrolDelayRemaining -= deltaSeconds;
+					if (e.Route.RoutePatrolDelayRemaining > 0)
+						return;
+
+					e.Route.RoutePatrolDelayRemaining = 0;
+					e.Route.RouteReissueDue = true;
+				}
+
 				if (e.Route.RouteReissueDue)
 				{
 					e.Route.RouteReissueDue = false;
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcPatrol));
 				}
 
-				// A viewer that just streamed this NPC in is told the beat a few seconds later, as retail does - see
-				// RoutePatrolDelaySeconds. Sent with the spawn, the client dashes to reconcile.
-				if (e.Route.RoutePatrolDelayRemaining > 0)
+				// The model only - no broadcast. It advances at the route's speed so the server's idea of where the NPC
+				// stands tracks what the client is rendering, which is what death-pose/loot/aggro need. A tick that
+				// reaches a waypoint spends the rest of its time on the next leg, so the model covers exactly
+				// RouteSpeed x time along the polyline: landing on a waypoint from short of it instead gained ~0.6u on
+				// the client at every one, and down a long beat that lead snapped the NPC forward at the next segment.
+				var remaining = deltaSeconds;
+				while (remaining > 0)
 				{
-					e.Route.RoutePatrolDelayRemaining -= deltaSeconds;
-					if (e.Route.RoutePatrolDelayRemaining <= 0)
+					var waypoint = e.Route.RouteWaypoint;
+					var dx = waypoint.X - e.Position.X;
+					var dz = waypoint.Z - e.Position.Z;
+					var distance = MathF.Sqrt(dx * dx + dz * dz);
+					if (distance > e.Route.RouteSpeed * remaining)
 					{
-						e.Route.RoutePatrolDelayRemaining = 0;
+						StepToward(e, dx, dz, distance, remaining, 0f, waypoint.Y, e.Route.RouteSpeed);
+						return;
+					}
+
+					// Arrived. Land exactly on it (so the next leg starts from the polyline) and take the next waypoint;
+					// pause only where the route turns round or a lap closes - and re-issue the beat there, since that
+					// is where the client's own copy of the walk has run out.
+					remaining -= distance / e.Route.RouteSpeed;
+					e.Position = new Vector3(waypoint.X, waypoint.Y, waypoint.Z);
+					if (e.Route.AdvanceRoute())
+					{
+						e.Route.ArmRouteDwell(RouteTurnaroundDwellSeconds);
 						e.Route.RouteReissueDue = true;
+						return;
 					}
 				}
+			}
 
-				var waypoint = e.Route.RouteWaypoint;
-				var dx = waypoint.X - e.Position.X;
-				var dz = waypoint.Z - e.Position.Z;
-				var distance = MathF.Sqrt(dx * dx + dz * dz);
-				if (distance > RouteWaypointReached)
+			// A pet assisting its owner, as the necromancer's Mutilators do in a level 5-10 bear shaman capture. Each pet
+			// takes up the fight the moment the owner's target turns on them (weapon drawn: BccAction 16994 and combat
+			// mode 4), runs in and binds its facing to that mob (the captured LookAt), and swings on the NPC clock - the
+			// captured swings are 1.6-2.4 s apart, 2.0 s the mode, NpcAttackInterval's own value. When the mob dies the
+			// pets sheathe (16984, combat mode 1) within a second and walk back to heel, until the owner's next fight.
+			// The mobs keep hating the players, not the pets, so nothing here touches the mob's own aggro.
+			//
+			// Returns true while the pet is busy fighting; false hands it back to the follow.
+			bool TickPet(Zone z, WorldEntity pet, WorldEntity owner)
+			{
+				var target = pet.PetHoldFire
+					? null
+					: pet.PetTargetHandle is { } held && z.TryGet(held, out var current) && IsPrey(current)
+						? current
+						: z.EntitiesInRange(owner.Position, PetAssistRange, pet.Handle)
+							.Where(IsPrey)
+							.OrderBy(m => Vector3.DistanceSquared(m.Position, pet.Position))
+							.FirstOrDefault();
+
+				if (target == null)
 				{
-					// The model only - no broadcast. It advances at the route's own captured speed so the server's idea of
-					// where the NPC stands tracks what the client is rendering, which is what death-pose/loot/aggro need.
-					StepToward(e, dx, dz, distance, deltaSeconds, 0f, waypoint.Y, e.Route.RouteSpeed);
-					return;
+					if (pet.PetTargetHandle == null)
+						return false;
+
+					// The fight is over: sheathe, and let the escort follow bind the pet to its owner afresh.
+					pet.PetTargetHandle = null;
+					EndMove(pet, false);
+					SetCombat(pet, false);
+					pet.FormationBoundTo = null;
+					pet.EscortFacing = false;
+					return false;
 				}
 
-				// Arrived. Land exactly on it (so the next leg starts from the polyline, not a fraction short of it) and
-				// take the next waypoint; pause only where the route turns round or a lap closes - and re-issue the beat
-				// there, since that is where the client's own copy of the walk has run out.
-				e.Position = new Vector3(waypoint.X, waypoint.Y, waypoint.Z);
-				if (e.Route.AdvanceRoute())
+				if (pet.PetTargetHandle != target.Handle)
 				{
-					e.Route.ArmRouteDwell(RouteTurnaroundDwellSeconds);
-					e.Route.RouteReissueDue = true;
+					// A new fight, or the next mob after the last one died: the follow's client task is replaced by the
+					// chase, so the follow must bind again once this ends.
+					pet.PetTargetHandle = target.Handle;
+					pet.FormationBoundTo = null;
+					pet.EscortFacing = false;
+					pet.FacingTargetHandle = null;
+					SetCombat(pet, true); // no target: a pet's engage pushes no hate on the mob's victim
+					pet.ArmAttackCooldown(NpcAttackInterval);
+				}
+
+				var dx = target.Position.X - pet.Position.X;
+				var dz = target.Position.Z - pet.Position.Z;
+				var dist = MathF.Sqrt(dx * dx + dz * dz);
+				if (dist > NpcMeleeRange)
+				{
+					StepAndStream(pet, dx, dz, dist, NpcContactRange, WorldTickEffectType.NpcMove, target);
+					pet.FacingTargetHandle = null;
+					pet.ArmAttackCooldown(NpcAttackInterval); // still out of reach: wind up for arrival
+					return true;
+				}
+
+				EndMove(pet, false);
+				if (pet.FacingTargetHandle != target.Handle && pet.SegmentEnd == null)
+				{
+					pet.FacingTargetHandle = target.Handle;
+					effects.Add(new WorldTickEffect(pet, WorldTickEffectType.NpcFaceTarget, target));
+				}
+
+				if (pet.TickAttackReady(deltaSeconds, NpcAttackInterval))
+					effects.Add(new WorldTickEffect(pet, WorldTickEffectType.PetAttack, target));
+				return true;
+
+				// A mob in the owner's fight: alive, nobody's pet, and either hating the owner or last hit by them while
+				// still engaged. Anything past PetAssistRange of the owner is not this pet's business.
+				bool IsPrey(WorldEntity m)
+				{
+					return m is { IsPlayer: false, OwnerHandle: null, IsDead: false, InCombat: true }
+					       && (m.AggroTarget == owner || m.LastAttackerHandle == owner.Handle)
+					       && HorizontalDistance(m.Position, owner.Position) <= PetAssistRange;
 				}
 			}
 
@@ -1601,18 +1735,47 @@ namespace Faolan.GameServer.World
 
 		internal const float EscortReleaseDistance = 5f;
 
+		// How far a settled pet's slot behind its owner may drift from where the pet stands before the pet walks back to
+		// it. Inside this it holds its ground and only turns to face the owner.
+		internal const float PetSlotSlack = 4f;
+
 		// Leader movement under this per tick counts as standing still (client position jitter).
 		private const float EscortLeaderStillEpsilon = 0.05f;
 
-		// Where the formation puts an escort: EscortFormationDistance straight behind the player's facing. The formation
-		// offset is in the leader's frame, +Z forward (retail's followers carry negative Z offsets to sit behind), and a
-		// facing is a yaw from +Z toward +X (Vector3.FaceTowards).
-		internal static Vector3 EscortSpot(WorldEntity leader)
+		// Where the formation puts a follower: its offset in the leader's frame, +X right and +Z forward (retail's
+		// followers carry negative Z offsets to sit behind), turned by the leader's facing, a yaw from +Z toward +X
+		// (Vector3.FaceTowards). The formation task carries the same offset, so this is where the client walks it.
+		internal static Vector3 EscortSpot(WorldEntity leader, (float X, float Z) offset)
 		{
 			var yaw = 2.0 * Math.Atan2(leader.Rotation.Y, leader.Rotation.W);
-			return new Vector3(leader.Position.X - EscortFormationDistance * (float)Math.Sin(yaw), leader.Position.Y,
-				leader.Position.Z - EscortFormationDistance * (float)Math.Cos(yaw));
+			var (sin, cos) = ((float)Math.Sin(yaw), (float)Math.Cos(yaw));
+			return new Vector3(leader.Position.X + offset.X * cos + offset.Z * sin, leader.Position.Y, leader.Position.Z - offset.X * sin + offset.Z * cos);
 		}
+
+		/// <summary>
+		///     A player's follower's formation offset, in the leader's frame: an escort straight behind at
+		///     <see cref="EscortFormationDistance" />, a pet in its own <see cref="PetFollowOffset" /> slot.
+		/// </summary>
+		internal static (float X, float Z) FollowOffset(WorldEntity follower)
+		{
+			return follower.OwnerHandle != null
+				? PetFollowOffset(follower.Handle)
+				: (0f, -EscortFormationDistance);
+		}
+
+		// A pet's slot behind its owner, so several pets fan out instead of stacking on one spot. The handle picks one of
+		// PetSlotAngles, so pets summoned one after another (consecutive handles) land in different slots, and a second
+		// round of slots sits further back.
+		internal static (float X, float Z) PetFollowOffset(uint handle)
+		{
+			var slot = handle % (uint)PetSlotAngles.Length;
+			var radius = EscortFormationDistance + handle / (uint)PetSlotAngles.Length % 2 * 1.5f;
+			var angle = PetSlotAngles[slot] * MathF.PI / 180f;
+			return (radius * MathF.Sin(angle), radius * MathF.Cos(angle));
+		}
+
+		// Bearings from the leader's forward, in degrees: straight behind first, then fanning out to either side.
+		private static readonly float[] PetSlotAngles = [180f, 150f, 210f, 125f, 235f, 100f, 260f];
 
 		internal static (float X, float Z) FollowFormationOffset(uint handle)
 		{

@@ -31,6 +31,7 @@ namespace Faolan.GameServer.World
 		NpcFollow, // a companion NPC (Entity) stepped toward the player it follows (Target); broadcast its MoveTask, ungated because this is not combat
 		NpcAmbientAnimation, // the NPC (Entity) performs one of its creature's ambient idle animations (Entity.Presentation.AmbientAnimationPicked): a BehaviorId.Emote record
 		TimedDespawn, // a summon with a lifetime (Entity) ran out of time; fade it for nearby players and remove it (the Frozen Hatred fatality pet)
+		PetAttack, // a pet's swing at the mob it is assisting its owner against (Target); the hit is credited to the owner
 		EncounterBark, // a scripted-encounter lure (Entity) noticed an approaching player (Target) at its bark radius - cry for help once
 		EncounterTrigger, // a player (Target) closed to the lure's (Entity) trigger radius - swap the lure for its boss
 		EncounterReset, // a scripted-encounter boss (Entity) is gone; put its lure back where it stood

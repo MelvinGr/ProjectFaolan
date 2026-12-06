@@ -602,6 +602,19 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     A pet's swing landing on the mob it is assisting its owner against. It runs the owner's damage funnel, so a
+		///     pet's killing blow pays the owner the experience, corpse and kill credit, and the floating number comes
+		///     from the pet.
+		/// </summary>
+		public async Task ApplyPetHit(INetworkClient owner, uint targetHandle, uint petHandle, int damage)
+		{
+			if (damage <= 0)
+				return;
+
+			await ApplyDamage(owner, targetHandle, damage, $"pet 0x{petHandle:X8}", () => SendDamageNumber(owner, targetHandle, petHandle, (uint)damage));
+		}
+
+		/// <summary>
 		///     One DoT tick against a non-player entity - the bleed a player's debuff leaves on a mob. Runs through the
 		///     same damage funnel a cast does, so a tick that finishes the mob runs the whole kill lifecycle (XP,
 		///     corpse/loot, kill-quest credit) and credits the player who applied the debuff.
@@ -1171,9 +1184,10 @@ namespace Faolan.GameServer.Combat
 		///     player's combo swing uses, which is what makes the client play the combo's animation and name it in the
 		///     combat log rather than showing a generic hit.
 		/// </param>
-		public static async Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing)
+		public static async Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing,
+			uint? targetHandle = null)
 		{
-			var playerHandle = client.Session.Character.Id;
+			var playerHandle = targetHandle ?? client.Session.Character.Id;
 			// args.f1 (bcc_action_id) is the swing animation, not an ability id (an ability id there plays the player's
 			// hit-react and audio but leaves the NPC body un-animated). It comes from the NPC's swing family and the
 			// direction drawn, so the animation and the result's direction code agree; an id outside the creature's

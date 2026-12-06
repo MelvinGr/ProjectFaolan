@@ -774,6 +774,15 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
+						case WorldTickEffectType.PetAttack:
+						{
+							// A pet's swing at the mob its owner is fighting, credited to the owner (ApplyPetAttack).
+							var petZone = World.ZoneForEntity(effect.Entity);
+							if (NpcAutoAttackEnabled && effect.Entity.OwnerHandle is { } ownerHandle && petZone.TryGet(ownerHandle, out var owner) && owner.IsPlayer)
+								await _npcCombat.ApplyPetAttack(effect.Entity, effect.Target!, owner, petZone.PlayersInRange(effect.Entity.Position, PlayerInterestRange).ToList());
+							break;
+						}
+
 						case WorldTickEffectType.NpcCast:
 						{
 							if (NpcAutoAttackEnabled)

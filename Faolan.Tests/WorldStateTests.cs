@@ -411,44 +411,180 @@ namespace Faolan.Tests
 			Assert.Equal(10f, npc.Position.X, 1); // 10 u at 2 u/s
 		}
 
-		// A pet following a player who keeps stopping and starting catches up and sets off again. Every segment must
-		// start where the client has the pet at that moment (anywhere else is a snap on screen), keep the follow form,
-		// and be timed at the pet's own speed.
+		// A pet takes the escort follow: bound to its owner once, walked by the client rather than re-placed step by
+		// step, and stood down facing its owner on its own slot once they stop. Two pets settle on different slots,
+		// behind the owner in the owner's frame - the frame the formation task gives the client.
 		[Fact]
-		public void Tick_FollowSegments_StartWhereTheClientHasThePet_ThroughCatchUps()
+		public void Tick_Pets_TakeTheEscortFollow_AndSettleOnTheirOwnSlotsBehind()
 		{
 			var world = new WorldState();
-			var escort = WorldEntity.ForNpc(10, 2040, new Vector3(0, 0, 0), Quaternion.Identity, "Pet", EntityVitals.FromMax(100, 0, 100));
 			var player = Player(1, 0, 0);
-			world.Place(escort, 2040, escort.Position, Quaternion.Identity);
-			world.Place(player, 2040, player.Position, Quaternion.Identity);
-			escort.OwnerHandle = player.Handle;
-			escort.FollowTargetHandle = player.Handle;
+			player.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2); // facing +X
+			world.Place(player, 2040, player.Position, player.Rotation);
 
-			var client = new ClientWalk(escort.Position);
-			var segments = 0;
-			for (var i = 0; i < 400; i++)
+			var pets = new[] { 20u, 21u }.Select(handle =>
 			{
-				// Walk on for a second and a half, pause for a second, repeat: a stream of catch-ups and restarts.
-				if (i % 25 < 15)
-					player.Position += new Vector3(0.45f, 0, 0.1f);
+				var pet = WorldEntity.ForNpc(handle, 2040, new Vector3(-6, 0, 0), Quaternion.Identity, "Pet", EntityVitals.FromMax(100, 0, 100));
+				world.Place(pet, 2040, pet.Position, Quaternion.Identity);
+				pet.OwnerHandle = player.Handle;
+				pet.FollowTargetHandle = player.Handle;
+				return pet;
+			}).ToArray();
 
-				client.Advance(0.1);
-				foreach (var e in world.Tick(0.1))
-				{
-					if (e.Entity != escort || e.Type is not (WorldTickEffectType.NpcFollow or WorldTickEffectType.NpcMove))
-						continue;
-
-					Assert.Equal(WorldTickEffectType.NpcFollow, e.Type);
-					Assert.Same(player, e.Target);
-					client.AssertSegmentStartsHere(escort, segments);
-					Assert.Equal(Horizontal(escort.MoveFrom, escort.MoveEnd) / escort.ClientSpeed, escort.MoveSegmentSeconds, 3);
-					client.Start(escort);
-					segments++;
-				}
+			var effects = new List<WorldTickEffect>();
+			for (var i = 0; i < 20; i++)
+			{
+				player.Position += new Vector3(0.5f, 0, 0);
+				effects.AddRange(world.Tick(0.1));
 			}
 
-			Assert.True(segments >= 10, $"expected a stream of follow segments, got {segments}");
+			foreach (var pet in pets)
+			{
+				Assert.Single(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcFollow);
+				Assert.DoesNotContain(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcMove);
+			}
+
+			for (var i = 0; i < 80; i++)
+				world.Tick(0.1);
+
+			foreach (var pet in pets)
+			{
+				Assert.True(pet.EscortFacing, "a pet stands down facing its owner once they stop");
+				var spot = WorldState.EscortSpot(player, WorldState.FollowOffset(pet));
+				Assert.True(Horizontal(spot, pet.Position) < 0.01f, $"pet 0x{pet.Handle:X} is {Horizontal(spot, pet.Position):F2}u off its slot");
+				Assert.True(pet.Position.X < player.Position.X, "a pet's slot is behind its owner");
+			}
+
+			Assert.True(Horizontal(pets[0].Position, pets[1].Position) > 1f, "two pets hold different slots");
+		}
+
+		// The necromancer's Mutilators in a level 5-10 bear shaman capture: a pet takes up the fight of a mob that has
+		// turned on its owner - weapon drawn, run in, facing bound - swings on the 2 s NPC clock, and sheathes and goes
+		// back to its owner once the mob dies.
+		[Fact]
+		public void Tick_APet_FightsTheMobItsOwnerIsFighting_ThenComesBackToHeel()
+		{
+			var (world, player, pet, mob) = PetFight();
+
+			var effects = new List<WorldTickEffect>();
+			for (var i = 0; i < 100; i++)
+				effects.AddRange(world.Tick(0.1));
+
+			Assert.Equal(mob.Handle, pet.PetTargetHandle);
+			Assert.Contains(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcEnterCombat && e.Target == null);
+			Assert.Contains(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcMove && e.Target == mob);
+			Assert.Contains(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcFaceTarget && e.Target == mob);
+			var swings = effects.Count(e => e.Entity == pet && e.Type == WorldTickEffectType.PetAttack && e.Target == mob);
+			Assert.InRange(swings, 3, 5); // ten seconds, the first two of them spent winding up on the run in
+			Assert.True(Horizontal(pet.Position, mob.Position) <= WorldState.NpcMeleeRange);
+
+			mob.Vitals!.ApplyHealthDelta(-10_000);
+			mob.MarkDead(); // what the kill path does
+			effects.Clear();
+			effects.AddRange(world.Tick(0.1));
+
+			Assert.Null(pet.PetTargetHandle);
+			Assert.False(pet.InCombat);
+			Assert.Contains(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcExitCombat);
+			for (var i = 0; i < 100; i++)
+				effects.AddRange(world.Tick(0.1));
+			Assert.DoesNotContain(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.PetAttack);
+			Assert.True(Horizontal(pet.Position, player.Position) < 5f, "the pet walks back to its owner");
+		}
+
+		// A pet ignores a mob nobody is fighting, and a pet told to hold its fire stays at heel through its owner's fight.
+		[Fact]
+		public void Tick_APet_LeavesAloneWhatItsOwnerIsNotFighting_AndHoldsFireWhenTold()
+		{
+			var (world, _, pet, mob) = PetFight();
+			mob.InCombat = false;
+			mob.AggroTarget = null;
+			mob.LastAttackerHandle = null;
+			mob.Aggressive = false;
+
+			var effects = new List<WorldTickEffect>();
+			for (var i = 0; i < 30; i++)
+				effects.AddRange(world.Tick(0.1));
+			Assert.Null(pet.PetTargetHandle);
+
+			var (world2, _, held, mob2) = PetFight();
+			held.PetHoldFire = true;
+			for (var i = 0; i < 30; i++)
+				effects.AddRange(world2.Tick(0.1));
+			Assert.Null(held.PetTargetHandle);
+			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.PetAttack);
+			Assert.True(mob2.InCombat);
+		}
+
+		private static (WorldState World, WorldEntity Player, WorldEntity Pet, WorldEntity Mob) PetFight()
+		{
+			var world = new WorldState();
+			var player = Player(1, 0, 0);
+			world.Place(player, 2040, player.Position, player.Rotation);
+
+			var pet = WorldEntity.ForNpc(20, 2040, new Vector3(-3, 0, 0), Quaternion.Identity, "Pet", EntityVitals.FromMax(100, 0, 100));
+			world.Place(pet, 2040, pet.Position, Quaternion.Identity);
+			pet.OwnerHandle = player.Handle;
+			pet.FollowTargetHandle = player.Handle;
+
+			var mob = WorldEntity.ForNpc(30, 2040, new Vector3(2, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(10_000, 0, 100));
+			world.Place(mob, 2040, mob.Position, Quaternion.Identity);
+			mob.Hostile = true;
+			mob.InCombat = true;
+			mob.AggroTarget = player;
+			mob.LastAttackerHandle = player.Handle;
+			return (world, player, pet, mob);
+		}
+
+		// A settled pet holds its ground while its slot behind the owner is close: a short step or a turn on the spot does
+		// not walk it. Once the slot is further off than PetSlotSlack it goes back into formation.
+		[Fact]
+		public void Tick_ASettledPet_OnlyMovesOnceItsSlotIsFarFromIt()
+		{
+			var world = new WorldState();
+			var player = Player(1, 0, 0);
+			player.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2); // facing +X
+			world.Place(player, 2040, player.Position, player.Rotation);
+			var pet = WorldEntity.ForNpc(20, 2040, new Vector3(-3, 0, 0), Quaternion.Identity, "Pet", EntityVitals.FromMax(100, 0, 100));
+			world.Place(pet, 2040, pet.Position, Quaternion.Identity);
+			pet.OwnerHandle = player.Handle;
+			pet.FollowTargetHandle = player.Handle;
+
+			for (var i = 0; i < 60; i++)
+				world.Tick(0.1);
+			Assert.True(pet.EscortFacing);
+			var stood = pet.Position;
+
+			// A short step and a quarter turn: the slot moves, but not far.
+			var effects = new List<WorldTickEffect>();
+			player.Position += new Vector3(1.5f, 0, 0);
+			player.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 3);
+			for (var i = 0; i < 20; i++)
+				effects.AddRange(world.Tick(0.1));
+			Assert.True(pet.EscortFacing, "a pet near its slot stays where it is");
+			Assert.Equal(stood, pet.Position);
+			Assert.DoesNotContain(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcFollow);
+
+			// Walked off: the slot is now well away, so the pet follows.
+			player.Position += new Vector3(4f, 0, 0);
+			effects.AddRange(world.Tick(0.1));
+			Assert.False(pet.EscortFacing);
+			Assert.Contains(effects, e => e.Entity == pet && e.Type == WorldTickEffectType.NpcFollow);
+		}
+
+		[Fact]
+		public void EscortSpot_TurnsTheOffsetWithTheLeader()
+		{
+			var leader = Player(1, 10, 10);
+			leader.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2); // facing +X
+
+			var behind = WorldState.EscortSpot(leader, (0f, -3f));
+			var right = WorldState.EscortSpot(leader, (2f, 0f));
+
+			Assert.Equal(7f, behind.X, 3); // 3u behind a leader facing +X
+			Assert.Equal(10f, behind.Z, 3);
+			Assert.Equal(10f, right.X, 3); // +X in the leader's frame is its right: -Z when facing +X
+			Assert.Equal(8f, right.Z, 3);
 		}
 
 		private static float Horizontal(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));

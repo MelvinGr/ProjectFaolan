@@ -312,7 +312,7 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public static Task SendNpcCombatMode(INetworkClient client, WorldEntity npc)
 		{
-			return WorldIir.Send(client, CombatModeBody(npc, true));
+			return WorldIir.Send(client, CombatModeBody(npc, npc.InCombat));
 		}
 
 		private static byte[] CombatModeBody(WorldEntity npc, bool inCombat)
@@ -320,9 +320,9 @@ namespace Faolan.GameServer.World
 			var stats = new CharacterStatBlock().Set(CharacterStatId.CombatMode, inCombat
 				? NpcCombatModeValue
 				: NpcIdleStateValue)
-				// The mode switches with the fight - an NPC that walks its beat runs at its target - so the client moves
-				// it at the speed the server steps it at (WorldEntity.CurrentMovementMode).
-				.Set(CharacterStatId.CurrentMovementMode, inCombat && npc.MovementMode is 1 or 4 ? 2u : npc.MovementMode);
+				// The mode switches with the fight - an NPC that walks its beat runs at its target, and runs home when it
+				// leashes - so the client moves it at the speed the server steps it at (WorldEntity.CurrentMovementMode).
+				.Set(CharacterStatId.CurrentMovementMode, npc.RunsFromWalk(inCombat || npc.Route.Returning));
 
 			return StatUpdateCodec.Build(npc.Handle, stats);
 		}
@@ -401,7 +401,7 @@ namespace Faolan.GameServer.World
 			// there is nothing left to re-place her; the server keeps stepping its model for quest and combat logic only.
 			// An escort's bind is decided by the tick (TickEscort), which marks her bound as it queues this; only a
 			// streamed follower's steps are filtered here.
-			var escort = npc.OwnerHandle == null && leader.IsPlayer;
+			var escort = leader.IsPlayer; // an escort or a pet: the escort follow decides its bind
 			if (!escort && npc.FormationBoundTo == leader.Handle)
 			{
 				TraceMove("follow-held", npc, npc.MoveFrom, npc.MoveEnd, npc.MoveSegmentSeconds);
@@ -410,9 +410,10 @@ namespace Faolan.GameServer.World
 
 			npc.FormationBoundTo = leader.Handle;
 
-			// A pet or an NPC-led formation takes its ring slot; an escort walks directly behind the player. Retail's
-			// escort task (a path plus a mode-8 child) is no substitute: sent once, the client walks the path and the
-			// mode-8 child only turns her to face the player, so she stops after the first step. The formation's cost -
+			// An NPC-led formation takes its ring slot, and a player's follower its FollowOffset: a pet behind and to one
+			// side, an escort straight behind. Retail's escort task (a path plus a mode-8 child) is no substitute: sent
+			// once, the client walks the path and the mode-8 child only turns her to face the player, so she stops after
+			// the first step. The formation's cost -
 			// up close it copies the player's strafes and turns - is why an escort stands down to facing once the player
 			// stops (WorldState's escort follow).
 			//
@@ -420,7 +421,7 @@ namespace Faolan.GameServer.World
 			// the model holds exactly; a streamed follower's first step has already advanced the model, and the client
 			// still has it at that step's start.
 			var (ox, oz) = escort
-				? (0f, -WorldState.EscortFormationDistance)
+				? WorldState.FollowOffset(npc)
 				: WorldState.FollowFormationOffset(npc.Handle);
 			var start = escort
 				? npc.Position
@@ -467,6 +468,43 @@ namespace Faolan.GameServer.World
 				if (viewer.Client != null && viewer.Knowledge.Known.Contains(npc.Handle))
 					await WorldIir.Send(viewer.Client, body);
 			}
+		}
+
+		/// <summary>
+		///     Tell a viewer that has just built this NPC's dynel about the walk it is already on, from where it now is.
+		/// </summary>
+		/// <remarks>
+		///     A segment is broadcast once, to the viewers that knew the NPC when it set off. A viewer that streams it in
+		///     mid-walk is sent it standing, so without this the client held it there while the model walked on - a
+		///     wander hop runs up to ~30u - and the NPC's next move snapped it the whole way. The rest of the walk is
+		///     sent the way the segment was: timed for a streamed chase or return, untimed for a hop.
+		/// </remarks>
+		public static Task SendNpcWalkInFlight(INetworkClient client, WorldEntity npc)
+		{
+			return WalkInFlight(npc) is { } walk
+				? WorldIir.Send(client, MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.Position, walk)))
+				: Task.CompletedTask;
+		}
+
+		/// <summary>
+		///     The rest of the segment the NPC is walking, from where the model has it now; null when it is not walking
+		///     one. Sent the way the segment was: timed for a streamed chase or return, untimed for a hop. The spawn record
+		///     carries it too (<see cref="NpcSpawnBuilder.WithMoveTask" />), so the dynel is built already walking.
+		/// </summary>
+		public static MoveTaskNode? WalkInFlight(WorldEntity npc)
+		{
+			if (npc.SegmentEnd is not { } end || npc.IsDead)
+				return null;
+
+			var dx = end.X - npc.Position.X;
+			var dz = end.Z - npc.Position.Z;
+			var remaining = MathF.Sqrt(dx * dx + dz * dz);
+			if (remaining < 0.05f)
+				return null;
+
+			return npc.MoveSegmentSeconds > 0f && npc.MoveSpeed > 0f
+				? MoveTaskNodes.WalkTimed(npc.Position, end, remaining / npc.MoveSpeed)
+				: MoveTaskNodes.Walk(npc.Position, end);
 		}
 
 		/// <summary>

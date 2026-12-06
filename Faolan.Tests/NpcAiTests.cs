@@ -318,6 +318,78 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void LeashedWalker_RunsHome_AndWalksAgainOnceThere()
+		{
+			// A patroller walks its beat (mode 1), but a leash sends it home at a run rather than trudging back past the
+			// player it gave up on; home again, it walks.
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			npc.MovementMode = 1;
+			npc.Position = new Vector3(WorldState.NpcLeashRange + 5f, 0, 0);
+			zone.Add(npc);
+			zone.Add(Player(2, WorldState.NpcLeashRange + 6f, 0));
+
+			var turned = world.Tick(0.5);
+			Assert.True(npc.Route.Returning);
+			Assert.Equal(2u, npc.CurrentMovementMode);
+			Assert.Equal(MovementSpeeds.DefaultIdle.Run, npc.MoveSpeed); // the segment home is stepped at the run
+			Assert.Contains(turned, e => e.Type == WorldTickEffectType.NpcExitCombat && e.Entity == npc); // viewers told: run
+
+			var toldWalk = false;
+			for (var i = 0; i < 400 && !toldWalk; i++)
+			{
+				foreach (var e in world.Tick(0.5))
+					toldWalk |= e.Type == WorldTickEffectType.NpcExitCombat && e.Entity == npc && !npc.Route.Returning;
+			}
+
+			Assert.True(toldWalk, "home again, viewers are told it walks");
+			Assert.Equal(1u, npc.CurrentMovementMode);
+		}
+
+		[Fact]
+		public void InAttackRange_TheMobHoldsItsGround_AsTheTargetMovesAroundIt()
+		{
+			// A target stepping round a mob it is already in reach of does not make it shuffle to a new ring slot: the
+			// shuffle reverses its last walk, which in combat starts a walk-back a beast cannot play.
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			zone.Add(npc);
+			var player = Player(2, 2, 0);
+			zone.Add(player);
+			world.Tick(0.5);
+			Assert.True(npc.InCombat);
+
+			foreach (var (x, z) in new[] { (0f, 2f), (-2f, 0.5f), (0.5f, -2f) })
+			{
+				player.Position = new Vector3(x, 0, z);
+				var effects = world.Tick(0.5);
+				Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcMove && e.Entity == npc);
+			}
+		}
+
+		[Fact]
+		public void AMoveStartingTheTickAStopComesDue_SendsNoStop()
+		{
+			// The last approach ended and its held stop comes due this tick, but the target has stepped off and the mob
+			// sets off again the same tick. The stop is built after the tick from the walk's end, so sending it would
+			// put the mob at the end of a segment it has not started, and the walk would snap it back.
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			npc.StopPending = true;
+			npc.ClientWalkRemaining = 0.05;
+			zone.Add(npc);
+			zone.Add(Player(2, 8, 0));
+
+			var effects = world.Tick(0.1);
+
+			Assert.Contains(effects, e => e.Type == WorldTickEffectType.NpcMove && e.Entity == npc);
+			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcStopped && e.Entity == npc);
+		}
+
+		[Fact]
 		public void LiveNpc_EmitsHeartbeat_OncePerInterval()
 		{
 			// An ordinary NPC's idle behaviour is the ambient animation, on its own per-entity clock - there is no

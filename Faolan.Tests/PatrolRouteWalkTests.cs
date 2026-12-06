@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using System.Numerics;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
+using Faolan.Tests.Support;
 using Xunit;
 
 namespace Faolan.Tests
@@ -12,6 +14,145 @@ namespace Faolan.Tests
 	// block instead of round it. These gates hold the walk on the polyline.
 	public class PatrolRouteWalkTests
 	{
+		[Fact]
+		public void DenseRoute_TheModelCoversExactlyItsSpeedAlongIt()
+		{
+			// Waypoints every 2u, as dense as a harvested street. Landing on each one from 0.75u short of it put the model
+			// ~0.6u ahead of the client per waypoint, which a long beat added up into a snap at the next segment.
+			var line = Enumerable.Range(0, 51).Select(i => new Vector3(0, 0, i * 2f)).ToArray();
+			var (world, npc) = Walker(line);
+
+			for (var i = 0; i < 100; i++) // 10s
+				world.Tick(0.1);
+
+			Assert.InRange(npc.Position.Z, WorldState.RouteWalkSpeed * 10f - 0.05f, WorldState.RouteWalkSpeed * 10f + 0.05f);
+		}
+
+		[Fact]
+		public void ResumingTheBeat_DropsTheChaseSegmentAndItsStop()
+		{
+			// Off its beat after a chase or a leash, with a segment still in flight and a stop held for its end. The beat
+			// replaces that segment on the client, so the model must not walk both, and the stop must not follow the
+			// beat out and halt it.
+			var street = new[] { new Vector3(0, 0, 0), new Vector3(0, 0, 100) };
+			var (world, npc) = Walker(street);
+			npc.Route.RouteReissueDue = false;
+			npc.Route.RouteInterrupted = true;
+			npc.Moving = true;
+			npc.StopPending = true;
+			npc.MoveSpeed = 5f;
+			npc.SegmentEnd = new Vector3(6, 0, 0);
+			npc.ClientWalkRemaining = 1.2;
+
+			var stopped = false;
+			var beatSent = false;
+			for (var i = 0; i < 10; i++) // 1s
+			{
+				foreach (var e in world.Tick(0.1))
+				{
+					stopped |= e.Type == WorldTickEffectType.NpcStopped && e.Entity == npc;
+					beatSent |= e.Type == WorldTickEffectType.NpcPatrol && e.Entity == npc;
+				}
+			}
+
+			Assert.True(beatSent);
+			Assert.False(stopped, "the held stop would halt the beat the client was just sent");
+			Assert.Null(npc.SegmentEnd);
+			// The first tick still walks the segment, as the client does until the beat reaches it; from then on only the
+			// beat is walked, back onto the polyline and along it.
+			Assert.Equal(0f, npc.Position.X, 3);
+			Assert.InRange(npc.Position.Z, WorldState.RouteWalkSpeed * 0.6f, WorldState.RouteWalkSpeed + 0.05f);
+		}
+
+		[Fact]
+		public void ResumingTheBeat_SendsItAtOnce_EvenWithAPauseLeftFromBeforeTheChase()
+		{
+			// A turnaround pause armed before the chase must not hold the beat when the walker comes back: the client
+			// walks the old segment out meanwhile, and a late beat starts it back where the model stood.
+			var street = new[] { new Vector3(0, 0, 0), new Vector3(0, 0, 100) };
+			var (world, npc) = Walker(street);
+			npc.Route.RouteReissueDue = false;
+			npc.Route.ArmRouteDwell(WorldState.RouteTurnaroundDwellSeconds);
+			npc.Route.RouteInterrupted = true;
+
+			Assert.Contains(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcPatrol && e.Entity == npc);
+		}
+
+		[Fact]
+		public void StreamedInMidWalk_TheViewerIsSentTheRestOfIt()
+		{
+			// A wander hop is sent once, to whoever knew the NPC when it set off; a viewer that builds it mid-hop must be
+			// told the rest, or it holds the NPC where it spawned while the model walks on.
+			var npc = WorldEntity.ForNpc(10, 4010, new Vector3(0, 0, 0), Quaternion.Identity, "Jungle Ape", EntityVitals.FromMax(100, 0, 100));
+			var viewer = new RecordingNetworkClient(0x02000001);
+
+			NpcBroadcaster.SendNpcWalkInFlight(viewer, npc).GetAwaiter().GetResult();
+			Assert.Empty(viewer.Sent); // standing: nothing to tell
+
+			npc.SegmentEnd = new Vector3(0, 0, 20);
+			npc.MoveSpeed = 5f;
+			NpcBroadcaster.SendNpcWalkInFlight(viewer, npc).GetAwaiter().GetResult();
+			Assert.Single(viewer.Sent);
+		}
+
+		[Fact]
+		public void StreamedIn_TheModelStandsUntilTheBeatIsSent()
+		{
+			// A viewer that streams a walker in is sent it standing and handed its beat RoutePatrolDelaySeconds later. A
+			// model that walked on meanwhile was ~9u down the beat when it was sent, and the NPC snapped there.
+			var street = new[] { new Vector3(0, 0, 0), new Vector3(0, 0, 100) };
+			var (world, npc) = Walker(street);
+			for (var i = 0; i < 20; i++) // walk a little, then a viewer streams it in mid-beat
+				world.Tick(0.1);
+			npc.Route.RouteReissueDue = false;
+			npc.Route.RoutePatrolDelayRemaining = WorldState.RoutePatrolDelaySeconds;
+			var streamedAt = npc.Position;
+
+			var beatSent = false;
+			for (var i = 0; i < 39; i++) // 3.9s: still inside the delay
+				beatSent |= world.Tick(0.1).Any(e => e.Type == WorldTickEffectType.NpcPatrol && e.Entity == npc);
+
+			Assert.False(beatSent);
+			Assert.Equal(streamedAt, npc.Position);
+
+			for (var i = 0; i < 2; i++)
+				beatSent |= world.Tick(0.1).Any(e => e.Type == WorldTickEffectType.NpcPatrol && e.Entity == npc);
+
+			Assert.True(beatSent, "the beat goes out once the delay has run");
+		}
+
+		[Fact]
+		public void SlowWalker_TheModelWalksItsBeatAtTheCreaturesOwnWalkSpeed()
+		{
+			// The client walks a mode-1 path task at the creature's own walk speed; a Jungle Ape's is 0.8 u/s. Stepped at
+			// the humanoid 2.2 the model ran far ahead of the ape the player saw, and the chase it sent on aggro snapped
+			// the ape forward onto the model.
+			var street = new[] { new Vector3(0, 0, 0), new Vector3(0, 0, 100) };
+			var (world, npc) = Walker(street);
+			npc.MovementMode = 1;
+			npc.IdleSpeeds = new MovementSpeeds(0.8f, 5f, 8f);
+			ZonePopulationLoader.PaceRoute(npc);
+
+			for (var i = 0; i < 100; i++) // 10s
+				world.Tick(0.1);
+
+			Assert.Equal(0.8f, npc.Route.RouteSpeed);
+			Assert.InRange(npc.Position.Z, 7.5f, 8.5f);
+		}
+
+		[Fact]
+		public void Walker_WithNoWalkSpeed_KeepsTheHumanoidWalk()
+		{
+			var (_, npc) = Walker([new Vector3(0, 0, 0), new Vector3(0, 0, 100)]);
+			npc.MovementMode = 1;
+			Assert.Equal(WorldState.RouteWalkSpeed, npc.ClientSpeed); // no imported set: the Default Movementset
+
+			npc.IdleSpeeds = new MovementSpeeds(0f, 5f, 8f);
+			ZonePopulationLoader.PaceRoute(npc);
+
+			Assert.Equal(WorldState.RouteWalkSpeed, npc.Route.RouteSpeed);
+		}
+
 		[Fact]
 		public void ClosedRoute_KeepsGoingRoundInTheSameDirection()
 		{

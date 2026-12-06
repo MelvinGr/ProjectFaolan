@@ -62,6 +62,16 @@ namespace Faolan.GameServer.World
 			return _combat.ApplyNpcDotTick(client, npcHandle, casterHandle, delta, spellId);
 		}
 
+		public Task ApplyPetHit(INetworkClient owner, uint targetHandle, uint petHandle, int damage)
+		{
+			return _combat.ApplyPetHit(owner, targetHandle, petHandle, damage);
+		}
+
+		public Task SendPetAttackAnimation(INetworkClient client, uint petHandle, uint targetHandle, uint damage, uint swingCounter, SwingDirection direction, NpcSwing swing)
+		{
+			return CombatService.SendNpcAttackAnimation(client, petHandle, damage, swingCounter, direction, 0, swing, targetHandle);
+		}
+
 		// The same op on a third port: the world tick applies the death penalty at the moment of death.
 		public Task ApplySelfBuff(INetworkClient client, uint wireSpellId)
 		{

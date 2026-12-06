@@ -649,9 +649,13 @@ namespace Faolan.GameServer.World
 		public uint MovementMode { get; set; } = 2;
 
 		// The mode the NPC moves in right now: an engaged NPC spawned walking runs at its target, as retail's chasers do
-		// (they close at ~6.9 u/s, the combat set's run, never its 2.2 walk); otherwise its spawn mode. Viewers are told
-		// with the combat-mode stat update (CharacterStatId.CurrentMovementMode, NpcBroadcaster.CombatModeBody).
-		public uint CurrentMovementMode => InCombat && MovementMode is 1 or 4 ? 2u : MovementMode;
+		// (they close at ~6.9 u/s, the combat set's run, never its 2.2 walk), and runs home again when it leashes;
+		// otherwise its spawn mode. Viewers are told with the combat-mode stat update
+		// (CharacterStatId.CurrentMovementMode, NpcBroadcaster.CombatModeBody).
+		public uint CurrentMovementMode => RunsFromWalk(InCombat || Route.Returning);
+
+		/// <summary>The mode to move in, given whether the NPC is fighting or running home: a walker runs then.</summary>
+		public uint RunsFromWalk(bool running) => running && MovementMode is 1 or 4 ? 2u : MovementMode;
 
 		// The movement sets this NPC's model moves by out of combat and in it (MonsterMovement), or null when its model
 		// has none imported. The client switches to the combat set with the combat-mode stat (InCombat): retail chases
@@ -852,6 +856,17 @@ namespace Faolan.GameServer.World
 		// If this entity is a pet, the handle of the owner (the summoner's client instance); null = not a pet. Set
 		// when the pet is bound via PetIIR owner-assign; QueuePetCommand validates the commander owns it.
 		public uint? OwnerHandle { get; set; }
+
+		/// <summary>
+		///     The mob a pet is fighting for its owner (<see cref="WorldState" />'s pet assist); null while it follows.
+		/// </summary>
+		public uint? PetTargetHandle { get; set; }
+
+		/// <summary>
+		///     The owner told the pet to stand down (the pet bar's Follow or Cease Fire): it follows and assists nothing
+		///     until an Assist or Defend command lifts it.
+		/// </summary>
+		public bool PetHoldFire { get; set; }
 		// The three component shapes: where an NPC lives and walks, what it shows, what a player knows.
 		public NpcRoute Route { get; } = new();
 		public NpcPresentation Presentation { get; } = new();

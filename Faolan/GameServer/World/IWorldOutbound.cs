@@ -382,5 +382,18 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		/// <param name="delta">The display-scale per-tick change; negative for harm.</param>
 		Task ApplyNpcDotTick(INetworkClient client, uint npcHandle, uint casterHandle, int delta, uint spellId);
+
+		/// <summary>
+		///     A pet's hit on the mob it is assisting its owner against, credited to the owner: their kill, their
+		///     experience, their loot.
+		/// </summary>
+		Task ApplyPetHit(INetworkClient owner, uint targetHandle, uint petHandle, int damage);
+
+		/// <summary>
+		///     A pet's swing animation at a mob, for one viewer: the NPC melee ack with the mob as its target rather than
+		///     the viewer.
+		/// </summary>
+		Task SendPetAttackAnimation(INetworkClient client, uint petHandle, uint targetHandle, uint damage, uint swingCounter, SwingDirection direction, NpcSwing swing);
+
 	}
 }
