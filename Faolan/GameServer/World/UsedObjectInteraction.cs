@@ -36,5 +36,5 @@ namespace Faolan.GameServer.World
 	///     straight through. Harvested per object, because nothing about the destination map distinguishes it - see
 	///     <c>WorldObject.DestinationPlayfieldClass</c>.
 	/// </param>
-	public readonly record struct ZoneLineDestination(uint DestMapId, Vector3? ArrivalPosition, string DestinationName, uint AcgPlayfieldClass = 0);
+	public readonly record struct ZoneLineDestination(uint DestMapId, Vector3? ArrivalPosition, string DestinationName, uint AcgPlayfieldClass = 0, Quaternion? ArrivalRotation = null);
 }

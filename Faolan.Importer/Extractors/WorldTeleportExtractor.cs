@@ -23,7 +23,9 @@ namespace Faolan.Importer.Extractors
 	// `AcgPlayfieldClass` is non-zero when the server answered this door with an ACG bind box instead of teleporting
 	// ; such a link carries no arrival, because the box's own n3Teleport names a spawn point rather than
 	// coordinates. A null arrival is already a real state here - the teleport falls back to the map default.
-	public sealed record TeleportLink(uint SourceMapId, string SourceName, float SrcX, float SrcY, float SrcZ, uint DestMapId, float? DestX, float? DestY, float? DestZ, string ConfirmKey = "", uint AcgPlayfieldClass = 0);
+	// `DestRotation` is the arrival facing a same-map announce states inline beside its position; null on a cross-map
+	// announce, whose inline transform is the zero/identity placeholder.
+	public sealed record TeleportLink(uint SourceMapId, string SourceName, float SrcX, float SrcY, float SrcZ, uint DestMapId, float? DestX, float? DestY, float? DestZ, string ConfirmKey = "", uint AcgPlayfieldClass = 0, Quaternion? DestRotation = null);
 
 	// Harvests zone-line teleport destinations from captured gameplay: a client UseObject (BehaviorControlCenterIIR
 	// actionType 0x12) on a door (DoorFullUpdateIIR 0x33A56FB0 or SimpleDynelFullUpdateIIR 0x66AEDD50) followed by the
@@ -207,7 +209,7 @@ namespace Faolan.Importer.Extractors
 					{
 						links.Add(new TeleportLink(currentMap, used.Name, used.X, used.Y, used.Z, destMap, arrival.X, arrival.Y, arrival.Z, confirmMapId == destMap
 							? confirmKey
-							: ""));
+							: "", DestRotation: arrive.Spawn == null ? arrive.Rotation : null));
 					}
 
 					break;
