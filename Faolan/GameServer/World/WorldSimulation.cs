@@ -733,9 +733,10 @@ namespace Faolan.GameServer.World
 					// combat mode. A move effect generated the tick it died, or processed across an await after the
 					// player's kill ran OnNpcKilled and sent the death pose, would override that pose and walk or
 					// re-animate the corpse, so a patrolling NPC appears to walk off and vanish instead of dying in
-					// place. Only the corpse-lifecycle effects - linger to loot, respawn, fade - apply once dead.
+					// place. Only the corpse-lifecycle effects - linger to loot, respawn, fade - apply once dead, and the
+					// aggro release, which is the death's own consequence and animates nothing.
 					if (effect.Entity.IsDead && effect.Type is not (WorldTickEffectType.NpcCorpseLootDropped or WorldTickEffectType.NpcCorpseFaded or WorldTickEffectType.NpcCorpseQuit
-						    or WorldTickEffectType.NpcCorpseRemoved or WorldTickEffectType.NpcRespawned or WorldTickEffectType.LootExpired))
+						    or WorldTickEffectType.NpcCorpseRemoved or WorldTickEffectType.NpcRespawned or WorldTickEffectType.LootExpired or WorldTickEffectType.NpcAggroReleased))
 						continue;
 
 					switch (effect.Type)
@@ -830,11 +831,21 @@ namespace Faolan.GameServer.World
 							if (NpcAutoAttackEnabled)
 							{
 								await _output.BroadcastNpcCombatMode(effect.Entity, effect.Type == WorldTickEffectType.NpcEnterCombat);
-								// On engage, also push the aggro so the threat is visible.
+								// On engage, also push the aggro so the threat is visible; on disengage, release it.
 								if (effect is { Type: WorldTickEffectType.NpcEnterCombat, Target: not null })
 									await _output.BroadcastNpcAggro(effect.Entity, effect.Target);
+								else if (effect is { Type: WorldTickEffectType.NpcExitCombat, Target: not null })
+									await _output.ReleaseNpcAggro(effect.Entity, effect.Target);
 							}
 
+							break;
+						}
+
+						case WorldTickEffectType.NpcAggroReleased:
+						{
+							// The NPC died engaged: release its aggro on the player, so the client leaves combat.
+							if (NpcAutoAttackEnabled)
+								await _output.ReleaseNpcAggro(effect.Entity, effect.Target!);
 							break;
 						}
 

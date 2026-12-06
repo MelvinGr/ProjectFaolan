@@ -233,6 +233,40 @@ namespace Faolan.Tests
 			Assert.False(npc.InCombat);
 		}
 
+		// The engage puts the NPC on the player's hate list, and that is the client's "in combat". Both ends of the fight
+		// must hand that player back to the broadcaster for release, or the player stays in combat for good: the
+		// disengage carries it on NpcExitCombat, and a kill - which clears InCombat without the disengage path -
+		// raises NpcAggroReleased once, on the corpse's first tick.
+		[Fact]
+		public void Tick_EndOfAFight_HandsTheEngagedPlayerBackForRelease()
+		{
+			var world = new WorldState();
+			var npc = WorldEntity.ForNpc(10, 2040, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			var player = Player(1, 5, 0);
+			world.Place(npc, 2040, new Vector3(0, 0, 0), Quaternion.Identity);
+			world.Place(player, 2040, player.Position, Quaternion.Identity);
+
+			world.Tick(0.1);
+			Assert.Same(player, npc.AggroTarget);
+
+			// Disengage: the exit effect names the player it was fighting.
+			player.Position = new Vector3(500, 0, 0);
+			var exit = Assert.Single(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcExitCombat);
+			Assert.Same(player, exit.Target);
+			Assert.Null(npc.AggroTarget);
+
+			// Re-engage, then kill it: the corpse releases the player once.
+			player.Position = new Vector3(5, 0, 0);
+			world.Tick(0.1);
+			npc.Vitals.ApplyHealthDelta(-100);
+			npc.MarkDead();
+
+			var released = Assert.Single(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcAggroReleased);
+			Assert.Same(player, released.Target);
+			Assert.DoesNotContain(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcAggroReleased);
+		}
+
 		// The two sides of the shield rose are owned by different ends. A player enters the world already guarding
 		// the retail default (one shield per arc) and the tick never touches it - it is the client that moves a player's
 		// guard, and it uploads each change. An NPC is the mirror: no rose at all until the tick rolls one on engage.

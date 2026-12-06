@@ -29,6 +29,12 @@ namespace Faolan.GameServer.World
 		Task BroadcastNpcAggro(WorldEntity npc, WorldEntity target);
 
 		/// <summary>
+		///     Release an NPC's aggro on the player it engaged, when it disengages or dies: the counterpart of
+		///     <see cref="BroadcastNpcAggro" />, without which the player's client never leaves combat.
+		/// </summary>
+		Task ReleaseNpcAggro(WorldEntity npc, WorldEntity target);
+
+		/// <summary>
 		///     Broadcast an NPC's combat-mode change - engaged draws the weapon, disengaged sheathes it - to the players
 		///     who can see it, as the captured stat-20 update. Without it the NPC swings empty-handed.
 		/// </summary>

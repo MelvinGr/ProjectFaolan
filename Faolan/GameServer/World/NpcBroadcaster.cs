@@ -138,6 +138,59 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     Releases an NPC's aggro on the player it engaged, when it disengages or dies - the counterpart of
+		///     <see cref="BroadcastNpcAggro" />.
+		/// </summary>
+		/// <remarks>
+		///     The engage puts the NPC on the player's hate list and raises the player's threat level, and the client takes
+		///     those as the player being in combat: with nothing taking them back, the player stayed in combat for good after
+		///     a fight and every out-of-combat action ("prohibited while in combat") was refused. This takes the NPC off the
+		///     hate list (count 0) and, once no other live NPC is still engaged on the player, drops the threat level to 0
+		///     with the bool clear - the inverse of the 0/1 then 1/1 pair the engage opens with.
+		///     <para>
+		///         Retail's own release records are not in a capture this was written against, so their shape is the
+		///         engage's mirrored, and verified in-client: the player leaves combat once the fight is over.
+		///     </para>
+		/// </remarks>
+		public async Task ReleaseNpcAggro(WorldEntity npc, WorldEntity target)
+		{
+			if (target == null)
+				return;
+
+			var zone = _sim.World.ZoneForEntity(npc);
+			var stillEngaged = zone.Entities.Any(e => !ReferenceEquals(e, npc) && !e.IsPlayer && !e.IsDead && e.InCombat && ReferenceEquals(e.AggroTarget, target));
+
+			var unhate = HateListUpdateCodec.Build(target.Handle, npc.Handle, count: 0);
+			var calm = stillEngaged ? null : ThreatLevelCodec.Build(target.Handle, 0, 0);
+
+			var sentToTarget = false;
+			foreach (var viewer in zone.PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client == null || !viewer.Knowledge.Known.Contains(npc.Handle))
+					continue;
+
+				await Send(viewer.Client);
+				sentToTarget |= ReferenceEquals(viewer, target);
+			}
+
+			// The engaged player is the one whose combat state hangs on this, so it gets the release even when it has
+			// walked out of the NPC's range (a leash is exactly that).
+			if (!sentToTarget && target.Client != null)
+				await Send(target.Client);
+
+			_logger.LogInformation("Combat: {Npc} 0x{Npc:X8} released its aggro on {Player} ({State}).", npc.Name, npc.Handle, target.Name,
+				stillEngaged ? "other NPCs still engaged - threat kept" : "threat 0, out of combat");
+			return;
+
+			async Task Send(INetworkClient client)
+			{
+				await WorldIir.Send(client, unhate);
+				if (calm != null)
+					await WorldIir.Send(client, calm);
+			}
+		}
+
+		/// <summary>
 		///     A scripted exit: the NPC walks to a point and then leaves the world. Casilda's <c>RunToTortage</c> is
 		///     the case it exists for - her escort is over, so she heads for the city gate and is gone.
 		/// </summary>
