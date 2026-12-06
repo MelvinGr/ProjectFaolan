@@ -1132,6 +1132,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<int?>("ConditionQuestState")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint?>("MapId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<uint>("NodeId")
                         .HasColumnType("INTEGER");
 
@@ -1193,6 +1196,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<uint>("NpcTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("TradeLineId")
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("Verified")
@@ -1804,6 +1810,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("MaxDamage")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("MaxStackSize")
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("MinDamage")
@@ -2584,6 +2593,12 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<float>("RotationZ")
                         .HasColumnType("REAL");
 
+                    b.Property<uint?>("ShowFromQuestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("ShowWhileQuestId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<uint?>("SightSkill")
                         .HasColumnType("INTEGER");
 
@@ -2604,6 +2619,10 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasIndex("NpcSpawnAreaId");
 
                     b.HasIndex("NpcTemplateId");
+
+                    b.HasIndex("ShowFromQuestId");
+
+                    b.HasIndex("ShowWhileQuestId");
 
                     b.HasIndex("MapId", "PositionX", "PositionY", "PositionZ", "ClassId")
                         .IsUnique();
@@ -3373,6 +3392,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("Sequence")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint?>("SpentItemId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<uint>("SubId")
                         .HasColumnType("INTEGER");
 
@@ -3415,6 +3437,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasIndex("QuestItemId");
 
                     b.HasIndex("RegionId");
+
+                    b.HasIndex("SpentItemId");
 
                     b.HasIndex("TargetTemplateId");
 
@@ -4309,6 +4333,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<uint>("ObjectId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("PickupItemId")
                         .HasColumnType("INTEGER");
 
                     b.Property<float>("PositionX")
@@ -5560,11 +5587,25 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "ShowFromQuest")
+                        .WithMany()
+                        .HasForeignKey("ShowFromQuestId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "ShowWhileQuest")
+                        .WithMany()
+                        .HasForeignKey("ShowWhileQuestId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Map");
 
                     b.Navigation("NpcSpawnArea");
 
                     b.Navigation("NpcTemplate");
+
+                    b.Navigation("ShowFromQuest");
+
+                    b.Navigation("ShowWhileQuest");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnArea", b =>
@@ -5725,6 +5766,10 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .WithMany()
                         .HasForeignKey("RegionId");
 
+                    b.HasOne("Faolan.Core.Database.Tables.Item", "SpentItem")
+                        .WithMany()
+                        .HasForeignKey("SpentItemId");
+
                     b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "TargetTemplate")
                         .WithMany()
                         .HasForeignKey("TargetTemplateId");
@@ -5801,6 +5846,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Navigation("QuestItem");
 
                     b.Navigation("Region");
+
+                    b.Navigation("SpentItem");
 
                     b.Navigation("TargetTemplate");
 
