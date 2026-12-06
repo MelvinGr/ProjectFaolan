@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
@@ -92,7 +93,7 @@ namespace Faolan.GameServer.World
 			var handle = _handles.Next();
 			var body = NpcSpawnBuilder.BuildFromType(boss, handle, position, rotation, zone.PlayfieldToken,
 				normalsetOverride: zone.IsEpic ? EpicDecorations.NormalsetFor(boss.StatCore) : null);
-			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, boss.Name, EntityVitals.FromMax(bossHealth, 0, bossHealth), boss.TemplateId);
+			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, boss.Name, VitalsFromWireHealth(bossHealth), boss.TemplateId);
 			entity.InstanceId = zone.InstanceId;
 			entity.Level = bossLevel;
 			entity.Disposition = WorldEntity.DispositionHostile; // the trap has sprung - the boss attacks
@@ -132,7 +133,7 @@ namespace Faolan.GameServer.World
 			var zone = _sim.World.ZoneForEntity(boss);
 			var encounter = await _database.GetNpcEncounter(zone.MapId, lureTemplateId);
 			var handle = _handles.Next();
-			var entity = WorldEntity.ForNpc(handle, zone.MapId, boss.Position, boss.Rotation, lure.Name, EntityVitals.FromMax(lureHealth, 0, lureHealth), lure.TemplateId);
+			var entity = WorldEntity.ForNpc(handle, zone.MapId, boss.Position, boss.Rotation, lure.Name, VitalsFromWireHealth(lureHealth), lure.TemplateId);
 			entity.InstanceId = zone.InstanceId;
 			entity.Level = lureLevel;
 			entity.SpawnBody = NpcSpawnBuilder.BuildFromType(lure, handle, boss.Position, boss.Rotation, zone.PlayfieldToken,
@@ -211,6 +212,20 @@ namespace Faolan.GameServer.World
 			entity.ClassComboIds = await _combos.NpcClassComboIds(equipment, entity.Level, type.StatCore?.ComboClass);
 		}
 
+		/// <summary>
+		///     Killable vitals for a type-built NPC, from its stat core's health.
+		/// </summary>
+		/// <remarks>
+		///     <c>NpcStatCore.Health</c> is the wire value, scaled ×100 like the wire <c>HealthMax</c>, while
+		///     <see cref="EntityVitals" /> holds player-facing hit points (Saddur: stat core 46000, placement 460). Used
+		///     unscaled, a level-5 Bat Demon got 18000 hit points instead of 180 and never visibly lost health.
+		/// </remarks>
+		internal static EntityVitals VitalsFromWireHealth(uint wireHealth)
+		{
+			var health = Math.Max(1u, wireHealth / CharacterStatId.HealthMax.GetScale());
+			return EntityVitals.FromMax(health, 0, health);
+		}
+
 		private async Task SpawnAmbusher(Zone zone, NpcAmbush ambush, Vector3 position, Quaternion rotation)
 		{
 			var type = await _database.GetNpcByTemplateId(ambush.NpcTemplateId);
@@ -223,7 +238,7 @@ namespace Faolan.GameServer.World
 			}
 
 			var handle = _handles.Next();
-			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, type.Name, EntityVitals.FromMax(health, 0, health), type.TemplateId);
+			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, type.Name, VitalsFromWireHealth(health), type.TemplateId);
 			entity.InstanceId = zone.InstanceId;
 			entity.Level = level;
 			entity.Disposition = WorldEntity.DispositionHostile; // it is an ambush - it attacks on arrival
