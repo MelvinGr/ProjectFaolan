@@ -24,6 +24,12 @@ namespace Faolan.Core.Database.Repositories
 		Task<Ability[]> GetMountAbilities(uint characterId);
 		Task<Combo[]> GetClassCombos(uint level, ConanClass @class);
 		Task<Combo[]> GetClassCombosUnlockedBetween(ConanClass @class, uint fromLevelExclusive, uint toLevelInclusive);
+
+		/// <summary>
+		///     The wire feat ids the client's feat-class schedule auto-trains for <paramref name="class" /> at exactly
+		///     <paramref name="level" />, in the order a ding to that level grants them as <c>CharacterActionIIR</c>s.
+		/// </summary>
+		Task<uint[]> GetClassAutotrainFeatsAt(ConanClass @class, uint level);
 		Task<Combo[]> GetCombos();
 		Task<ClassComboScaling[]> GetClassComboScalings();
 		Task<uint[]> GetClassSpellsUnlockedBetween(ConanClass @class, uint fromLevelExclusive, uint toLevelInclusive);
@@ -110,6 +116,19 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.ClassCombos.Where(cc => cc.Class == @class && cc.Level > fromLevelExclusive && cc.Level <= toLevelInclusive).Include(cc => cc.Combo).Select(cc => cc.Combo).ToArrayAsync();
+		}
+
+		public async Task<uint[]> GetClassAutotrainFeatsAt(ConanClass @class, uint level)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			// Retail's order: the feat's base index, then its wire id (every barbarian ding from 2 to 13). A feat with no
+			// map row sorts last.
+			var rows = await (from e in ctx.FeatClassEntries.Where(e => e.Autotrain && e.Class == @class && e.Level == level)
+							  join m in ctx.FeatIdMaps on e.FeatId equals m.WireFeatId into maps
+							  from m in maps.DefaultIfEmpty()
+							  select new { e.FeatId, BaseIndex = m == null ? uint.MaxValue : m.BaseIndex }).ToListAsync();
+
+			return rows.OrderBy(r => r.BaseIndex).ThenBy(r => r.FeatId).Select(r => r.FeatId).Distinct().ToArray();
 		}
 
 		/// <summary>
