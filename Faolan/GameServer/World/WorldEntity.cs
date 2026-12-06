@@ -106,9 +106,9 @@ namespace Faolan.GameServer.World
 		// `playerenter(3)`), so re-firing it every tick while the player burns would be wrong.
 		public uint? CurrentHazardId { get; set; }
 
-		// The creature's death-animation behaviorId (the death BccIIR field-1), from its NpcTemplate. Defaults to the
-		// humanoid biped death (DeathSequence.HumanoidDeathBehaviorId); overridden per-type where harvested (demon /
-		// quadruped). Read by CombatService.OnNpcKilled when it sends the death BccIIR.
+		// The creature's death-animation behaviorId (the death BccIIR field-1): its NpcTemplate's harvested one, else its
+		// body's (NpcBodies.DeathBehaviorId), stamped by every spawn path. Read by CombatService.OnNpcKilled when it sends
+		// the death BccIIR.
 		public uint DeathBehaviorId { get; set; } = DeathSequence.HumanoidDeathBehaviorId;
 
 		// How long that animation runs for this creature, in centiseconds - from its NpcTemplate. Null for a creature

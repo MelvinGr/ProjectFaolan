@@ -124,11 +124,10 @@ namespace Faolan.GameServer.Combat
 		/// <remarks>
 		///     Matched on the 1-10 barbarian capture's named actors against their placements' main and off hand: 2h edge
 		///     (Tortage Pirate), 2h blunt (Saddur, Scavenger Lackey), two daggers (Scavenger Lackey), two one-handers
-		///     (Poacher, Pillager, Head Poacher), polearm (Bat Pict Mauler, Pillager), no weapon on a humanoid (Flesheater,
-		///     Slave of Acheron) and on a beast (Jungle Ape, Ape King, Ehtuu-Agh's Panther). <paramref name="humanoid" />
-		///     is whether the spawn carries a morph table, the same harvest-dependent test <see cref="Initiates" /> uses.
+		///     (Poacher, Pillager, Head Poacher), polearm (Bat Pict Mauler, Pillager). With no weapon the family is the
+		///     body's: see <see cref="NpcSwing" />.
 		/// </remarks>
-		public static NpcSwing Swing(IEnumerable<INpcEquipment>? equipment, bool humanoid)
+		public static NpcSwing Swing(IEnumerable<INpcEquipment>? equipment, NpcBody body)
 		{
 			var main = CategoryIn(equipment, MainHandPos);
 			var off = CategoryIn(equipment, OffHandPos);
@@ -144,7 +143,12 @@ namespace Faolan.GameServer.Combat
 				Polearm                                                                   => NpcSwing.Polearm,
 				OneHandEdge or OneHandBlunt when off is OneHandEdge or OneHandBlunt       => NpcSwing.DualOneHand,
 				_ when WeaponCategories.Contains(main) || WeaponCategories.Contains(off) => NpcSwing.ArmedFallback,
-				_                                                                         => humanoid ? NpcSwing.UnarmedHumanoid : NpcSwing.UnarmedBeast
+				_ => body switch
+				{
+					NpcBody.Quadruped => NpcSwing.UnarmedBeast,
+					NpcBody.Creature  => NpcSwing.UnarmedCreature,
+					_                 => NpcSwing.UnarmedHumanoid
+				}
 			};
 		}
 

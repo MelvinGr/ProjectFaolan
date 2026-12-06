@@ -38,8 +38,8 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// <summary>
 		///     The behaviourId is the creature's death animation and is creature-type specific - decoded across the corpus by
 		///     the importer's NpcDeathBehaviorExtractor: 41877 humanoid biped, 17036 demon or large caster, 215333 quadruped
-		///     or beast. It is harvested per NpcTemplate (DeathBehaviorId) and passed in; un-harvested types default to the
-		///     humanoid one.
+		///     or beast. It is harvested per NpcTemplate (DeathBehaviorId) and passed in; an un-harvested type takes its
+		///     body's (the server's NpcBodies.DeathBehaviorId), and a caller that names none gets the humanoid one.
 		/// </summary>
 		public const uint HumanoidDeathBehaviorId = 41877;
 
