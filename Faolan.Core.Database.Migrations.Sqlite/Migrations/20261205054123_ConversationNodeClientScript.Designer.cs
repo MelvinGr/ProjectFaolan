@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
 {
     [DbContext(typeof(DatabaseContext))]
-    [Migration("20261205051647_ConversationNodeClientScript")]
+    [Migration("20261205054123_ConversationNodeClientScript")]
     partial class ConversationNodeClientScript
     {
         /// <inheritdoc />
@@ -1135,9 +1135,6 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<int?>("ConditionQuestState")
                         .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MapId")
-                        .HasColumnType("INTEGER");
-
                     b.Property<uint>("NodeId")
                         .HasColumnType("INTEGER");
 
@@ -2193,26 +2190,6 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.ToTable("MapRegionVertices");
                 });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MonsterMovement", b =>
-                {
-                    b.Property<uint>("MonsterDataId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<uint>("CombatMovementSetId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<uint>("IdleMovementSetId")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("MonsterDataId");
-
-                    b.HasIndex("CombatMovementSetId");
-
-                    b.HasIndex("IdleMovementSetId");
-
-                    b.ToTable("MonsterMovements");
-                });
-
             modelBuilder.Entity("Faolan.Core.Database.Tables.MorphTarget", b =>
                 {
                     b.Property<uint>("Id")
@@ -2254,29 +2231,6 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         {
                             t.HasCheckConstraint("CK_Mount_Quality", "Quality IN (0, 1, 2, 3, 4, 5)");
                         });
-                });
-
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MovementSet", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<float>("RunSpeed")
-                        .HasColumnType("REAL");
-
-                    b.Property<float>("SprintSpeed")
-                        .HasColumnType("REAL");
-
-                    b.Property<float>("WalkSpeed")
-                        .HasColumnType("REAL");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("MovementSets");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.NameFilterTerm", b =>
@@ -4305,9 +4259,6 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("ObjectId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("PickupItemId")
-                        .HasColumnType("INTEGER");
-
                     b.Property<float>("PositionX")
                         .HasColumnType("REAL");
 
@@ -5313,25 +5264,6 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .IsRequired();
 
                     b.Navigation("Region");
-                });
-
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MonsterMovement", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.MovementSet", "CombatMovementSet")
-                        .WithMany()
-                        .HasForeignKey("CombatMovementSetId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Faolan.Core.Database.Tables.MovementSet", "IdleMovementSet")
-                        .WithMany()
-                        .HasForeignKey("IdleMovementSetId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("CombatMovementSet");
-
-                    b.Navigation("IdleMovementSet");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.Mount", b =>

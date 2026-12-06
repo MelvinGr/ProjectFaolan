@@ -68,7 +68,7 @@ namespace Faolan.Importer.Modules
 		// Needs only the database - the facts are decoded, not extracted, so this module runs without a captures dir.
 		public ImportSource Source => ImportSource.Db;
 
-		public string Description => "Server-acted spell effects: pet summons + the fatality proc (#307/#140).";
+		public string Description => "Server-acted spell effects: pet summons + the fatality proc.";
 		public string Name => "spell-effects";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)
@@ -131,7 +131,7 @@ namespace Faolan.Importer.Modules
 
 			await ctx.Db.SaveChangesAsync();
 			return new ImportResult($"{rows.Count} spell effect(s): {inserted} new, {updated} updated; " +
-				$"{summons.Count} of {summonSpells.Count} catalogued summons resolved to a creature we hold ({unresolved} unresolved, #640).");
+				$"{summons.Count} of {summonSpells.Count} catalogued summons resolved to a creature we hold ({unresolved} unresolved).");
 		}
 
 		// Every summonable creature type name, lower-cased for matching - what the PETS module lifts onto its types.

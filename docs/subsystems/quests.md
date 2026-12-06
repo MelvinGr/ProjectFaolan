@@ -352,8 +352,7 @@ reward once per stage. See [questc-region-decode.md](../re/questc-region-decode.
 live Tortage chain, and `10830 Rescue Arias` at 715, whose completion ding the corpus bounds at ≥ 532. The importer's
 merge refreshes all of `MoneyReward` / `XpReward` / `FieldF0` / `FieldF8` on an existing row; refreshing only some of
 them leaves an older harvest's zeros in place for good. The other ~5,000 pay nothing, which is knowingly short of
-retail rather than complete — the rest of this section is why no number can be put there (open work tracked in Gitea
-#859).
+retail rather than complete — the rest of this section is why no number can be put there.
 
 ### Items: what a quest grants, offers and previews
 
@@ -369,7 +368,7 @@ corpus by `QuestRewardListsCorpusTests`):
 
 On a line's last step the line reward folds into the quest's own set — 574 captured last-step records carry their
 line's catalog lists as `obj1`/`obj2` — so a final quest with nothing harvested grants and offers the line's lists
-(`GetQuestGuaranteedRewards` / `GetQuestRewardOptions`), as the corpus observes. Open work tracked in Gitea #893.
+(`GetQuestGuaranteedRewards` / `GetQuestRewardOptions`), as the corpus observes.
 
 **The reward window carries both of the quest's own lists.** `QuestRewardNotifyIIR`'s offer is
 `[quest][granted count][granted…][option count][options…][5 trailing words]`: `obj1` then `obj2`, each element ending
@@ -475,7 +474,7 @@ those objectives cannot complete — 51 of the 74 referenced items are uncatalog
 but their templates are `RDBH`-encrypted with a per-item key only a capture yields, so this is a catalog-coverage
 gap, not a quest bug.
 
-**The gap is entirely capture-blocked** (`--report world-object-items`; open work tracked in Gitea #824). Of the 227
+**The gap is entirely capture-blocked** (`--report world-object-items`). Of the 227
 distinct item templates that world objects point at and `Items` does not hold — 1,616 objects between them — all 227
 are shipped by the client in RDB 1000020/1000620. So every one is the same story: the template is right there and we
 hold no key, which is a dead end by construction (the key is server-assigned, random per item, and only ever arrives
@@ -888,8 +887,7 @@ the second gate rather than a replacement — and neither cutoff can be narrowed
 number inside an unobserved gap would be inventing data. The
 journal is capture-derived, so "started" is a lower bound; that biases toward calling a line *unstarted*,
 which shrinks the zero-exception population rather than weakening it. And 15% of silver and 20% of gold `!`
-land on NPCs with no quest relation in the shipped data at all — a harvest gap, not a rule. Open work tracked in
-Gitea #848.
+land on NPCs with no quest relation in the shipped data at all — a harvest gap, not a rule.
 
 ### What the server sends
 
@@ -918,7 +916,7 @@ The full rule cannot demonstrate a positive hit, and the reason is sampling rath
 the 50 silver packets whose viewer level the corpus captured sits on an NPC the quest harvest holds no
 relation for. The line clause needs no viewer level, has nine times the evidence, and recovers 80%. The 6
 over-lights are Battlemaster Bronwith (×4) and Cavan (×2) — both never lit by retail, and both the third gate's
-business. Open work tracked in Gitea #857.
+business.
 
 **The quest's `MapId` does not gate the marker.** It is the objective's marker *pin* — where the quest sends
 you — not where its giver stands, and the two differ for 15 of the 28 giver quests in the shipped data:
@@ -996,7 +994,7 @@ word after the marker reads 2 where every full list reads 1, which looks like a 
 **Sent only when the dropped quest was the last active one in its line.** All six captured Removes name a line
 whose section is going away — two are the deletes, the rest a zone change out of the area — so "the line still has
 quests" is a case the corpus does not cover. Guessing there risks hiding entries that should still show, which is
-worse than a stale panel; the journal is correct on the next login either way. Open work tracked in Gitea #482.
+worse than a stale panel; the journal is correct on the next login either way.
 
 ## ReachArea: the marker is a pin, the region is the trigger
 
@@ -1075,7 +1073,7 @@ back, which one column cannot express.
 
 They are also read differently. The visibility map deliberately reveals a gated NPC to every quest that targets it
 (killing Tuut completes the only quest that reveals him, so without the widening his looted-for key would become
-unobtainable; open work tracked in Gitea #574); `GetStoryKillTargets` is a property of the
+unobtainable); `GetStoryKillTargets` is a property of the
 target and does no such widening.
 
 A placement that no goal names is staged by the spawn row itself: `NpcSpawn.ShowWhileQuestId` streams that one spawn
@@ -1351,7 +1349,7 @@ The goal is wired normally and the gate is enforced at the trigger, by
 need a re-harvest the day the gate can be evaluated.
 
 - **Level** is checked against the character's level.
-- **Faction rank cannot be evaluated** (no faction system; open work tracked in Gitea #310), so it resolves to `null`
+- **Faction rank cannot be evaluated** (no faction system), so it resolves to `null`
   and unknown is not met. The three rank-gated goals stay inert until `QuestProgressionService.ResolveFactionRank` can
   answer — no goal re-wired, no capture re-harvested. That method is the single seam.
 
@@ -1387,5 +1385,3 @@ Applying it wires nothing, for these reasons:
 **A talk goal needs conversation data, not just an NPC.** `AdvanceTalkGoals` runs only after a greeting is
 served (`TryReplayConversation` returns early when no screen matches), so an NPC with no `ConversationNode` rows
 can never complete one. Any auto-typing rule must gate on both — exactly as the delivery rule gates on the recipient being in the catalog.
-
-Open work tracked in Gitea #358 and #521.

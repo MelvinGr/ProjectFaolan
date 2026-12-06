@@ -13,12 +13,10 @@ namespace Faolan.Core.Network.Constants
 	public static class SpellMetaTypes
 	{
 		// LDB 55200/427. Carried at 100%: knockback immunity, a different quantity from the KnockbackResistance stat.
-		// Open work tracked in Gitea #496.
 		public const uint Knockback = 427;
 
 		// LDB 55200/2005. Carried at 100%, always alongside the `Criminal Protection` buff (spell 3880938) and
 		// removed in the same frame the buff ends: the team-mate exemption from the criminal system.
-		// Open work tracked in Gitea #503.
 		public const uint CriminalTeam = 2005;
 
 		// The only percentage the corpus carries, on both metatypes and in both directions. 100 = immune.

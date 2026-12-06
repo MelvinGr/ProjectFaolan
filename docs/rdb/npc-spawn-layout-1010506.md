@@ -130,7 +130,7 @@ to it), and it counts every skip:
   than in this type.
 
 So the coverage gap is eight playfields wide, and the 384 are a decode question about what the high id space means
-rather than an import gap. Open work tracked in Gitea #886.
+rather than an import gap.
 
 ## How a CAPTURED spawn relates to an area
 

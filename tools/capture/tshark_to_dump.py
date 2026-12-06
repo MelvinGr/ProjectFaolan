@@ -6,7 +6,7 @@
 #   tshark -r capture.pcapng -o tcp.analyze_sequence_numbers:FALSE -T json \
 #     | tools/capture/tshark_to_dump.py > capture.tshark.json
 #
-# Drop-in replacement for the old tshark_to_dump.jq (#106): byte-for-byte the same dump, but
+# Drop-in replacement for the old tshark_to_dump.jq: byte-for-byte the same dump, but
 # Python's C-accelerated json parser is ~10x faster than the jq pass on large captures
 # (131 MB tshark JSON: ~11.7 s jq -> ~1.1 s here), and it drops the jq dependency.
 #
@@ -83,9 +83,9 @@ def reshape(frames):
                 "ReceiverClass": fields.get("faolan.pkt.receiver_class"),
                 "ReceiverInstance": fields.get("faolan.pkt.receiver_instance"),
                 "Crc32": fields.get("faolan.pkt.crc"),
-                # The method's registration constant - the varint the opcode and the bytes after it form
-                # (Gitea #610). Replaces the old HeaderExtraHex, which rendered that varint's trailing groups
-                # as if they were a field of their own.
+                # The method's registration constant - the varint the opcode and the bytes after it form.
+                # Replaces the old HeaderExtraHex, which rendered that varint's trailing groups as if they were a
+                # field of their own.
                 "MethodId": fields.get("faolan.pkt.method_id"),
                 "BodyHex": dehex(fields.get("faolan.pkt.body") or fields.get("faolan.chat.body") or ""),
             })

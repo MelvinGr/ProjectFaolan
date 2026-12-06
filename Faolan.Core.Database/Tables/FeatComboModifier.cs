@@ -54,7 +54,6 @@ namespace Faolan.Core.Database.Tables
 		/// <summary>
 		///     The combo's reuse-time delta, same units and same signedness: -6000 = -60.00% cooldown. 0 when the
 		///     record does not touch the cooldown. Nothing consumes it yet; the recast path that would is unbuilt.
-		///     Open work tracked in Gitea #271.
 		/// </summary>
 		public int CooldownPercentHundredths { get; set; }
 

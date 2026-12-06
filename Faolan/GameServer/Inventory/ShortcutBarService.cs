@@ -71,7 +71,7 @@ namespace Faolan.GameServer.Inventory
 			var flag = body.ReadUInt32();
 			var container = body.ReadUInt32();
 
-			_logger.LogInformation("UpdateShortcut bar-page slot 0x{Slot:X4} flag={Flag} container=0x{Container:X} (#71; log-only).", slot, flag, container);
+			_logger.LogInformation("UpdateShortcut bar-page slot 0x{Slot:X4} flag={Flag} container=0x{Container:X} (log-only).", slot, flag, container);
 			return Task.CompletedTask;
 		}
 
@@ -84,7 +84,7 @@ namespace Faolan.GameServer.Inventory
 		{
 			var shortcuts = await _database.GetCharacterShortcuts(client.Session.Character.Id);
 			await client.SendAsync(new Rpc(ReplySender, client.Endpoint(RpcInterfaces.GameCharInterfaceType), GameCharInterfaceMethods.DispatchShortcutBarReply, ShortcutBarReplyCodec.Build(client.Session.Character.Id, shortcuts)));
-			_logger.LogInformation("ShortcutBarReply: restored {Count} hotbar shortcut(s) (#71).", shortcuts.Length);
+			_logger.LogInformation("ShortcutBarReply: restored {Count} hotbar shortcut(s).", shortcuts.Length);
 		}
 	}
 }

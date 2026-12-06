@@ -1,7 +1,7 @@
 // For each "PlayerAgentProxy_t::<Method>(" log string, find the proxy method function that references it and
 // decompile it. Each c2s proxy send bakes in the 16-bit wire opcode (0x20xx) and the 32-bit method hash it puts
 // on the wire (the header-extra). Dumping the decompiled C lets us read (method -> opcode, hash) for the whole
-// PlayerAgent interface - the pre-auth login table #320 needs. Output: playeragent_proxy.txt.
+// PlayerAgent interface - the pre-auth login table. Output: playeragent_proxy.txt.
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;
 import ghidra.program.model.address.Address;

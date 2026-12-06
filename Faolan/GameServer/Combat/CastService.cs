@@ -130,7 +130,7 @@ namespace Faolan.GameServer.Combat
 			{
 				// Logged, not refused - see above. It is also how a working client-side countdown can be told from a
 				// stalled one.
-				_logger.LogInformation("CastSpell spell=0x{Spell:X} ({Name}) arrived {Remaining} ms into its {Recast} cs recast - retail casts it, so we do too (#767).",
+				_logger.LogInformation("CastSpell spell=0x{Spell:X} ({Name}) arrived {Remaining} ms into its {Recast} cs recast - retail casts it, so we do too.",
 					spellId, spell!.Name, readyAt - Environment.TickCount64, spell.RecastCentiseconds);
 			}
 

@@ -108,7 +108,7 @@ namespace Faolan.Importer.Captures
 				db.WorldObjects.Add(built);
 			}
 
-			Console.WriteLine("World objects: identity columns + geometry tail lifted from the dump at import (#187).");
+			Console.WriteLine("World objects: identity columns + geometry tail lifted from the dump at import.");
 
 			if (overwrite)
 			{

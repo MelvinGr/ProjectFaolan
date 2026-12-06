@@ -1,6 +1,6 @@
 // Finds the CONSUMER of a struct field by looking for functions that touch the field's NEIGHBOURS too.
 //
-// Written for Gitea #796: the chat-tier friend state's ONLINE stamp is stored into `ppj::Buddy_t + 0x30` and
+// Written for the chat-tier friend state's ONLINE stamp is stored into `ppj::Buddy_t + 0x30` and
 // nothing known reads it back. A bare "who reads [reg+0x30]" scan is useless - 0x30 is a common displacement - so
 // the discriminator is CO-OCCURRENCE: a Buddy_t consumer addresses several of the record's five scalar slots off
 // ONE base register, and a coincidental +0x30 does not.

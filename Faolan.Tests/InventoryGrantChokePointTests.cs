@@ -32,9 +32,7 @@ namespace Faolan.Tests
 			["Faolan/GameServer/Economy/EconomyOutbound.cs"] =
 				(3, "THE choke point itself (GrantItemToBackpack) + TakeItemsFromInventory's per-step clear + "
 				    + "RemoveItemFromBackpack's bag clear (a clear cannot introduce an item, so it cannot tick a collect "
-				    + "goal). The only file allowed to write a GRANT. It was GameServerListener.Outbound.cs until #826 moved "
-				    + "the economy wire off the listener; the choke point moved with it, the rule did not, and the removal "
-				    + "followed in #928 item 5."),
+				    + "goal). The only file allowed to write a GRANT."),
 
 			["Faolan/GameServer/Inventory/EquipmentService.cs"] =
 				(2, "a drop (clearing the dropped cell) and the new half of a stack SPLIT. Splitting is the one inventory "
@@ -42,7 +40,7 @@ namespace Faolan.Tests
 				    + "stack just became two. Equip/unequip/move are MoveCharacterItem calls and are structurally exempt."),
 
 			["Faolan/GameServer/CreateFlow/CharacterCreationService.cs"] =
-				(1, "the #220 STARTER GEAR, worn onto a brand-new character at creation. No collect goal can exist yet - "
+				(1, "the STARTER GEAR, worn onto a brand-new character at creation. No collect goal can exist yet - "
 				    + "the character has no quests - and the connection is still the character editor."),
 
 			["Faolan/GameServer/Economy/ShopService.cs"] =
@@ -52,7 +50,7 @@ namespace Faolan.Tests
 			["Faolan/GameServer/Economy/TradepostService.cs"] =
 				(1, "ESCROW only - clearing the sender's bank cell once a mail is taken. A purchase's escrow moves the row "
 				    + "inside IEconomyRepository.CompleteTradepostPurchase. The take itself routes through "
-				    + "GrantItemToBackpack (#720)."),
+				    + "GrantItemToBackpack."),
 
 			// TradeService is deliberately absent: it mints nothing and clears nothing. A trade hands the item over
 			// (ITradeOutbound.TransferItemToCharacter -> the same choke point, moving the instance instead of minting), so
@@ -79,7 +77,7 @@ namespace Faolan.Tests
 			var unclassified = found.Keys.Where(f => !Writers.ContainsKey(f)).OrderBy(f => f).ToList();
 			Assert.True(unclassified.Count == 0,
 				"A new path MINTS item instances directly. If it DELIVERS an item to a player it must go "
-				+ "through GrantItemToBackpack instead, or collect objectives will silently not tick (#720). If it is a "
+				+ "through GrantItemToBackpack instead, or collect objectives will silently not tick. If it is a "
 				+ "removal or a split, classify it in InventoryGrantChokePointTests.Writers:\n  "
 				+ string.Join("\n  ", unclassified));
 

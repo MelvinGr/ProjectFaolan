@@ -483,7 +483,6 @@ namespace Faolan.GameServer.Behavior
 			// So the player enters Tortage on a second use of the gate. The captures are ambiguous on this: both show
 			// the teleport arriving ~0.5 s after Casilda's despawn with no second interaction between (only movement
 			// and pings), which a trigger volume the moving player stepped into would look identical to.
-			// Open work tracked in Gitea #844.
 			if (playedFarewell)
 				return;
 

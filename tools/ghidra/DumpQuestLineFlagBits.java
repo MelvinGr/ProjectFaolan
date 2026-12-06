@@ -1,4 +1,4 @@
-// Names the two unexplained bits of the Quest_c record's `@+0x14` flag word (Gitea #570). Bit 4 (0x10) is settled -
+// Names the two unexplained bits of the Quest_c record's `@+0x14` flag word. Bit 4 (0x10) is settled -
 // swept in-client, it greys the journal's `Share` button - but bits 3 (0x08) and 10 (0x400) rendered PIXEL-IDENTICALLY
 // in that same sweep, so whatever they drive is not the journal panel and the captures cannot reach it. The corpus is
 // exhausted too: bit 3 is 6 quests and bit 10 is 9, and both correlate with sets (progression lines, the Tortage
@@ -46,7 +46,7 @@ public class DumpQuestLineFlagBits extends GhidraScript {
 
     public void run() throws Exception {
         PrintWriter out = new PrintWriter(OUT + "questline_flag_bits.txt");
-        out.println("Quest_c @+0x14 bits 3 (0x08) and 10 (0x400): sites that load [reg+0x14] then mask it (#570)");
+        out.println("Quest_c @+0x14 bits 3 (0x08) and 10 (0x400): sites that load [reg+0x14] then mask it");
         out.println("A hit is a CANDIDATE - 0x14 is a common offset and these are common masks. See the script header.");
         out.println();
 

@@ -1,4 +1,4 @@
-# The CLIENT's per-kind GameAction EXECUTOR pair, dumped by tools/ghidra/DumpGameActionExecutors.java (#709).
+# The CLIENT's per-kind GameAction EXECUTOR pair, dumped by tools/ghidra/DumpGameActionExecutors.java.
 # One C++ class per e_Type_GC_GameAction_* kind, each an 11-slot vtable whose slot 9 APPLIES the element to its
 # target and slot 10 REMOVES it again. This says what an element MEANS, where docs/re/gameaction-keylists.tsv only
 # says what its fields ARE; `apply`/`remove` are Ghidra FUN_ addresses in AgeOfConan.exe.

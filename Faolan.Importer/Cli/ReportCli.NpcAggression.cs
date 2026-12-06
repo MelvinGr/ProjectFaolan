@@ -61,7 +61,7 @@ namespace Faolan.Importer.Cli
 				lines.Add($"  {t.NpcTemplateId,-8} level {t.Level,-3} {names.GetValueOrDefault(t.NpcTemplateId, "?")}");
 			}
 
-			Console.WriteLine($"=== hostile-coloured templates the #822 rule leaves PASSIVE ===");
+			Console.WriteLine($"=== hostile-coloured templates the aggression rule leaves PASSIVE ===");
 			Console.WriteLine($"    {pacified} of {hostile.Count} hostile template(s); the rest still engage on sight.");
 			Console.WriteLine();
 			foreach (var line in lines)

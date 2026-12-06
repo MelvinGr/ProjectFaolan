@@ -62,5 +62,3 @@ dungeon boss. So the award path is exercised by the GM command `.tag <id>` / `.t
 alone lists what the character holds), which is the standard bootstrap for a feature whose retail trigger is not
 wired yet. Two of the trigger families are close to reachable, since we have both subsystems: the pet-summon
 achievements (3509 / 3546) and the mount ones (3305 / 3286).
-
-Open work tracked in Gitea #748 (the pet-summon path in #307).

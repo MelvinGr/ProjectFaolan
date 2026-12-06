@@ -30,7 +30,7 @@ namespace Faolan.Importer.Cli
 			new CharactersModule(), new ConversationsModule(), new CharacterStateModule(), new LearnedSpellsModule(), new ClassSpellsFromKnownModule(), new CharacterAbilitiesModule(), new CharacterQuestsModule(),
 			new CharacterBankModule(), new CharacterSocketsModule(), new ShopsModule(), new NpcsModule(), new NpcPlacementsModule(), new NpcDispositionModule(), new NpcTypeAppearanceModule(), new NpcScriptEventsModule(), new NpcComboClassModule(), new NpcDeathBehaviorsModule(), new NpcAmbientAnimationsModule(), new NpcFollowPairsModule(), new NpcChatterModule(), new WorldObjectsModule(), new QuestPickupsModule(),
 			new WorldTeleportsModule(), new MapLootModule(), new QuestsModule(), new QuestWiringModule(), new QuestRewardsModule(), new TravelWiringModule(), new MountsModule(), // opt-in
-			new PetsModule(), // opt-in (#307)
+			new PetsModule(), // opt-in
 			new ConsumableUsesModule(), // consumable on-use spells -> Items.OnUseSpell
 			new ClaimsModule(), // opt-in (account claims -> AccountClaim)
 			new RecipesModule(), // opt-in (crafting recipe book)

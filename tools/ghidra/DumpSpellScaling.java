@@ -1,5 +1,5 @@
 // Recovers the formula that turns a spell's SCALING ATTRIBUTE (RDB 1040005 property field 847 - 716 records
-// carrying 808 Intelligence, 810 Wisdom or 804 Strength, #592) into damage.
+// carrying 808 Intelligence, 810 Wisdom or 804 Strength) into damage.
 //
 // The RDB says WHICH attribute a spell scales off; it does not say BY HOW MUCH. The coefficient is not in the
 // spell record - it is a client tweak (RDB 1000516), and the tweak table's own names are the lead:

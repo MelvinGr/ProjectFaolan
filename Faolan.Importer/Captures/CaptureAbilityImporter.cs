@@ -479,7 +479,7 @@ namespace Faolan.Importer.Captures
 						Level = combo.Level
 					});
 					inherited++;
-					logger?.LogInformation("CaptureAbilityImporter: '{Combo}' inherits {Class} from its {Tree} tree (#581).", combo.Name, cls, tree.Key);
+					logger?.LogInformation("CaptureAbilityImporter: '{Combo}' inherits {Class} from its {Tree} tree.", combo.Name, cls, tree.Key);
 				}
 			}
 

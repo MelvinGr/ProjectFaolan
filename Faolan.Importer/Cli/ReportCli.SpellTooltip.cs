@@ -358,7 +358,7 @@ namespace Faolan.Importer.Cli
 				Console.WriteLine($"    {kind}  {GameActionTypes.Get(kind)?.Name ?? "?",-40} {count,7:N0}   e.g. spell {sampleOf.GetValueOrDefault(kind)}   \"{ctx.SentenceFor(kind)}\"");
 
 			Console.WriteLine();
-			Console.WriteLine($"  spells carrying the hide-from-tooltip bit (flags bit {HiddenFromTooltipBit}, #789): {hidden:N0} / {records:N0}"
+			Console.WriteLine($"  spells carrying the hide-from-tooltip bit (flags bit {HiddenFromTooltipBit}): {hidden:N0} / {records:N0}"
 			                  + $" = {(records == 0 ? 0 : 100.0 * hidden / records):0.0}%");
 			Console.WriteLine($"    named \"(Rank N)\"       : {hiddenRanked,6:N0} / {hidden:N0} flagged = {(hidden == 0 ? 0 : 100.0 * hiddenRanked / hidden):0.0}%"
 			                  + $"   against {shownRanked:N0} / {shown:N0} = {(shown == 0 ? 0 : 100.0 * shownRanked / shown):0.0}% of the rest");
@@ -512,7 +512,7 @@ namespace Faolan.Importer.Cli
 			}
 
 			if (fields.TryGetValue(210, out var rechargeDelay))
-				yield return $"recharge  {rechargeDelay} (unit unverified)   [field 210 Recharge Delay, UNREAD by the importer - #633]";
+				yield return $"recharge  {rechargeDelay} (unit unverified)   [field 210 Recharge Delay, UNREAD by the importer]";
 
 			// The mana cost is usually a percent of the caster's pool, and the pool is a property of
 			// the caster, not of this record - so the number the client prints is not reproducible here. Say which
@@ -520,7 +520,7 @@ namespace Faolan.Importer.Cli
 			if (fields.TryGetValue(132, out var mana))
 			{
 				yield return manaIsPercent
-					? $"mana      {mana / 100.0:0.##}% of the caster's mana pool   [field 132 = {mana}, flags word bit 2 set - the absolute number needs the caster (#629)]"
+					? $"mana      {mana / 100.0:0.##}% of the caster's mana pool   [field 132 = {mana}, flags word bit 2 set - the absolute number needs the caster]"
 					: $"mana      {mana / 100.0:0.##}   [field 132 = {mana}, flags word bit 2 clear = absolute]";
 			}
 		}
@@ -612,7 +612,7 @@ namespace Faolan.Importer.Cli
 
 			return flagged.Count == 0
 				? ""
-				: $"   ⚠️ retail draws nothing here - {string.Join("/", flagged)} carries the hide-from-tooltip bit (#789)";
+				: $"   ⚠️ retail draws nothing here - {string.Join("/", flagged)} carries the hide-from-tooltip bit";
 		}
 
 		/// <summary>
@@ -1557,12 +1557,12 @@ namespace Faolan.Importer.Cli
 		/// </remarks>
 		internal static readonly Dictionary<uint, string> SpellFieldsRead = new()
 		{
-			[8] = "duration", [123] = "rank", [125] = "level", [128] = "spell line (#590)",
-			[129] = "spell critical damage (#633)", [132] = "mana cost, mode from the flags word (#629/#630)",
-			[147] = "spell critical chance (#633)", [186] = "mount creature (#627)", [287] = "range",
-			[294] = "cast time", [347] = "splash radius (#626)", [348] = "splash damage (#626)",
-			[349] = "splash max targets", [447] = "channeling interval (#349)", [499] = "mount quality (#627)",
-			[847] = "scaling attribute (#592)"
+			[8] = "duration", [123] = "rank", [125] = "level", [128] = "spell line",
+			[129] = "spell critical damage", [132] = "mana cost, mode from the flags word",
+			[147] = "spell critical chance", [186] = "mount creature", [287] = "range",
+			[294] = "cast time", [347] = "splash radius", [348] = "splash damage",
+			[349] = "splash max targets", [447] = "channeling interval", [499] = "mount quality",
+			[847] = "scaling attribute"
 		};
 
 		// The GameAction kinds this renderer binds by hand; the rest go through the generic (Stat, magnitude) rule.

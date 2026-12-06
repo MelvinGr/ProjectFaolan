@@ -1,5 +1,5 @@
 // The client's GameAction EXECUTOR table: for every `e_Type_GC_GameAction_*` kind, the function that APPLIES it
-// and the one that REMOVES it (Gitea #709/#782).
+// and the one that REMOVES it.
 //
 // `docs/re/gameaction-keylists.tsv` says what an element's fields ARE; it says nothing about what the client DOES
 // with them. That is one class per kind - MSVC lays each out as an 11-slot vtable whose slots 1..6 are the same

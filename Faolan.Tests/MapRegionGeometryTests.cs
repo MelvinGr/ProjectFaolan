@@ -145,7 +145,7 @@ namespace Faolan.Tests
 			var banners = await db.MapRegions.Where(r => r.AreaNameId != null).ToListAsync(TestContext.Current.CancellationToken);
 
 			// 22 banners over 7 playfields were all the captures ever gave, and 12 of those had a volume.
-			Assert.True(banners.Count >= 140, $"{banners.Count} banner volumes; the recovery resolves 140+ (#679/#680)");
+			Assert.True(banners.Count >= 140, $"{banners.Count} banner volumes; the recovery resolves 140+");
 			Assert.True(banners.Select(r => r.MapId).Distinct().Count() >= 13, "the recovery reaches 13+ playfields, against the captures' 7");
 
 			// The three routes all have to still be firing. ClientName is the bulk (playfields no capture visited),

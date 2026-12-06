@@ -296,5 +296,3 @@ Cast a spell that has a recast, then read `AgeOfConan.log`. The three outcomes a
 element is never applied (the `+0x1b0` guard, or `CastMagicSpell` never reaches the apply) · **"nonexistant
 spell"** = the client cannot resolve the id · **"Setting recast timer"** = it arms and something downstream
 clears it.
-
-Open work tracked in Gitea #271.

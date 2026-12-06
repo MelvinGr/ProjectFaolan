@@ -1,4 +1,4 @@
-# GameActionData TYPE -> its descriptor key list (#271/#485). Dumped by tools/ghidra/DumpGameActionTypes.java.
+# GameActionData TYPE -> its descriptor key list. Dumped by tools/ghidra/DumpGameActionTypes.java.
 # The window 0xCF09..0xD026 is the CLIENT'S registered range, stated twice in FUN_008c3910 - the assert bounds at
 # 0x11d (= 0xD026 - 0xCF09) against `i_nGameAction < e_Type_GC_GameAction_End`, and an out-of-range id is CLAMPED to
 # the first entry. 286 types, nothing past them; the descriptor table has no rows to read beyond it.
@@ -11,7 +11,7 @@
 # EXACTLY 8 - the header-only size - and the blank set is EXACTLY the width-8 set (57 rows). A type whose key array
 # was hidden but non-empty would show width > 8 with nothing beside it, and there is not one. So those 57 carry no
 # fields at all, `StartFlymode` (53138) among them - which is what makes the empty key list `.fly` sends CORRECT
-# rather than an assumption (#485). Gated by GameActionKeyListTests.DescriptorWidth_IsEightPlusTheKeyCount_*.
+# rather than an assumption. Gated by GameActionKeyListTests.DescriptorWidth_IsEightPlusTheKeyCount_*.
 typeId	typeIdHex	name	label	widthWords	keys	statKeys	fields	form
 53002	0xCF0A	e_Type_GC_GameAction_Hit		12	0;2;37;71	0x2D2;0x2D4;0x2F7;0x31A	Stat;;;	abs
 53003	0xCF0B	e_Type_GC_GameAction_AddLayeredSkinnedMesh		10	194;39	0x4CA;0x2F9	;	abs

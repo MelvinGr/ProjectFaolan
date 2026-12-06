@@ -52,7 +52,7 @@ namespace Faolan.Importer.Cli
 
 			if (gates.Count == 0)
 			{
-				Console.WriteLine("rank-tables: SpellAreaEffectCriteria is empty - run `--only rdb-spells` first (#861 added the table).");
+				Console.WriteLine("rank-tables: SpellAreaEffectCriteria is empty - run `--only rdb-spells` first (it imports the table).");
 				return 1;
 			}
 

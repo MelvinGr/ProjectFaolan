@@ -20,7 +20,7 @@ namespace Faolan.Core.Enums
 	///     What grants alternate-advancement tokens is server-side and unrecovered: the corpus holds 32 quest
 	///     completions (26 of them Destiny steps, 13 on the two lines that did pay) and exactly 2 paid, with no
 	///     property of the quest, the line, the level-up or the daily counter separating them - see
-	///     <c>docs/re/alternate-advancement-perks.md</c>. Open work tracked in Gitea #150.
+	///     <c>docs/re/alternate-advancement-perks.md</c>.
 	/// </remarks>
 	public enum TokenPool : byte
 	{

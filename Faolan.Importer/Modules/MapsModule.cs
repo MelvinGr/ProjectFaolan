@@ -43,7 +43,7 @@ namespace Faolan.Importer.Modules
 			if (renamed > 0)
 				await ctx.Db.SaveChangesAsync();
 
-			return new ImportResult($"{imported} maps imported, {reflagged} PlayfieldFlags updated, {renamed} names sanitized (#31).");
+			return new ImportResult($"{imported} maps imported, {reflagged} PlayfieldFlags updated, {renamed} names sanitized.");
 		}
 	}
 }

@@ -1,4 +1,4 @@
-// #438 follow-up to DumpMagicBuffReader: name the two fields the buff payload's @26/@42 words land in.
+// Follow-up to DumpMagicBuffReader: name the two fields the buff payload's @26/@42 words land in.
 // MagicBuffIIR_c::ReadSubClass (FUN_007a12a0) puts payload@42 straight onto the IIR at +0x38, and hands
 // payload@14..41 to FUN_00897b60 - a SHARED seven-u32 struct reader whose other callers name the struct.
 // This dumps:

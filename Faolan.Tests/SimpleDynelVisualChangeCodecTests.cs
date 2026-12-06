@@ -39,7 +39,7 @@ namespace Faolan.Tests
 		[Theory, MemberData(nameof(CapturedBodies))]
 		public void CapturedBody_ParsesToItsKind_AndReEncodesByteExact(uint kind, string capturedHex)
 		{
-			var record = CapturedRecord.Bytes(capturedHex); // the carrier's [u32 len] is the sender's (#530 rule 2)
+			var record = CapturedRecord.Bytes(capturedHex); // the carrier's [u32 len] is the sender's
 
 			var parsed = SimpleDynelVisualChangeCodec.Parse(record);
 

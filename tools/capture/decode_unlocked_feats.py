@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode a character's UNLOCKED FEAT SET out of the capture dumps (Gitea #251).
+"""Decode a character's UNLOCKED FEAT SET out of the capture dumps.
 
 THE DUMPS DO CARRY THE FULL UNLOCKED FEAT SET. It rides the player spawn (FA015807), NOT the FullChar
 snapshot (0x737A6DF9) that was previously suspected. It sits in the spawn's PRE-IIR region - the block

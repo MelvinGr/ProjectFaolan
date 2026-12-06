@@ -1,5 +1,5 @@
 // Names the bits of the guild rank PERMISSION mask - the `permissions` word RDB 1000518's `GuildRankDataTable`
-// carries per rung, whose meaning `docs/rdb/client-data-tables.md` recorded as "not decoded" (Gitea #799).
+// carries per rung, whose meaning `docs/rdb/client-data-tables.md` recorded as "not decoded".
 //
 // The mask is what decides who may withdraw from a guild bank, and the corpus cannot answer it: the one captured
 // banking session is that guild's own LEADER banking, which is consistent with every possible threshold. The

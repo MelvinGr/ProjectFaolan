@@ -1,4 +1,4 @@
-// Decode the change-map teleport bodies (#219): dump the two IIR readers + the PlayfieldProxy sub-reader so the
+// Decode the change-map teleport bodies: dump the two IIR readers + the PlayfieldProxy sub-reader so the
 // remaining "undecoded" fields (n3TeleportIIR's destDescriptor 0x14/0xBE, the constant words 0x9C50/0x18704) can
 // be named from the binary instead of carried as capture constants.
 //   FUN_005bfce0  IntendedTeleportIIR_c::ReadSubClass (0x10D27BC0, "begin teleport")

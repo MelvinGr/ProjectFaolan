@@ -24,7 +24,7 @@ namespace Faolan.Core.Enums
 	///         This is not the field the client resolves a dimension's language from. That is the bitfield at
 	///         Dimension_t+0x24 (FUN_00A69180: bit 0 or 1 -> English, 0x400 -> Russian, 0x800 -> Polish, 0x100000 ->
 	///         Korean). The value here lands at +0x40, which the client reads only to test non-zero - it counts the
-	///         realms that have one and shows or hides its language-flag button row. Open work tracked in Gitea #933.
+	///         realms that have one and shows or hides its language-flag button row.
 	///     </para>
 	/// </remarks>
 	public enum RealmLanguage : byte

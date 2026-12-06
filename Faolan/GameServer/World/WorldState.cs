@@ -105,8 +105,7 @@ namespace Faolan.GameServer.World
 		// aggro a player. Aggro range is otherwise a 3D sphere, so without this an NPC aggros a player standing directly
 		// above/below it - through a floor/ceiling or across a big drop. Gating on a vertical delta stops that with no
 		// collision data; true wall/terrain occlusion (the RDB heightmap 1066611 / PhysX collision 1000012) is the
-		// higher tier, applied in NearestPlayerInRange when the assets are available. ~6u is one storey. Open work
-		// tracked in Gitea #284.
+		// higher tier, applied in NearestPlayerInRange when the assets are available. ~6u is one storey.
 		public const float NpcAggroVerticalRange = 6f;
 
 		// How close a chasing NPC actually walks up to its target (well inside NpcMeleeRange so it reaches contact and
@@ -831,7 +830,7 @@ namespace Faolan.GameServer.World
 				if (!entity.InCombat && target.IsPlayer)
 					CallForHelp(zone, entity, target);
 				if (entity.Kit != null)
-					EngageWithKit(zone, entity, target, callAllies: false); // its minions; the allies were called above
+					EngageWithKit(zone, entity, target); // its minions, on the first lock
 				SetCombat(entity, true, target);
 				entity.Route.RouteInterrupted = true; // a chase leaves the beat; the walk rejoins at the nearest waypoint
 
@@ -1012,6 +1011,9 @@ namespace Faolan.GameServer.World
 					return;
 				}
 
+				// A fresh engagement calls its allies in, the same as the mobile path.
+				if (!e.InCombat && target.IsPlayer)
+					CallForHelp(z, e, target);
 				EngageWithKit(z, e, target);
 				if (e.FacingTargetHandle != target.Handle)
 				{
@@ -1025,7 +1027,7 @@ namespace Faolan.GameServer.World
 
 				if (distance > NpcMeleeRange)
 				{
-					e.WindUpAttack(deltaSeconds);
+					e.WindUpAttack(deltaSeconds); // out of reach: the wait winds the swing up, as the mobile path does
 					return;
 				}
 
@@ -1035,20 +1037,14 @@ namespace Faolan.GameServer.World
 						: WorldTickEffectType.NpcAttack, target));
 			}
 
-			// The first lock on a player: call the allies in, as every mob does, and for a creature whose kit has them,
-			// its minions - retail spawns the Flesheater's two Lesser Feeders in the same frame as its LockedToChanged.
-			// Then engage. The mobile path calls the allies itself and only needs the minions from here.
-			void EngageWithKit(Zone z, WorldEntity e, WorldEntity target, bool callAllies = true)
+			// The first lock on a player: for a creature whose kit has them, its minions - retail spawns the Flesheater's
+			// two Lesser Feeders in the same frame as its LockedToChanged. Then engage.
+			void EngageWithKit(Zone z, WorldEntity e, WorldEntity target)
 			{
-				if (!e.InCombat && target.IsPlayer)
+				if (!e.InCombat && target.IsPlayer && e.Kit?.Summon != null && !e.MinionsSummoned)
 				{
-					if (callAllies)
-						CallForHelp(z, e, target);
-					if (e.Kit?.Summon != null && !e.MinionsSummoned)
-					{
-						e.MinionsSummoned = true;
-						effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcSummonMinions, target));
-					}
+					e.MinionsSummoned = true;
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcSummonMinions, target));
 				}
 
 				SetCombat(e, true, target);

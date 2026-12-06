@@ -495,7 +495,7 @@ namespace Faolan.GameServer.World
 					foreach (var buff in pair.Value.ActiveBuffs)
 						await _output.SendBuffRemoval(client, pair.Value.Handle, buff.Value.CasterHandle, buff.Key);
 					pair.Value.ActiveBuffs.Clear();
-					await _output.SyncBuffStats(client); // #367: death strips the buffs, so it strips their stats too
+					await _output.SyncBuffStats(client); // death strips the buffs, so it strips their stats too
 
 					// After the strip, never before. Retail sends the new penalty's apply in the same batch as the
 					// end-twins of everything else (chat-annotated-4, 20:24:08), so applying it first would just have the

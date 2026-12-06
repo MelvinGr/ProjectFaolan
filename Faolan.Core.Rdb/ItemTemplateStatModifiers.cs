@@ -92,8 +92,7 @@ namespace Faolan.Core.Rdb
 		///         right spell name - Raw Beets 112936 "Hearty Meal", Daggamalt 180250 "Health Potion Effect 10",
 		///         Double XP 4552864 "Double XP" - with zero false positives across the 14. Of the 4 misses both loot
 		///         caches carry no spell in the template at all, Totem of Origins carries a different spell than the
-		///         capture recorded, and Moonspill carries its under another prefix. Not imported yet; open work
-		///         tracked in Gitea #762.
+		///         capture recorded, and Moonspill carries its under another prefix. Not imported yet.
 		///     </para>
 		/// </summary>
 		public static IReadOnlyList<Modifier> ParseRejected(ReadOnlySpan<byte> body)

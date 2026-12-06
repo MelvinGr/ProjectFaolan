@@ -1,4 +1,4 @@
-// #658: per-function census over a SET of struct offsets (OFFS env, comma-sep hex). Reports every function
+// Per-function census over a SET of struct offsets (OFFS env, comma-sep hex). Reports every function
 // that touches the KEY offset (KEY env) in any operand position with a non-stack base register, together with
 // its touch count for each other offset - the co-occurrence fingerprint that identifies a handler of one
 // specific class when the key offset alone is too common (BuffInfo_c here: +0x24 with +0xa4/+0xa8/+0xac/+0xc0).

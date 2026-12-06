@@ -122,7 +122,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine(byShape.Keys.Any(k => WeaponSetSlots.Contains(k.Slot))
 				? "  A weapon slot DOES carry a slot stat - read the alphabet above before calling any of it the drawn flag."
 				: "  ⛔ NO captured DispatchSetItemStat targets a weapon slot at all, so the drawn set is not recoverable\n"
-				  + "     from this message and `ActiveWeaponSet` stays a default. See Gitea #588.");
+				  + "     from this message and `ActiveWeaponSet` stays a default.");
 		}
 	}
 }

@@ -31,7 +31,7 @@ namespace Faolan.Importer.Captures
 			var wanted = (await db.Mounts.Include(m => m.Spell).Select(m => m.Spell.Name).ToListAsync()).Select(n => n.ToLowerInvariant()).ToHashSet();
 			if (wanted.Count == 0)
 				throw new InvalidOperationException(
-					"CaptureMountImporter: the Mounts catalog is empty, so there is nothing to match the captured spawns against. It is imported from the RDB spell records - run `--only rdb-spells --Content:RdbDir <dir>` first (#627).");
+					"CaptureMountImporter: the Mounts catalog is empty, so there is nothing to match the captured spawns against. It is imported from the RDB spell records - run `--only rdb-spells --Content:RdbDir <dir>` first.");
 
 			// Every FA015807 spawn across the captures whose name is one of the wanted mounts; keep the first (most
 			// complete) per creature name.
@@ -140,7 +140,7 @@ namespace Faolan.Importer.Captures
 				.ToDictionaryAsync(n => n.TemplateId, n => n.StatCore!);
 			var corrected = modes.CorrectObservedTypes(observedCores);
 			if (corrected > 0)
-				Console.WriteLine($"[mounts] corrected the per-spawn-event pose on {corrected} type(s) the byName dedup shadows (#689).");
+				Console.WriteLine($"[mounts] corrected the per-spawn-event pose on {corrected} type(s) the byName dedup shadows.");
 
 			await db.SaveChangesAsync();
 			logger?.LogInformation("CaptureMountImporter: lifted {Seeded} mount creature type(s) ({Names}).", seeded, string.Join(", ", byName.Keys));

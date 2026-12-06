@@ -1,4 +1,4 @@
-// Decode the ApplySpell (0x6B87E316 = MagicBuffIIR) payload grammar for #232: the effect blob the client reads.
+// Decode the ApplySpell (0x6B87E316 = MagicBuffIIR) payload grammar: the effect blob the client reads.
 //   MagicBuffIIR_c::ReadSubClass  (vtable slot 8) - the wire field reads
 //   the Activate method whose format string is "MagicBuffIIR_c::Activate, UpdateBuff with parameters: BuffTemplate "
 //     - it names the decoded fields (BuffTemplate, duration, magnitude, ...).

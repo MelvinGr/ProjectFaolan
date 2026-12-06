@@ -123,7 +123,7 @@ namespace Faolan.Importer.Cli
 
 			Console.WriteLine();
 			Console.WriteLine("A clear rate that falls off a cliff past melee range IS the reported bug: aggro is then");
-			Console.WriteLine("bounded by whichever column is climbing, not by WorldState.NpcAggroRange.");
+			Console.WriteLine("bounded by whichever column is climbing, not by the mob's sight range (WorldEntity.SightRange).");
 			return;
 
 			void Table(string title, IReadOnlyList<Vector3> from)

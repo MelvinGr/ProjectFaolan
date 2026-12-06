@@ -304,7 +304,7 @@ namespace Faolan.Importer.Cli
 				}
 			}
 
-			Console.WriteLine("=== how far away does retail DESPAWN an entity? (#856) ===");
+			Console.WriteLine("=== how far away does retail DESPAWN an entity? ===");
 			Console.WriteLine();
 			// Counted at arrival, before every filter, because "no despawn carried this opcode" and "every one was
 			// filtered out" would otherwise print the same empty answer - and an empty answer is what this report

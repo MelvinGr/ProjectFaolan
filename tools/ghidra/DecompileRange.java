@@ -1,7 +1,7 @@
 // RFROM=hex RTO=hex : decompile EVERY function whose entry lies in [RFROM,RTO) into $FAOLAN_GHIDRA_OUT/decompile_range.txt.
 // The band-scoped DecompileFns: when a GUI view class owns a module (its widget-name strings all sit in one address
 // run), decompiling the whole band and grepping it for the struct's storage offsets finds the FILLER that names the
-// fields - the [[widget_names_to_semantics]] recipe - without first knowing which function it is. Written for #146
+// fields - the [[widget_names_to_semantics]] recipe - without first knowing which function it is. Written for the PvP match-making hunt
 // (the PvP match buildup view, whose readers of PvPMatchMaking_c+0x98.. name the PvPMatchRules_c columns).
 //   RFROM=01733000 RTO=01740000 /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc \
 //     -process AgeOfConan.exe -noanalysis -scriptPath tools/ghidra -postScript DecompileRange.java

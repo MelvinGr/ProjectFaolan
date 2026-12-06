@@ -9,7 +9,7 @@ captured session ever formed a raid. Every method, parameter list and
 body layout here comes from the client: `docs/re/aoc-client-rpc-methods.json` for the signatures and the
 `CSPlayerInterfaceDispatch_t` readers for the bodies. That is why the page keeps saying which reader; a raid message
 is only as good as the function that reads it. The gaps are registered in
-[`../protocol/gaps.md`](../protocol/gaps.md), not smoothed over. Open work is tracked in Gitea #669.
+[`../protocol/gaps.md`](../protocol/gaps.md), not smoothed over.
 
 ## Why the bodies are not guesses
 

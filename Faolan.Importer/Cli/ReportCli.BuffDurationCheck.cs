@@ -110,7 +110,7 @@ namespace Faolan.Importer.Cli
 				+ $"{compared} resolved to a Spells row.");
 			Console.WriteLine($"  exact match to the row : {exact}");
 			Console.WriteLine($"  SHORTFALL (a restore)  : {shortfall.Count}   of which on buffs under "
-				+ $"{BuffRestoreThresholdCs / 100}s: {shortAndBrief}   (the restore reading does not explain those - #658)");
+				+ $"{BuffRestoreThresholdCs / 100}s: {shortAndBrief}   (the restore reading does not explain those)");
 
 			if (compared == 0)
 			{

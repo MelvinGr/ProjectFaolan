@@ -1,7 +1,7 @@
 // Second pass: the per-record sub-readers inside FullPlayerCharacterIIR's list regions (the "UnknownBefore"
 // progression block). Pins the record grammars for: the 0x3F1 object list (FUN_0091cf10/FUN_0091df50),
 // the 112-byte record list (FUN_00922c90), the StatList_t entry (FUN_0139d210), the FUN_0077d220/d5b0
-// list records (FUN_0077db70), and the length-prefixed string/blob reader (FUN_00cbfb80). #91 / .bin removal.
+// list records (FUN_0077db70), and the length-prefixed string/blob reader (FUN_00cbfb80).
 // Run:
 //   /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc -process AgeOfConan.exe -noanalysis \
 //     -scriptPath tools/ghidra -postScript DumpFullCharRecords.java

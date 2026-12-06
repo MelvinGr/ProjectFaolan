@@ -37,7 +37,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Captures;
 
-		public string Description => "Local-travel wiring: the dialogue branch that sells each trip, its fare and arrival (#514).";
+		public string Description => "Local-travel wiring: the dialogue branch that sells each trip, its fare and arrival.";
 		public string Name => "travel-wiring";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)
@@ -155,7 +155,7 @@ namespace Faolan.Importer.Modules
 				.Where(d => !d.FromDialogueDirective && escorteeNames.Contains(d.NpcName))
 				.ToListAsync();
 			foreach (var row in stale)
-				Console.WriteLine($"  travel-wiring: dropping \"{row.NpcName}\" -> map {row.DestinationMapId} - an escortee does not sell rides; that teleport is the door's (#839).");
+				Console.WriteLine($"  travel-wiring: dropping \"{row.NpcName}\" -> map {row.DestinationMapId} - an escortee does not sell rides; that teleport is the door's.");
 
 			ctx.Db.TravelDestinations.RemoveRange(stale);
 

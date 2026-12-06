@@ -96,7 +96,7 @@ namespace Faolan.Importer.Cli
 		private static void PetAssignKinds(IReadOnlyList<NamedCapture> captures, Dictionary<string, uint> costOf)
 		{
 			Console.WriteLine();
-			Console.WriteLine("  ⭐ the PetIIR owner-assign's (f1,f2,f3) KIND triple, against the pet's cost (#823):");
+			Console.WriteLine("  ⭐ the PetIIR owner-assign's (f1,f2,f3) KIND triple, against the pet's cost:");
 
 			var rows = new List<(string Creature, uint Cost, uint F1, uint F2, uint F3)>();
 			var assigns = 0;
@@ -264,7 +264,7 @@ namespace Faolan.Importer.Cli
 				CollectNumeric(read.Message, "", cost, numeric, 0);
 			}
 
-			Console.WriteLine("=== which spawn field carries a pet's POINT COST? (#823) ===");
+			Console.WriteLine("=== which spawn field carries a pet's POINT COST? ===");
 			Console.WriteLine();
 			Console.WriteLine($"  control - {spawns} NPC spawn(s) extracted, {seen.Count} of them a summonable pet with a known cost");
 

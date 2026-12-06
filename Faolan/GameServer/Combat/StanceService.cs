@@ -43,7 +43,7 @@ namespace Faolan.GameServer.Combat
 			var character = client.Session.Character;
 			if (!StartingData.SearchStanceAction.TryGetValue(character.Class, out var animAction))
 			{
-				logger.LogInformation("Search stance: no captured animation action for class {Class} - not answering (#505).", character.Class);
+				logger.LogInformation("Search stance: no captured animation action for class {Class} - not answering.", character.Class);
 				return;
 			}
 
@@ -72,7 +72,7 @@ namespace Faolan.GameServer.Combat
 			var character = client.Session.Character;
 			if (!StartingData.SneakHideEnterAction.TryGetValue(character.Class, out var enterAction))
 			{
-				logger.LogInformation("Hide stance: no captured animation action for class {Class} - not answering (#505).", character.Class);
+				logger.LogInformation("Hide stance: no captured animation action for class {Class} - not answering.", character.Class);
 				return;
 			}
 

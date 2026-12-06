@@ -26,7 +26,7 @@ namespace Faolan.Importer.Cli
 	//
 	// And it is a content source. An item enters our catalog when a capture yields its `Data1..4`, and these
 	// elements carry 100 template keys the inventory path never sees - two thirds of them for templates `Items` does
-	// not hold. Open work tracked in Gitea.
+	// not hold.
 	//
 	// Exit code is 0 always - a measurement.
 	public static partial class ReportCli

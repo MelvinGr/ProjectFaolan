@@ -523,7 +523,7 @@ Still a reading. No predicate partitions the bit, and the reading is inferred fr
 with it rather than from a name. What it does settle is that the bit is about the effect's LIFETIME on the
 client, not about its cost, school or targeting.
 
-It bears on buffs on an entity streaming into view (open work tracked in Gitea #677): the spawn body's magic list
+It bears on buffs on an entity streaming into view: the spawn body's magic list
 is the channel a streaming observer needs, and bit 16 is what says which of those magics the client will actually
 re-create from it.
 
@@ -661,7 +661,7 @@ The client's own dev test spells confirm the reading outright — `Strength Buff
 
 The feat side keeps `SpellLineId`: it is the same id space, but that name is the CLIENT's too — the GameActions that fill it are `AddSpellLineProc`,
 `SpellLineStatModifier` and `ChangeLineHitPercent`, so renaming it would make the column disagree with the wire
-record it is harvested from. Fields 546-551 are unread; open work tracked in Gitea #633.
+record it is harvested from. Fields 546-551 are unread.
 
 ## Field 54 is not the level requirement — 125 is
 
@@ -952,8 +952,7 @@ What it actually times is not settled. The population it sits on is suggestive r
 it is `Ignite` / `Burning` / `Poisoned` / `Stunned` / `Ice Barrier` / `Omega Shield`, at 0.5 s the `Druid Heal
 25..80` and `Energy Drain` tiers, at 2 s `Conqueror Evade 20..80`, the regen auras and the `Formation:` /
 `Battle Cry:` band — periodic and *triggered* effects rather than casts, which fits an internal re-fire
-throttle on a proc. That is a hypothesis with no client evidence behind it, so nothing imports the column (open
-work tracked in Gitea #633).
+throttle on a proc. That is a hypothesis with no client evidence behind it, so nothing imports the column.
 
 ## The AoE blast radius is NOT in this run — it is a GameAction element key
 

@@ -98,7 +98,7 @@ namespace Faolan.Tests
 		//
 		// Bits 3 (0x8) and 5 (0x20) are per-player state, not identity, and are still unknown: the same character
 		// carries 0x1 at one moment and 0x9 or 0x21 at another (Viriden, Beriyah, Skylights, Dejachicka, Korlinius,
-		// Kathokla, Shirux each appear with two values), and the two never co-occur. Open work tracked in Gitea #648.
+		// Kathokla, Shirux each appear with two values), and the two never co-occur.
 		// This gate
 		// deliberately asserts only what is decoded, so a future capture that sets bit 28 on a player - or clears it on
 		// an NPC - fails here rather than being absorbed.

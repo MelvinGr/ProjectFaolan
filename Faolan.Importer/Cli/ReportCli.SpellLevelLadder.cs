@@ -186,7 +186,7 @@ namespace Faolan.Importer.Cli
 			if (stale.Count == 0)
 			{
 				Console.WriteLine("  ✅ every remaining collapse has no second source in the effect bands - they answer partially, "
-				                  + "step down with rank or run past the level cap. `ClassSpell.GrantLevel` answers them instead (Gitea #853).");
+				                  + "step down with rank or run past the level cap. `ClassSpell.GrantLevel` answers them instead.");
 				return 0;
 			}
 
@@ -283,7 +283,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine(rate >= 95
 				? "     ⭐ The control is strong enough that the extrapolation would have been worth taking seriously per family."
 				: $"     ⛔ REFUTED as a rule: right on only {rate:F0}% of the families where the answer is known - which is why the"
-				  + " schedule column, not this one, is what got written (#853).");
+				  + " schedule column, not this one, is what got written.");
 		}
 
 		/// <summary>

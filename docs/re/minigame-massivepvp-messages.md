@@ -513,5 +513,4 @@ match-owned playfield instance → leave/relog round trips) is implemented and v
 
 What remains is content and systems, not the wire: the sensor-volume capture zones and scoring for a playable
 minigame, the battlekeep areas behind `areaId`, and — for guild cities — a building/object-persistence model and
-the Architect tradeskill that feeds it. Open work tracked in Gitea #146 (minigames / Massive PvP) and #147
-(sieges / battlekeeps / guild cities).
+the Architect tradeskill that feeds it.

@@ -54,7 +54,7 @@ namespace Faolan.Core.Network.Codecs.Quest
 	///         exactly three of the 53 belong to this object - the reader FUN_00925dd0, the constructor FUN_00925390 which
 	///         zeroes +0x6d, and the writer FUN_00925800, the serializer twin that emits +0x6d through the same
 	///         byte-swap-and-append every other field goes through. The pair is read, stored and re-serialized and nothing
-	///         else touches it; they are 0 on every captured goal. Open work tracked in Gitea #464.
+	///         else touches it; they are 0 on every captured goal.
 	///     </para>
 	/// </remarks>
 	public static class QuestObjectiveGoalCodec

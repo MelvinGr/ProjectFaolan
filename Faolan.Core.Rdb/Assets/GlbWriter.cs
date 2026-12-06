@@ -294,7 +294,7 @@ namespace Faolan.Core.Rdb.Assets
 				["asset"] = new Dictionary<string, object>
 				{
 					["version"] = "2.0",
-					["generator"] = "Faolan RDB RenderMesh extractor (#275)"
+					["generator"] = "Faolan RDB RenderMesh extractor"
 				},
 				["scene"] = 0,
 				["scenes"] = new[]

@@ -16,7 +16,7 @@
 // This one is the step before both: substring, unbounded, and it names the referring function for each hit,
 // which is what turns a word into a set of entry points.
 //
-// ⭐ Worked example (Gitea #464): `STR=waypoint;compass` returned 62 strings, among them
+// ⭐ Worked example: `STR=waypoint;compass` returned 62 strings, among them
 // `"...DispatchAddWayPoint() not possible, stream bad after 'i_vRadius'!"` - the client naming a wire field in
 // its own validation message. That named a quest-goal scalar four rounds of offset scans had not.
 import ghidra.app.script.GhidraScript;

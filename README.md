@@ -1,6 +1,6 @@
 # Project Faolan
 
-Project Faolan is a server-protocol emulator for the MMORPG _Age of Conan_, written in C# (.NET 10). It
+Project Faolan is a server-protocol emulator for the MMORPG _Age of Conan_, written in C# (.NET 11). It
 reimplements the game's network protocol — login, character creation, world entry, inventory, combat, chat,
 NPCs and the auction house — by mirroring real packet captures byte-for-byte, so a game client can connect
 to it and play.
@@ -16,7 +16,7 @@ decoded and working; others are partially implemented or gated on further revers
 
 What you can actually do, by subsystem. This is a research/preservation project, so "works" means _reproduced
 byte-for-byte against a retail capture and (usually) confirmed in a real game client_ — not production-hardened.
-Open work is tracked as Gitea issues; the `#NNN` refs point to the relevant issue.
+Open work is tracked as GitHub issues.
 
 **Legend:** ✅ working · 🟡 partial / needs work · ⬜ not started (roadmap)
 
@@ -39,7 +39,7 @@ we've seen_, and names the gaps). Regenerate with
 ### Connection & session
 
 - ✅ **Log in and play** — the full login handshake (any password is accepted until the client is key-patched)
-- ✅ **Create a character** — hair, beard, body size, face markings and tattoos (#240, #288, #314)
+- ✅ **Create a character** — hair, beard, body size, face markings and tattoos
 - ✅ **The Tortage intro cutscene** — drowning, washing ashore, Kalanthes walking up and speaking his lines; the
   world it drops you into is built from the database, not replayed
 
@@ -48,45 +48,44 @@ we've seen_, and names the gaps). Regenerate with
 - ✅ **A living world, built from data** — the world, its objects and its NPCs are constructed from the database
   and streamed to you as you move, never replayed from a recording
 - ✅ **Spawns are fully decoded** — player and NPC spawn streams typed end to end, no opaque regions; all 11,632
-  captured spawns re-encode byte-exact (#475, #477)
+  captured spawns re-encode byte-exact
 - ✅ **NPC AI** — aggro and chase, leash and heal on a break, and 177 patrol routes; friendly NPCs never attack and
   show green names, hostiles red. A pile-on spreads onto its own slot on a retail-measured ring instead of one
-  point (#425, #908)
+  point
 - ✅ **Interactive objects** — doors and gates open when used; anything not yet interactive says so
 - ✅ **Zone-line doors** — a doorway that changes your location teleports you, within a zone and across a loading
   screen; the costly ones ask you to confirm first. Where a door leads comes from three sources in order — a
   capture, the client's own teleport table, then the door's name — so 181 doors lead somewhere. A few rarer ones
-  only play the open animation (#341, #637, #883)
+  only play the open animation
 - ✅ **Area-name banners** — crossing into a named district floats its title on screen; coverage grows with the
-  captures (#377)
+  captures
 - ✅ **Instanced zones** — solo areas like the Tortage beach give each player their own copy, and a group map is
-  one copy per TEAM: the whole party lands in the same one and a member arriving later joins it (#512)
-- ✅ **Sit on benches** — sitting down, switching seats and standing up (#355)
+  one copy per TEAM: the whole party lands in the same one and a member arriving later joins it
+- ✅ **Sit on benches** — sitting down, switching seats and standing up
 - ✅ **Emotes & stances are relayed** — /sit and the other behaviour commands are visible to other players, and an
-  NPC streaming into view shows what it is doing (#905, #912)
+  NPC streaming into view shows what it is doing
 - ✅ **Spend a skillpoint** — putting points into Run Speed, Climbing, Hiding and Perception out of the pool a
-  level-up hands you; the pool and the skills persist. Selling one back waits for a capture (#739, #745)
+  level-up hands you; the pool and the skills persist. Selling one back waits for a capture
 - 🟡 **Resource harvesting** — mining, chopping and picking on the 197 nodes the captures have shown us, across
   all 25 node types; one swing takes 10% of the node and gives 1 unit. Missing: regrowth in place, the harvest
-  ambush, rare cross-drops, and the eleven higher-tier resources with no item in the DB (#494, #732, #746)
+  ambush, rare cross-drops, and the eleven higher-tier resources with no item in the DB
 - 🟡 **Ambient wildlife & spawns** — each zone's spawn groups are decoded from the client and a live spawner keeps
-  them stocked, roaming and dressed in their placements' own gear — verified in-client (#835, #836). The creature
-  type per group is server-only, so ~21% are auto-matched and the rest are hand-confirmed (#332, #363)
+  them stocked, roaming and dressed in their placements' own gear — verified in-client. The creature
+  type per group is server-only, so ~21% are auto-matched and the rest are hand-confirmed
 - 🟡 **Line-of-sight & terrain** — NPCs won't aggro through a hill or wall, and loot settles to the ground, off
-  baked per-map terrain. Aggro gating pending an in-client confirm (#284)
+  baked per-map terrain. Aggro gating pending an in-client confirm
 - 🟡 **Damage schools** — every hit carries the element it was dealt with, numbered as the client numbers them,
   and falls and hazards carry their own marker. Physical melee is one school for everyone; retail picks it per
-  weapon (#487)
+  weapon
 - 🟡 **Knockback** — a blow can shove you along a path you did not walk, exactly 3 units straight away from the
   attacker (two independent captures agree). Resistance scaling is still invented, and no attack triggers it yet —
-  GM command only (#496, #742)
+  GM command only
 - 🟡 **Environmental damage** — falls cost health scaled to your maximum and leave a bruise or broken bone; lava
   burns and kills across the client's 105 lava volumes. Death stacks a 30-minute penalty. Pending an in-client
-  confirm (#495, #504)
+  confirm
 - ✅ **Local travel** — wagoners move you for a fee, triggered from inside the NPC's own conversation: pick, pay,
   arrive; criminals are refused. The trip goes out on retail's own packets — the move-the-player action and the
-  *Racer* buff — and three travellers who state their destination in dialogue text work too (#506, #514, #635,
-  #636)
+  *Racer* buff — and three travellers who state their destination in dialogue text work too
 
 ### Combat
 
@@ -94,186 +93,185 @@ we've seen_, and names the gaps). Regenerate with
   threat list driving who NPCs go after
 - ✅ **Floating damage numbers & combat log** — retail's distinct melee and spell number styles, each tagged with
   its damage school
-- ✅ **Interrupts** — moving mid-cast cancels the spell and shows the "Interrupted" message (#347)
+- ✅ **Interrupts** — moving mid-cast cancels the spell and shows the "Interrupted" message
 - ✅ **Health, mana & stamina regen** — pools refill out of combat and stop when a fight starts, at rates driven by
-  your attributes (#442)
+  your attributes
 - ✅ **Max health, mana & stamina** — per-class, per-level base from the client's table plus gear, feats and buffs;
-  casters have no stamina bar (#450)
+  casters have no stamina bar
 - ✅ **Death & resurrection** — the release screen lists the resurrection points you've discovered, nearest first,
-  each reviving you at its own strength (#372, #375)
+  each reviving you at its own strength
 - ✅ **Discovering resurrection points** — walking near a new point pops retail's banner and adds it to your list,
-  across all 538 imported points (#372)
+  across all 538 imported points
 - ✅ **Buffs & debuffs** — apply, tick, expire on a timer, right-click to cancel, and survive a zone change. Each
   damage-over-time spell ticks at its own measured rate; 53 of the 84 in the captures are measured, the rest use
-  the median (#274, #370, #437, #524, #907)
+  the median
 - ✅ **Shield of the Risen** — newcomer protection, re-applied on login and each zone, dropping when you act
-  aggressively (#361)
+  aggressively
 - ✅ **NPC death animations** — a proper death on the killing blow, per creature type, with more being harvested
-  (#362)
+ 
 - 🟡 **NPCs swing combos** — a mob's weapon picks the combo it performs, at the rate retail does it (28% of melee
   swings, 14% of shots), and archers shoot on their own record rather than playing a sword swing — holding their
-  weapon's stated range instead of closing to melee, verified in-client (#838). Dagger, polearm
+  weapon's stated range instead of closing to melee, verified in-client. Dagger, polearm
   and bow mobs also swing their class family; two-handers and shields still swing generic, because which archetype
-  those belong to is not in anything the client ships (#623, #675, #676)
+  those belong to is not in anything the client ships
 - 🟡 **Outlaw resurrection points** — the client's 49 criminal destinations are imported, but revive still sends
-  everyone to the normal point (#517, #503)
+  everyone to the normal point
 - 🟡 **Recalls** — Path of Asura returns you to your bind point, the Totem of Origins to your race's home city.
-  Capture-verified for Stygian, the other three by the same rule (#206, #510)
+  Capture-verified for Stygian, the other three by the same rule
 - 🟡 **Damage scale** — NPC swing damage is measured from the captures and caster NPCs use the right school. Only
-  levels 1-6 are well sampled; above that the curve is extrapolated (#401, #479)
+  levels 1-6 are well sampled; above that the curve is extrapolated
 - 🟡 **Gear-driven combat stats** — weapon damage rolls per swing, armour and Protection mitigate on retail's own
   formula, and crit ratings produce crits. A cast's hit is the spell's own stated damage, exact against retail at
   Tortage levels; the ~4.7× a geared level-80 caster gets on top is unmodelled. The crit curve and the NPC side of
-  mitigation stay provisional (#395, #401, #924)
+  mitigation stay provisional
 - 🟡 **Weapon-set swap** — switching loadouts changes which set's stats count and is relayed to nearby players, as
-  is equipping and unequipping. Pending in-client verification (#400)
+  is equipping and unequipping. Pending in-client verification
 - 🟡 **Ground-targeted AoE** — ticks damage with floating numbers at the blast radius the client states for the
-  spell (2,459 have one), a default otherwise; the per-tick cadence is still approximate (#349)
+  spell (2,459 have one), a default otherwise; the per-tick cadence is still approximate
 - 🟡 **Buff stat effects** — per-stat bonuses and penalties apply and come back off on expiry, cancel or death;
   flat ones add, percentage ones scale, and a spell that states its numbers once per level band resolves to the
-  band the carrier is in. 25,611 effects over 10,570 spells. Awaiting an in-client check of the values (#367,
-  #435, #436, #450, #783)
+  band the carrier is in. 25,611 effects over 10,570 spells. Awaiting an in-client check of the values
 - 🟡 **Spellweaving** (necromancer and demonologist) — built and playable. The energy-bar drain is the last piece,
-  and Priest of Mitra / Tempest of Set are unmapped for want of a capture (#141, #505)
+  and Priest of Mitra / Tempest of Set are unmapped for want of a capture
 - 🟡 **Directional combat** — an NPC opens its blue shield rose on engaging and shifts a guard between arcs on a
   timer, broadcast to everyone watching. Missing: an NPC's swing carries no arc, so a player's own rose is inert in
-  PvE, and a viewer who arrives late sees no rose until the next shift (#20, #621, #622)
+  PvE, and a viewer who arrives late sees no rose until the next shift
 - 🟡 **Fatalities** — the roll, both fatality buffs and the necromancer's Frozen Hatred proc all work in-client;
-  the finishing-move animation never plays (#140, #440)
+  the finishing-move animation never plays
 - 🟡 **Spell cooldowns** — a cast still on cooldown is refused, line-scoped the way retail's is, so every rank of
   a spell shares one timer; 3,899 spells carry a base recast read off their own record. Pending in-client
-  verification (#271)
+  verification
 
 ### Character progression
 
 - ✅ **Learn spells, abilities & combos** — granted on login and at each level-up, every rank learned and shown,
   for all twelve classes; combos stick across relogs
 - ✅ **Attributes** — Strength/Constitution/Intelligence/Wisdom/Dexterity from the per-class, per-level base plus
-  gear and buffs, so regen and mitigation get real inputs. Verified in-client at all eighty levels (#444)
+  gear and buffs, so regen and mitigation get real inputs. Verified in-client at all eighty levels
 - 🟡 **Feats** — 19,777 feats imported with trees, ranks and tooltips, 23,033 stat effects and a 5,501-edge
   prerequisite graph. Trained feats grant their stats, training enforces prerequisites and the point budget
   (cost = rank+1; the 3,839 levelling feats are free because the CLIENT auto-trains them itself), and named specs
-  each keep their own build. Tree, column, tier and cost come from the client's own featclass table (#862, #863).
-  Trained from the client's own feat window, and untraining takes back the spell the feat taught (#920). A feat's
+  each keep their own build. Tree, column, tier and cost come from the client's own featclass table.
+  Trained from the client's own feat window, and untraining takes back the spell the feat taught. A feat's
   combo bonuses and its PROCS both apply — an extra spell fired when a combo lands or a spell in the line is cast,
-  at the client's own procs-per-minute rate — pending an in-client run (#251, #474, #697)
+  at the client's own procs-per-minute rate — pending an in-client run
 - 🟡 **Skill points** — the pool is a function of level, so it is stated on login rather than awarded. Five levels
-  are captured and there is no formula for the rest, so those keep what the character already had (#507)
+  are captured and there is no formula for the rest, so those keep what the character already had
 - 🟡 **Spell unlock levels** — 8,460 spells carry one, read from the client's spell and combo records; 592 come
-  only from the retired community scrapes (#650). The client's per-level unlock schedule is imported beside them,
-  and measured: the two disagree on 69 of 432 rows and neither bounds the other (#864)
+  only from the retired community scrapes. The client's per-level unlock schedule is imported beside them,
+  and measured: the two disagree on 69 of 432 rows and neither bounds the other
 - 🟡 **XP curve** — anchored on the retail thresholds the captures carry (levels 1-9, 23-25 and 80); the levels
-  between anchors are interpolated (#297)
+  between anchors are interpolated
 - 🟡 **Class spell / combo / ability catalogs** — still filling in; empty spell and item names are backfilled from
   the client's own string table. The archetype-shared combos and spells now reach all three classes of their
-  archetype rather than being filed under one (#291, #296, #303, #300, #581)
-- ⬜ Alternate Advancement / veteran / mastery (#150) · offline training (#143) · apprentice/mentor (#144)
+  archetype rather than being filed under one
+- ⬜ Alternate Advancement / veteran / mastery · offline training · apprentice/mentor
 
 ### Items & economy
 
 - ✅ **Inventory** — containers, equipping, moving items, and starting gear. An item is a row of its own, so
-  moving it never loses anything attached to it (#750)
-- ✅ **"Created by" on crafted items** — survives a relog, a move, a stack split and being WORN (#727, #733)
+  moving it never loses anything attached to it
+- ✅ **"Created by" on crafted items** — survives a relog, a move, a stack split and being WORN
 - ✅ **The full economy** — vendors (the shop window opens on use), bank storage, the auction house (list and buy),
   and mail carrying money and item attachments
-- ✅ **Item claims** — the account claim/redeem window, including infinite and multi-charge claims (#359)
+- ✅ **Item claims** — the account claim/redeem window, including infinite and multi-charge claims
 - ✅ **Consumables** — right-click a potion, food or drink to use it and apply its effect
 - ✅ **Creature loot** — killed enemies drop a bag or chest chosen per creature type, and a looted item lands in
-  the slot you dragged it onto (#363, #462)
-- ✅ **Inventory stays in sync** — a server-side change to your bags pushes both containers whole (#380)
+  the slot you dragged it onto
+- ✅ **Inventory stays in sync** — a server-side change to your bags pushes both containers whole
 - ✅ **Complete tooltips** — item, spell and ability descriptions are no longer clipped mid-word
 - 🟡 **Gear stat bonuses** — 4,223 stat rows over 1,705 items decoded from their templates: +HP/+Mana, weapon
   damage, armour and Protection, crit ratings, Magic Damage, Combat Rating and regen all feed the fight. The
-  per-hit formulas are provisional pending in-client tuning (#3, #395, #401, #441)
+  per-hit formulas are provisional pending in-client tuning
 - 🟡 **Guild bank** — money in and out, rank-gated and balance-checked, plus the shared ITEM vault: the window
   opens with the banker and members can deposit and withdraw items, which keep their crafter and gems. Item
-  moves are not rank-gated and nothing records who deposited what (#132, #654)
+  moves are not rank-gated and nothing records who deposited what
 - 🟡 **Crafting** — the recipe book, and making a recipe: materials consumed, product granted with its
-  crafter's name. Professions and ranks are not modelled, so nothing gates who may craft what (#148, #735)
+  crafter's name. Professions and ranks are not modelled, so nothing gates who may craft what
 - 🟡 **Gem socketing** — you can put a gem into an item and it does something: the socketing action is accepted,
   the gem is consumed into the first free slot, and a socketed gem's stats now count towards the wearer. Gems are
   stored per item and restored in the login snapshot. The slot COUNT is enforced, the slot COLOUR is not
-  (#311, #750, #754)
+ 
 - 🟡 **Item binding** — an item that binds when picked up says so, and one that binds when EQUIPPED binds the
   first time you wear it and stays bound across a relog. Nothing yet stops you trading or selling a bound item
-  (#756)
+ 
 
 ### Social & guilds
 
 - ✅ **Chat** — say, channels, system messages, and whispers
 - ✅ **Guilds** — create, invite and accept, guild tag and renown, with the window appearing on create. A guild
-  keeps the governing form you picked and the rank ladder is per form (#306, #469)
+  keeps the governing form you picked and the rank ladder is per form
 - ✅ **Groups (teams)** — invite with a message, accept, decline, leave, kick, leader promotion, and dissolve at
-  one member; the `~Team` channel comes and goes with it (#101, #459)
+  one member; the `~Team` channel comes and goes with it
 - ✅ **/who and the guild browser** — character search answers from the players online, filtered on level, class,
-  race, playfield and name and paged as the client asks; guild search filters the realm's guilds (#460)
-- ✅ **Friends list** — add, remove, persistence across a relog, and presence pushed to everyone watching (#99)
+  race, playfield and name and paged as the client asks; guild search filters the realm's guilds
+- ✅ **Friends list** — add, remove, persistence across a relog, and presence pushed to everyone watching
 - ✅ **Player-to-player trade** — request, the window, items and money both ways, rearranging and removing offers,
-  and the exchange committing on the double accept; any change clears both accepts (#101)
-- 🟡 Member kick / promote / demote (#104) · trade **cancel** ends the session but leaves the partner's window
-  open, pending a capture (#427) · team loot rules are accepted but not applied (#101)
+  and the exchange committing on the double accept; any change clears both accepts
+- 🟡 Member kick / promote / demote · trade **cancel** ends the session but leaves the partner's window
+  open, pending a capture · team loot rules are accepted but not applied
 
 ### Quests & dialogue
 
 - ✅ **Quests** — kill / loot / talk / collect / reach objectives, and the journal. Completing one pays the XP
-  and cash its record states and pops the reward-choice window when the quest offers one (#815, #820)
+  and cash its record states and pops the reward-choice window when the quest offers one
 - 🟡 **Quest rewards at scale** — only 21 of 5,049 quests state a payout; the rest knowingly pay nothing until
-  retail's numbers can be read in-client (#859)
+  retail's numbers can be read in-client
 - ✅ **Gather quests work however you get the item** — a collect objective ticks when the item reaches your bags,
-  from a corpse, a node, a vendor or a reward; 62 quests that were inert now run (#521)
+  from a corpse, a node, a vendor or a reward; 62 quests that were inert now run
 - ✅ **"Go there" objectives complete on arrival** — typed from the client's own reference, so 11 more quests run;
-  goals the client gives no map marker for stay inert (#641)
+  goals the client gives no map marker for stay inert
 - ✅ **The client's quest text is readable** — eleven localized-text categories are encrypted and the key is sent
-  per string; all 168 objective texts, the journal titles and summaries, and the NPC dialogue decrypt (#520)
+  per string; all 168 objective texts, the journal titles and summaries, and the NPC dialogue decrypt
 - ✅ **NPC conversations** — branching dialogue driven by the client's dialogue engine; every branch any capture
-  walked is reachable in-game, and a conversation can turn its NPC hostile — verified in-client (#642, #644, #839)
-- ✅ **NPCs greet you differently the second time** — a full welcome first, a terser line after (#645)
+  walked is reachable in-game, and a conversation can turn its NPC hostile — verified in-client
+- ✅ **NPCs greet you differently the second time** — a full welcome first, a terser line after
 - ✅ **Dropping a quest sticks** — abandoning one removes it from the journal, confirms it the way retail does and
-  refreshes the J-panel with retail's own remove message (#457, #482)
+  refreshes the J-panel with retail's own remove message
 - 🟡 **Quest-line order** — the journal's chapter numerals and upcoming-step rows are right on the 771 multi-step
   lines whose order the captures carry; 968 lines have no captured order, and a held quest on one stays out of the
   login snapshot rather than showing a wrong chapter. The client does not ship the order, so captures are the only
-  source (#926)
+  source
 
 ### Mounts & pets
 
 - ✅ **Necromancer pets** — summon minions by type and have them follow; which spell summons which minion is
-  imported content, so a newly decoded summon is a database row (#307, #640)
+  imported content, so a newly decoded summon is a database row
 - 🟡 **Mounts** — working; importing more from captures
-- ⬜ Mounted combat — the mount abilities are granted, but a lance charge needs a capture (#667)
+- ⬜ Mounted combat — the mount abilities are granted, but a lance charge needs a capture
 
 ### Group PvE content
 
 - ✅ **Group finder** — queue for a dungeon, pick your role and confirm the ready check; the finder forms the team
   and teleports it into the instance that team then owns. Destinations come from the client's own activity table,
-  and a full quest log refuses the signup the way retail refuses it (#511, #512)
+  and a full quest log refuses the signup the way retail refuses it
 - 🟡 Finding you a group of **strangers** is not modelled — every signup runs the private-team path. Six more
   finder messages are unhandled, and each one is what a second player exercises: a declined ready check, the
-  role counters, the featured-activity pushes. Pending a two-client capture (#882)
-- ⬜ Dungeons & instances — solo and group encounters, epic dungeons, raids (#309). Group instances are now owned
-  by the team (#512, above); the client is told when it is standing in one. What is still decoded-but-unbuilt is
-  the difficulty an instance is entered at (#511)
+  role counters, the featured-activity pushes. Pending a two-client capture
+- ⬜ Dungeons & instances — solo and group encounters, epic dungeons, raids. Group instances are now owned
+  by the team (above); the client is told when it is standing in one. What is still decoded-but-unbuilt is
+  the difficulty an instance is entered at
 - 🟡 Factions & reputation — the Khitai faction ranks, vendors and companions. The 16-faction catalog and its kill
   payout matrix are imported from the client's own files, the ladder is its tuning sheet's, standing is awarded on
   a kill and restored at world entry. Missing: the encounter TIER (only solo-normal pays), quest/script triggers,
-  and standing-gated vendors (#310, #315)
+  and standing-gated vendors
 
 ### Guild base & large-scale
 
 - ⬜ Guild base — player-built guild cities and battlekeeps: the central keep, walls and gates, rank-gated
-  structures, and hired NPC guards (#147)
-- ⬜ Sieges — massed guild-vs-guild siege warfare fought over those keeps (#147)
+  structures, and hired NPC guards
+- ⬜ Sieges — massed guild-vs-guild siege warfare fought over those keeps
 - 🟡 **PvP minigames** — the whole match LOOP works in-client: queue up (per-map capacity-gated, the client's
   own 12/24 sizes; `.matchstart` force-forms a partial queue), sides are locked, a 10 s countdown teleports both
   sides into ONE match-owned playfield instance, players see, target and now FIGHT each other, and the match
   ends on its own time or score limit with a won/lost/tie results page before everyone is sent home
-  (`.matchstop` force-ends it). What a match still lacks is capture zones (#513) and the score PUSH — the
-  scoreboard is kept and decides the winner, but the message carrying it has six unnamed columns (#146)
-- ⬜ PvP progression — open-world PvP scoring and the PvP-resource layer that feeds base building (#146)
+  (`.matchstop` force-ends it). What a match still lacks is capture zones and the score PUSH — the
+  scoreboard is kept and decides the winner, but the message carrying it has six unnamed columns
+- ⬜ PvP progression — open-world PvP scoring and the PvP-resource layer that feeds base building
 - 🟡 **Criminal status** — killing a player makes you a criminal for five minutes; normal vendors and wagoners
   refuse you, smugglers still serve you. Missing the trigger (player-vs-player damage exists only inside a
   minigame match, where a kill is sanctioned and makes nobody a criminal, so this still runs off a GM command)
-  and the murder-point ladder (#503)
+  and the murder-point ladder
 
 ### Tooling
 
@@ -282,24 +280,23 @@ we've seen_, and names the gaps). Regenerate with
 - ✅ **Content-CDN mirror** — serves the client's streamed assets so it loads cleanly offline
 - ✅ **In-process MCP server** — live database + session inspection for tooling
 - ✅ **Client debug channels** — switches on the retail client's own logging, so it reports every stat it applies
-  and what caused it (#443)
+  and what caused it
 - ✅ **Web armory & 3D viewer** — browser character/equipment viewer plus GM tools
 - ✅ **GM commands** — our own `.commands` plus every one of the retail client's 133 built-in verbs: a GameMaster
   account flips the stock client into GM mode, 47 verbs are backed (`/teleport`, `/kill`, `/summon`, `/inflict`,
   the stat family, …) and the other 86 answer with their grammar, the privilege they need and what backing them
-  takes. Each is gated on the account's own privilege bits, set from the admin UI (#449, #904, #914,
-  [docs](docs/subsystems/gm-commands.md))
+  takes. Each is gated on the account's own privilege bits, set from the admin UI ([docs](docs/subsystems/gm-commands.md))
 - 🟡 **Importer** — rebuilds the game database from captures + the client's asset files, plus read-only `--report`
   diagnostics
 
 ### Wire fidelity
 
 - ✅ **One codec per message** — every byte the server sends is built by a single codec with a uniform
-  `Build`/`Parse` surface; 18 convention gates enforce it with no exclusions (#530)
+  `Build`/`Parse` surface; 18 convention gates enforce it with no exclusions
 - ✅ **Every codec round-trips its captured bytes** — each parses and rebuilds real corpus packets byte-exact,
-  with an empty allowlist (#538, #543, #544, #545)
+  with an empty allowlist
 - ✅ **Behaviour commands fully decoded** — all 34 of the client's behaviour commands and every per-command
-  trailer: 100% of the 67,299 captured records (#536, #549)
+  trailer: 100% of the 67,299 captured records
 
 ## Getting started
 
@@ -309,7 +306,7 @@ research, not for playing.
 
 ### 1. Prerequisites
 
-- **The .NET 10 SDK.** To run the server alone without it, use Docker (see [Run it in Docker](#run-it-in-docker)).
+- **The .NET 11 SDK.** To run the server alone without it, use Docker (see [Run it in Docker](#run-it-in-docker)).
 - **An installed Age of Conan client.** The protocol was decoded against build v5.01.0 (revision 602248,
   `Content:ClientVersion`); another build gets a warning but is not refused. The launcher finds a Steam install
   (app 217750) on its own. For any other install, pass it `--exe <path to AgeOfConan.exe>`.
@@ -474,9 +471,9 @@ is the **seed**: a database with no game content is filled from it at startup (s
 `faolan.db` on first start, and deleting it rebuilds it), while a populated one is never touched. Characters are
 excluded — per-developer play state.
 
-SQLite itself is interim: the end state (#379) is a real database server, fed by the same migrations and seed.
+SQLite itself is interim: the end state is a real database server, fed by the same migrations and seed.
 
-For a **multi-realm** deployment (#324), split the process by role — one login/router tier and one game host
+For a **multi-realm** deployment, split the process by role — one login/router tier and one game host
 per realm (each bound to its `Realm` row's `IpAddress`/ports), all against the shared DB:
 
 ```sh
@@ -635,7 +632,7 @@ dotnet run --project Faolan.Importer -- --skip characters    # module-based; --l
 
 ## World terrain files (line-of-sight)
 
-NPC line-of-sight + ground-snap (#284) read a baked per-map terrain file from the `Content:TerrainDir` folder
+NPC line-of-sight + ground-snap read a baked per-map terrain file from the `Content:TerrainDir` folder
 (default `./terrain`) — the game server never touches the client RDB at runtime. These files are large (~555 MB)
 and **not committed** (the maintainer keeps them in the private data repo), so generate them once from the client
 RDB: the export writes them into `Content:TerrainDir`, where the server reads them (`--terrain-out <dir>` writes
@@ -667,7 +664,7 @@ dotnet run --project Faolan.Importer -- --report terrain-export   # one <mapId>.
   (the orientation guide for anyone, human or AI, working in the codebase). The rules for one folder are in a
   nested `AGENTS.md` there: `Faolan/`, `Faolan.Core.Database/`, `Faolan.Core.Network/Codecs/`, `Faolan.Importer/`,
   `Faolan.Tests/`.
-- **Gitea issues** (the `projectfaolan` repo) — the tracker of open work, grouped by `area:*` labels.
+- **GitHub issues** — the tracker of open work.
 - **[`docs/protocol/`](docs/protocol/README.md)** — the verified wire-protocol reference: framing, opcodes,
   message layouts and encodings, where every stated fact carries a verification tag a test resolves and the
   machine-derivable pages are generated from the code. Start at its `README.md`.
@@ -700,16 +697,16 @@ in `AGENTS.md`.
 
 - **High-level and caster-NPC combat**, with the client's own `/logcombat on` running alongside the pcap → the
   damage curves are only sampled to level 6, and the log names what the packets cannot: crits and absorbs
-  (#479, #401)
-- A **spell cast of a known-cooldown spell** → the `SetSpellRecastTime` GameAction (#271)
-- **Guild** member kick/promote/demote (#104)
-- A **necromancer pet summon in the open world** (#307), and the **s2c side of a trade cancel / decline /
-  remove-item** — the c2s half is handled, but cancelling currently leaves the partner's window open (#427)
+ 
+- A **spell cast of a known-cooldown spell** → the `SetSpellRecastTime` GameAction
+- **Guild** member kick/promote/demote
+- A **necromancer pet summon in the open world**, and the **s2c side of a trade cancel / decline /
+  remove-item** — the c2s half is handled, but cancelling currently leaves the partner's window open
 - A **guild-city piece taking damage** (a siege, or any attack on a plot structure) → the destructible bodies are
   already decoded and placed, but nothing in the corpus ever shows one being damaged, so there is no destruction
-  or construction grammar to reproduce (#498)
-- **Level-up** captures across more classes/levels → fill the combo/spell/XP tables (#296, #297)
-- A **dungeon run** and the **faction/reputation** UI → the roadmap features (#309, #310)
+  or construction grammar to reproduce
+- **Level-up** captures across more classes/levels → fill the combo/spell/XP tables
+- A **dungeon run** and the **faction/reputation** UI → the roadmap features
 
 Contributing such captures is the single highest-leverage way to move the blocked items.
 

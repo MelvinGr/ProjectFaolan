@@ -79,7 +79,7 @@ namespace Faolan.Importer.Cli
 				return;
 
 			Console.WriteLine();
-			Console.WriteLine("EXCESS - retail stated a duration LONGER than the row, which the restore reading cannot explain (#659):");
+			Console.WriteLine("EXCESS - retail stated a duration LONGER than the row, which the restore reading cannot explain:");
 			foreach (var line in excess)
 				Console.WriteLine($"  {line}");
 		}

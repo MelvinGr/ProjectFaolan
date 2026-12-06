@@ -181,7 +181,7 @@ namespace Faolan.GameServer.Combat
 		///         <c>MovementMultiplier</c> (0x0F0) has a baseline of 100 and <c>Turtle Formation</c> carries -50 on
 		///         it, so summing from zero would tell the client "movement 50%" for what the buff means as "-50%", and
 		///         <c>MagicDamageModifier</c> (0x218) has a baseline of 10000 that a live read shows moving to 12000
-		///         for +20%. Those need a model that knows the baseline. Open work tracked in Gitea #700.
+		///         for +20%. Those need a model that knows the baseline.
 		///     </para>
 		///     <para>
 		///         So: add a stat here when its records add to zero, whatever their scale; leave it off when they scale
@@ -686,8 +686,8 @@ namespace Faolan.GameServer.Combat
 					"BuffStatEffects: {Spells} spell(s) with flat stat effects, {PercentSpells} with percent ones and {DerivedSpells} with a stat DERIVED from another, " +
 					"out of {Rows} imported records " +
 					"({Percent} percent-kind on unmodelled stats, {Kind} other kinds, {Stat} unmodelled stats, " +
-					"{Derived} derived from a stat we do not resolve - see #367/#807); " +
-					"{Conditional} honored delta(s) carry CONDITIONS and are evaluated per carrier (#791). Built in {Ms} ms.",
+					"{Derived} derived from a stat we do not resolve); " +
+					"{Conditional} honored delta(s) carry CONDITIONS and are evaluated per carrier. Built in {Ms} ms.",
 					catalog.BySpellBase.Count, catalog.PercentBySpellBase.Count, catalog.DerivedBySpellBase?.Count ?? 0, rows.Length, catalog.PercentSkipped, catalog.KindSkipped, catalog.StatSkipped,
 					catalog.DerivedSkipped,
 					catalog.BySpellBase.Values.Concat(catalog.PercentBySpellBase.Values).Sum(d => d.Count(x => x.Criteria != null)), clock.ElapsedMilliseconds);

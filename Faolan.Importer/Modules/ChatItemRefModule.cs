@@ -44,7 +44,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Captures;
 
-		public string Description => "Item identities + TEA keys from itemref:// chat links (#751).";
+		public string Description => "Item identities + TEA keys from itemref:// chat links.";
 		public string Name => "chat-itemref";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

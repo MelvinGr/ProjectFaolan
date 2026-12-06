@@ -112,7 +112,7 @@ namespace Faolan.Importer.Captures
 			var tables = ContentTables(db);
 
 			var body = new StringBuilder();
-			body.Append("-- Faolan game data. GENERATED - see SqlSeedWriter (#411); do not hand-edit.").Append(Lf);
+			body.Append("-- Faolan game data. GENERATED - see SqlSeedWriter; do not hand-edit.").Append(Lf);
 			body.Append("-- Loads into SQLite and Postgres alike: create the schema first (dotnet ef database update),").Append(Lf);
 			body.Append("-- then run this. It is the WHOLE seed - there is nothing to run after it.").Append(Lf);
 			body.Append("-- Player and deployment state is excluded on purpose (characters, accounts, realms, guilds,").Append(Lf);
@@ -226,7 +226,7 @@ namespace Faolan.Importer.Captures
 
 			if (type == typeof(byte[]))
 				throw new InvalidOperationException(
-					"A byte[] column reached the SQL seed. There is no blob literal both dialects accept (SQLite x'..' vs Postgres '\\x..'), which is why #410 columnized every blob away - decode the new one or store it as text.");
+					"A byte[] column reached the SQL seed. There is no blob literal both dialects accept (SQLite x'..' vs Postgres '\\x..'), which is why every blob is columnized away - decode the new one or store it as text.");
 
 			// Round-trip ("R") so re-loading is bit-identical rather than merely close, and widen a float property to
 			// double rather than narrowing to single. A float column holds the double widening of its float (0.3f is

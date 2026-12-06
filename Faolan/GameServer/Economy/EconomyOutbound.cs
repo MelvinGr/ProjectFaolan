@@ -544,7 +544,7 @@ namespace Faolan.GameServer.Economy
 					s => s.WriteArrayUInt32Length(UpdateInventoryCodec.Build(new UpdateInventoryIIR(characterId, 0x00, payload)))));
 			}
 
-			_logger.LogDebug("Pushed UpdateInventoryIIR for {Character}: Equipped + Bag (#380).", client.Session.Character.Name);
+			_logger.LogDebug("Pushed UpdateInventoryIIR for {Character}: Equipped + Bag.", client.Session.Character.Name);
 		}
 
 		/// <summary>

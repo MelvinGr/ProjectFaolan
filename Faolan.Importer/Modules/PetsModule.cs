@@ -25,7 +25,7 @@ namespace Faolan.Importer.Modules
 		public ImportSource Source => ImportSource.Captures;
 		public bool InDefaultSet => false;
 
-		public string Description => "Summonable pet creatures - type-level stat core (#307, opt-in).";
+		public string Description => "Summonable pet creatures - type-level stat core (opt-in).";
 		public string Name => "pets";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

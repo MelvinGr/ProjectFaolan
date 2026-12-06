@@ -932,7 +932,7 @@ namespace Faolan.GameServer.World
 		///         What one sighting does not settle is which buffs qualify: 1 of 2,929 says it is not every buff on every
 		///         stream-in, and the one recorded is a 32-day title buff. Every timed buff the entity holds is sent, which
 		///         is the narrowest useful rule - <c>ActiveBuffs</c> only ever holds self-buffs, so this is another player's
-		///         own buffs and nothing else. Open work tracked in Gitea #677.
+		///         own buffs and nothing else.
 		///     </para>
 		/// </remarks>
 		private static async Task SendActiveBuffsOnStreamIn(INetworkClient recipient, WorldEntity subject)

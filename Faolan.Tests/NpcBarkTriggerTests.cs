@@ -55,7 +55,7 @@ namespace Faolan.Tests
 				.Where(c => c.FormatKey.Key1 == 0 && c.FormatKey.Key2 == 0 && c.FormatKey.Key3 == 0 && c.FormatKey.Key4 == 0)
 				.ToList();
 
-			Assert.NotEmpty(harvested); // the harvest is the point of #331 - a vacuous pass would mean it stopped running
+			Assert.NotEmpty(harvested); // the harvest is the point - a vacuous pass would mean it stopped running
 			Assert.All(harvested, c => Assert.Equal(BarkTrigger.Ambient, NpcChatterBarks.TriggerOf(NpcChatterColumns.ToBark(c))));
 		}
 
@@ -63,7 +63,7 @@ namespace Faolan.Tests
 		[InlineData("conversation1", BarkTrigger.Ambient)] // RenownBystanderLovers / RenownBystanderChild - overheard idle chatter
 		[InlineData("conversation2", BarkTrigger.Ambient)] // RenownBystanderWomen / RenownBystanderLovers
 		[InlineData("sendtell", BarkTrigger.Detection)] //    RenownCrier - a tell, addressed at the player it detected
-		[InlineData("event", BarkTrigger.EncounterScript)] // RnBLadyInDistressBrainScript - the #502 encounter's own trigger
+		[InlineData("event", BarkTrigger.EncounterScript)] // RnBLadyInDistressBrainScript - the Damsel encounter's own trigger
 		[InlineData("broadcastcycle", BarkTrigger.Ambient)] // AchievementsPetHeraldOfDeeds - a broadcast, on a cycle
 		[InlineData("eventactions", BarkTrigger.Detection)] // CityLifeCimmerianChildReactToPlayer - reacts to a player
 		public void ChannelNamesTheCue(string channel, BarkTrigger expected)

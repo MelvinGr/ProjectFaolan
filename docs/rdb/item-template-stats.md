@@ -269,7 +269,7 @@ CLIENT greys the thing on the bar and never sends the second use. Retail's own c
 
 That capture settles the unit question too, at least for the wire: those locks are re-sent **at login** carrying
 the time REMAINING as a big-endian float in **seconds** — 23.23 h on the item, 79.23 h on the spells. So a long
-cooldown survives a relog in retail. Ours does not: the lock is not persisted (open work tracked in Gitea #764),
+cooldown survives a relog in retail. Ours does not: the lock is not persisted,
 and the `60` in the template is still "60 of something" (seconds being both the obvious reading and consistent
 with the wire's own unit).
 
@@ -310,7 +310,7 @@ the item property getters were reached via ConstScan on field 972 → the two na
 GUI getters ADD character-stat modifiers on top (attribute/rating fields 0x348/0x3cc/0x36b), so 285/286 are the
 weapon BASE; the client layers stats for display. Imported onto `Item.MinDamage`/`Item.MaxDamage` (460 weapons,
 read via the strict property run; min ≤ max). Raw template values — **scale provisional** (`CombatResolver.WeaponDamageScale`
-÷100; open work tracked in Gitea #395). `CombatResolver.ResolveMeleeDamage` drives melee off the equipped weapon. `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
+÷100). `CombatResolver.ResolveMeleeDamage` drives melee off the equipped weapon. `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
 
 ## Implemented
 
@@ -422,7 +422,7 @@ bound, so the two overloads differ by what they can *know* rather than by conven
 
 Binding is one-way: nothing in the corpus or the client's method table unbinds an item, and the client has a
 separate `CanNotBeUnbound` token implying unbinding exists for some items, so clearing it is left alone rather
-than guessed at. A bound item can still be traded, mailed and AH-sold; open work tracked in Gitea #756.
+than guessed at. A bound item can still be traded, mailed and AH-sold.
 
 Gated by `ItemFlagsTests`; measured by `--report item-binding`.
 

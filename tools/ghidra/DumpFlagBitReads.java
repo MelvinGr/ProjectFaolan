@@ -1,6 +1,6 @@
 // Enumerate every BIT of a flags word the client actually reads, and where.
 //
-// Written for Gitea #632: the spell record's flags word (client `SpellTemplate_t + 0xC8`, record word 13) has two
+// Written for the spell record's flags word (client `SpellTemplate_t + 0xC8`, record word 13) has two
 // named bits out of 32, and "which of the other 30 does the client read at all?" had no way to be asked. A bit
 // nothing reads is not a decode gap; a bit read in four places is a lead with four contexts attached.
 //

@@ -53,7 +53,7 @@ namespace Faolan.GameServer.World
 			var saved = 0;
 			foreach (var zone in _simulation.Players.Values.Select(p => _simulation.World.ZoneForEntity(p)).Distinct().ToList())
 			{
-				await _simulation.RunInZone(zone, async () =>
+				await WorldSimulation.RunInZone(zone, async () =>
 				{
 					foreach (var pair in _simulation.Players.In(zone).ToList())
 					{

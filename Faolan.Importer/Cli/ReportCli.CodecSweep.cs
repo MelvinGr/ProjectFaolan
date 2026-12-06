@@ -171,7 +171,7 @@ namespace Faolan.Importer.Cli
 			if (collisions.Count > 0)
 			{
 				Console.WriteLine();
-				Console.WriteLine("⚠️ TWO CODECS DECLARE ONE IIR TYPE - one IIR, one codec (#530 rule 6), so these are the same codec:");
+				Console.WriteLine("⚠️ TWO CODECS DECLARE ONE IIR TYPE - one IIR, one codec, so these are the same codec:");
 				foreach (var c in collisions)
 					Console.WriteLine("    " + c);
 			}
@@ -289,7 +289,7 @@ namespace Faolan.Importer.Cli
 			public int Refused;
 			public int BuildThrew;
 			public int Mismatched;
-			public Dictionary<string, int> RefusedReasons { get; } = new(StringComparer.Ordinal);
+			public Dictionary<string, int> RefusedReasons { get; } = [with(StringComparer.Ordinal)];
 		}
 	}
 }

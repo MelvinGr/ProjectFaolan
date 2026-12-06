@@ -2,12 +2,12 @@
 
 Guidance for coding agents working in this repository.
 
-Project Faolan is an Age of Conan server protocol emulator (C#, .NET 10). **Packet captures are the primary truth
+Project Faolan is an Age of Conan server protocol emulator (C#, .NET 11). **Packet captures are the primary truth
 source**: the code mirrors retail traffic byte-for-byte rather than abstracting it, and where local behavior diverges
 from a retail capture, local is fixed to match. This file, the nested `AGENTS.md` files and `docs/` are the deep-dive
 (architecture, protocol notes, RE methodology); `README.md` is the regular repo readme (overview, build, run). Open work
-is tracked as **Gitea issues** in the `projectfaolan` repo on `git.groenendaal.io`, grouped by `area:*` labels, never in
-a TODO file. Create and close issues there as work lands (see **Conventions**).
+is tracked as **GitHub issues** on `MelvinGr/ProjectFaolan` (`gh issue ...`), never in a TODO file. Create and close
+issues there as work lands (see **Conventions**).
 
 Rules that concern one folder live in a nested `AGENTS.md` there, which loads when you work in that folder:
 - `Faolan/AGENTS.md` - the listeners and the container-registered service graph: partials by role, ports instead
@@ -190,13 +190,15 @@ live-session inspection, GM-command routing).
 ## Capture data
 
 The retail traces (~350 MB), the Ghidra project and the baked terrain live in the separate private repo
-**ProjectFaolan-Data** on the same Gitea host, so this repo stays small and can go public. Clone it near this repo (it
-holds `Captures/`, `Ghidra/`, `Terrain/`) and pass its `Captures/` dir to importer commands as
-`--captures <data-repo>/Captures` (and `--Content:RdbDir` likewise). You only need it to rebuild the fixture archive or
-to run `Faolan.Importer` and its reports. `Terrain/` is the `Content:TerrainDir` key in `faolan.json`; if it is missing
-the server logs that ground-snap and line-of-sight are disabled and carries on, so check that log line rather than
-assuming. The importer's DB comes from the `Database` section of faolan.json (`Database:Provider`,
-`Database:ConnectionString`), the same as the server; override it with
+**ProjectFaolan-Data** (on the maintainer's own Git server, not GitHub), so this repo stays small and can go public.
+Clone it into `local/` at this repo's root (it holds `Captures/`, `Ghidra/`, `Terrain/`); `.gitignore` ignores
+`/local/`, and as a repo of its own nothing of it is ever tracked here. `<data-repo>` in this file and the other docs
+means that folder. Never run `git clean -fdx` here: it deletes ignored files and would take the whole clone. Pass its
+`Captures/` dir to importer commands as `--captures <data-repo>/Captures` (and `--Content:RdbDir` likewise). You only
+need it to rebuild the fixture archive or to run `Faolan.Importer` and its reports. `Terrain/` is the
+`Content:TerrainDir` key in `faolan.json`; if it is missing the server logs that ground-snap and line-of-sight are
+disabled and carries on, so check that log line rather than assuming. The importer's DB comes from the `Database`
+section of faolan.json (`Database:Provider`, `Database:ConnectionString`), the same as the server; override it with
 `--Database:ConnectionString "<conn string>"`.
 
 **Measuring against captures:**
@@ -237,18 +239,18 @@ private corpus.
   - **Docs:** the relevant `docs/` pages. If you changed `Opcodes.cs` or a codec, regenerate the `gen/` pages
     (`FAOLAN_UPDATE_DOCS=1 dotnet test --project Faolan.Tests -- --filter-class '*ProtocolDocsTests'`). Repoint any doc
     or code pointer you moved or deleted; add `[Vn: ...]` tags for new protocol claims.
-  - **Gitea issue** (the `projectfaolan` repo): comment the outcome and close it when the work lands. Behaviour that
+  - **GitHub issue**: comment the outcome and close it when the work lands. Behaviour that
     is built but not yet run in-client stays **open** with the `needs-testing` label and a comment naming the
     concrete check (which NPC, which quest, what should be seen); the label is only for built work. After the
     in-client check, remove the label whatever the outcome: on a pass comment and close, on a failure comment the
     repro and keep the issue open. Create an issue for any follow-up, gap, or `[V0: ...]` unknown you surfaced, so
-    it lives on the backlog. A pushed `fix(...)` commit whose subject names `(#NNN)` closes that issue; for a ticket
-    that must stay open, put `Refs #NNN` in the body instead.
+    it lives on the backlog. A commit with `Fixes #NNN` in its message closes that issue once it reaches the default
+    branch (a bare `(#NNN)` in the subject does not); for a ticket that must stay open, write `Refs #NNN` instead.
   - **Rules and gotchas** a contributor needs go into the `AGENTS.md` that covers the folder (or this file), never
     only into one agent's private memory. Do not record what the code or git history already shows.
-- **Comments and docs describe the current system, not its history.** No "used to", "previously", issue or wave
-  numbers as history, or dated narratives; git holds the history. When a past mistake taught a lasting lesson, state the
-  current rule and its reason. The one exception is a present-tense pointer to open work: `Open work tracked in Gitea
+- **Comments and docs describe the current system, not its history.** No "used to", "previously", issue or wave numbers
+  as history, or dated narratives; git holds the history. When a past mistake taught a lasting lesson, state the current
+  rule and its reason. The one exception is a present-tense pointer to an open GitHub issue: `Open work tracked in
   #NNN.` Prefer XML documentation (`<summary>`, `<remarks>`, `<param>`, ...) on types and members over loose `//`
   comments, and comment the why, the contract or the constraint rather than narrating the code. Evidence pointers that
   justify a constant or a byte layout - a capture name, a Ghidra address, an RDB id, a `[Vn:]` tag - are current facts,
@@ -281,9 +283,9 @@ private corpus.
   method-name header too). `NOTICE` lists all material the AGPL does not cover (the Funcom-derived game data, the
   CC BY-SA wiki scrape, the archived GPL sources); a new file of third-party code or data gets an entry there. C#
   sources carry no per-file licence header.
-- **Docs carry confirmed information only; progress lives in Gitea.** No "Remaining / Next steps / Open items /
-  In progress / status / handoff" sections and no `*-handoff.md` docs. Keep the verified facts (decoded grammar,
-  shipped behaviour, code maps) and replace any open-work list with a one-line pointer to the Gitea issue.
+- **Docs carry confirmed information only; progress lives in GitHub issues.** No "Remaining / Next steps / Open items /
+  In progress / status / handoff" sections and no `*-handoff.md` docs. Keep the verified facts (decoded grammar, shipped
+  behaviour, code maps) and replace any open-work list with a one-line pointer to the GitHub issue.
 - **`docs/` is organized by kind** (index: [`docs/protocol/README.md`](docs/protocol/README.md)):
   - `docs/protocol/` - the verified wire reference. Every fact carries a `[Vn: ...]` verification tag, and
     `docs/protocol/gen/` is generated from the code (opcodes, IIR types, protobuf, coverage, per-message index); never

@@ -140,5 +140,3 @@ depends on, and this is the one case where minting is right.
   of the last boundary applied). Nothing observable depends on the choice, since the client is never shown them.
   [V0: the reset timestamps' wire form.]
 * The **Challenge Journal** window itself is unmodelled; no capture opens it.
-
-Open work tracked in Gitea #509.

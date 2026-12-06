@@ -201,8 +201,6 @@ Two deliberate choices, both about not minting money:
   The captured session cannot settle this: the member banking there is that guild's own leader, so a successful
   withdrawal is consistent with every threshold. The client's data does.
 
-Open work tracked in Gitea #654.
-
 ### The two renown messages
 
 Both are decoded, from the client's recovered method fields plus the corpus.
@@ -285,8 +283,6 @@ Demote`, so the officer rungs get them — one to two rungs below the leader dep
 `GuildRankLadder.Allows` and the bank-withdrawal note above.
 
 The invite accept is not an Interact: the c2s table has `AcceptGuildInvitation(const ID32& i_cGuildID)` at `0x201C`.
-
-Open work tracked in Gitea #104.
 
 ## Ghidra: guild s2c reader topology
 
@@ -411,5 +407,4 @@ i_bNewValue)` (GameCharAgent `0x15`), which names *members*, not objects.
 **The send stamps live health.** 142 of the 193 shipped harvest nodes were **captured mid-harvest** (one at
 `1/1000`); replaying the captured word renders most nodes empty while the server holds them full.
 `WorldObjectCodec.Build` takes the object's **live** `currentHealth` and stamps it over the captured word, exactly
-as it does for a door's live `isClosed`. The captured rows are untouched; only the send corrects. Open work
-tracked in Gitea #494 (harvesting).
+as it does for a door's live `isClosed`. The captured rows are untouched; only the send corrects.

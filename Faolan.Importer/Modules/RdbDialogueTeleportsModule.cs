@@ -27,7 +27,7 @@ namespace Faolan.Importer.Modules
 		public ImportSource Source => ImportSource.Rdb;
 		public bool InDefaultSet => false;
 
-		public string Description => "Local travel from inline {teleportplayer} dialogue directives (#635, opt-in).";
+		public string Description => "Local travel from inline {teleportplayer} dialogue directives (opt-in).";
 		public string Name => "rdb-dialogue-teleports";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

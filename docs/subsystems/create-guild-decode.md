@@ -55,7 +55,7 @@ it displays.
 
 **Both ends of the block land on the catalog's own names**, which is what makes the two in the middle
 trustworthy rather than plausible. `HandleCreateGuild` sends `0x47` on a taken name; the other three have
-no server-side rule to trigger them. Open work tracked in Gitea #737.
+no server-side rule to trigger them.
 
 ## Full server sequence (frames 362→383)
 

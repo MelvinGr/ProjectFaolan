@@ -32,7 +32,7 @@ namespace Faolan.Tests
 		{
 			var gear = new Dictionary<CharacterStatId, int>
 			{
-				[CharacterStatId.HealthMax] = 328, // a +HP ring/set (the #3 motivating 320 -> 648 case)
+				[CharacterStatId.HealthMax] = 328, // a +HP ring/set (the motivating 320 -> 648 case)
 				[CharacterStatId.StaminaMax] = 50
 			};
 

@@ -199,7 +199,7 @@ namespace Faolan.Importer.Cli
 				}
 			}
 
-			Console.WriteLine("npc_stats.spawn_animation, partitioned by WHY the spawn was sent (#607)");
+			Console.WriteLine("npc_stats.spawn_animation, partitioned by WHY the spawn was sent");
 			Console.WriteLine("The burst boundary is the client's first UpdateQuestMarkerNPC poll.");
 			Console.WriteLine();
 			Console.WriteLine("  where                   spawns    with flag   without    with%");
@@ -242,7 +242,7 @@ namespace Faolan.Importer.Cli
 		private static void SpawnAnimAssetCheck(string? rdbDir, Dictionary<uint, uint> monsterDataByTemplate, HashSet<uint> flaggedTemplates)
 		{
 			Console.WriteLine();
-			Console.WriteLine("⭐ Does the flag only appear on creatures that HAVE an entrance animation? (#794)");
+			Console.WriteLine("⭐ Does the flag only appear on creatures that HAVE an entrance animation?");
 
 			if (string.IsNullOrEmpty(rdbDir))
 			{
@@ -298,7 +298,7 @@ namespace Faolan.Importer.Cli
 				Console.WriteLine("  ⭐ The flag is confined to creatures with an entrance animation - a second, independent confirmation.");
 			else
 				Console.WriteLine($"  ⛔ The flag is NOT confined to them (e.g. templates {string.Join(", ", examples)}), so it cannot mean\n"
-					+ "     \"play this creature's entrance animation\" - most of the creatures it is sent for have none (#794).");
+					+ "     \"play this creature's entrance animation\" - most of the creatures it is sent for have none.");
 		}
 
 		// The root `<monsterdata spawnanim="...">` attribute, or null when the record does not declare one (or is one
@@ -376,7 +376,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine();
 			Console.WriteLine(firstThenOff > turnsOn
 				? "  ⭐ The flag DECAYS: it marks an entity inside a window that has passed by the next sighting."
-				: "  ⚠️ It does not decay cleanly either. Both readings are refuted; the field stays unexplained (#607).");
+				: "  ⚠️ It does not decay cleanly either. Both readings are refuted; the field stays unexplained.");
 
 			if (decaying.Count == 0)
 				return;
@@ -402,7 +402,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine();
 			Console.WriteLine("  ⚠️ These are UPPER bounds, not the duration: a sighting happens when the player walks back into");
 			Console.WriteLine("     range, so the window closed somewhere inside each gap. Nothing in the corpus narrows it, so the");
-			Console.WriteLine("     sender side stays unimplemented rather than shipping an invented duration (#607).");
+			Console.WriteLine("     sender side stays unimplemented rather than shipping an invented duration.");
 
 			LowerBound(repeats);
 		}
@@ -528,7 +528,7 @@ namespace Faolan.Importer.Cli
 		private static void RespawnTest(List<SpawnSighting> sightings, List<(string Capture, uint Handle, long Ticks)> deaths)
 		{
 			Console.WriteLine();
-			Console.WriteLine("⭐⭐ THE RESPAWN TEST (#803) - does a RESPAWN re-arm the flag?");
+			Console.WriteLine("⭐⭐ THE RESPAWN TEST - does a RESPAWN re-arm the flag?");
 			Console.WriteLine();
 			Console.WriteLine($"  {deaths.Count:N0} captured NPC death record(s) (BehaviorId 0x1F phase 0x0004) across {sightings.Count:N0} spawn bodies.");
 

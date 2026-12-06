@@ -33,7 +33,7 @@ namespace Faolan.Tests
 			// Measured: 17,717 spawn bodies parse whole, 1,064 of them carry buffs, 1,471 records in all.
 			Assert.True(spawns > 10_000, $"only {spawns} spawn bodies parsed - the gate would be vacuous");
 			Assert.True(withBuffs > 0,
-				"no captured spawn carries a buff record, which would mean retail does NOT attach them and #677's fan-out question is live again");
+				"no captured spawn carries a buff record, which would mean retail does NOT attach them and the fan-out question is live again");
 			Assert.True(buffs.Count >= withBuffs, "every buff-carrying spawn contributes at least one record");
 		}
 

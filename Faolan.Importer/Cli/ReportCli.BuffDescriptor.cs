@@ -375,7 +375,7 @@ namespace Faolan.Importer.Cli
 			bool Twinned(SpellDescriptor s, Func<SpellDescriptor, bool> lacks) => byName[s.Name].Any(o => o.SpellId != s.SpellId && lacks(o));
 
 			Console.WriteLine();
-			Console.WriteLine("does descriptor[0] mark one member of a same-NAME family? (the #632 bit-26 test)");
+			Console.WriteLine("does descriptor[0] mark one member of a same-NAME family? (the bit-26 test)");
 			foreach (var value in perSpell.Select(s => s.Descriptor0).Distinct().OrderBy(v => v))
 			{
 				var carrying = perSpell.Where(s => s.Descriptor0 == value).ToList();

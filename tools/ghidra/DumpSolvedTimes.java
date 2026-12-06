@@ -1,4 +1,4 @@
-// Pin QuestGoal_c's SolvedTimes accessor and the goal-record READER that feeds it - #550, the reserved-block
+// Pin QuestGoal_c's SolvedTimes accessor and the goal-record READER that feeds it - the reserved-block
 // lead word (`QuestGoalDefinition.Extra0`). The client's string pool names `QuestGoal_c::SetSolvedTimes()`, and
 // the assert string sits INSIDE the setter, so the function referencing it is the setter itself. From there the
 // callers say which stream field lands in the goal's progress counter.

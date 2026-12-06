@@ -50,4 +50,4 @@ open question is what the lookup itself does with the value.
 
 Still unknown: what the female token is. The LDB's per-string `langOrFlags` word is a
 language selector (per-page, see `LdbStringIndex`), so it is not the declension source; the flag must be consumed
-by an inflection path further down. Open work tracked in Gitea #418.
+by an inflection path further down.

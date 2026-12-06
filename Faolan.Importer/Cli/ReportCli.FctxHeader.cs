@@ -61,7 +61,7 @@ namespace Faolan.Importer.Cli
 			}
 
 			var total = FctxRdbTypes.Sum(t => rdb.EntriesOfType(t).Count(rdb.CanRead));
-			Console.WriteLine($"FCTX header census over {rows.Count:N0} texture(s) in RDB types {string.Join("/", FctxRdbTypes)} (#464)");
+			Console.WriteLine($"FCTX header census over {rows.Count:N0} texture(s) in RDB types {string.Join("/", FctxRdbTypes)}");
 			Console.WriteLine($"  SAMPLED: the first {perType:N0} readable entries per type, {available:N0} read of {total:N0} available."
 			                  + " Raise with --report-arg <n>; a full walk inflates every texture in the client.");
 			if (rows.Count == 0)

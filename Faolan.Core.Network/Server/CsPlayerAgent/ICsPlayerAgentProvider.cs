@@ -62,7 +62,7 @@ namespace Faolan.Core.Network.Server.CsPlayerAgent
 		///         playfield - the client ships that table (RDB 1000509/1000510/1000512, decoded in
 		///         docs/rdb/client-data-tables.md) - but the ruleset columns are not named, so nothing here reads them
 		///         and open-world PvP stays refused. A minigame needs no such table: the sides are locked and the fight
-		///         is the point. Open work tracked in Gitea #503.
+		///         is the point.
 		///     </para>
 		/// </summary>
 		bool ArePvpMatchOpponents(uint attackerId, uint victimId);

@@ -132,7 +132,7 @@ namespace Faolan.Importer.Cli
 				return;
 			}
 
-			Console.WriteLine($"1040005 spell record coverage over {records:N0} record(s), {totalBytes:N0} body byte(s) (#632)");
+			Console.WriteLine($"1040005 spell record coverage over {records:N0} record(s), {totalBytes:N0} body byte(s)");
 			Console.WriteLine();
 			Console.WriteLine($"  {"region",-26} {"bytes",14}  share");
 			foreach (var (name, bytes) in new (string, long)[]

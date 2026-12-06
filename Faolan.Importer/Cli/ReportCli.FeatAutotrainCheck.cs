@@ -150,7 +150,7 @@ namespace Faolan.Importer.Cli
 			var derived = rows.Except(track).ToList();
 
 			Console.WriteLine();
-			Console.WriteLine($"auto-trained EFFECTS (#863): {rows.Count} rows, of which {track.Count} are the class PROGRESSION track "
+			Console.WriteLine($"auto-trained EFFECTS: {rows.Count} rows, of which {track.Count} are the class PROGRESSION track "
 			                  + $"(already applied via ClassAttributeBases) and {derived.Count} are the derived source.");
 
 			var leaked = derived.Where(r => sheetStats.Contains(r.Effect.StatId)).ToList();

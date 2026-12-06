@@ -737,7 +737,7 @@ namespace Faolan.Importer.Captures
 			await db.SaveChangesAsync();
 
 			var pools = bySpawn.Values.Select(v => v.Spawn.PlacementId).Where(p => p != null).Distinct().Count();
-			Console.WriteLine($"Patrol placements: {bySpawn.Count} route-carrying spawn(s) -> {pools} placement(s) (#713).");
+			Console.WriteLine($"Patrol placements: {bySpawn.Count} route-carrying spawn(s) -> {pools} placement(s).");
 		}
 
 		/// <summary>
@@ -813,7 +813,7 @@ namespace Faolan.Importer.Captures
 			}
 
 			await db.SaveChangesAsync();
-			Console.WriteLine($"Stationary placements: {clusters} cluster(s) proved to be one NPC seen twice -> {pooled} row(s) pooled (#718).");
+			Console.WriteLine($"Stationary placements: {clusters} cluster(s) proved to be one NPC seen twice -> {pooled} row(s) pooled.");
 			return pooled;
 		}
 

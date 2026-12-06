@@ -258,7 +258,6 @@ namespace Faolan.Core.Network.Codecs.World
 
 	// Arm 0x00018704 - the arrival stated as literal coordinates. `Descriptor` is a per-zone word (0x14 on map 2010,
 	// 0xBE on map 2000, 0xFFFFFFFF on the Tortage inn zone-line) that is not derivable from the data.
-	// Open work tracked in Gitea #665.
 	public sealed record N3TeleportSpawnPosition(Vector3 Position, uint Descriptor) : N3TeleportSpawn;
 
 	// Arm 0x00018706 - the arrival stated as a spawn-point name ("PlayerSpawnPoint"), with no coordinates on the wire.

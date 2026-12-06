@@ -31,7 +31,7 @@ namespace Faolan.Tests
 					stopped |= e.Type == WorldTickEffectType.NpcStopped && e.Entity == npc;
 			}
 
-			Assert.True(stopped, "an NPC arriving home should emit NpcStopped (#190)");
+			Assert.True(stopped, "an NPC arriving home should emit NpcStopped");
 			Assert.False(npc.Route.Returning);
 		}
 
@@ -390,37 +390,6 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public void KillingItsPlayer_SendsTheMobHome_AndItLeavesThemAloneOnTheWay()
-		{
-			// A mob that has killed the player it was chasing does not stand over the body: it disengages and goes home,
-			// forgetting the grudge, so a player revived nearby is not picked straight back up.
-			var world = new WorldState();
-			var zone = world.ZoneFor(4010);
-			var npc = NpcTemplate(1, 0, 0);
-			zone.Add(npc);
-			var player = Player(2, 15, 0);
-			player.Vitals = EntityVitals.FromMax(100, 0, 100);
-			zone.Add(player);
-
-			for (var i = 0; i < 20 && Vector3.Distance(npc.Position, player.Position) > WorldState.NpcMeleeRange; i++)
-				world.Tick(0.5);
-			Assert.True(npc.InCombat);
-			npc.LastAttackerHandle = player.Handle;
-
-			player.Vitals.ApplyHealthDelta(-1000);
-			world.Tick(0.5);
-			Assert.False(npc.InCombat);
-			Assert.True(npc.Route.Returning);
-			Assert.Null(npc.LastAttackerHandle);
-
-			// Revived where it died: the mob on its way home ignores it.
-			player.Vitals.ReviveToFull();
-			world.Tick(0.5);
-			Assert.False(npc.InCombat);
-			Assert.True(npc.Route.Returning);
-		}
-
-		[Fact]
 		public void InAttackRange_TheMobHoldsItsGround_AsTheTargetMovesAroundIt()
 		{
 			// A target stepping round a mob it is already in reach of does not make it shuffle to a new ring slot: the
@@ -440,23 +409,6 @@ namespace Faolan.Tests
 				var effects = world.Tick(0.5);
 				Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcMove && e.Entity == npc);
 			}
-		}
-
-		[Fact]
-		public void ADeadPlayer_DrawsNoAggro()
-		{
-			var world = new WorldState();
-			var zone = world.ZoneFor(4010);
-			var npc = NpcTemplate(1, 0, 0);
-			zone.Add(npc);
-			var player = Player(2, 3, 0);
-			player.Vitals = EntityVitals.FromMax(100, 0, 100);
-			player.Vitals.ApplyHealthDelta(-1000);
-			zone.Add(player);
-
-			var effects = world.Tick(0.5);
-			Assert.False(npc.InCombat);
-			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcAttack);
 		}
 
 		[Fact]
@@ -823,6 +775,54 @@ namespace Faolan.Tests
 		private static IEnumerable<WorldTickEffect> NonHeartbeat(IReadOnlyList<WorldTickEffect> effects)
 		{
 			return effects.Where(e => e.Type != WorldTickEffectType.NpcAmbientAnimation);
+		}
+
+		[Fact]
+		public void KillingItsPlayer_SendsTheMobHome_AndItLeavesThemAloneOnTheWay()
+		{
+			// A mob that has killed the player it was chasing does not stand over the body: it disengages and goes home,
+			// forgetting the grudge, so a player revived nearby is not picked straight back up.
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			zone.Add(npc);
+			var player = Player(2, 15, 0);
+			player.Vitals = EntityVitals.FromMax(100, 0, 100);
+			zone.Add(player);
+
+			for (var i = 0; i < 20 && Vector3.Distance(npc.Position, player.Position) > WorldState.NpcMeleeRange; i++)
+				world.Tick(0.5);
+			Assert.True(npc.InCombat);
+			npc.LastAttackerHandle = player.Handle;
+
+			player.Vitals.ApplyHealthDelta(-1000);
+			world.Tick(0.5);
+			Assert.False(npc.InCombat);
+			Assert.True(npc.Route.Returning);
+			Assert.Null(npc.LastAttackerHandle);
+
+			// Revived where it died: the mob on its way home ignores it.
+			player.Vitals.ReviveToFull();
+			world.Tick(0.5);
+			Assert.False(npc.InCombat);
+			Assert.True(npc.Route.Returning);
+		}
+
+		[Fact]
+		public void ADeadPlayer_DrawsNoAggro()
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			zone.Add(npc);
+			var player = Player(2, 3, 0);
+			player.Vitals = EntityVitals.FromMax(100, 0, 100);
+			player.Vitals.ApplyHealthDelta(-1000);
+			zone.Add(player);
+
+			var effects = world.Tick(0.5);
+			Assert.False(npc.InCombat);
+			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcAttack);
 		}
 
 		private static WorldEntity NpcTemplate(uint handle, float x, float z, bool hostile = true)

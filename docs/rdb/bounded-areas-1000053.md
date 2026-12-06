@@ -136,7 +136,7 @@ space, which are not `Map.Id`s. 544 of the regions carry fewer than 3 vertices a
 | `resurrection` | 108 | 51 | resurrection spots — **checked, see below**; 68 imported as discovery volumes |
 | `hazard-trap` | 79 | 8 | environmental hazards |
 | `quest-goal` | 51 | 29 | `ReachArea` goals |
-| `teleport` | 43 | 24 | local travel + zone lines (open work tracked in Gitea #506) |
+| `teleport` | 43 | 24 | local travel + zone lines |
 | **`dismount`** | **14** | **4** | **imported** |
 | `hazard-drown` | 7 | 5 | environmental hazards |
 | `uncategorised` | 4,729 | 326 | — |

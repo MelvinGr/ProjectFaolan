@@ -5,7 +5,7 @@
 //   OFF=50 FROM=00898000 TO=008d0000 /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc \
 //     -process AgeOfConan.exe -noanalysis -scriptPath tools/ghidra -postScript FindOffInRange.java
 //
-// Written for #790: the GameActionData criteria vector is at +0x50 (the reader does `ADD ECX,0x50; CALL
+// Written for the GameActionData criteria vector is at +0x50 (the reader does `ADD ECX,0x50; CALL
 // <vector reserve>`), and the question was which OTHER function reaches it - i.e. who EVALUATES the conditions.
 // Matches both `[reg + 0x50]` and the `ADD reg,0x50` / `LEA reg,[reg + 0x50]` forms a vector-by-pointer call
 // site uses, which is why it looks at the raw operand text rather than at scalar operands.

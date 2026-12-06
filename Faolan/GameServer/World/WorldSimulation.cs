@@ -220,7 +220,7 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>Runs <paramref name="work" /> on <paramref name="zone" />'s loop, under the same no-waiting rule.</summary>
-		public Task RunInZone(Zone zone, Func<Task> work)
+		public static Task RunInZone(Zone zone, Func<Task> work)
 		{
 			return RunOnLoop(zone.Loop, work);
 		}

@@ -79,7 +79,7 @@ same two entries.
 
 The decline is unobserved — no captured player cancels — so `0` is inferred, and inferred the safe way
 round: an unknown option travels (our boxes offer exactly one destination and no difficulty), and only an
-explicit `0` cancels. A handler testing `!= 1` would drop retail's own epic answer. Open work tracked in Gitea #511.
+explicit `0` cancels. A handler testing `!= 1` would drop retail's own epic answer.
 
 [V2: NecroL80_mage-necromancer_login_leave_king_conan_castle-Dismount.tshark.json frame 848 — the `1` case]
 

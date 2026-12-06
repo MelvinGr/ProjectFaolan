@@ -86,8 +86,7 @@ namespace Faolan.Tests.Support.ProtocolDocs
 			sb.AppendLine();
 			sb.AppendLine("V1 now means what it says. A codec cannot emit an IIR without declaring it: `CodecConventionTests`");
 			sb.AppendLine("forbids a bare opcode hex literal anywhere in `Codecs/`, so every emitter names its");
-			sb.AppendLine("`IirTypes.<Type>` member and is attributed here. (Before #317 the scan fell back on a");
-			sb.AppendLine("`<Name>Iir` identifier regex, and ~9 built types showed a false V1.)");
+			sb.AppendLine("`IirTypes.<Type>` member and is attributed here.");
 			sb.AppendLine();
 			sb.AppendLine("**Limitation (honest):** RPC methods are dispatched inline in the listeners with no explicit");
 			sb.AppendLine("opcode→handler map, so their per-body decode status is not auto-correlated here — only their");

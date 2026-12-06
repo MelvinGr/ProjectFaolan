@@ -20,7 +20,7 @@ and reports every method whose handler provably reads fewer bytes than the short
 So: read every hit, then confirm it by opening the handler. The first pass (2026-07-27) reported 16 candidates,
 of which 9 were real - TeamInvite's message + criminal-status flag, the three search criteria,
 SetTutorialStats' step, SetHideInspectOption, CloseShop's vendor id, CinematicTransition's bEntering, and
-TryLootItem's i_nDesiredPosition (the slot the player dropped the loot on, ignored to this day: Gitea #462).
+TryLootItem's i_nDesiredPosition (the slot the player dropped the loot on, which nothing reads).
 All are fixed, so a clean run reports ZERO candidates - which is the point: a new one means a new handler
 walked away from bytes the client sent.
 
@@ -163,7 +163,7 @@ def opcode_index(sources):
     `RequestSmallCharList` -> `GetStartupData`), and the same method index means a DIFFERENT method on every
     interface. So resolve it the way `ProtocolCatalog` does: receiver class hash -> method enum -> member.
 
-    Keyed by the WIRE opcode the dump recorded, because that is what the dump has. Since #615 the enum member
+    Keyed by the WIRE opcode the dump recorded, because that is what the dump has. The enum member
     is the `method_instance` constant itself, so `WIRE_OPCODE_BASE` is added back here - the one place this
     script crosses the two number spaces. It is exact for every index-registered class (an index <= 0xFF is
     one varint group, or two whose first group equals it); the hashed PlayerAgent/PlayerInterface pair is not

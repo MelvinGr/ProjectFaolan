@@ -81,7 +81,7 @@ namespace Faolan.Importer.Cli
 			var wrong = wire
 				.Where(w => shipped.TryGetValue(w.Key, out var lvl) && lvl != 0 && lvl != w.Value)
 				.Select(w => $"item {w.Key}: shipped {shipped[w.Key]}, wire {w.Value}"
-					+ (shipped[w.Key] == w.Value / 10 ? "   <- exactly a TENTH, the #725 defect" : ""))
+					+ (shipped[w.Key] == w.Value / 10 ? "   <- exactly a TENTH, the divide-by-ten defect" : ""))
 				.ToList();
 
 			var covered = wire.Count(w => shipped.TryGetValue(w.Key, out var lvl) && lvl != 0);
@@ -111,7 +111,7 @@ namespace Faolan.Importer.Cli
 			{
 				failed = true;
 				Console.WriteLine($"  ⚠️ only {covered} of {wire.Count} templates seen in the corpus have a shipped Items.Level - "
-					+ "the level harvest has regressed (it reached 3,635 items when #725 landed).");
+					+ "the level harvest has regressed (it reaches 3,635 items).");
 			}
 
 			if (!failed)

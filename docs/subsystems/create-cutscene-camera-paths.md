@@ -134,4 +134,3 @@ Two things about it are worth writing down:
 scene buff and the tag are per-object content, and the corpus holds one instance — the Old Tarantia Docks viewpoint,
 `WorldObjects` 1546994545 on map 2000. Its three RDB ids sit in one contiguous block with its display string (script
 4998682, buff 4998650, display 4998751), which is what a second vista's block would look like; nothing derives one.
-Open work tracked in Gitea #780 (a second captured vista).

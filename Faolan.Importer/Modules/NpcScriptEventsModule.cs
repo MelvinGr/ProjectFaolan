@@ -25,7 +25,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Captures;
 
-		public string Description => "The SendScryEvent scripts an NPC's dialogue fires - `Fight`, `SpawnScavenger`, ... (#839).";
+		public string Description => "The SendScryEvent scripts an NPC's dialogue fires - `Fight`, `SpawnScavenger`, ....";
 		public string Name => "npc-script-events";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

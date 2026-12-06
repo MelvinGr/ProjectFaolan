@@ -93,7 +93,7 @@ namespace Faolan.Tests
 
 			Assert.Equal(factionId, read.FactionId);
 			Assert.Equal(points, read.Points);
-			Assert.Equal(8, built.Length); // two bare u32, no header of their own - #132's rule for a scalar method
+			Assert.Equal(8, built.Length); // two bare u32, no header of their own - the rule for a scalar method
 			Assert.Equal(built, ApplyFactionPointsCodec.Build(read));
 		}
 

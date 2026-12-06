@@ -44,7 +44,7 @@ namespace Faolan.Tests
 			var captured = Record(StatDamageBody);
 			var p = StatDamageCodec.Parse(captured);
 			Assert.Equal(0x00017F80u, p.Handle); // the target
-			Assert.Equal(0x01316E71u, p.Caster); // the attacker - a named field since #530 wave 4, not word [9] of a bag
+			Assert.Equal(0x01316E71u, p.Caster); // the attacker - a named field, not word [9] of a bag
 			Assert.Equal(StatDamageBody[8..], Convert.ToHexStringLower(StatDamageCodec.Build(p)));
 		}
 

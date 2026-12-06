@@ -1,4 +1,4 @@
-// #271: the GameActionData descriptor table (DAT_025077c8) + stat-key table are runtime-built (zero in the exe).
+// The GameActionData descriptor table (DAT_025077c8) + stat-key table are runtime-built (zero in the exe).
 // Find the code that POPULATES the descriptors (writes the per-type keyLists) and the SetSpellRecastTime type
 // registration, so the recast type id + its keyList indices can be read from the init immediates.
 import ghidra.app.script.GhidraScript;

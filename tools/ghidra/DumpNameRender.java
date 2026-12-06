@@ -1,4 +1,4 @@
-// Decompile the nameplate name-resolution functions (#363): anchor on the OverheadText / GetDisplayName strings
+// Decompile the nameplate name-resolution functions: anchor on the OverheadText / GetDisplayName strings
 // to see how a live entity's floating name is chosen and whether a custom-name field/flag overrides the LDB hash.
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;

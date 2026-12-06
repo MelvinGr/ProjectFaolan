@@ -394,5 +394,6 @@ namespace Faolan.GameServer.World
 		///     the viewer.
 		/// </summary>
 		Task SendPetAttackAnimation(INetworkClient client, uint petHandle, uint targetHandle, uint damage, uint swingCounter, SwingDirection direction, NpcSwing swing);
+
 	}
 }

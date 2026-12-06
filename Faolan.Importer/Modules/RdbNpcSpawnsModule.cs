@@ -22,7 +22,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Rdb;
 
-		public string Description => "Authoritative open-world ambient spawn areas (RDB 1010506 layout, #332/#363).";
+		public string Description => "Authoritative open-world ambient spawn areas (RDB 1010506 layout).";
 		public string Name => "rdb-npc-spawns";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

@@ -4,7 +4,7 @@
 The base spell record is a 12-byte RDB-Id header ([type LE][id LE][subtype LE]) followed by IIR sub-blocks
 of [u32 fieldId][u32 value] LE pairs. RdbSpellImporter already lifts a few fields by the SAME parse used
 here (the LONGEST run of strictly-INCREASING fieldId in (0,2000]); this script exposes the whole table so
-new stats can be located (#78 level/cooldown work).
+new stats can be located (the level/cooldown work).
 
 KNOWN field ids (validated):
   0x21  (33)  name string (separate framing; not in the numeric table - see RdbItemImporter.ExtractName)

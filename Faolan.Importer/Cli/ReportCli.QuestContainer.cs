@@ -172,7 +172,7 @@ namespace Faolan.Importer.Cli
 					timelines.Add($"  {c.Name}\n{string.Join("\n", lines)}");
 			}
 
-			Console.WriteLine($"=== quest container (0x71) removals vs quest completions - #843 ===");
+			Console.WriteLine($"=== quest container (0x71) removals vs quest completions ===");
 			Console.WriteLine($"    attribution window: {AttributionWindow} packets");
 			Console.WriteLine();
 			Console.WriteLine($"  control - DispatchAddItem:    {addArrivals,6} arrived, {addParsed,6} parsed, {addQuest,5} in the QUEST container");
@@ -192,7 +192,7 @@ namespace Faolan.Importer.Cli
 			// exercises the question, which is a different answer from either reading and must not read as one.
 			if (completionsWithHeld == 0)
 				Console.WriteLine("  ⚠️ NO capture completes a quest while the quest container holds anything, so the corpus\n"
-				                  + "     cannot separate #843's two readings at all. This is an absence of evidence, not evidence\n"
+				                  + "     cannot separate the two readings at all. This is an absence of evidence, not evidence\n"
 				                  + "     for the gate reading - it needs a capture of a quest completing with 0x71 items held.");
 			else if (completionsFollowedByRemoval == completionsWithHeld)
 				Console.WriteLine($"  ⭐ EVERY one of the {completionsWithHeld} completion(s) holding quest items was followed by a removal,\n"

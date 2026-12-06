@@ -27,8 +27,7 @@ outstanding, and check the direction before treating one as a gap.
 
 V1 now means what it says. A codec cannot emit an IIR without declaring it: `CodecConventionTests`
 forbids a bare opcode hex literal anywhere in `Codecs/`, so every emitter names its
-`IirTypes.<Type>` member and is attributed here. (Before #317 the scan fell back on a
-`<Name>Iir` identifier regex, and ~9 built types showed a false V1.)
+`IirTypes.<Type>` member and is attributed here.
 
 **Limitation (honest):** RPC methods are dispatched inline in the listeners with no explicit
 opcode→handler map, so their per-body decode status is not auto-correlated here — only their

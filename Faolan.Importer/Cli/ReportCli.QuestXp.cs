@@ -264,7 +264,7 @@ namespace Faolan.Importer.Cli
 				.ToList()
 				.ToDictionary(q => q.QuestId);
 
-			Console.WriteLine("=== ⭐ what the shipped data holds for each PAID quest (#820) ===");
+			Console.WriteLine("=== ⭐ what the shipped data holds for each PAID quest ===");
 			Console.WriteLine();
 			Console.WriteLine("  quest     paid xp   cash    line   Level  BandLevel  XpReward  MoneyReward  FieldF0  FieldF8   name");
 			foreach (var g in clean.GroupBy(o => o.QuestId).OrderBy(g => g.Key))
@@ -281,7 +281,7 @@ namespace Faolan.Importer.Cli
 			}
 
 			Console.WriteLine();
-			Console.WriteLine("  ⭐ The question is whether ANY column predicts the paid column. #820 already eliminated the per-quest");
+			Console.WriteLine("  ⭐ The question is whether ANY column predicts the paid column. Earlier runs eliminated the per-quest");
 			Console.WriteLine("     reward pair (zero on the captured chain), the catalog's per-LINE reward (wrong value AND cadence)");
 			Console.WriteLine("     and the client's tuning table (holds no reward curve at all). What it lacked was observations.");
 			Console.WriteLine();

@@ -55,7 +55,7 @@ namespace Faolan.Tests
 			Assert.True(npcRecords > 500, $"only {npcRecords} captured NPC spawns were read - the gate would be vacuous");
 			Assert.True(present.Count == 0,
 				$"retail DOES set a movement-speed field on an NPC spawn ({present.Count} of {npcRecords} records) - "
-				+ $"#714 should import it instead of measuring:\n  " + string.Join("\n  ", present.GetRange(0, present.Count < 10 ? present.Count : 10)));
+				+ $"the importer should take it instead of this test measuring its absence:\n  " + string.Join("\n  ", present.GetRange(0, present.Count < 10 ? present.Count : 10)));
 		}
 	}
 }

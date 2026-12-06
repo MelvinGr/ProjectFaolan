@@ -77,7 +77,7 @@ namespace Faolan.Importer.Cli
 
 		private static void DailyKills(IReadOnlyList<NamedCapture> captures)
 		{
-			Console.WriteLine("=== what do 1000069 / 1000070 count? (#887) ===\n");
+			Console.WriteLine("=== what do 1000069 / 1000070 count? ===\n");
 			Console.WriteLine($"  {"capture",-46} {"1000069",9} {"1000070",9} {"peak70",7} {"deaths",7} {"by player",10}");
 			Console.WriteLine($"  {new string('-', 46)} {new string('-', 9)} {new string('-', 9)} {new string('-', 7)} {new string('-', 7)} {new string('-', 10)}");
 

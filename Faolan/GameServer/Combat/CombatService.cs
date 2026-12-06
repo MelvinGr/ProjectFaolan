@@ -696,7 +696,7 @@ namespace Faolan.GameServer.Combat
 			{
 				// Not in the world model at all (create-editor connection, or a swing racing world entry). Nothing to
 				// measure from, and nothing downstream could apply the hit either.
-				_logger.LogWarning("Combat: {Player} swung at 0x{Target:X8} with no live world entity - refusing the swing (#696).", name, targetHandle);
+				_logger.LogWarning("Combat: {Player} swung at 0x{Target:X8} with no live world entity - refusing the swing.", name, targetHandle);
 
 				return false;
 			}
@@ -710,7 +710,7 @@ namespace Faolan.GameServer.Combat
 
 				case MeleeReach.TooFar:
 				{
-					_logger.LogInformation("Combat: {Player}'s swing at 0x{Target:X8} misses - {Distance:F1}u away, reach is {Reach}u (#696).",
+					_logger.LogInformation("Combat: {Player}'s swing at 0x{Target:X8} misses - {Distance:F1}u away, reach is {Reach}u.",
 						name, targetHandle, distance, CombatTargeting.SwingReach);
 
 					return false;
@@ -719,7 +719,7 @@ namespace Faolan.GameServer.Combat
 				default:
 				{
 					_logger.LogWarning("Combat: {Player} swung at 0x{Target:X8}, which is not in their zone - refusing the swing. " +
-					                   "The client is attacking something the server cannot place, which is a targeting/interest bug, not a combat one (#695/#696).", name, targetHandle);
+					                   "The client is attacking something the server cannot place, which is a targeting/interest bug, not a combat one.", name, targetHandle);
 
 					return false;
 				}
@@ -783,7 +783,7 @@ namespace Faolan.GameServer.Combat
 
 			if (!_csPlayerAgent.ArePvpMatchOpponents(client.Session.Character.Id, victim.Handle))
 			{
-				_logger.LogInformation("Combat: {Player}'s hit on player '{Victim}' is refused - PvP is only allowed between opponents of one started minigame match (#146).",
+				_logger.LogInformation("Combat: {Player}'s hit on player '{Victim}' is refused - PvP is only allowed between opponents of one started minigame match.",
 					client.Session.Character?.Name ?? "<no character>", victim.Name);
 
 				return;
@@ -1020,7 +1020,7 @@ namespace Faolan.GameServer.Combat
 
 			npcEntity = null;
 			_logger.LogError("Combat: no live NPC for target handle 0x{Handle:X8} in {Player}'s zone - refusing to apply damage. " +
-				"The client is attacking something the server cannot find, which is a targeting/interest bug, not a combat one (#695).",
+				"The client is attacking something the server cannot find, which is a targeting/interest bug, not a combat one.",
 				targetHandle, client.Session.Character?.Name ?? "<no character>");
 
 			return null;

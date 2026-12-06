@@ -1,4 +1,4 @@
-// List the quest module's stream readers - #550. `quest.cpp` lives around 0x0091d000-0x00930000 (Quest_c's reader
+// List the quest module's stream readers. `quest.cpp` lives around 0x0091d000-0x00930000 (Quest_c's reader
 // FUN_0091df50, its writer FUN_0091d260, the QuestGoal_c accessors FUN_009260c0/FUN_00926220/FUN_00926320 and the
 // log stubs at FUN_0092730x-FUN_0092748x are all in it). This prints every function in the range with the count of
 // BinaryStream scalar reads it makes and whether it stores to the goal object's `+0x38`/`+0x3c` pair, so the goal

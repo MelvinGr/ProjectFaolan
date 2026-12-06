@@ -41,7 +41,7 @@ namespace Faolan.Core.Network.Constants
 		// defeats both obvious models. A per-hit threshold fails (the throwing hit is 10,944, while 24,744 and
 		// 200,496 hits elsewhere leave the rider seated) and so does a cumulative one (thrown at 157,669 accumulated,
 		// seated at 742,185). It is therefore modelled as a damage meter with a placeholder ceiling, in wire damage
-		// (100 display x the /100 display scale). Open work tracked in Gitea #653.
+		// (100 display x the /100 display scale).
 		public const int ThrowOffDamage = 10_000;
 
 		// The ride buff: after the horse spawns, retail applies a second self ApplySpell (spell base 0x31EB15, apply

@@ -90,7 +90,7 @@ taken away, not a new value of zero.
 **A resistance is a third registry**, beside the stat sheet and the buff list. It is added and removed by its own
 message, so a character's resistances are not visible in either of the places the rest of their state lives. The
 only other metatype the corpus carries is **427 = "Knockback"**, also at 100% — knockback immunity, which is a
-different quantity from the `KnockbackResistance` stat (open work tracked in Gitea #496).
+different quantity from the `KnockbackResistance` stat.
 
 `SpellResistanceCodec` and `SpellMetaTypes` are shipped, with `.resist` as the GM bootstrap. Nothing grants
 `Criminal Protection` on team join.
@@ -105,5 +105,3 @@ different quantity from the `KnockbackResistance` stat (open work tracked in Git
 - **The refusal message.** Retail evidently tells the player something; the captured refusal was on a travel
   NPC and the packet is not identified, so the server refuses silently (and logs why).
 - **Decay.** The pool presumably decays over time. Nothing measured.
-
-Open work tracked in Gitea #503.

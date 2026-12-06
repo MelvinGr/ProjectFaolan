@@ -113,7 +113,7 @@ namespace Faolan.Tests
 		public void TheShippedCatalog_StatesADamagingHitForThousandsOfSpells()
 		{
 			Assert.True(Scalar("SELECT COUNT(DISTINCT SpellId) FROM SpellStatEffects WHERE StatId = 27 AND Amount < 0") > 2000,
-				"the damaging health rows are missing - they were 2,149 spells when #395 wired them to the cast path");
+				"the damaging health rows are missing - there should be 2,149 spells wired to the cast path");
 		}
 
 		private static IReadOnlyList<SpellPoolEffects.PoolEffect> Catalog(uint spellId)

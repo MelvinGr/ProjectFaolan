@@ -19,8 +19,6 @@ namespace Faolan.Importer.Cli
 	// With `--report-arg <bucket>` it lists every region in that bucket and, where the database already holds data the
 	// bucket can be checked against, the cross-check. That is the point of the report: a bucket is safe to import only
 	// once it can be corroborated, and the hazard families are the standing example of what happens without that.
-	//
-	// Open work tracked in Gitea #513.
 	public static partial class ReportCli
 	{
 		// The id space above this is a variant playfield numbering (0x40000000 | <playfield>) that is not a Map.Id - the
@@ -137,8 +135,8 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine();
 			Console.WriteLine($"{total} banner region(s): {anyContainer} sit inside some client region, {separating} inside one that separates them from the map's other banners.");
 			Console.WriteLine(separating == 0
-				? "  -> the client does NOT ship the banner trigger volumes. MapArea's captured hull stays the only source (#348)."
-				: "  -> candidates exist; check the named regions before importing (#513).");
+				? "  -> the client does NOT ship the banner trigger volumes. MapArea's captured hull stays the only source."
+				: "  -> candidates exist; check the named regions before importing.");
 			return;
 
 			// A hull over one sighting is a point, so it fires only because of the runtime's slack - worth seeing next
@@ -217,7 +215,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine();
 			Console.WriteLine($"{degenerate} region(s) carry fewer than 3 vertices (no testable footprint).");
 			Console.WriteLine($"{variantRecords} record(s) sit in the variant id space (0x40000000-based) and are NOT Map.Ids - excluded above.");
-			Console.WriteLine("⚠️ The buckets are a NAMING heuristic (BoundedAreaClassifier), not evidence. See #513 before importing one.");
+			Console.WriteLine("⚠️ The buckets are a NAMING heuristic (BoundedAreaClassifier), not evidence.");
 		}
 
 		private static async Task BoundedAreaDetail(List<(uint MapId, IReadOnlyList<BoundedAreaCollection.BoundedArea> Areas)> records, BoundedAreaBucket bucket)

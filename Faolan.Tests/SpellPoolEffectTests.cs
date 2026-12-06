@@ -193,7 +193,7 @@ namespace Faolan.Tests
 			// And the kind is actually present - the two assertions above pass vacuously on an empty population, which
 			// is exactly the state this ticket found (the rows were being deleted at import).
 			Assert.True(Scalar("SELECT COUNT(*) FROM SpellStatEffects WHERE EffectKind = 53189") > 90,
-				"the 53189 rows are missing again - they were 105 when #807 restored them");
+				"the 53189 rows are missing again - there should be 105");
 		}
 
 		private static uint Scalar(string sql)

@@ -1,5 +1,5 @@
 // Recovers the client's SERVER-TIME clock: the global `ServerTime_c` singleton, the one signal that ever writes it,
-// and the emitter that fires that signal - which is what identifies the wire message carrying it (#480).
+// and the emitter that fires that signal - which is what identifies the wire message carrying it.
 //
 //   /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc -process AgeOfConan.exe -noanalysis \
 //     -scriptPath tools/ghidra -postScript DumpServerTimeClock.java

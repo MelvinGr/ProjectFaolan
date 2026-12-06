@@ -48,7 +48,7 @@ namespace Faolan.GameServer.World
 		///     It changes routing - an epic copy never shares with a normal one - and the MapChange's class word
 		///     (0xCABC rather than 0xC79C). The content is deliberately the normal map's until the epic tuning is
 		///     modelled; measured so far, roughly 8x health on non-minion mobs - see <c>NpcSpawnExtractor</c>'s
-		///     epic-window note. Open work tracked in Gitea #309.
+		///     epic-window note.
 		/// </remarks>
 		public bool IsEpic { get; set; }
 

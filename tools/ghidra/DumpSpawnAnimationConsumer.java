@@ -1,9 +1,9 @@
-// Settles what the client DOES with the NPC stat-core's `spawn_animation` (NpcStats protobuf field 8, Gitea #800):
+// Settles what the client DOES with the NPC stat-core's `spawn_animation` (NpcStats protobuf field 8):
 // it is a one-shot "play your entrance animation NOW" trigger, and the client falls back to the creature's IDLE
 // animation when it declares no entrance one.
 //
-// This is the move #800 named as the cheapest remaining one — "nobody has looked for what the client does with
-// field 8" — and it overturns #794's refutation. #794 argued the flag cannot mean "play this creature's entrance
+// This is the move named as the cheapest remaining one — "nobody has looked for what the client does with
+// field 8" — and it overturns the earlier refutation, which argued the flag cannot mean "play this creature's entrance
 // animation" because 275 of the flagged templates wear a creature that declares no `spawnanim`. PART C below is
 // why that does not follow: the client picks `spawnanim` only when the string is non-empty and takes
 // `defaultidleanim` otherwise, in an explicit branch. A flagged Citizen is not a contradiction — it plays its idle.
@@ -15,7 +15,7 @@
 //
 //   PART A — the PRODUCER. `FUN_01458d40` (the SimpleChar spawn apply, the same window DumpNpcTypeRank.java reads)
 //            copies the `npc_stats` submessage field by field into stats. NpcStats field N sits at +0x04 + 4N —
-//            pinned by the five identities #797 established (field 5 -> +0x18, 10 -> +0x2c, 11 -> +0x30,
+//            pinned by the five established identities (field 5 -> +0x18, 10 -> +0x2c, 11 -> +0x30,
 //            12 -> +0x34, 14 -> +0x3c) — so field 8 is +0x24, and the window shows the three consecutive copies:
 //
 //              npc_stats+0x1c -> SetStat(0x1C7)  community      = NpcStats field 6

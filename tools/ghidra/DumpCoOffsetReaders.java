@@ -1,5 +1,5 @@
 // OFFS=24,38 : every function whose instructions reference a [reg + off] displacement for EACH listed byte offset
-// (co-occurrence, not either-alone), printed with the hit addresses. Written for #464's quest-goal consumer hunt:
+// (co-occurrence, not either-alone), printed with the hit addresses. Written for the quest-goal consumer hunt:
 // a single struct offset like +0x38 is far too common to filter on (778 functions touch +0xf0), but the marker
 // consumer reads markerX/markerY (+0x24/+0x28) AND unknown1/unknown2 (+0x38/+0x3c) on the SAME goal object, so the
 // intersection is specific. Optionally NEAR=<n> requires the two hits within n instructions of each other.

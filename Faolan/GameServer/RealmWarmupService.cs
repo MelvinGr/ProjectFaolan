@@ -72,11 +72,11 @@ namespace Faolan.GameServer
 				await _effects.WarmAsync();
 				await _combos.WarmAsync();
 				await _questMarkers.WarmAsync();
-				_logger.LogInformation("Realm warmup: once-per-server catalogs built in {Ms} ms - no player pays their first-touch (#938).", clock.ElapsedMilliseconds);
+				_logger.LogInformation("Realm warmup: once-per-server catalogs built in {Ms} ms - no player pays their first-touch.", clock.ElapsedMilliseconds);
 			}
 			catch (Exception ex)
 			{
-				_logger.LogWarning(ex, "Realm warmup failed; catalogs will build lazily on first use instead (#938).");
+				_logger.LogWarning(ex, "Realm warmup failed; catalogs will build lazily on first use instead.");
 			}
 		}
 	}

@@ -121,7 +121,7 @@ namespace Faolan.Importer.Cli
 
 			Console.WriteLine();
 			Console.WriteLine("SUBSTATE id -> name. This is what a BehaviorControlCenter phase 0x0B (enter) / 0x0C (leave)");
-			Console.WriteLine("record carries as its bare u32 (#810).");
+			Console.WriteLine("record carries as its bare u32.");
 			Console.WriteLine($"  {"id",4} {"name",-24} {"prio",4}  declared in");
 			foreach (var g in substates.GroupBy(r => r.Id).OrderBy(g => g.Key))
 			{

@@ -2,7 +2,7 @@
 // $FAOLAN_GHIDRA_OUT/decompile_xrefs.txt. The consumer hunt for a struct that lives behind a global: an offset scan
 // over the image is noise (+0xa0 has thousands of hits), but a function that reads the SINGLETON first and then a
 // small offset off it is the field's consumer, and the set of functions touching the global is a few hundred at
-// most. Written for #146 (PvPMatchMaking_c at DAT_0297d358, whose stored PvPMatchRules_c starts at +0x98).
+// most. Written for the PvP match-making hunt (PvPMatchMaking_c at DAT_0297d358, whose stored PvPMatchRules_c starts at +0x98).
 //   ADDR=0297d358 /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc \
 //     -process AgeOfConan.exe -noanalysis -scriptPath tools/ghidra -postScript DecompileXrefsTo.java
 import ghidra.app.script.GhidraScript;

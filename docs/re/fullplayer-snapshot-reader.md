@@ -137,7 +137,7 @@ instead use a **plain** count (noted below).
      `+0x14` (the insert path `FUN_0077e9a0` pins the pair layout `{key, u8 flag, u32 accessType, u32, …}`): 0 and
      2 pass, 1 and 3 log `"Access DENIED"`, anything else asserts `"Invalid access type %u for playfield %u"`. Its UI
      caller (`FUN_014bd250`) opens the **`playfield_access_window`** off the same check — the client half of the
-     instance-entry gate (open work tracked in Gitea #511). The catalog carries 2 on every base-game playfield and 3
+     instance-entry gate. The catalog carries 2 on every base-game playfield and 3
      on the Khitai / Dragon's Spine ones, so the "game-static" table is the captured account's entitlement state (it
      did not own those expansions);
    - `requiresToken`: when set, the opener `FUN_014bd250` queries token pool 50 = `TeleportCoins` and refuses with
@@ -194,7 +194,7 @@ absent from the journal (retail sends no quest packet before the first in-sessio
 `SnapshotTails.QuestPortion(quests, primary, instance)`; golden `BuildQuestPortionTests` reproduces the 2-quest
 region byte-for-byte, and `QuestcGenerationTests.BuildWholeQuestPortion_ReproducesBeachTails` proves the beach
 `@0..1292` regenerates with no literals (the index fields are derived from `QuestLine.Magic` and the line's steps
-in `JournalSequence` order). Open work tracked in Gitea #389 and #926 (capture coverage).
+in `JournalSequence` order).
 
 ## The stat lists: self-labelling, doubled, and a baseline
 

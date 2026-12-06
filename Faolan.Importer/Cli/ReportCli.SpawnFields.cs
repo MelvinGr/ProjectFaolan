@@ -108,7 +108,7 @@ namespace Faolan.Importer.Cli
 					}
 					catch (CodecParseException)
 					{
-						continue; // a body the codec cannot account for is not one we build; #243's mid-session forms
+						continue; // a body the codec cannot account for is not one we build; the mid-session forms
 					}
 
 					// Neither the player's own spawn nor another player's is an NpcSpawn row.
@@ -211,7 +211,7 @@ namespace Faolan.Importer.Cli
 			// bald NPC found so far declines for exactly that. So census the field across every captured table: if
 			// it were runtime noise it would be scattered, and if it is part of the appearance it will have shape.
 			Console.WriteLine();
-			Console.WriteLine("appearance Word2 census (the field that USED to decline a table - #672):");
+			Console.WriteLine("appearance Word2 census (the field that USED to decline a table):");
 			Console.WriteLine($"  captured sends with a morph list: {word2Tables}, of which {word2NonZero} carry a non-zero Word2 on some entry"
 			                  + $" ({word2Carriers.Count} distinct placement(s))");
 			Console.WriteLine($"  Word2 values: {string.Join(", ", word2Values.OrderByDescending(kv => kv.Value).Take(10).Select(kv => $"{kv.Key} x{kv.Value}"))}");
@@ -422,7 +422,7 @@ namespace Faolan.Importer.Cli
 			var repeated = sightings.Where(s => s.Value > 1).Select(s => s.Key).ToHashSet();
 			Console.WriteLine("field-stability: is a captured NPC field a property of the TYPE or of the PLACEMENT?");
 			Console.WriteLine("Measured over retail's own spawns - no DB row is read, so this says nothing about our lift,");
-			Console.WriteLine("only about whether there is a type-level value TO lift (Gitea #602).");
+			Console.WriteLine("only about whether there is a type-level value TO lift.");
 			Console.WriteLine();
 			Console.WriteLine($"{sightings.Count} templates, {repeated.Count} of them sighted more than once "
 				+ $"({sightings.Count - repeated.Count} single-sighting templates excluded - they are trivially constant).");
@@ -724,7 +724,7 @@ namespace Faolan.Importer.Cli
 			// Printed first, because when it separates it answers the question the purity table cannot even ask.
 			if (byPhase.Count > 0)
 			{
-				Console.WriteLine($"`{target}` by SPAWN PHASE - is it a property of the spawn EVENT rather than of the entity? (#607)");
+				Console.WriteLine($"`{target}` by SPAWN PHASE - is it a property of the spawn EVENT rather than of the entity?");
 				foreach (var phase in new[] { "login burst", "mid-session" })
 				{
 					var rowsIn = byPhase.Where(kv => kv.Key.Phase == phase).OrderByDescending(kv => kv.Value).ToList();

@@ -101,7 +101,7 @@ namespace Faolan.Importer.Cli
 				}
 			}
 
-			Console.WriteLine("=== where do the MagicBuff apply's descriptor[0] and bool2 come from? (#658) ===");
+			Console.WriteLine("=== where do the MagicBuff apply's descriptor[0] and bool2 come from? ===");
 			Console.WriteLine();
 			// Arrivals ahead of the parse: "no capture carried one" and "every parse failed" are the same zero.
 			Console.WriteLine($"  control - MagicBuffIIR: {arrivals,6} arrived, {applies,6} are APPLY payloads over {perSpell.Count} distinct spell(s)");

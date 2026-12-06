@@ -41,7 +41,7 @@ carries *"Your account does not have any valid **language flags**"* in the same 
 dimension access is gated on the account's language flags, which is what a per-dimension language is for.
 
 Declarations are validated at config time rather than at wire-write time, where a mistake would surface only after a
-player had picked the realm. A non-IPv4 address (the client is IPv4-only; open work tracked in Gitea #845), a zero
+player had picked the realm. A non-IPv4 address (the client is IPv4-only), a zero
 port, a duplicate id or name, and two realms sharing a port on one address are all refused, naming the offending key.
 
 ## What the client does with the realm list
@@ -156,8 +156,7 @@ row, so the absence has to be observed: `Realm.LastSeenUtc` is stamped by the se
 Online-but-stale as Offline after `StaleAfter` (2 minutes — four intervals, so three missed stamps do not take a
 healthy realm down). A stamp rather than a lease or a reaper keeps the invariant: a realm process writes only its own
 row, and the login tier only reads. A `NULL` stamp is not serving even with the flag set, and a stamp in the future is
-accepted, since the two processes may be on different machines with some clock skew. Open work tracked in Gitea
-#922.
+accepted, since the two processes may be on different machines with some clock skew.
 
 ## Ports: everything a realm host binds is per-realm
 

@@ -76,7 +76,7 @@ namespace Faolan.Tests.Support.ProtocolDocs
 			sb.AppendLine("  **V1** fact: the method set is complete and client-verified.");
 			sb.AppendLine("- **Reads as** is what a hex dump, the Wireshark plugin and a `.tshark.json` show for it — the method");
 			sb.AppendLine("  field's tag `0x20` then the varint's first group. A rendering, never an identity: on the hashed pair");
-			sb.AppendLine("  it keeps 7 of 32 bits and names two methods at once (#613/#615).");
+			sb.AppendLine("  it keeps 7 of 32 bits and names two methods at once.");
 			sb.AppendLine("- **A named method does NOT mean the message BODY is decoded.** Body layouts are documented");
 			sb.AppendLine("  per-message (and gated by golden tests) elsewhere; see [`coverage.md`](coverage.md) for which have one.");
 			sb.AppendLine("- **Direction** is the RpcHeader receiver's role: `*Agent` classes receive client→server calls (C2S),");

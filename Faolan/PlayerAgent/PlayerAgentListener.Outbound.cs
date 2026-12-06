@@ -63,7 +63,7 @@ namespace Faolan.PlayerAgent
 			if (client.Session.Character == null)
 				return false;
 
-			Logger.LogInformation("Recovered session character {CharacterId:X8} from the account's last-played id - the client resumed login past character selection (#573).", lastPlayed);
+			Logger.LogInformation("Recovered session character {CharacterId:X8} from the account's last-played id - the client resumed login past character selection.", lastPlayed);
 			return true;
 		}
 

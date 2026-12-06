@@ -141,8 +141,8 @@ So `descriptor[0]` is a server-side provenance tag the client stores and never c
 (the client default), `2` = applied by another spell's effect (the corpus's `d0=2` spells are 0/46 castable and
 83% chain/area-effect targets), `3` = applied by a combo, naming it in `descriptor[1]`. A builder that writes
 `1` for a direct cast — every apply this server performs — is correct by construction, and no value in this slot
-can change client behaviour. An effect-chain application writes `2` (open work tracked in Gitea #784); a
-combo-applied buff writes `3` + the combo id (open work tracked in Gitea #623).
+can change client behaviour. An effect-chain application writes `2`; a
+combo-applied buff writes `3` + the combo id.
 
 **The same holds for the rest of the descriptor: the client consumes exactly two of its seven words.**
 `ActivateBuff` reads only slots `[0]` and `[3]` off the pointer (`007ee196`/`007ee1a2` — offsets `0` and
@@ -230,7 +230,7 @@ rather than `null`.
 
 `WorldBroadcaster.SendActiveBuffsOnStreamIn` emits this after every spawn, for every TIMED buff the entity holds.
 **What one sighting does not settle is which buffs qualify** — 1 of 2,929 says it is not every buff on every
-stream-in, and the one we have is a 32-day title buff. Open work tracked in Gitea #677.
+stream-in, and the one we have is a 32-day title buff.
 [V1: Faolan.Tests/MagicBuffCorpusTests.cs — `TheCasterlessStreamInApply_RebuildsByteExact`]
 
 **`@26` is the caster's level and `@42` is the target's.** Scope separates them without having to resolve a handle to a level: grouped by `(capture, caster)` `@26` varies on 20 of

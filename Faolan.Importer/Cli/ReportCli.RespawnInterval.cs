@@ -257,7 +257,7 @@ namespace Faolan.Importer.Cli
 		private static void SelectorCrossTab(List<CreatureTimer> timers)
 		{
 			Console.WriteLine();
-			Console.WriteLine("=== ⭐ what SELECTS the interval (#855) ===");
+			Console.WriteLine("=== ⭐ what SELECTS the interval ===");
 			Console.WriteLine();
 
 			if (timers.Count < 2)
@@ -463,7 +463,7 @@ namespace Faolan.Importer.Cli
 		private static void SoloPlayfieldSplit(Dictionary<uint, int> deathsByMap, Dictionary<uint, int> matchesByMap, Dictionary<uint, int> harvestableByMap)
 		{
 			Console.WriteLine();
-			Console.WriteLine("=== ⭐ is the non-observation about the SOLO playfield rather than the timer? (#855) ===");
+			Console.WriteLine("=== ⭐ is the non-observation about the SOLO playfield rather than the timer? ===");
 			Console.WriteLine();
 			Console.WriteLine($"  {"map",6}  {"solo",5}  {"deaths",7}  {"watched",8}  {"respawns",9}  name");
 
@@ -497,7 +497,7 @@ namespace Faolan.Importer.Cli
 			if (soloMatches > 0)
 			{
 				Console.WriteLine("  ⛔ REFUTED: a Solo map DOES respawn, so the non-observation elsewhere is about the timer or the");
-				Console.WriteLine("     sample rather than the playfield, and #855's per-map-flag alternative is out.");
+				Console.WriteLine("     sample rather than the playfield, and the per-map-flag alternative is out.");
 			}
 			else if (soloWatched > 0 && openMatches > 0)
 			{

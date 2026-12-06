@@ -5,7 +5,7 @@
 //     -process AgeOfConan.exe -noanalysis -scriptPath tools/ghidra -postScript FindOffAccess.java
 //
 // Use it when a decompiled expression names a struct field by offset and the question is which loader fills it -
-// e.g. the spell template's flag word at +0xC8, whose bit 2 picks percent-of-pool vs flat mana cost (#629).
+// e.g. the spell template's flag word at +0xC8, whose bit 2 picks percent-of-pool vs flat mana cost.
 // Output: $FAOLAN_GHIDRA_OUT/off_access.txt (the hit count goes to stdout; the offset is common, so expect many).
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.listing.*;

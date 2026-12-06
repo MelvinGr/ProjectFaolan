@@ -118,7 +118,7 @@ is absorbed into the verified page, or reduced to a one-line pointer, rather tha
 > A doc that describes **our implementation** or **workflow** lives elsewhere.
 
 **The confirmed-info rule:** docs carry confirmed information only. Progress, TODOs, next-steps, and
-issue-scoped writeups live on the Gitea issue, not in `docs/` — there are no `*-plan.md`/`handoff-*.md` docs.
+issue-scoped writeups live on the GitHub issue, not in `docs/` — there are no `*-plan.md`/`handoff-*.md` docs.
 
 Shape:
 

@@ -40,8 +40,8 @@ namespace Faolan.Core.Helpers
 		/// <summary>How long a failure counts against its keys.</summary>
 		public static readonly TimeSpan Window = TimeSpan.FromMinutes(15);
 
-		private readonly Dictionary<string, Queue<DateTimeOffset>> _accounts = new(StringComparer.OrdinalIgnoreCase);
-		private readonly Dictionary<string, Queue<DateTimeOffset>> _addresses = new(StringComparer.Ordinal);
+		private readonly Dictionary<string, Queue<DateTimeOffset>> _accounts = [with(StringComparer.OrdinalIgnoreCase)];
+		private readonly Dictionary<string, Queue<DateTimeOffset>> _addresses = [with(StringComparer.Ordinal)];
 		private readonly Lock _gate = new();
 		private readonly TimeProvider _time;
 

@@ -74,7 +74,7 @@ namespace Faolan.Importer.Cli
 					runs[run] = runs.GetValueOrDefault(run) + n;
 
 			var leaked = blocks.Sum(b => (long)b.Value) * (SpawnPreIir.WordCount - 3) * 4;
-			Console.WriteLine("scaffold-heap: the retail server's own memory, harvested out of the NPC spawn scaffold (Gitea #604).");
+			Console.WriteLine("scaffold-heap: the retail server's own memory, harvested out of the NPC spawn scaffold.");
 			Console.WriteLine("Retail writes 3 of the 53 scaffold words on an NPC spawn; the other 50 carry whatever was there.");
 			Console.WriteLine();
 			Console.WriteLine($"{spawns} NPC spawns over {captures.Count} captures -> {blocks.Count} distinct 228-byte blocks, "

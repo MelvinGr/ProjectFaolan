@@ -19,7 +19,7 @@ namespace Faolan.Tests
 		[Fact]
 		public void BuildBounds_ReproducesTheCapturedKdTreeGeometry_ByteForByte()
 		{
-			var record = Golden.Bytes("LootBagBody").AsSpan(4).ToArray(); // the carrier's [u32 len] is the sender's (#530 rule 2)
+			var record = Golden.Bytes("LootBagBody").AsSpan(4).ToArray(); // the carrier's [u32 len] is the sender's
 			Assert.True(WorldObjectColumns.TryLocateContents(record, out _, out var contentsStart));
 
 			// The kd-tree bounds are the bytes immediately before the trailing [u32 len][ProtoLootBagIIR] content.

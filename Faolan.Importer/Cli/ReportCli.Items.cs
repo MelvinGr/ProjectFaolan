@@ -43,7 +43,7 @@ namespace Faolan.Importer.Cli
 				Console.WriteLine(shipped.Count == 0
 					? "  ...and the client ships no 1000020/1000620 template for it either - this id is not an item template in this build."
 					: $"  ...but the client DOES ship it (RDB type {string.Join("/", shipped)}). The blocker is the KEY, not the catalog:"
-					  + " an item's TEA key only ever arrives on the wire, so this item needs a capture that references it (#203).");
+					  + " an item's TEA key only ever arrives on the wire, so this item needs a capture that references it.");
 				return;
 			}
 

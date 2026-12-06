@@ -182,7 +182,7 @@ namespace Faolan.Importer.Cli
 				}
 			}
 
-			Console.WriteLine($"melee-crowd: how retail arranges several mobs around one player (#908). Crowd = 2+ NPCs within {CrowdRadius:0}u of a player.\n");
+			Console.WriteLine($"melee-crowd: how retail arranges several mobs around one player. Crowd = 2+ NPCs within {CrowdRadius:0}u of a player.\n");
 			Console.WriteLine($"{samples} distinct crowd arrangements across {crowds.Select(c => c.Capture).Distinct().Count()} captures; {pairs.Count} NPC-NPC pairs.\n");
 
 			if (pairs.Count == 0)

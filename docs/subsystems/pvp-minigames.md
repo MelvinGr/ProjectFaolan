@@ -5,7 +5,7 @@ verified in-client (two retail clients, matches walked on The Call of Jhebbal Sa
 Hallowed Vaults) except where marked. The wire reference — every message's body, the
 client readers each shape was pinned against, and the `[V0]`s that remain — is
 [`../re/minigame-massivepvp-messages.md`](../re/minigame-massivepvp-messages.md). A match does not model
-the rest of the game inside it: capture zones and the score messages. Open work tracked in Gitea #146.
+the rest of the game inside it: capture zones and the score messages.
 
 ## The loop
 
@@ -100,8 +100,7 @@ and the match's own kill credit, which is what can end the match on its score li
 1000509/1000510/1000512 `PlayfieldPvPData_c`, decoded in
 [`../rdb/client-data-tables.md`](../rdb/client-data-tables.md), where ruleset 7 is the all-zero default on 186
 playfields and rulesets 1/8, 6, 2, 11, 12 partition the real PvP zone types. The ruleset columns are not named,
-so nothing reads them and open-world PvP — with its murder-point / criminal half (open work tracked in Gitea
-#503) — stays refused. A
+so nothing reads them and open-world PvP — with its murder-point / criminal half — stays refused. A
 minigame needs no such table: the sides are locked and the fight is the point.
 
 ## The match-owned instance

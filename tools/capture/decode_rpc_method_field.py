@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove the RpcHeader's method field is ONE protobuf varint (Gitea #610, from #319/#320/#608/#609).
+"""Prove the RpcHeader's method field is ONE protobuf varint.
 
 What the codebase reads as `[u16 BE opcode][optional trailing headerData]` is a single protobuf field —
 tag `0x20` (field 4, wire type 0) whose value is the method's 32-bit registration constant, whole:

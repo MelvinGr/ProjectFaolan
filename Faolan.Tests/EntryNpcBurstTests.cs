@@ -39,7 +39,7 @@ namespace Faolan.Tests
 		public async Task AnInRangeNpc_RidesTheEntryBurst_ForAPlayerWithNoSpawnBodyOfTheirOwn()
 		{
 			var (broadcaster, client, player, npc) = await Harness();
-			Assert.Null(player.SpawnBody); // the state every live player is in since #429
+			Assert.Null(player.SpawnBody); // the state every live player is in
 
 			var (records, npcs) = await broadcaster.BuildEntryNpcBurst(client);
 

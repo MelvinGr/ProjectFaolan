@@ -115,7 +115,7 @@ namespace Faolan.GameServer.Scripting
 			if (captive)
 			{
 				await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.Registration(casildaHandle, 5, 159428, 1, 24, 0)));
-				_logger.LogInformation("#267: sent Casilda CAPTIVE pose (handle 0x{Handle:X8}) to {Player}.", casildaHandle, client.Session.Character.Name);
+				_logger.LogInformation("Sent Casilda CAPTIVE pose (handle 0x{Handle:X8}) to {Player}.", casildaHandle, client.Session.Character.Name);
 				return;
 			}
 
@@ -145,7 +145,7 @@ namespace Faolan.GameServer.Scripting
 
 			await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.CompanionLocomotion(casildaHandle, 9, 42010, 7, 24, 0)));
 			await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.Registration(casildaHandle, 5, 142007, 8, 24, 0, field12: 260)));
-			_logger.LogInformation("#267: sent Casilda freed pose (handle 0x{Handle:X8}) to {Player} - locomotion 42010 (slot 9) + slot-5 behaviour 142007 replacing the struggle.",
+			_logger.LogInformation("Sent Casilda freed pose (handle 0x{Handle:X8}) to {Player} - locomotion 42010 (slot 9) + slot-5 behaviour 142007 replacing the struggle.",
 				casildaHandle, client.Session.Character.Name);
 		}
 

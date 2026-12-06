@@ -119,5 +119,3 @@ can fill a 1,000,000-xp pool. `.aa` is the bootstrap:
 
 Everything downstream of the event — the announcement, the pool push, the give-away, the wallet update — is the
 ordinary path.
-
-Open work tracked in Gitea #150.

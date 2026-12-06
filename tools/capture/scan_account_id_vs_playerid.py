@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Does the snapshot's PlayerId equal the ACCOUNT ID the login tier already sent? (Gitea #478 follow-up)
+"""Does the snapshot's PlayerId equal the ACCOUNT ID the login tier already sent?
 
 UniverseAgent's DispatchAckAuthenticate carries the account as its cPlayerID, a u64
 `0x0000271200000000 + accountId` (the u32 after the address is the login's cookie, a fresh value per login). The

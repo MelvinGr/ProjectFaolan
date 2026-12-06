@@ -49,7 +49,7 @@ namespace Faolan.Importer.Cli
 
 			Console.WriteLine($"{total:N0} captured StatIIR records over {captures.Count} captures, {perStat.Count} distinct stat ids.");
 			Console.WriteLine();
-			Console.WriteLine("the SHAPESHIFT set (#709) - does retail ever push one?");
+			Console.WriteLine("the SHAPESHIFT set - does retail ever push one?");
 			var seen = 0;
 			foreach (var (id, name) in MorphStats)
 			{

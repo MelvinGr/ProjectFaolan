@@ -1,4 +1,4 @@
-// #271: find how the client reads/builds a SetSpellRecastTime GameAction (property 0x2f9=761).
+// Find how the client reads/builds a SetSpellRecastTime GameAction (property 0x2f9=761).
 // Locate the strings + the functions that reference 'SetSpellRecastTime'/'recast'/'RecastTime'.
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;

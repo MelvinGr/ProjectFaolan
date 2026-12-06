@@ -58,7 +58,7 @@ namespace Faolan.Importer.Cli
 
 		private static async Task AaXp(IReadOnlyList<NamedCapture> captures)
 		{
-			Console.WriteLine("=== what a kill pays into the AA xp pool (#150) ===\n");
+			Console.WriteLine("=== what a kill pays into the AA xp pool ===\n");
 
 			// The MULTIPLIER has a column. Pull the two template words the paying mobs differ on, so the ×2 and
 			// ×1.15 rows can be read off the data rather than off the creature's reputation.
@@ -292,7 +292,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine();
 			Console.WriteLine("  ⚠️ `pushes` outruns `grants`, and NOT at world entry: the first push of every session lands beside a");
 			Console.WriteLine("     grant, hundreds to thousands of packets in, so there is no entry restatement to send.");
-			Console.WriteLine("  ⭐ The restatements track KILLS rather than grants, at TWO pushes each (#935). `push/pk` reads");
+			Console.WriteLine("  ⭐ The restatements track KILLS rather than grants, at TWO pushes each. `push/pk` reads");
 			Console.WriteLine("     exactly 2.00 on six of the nine captures that hold a kill, and a capture with NO kill and one");
 			Console.WriteLine("     grant carries exactly 2 pushes - so a grant pays two as well.");
 			Console.WriteLine("  ⚠️ It is not yet a rule. The three that miss are 2.20 (10 kills, 5 grants), 2.14 and 0.67, and the");
@@ -354,7 +354,7 @@ namespace Faolan.Importer.Cli
 		private static void AaPushAttribution(IReadOnlyList<(string Capture, int[] Pushes, (int Index, bool ByPlayer)[] Deaths, int[] Grants)> captures)
 		{
 			Console.WriteLine();
-			Console.WriteLine("--- where each pool push SITS: distance to the nearest death and the nearest grant (#935) ---");
+			Console.WriteLine("--- where each pool push SITS: distance to the nearest death and the nearest grant ---");
 
 			var toDeath = new List<int>();
 			var toGrant = new List<int>();

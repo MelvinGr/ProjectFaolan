@@ -18,7 +18,7 @@ public class DumpCanUse extends GhidraScript {
 
     static final String[] NEEDLES = {"CanUse", "can not use", "cannot use", "not high enough level", "level required",
         "RequiredLevel", "MinLevel", "Requirement not met", "IndexMinLevel", "not_high_enough"};
-    static final long PARAM_READER = 0x0089bd80L; // GameAction param getter (from #271 recast RE)
+    static final long PARAM_READER = 0x0089bd80L; // GameAction param getter (from the recast RE)
 
     @Override public void run() throws Exception {
         PrintWriter out = new PrintWriter(OUT + "can_use.txt");

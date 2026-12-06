@@ -9,7 +9,7 @@ is not decoration, it is the accessible/greppable view of the same rows, and it 
 legible to a reader who cannot rely on hue.
 
 The `NpcSpawn` layer is EVERY row of that table for the map, NOT the subset with no spawn area, and that table is
-TRANSITIONAL (#363): `NpcSpawn.NpcSpawnAreaId` is a temporary membership marker on the way out of it. Resolve an
+TRANSITIONAL: `NpcSpawn.NpcSpawnAreaId` is a temporary membership marker on the way out of it. Resolve an
 area's creature (`.setnpcgroup`), its captured spawns link to it, then `.graduatenpcgroup` DELETES those rows and
 the area's ambient pool becomes the sole source - spawning ~MaxCount on the group's points and wandering, instead
 of replaying frozen captured positions.
@@ -36,7 +36,7 @@ already known.
 map 1010, with 644 spawns and 39 areas - is 2048x1536. Reading only `Width` and using it for both axes drew
 every Z coordinate at 3/4 of its true height, which does not LOOK broken because the marks stay inside the
 image. The 1010209 render is georeferenced to the pair: map 1010's image is 1024x768, the same 4:3 as its
-extent. The client divides by the same pair, one per axis (`RegionMapRenderer`, #492).
+extent. The client divides by the same pair, one per axis (`RegionMapRenderer`).
 
 ⚠️ ORIENTATION. The source PNG's row 0 is SOUTH - a property of the FORMAT, not of one map, and the same
 convention `Faolan.Web/wwwroot/js/radar.js` encodes. Confirmed independently by overlaying a map's baked
@@ -113,7 +113,7 @@ def load_extent(path):
     image; they are just all in the wrong place. That is the same silent-wrongness the flip note above warns
     about, from the other axis.
 
-    The client agrees: `RegionMapRenderer` divides by a PAIR (playfield +0xFC / +0x100), one per axis (#492).
+    The client agrees: `RegionMapRenderer` divides by a PAIR (playfield +0xFC / +0x100), one per axis.
     """
     xml = open(path, "rb").read().decode("latin-1")
     m = re.search(r'<tilemap[^>]*Width="(\d+)"[^>]*Height="(\d+)"', xml)

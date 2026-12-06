@@ -39,7 +39,7 @@ namespace Faolan.Tests
 		public async Task BroadcastPlayerMove_ForwardsTheJumpVerbatim_ToAViewerWhoKnowsTheMover()
 		{
 			var record = Convert.FromHexString(CapturedJumpC2S);
-			var parsed = CharDCMoveCodec.Parse(record.AsSpan(4)); // the carrier's [u32 len] is the sender's (#530 rule 2)
+			var parsed = CharDCMoveCodec.Parse(record.AsSpan(4)); // the carrier's [u32 len] is the sender's
 			Assert.True(((MoveFlag)parsed.Flag1).HasFlag(MoveFlag.Airborne)); // this capture is a jump
 
 			var sim = TestWorld.Simulation();

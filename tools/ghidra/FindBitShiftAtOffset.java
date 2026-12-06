@@ -3,7 +3,7 @@
 // ⚠️ The `AND`/`TEST` mask form is the OTHER spelling and is what DumpQuestLineFlagBits.java scans for; a compiler
 // picks whichever suits, so a bit that comes up empty in one scan has to be run through the other before "nothing
 // tests it" means anything. The Quest_c `@+0x14` flags are the case in point: bits 4 and 10 are read as
-// `~(flags >> 4) & 1` / `~(flags >> 10) & 1`, which no mask scan sees (Gitea #570).
+// `~(flags >> 4) & 1` / `~(flags >> 10) & 1`, which no mask scan sees.
 //
 //   OFF=14 BIT=3 /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc -process AgeOfConan.exe \
 //     -noanalysis -scriptPath tools/ghidra -postScript FindBitShiftAtOffset.java

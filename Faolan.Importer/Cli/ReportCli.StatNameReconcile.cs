@@ -85,7 +85,7 @@ namespace Faolan.Importer.Cli
 			}
 
 			Console.WriteLine();
-			Console.WriteLine("--- three-way reconciliation: ours vs the EXE's descriptor registry (#625 item 4) ---");
+			Console.WriteLine("--- three-way reconciliation: ours vs the EXE's descriptor registry ---");
 			Console.WriteLine($"  {near.Count} near-synonym(s), {far.Count} that name DIFFERENT THINGS.");
 			Console.WriteLine();
 			Console.WriteLine("⭐ the FAR list - ours is the one to distrust. Several are unmistakably ANARCHY ONLINE terms");
@@ -98,7 +98,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine("   registry. The exe wins, and the LDB's own entries say why: it still carries `Organization rank`");
 			Console.WriteLine("   (Anarchy Online\'s word for a guild), `AMS`, `Bandolier Slots` and `Map Flags` on ids the registry");
 			Console.WriteLine("   calls `ClanLevel`, `SpellCategory`, `ItemSource` and `MaxConsciousness`. The DISPLAY table was never");
-			Console.WriteLine("   fully re-authored; the compiled one was. `0x0A9` ChosenGod/HeroicMode is the worked example (#625).");
+			Console.WriteLine("   fully re-authored; the compiled one was. `0x0A9` ChosenGod/HeroicMode is the worked example.");
 			foreach (var c in clientSplit.Take(40))
 				Console.WriteLine(c);
 

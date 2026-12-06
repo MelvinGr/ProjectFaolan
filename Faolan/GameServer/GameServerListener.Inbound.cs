@@ -13,6 +13,7 @@ using Faolan.Core.Network.Codecs.Economy;
 using Faolan.Core.Network.Codecs.Guild;
 using Faolan.Core.Network.Codecs.Inventory;
 using Faolan.Core.Network.Codecs.Quest;
+using Faolan.Core.Network.Codecs.Spawn;
 using Faolan.Core.Network.Codecs.Team;
 using Faolan.Core.Network.Codecs.Text;
 using Faolan.Core.Network.Codecs.World;
@@ -184,15 +185,15 @@ namespace Faolan.GameServer
 
 				case IirTypes.CharacterActionIIR:
 				{
-					// Standard IIR carrier head: [u32 entity class][u32 handle]. Corpus (21 c2s CharacterActionIIRs,
-					// every one on quit) continues [u32 0][u8 0x21][24 zero bytes] - the same [u32 0][u8 code] slot
-					// QuestIIR below uses, with the action code 0x21 = the client's "CloseGame".
-					body.ReadUInt32(); // EntityClass.Character (0xC350)
-					var clientInst = body.ReadUInt32();
+					// The client's Exit Game (kind 0x21, CloseGame). A player's client counts down and disconnects by
+					// itself; a GM's waits for the server to end the session (GameWire.BuildCloseGameReply). The
+					// character is persisted in ClientDisconnected, not here.
+					var action = CharacterActionCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
+					Logger.LogInformation("GameServer close request for character {CharacterId} (kind 0x{Kind:X2}, GM {IsGm})", action.Handle.ToHex(), action.Kind, client.Session.Account.IsGm);
 
-					Logger.LogInformation("GameServer close request for character {CharacterId}", clientInst.ToHex());
+					if (GameWire.BuildCloseGameReply(client, action) is { } reply)
+						await client.SendAsync(reply);
 
-					// The character is persisted in ClientDisconnected, not here.
 					break;
 				}
 
@@ -621,7 +622,6 @@ namespace Faolan.GameServer
 				// 0x206C AbortTrade (empty) and 0x2066 DeclineTrade([ID32]) - the cancel, and refusing the request before
 				// the window opens. Both end the session; neither has moved anything, since the exchange only happens on
 				// the double accept. What the server owes the partner to close their window is not decoded.
-				// Open work tracked in Gitea #427.
 				case GameCharAgentMethods.AbortTrade:
 				{
 					_trade.Abandon(client.Session.Character.Id);
@@ -713,7 +713,7 @@ namespace Faolan.GameServer
 					{
 						// Every observed id is in 0..47. A wider one would silently shift out of the mask, so it is
 						// reported rather than dropped: it means the id space is bigger than the captures showed.
-						Logger.LogWarning("SetTutorialStats id {Step} is outside the 0..63 the bitmask holds; not recorded (#461).", tutorialStep);
+						Logger.LogWarning("SetTutorialStats id {Step} is outside the 0..63 the bitmask holds; not recorded.", tutorialStep);
 						return;
 					}
 
@@ -1408,7 +1408,6 @@ namespace Faolan.GameServer
 					// The client telling the server which tag it has selected. Remembered on the session so a
 					// tag-driven feature can read it; nothing consumes it yet, and it is deliberately not persisted -
 					// a selection is UI state, and no capture shows it surviving a relog.
-					// Open work tracked in Gitea #748.
 					var tagId = body.ReadUInt32();
 					client.Session.SelectedTagId = tagId;
 					Logger.LogInformation("Tags: {Char} selected tag {Tag}.", client.Session.Character.Name, tagId);

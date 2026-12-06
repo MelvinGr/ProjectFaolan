@@ -121,7 +121,7 @@ thrown exactly once, and that single sample defeats every threshold: the throwin
 742,185 accumulates in a window with no throw at all. Neither the client's tweak table (RDB 1000516) nor the
 `Mounted` spell record (3271445) carries a mount entry, and the throw-off is server-side, so there is nothing to
 reverse out of the client. It ships as a damage meter with a placeholder ceiling
-(`MountCatalog.ThrowOffDamage`) — open work tracked in Gitea #653.
+(`MountCatalog.ThrowOffDamage`).
 
 ## Mounted combat
 
@@ -206,8 +206,6 @@ windows carry 168 `DamageResultIIR` and 147 `StatDamageIIR` records, and the mou
 job: the only action it ever asks the question of is `Charge`, and the captured character (a necromancer) has
 none. So there is no "attack from the saddle" packet the server is failing to answer — attacking while mounted
 is refused before anything reaches the wire.
-
-Open work tracked in Gitea #667 (the capture a charge needs).
 
 ## Where the pieces live
 

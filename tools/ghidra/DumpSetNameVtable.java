@@ -1,5 +1,5 @@
 // Dump the whole SetNameIIR_t vtable (0x01fca6a0) and decompile every slot, to find Activate - the method that
-// applies the parsed name (this+0x48/0x4c/0x4e/string) onto the target entity (+0x2c4/+0x2d4). #363.
+// applies the parsed name (this+0x48/0x4c/0x4e/string) onto the target entity (+0x2c4/+0x2d4).
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;
 import ghidra.program.model.address.Address;

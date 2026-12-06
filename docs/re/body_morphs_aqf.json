@@ -1,5 +1,5 @@
 {
- "_doc": "AoC body-proportion morphs, reverse-engineered from AgeOfConan.exe ApplyMorph (FUN_00fede10) + live gdb dump of the Aquilonian-female char-create deform-node array (#275). Each slider scales a weighted set of deform joints (node world positions from node+0x30); the skinned mesh follows. min/max = the per-morph asymmetric scale (CHARACTERCREATOR BodyNode). weight = the joint's influence (node+delta). DB slider in [-100,100] -> t=slider/100 -> clientWeight = t*(t>=0?max:|min|).",
+ "_doc": "AoC body-proportion morphs, reverse-engineered from AgeOfConan.exe ApplyMorph (FUN_00fede10) + live gdb dump of the Aquilonian-female char-create deform-node array. Each slider scales a weighted set of deform joints (node world positions from node+0x30); the skinned mesh follows. min/max = the per-morph asymmetric scale (CHARACTERCREATOR BodyNode). weight = the joint's influence (node+delta). DB slider in [-100,100] -> t=slider/100 -> clientWeight = t*(t>=0?max:|min|).",
  "morphs": {
   "arm": {
    "min": -0.05,

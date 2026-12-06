@@ -145,7 +145,6 @@ namespace Faolan.Core.Network.Codecs.FullCharSnapshot
 			// which is capture-sourced and 0 on the 1,009 lines no capture has ordered. A multi-step line with no order would go
 			// out as "step 0, all n to come", a block no capture shows, so the quest waits for its line's order the way it waits
 			// for its line's 4CC. A single-step line has nothing to order and its one quest is step 1 by construction.
-			// Open work tracked in Gitea #926.
 			if (lineSteps > 1 && def.JournalSequence == 0)
 				return false;
 
@@ -181,7 +180,6 @@ namespace Faolan.Core.Network.Codecs.FullCharSnapshot
 			// nothing. The scarcest input cannot be derived at all: the summary's category (50302) and RefId (the quest's own id)
 			// are mechanical, but its per-string 128-bit LDB key is uniformly random, absent from the client and not a function
 			// of (RefId, Category) - see Faolan.Core/Crypt/LdbKey.cs. Without it the client cannot decrypt the text.
-			// Open work tracked in Gitea #389.
 			var slots = def.TextRefs.Select(t => t.Slot).ToHashSet();
 			return HeaderSlots.All(slots.Contains);
 		}
@@ -250,7 +248,7 @@ namespace Faolan.Core.Network.Codecs.FullCharSnapshot
 			// anyway desyncs the client and trips statlist.cpp:134 "inconsistent IdentityList".
 			//
 			// The completed tab therefore cannot ship before the active journal carries quests: the two travel together, and
-			// widening IsSnapshotEligible is the unblocking work. Open work tracked in Gitea #389.
+			// widening IsSnapshotEligible is the unblocking work.
 			if (quests.Count == 0)
 				return (new QuestcRegion(), CompletedQuestJournalRegions.ForAreas([]), new QuestIndexRegion());
 

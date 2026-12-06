@@ -34,7 +34,7 @@ namespace Faolan.Importer.Cli
 
 		private static async Task SpellDamageRatio(IReadOnlyList<NamedCapture> captures)
 		{
-			Console.WriteLine("=== captured spell hits against what the spell STATES (#924) ===\n");
+			Console.WriteLine("=== captured spell hits against what the spell STATES ===\n");
 
 			// The catalog's own stated pool move, per spell, as a level RAMP. Negative amounts are damage; the wire
 			// carries hundredths, so a stated -17600 is a displayed 176.
@@ -202,7 +202,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine();
 			Console.WriteLine($"  player casters at the level cap: {DistinctCasters(atCap)}, of which {comparable} land a FLAT-kind hit this can ratio,");
 			Console.WriteLine("  so only that many could ever be compared caster-to-caster.");
-			Console.WriteLine("  ⛔ But that comparison is NOT what #924 needs any more - see the per-target table above. The ~4.7x is");
+			Console.WriteLine("  ⛔ But that comparison is NOT what the damage scale needs any more - see the per-target table above. The ~4.7x is");
 			Console.WriteLine("     per-TARGET, so a second caster separates nothing: the same caster already produces 2.53 to 8.02 on");
 			Console.WriteLine("     one spell in one session. This block stays because it is how that was found - the caster count is");
 			Console.WriteLine("     what the ticket asked for, and answering it is what showed the question was the wrong one.");
@@ -256,7 +256,7 @@ namespace Faolan.Importer.Cli
 
 			Console.WriteLine();
 			Console.WriteLine("  ⭐⭐ The ratio FALLS as the target's level rises - flat at ~5.1-6.0 for anything under 78, then a STEP");
-			Console.WriteLine("     down to 2.64 on the level 78-80 creatures a level-80 player actually fights. So #924's ~4.7x is an");
+			Console.WriteLine("     down to 2.64 on the level 78-80 creatures a level-80 player actually fights. So the ~4.7x is an");
 			Console.WriteLine("     average over a target mixture, not a property of the caster, and no second caster was needed to see it.");
 			Console.WriteLine("  ⚠️ Which END is the caster's own term is NOT settled here. Read as mitigation the caster puts out ~5.5x");
 			Console.WriteLine("     and a level-80 target absorbs half of it; read the other way the caster term is ~2.6x and low-level");

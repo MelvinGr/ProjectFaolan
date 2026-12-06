@@ -36,7 +36,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Captures;
 
-		public string Description => "Item identities + TEA keys from the quest REWARD lists in captured journal records (#893).";
+		public string Description => "Item identities + TEA keys from the quest REWARD lists in captured journal records.";
 		public string Name => "quest-reward-items";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

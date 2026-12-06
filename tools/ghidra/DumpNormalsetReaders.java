@@ -1,4 +1,4 @@
-// What does a `normalset` VALUE mean? (#508 follow-up.)
+// What does a `normalset` VALUE mean? (NPC rank follow-up.)
 //
 // `FUN_0163eec0` reads `GetStat(0xCD, 2)` - the client's `normalset`, stat 205 - and shows the two nameplate
 // skulls for 8, 14, 15, 19, 20, 22, 23, 24, 26, 46-51. That pins WHICH values are special and leaves the values

@@ -46,7 +46,7 @@ namespace Faolan.Tests
 		public void Cold_ComesAfterTheNine_NotInTheMiddle()
 		{
 			Assert.Equal((uint)DamageSchool.Siege + 1, (uint)DamageSchool.Cold);
-			Assert.True((uint)DamageSchool.Cold > (uint)DamageSchool.Fire + 1, "Cold must not sit immediately after Fire - that was the #487 bug");
+			Assert.True((uint)DamageSchool.Cold > (uint)DamageSchool.Fire + 1, "Cold must not sit immediately after Fire");
 		}
 
 		// The two values outside the school range proper. Environmental is what fall damage and hazards carry; Heal

@@ -1,4 +1,4 @@
-// #658: find READERS of a pointer field - instructions `MOV Rd, [Rs + OFF]` followed (within the same
+// Find READERS of a pointer field - instructions `MOV Rd, [Rs + OFF]` followed (within the same
 // function, before Rd is clobbered, WINDOW instructions max) by a memory access based at Rd with a small
 // displacement (<= MAXDISP). That is the double-indirection signature of code consuming a pointed-at struct,
 // e.g. the 7-word buff descriptor CoreMagicHolder::UpdateBuff stores raw at BuffInfo_c+0x24.

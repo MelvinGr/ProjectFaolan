@@ -1,4 +1,4 @@
-// Recover GuildUpdateIIR_c::ReadSubClass (the 0x203F GuildFullUpdate / renown-block reader, #219) via the
+// Recover GuildUpdateIIR_c::ReadSubClass (the 0x203F GuildFullUpdate / renown-block reader) via the
 // VTABLE-xref method (ghidra_vtable_xref_readers): the ReadSubClass slot index is the slot in the KNOWN
 // SimpleCharFullUpdateIIR_t vtable whose pointer == its reader (FUN_01121c00); read that same slot in
 // GuildUpdateIIR_c::vftable -> the guild reader. Decompile it + its directly-called functions (the

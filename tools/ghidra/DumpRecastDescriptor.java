@@ -1,4 +1,4 @@
-// #271: find the SetSpellRecastTime GameActionData type id + its descriptor key-list ORDER (the positional value
+// Find the SetSpellRecastTime GameActionData type id + its descriptor key-list ORDER (the positional value
 // order on the wire). FUN_008c3910: descriptor = DAT_025077c8 + (typeId-0xcf09)*0x41 dwords (0x104 bytes), typeIds
 // 0xcf09..0xd026, keyList at descriptor+0xc (u32 indices until 0xFF), realKey = statKeyTable DAT_025073c0[idx&0xFF].
 // The recast type is the one whose mapped keyList carries BOTH 0x463 (spell) and 0x2f9 (recast cs).

@@ -85,7 +85,7 @@ namespace Faolan.Tests
 			Assert.Equal(24u, parsed.Slot);
 			Assert.Equal(0u, parsed.SocketIndex);
 			Assert.Equal(GemTemplate, parsed.Template1);
-			Assert.Equal(GemTemplate + 1, parsed.Template2); // the #752 level pair
+			Assert.Equal(GemTemplate + 1, parsed.Template2); // the level pair
 			Assert.Equal(0u, parsed.Template3);
 			Assert.Equal(80u, parsed.Level);
 			Assert.Equal(0u, parsed.Hash); // a socketed gem carries no token

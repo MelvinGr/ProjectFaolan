@@ -186,5 +186,4 @@ is that they are rendering parameters of the attached mesh, not identity, and th
 `IOz1` archive (`ClientSettingsBufferCodec.Build(files)`). **Nothing in the server authors one.** Retail
 itself sends no preview for a freshly created character, so a constructed preview is an improvement on retail
 rather than a divergence being fixed — and a record the client rejects is worse than the current no-preview
-state. Acceptance is an in-client run: the client has to take the record and draw the pose. Open work tracked in
-Gitea #788 (and the mid-session socket's in-client check in #611).
+state. Acceptance is an in-client run: the client has to take the record and draw the pose.

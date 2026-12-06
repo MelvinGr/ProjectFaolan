@@ -1,5 +1,5 @@
 // Recover the ReadSubClass wire-readers for IIR classes that lack the "bad stream" assert string
-// (dynel/loot/movetask/gameactionlist/behaviorcontrol — #187 / #53 / #190), via VTABLE xref:
+// (dynel/loot/movetask/gameactionlist/behaviorcontrol), via VTABLE xref:
 //   1. In the KNOWN SimpleCharFullUpdateIIR_t vtable, find the slot whose pointer == its reader
 //      (FUN_01121c00) -> that's the ReadSubClass vtable slot index (same for every IIR subclass).
 //   2. For each target <Class>::vftable, read that same slot -> the class's ReadSubClass -> decompile.
@@ -20,7 +20,7 @@ public class DumpVtableReaders extends GhidraScript {
 
     static final long KNOWN_READER = 0x01121c00L;            // SimpleCharFullUpdateIIR_t::ReadSubClass (FUN_01121c00)
     static final String KNOWN_VTABLE = "SimpleCharFullUpdateIIR_t::vftable";
-    // #251 batch: the remaining backlog gameplay IIRs (all suffix forms - vtableAddr returns null for the wrong ones).
+    // Batch: the remaining backlog gameplay IIRs (all suffix forms - vtableAddr returns null for the wrong ones).
     static final String[] TARGETS = {
         "n3TeleportIIR_t::vftable", // sanity anchor (already known)
         "BccIIR::vftable", "BccIIR_c::vftable", "BccIIR_t::vftable",
@@ -77,7 +77,7 @@ public class DumpVtableReaders extends GhidraScript {
         DecompInterface di = new DecompInterface(); di.setOptions(new DecompileOptions()); di.openProgram(currentProgram);
 
         // SLOT=<n> reads a DIFFERENT vtable slot instead of deriving the IIR ReadSubClass one. The BCC commands
-        // (#536) put their wire reader at slot 32 (byte offset 0x80) of the Command class, not at the IIR's slot 8,
+        // put their wire reader at slot 32 (byte offset 0x80) of the Command class, not at the IIR's slot 8,
         // and they are reached through InstantiateCommand's classmap rather than through an IIR vtable - so the
         // anchor below cannot derive it.
         String slotEnv = System.getenv("SLOT");

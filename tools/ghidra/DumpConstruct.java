@@ -1,5 +1,5 @@
 // Decompile n3InfoItemRemote::Construct (the caller that frames identity + length before ReadSubClass) by
-// anchoring on its error string "ReadSubClass for IIR". #363.
+// anchoring on its error string "ReadSubClass for IIR".
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;
 import ghidra.program.model.address.Address;

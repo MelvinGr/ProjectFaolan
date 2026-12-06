@@ -287,7 +287,7 @@ namespace Faolan.Importer.Rdb
 		// without adding its name here makes the coverage check complain about an element that is handled, which is a
 		// far better failure than the reverse.
 		// Children of the SEX element that are not races - read per sex, above the race loop.
-		private static readonly HashSet<string> SexLevelElements = new(StringComparer.OrdinalIgnoreCase) { "BodyNodes", "FaceNodes", "voice" };
+		private static readonly HashSet<string> SexLevelElements = [with(StringComparer.OrdinalIgnoreCase), "BodyNodes", "FaceNodes", "voice"];
 
 		private static readonly string[] HandledElements =
 		[

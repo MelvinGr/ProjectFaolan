@@ -54,7 +54,7 @@ namespace Faolan.Core.Network.Codecs.World
 	///         contains one of these - the retail traces are ordinary play, not GM sessions - so any reply would be invented.
 	///         Parsing at least turns an unknown sub-opcode into the command the client asked for, which is what a reply has
 	///         to be built from. A malformed body throws rather than degrading to a half-read record; the inbound handler
-	///         catches that and tells the GM the body did not parse. Open work tracked in Gitea #448.
+	///         catches that and tells the GM the body did not parse.
 	///     </para>
 	/// </remarks>
 	public static class FanaticCommandCodec

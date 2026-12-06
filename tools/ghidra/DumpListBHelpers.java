@@ -1,6 +1,6 @@
 // List B record sub-readers (FUN_00922c90's callees) — to pin the @609 region of the snapshot tails
 // (a QuestFullUpdate-style objective detail block: instance/questId/format-ids + a 50304 <remoteformat>).
-// #186. FUN_00798c70 is the 0x3F1-framed List B driver; FUN_00922c90 the per-record reader.
+// FUN_00798c70 is the 0x3F1-framed List B driver; FUN_00922c90 the per-record reader.
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;
 import ghidra.program.model.listing.*;

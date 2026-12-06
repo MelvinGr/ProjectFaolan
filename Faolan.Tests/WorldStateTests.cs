@@ -80,7 +80,7 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public void ResolveEntryInstance_KeepsCopyOnReentry_NewCopyOnMapChange( /* #268 */)
+		public void ResolveEntryInstance_KeepsCopyOnReentry_NewCopyOnMapChange()
 		{
 			var world = new WorldState();
 			var solo = world.ResolveEntryInstance(null, 4010, MapInstanceMode.Solo);
@@ -166,7 +166,7 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public void Shared_PlacesEveryoneInOneCopy( /* #268 */)
+		public void Shared_PlacesEveryoneInOneCopy()
 		{
 			var world = new WorldState();
 			var a = world.ResolveEntryInstance(null, 4010, MapInstanceMode.Shared);
@@ -187,7 +187,7 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public void Solo_GivesEachPlayerAPrivateCopy_NoCrossVisibility( /* #268 */)
+		public void Solo_GivesEachPlayerAPrivateCopy_NoCrossVisibility()
 		{
 			var world = new WorldState();
 			var i1 = world.ResolveEntryInstance(null, 4010, MapInstanceMode.Solo);
@@ -327,7 +327,7 @@ namespace Faolan.Tests
 			var world = new WorldState();
 			var npc = WorldEntity.ForNpc(10, 2040, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
 			npc.Hostile = true;
-			npc.SightRange = 20f; // sees 17.3u out, so the chase runs a few segments
+			npc.SightRange = 20f; // sees the player at the chase's start
 			var player = Player(1, 17.3f, 0); // a chase of a few segments
 			world.Place(npc, 2040, npc.Position, Quaternion.Identity);
 			world.Place(player, 2040, player.Position, Quaternion.Identity);

@@ -288,3 +288,8 @@ Faolan.ClientHook/*.lib
 /Faolan.Web.Content/cdn-store/
 # Retail packet bytes for the golden tests: game data, kept in the data repo (Fixtures/fixtures.bin), never here.
 /Faolan.Tests/Assets/fixtures.bin
+
+# The private ProjectFaolan-Data clone (Captures/, Fixtures/, Ghidra/, Terrain/ - ~4.6 GB of retail game data),
+# checked out here as local/ rather than beside this repo so one folder holds everything. It is a git repo of its
+# own, so nothing of it is ever tracked here. Beware: `git clean -fdx` deletes ignored files, and would take all of it.
+/local/

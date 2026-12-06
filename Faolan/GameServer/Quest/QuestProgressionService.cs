@@ -306,7 +306,6 @@ namespace Faolan.GameServer.Quest
 		///     This is the one place that changes when there is one. Null means "not met" in
 		///     QuestProgress.PreconditionMet, so the three rank-gated goals stay inert and start working the moment this
 		///     can answer, with no goal re-wired and no capture re-harvested.
-		///     Open work tracked in Gitea #310.
 		/// </remarks>
 		private static uint? ResolveFactionRank(string factionTitle)
 		{
@@ -1047,7 +1046,7 @@ namespace Faolan.GameServer.Quest
 			if (def.NextQuestId is not null)
 				await CompleteAndSupersede(client, character, quest, def, goal.GoalId); // the escort follow / beach wall fire from here when the NEXT stage is an Escort
 			else if (goal.GoalType == QuestGoalType.Kill)
-				await ObjectiveCompleteAwaitTurnIn(client, character, quest, goal.GoalId, required); // legacy #47 (chainless kill)
+				await ObjectiveCompleteAwaitTurnIn(client, character, quest, goal.GoalId, required); // legacy chainless kill
 			else
 				await CompleteFinal(client, character, quest, goal.GoalId, required); // chainless loot/talk -> just complete
 
@@ -1189,7 +1188,7 @@ namespace Faolan.GameServer.Quest
 			foreach (var target in reached)
 			{
 				player.Knowledge.PendingReachGoals?.Remove(target);
-				_logger.LogInformation("#262: player {Char} reached quest {Quest} goal {Goal} area ({X},{Z}).", client.Session.Character.Name, target.QuestId, target.GoalId, target.X, target.Z);
+				_logger.LogInformation("Player {Char} reached quest {Quest} goal {Goal} area ({X},{Z}).", client.Session.Character.Name, target.QuestId, target.GoalId, target.X, target.Z);
 				await SolveGoal(client, target.GoalId);
 			}
 		}

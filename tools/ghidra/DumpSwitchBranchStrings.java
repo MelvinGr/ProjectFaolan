@@ -15,7 +15,7 @@
 // shared tail code. Generous is the right failure: a name that belongs to a neighbour is visible as a duplicate,
 // where a missed one just looks unnamed.
 //
-// Written for #790, where it read `CriteriaItem_t::CheckCriteria`'s 201-value operator switch: the branches log
+// Written for the criteria-operator hunt, where it read `CriteriaItem_t::CheckCriteria`'s 201-value operator switch: the branches log
 // `Operator_HasWornItem`, `Operator_Time_Less`, `e_Operator_GC_HasQuestJournalSpace` and so on by name.
 // Output: $FAOLAN_GHIDRA_OUT/switch_branch_strings.txt
 import ghidra.app.script.GhidraScript;

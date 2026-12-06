@@ -9,7 +9,7 @@
         <File Path="faolan.json" />
         <File Path="faolan.sql" />
         <File Path="logo.ico" />
-        <File Path="logo.png" />
+        <File Path="logo.svg" />
         <File Path="ProjectFaolan.sln.DotSettings" />
         <File Path="README.md" />
         <File Path="run.bat" />

@@ -24,7 +24,7 @@ namespace Faolan.Tests
 				.ToList();
 
 			Assert.True(offenders.Count == 0,
-				$"{offenders.Count} corpus source(s) are not an 8-hex-digit capture id - the archive is carrying capture NAMES again (#465). " +
+				$"{offenders.Count} corpus source(s) are not an 8-hex-digit capture id - the archive is carrying capture NAMES again. " +
 				"Repack it: dotnet run --project Faolan.Importer -- --report fixture-repack");
 
 			// The corpus spans many captures; the ids must keep them apart, or provenance collapses into one bucket.

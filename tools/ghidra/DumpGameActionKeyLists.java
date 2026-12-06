@@ -1,7 +1,7 @@
 // Recovers every GameAction type descriptor's KEY LIST - and its per-slot field NAMES - statically, from the
 // initialiser FUN_008bdf40. The key list is the type's field grammar: a GameAction element carries exactly one
 // u32 per key, in key order, which is what makes an element's WIDTH predictable (8 words + one per key) and what
-// names the words of the RDB feat/spell/item modifier record (#591).
+// names the words of the RDB feat/spell/item modifier record.
 //
 // This supersedes the live-Frida keyList dump that produced the 68-entry docs/re/gameaction_types.json: static
 // recovery reaches all 260 registered types, and it disagrees with that file on a few (AddProc has SIX keys, not
@@ -53,7 +53,7 @@ public class DumpGameActionKeyLists extends GhidraScript {
 	// `descriptor = &DAT_025077c8 + (id - 0xCF09) * 0x41` undefined4s (= 0x104 bytes), guarded by
 	// `(id - 0xCF09) <= 0x11D`. So the array has 0x11E = 286 slots, and an id in range whose slot the
 	// initialiser never writes is a HOLE - a retired type, not a type this script missed. See the
-	// `unregistered` line the run prints (Gitea #596).
+	// `unregistered` line the run prints.
 	static final long FIRST_ID = 0xcf09L;
 	static final long LAST_ID = 0xd026L;
 

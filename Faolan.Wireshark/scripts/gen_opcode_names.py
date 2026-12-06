@@ -9,10 +9,10 @@ Wireshark `value_string` tables keyed by the RpcHeader receiver class id, mirror
 the C# ProtocolCatalog.ResolveName() semantics for every RPC class.
 
 Every table is keyed by the `method_instance` CONSTANT - the whole varint of RpcHeader
-field 4 - which is what each `*Methods` member now holds (Gitea #615). It used to be two
+field 4 - which is what each `*Methods` member now holds. It used to be two
 kinds of table: the index-registered classes keyed by the 16-bit opcode the enums were
 written as (`0x2000 + index`), and the two hash-registered classes keyed by the constant
-because their opcode names two methods at once (#613). Since the enum member IS the
+because their opcode names two methods at once. Since the enum member IS the
 constant on both kinds, there is one table shape and one lookup, and the dissector prints
 the same name the server's own catalog does.
 
@@ -30,7 +30,7 @@ import sys
 # endpoint's class id picks the table (c2s receivers are *Agent classes, s2c receivers
 # *Interface classes). PlayerAgent/PlayerInterface ARE here: they register by 32-bit hash
 # rather than by index, but every table is keyed by the method constant, so the two kinds
-# share one shape (#613/#615).
+# share one shape.
 # The ChatServer chat enums are excluded: chat packets carry no RpcHeader.
 ENUM_TO_CLASS = {
     "PlayerAgentMethods": "PlayerAgent",

@@ -140,7 +140,7 @@ not topped up. Gated by `AmbientSpawnPlacementTests`.
 The fallback is needed even though no area is over-subscribed (`MaxCount` is at most the point count; see
 `SpawnAreaResolver.PopulationFor`): the client's own points can sit closer together than our spacing radius. 91
 areas (2.3%) contain 244 such pairs. Retail placed those points that close on purpose, so the answer is to crowd rather than to refuse — the radius is our
-heuristic, the point list is the client's data. Open work tracked in Gitea #906.
+heuristic, the point list is the client's data.
 
 ### Cross-map pairs are two true observations
 
@@ -294,7 +294,7 @@ Brutal Pirate     12130           6/9           13/78    16.7%
 when the player is in range, not when the creature respawned — so an unknown respawn timer sits inside every gap
 and no flagged delivery bounds the window from below. "Cleared once delivered" and "a flat time window" both
 survive; separating them needs a recipient, and the corpus cannot name one (`CapturedPacket.Port` is the game
-side's port, so re-keying the stickiness test by it is a no-op). Open work tracked in Gitea #803.
+side's port, so re-keying the stickiness test by it is a no-op).
 
 **What we send.** `NpcBroadcaster.BroadcastNpcRespawn` stamps the flag onto the respawn delivery
 (`NpcSpawnBuilder.WithSpawnAnimation`, a parse→set→build re-encode rather than a byte patch, since the field sits
@@ -314,7 +314,7 @@ placed by nothing. `PerSpawnEventModes.CorrectObservedTypes` therefore corrects 
 sighting of, not only the ones a caller lifted — — e.g. Courtesan 11479 lands on `BccState` 1 (its own sightings are 1×10, 50×1), not 50.
 
 **What an orphan core is, and why it stays.** 42 stat cores have no spawn. 35 are summon targets (pets, companions, minions —
-referenced by name from `SpellEffects.Template`), one is an encounter boss (Eerika of the Maidens, swapped in by the Damsel encounter; open work tracked in Gitea #502),
+referenced by name from `SpellEffects.Template`), one is an encounter boss (Eerika of the Maidens, swapped in by the Damsel encounter),
 and eight of the summon targets are also ambient-area members (Sheep in 56 areas, Cobra 33,
 Chicken 18, Panther 15, Dog 9) spawned by area pools rather than placements. None of that is a dropped
 placement — they are entities the game never places, and deleting their cores would break pets and the Damsel
@@ -375,8 +375,6 @@ Decoding all 1043 captured stat cores:
   decoded, and it is not simply "the layer order": 505 of the 508 multi-texscript tables send zeros.
   [V3: SpawnBuildsFromColumnsTests.ASpawnCarryingWord2_RoundTripsItOntoTheWire]
 
-Open work on NPC appearance tracked in Gitea #672 and #766.
-
 ## Class-specific playfields (the city armories)
 
 A few playfields hold a different NPC set per character class. The proven case is the Conarch Armory
@@ -417,4 +415,4 @@ makes the zone-line refuse with an in-game message instead of dropping the playe
 with no captured world objects, would have no door back out) — the same rule as an un-imported vendor.
 
 Khemi (5001) and Tarantia (5013) are the same fixture in the other two cities and carry the flag on that basis;
-neither has any import, so both report the gap for every class. Open work tracked in Gitea #500.
+neither has any import, so both report the gap for every class.

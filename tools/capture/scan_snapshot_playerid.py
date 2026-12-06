@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What does the FullChar snapshot's PlayerId stat (0x25F) track - the character, or the account? (Gitea #478)
+"""What does the FullChar snapshot's PlayerId stat (0x25F) track - the character, or the account?
 
 The snapshot's stat sheet declares `PlayerId` among the values our SubClassStatBlock carries as a "fixed
 default", so every character we create ships one captured character's id. It is not fixed: the slot varies.

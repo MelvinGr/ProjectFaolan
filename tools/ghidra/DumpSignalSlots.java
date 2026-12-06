@@ -1,7 +1,7 @@
 // VT=<vtable base hex> [FROM=<first slot index>] [TO=<last slot index>]: for each vtable slot, follow the
 // adjustor thunk (`SUB ECX,[ECX-4]; JMP target`) and report the SIGNAL the override fires - the
 // `CALL <singleton getter>; LEA ECX,[EAX + <off>]; JMP <emit>` shape a no-arg dispatch compiles to.
-// Written for Gitea #801 (CSPlayerInterface 0xC3 / 0xC8): the LEA is what distinguishes two overrides whose
+// Written for CSPlayerInterface 0xC3 / 0xC8: the LEA is what distinguishes two overrides whose
 // decompilations are identical, so the map slot -> signal offset has to be read off the DISASSEMBLY.
 //   VT=1fa4524 FROM=0 TO=211 analyzeHeadless ... -postScript DumpSignalSlots.java
 import ghidra.app.script.GhidraScript;

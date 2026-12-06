@@ -37,7 +37,7 @@ namespace Faolan.Tests
 		// The template is Strie (an Assassin/Rogue: HP 98 base 90, Mana 0, Stamina 236 base 230). When the whole
 		// per-class stat block is authored for an Assassin at L1 it must reproduce that block exactly - i.e. the
 		// production beach flip stays byte-identical to the proven captured path for the baseline class, and the
-		// per-class authoring only diverges for a different class (Necro etc., the intended #4 change). Guards against
+		// per-class authoring only diverges for a different class (Necro etc.). Guards against
 		// the SnapshotVitals/ApplyClassVitals slot map drifting away from the captured Rogue values.
 		[Fact]
 		public async Task BuildFromScratch_AuthorsAssassinBlock_StillReproducesTheTemplate()

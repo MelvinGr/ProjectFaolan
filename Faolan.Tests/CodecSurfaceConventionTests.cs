@@ -543,7 +543,7 @@ namespace Faolan.Tests
 			Assert.True(failures.Count == 0,
 				"an IIR codec must open by NAMING the word it consumes - `ExpectU32Be(Opcode, ...)`, a cast to IirTypes for a "
 				+ "family, or `OpcodeIsInTheFrame` plus the entity class. An unnamed leading u32 is indistinguishable from a "
-				+ "length prefix, which is Gitea #531:\n  " + string.Join("\n  ", failures));
+				+ "length prefix:\n  " + string.Join("\n  ", failures));
 			Assert.True(checkedCodecs > 50, $"the naming gate only exercised {checkedCodecs} codecs - it is reflecting its way to nothing");
 		}
 

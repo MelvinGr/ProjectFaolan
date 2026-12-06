@@ -193,7 +193,7 @@ namespace Faolan.Importer.Cli
 
 			var missing = starts.Where(s => s.Attractor != 0 && !declared.ContainsKey(s.Effect)).ToList();
 			Console.WriteLine();
-			Console.WriteLine($"  STANDING effects with no geometry node of ours: {missing.Select(s => s.Effect).Distinct().Count()} distinct over {missing.Count} record(s) (#698)");
+			Console.WriteLine($"  STANDING effects with no geometry node of ours: {missing.Select(s => s.Effect).Distinct().Count()} distinct over {missing.Count} record(s)");
 			Console.WriteLine($"  of those records, {missing.Count(s => s.AfterSpawn)} played on an object whose SPAWN is in the same capture");
 		}
 

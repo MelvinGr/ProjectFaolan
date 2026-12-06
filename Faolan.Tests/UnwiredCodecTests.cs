@@ -28,19 +28,19 @@ namespace Faolan.Tests
 		private static readonly Dictionary<string, string> Unwired = new Dictionary<string, string>(StringComparer.Ordinal)
 		{
 			["SpellBookCodec"] = "the spell book rides the login snapshot instead, so the standalone message has no caller",
-			["AreaFormulaCodec"] = "area/cone target selection - unblocked by Spell.AreaRadius (#349) but the selection itself is not implemented",
-			["CrimeCodec"] = "blocked on the criminal system itself (#503)",
+			["AreaFormulaCodec"] = "area/cone target selection - unblocked by Spell.AreaRadius but the selection itself is not implemented",
+			["CrimeCodec"] = "blocked on the criminal system itself",
 			["ClientAddGuildRenownCodec"] = "guild renown is never awarded, so nothing calls it",
 
 			// Methods the corpus carries that nothing here ever sends. Decoded and byte-exact-pinned
 			// (UnsentMethodCodecTests) so the facts are executable, but each one's trigger belongs elsewhere -
 			// which is exactly the case this allowlist is for. A decode with no sender is not a gap; a decode with no
 			// recorded reason is.
-			["CashRepositoryCodec"] = "the bank's cash line; nothing moves bank cash separately from the wallet yet (#654)",
+			["CashRepositoryCodec"] = "the bank's cash line; nothing moves bank cash separately from the wallet yet",
 			["OpenSiteInBrowserCodec"] = "retail used it for its own item shop; we have no store and should not point a player's browser anywhere by default",
-			["RankingCountdownCodec"] = "PvP ranking is not calculated, so there is no countdown to report (#146)",
-			["RequestGetEffectCodec"] = "all eight captured frames ask for effect 0, so what to ask FOR is unknown (#874)",
-			["UpdateNameCodec"] = "nothing renames a live entity; the nameplate work is #363"
+			["RankingCountdownCodec"] = "PvP ranking is not calculated, so there is no countdown to report",
+			["RequestGetEffectCodec"] = "all eight captured frames ask for effect 0, so what to ask FOR is unknown",
+			["UpdateNameCodec"] = "nothing renames a live entity"
 		};
 
 		[Fact]
@@ -56,10 +56,10 @@ namespace Faolan.Tests
 			var stale = Unwired.Keys.Where(n => !unwired.Contains(n)).OrderBy(n => n, StringComparer.Ordinal).ToList();
 
 			Assert.True(undocumented.Count == 0,
-				"these codecs have no live caller and no recorded reason - either wire them or add a line to Unwired saying why not (#405):\n  " + string.Join("\n  ", undocumented));
+				"these codecs have no live caller and no recorded reason - either wire them or add a line to Unwired saying why not:\n  " + string.Join("\n  ", undocumented));
 
 			Assert.True(stale.Count == 0,
-				"these are listed as unwired but now HAVE a caller - take them off the list, it is meant to rot loudly rather than silently (#405):\n  " + string.Join("\n  ", stale));
+				"these are listed as unwired but now HAVE a caller - take them off the list, it is meant to rot loudly rather than silently:\n  " + string.Join("\n  ", stale));
 		}
 
 		// Every codec that declares a standalone message: an IIR opcode, an IIR family, or an RPC method. Sub-record

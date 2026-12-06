@@ -52,7 +52,7 @@ fi
 # -Y faolan drops the non-game frames (pure ACKs etc.) and -J trims the emitted protocol tree
 # to just what the reshaper reads, shrinking tshark's JSON ~3.7x (484MB -> 131MB on the longload
 # capture). The reshape pass is python3 (tshark_to_dump.py) - same dump as the old jq filter, but
-# ~10x faster on large captures and no jq dependency (#106).
+# ~10x faster on large captures and no jq dependency.
 tshark -r "$capture" -o tcp.analyze_sequence_numbers:FALSE "${decode_as[@]}" -Y faolan -J "frame ip tcp faolan" -T json \
     | python3 "$reshaper" > "$output"
 

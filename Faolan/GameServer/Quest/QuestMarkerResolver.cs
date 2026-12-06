@@ -97,7 +97,7 @@ namespace Faolan.GameServer.Quest
 		///     all, so widening into a gap would be inventing data while the observed edge is the data. The band
 		///     therefore errs by going dark inside the gaps rather than by lighting something retail would not.
 		///     Pinning the cutoffs needs an in-client run: park a character beside one giver and <c>.setlevel</c>
-		///     upward. Open work tracked in Gitea #848.
+		///     upward.
 		/// </remarks>
 		public const int LitBandBelowPlayer = -2, LitBandAbovePlayer = 1;
 
@@ -376,7 +376,7 @@ namespace Faolan.GameServer.Quest
 		///     observation, so it errs by under-lighting inside a gap rather than by sending a marker retail would not.
 		///     <para />
 		///     The pair is not sufficient: inside the band and on an untouched line retail lights 299 of 382, so a
-		///     third gate exists and this over-lights about a fifth of the time. Open work tracked in Gitea #857.
+		///     third gate exists and this over-lights about a fifth of the time.
 		/// </remarks>
 		private async Task<bool> ChainRunsThrough(QuestMarkerContext context, WorldEntity npc)
 		{

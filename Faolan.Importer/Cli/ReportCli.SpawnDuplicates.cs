@@ -92,7 +92,7 @@ namespace Faolan.Importer.Cli
 			}
 
 			Console.WriteLine();
-			Console.WriteLine($"⭐ CROSS-MAP candidates - the same template within {StationaryPlacementResolver.ClusterRadius}u under two DIFFERENT map ids (#728),");
+			Console.WriteLine($"⭐ CROSS-MAP candidates - the same template within {StationaryPlacementResolver.ClusterRadius}u under two DIFFERENT map ids,");
 			Console.WriteLine("   which the clustering above cannot see because it groups by (MapId, template, class):");
 			if (pairs.Count == 0)
 			{
@@ -183,7 +183,7 @@ namespace Faolan.Importer.Cli
 			Dictionary<(string Capture, uint Template, int X, int Z), HashSet<uint>> sightings)
 		{
 			Console.WriteLine();
-			Console.WriteLine("   the per-spot vote across captures - ⛔ a DEAD END kept as a warning, not a resolution (#728):");
+			Console.WriteLine("   the per-spot vote across captures - ⛔ a DEAD END kept as a warning, not a resolution:");
 			foreach (var (a, b) in mapPairs)
 			{
 				// (template, spot) -> how many captures filed it under a / under b.

@@ -42,7 +42,7 @@ enum match settles it, and so does the client: fed a level in the class slot, it
 with `RequestTeamInvite`, and refuses to raise the invite window, because it cannot build one for a class that does
 not exist. The level slot reads a constant `5` in this capture because both members are level 5;
 `DispatchCharacterSearchResult` carries the same record for several characters at once and reads 5 / 7 / 8 / 10
-across its five captured bodies. (Search criteria are open work tracked in Gitea #460.)
+across its five captured bodies.
 
 The third bool gates the playfield proxy — the client reads a proxy only when it is set, so a member with no
 playfield is a shorter record rather than one carrying a zeroed proxy. The two bools before it are zero in every
@@ -134,7 +134,7 @@ therefore the client's own reader, not a decode: `CSPlayerInterfaceDispatch_t::D
 for a NAME). The client's own name for the element is `TeamSearchResultRow_c`, taken from the RTTI of the GUI
 slot that consumes the vector, `Slot2<…, const vector<TeamSearchResultRow_c>&, bool>` bound to
 `TeamAndGuildSearchView_c` — the window that hosts both the team and the guild search tab.
-`[V0: the team-search row's trailing string is the looking-for-members message]` Open work tracked in Gitea #889.
+`[V0: the team-search row's trailing string is the looking-for-members message]`
 
 The two status messages share one body and so share one codec (`LookingForGroupStatusCodec`, `HandledMethods`):
 which side is advertising is the method's job to say, not the body's. The team one is uncaptured too, and its
@@ -178,8 +178,7 @@ The two standing pushes (`DispatchApplyFactionRank` 0x4F,
 `DispatchApplyFactionPoints` 0x50) are plain two-scalar bodies.
 
 **Zero occurrences in the corpus**, and this client ships none of the twelve Khitai faction identities, so there is
-nothing to fill a `FactionsList` with. The shape is recovered; the content is not in this build. Open work tracked in
-Gitea #310.
+nothing to fill a `FactionsList` with. The shape is recovered; the content is not in this build.
 
 ## Player trade
 
@@ -276,7 +275,6 @@ shop and a trade cannot both be open) — which is why it is not a general "clos
 Uncaptured, and not built: whether an internal move notifies the partner at all, and whether a partner going offline
 mid-trade produces anything. `0x6A` `TradeAbort` takes no body and closes a window without committing — the shop ack
 proves the message works, but no capture shows retail using it to cancel a player trade, so that use is not built.
-Open work tracked in Gitea #427.
 
 ## Friend list
 
@@ -419,5 +417,3 @@ quiet in exactly the way that costs time: the invited client received `DispatchT
 The game tier's `DispatchReplyTeamInvite` likewise replies from the `GameCharAgent` object (instance `0x10`), not from
 the world sender endpoint the rest of that listener uses — a reply belongs to the interface pair its request arrived
 on.
-
-Open work on team quests tracked in Gitea #101.

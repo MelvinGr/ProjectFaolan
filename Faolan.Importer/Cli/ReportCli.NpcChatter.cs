@@ -41,7 +41,7 @@ namespace Faolan.Importer.Cli
 
 			Console.WriteLine($"category {BarkCatalog.Category} (sayinchat): {catalog.Pages} English page(s), flags={string.Join("/", catalog.Flags.OrderBy(f => f))}, {catalog.StringCount} distinct string ids");
 			Console.WriteLine(catalog.IsPlaintext
-				? "  -> PLAINTEXT (flags=0): no key needed. The bark catalog is harvestable (#331)."
+				? "  -> PLAINTEXT (flags=0): no key needed. The bark catalog is harvestable."
 				: "  -> ENCRYPTED (flags=1): the key would be per string and arrive on the wire, making these unreadable offline.");
 			Console.WriteLine();
 
@@ -98,7 +98,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine($"  {rows.Count} stored bark(s) across {rows.Select(r => r.Group).Distinct().Count()} group(s) and {rows.Select(r => r.NpcTemplateId).Distinct().Count()} NPC template(s); {resolved} resolve to text.");
 			Console.WriteLine($"  the sweep finds {found} line(s) for those groups - {found - rows.Count} the DB does not carry yet.");
 			Console.WriteLine($"  of those: {servable} carry NO template slot and are harvested by `--only npc-chatter`; {needsSlots} contain a {{Slot}} the server would have to fill.");
-			Console.WriteLine($"  the client ships {catalog.StringCount} strings in this category, so the reach beyond the captured groups is finding more GROUP names (#331).");
+			Console.WriteLine($"  the client ships {catalog.StringCount} strings in this category, so the reach beyond the captured groups is finding more GROUP names.");
 		}
 	}
 }
