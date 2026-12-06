@@ -181,7 +181,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task CompletingAQuestThatStatesRewards_PaysBoth()
 		{
-			var (service, client, _, economy) = await Harness(xpReward: 5553, moneyReward: 111200);
+			var (service, client, _, economy) = await Harness(xpReward: 5553, moneyReward: 111200, withOptions: false);
 			client.Session.Character.Money = 400;
 
 			await service.GrantCompletionRewards(client, QuestId);
@@ -217,12 +217,64 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task AQuestThatPaysExperienceOnly_SendsNoWalletUpdate()
 		{
-			var (service, client, _, economy) = await Harness(xpReward: 715);
+			var (service, client, _, economy) = await Harness(xpReward: 715, withOptions: false);
 
 			await service.GrantCompletionRewards(client, QuestId);
 
 			Assert.Equal([715u], _xpAwards);
 			Assert.Empty(economy.CashUpdates);
+		}
+
+		// A quest with a reward window pays its experience and money with the answer rather than at completion: retail's
+		// wallet moves with the pick (quest 12875 +140, 12261 +52) and a held reward's with its claim (13012 +132, with
+		// its level-up), a level 10-13 barbarian capture.
+		[Fact]
+		public async Task AQuestWithARewardWindow_PaysItsExperienceAndMoneyWithThePick()
+		{
+			var (service, client, _, economy) = await Harness(xpReward: 900, moneyReward: 132);
+			client.Session.Character.Money = 400;
+
+			await service.GrantCompletionRewards(client, QuestId);
+			Assert.Empty(_xpAwards);
+			Assert.Empty(economy.CashUpdates);
+
+			Assert.True(await service.TryGrant(client, QuestId, 0));
+			Assert.Equal([900u], _xpAwards);
+			Assert.Equal((532ul, UpdateCashReason.Gain), Assert.Single(economy.CashUpdates));
+		}
+
+		// A full backpack holds the whole reward - items, experience and money - and the minimap claim
+		// (RequestNextQuestPendingReward) re-offers it once there is room. A level 10-13 barbarian capture, quests 13012
+		// and 12944.
+		[Fact]
+		public async Task AFullBackpack_HoldsTheRewardUntilItIsClaimed()
+		{
+			var (service, client, outbound, economy) = await Harness(xpReward: 900, moneyReward: 132);
+			economy.HasRoom = false;
+
+			await service.OfferOnCompletion(client, QuestId);
+			Assert.False(Assert.Single(outbound.Offers).BagHasRoom);
+
+			// Every pick while the bag is full is held, as often as the player retries.
+			Assert.False(await service.TryGrant(client, QuestId, 0));
+			Assert.False(await service.TryGrant(client, QuestId, 1));
+			Assert.Equal([QuestId, QuestId], outbound.Helds);
+			Assert.Empty(outbound.Confirms);
+			Assert.Empty(economy.Granted);
+			Assert.Empty(_xpAwards);
+			Assert.Empty(economy.CashUpdates);
+
+			economy.HasRoom = true;
+			Assert.Equal(QuestId, await service.OfferNextPending(client));
+			Assert.True(outbound.Offers[^1].BagHasRoom);
+
+			Assert.True(await service.TryGrant(client, QuestId, 2));
+			Assert.Equal([Staff], economy.Granted);
+			Assert.Equal([900u], _xpAwards);
+			Assert.Equal([QuestId], outbound.Confirms);
+
+			// Nothing is owed once it is paid.
+			Assert.Null(await service.OfferNextPending(client));
 		}
 
 		private async Task<(QuestRewardService Service, INetworkClient Client, RecordingRewardOutbound Outbound, RecordingEconomy Economy)> Harness(bool completed = true,
@@ -295,12 +347,20 @@ namespace Faolan.Tests
 		// Records only what these gates read: the offers and confirms that went out.
 		private sealed class RecordingRewardOutbound : NoOpQuestOutbound
 		{
-			public List<(uint QuestId, List<QuestRewardEntry> Granted, List<QuestRewardEntry> Options)> Offers { get; } = [];
+			public List<(uint QuestId, List<QuestRewardEntry> Granted, List<QuestRewardEntry> Options, bool BagHasRoom)> Offers { get; } = [];
 			public List<uint> Confirms { get; } = [];
+			public List<uint> Helds { get; } = [];
 
-			public override Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options)
+			public override Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options,
+				bool bagHasRoom)
 			{
-				Offers.Add((questId, [.. granted], [.. options]));
+				Offers.Add((questId, [.. granted], [.. options], bagHasRoom));
+				return Task.CompletedTask;
+			}
+
+			public override Task SendQuestRewardHeld(INetworkClient client, uint questId)
+			{
+				Helds.Add(questId);
 				return Task.CompletedTask;
 			}
 
@@ -318,6 +378,14 @@ namespace Faolan.Tests
 			public List<uint> Granted { get; } = [];
 			public List<uint> Counts { get; } = [];
 			public List<(ulong BalanceTin, UpdateCashReason Reason)> CashUpdates { get; } = [];
+
+			// Whether the backpack takes the reward; a test flips it to play out a full bag.
+			public bool HasRoom { get; set; } = true;
+
+			public override Task<bool> HasRoomFor(INetworkClient client, IReadOnlyList<(uint TemplateId, uint Count)> items)
+			{
+				return Task.FromResult(HasRoom);
+			}
 
 			public override Task<int?> GrantItemToBackpack(INetworkClient client, uint itemTemplateId, uint count = 1, int? preferredSlot = null, string? creatorName = null)
 			{

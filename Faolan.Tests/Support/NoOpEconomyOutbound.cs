@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
@@ -24,6 +25,11 @@ namespace Faolan.Tests.Support
 		public virtual Task<int?> GrantItemToBackpack(INetworkClient client, uint itemTemplateId, uint count = 1, int? preferredSlot = null, string? creatorName = null)
 		{
 			return Task.FromResult<int?>(0);
+		}
+
+		public virtual Task<bool> HasRoomFor(INetworkClient client, IReadOnlyList<(uint TemplateId, uint Count)> items)
+		{
+			return Task.FromResult(true);
 		}
 
 		public virtual Task SendAddItem(INetworkClient client, ContainerKind containerType, uint itemPos, ProtoInventoryGameEntry entry, uint feedback = 0)

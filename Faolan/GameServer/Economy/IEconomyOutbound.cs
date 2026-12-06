@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
@@ -38,6 +39,12 @@ namespace Faolan.GameServer.Economy
 		///     once rather than passed per delivery path.
 		/// </remarks>
 		Task<int?> GrantItemToBackpack(INetworkClient client, uint itemTemplateId, uint count = 1, int? preferredSlot = null, string? creatorName = null);
+
+		/// <summary>
+		///     Whether every one of <paramref name="items" /> (template, count) would land if granted now - a quest
+		///     reward is held rather than paid in part when it would not.
+		/// </summary>
+		Task<bool> HasRoomFor(INetworkClient client, IReadOnlyList<(uint TemplateId, uint Count)> items);
 
 		/// <summary>
 		///     Push a live single-item add into a container (backpack 0x68, bank 0x69, ...).
