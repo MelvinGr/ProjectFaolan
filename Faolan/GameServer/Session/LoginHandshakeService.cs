@@ -11,6 +11,7 @@ using Faolan.Core.Network;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Faolan.GameServer.CreateFlow;
+using Faolan.GameServer.Scripting;
 using Faolan.GameServer.Wire;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Configuration;
@@ -156,6 +157,9 @@ namespace Faolan.GameServer.Session
 			var spawnRows = await database.SetCreationSpawn(client.Session.Character.Id);
 			client.Session.Character.MapId = Map.NewPlayerSpawnSpawnPoint.MapId;
 			client.Session.Character.Position = Map.NewPlayerSpawnSpawnPoint.Position;
+			// Wash up facing Kalanthes, who walks up from the sea side - not whatever rotation the creator left on the
+			// session.
+			client.Session.Character.Rotation = TortageIntroService.WashedAshoreFacing;
 			logger.LogInformation(
 				"Post-creation world entry (clientInstance={ClientInstance:X8}, character={CharacterId:X8} '{Name}'): set creation spawn (rows={Rows}, pos=({X},{Y},{Z}), map={Map}); sending the creation world SCENE burst.",
 				clientInstance, client.Session.Character.Id, client.Session.Character.Name, spawnRows, client.Session.Character.PositionX, client.Session.Character.PositionY,
