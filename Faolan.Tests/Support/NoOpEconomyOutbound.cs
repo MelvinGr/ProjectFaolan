@@ -67,5 +67,10 @@ namespace Faolan.Tests.Support
 		{
 			return Task.FromResult(count);
 		}
+
+		public virtual Task<bool> TakeOffShackles(INetworkClient client, uint commandId)
+		{
+			return Task.FromResult(false);
+		}
 	}
 }

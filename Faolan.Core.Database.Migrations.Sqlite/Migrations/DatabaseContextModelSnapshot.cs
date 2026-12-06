@@ -1173,6 +1173,12 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("Id")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint?>("ClientScriptId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("ClientScriptOnNpc")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("ContentKey")
                         .IsRequired()
                         .HasMaxLength(512)

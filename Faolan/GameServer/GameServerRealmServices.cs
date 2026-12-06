@@ -105,7 +105,7 @@ namespace Faolan.GameServer
 			services.AddSingleton<AlternateAdvancementService>();
 
 			// The create flow needs one op it does not own: the enter-world handoff is TeleportService's, as a
-			// single-op seam here.
+			// single-op seam here. The economy port answers the one world-side script it receives, ShacklesOff.
 			services.AddSingleton<CharacterCreationService>();
 			services.AddSingleton(sp => new CreateFlowService(sp.GetRequiredService<ILogger>(), sp.GetRequiredService<IDatabaseRepository>(),
 				sp.GetRequiredService<WorldSimulation>(), sp.GetRequiredService<WorldEntryService>(), sp.GetRequiredService<CharacterCreationService>(), async client =>
@@ -113,7 +113,7 @@ namespace Faolan.GameServer
 					var teleport = sp.GetRequiredService<TeleportService>();
 					await teleport.SendChangeMapPrep(client, Map.TortageBeachId, Map.NewPlayerSpawnSpawnPoint.Position, 0x32);
 					await teleport.SendWorldHandoff(client);
-				}, sp.GetRequiredService<AlternateAdvancementService>()));
+				}, sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<IEconomyOutbound>()));
 
 			// --- progression + economy ------------------------------------------------------------------------
 			services.AddSingleton<LevelUpOutbound>();

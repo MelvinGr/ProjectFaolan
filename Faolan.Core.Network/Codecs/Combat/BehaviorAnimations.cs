@@ -165,6 +165,28 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// </remarks>
 		public static BehaviorControlCenterIIR CompanionLocomotion(uint handle, uint slot, uint behaviorId, uint phase, uint field5, uint field6)
 		{
+			return LongMoveForm(handle, slot, behaviorId, phase, field5, field6, 0x12, 0);
+		}
+
+		/// <summary>
+		///     The server taking an item off a player: the <c>EquippedToInventory</c> behaviour (42010) in slot 9, moving
+		///     equip slot <paramref name="fromSlot" /> to bag cell <paramref name="toBagCell" />. It is the same long form as
+		///     <see cref="CompanionLocomotion" />, and its tail starts with the two words the client's own unequip carries,
+		///     <c>[srcEquipSlot][destBagCell]</c>.
+		/// </summary>
+		/// <remarks>
+		///     The client redraws the worn gear from this record. Without it, the item is gone from the equipment panel
+		///     but still drawn on the character. Retail sends it when the beach slave's manacles come off, ahead of the
+		///     DispatchRemoveItem: wrist 0x12 to bag cell 0x11, command id 0x6C.
+		///     A level 1-10 barbarian capture, frame 30883.
+		/// </remarks>
+		public static BehaviorControlCenterIIR ServerUnequip(uint handle, uint commandId, uint fromSlot, uint toBagCell)
+		{
+			return LongMoveForm(handle, 9, (uint)MoveItemInInventoryDirection.EquippedToInventory, commandId, 24, 0, fromSlot, toBagCell);
+		}
+
+		private static BehaviorControlCenterIIR LongMoveForm(uint handle, uint slot, uint behaviorId, uint phase, uint field5, uint field6, uint fromSlot, uint toCell)
+		{
 			var message = new CommandMessage
 			{
 				BccActionId = behaviorId,
@@ -174,7 +196,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 			};
 
 			using var tail = new FaolanStream();
-			tail.WriteUInt32(0x12).WriteArray(new byte[24]);
+			tail.WriteUInt32(fromSlot).WriteUInt32(toCell).WriteArray(new byte[20]);
 			for (var i = 0; i < 6; i++)
 				tail.WriteUInt32(NullIdentity.High).WriteUInt32(NullIdentity.Low);
 
