@@ -856,6 +856,19 @@ namespace Faolan.GameServer.World
 			ResetMoveStream(); // a mid-chase death stops moving (the corpse does not stream a trailing move)
 		}
 
+		/// <summary>
+		///     Runs the attack cooldown down by <paramref name="dt" /> without swinging: the creature is closing on its
+		///     target. The chase counts toward the wind-up, so a mob that ran in swings on arrival unless it swung less
+		///     than an interval ago, which is retail's opening: over 439 captured engagements the first swing comes a
+		///     median 0.35 s after the mob's last chase segment (<c>--report npc-first-swing</c>). Re-arming the full
+		///     interval on every out-of-range tick instead made a mob stand in reach for two seconds before its first
+		///     swing, and restart that wait whenever its target stepped out of reach.
+		/// </summary>
+		public void WindUpAttack(double dt)
+		{
+			_attackCooldownRemaining = Math.Max(0, _attackCooldownRemaining - dt);
+		}
+
 		// Advances the attack cooldown by dt; returns true (and re-arms for `interval`) when a swing is ready. Used by
 		// the AI tick so an aggroed NPC attacks at a fixed cadence regardless of the base tick rate.
 		public bool TickAttackReady(double dt, double interval)

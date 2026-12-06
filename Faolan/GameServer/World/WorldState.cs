@@ -835,7 +835,7 @@ namespace Faolan.GameServer.World
 
 				if (targetDistance > attackRange)
 				{
-					entity.ArmAttackCooldown(NpcAttackInterval); // still out of range: wind up for arrival
+					entity.WindUpAttack(deltaSeconds); // still out of range: the chase winds the swing up for arrival
 					continue;
 				}
 
