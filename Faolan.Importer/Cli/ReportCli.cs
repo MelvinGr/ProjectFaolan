@@ -674,6 +674,11 @@ namespace Faolan.Importer.Cli
 				RangedStandoff(ctx.Captures);
 				return 0;
 			}),
+			new("spawn-coverage", "Which stored spawns on a map (--report-arg <mapId>) the captures confirm, contradict or never saw.", Needs.Captures, async ctx =>
+			{
+				SpawnCoverage(ctx.Captures, ctx.Arg);
+				return 0;
+			}),
 			new("spawn-diff", "", Needs.Captures, async ctx =>
 			{
 				SpawnDiff(ctx.Captures, ctx.Arg);

@@ -723,7 +723,7 @@ namespace Faolan.GameServer.World
 				var maxHealth = npc.Health > 0
 					? npc.Health
 					: CombatResolver.NpcMaxHealthForLevel(npc.Level);
-				vitals = EntityVitals.FromMax(maxHealth, 0, maxHealth);
+				vitals = EntityVitals.ForNpc(maxHealth, npc.MaxMana, npc.MaxStamina);
 			}
 
 			var entity = WorldEntity.ForNpc(handle, player.MapId, player.Position, player.Rotation, npc.NpcTemplate.Name ?? npcName, vitals, npc.NpcTemplateId);
