@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Logging;
@@ -24,12 +25,16 @@ namespace Faolan.Tests
 			await peer.ConnectAsync((IPEndPoint)listener.LocalEndpoint, TestContext.Current.CancellationToken);
 			var accepted = await listener.AcceptSocketAsync(TestContext.Current.CancellationToken);
 
+			// Stop() dispatches Disconnected on a detached task and returns, so the handler has not necessarily run when
+			// Stop() does: the test waits for it. A second run would come from a second Stop() dispatching too.
 			var disconnects = 0;
+			var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			var client = new ChatNetworkClient(accepted, NullLogger.Instance, new ChatPacketTracer(NullLogger.Instance))
 			{
 				Disconnected = _ =>
 				{
-					disconnects++;
+					(Interlocked.Increment(ref disconnects) == 1 ? first : second).TrySetResult();
 					return Task.CompletedTask;
 				}
 			};
@@ -40,7 +45,12 @@ namespace Faolan.Tests
 			await client.SendAsync([0x00, 0x01, 0x00, 0x00], TestContext.Current.CancellationToken);
 			client.Stop();
 
-			Assert.Equal(1, disconnects);
+			await first.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+			// The once-only guard is synchronous, so a second dispatch would already be queued by now; give it a moment to
+			// run rather than asserting before it could have.
+			var again = await Task.WhenAny(second.Task, Task.Delay(TimeSpan.FromMilliseconds(250), TestContext.Current.CancellationToken));
+			Assert.NotSame(second.Task, again);
+			Assert.Equal(1, Volatile.Read(ref disconnects));
 		}
 
 		// A send queues the frame and returns: the sender never waits on the socket, and the client's own writer puts
