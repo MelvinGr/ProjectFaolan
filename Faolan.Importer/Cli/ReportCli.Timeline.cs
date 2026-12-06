@@ -628,17 +628,26 @@ namespace Faolan.Importer.Cli
 					return $"{spots.Spots.Count} resurrection spot(s) from {Pos(spots.ReferencePosition)}";
 				}
 
-				// The pick-one-of-N reward exchange. The offer names each option through the item catalog, so a
-				// reward list reads as the three weapons the player was actually shown rather than three template ids.
+				// The reward window. The offer names each item through the item catalog, so a reward list reads as the
+				// weapons the player was actually shown rather than template ids.
 				case "QuestRewardNotifyIIR":
 				{
 					var notify = QuestRewardNotifyCodec.Parse(content);
-					if (notify.Options.Count == 0)
+					if (notify.Granted.Count + notify.Options.Count == 0)
 						return $"quest {notify.QuestId} reward confirmed";
 
-					var options = notify.Options.Select(o =>
-						look.Items.TryGetValue(o.ItemTemplateId, out var name) ? $"\"{name}\"" : $"template {o.ItemTemplateId}");
-					return $"quest {notify.QuestId} offers {notify.Options.Count} reward(s): {string.Join(" | ", options)}";
+					string Name(QuestRewardEntry e)
+					{
+						var name = look.Items.TryGetValue(e.ItemTemplateId, out var n) ? $"\"{n}\"" : $"template {e.ItemTemplateId}";
+						return e.Quantity > 1 ? $"{name} x{e.Quantity}" : name;
+					}
+
+					var parts = new List<string>();
+					if (notify.Granted.Count > 0)
+						parts.Add($"grants {string.Join(" + ", notify.Granted.Select(Name))}");
+					if (notify.Options.Count > 0)
+						parts.Add($"offers {notify.Options.Count} reward(s): {string.Join(" | ", notify.Options.Select(Name))}");
+					return $"quest {notify.QuestId} {string.Join("; ", parts)}";
 				}
 
 				case "QuestRewardSelectionIIR":

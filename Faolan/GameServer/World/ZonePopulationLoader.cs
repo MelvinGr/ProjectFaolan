@@ -236,6 +236,10 @@ namespace Faolan.GameServer.World
 
 				if (_questGatedNpcs.TryGetValue(npc.NpcTemplateId, out var gateQuests))
 					entity.GateQuestIds = gateQuests;
+				// A placement staged for one quest step is that step's alone, whatever its template's goals say.
+				if (npc.ShowWhileQuestId is { } stagedFor)
+					entity.GateQuestIds = [stagedFor];
+				entity.ShowFromQuestId = npc.ShowFromQuestId;
 
 				// And, separately, whether it stays dead. A story kill target must not respawn: killing Scavenger Tuut
 				// for Casilda's quest completes the goal and he should stay dead, retail solo-instancing him, so he

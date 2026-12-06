@@ -164,21 +164,31 @@ namespace Faolan.GameServer.Quest
 				s => s.WriteArrayUInt32Length(QuestCodec.Build(client.Session.Character.Id, questId, state))));
 		}
 
-		// Sends the pick-one-of-N reward offer. The addressed instance is the character id, the same slot every other
-		// quest packet here uses.
-		public static Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> options)
+		// Sends the reward window: what the quest grants and what the player picks from. The addressed instance is the
+		// character id, the same slot every other quest packet here uses.
+		public static Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options,
+			bool bagHasRoom = true)
 		{
-			return client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
-				s => s.WriteArrayUInt32Length(QuestRewardNotifyCodec.Build(client.Session.Character.Id, questId, options))));
+			return SendQuestRewardNotify(client, QuestRewardNotifies.Offer(client.Session.Character.Id, questId, granted, options, bagHasRoom));
 		}
 
-		// The confirm: the same IIR with no options. Retail's carries the chosen index in the trailing block's fourth
-		// word; the rest of that block is undecoded, so it is placed exactly where the capture put it.
-		public static Task SendQuestRewardConfirm(INetworkClient client, uint questId, uint index)
+		// The confirm: the same IIR with both lists empty, once the reward is paid.
+		public static Task SendQuestRewardConfirm(INetworkClient client, uint questId)
 		{
-			var confirm = new QuestRewardNotifyIIR(client.Session.Character.Id, 0x01, questId, [], [0, 0, 0, index, 0]);
+			return SendQuestRewardNotify(client, QuestRewardNotifies.Confirm(client.Session.Character.Id, questId));
+		}
+
+		// The answer to a pick the bag has no room for: the client warns that the inventory is full and keeps the window
+		// up, and the reward stays owed whether the player retries or cancels.
+		public static Task SendQuestRewardHeld(INetworkClient client, uint questId)
+		{
+			return SendQuestRewardNotify(client, QuestRewardNotifies.Held(client.Session.Character.Id, questId));
+		}
+
+		private static Task SendQuestRewardNotify(INetworkClient client, QuestRewardNotifyIIR notify)
+		{
 			return client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
-				s => s.WriteArrayUInt32Length(QuestRewardNotifyCodec.Build(confirm))));
+				s => s.WriteArrayUInt32Length(QuestRewardNotifyCodec.Build(notify))));
 		}
 
 		// The quest-marker state byte for a handle the client polled via 0x2020, resolving the entity in the player's

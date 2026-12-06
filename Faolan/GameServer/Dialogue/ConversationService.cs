@@ -252,7 +252,7 @@ namespace Faolan.GameServer.Dialogue
 		/// </returns>
 		private async Task<ConversationEntry?> OpenRoot(INetworkClient client, uint npcTemplateId, ConversationTrigger trigger, uint? worldObjectId, uint npcHandle)
 		{
-			var roots = await _database.GetConversationEntries(npcTemplateId, trigger, worldObjectId);
+			var roots = EligibleRoots(await _database.GetConversationEntries(npcTemplateId, trigger, worldObjectId), client.Session.Character?.MapId);
 			if (roots.Length == 0)
 				return null;
 
@@ -275,7 +275,11 @@ namespace Faolan.GameServer.Dialogue
 			if (eligible.Length == 0)
 				eligible = roots; // the captures only ever caught this NPC on the other meeting - serve what we have
 
-			var opening = PickByLatestQuest(eligible, quests);
+			// A greeting gated on a quest that has business with this NPC beats one gated on a quest that merely happened to
+			// be active when it was captured (AimedAt).
+			var opening = PickByLatestQuest(character == null
+				? eligible
+				: AimedAt(eligible, await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active), npcTemplateId, roots[0].NpcName), quests);
 			if (opening == null)
 			{
 				// No gate matched. For an NPC whose greetings are quest-gated, that means the player is in a state no
@@ -402,7 +406,11 @@ namespace Faolan.GameServer.Dialogue
 			// the Shipwrecked stone brick). `QuestGoalDefinition.TargetTemplateId` is the id to match on, resolved at
 			// import from the name the client's own RDB data states. Both are passed because only 278 goals have
 			// resolved so far; the rest name NPCs on maps that have not been imported and still match on the string.
-			await _questProgression.AdvanceTalkGoals(client, opened.NpcName, npcTemplateId);
+			//
+			// An NPC who takes hand-ins through the trade window keeps its delivery goals for the window: retail takes
+			// the items only once the client answers KnubotFinishTrade (FinishTrade below), never on the greeting.
+			await _questProgression.AdvanceTalkGoals(client, opened.NpcName, npcTemplateId,
+				includeDeliveries: !await _database.TakesHandInsByTrade(npcTemplateId), grantedHere: await GrantedBy(npcTemplateId));
 			return true;
 		}
 
@@ -419,6 +427,19 @@ namespace Faolan.GameServer.Dialogue
 		private async Task<ConversationEdge?> PickConversationEdge(INetworkClient client, uint fromNodeId, uint optionId)
 		{
 			var branches = Array.FindAll(await _database.GetConversationEdges(fromNodeId), e => e.OptionId == optionId);
+			if (branches.Length == 0 && optionId != 0)
+			{
+				// A greeting variant with the very menu of another is the same point in the NPC's script, so it answers
+				// the way that one does, gates and all (SameMenuBranches).
+				var sameMenu = SameMenuBranches(await _database.GetSameOptionEdgesElsewhere(fromNodeId, optionId), await _database.GetConversationContentKey(fromNodeId));
+				if (!sameMenu.Any(e => e.ConditionQuestId != null))
+					return await SameOptionElsewhere(fromNodeId, optionId);
+
+				_logger.LogInformation("Conversation: option {Option} was never walked out of screen 0x{Node:X8}; taking the gated branches of a screen with the same menu.", optionId,
+					fromNodeId);
+				branches = [.. sameMenu];
+			}
+
 			if (branches.Length == 0)
 				return null;
 			if (branches.Length == 1)
@@ -438,6 +459,268 @@ namespace Faolan.GameServer.Dialogue
 			}
 
 			return Array.Find(branches, e => e.ConditionQuestId == null);
+		}
+
+		/// <summary>
+		///     The branch an un-walked option takes, borrowed from where the same option leads elsewhere in the same NPC's
+		///     dialogue; null when that is not one unambiguous answer.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         The captures walk a branch out of the screen it was clicked on, so an answer offered on two screens is
+		///         only wired where someone happened to pick it. Laranga's "Hail, I am Wall-Captain Laranga." offers
+		///         "[HAS SHACKLES]I seek to enter the city." (1062) and no capture picked it there, while the same 1062
+		///         out of her Nadini screen leads to "I can't let you in." - so the greeting's first answer closed the
+		///         window.
+		///     </para>
+		///     <para>
+		///         An option is the NPC's own LDB string, and the same string on the same NPC is the same answer, so where
+		///         it went once is where it goes. Borrowed only when it is one answer: every other branch of that option
+		///         unconditional and agreeing on both the screen it serves and the quest it grants. "Goodbye" (0) is
+		///         excluded, because each screen has its own farewell. Anything less closes the window, as before.
+		///     </para>
+		///     <para>
+		///         When the branches disagree, the ones clicked on a screen offering exactly the menu on display decide,
+		///         if they agree among themselves: the same option list is the same point in the NPC's script. Laranga's
+		///         1062 leads to "I can't let you in." twice, once with her Nadini option and once without, and her
+		///         greeting offers the Nadini option, so it is the variant that carries it.
+		///         With no screen offering exactly that menu, the screens sharing the most of its buttons decide, on the
+		///         same condition.
+		///     </para>
+		/// </remarks>
+		private async Task<ConversationEdge?> SameOptionElsewhere(uint fromNodeId, uint optionId)
+		{
+			if (optionId == 0)
+				return null;
+
+			var elsewhere = await _database.GetSameOptionEdgesElsewhere(fromNodeId, optionId);
+			var borrowed = BorrowSameOption(elsewhere, await _database.GetConversationContentKey(fromNodeId));
+			if (borrowed != null)
+				_logger.LogInformation("Conversation: option {Option} was never walked out of screen 0x{Node:X8}; taking the branch the same option takes elsewhere (to 0x{To:X8}).",
+					optionId, fromNodeId, borrowed.ToNodeId);
+			return borrowed;
+		}
+
+		/// <summary>
+		///     The option's branches out of the NPC's screens offering exactly the menu of <paramref name="displayedContentKey" />,
+		///     gates kept, one of each distinct branch.
+		/// </summary>
+		/// <remarks>
+		///     The captures fold each greeting variant into a screen of its own, and a walk is stored only under the
+		///     variant it was clicked on. Laranga's 10286 greeting is the case: "Hail, I am Wall-Captain Laranga." and
+		///     "Another day on Tortage..." offer the same "[SHACKLES REMOVED]No slave irons, Laranga. Let me in.", the
+		///     road to her letter for Tina (a 1-10 barbarian and a level 5-10 bear shaman capture both walk it), but only
+		///     the second carries the branch - and that branch is gated on quest 10320, which <see cref="BorrowSameOption" />
+		///     refuses to lend. A screen with the identical menu is the same moment, so its gated branches are lent whole
+		///     and the gate is decided on the player, as on the screen itself.
+		/// </remarks>
+		internal static IReadOnlyList<ConversationEdge> SameMenuBranches(IReadOnlyList<ConversationEdge> elsewhere, string? displayedContentKey)
+		{
+			if (displayedContentKey == null)
+				return [];
+
+			var menu = OptionsOf(displayedContentKey);
+			return
+			[
+				.. elsewhere.Where(e => e.OptionId != 0 && e.From != null && OptionsOf(e.From.ContentKey).SequenceEqual(menu))
+					.DistinctBy(e => (e.ToNodeId, e.ConditionQuestId, e.ConditionQuestState, e.GrantQuestId))
+			];
+		}
+
+		/// <summary>
+		///     The one answer the same option's other branches agree on, or null: none, any of them gated, or two that
+		///     differ in the screen they serve or the quest they grant - unless the branches out of a screen with the
+		///     same menu as <paramref name="displayedContentKey" />, or failing that the closest menu, agree. The rule of <see cref="SameOptionElsewhere" />.
+		/// </summary>
+		/// <param name="elsewhere">The option's branches out of the NPC's other screens, with <c>From</c> loaded for the tie-break.</param>
+		/// <param name="displayedContentKey">The ContentKey of the screen on display, or null to apply no tie-break.</param>
+		internal static ConversationEdge? BorrowSameOption(IReadOnlyList<ConversationEdge> elsewhere, string? displayedContentKey = null)
+		{
+			if (elsewhere.Count == 0 || elsewhere.Any(e => e.ConditionQuestId != null || e.OptionId == 0))
+				return null;
+
+			if (OneAnswer(elsewhere) is { } agreed)
+				return agreed;
+
+			if (displayedContentKey == null)
+				return null;
+
+			var menu = OptionsOf(displayedContentKey);
+			var sameMenu = elsewhere.Where(e => e.From != null && OptionsOf(e.From.ContentKey).SequenceEqual(menu)).ToList();
+			if (sameMenu.Count > 0)
+				return OneAnswer(sameMenu);
+
+			// No screen offers exactly this menu: the closest one decides, by how many of the displayed buttons it also
+			// offers. Tina's night greeting is the case - its "[NIGHT TO DAY]" was only ever clicked on a quest
+			// variant of that greeting (the same menu less the quest button) and on a one-button screen; the two lead
+			// to the same line with and without "Goodbye!", and the greeting's own variant is the one that matches.
+			var byOverlap = elsewhere.Where(e => e.From != null)
+				.GroupBy(e => OptionsOf(e.From.ContentKey).Count(menu.Contains))
+				.OrderByDescending(g => g.Key)
+				.FirstOrDefault();
+			return byOverlap == null ? null : OneAnswer([.. byOverlap]);
+
+			static ConversationEdge? OneAnswer(IReadOnlyList<ConversationEdge> edges)
+			{
+				var first = edges[0];
+				return edges.Any(e => e.ToNodeId != first.ToNodeId || e.GrantQuestId != first.GrantQuestId)
+					? null
+					: first;
+			}
+		}
+
+		/// <summary>
+		///     The option buttons a screen offers, in order: the <c>50001</c> entries of its ContentKey.
+		/// </summary>
+		private static List<string> OptionsOf(string contentKey)
+		{
+			return [.. contentKey.Split(',').Where(part => part.StartsWith(OptionCategoryPrefix, StringComparison.Ordinal))];
+		}
+
+		/// <summary>
+		///     The LDB category of an option button inside a ContentKey (<see cref="ConversationNode.ContentKey" />).
+		/// </summary>
+		private const string OptionCategoryPrefix = "50001:";
+
+		/// <summary>
+		///     The options of a screen that offer only a quest the player already holds, loaded for
+		///     <see cref="SpentOffers" />.
+		/// </summary>
+		private async Task<IReadOnlySet<uint>> SpentOffersFor(uint characterId, uint nodeId, IReadOnlyList<uint> offered)
+		{
+			var held = (await _database.GetCharacterQuests(characterId)).Select(q => q.QuestId).ToHashSet();
+			if (held.Count == 0)
+				return new HashSet<uint>();
+
+			// The branches below this screen, a breadth-first load bounded well past any captured pitch (the deepest is
+			// four screens) so a cyclic graph cannot run away.
+			var edges = new Dictionary<uint, ConversationEdge[]>();
+			var queue = new Queue<uint>([nodeId]);
+			while (queue.Count > 0 && edges.Count < MaxOfferScreens)
+			{
+				var at = queue.Dequeue();
+				if (edges.ContainsKey(at))
+					continue;
+
+				edges[at] = await _database.GetConversationEdges(at);
+				foreach (var e in edges[at])
+					queue.Enqueue(e.ToNodeId);
+			}
+
+			return SpentOffers(nodeId, offered, edges, held);
+		}
+
+		private const int MaxOfferScreens = 64;
+
+		/// <summary>
+		///     The options on <paramref name="nodeId" /> to leave off because every branch below them ends in granting a
+		///     quest the player already holds.
+		/// </summary>
+		/// <param name="offered">The options the screen offers, by LDB id.</param>
+		/// <param name="edges">The edges out of each screen below this one, keyed by the screen.</param>
+		/// <param name="held">Every quest the player holds, active or completed.</param>
+		/// <remarks>
+		///     <para>
+		///         Retail drops a quest offer once it is taken. Sassan's greeting offers his quest (14510), which leads
+		///         through two screens to the grant of 14014, and "tell me about yourself" (14517), whose screen offers
+		///         14510 again. Once the quest is done, a capture shows the same greeting without the quest and the same
+		///         "tell me about" line with nothing but "Goodbye!". The captured walks never revisit him while it is
+		///         active, and the grant itself never repeats (<c>QuestProgressionService.Grant</c> refuses a held
+		///         quest), so an offer that can no longer give anything is dropped then too.
+		///     </para>
+		///     <para>
+		///         An option is spent when the branches below it grant at least one quest and every quest they grant is
+		///         held. A branch that passes through another option this screen also offers is not the offer itself
+		///         but a detour to it: it is kept, and the other option decides. That is what keeps 14517 while 14510
+		///         goes. "Goodbye" (0) is never spent. Edge gates are not evaluated here; a gated branch counts like
+		///         any other, which can only keep an option, never hide one that leads somewhere new.
+		///     </para>
+		/// </remarks>
+		internal static IReadOnlySet<uint> SpentOffers(uint nodeId, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges, IReadOnlySet<uint> held)
+		{
+			var spent = new HashSet<uint>();
+			if (!edges.TryGetValue(nodeId, out var outOfScreen))
+				return spent;
+
+			foreach (var option in offered.Distinct())
+			{
+				if (option == 0)
+					continue;
+
+				var grants = new HashSet<uint>();
+				var detour = false;
+				var seen = new HashSet<uint>();
+				var queue = new Queue<ConversationEdge>(outOfScreen.Where(e => e.OptionId == option));
+				while (queue.Count > 0 && !detour)
+				{
+					var e = queue.Dequeue();
+					if (e.GrantQuestId is { } grant)
+						grants.Add(grant);
+					if (!seen.Add(e.ToNodeId) || !edges.TryGetValue(e.ToNodeId, out var below))
+						continue;
+
+					foreach (var next in below)
+					{
+						if (next.OptionId != 0 && next.OptionId != option && offered.Contains(next.OptionId))
+						{
+							detour = true;
+							break;
+						}
+
+						queue.Enqueue(next);
+					}
+				}
+
+				if (!detour && grants.Count > 0 && grants.All(held.Contains))
+					spent.Add(option);
+			}
+
+			return spent;
+		}
+
+		/// <summary>
+		///     The roots that may answer on <paramref name="mapId" />: those captured on it and those with no map, where a
+		///     root that names the map replaces a map-less one under the same gate.
+		/// </summary>
+		/// <remarks>
+		///     One NPC type can stand on several maps and greet differently on each - Tina (2805) by day on 4020 and by
+		///     night on 4022, where only the night greeting offers the [NIGHT TO DAY] trip back. A root captured on the
+		///     other map is never a candidate, so a quest that happens to gate the day greeting cannot serve it at night.
+		///     A map-less root is one no capture placed on a map; it answers everywhere unless the same gate has a root for
+		///     this map, which is then the better-evidenced copy. With no map known (no character),
+		///     nothing is filtered.
+		/// </remarks>
+		internal static ConversationEntry[] EligibleRoots(ConversationEntry[] roots, uint? mapId)
+		{
+			if (mapId is not { } map)
+				return roots;
+
+			var here = Array.FindAll(roots, r => r.MapId == null || r.MapId == map);
+			return Array.FindAll(here, r => r.MapId != null || !Array.Exists(here,
+				o => o.MapId == map && o.ConditionQuestId == r.ConditionQuestId && o.ConditionQuestState == r.ConditionQuestState && o.RepeatGreeting == r.RepeatGreeting));
+		}
+
+		/// <summary>
+		///     The roots gated on an active quest with a goal aimed at this NPC, when there are any; otherwise all of them.
+		/// </summary>
+		/// <remarks>
+		///     The importer gates a greeting on the quest state it was captured in, which includes quests that have nothing
+		///     to do with the NPC. Tina's "Can I get you something?" carrying the Nadini question is gated on Bushwhacking
+		///     (10359, "Slay Flesh Eaters") because a capture caught it while that quest was active; a player who takes
+		///     Bushwhacking from Laranga before delivering his letter holds it more recently than The Barmaid (10287), and
+		///     the latest-quest rule then served that greeting, which has no "Are you Tina?" and so no way to hand the
+		///     letter over. The Barmaid's goals are all on Tina, so its greeting is the one for this visit.
+		/// </remarks>
+		internal static ConversationEntry[] AimedAt(ConversationEntry[] roots, IEnumerable<(CharacterQuest Quest, QuestDefinition Def)> active, uint npcTemplateId, string npcName)
+		{
+			var aimed = active.Where(q => q.Def.Goals.Any(g => g.TargetTemplateId == npcTemplateId ||
+			                                                   (g.TargetTemplateId is null or 0 && string.Equals(g.TargetName, npcName, StringComparison.OrdinalIgnoreCase))))
+				.Select(q => q.Quest.QuestId)
+				.ToHashSet();
+			var forThisNpc = Array.FindAll(roots, r => r.ConditionQuestId is { } gate && r.ConditionQuestState == QuestState.Active && aimed.Contains(gate));
+			return forThisNpc.Length > 0
+				? forThisNpc
+				: roots;
 		}
 
 		/// <summary>
@@ -480,7 +763,10 @@ namespace Faolan.GameServer.Dialogue
 		///     The quest the branch that got here grants, not a property of the screen: the same screen reached two ways
 		///     can grant on one route and not the other, as Turach's 2832 does.
 		/// </param>
-		private async Task ServeScreen(INetworkClient client, ConversationNode node, uint clickedNpcHandle, uint? grantQuestId = null)
+		/// <param name="resumeAfterSequence">
+		///     Serve only the packets after this sequence: the rest of a screen a trade window paused (<see cref="FinishTrade" />).
+		/// </param>
+		private async Task ServeScreen(INetworkClient client, ConversationNode node, uint clickedNpcHandle, uint? grantQuestId = null, int? resumeAfterSequence = null)
 		{
 			var liveInstance = client.Session.Character.Id;
 
@@ -519,10 +805,43 @@ namespace Faolan.GameServer.Dialogue
 			// AppendText, QuestLogList (0x504B7924, the J-panel list), QuestFullUpdate (0x63268258, the detail), then
 			// AnswerList, with no QuestIIR and no QuestJournal (capture randochar-login-get-casilda-quest frames
 			// 687-688). The QuestLogList is what populates the log; sending only the detail leaves it empty.
-			var grantDef = grantQuestId is > 0 and { } granted
+			// An answer that grants the successor of a quest the player is on finishes that quest instead, when its last
+			// words were to this NPC (AdvanceTalkGoals' grantedHere): the goal's Satisfied, the quest's completion and the
+			// successor's detail, which the completion grants. Retail sends them after the NPC's line and before the
+			// answers, where a grant goes - Turach's "This river won't dam itself..." then goal 436 and 12371, a 1-10
+			// barbarian capture, frame 22562.
+			var finishing = grantQuestId is > 0 and { } successor && character != null &&
+			                (await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active)).Any(q => q.Item2.NextQuestId == successor)
+				? grantQuestId
+				: null;
+			var grantDef = finishing == null && grantQuestId is > 0 and { } granted
 				? await _questProgression.Grant(client, granted, $"{node.NpcName}'s dialogue")
 				: null;
+
+			// The quest packets of this answer, at the point of the screen retail sends them.
+			async Task SendGrant()
+			{
+				if (finishing is { } next)
+				{
+					await _questProgression.AdvanceTalkGoals(client, node.NpcName, node.NpcTemplateId, finishing: next);
+					// Its goals not all met yet, the predecessor is still open: the answer grants as any other does.
+					grantDef = await _questProgression.Grant(client, next, $"{node.NpcName}'s dialogue");
+					if (grantDef == null)
+						return;
+				}
+
+				await _questProgression.SolveMarkerGoalsOf(client, node.NpcTemplateId);
+				await _questProgression.SendGrantPackets(client, grantDef!);
+			}
 			var grantSent = false;
+
+			var offered = orderedPackets
+				.Where(p => p.SubOpcode == ConversationSubOpcode.KnubotAnswerList)
+				.OrderBy(p => p.Sequence)
+				.LastOrDefault()?.Screens.OrderBy(s => s.Sequence).Select(s => s.ScreenId).ToList() ?? [];
+			var spent = character == null || offered.Count == 0
+				? (IReadOnlySet<uint>)new HashSet<uint>()
+				: await SpentOffersFor(character.Id, node.Id, offered);
 
 			foreach (var p in orderedPackets)
 			{
@@ -537,10 +856,13 @@ namespace Faolan.GameServer.Dialogue
 				if (hasAnswerList && subOp == ConversationSubOpcode.KnubotCloseChatWindow)
 					continue; // skip the spurious close so the option list stays interactive
 
+				if (resumeAfterSequence is { } resumeAfter && p.Sequence <= resumeAfter)
+					continue; // already on the client, before the trade window
+
 				// Deliver the quest packets immediately before the screen's AnswerList, mirroring retail's order.
-				if (grantDef != null && !grantSent && subOp == ConversationSubOpcode.KnubotAnswerList)
+				if ((grantDef != null || finishing != null) && !grantSent && subOp == ConversationSubOpcode.KnubotAnswerList)
 				{
-					await _questProgression.SendGrantPackets(client, grantDef);
+					await SendGrant();
 					grantSent = true;
 				}
 
@@ -550,11 +872,34 @@ namespace Faolan.GameServer.Dialogue
 				if (subOp == ConversationSubOpcode.SetDialogueCamera)
 					await SendDialogueCamera(client, senderInstance, liveInstance, clickedNpcHandle, CameraArgsOf(p));
 				else
-					await SendConstructedKnubot(client, senderInstance, liveInstance, BuildKnubotFromColumns(p, liveInstance, clickedNpcHandle, playerName, guildName, npcGuildName, playerSex));
+					await SendConstructedKnubot(client, senderInstance, liveInstance,
+						BuildKnubotFromColumns(p, liveInstance, clickedNpcHandle, playerName, guildName, npcGuildName, playerSex, spent));
+
+				// A hand-in pauses the screen at the NPC's "hand it over" line: the trade window opens, and the rest of
+				// the screen waits for the client's KnubotFinishTrade. With nothing to hand over the line just plays on.
+				if (resumeAfterSequence == null && subOp == ConversationSubOpcode.KnubotAppendText && node.TradeLineId is { } tradeLine &&
+				    p.Screens.Any(s => s.Category == TradeLineCategory && s.ScreenId == tradeLine) &&
+				    await _questProgression.HandInItems(client, node.NpcName, node.NpcTemplateId) is { Count: > 0 } handIn)
+				{
+					if ((grantDef != null || finishing != null) && !grantSent)
+						await SendGrant();
+
+					await SendConstructedKnubot(client, senderInstance, liveInstance,
+						BuildTradeWindow(p, liveInstance, clickedNpcHandle, handIn, playerName, guildName, npcGuildName, playerSex));
+					client.Session.ConversationNpcName = node.NpcName;
+					client.Session.ConversationNodeId = node.Id;
+					client.Session.ConversationNpcHandle = clickedNpcHandle;
+					client.Session.ConversationServedAt = DateTimeOffset.UtcNow;
+					client.Session.ConversationOptions = [];
+					client.Session.ConversationTradeAfterSequence = p.Sequence;
+					_logger.LogInformation("Conversation: {Name} opened the trade window for {Count} hand-in item(s) after line {Line} (screen 0x{Node:X8}).", node.NpcName,
+						handIn.Count, tradeLine, node.Id);
+					return;
+				}
 			}
 
-			if (grantDef != null && !grantSent) // no AnswerList on this screen - send after the (terminal) screen
-				await _questProgression.SendGrantPackets(client, grantDef);
+			if ((grantDef != null || finishing != null) && !grantSent) // no AnswerList on this screen - send after the (terminal) screen
+				await SendGrant();
 
 			// A line that starts a client-side script ({gameactiononplayer StartClientSideScryScript ScriptID N}) gets the
 			// action right behind its screen, as retail sends it. The client runs the script and reports what it does:
@@ -569,7 +914,7 @@ namespace Faolan.GameServer.Dialogue
 			// Accepting the quest changed the player's quest state, so the giver's '!' must update in place - retail
 			// clears it to 0x00 the instant the quest is accepted (capture frame 698) - rather than persisting until
 			// the NPC re-streams. The clicked NPC is the giver and is in view.
-			if (grantDef != null)
+			if (grantDef != null || finishing != null)
 			{
 				await _questBroadcaster.RefreshQuestGiverMarker(client, clickedNpcHandle);
 				// Accepting a quest may reveal quest-gated NPCs - Scavenger Tuut, once the player holds Casilda's kill
@@ -597,10 +942,7 @@ namespace Faolan.GameServer.Dialogue
 			// The option buttons as the client now draws them, so the next KnubotAnswer's index resolves to the
 			// option's own LDB id. Taken from the screen just sent rather than looked up again: the index is only
 			// meaningful against what is actually on the display.
-			client.Session.ConversationOptions = [.. orderedPackets
-				.Where(p => p.SubOpcode == ConversationSubOpcode.KnubotAnswerList)
-				.OrderBy(p => p.Sequence)
-				.LastOrDefault()?.Screens.OrderBy(s => s.Sequence).Select(s => s.ScreenId) ?? []];
+			client.Session.ConversationOptions = [.. offered.Where(o => !spent.Contains(o))];
 			client.Session.ConversationNpcHandle = clickedNpcHandle;
 
 			_logger.LogInformation("Conversation screen (npc={Name}, screen 0x{Node:X8}) -> {Packets} packet(s), {Options} option(s) for NPC 0x{NpcTemplate:X}.", node.NpcName, node.Id,
@@ -747,14 +1089,20 @@ namespace Faolan.GameServer.Dialogue
 				if (held == null || held.State != QuestState.Active || held.GoalRequired == 0 || held.GoalProgress < held.GoalRequired)
 					continue;
 
+				// The primary goal being full is not the quest being done: an open hand-in goal is completed by the hand-in,
+				// which takes the items (12371's bricks go to Turach after its primary "Get 3 stone bricks" is full).
+				if (!await _questProgression.EveryGoalComplete(character.Id, held.QuestId))
+					continue;
+
 				await _database.SetCharacterQuest(character.Id, held.QuestId, QuestState.Completed, held.GoalProgress, held.GoalRequired, held.GoalTargetName);
 				_questBroadcaster.ForgetMarkerContext(character.Id);
 				await QuestBroadcaster.SendQuestIir(client, held.QuestId, QuestCodec.StateActive);
 				await QuestBroadcaster.SendQuestIir(client, held.QuestId, QuestCodec.StateCompleted);
 
-				// A turn-in quest completes here, so this is where it pays. The guard above only lets a quest through
-				// while it is still Active, so the flip - and the payment - happen exactly once.
+				// A turn-in quest completes here, so this is where it pays and opens its reward window. The guard above only
+				// lets a quest through while it is still Active, so the flip - and the payment - happen exactly once.
 				await _rewards.GrantCompletionRewards(client, held.QuestId);
+				await _rewards.OfferOnCompletion(client, held.QuestId);
 				_logger.LogInformation("Quest {Quest} turned in to template {NpcTemplate} by {Char} (objective {Progress}/{Required}).", held.QuestId, npcTemplateId, character.Name,
 					held.GoalProgress, held.GoalRequired);
 			}
@@ -778,6 +1126,7 @@ namespace Faolan.GameServer.Dialogue
 			client.Session.ConversationNpcName = null!;
 			client.Session.ConversationNpcHandle = null;
 			client.Session.ConversationAgentInstance = null;
+			client.Session.ConversationTradeAfterSequence = null;
 		}
 
 		public static Task SendConversationClose(INetworkClient client, uint? npcHandle = null)
@@ -811,6 +1160,58 @@ namespace Faolan.GameServer.Dialogue
 		}
 
 		/// <summary>
+		///     The client closed a hand-in's trade window with the goods (<c>KnubotFinishTrade</c>): takes the items,
+		///     satisfies their goals and completes the quest, then serves the rest of the paused screen.
+		/// </summary>
+		/// <remarks>
+		///     That is retail's order on the Blacksmith's stall items: each DispatchRemoveItem with its goal's Satisfied,
+		///     then the quest's completion, then "This is a fine haul, my friend." and its Goodbye. A level 1-10 barbarian
+		///     capture, frames 46697 to 46723. A FinishTrade with no window open is ignored.
+		/// </remarks>
+		public async Task FinishTrade(INetworkClient client)
+		{
+			if (client.Session.ConversationTradeAfterSequence is not { } after || client.Session.ConversationNodeId is not { } nodeId)
+			{
+				_logger.LogWarning("Conversation: KnubotFinishTrade with no trade window open; ignored.");
+				return;
+			}
+
+			client.Session.ConversationTradeAfterSequence = null;
+			var node = await _database.GetConversationNode(nodeId);
+			if (node == null)
+				return;
+
+			var npcHandle = client.Session.ConversationNpcHandle ?? 0;
+			await _questProgression.AdvanceTalkGoals(client, node.NpcName, node.NpcTemplateId, grantedHere: await GrantedBy(node.NpcTemplateId));
+			await ServeScreen(client, node, npcHandle, resumeAfterSequence: after);
+		}
+
+		/// <summary>The quests an NPC's own dialogue grants, on any of its branches.</summary>
+		private async Task<IReadOnlySet<uint>> GrantedBy(uint npcTemplateId)
+		{
+			var (_, edges) = await _database.GetConversationGraph(npcTemplateId);
+			return edges.Where(e => e.GrantQuestId != null).Select(e => e.GrantQuestId!.Value).ToHashSet();
+		}
+
+		/// <summary>The category of an NPC's spoken lines, where <see cref="ConversationNode.TradeLineId" /> lives.</summary>
+		private const uint TradeLineCategory = 50002;
+
+		/// <summary>
+		///     The trade window a hand-in opens after <paramref name="line" />: the items it asks for, under a text that
+		///     carries the line's own parameter block (<see cref="KnubotTradeWindows.Title" />).
+		/// </summary>
+		internal static byte[] BuildTradeWindow(ConversationPacket line, uint liveInstance, uint npcHandle, IReadOnlyList<KnubotTradeItem> items, string playerName,
+			string guildName, string npcGuildName = "", Sex playerSex = Sex.None)
+		{
+			var screen = ConversationScreenColumns.ToScreens(line.Screens)[0];
+			if (!string.IsNullOrEmpty(playerName))
+				screen = RemoteFormatSession.WithLivePlayer(screen, playerName, guildName ?? "", npcGuildName ?? "", playerSex);
+
+			var text = Encoding.Latin1.GetBytes(RemoteFormatScreenCodec.Build(KnubotTradeWindows.Title(screen)));
+			return KnubotStartTradeCodec.Build(new KnubotStartTradeIIR(liveInstance, 0, 1, EntityClass.Character, npcHandle, 0, items, text));
+		}
+
+		/// <summary>
 		///     Constructs a Knubot record from the structured columns: the screen is rebuilt from its typed
 		///     ConversationScreen rows (RemoteFormatScreenCodec.Build) with the live player name and guild regenerated in.
 		/// </summary>
@@ -819,11 +1220,16 @@ namespace Faolan.GameServer.Dialogue
 		///     there is no raw-data fallback. It is byte-identical to a raw-capture construct for the same inputs
 		///     (ConversationConstructTests). The record carries no length prefix - the sender frames it.
 		/// </remarks>
+		/// <param name="hiddenOptions">
+		///     Options to leave off an AnswerList, by their LDB id (<see cref="SpentOffers" />); null or empty sends the
+		///     list as captured.
+		/// </param>
 		internal static byte[] BuildKnubotFromColumns(ConversationPacket p, uint liveInstance, uint npcHandle, string playerName, string guildName, string npcGuildName = "",
-			Sex playerSex = Sex.None)
+			Sex playerSex = Sex.None, IReadOnlySet<uint>? hiddenOptions = null)
 		{
 			var env = p.Env ?? 0;
 			var screens = ConversationScreenColumns.ToScreens(p.Screens); // ordered RemoteFormatScreen list
+			var screenIds = p.Screens.OrderBy(s => s.Sequence).Select(s => s.ScreenId).ToList();
 
 			if (p.SubOpcode == ConversationSubOpcode.KnubotOpenChatWindow)
 				return KnubotCodec.Build(new KnubotOpenChatWindowIIR(liveInstance, npcHandle, env, p.Flag ?? 0));
@@ -835,7 +1241,8 @@ namespace Faolan.GameServer.Dialogue
 			if (p.SubOpcode == ConversationSubOpcode.KnubotCloseChatWindow)
 				return KnubotCodec.Build(new KnubotCloseChatWindowIIR(liveInstance, npcHandle, env, p.Field ?? 1, screens.Count == 0 ? [] : Screen(0)));
 
-			return KnubotCodec.Build(new KnubotAnswerListIIR(liveInstance, npcHandle, env, screens.Select((_, i) => Screen(i)).ToList()));
+			return KnubotCodec.Build(new KnubotAnswerListIIR(liveInstance, npcHandle, env,
+				Enumerable.Range(0, screens.Count).Where(i => hiddenOptions == null || !hiddenOptions.Contains(screenIds[i])).Select(Screen).ToList()));
 
 			byte[] Screen(int i)
 			{

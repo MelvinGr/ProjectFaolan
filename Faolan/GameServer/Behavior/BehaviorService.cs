@@ -333,6 +333,20 @@ namespace Faolan.GameServer.Behavior
 							break;
 						}
 
+						// The client cancels a pickup gather itself the moment the player moves: ObjectInteraction at phase
+						// 0x0002, beside its move. The gather ends without paying, and retail answers with the abort
+						// that drops the progress bar (BehaviorAcks.ObjectActionCancelAbort), not the echo-ack below.
+						if (actionType == BehaviorId.ObjectInteraction && client.Session.GatheringPickupHandle is { } gathering
+							&& rawPayload.Length >= 18 && ((rawPayload[16] << 8) | rawPayload[17]) == 0x0002)
+						{
+							client.Session.GatheringPickupHandle = null;
+							await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAcks.ObjectActionCancelAbort(rawPayload, client.Session.Character.Id)));
+							_logger.LogInformation("Pickup: gather on 0x{Handle:X8} cancelled by the client.", gathering);
+							absorbed = true;
+
+							break;
+						}
+
 						// An un-decoded behavior must still get the generic behavior echo-ack (docs/subsystems/combat.md
 						// rule 1), or the client stays stuck in the action's start state forever (cast bar never
 						// finishes, dodge never lands back to idle) and the player soft-locks until relog. Acking with
@@ -425,6 +439,16 @@ namespace Faolan.GameServer.Behavior
 			// that opens, a loot bag) is handled by the open/loot path.
 			var interaction = await _worldObjects.ResolveUseObject(client, target);
 
+			_logger.LogInformation("UseDynel: phase 0x{Phase:X4} on 0x{Target:X8} (world object {Object}).", behaviorType, target, interaction.WorldObjectId);
+
+			// Using this object may itself be an objective - "Unlock the Acheronian gate" is solved by using the gate,
+			// not by walking up to it - and it goes ahead of the escort/teleport work because that is retail's order: in
+			// the capture the goal ticks before anything else the use causes. Every phase may credit it, because a use
+			// of the gate with the key in hand has arrived as one record that was not the begin phase; a satisfied goal
+			// is skipped, so a two-phase click cannot tick it twice. Only the begin phase says "It is locked".
+			if (interaction.WorldObjectId is { } objectiveObjectId)
+				await _questProgression.AdvanceUseObjectGoals(client, objectiveObjectId, announceLock: behaviorType == 0x0003);
+
 			// Using this object ends any escort it is the destination of. Retail's order is exactly this - both
 			// beach-to-city captures show the door use, then QuestGoal 12407/3544 1/1 and QuestIIR Active->Completed,
 			// and only ~30 frames later Casilda's farewell window - so the goal is completed here, before the teleport,
@@ -437,12 +461,6 @@ namespace Faolan.GameServer.Behavior
 			var playedFarewell = false;
 			if (interaction.WorldObjectId is { } usedObjectId && behaviorType == 0x0003)
 			{
-				// Using this object may itself be an objective - "Unlock the Acheronian gate" is solved by using the
-				// gate, not by walking up to it. Same begin-phase gate as the escort hand-off below, so a door-use's
-				// release phase cannot tick it twice, and ahead of the escort/teleport work because that is retail's
-				// order: in the capture the goal ticks before anything else the use causes.
-				await _questProgression.AdvanceUseObjectGoals(client, usedObjectId);
-
 				foreach (var escortee in await _database.GetServerInitiatedConversationNpcs(usedObjectId))
 				{
 					// Gate on the escort actually being in progress. That is what separates the one door use
@@ -466,6 +484,12 @@ namespace Faolan.GameServer.Behavior
 			// the teleport arriving ~0.5 s after Casilda's despawn with no second interaction between (only movement
 			// and pings), which a trigger volume the moving player stepped into would look identical to.
 			if (playedFarewell)
+				return;
+
+			// An object a quest keeps locked stays shut on both phases of the click - the begin phase above has already
+			// said "It is locked". Opening the Acheronian Gate without its key reads as the objective solved while the
+			// credit never comes and the key is still in Saddur's bag.
+			if (interaction.WorldObjectId is { } lockedObjectId && await _questProgression.IsLockedByQuest(client.Session.Character.Id, lockedObjectId))
 				return;
 
 			switch (interaction.Action)
@@ -517,27 +541,15 @@ namespace Faolan.GameServer.Behavior
 				case InteractAction.None:
 				default:
 				{
-					// A quest-item pickup (QuestItemEffect dynel, e.g. a quarry Stone Brick): grant the collect goal's
-					// item and play the node's harvest visual (the node stays, retail-style - the same brick is
-					// harvested again seconds later in the corpus), but only while a matching collect quest is active
+					// A quest-item pickup (QuestItemEffect dynel, e.g. a quarry Stone Brick): grant the node's own item
+					// and play its harvest visual (the node stays, retail-style - the same brick is harvested again
+					// seconds later in the corpus), but only while a collect goal wants that item
 					// (ResolveCollectPickupItem returns null otherwise, so the brick is inert for a player without
 					// Shipwrecked V). Handled here before the generic open path. The goal is advanced by the grant, not
 					// here - GrantItemToBackpack ticks it, so a pickup counts exactly once.
 					if (await _worldObjects.IsQuestPickup(client, target))
 					{
-						if (await _questProgression.ResolveCollectPickupItem(client) is { } pickedItem)
-						{
-							// The node is marked harvested only if something actually arrived: otherwise the pickup
-							// plays the whole animation - fade out, "it grows back in 14s", regrow - and puts nothing in
-							// the bag. Both reasons a grant can fail want the node left standing: a full backpack means
-							// try again after making room, and a template we do not hold means this node can never pay
-							// out and should not pretend to.
-							if (await _economyOutbound.GrantItemToBackpack(client, pickedItem) != null)
-								await _worldObjects.MarkPickupHarvested(client, target);
-							else
-								await _agentServerDispatcher.SendSystemMessage(client.Session.Character.Id, "You cannot carry that.");
-						}
-
+						await StartPickupGather(client, target);
 						break; // inert (no active collect quest) still swallows the use - don't open a window on a brick
 					}
 
@@ -581,6 +593,49 @@ namespace Faolan.GameServer.Behavior
 					break;
 				}
 			}
+		}
+
+		/// <summary>
+		///     A quest pickup is gathered, not grabbed: the player kneels at the object under the pickup progress bar, and
+		///     the item arrives when the gather ends.
+		/// </summary>
+		/// <remarks>
+		///     Retail answers the use with the gather record and pays about three seconds later: the rolling pin's use at
+		///     frame 42480, the gather at 42486, the item, the goal and the prop's fade at 42510 (a level 1-10 barbarian
+		///     capture), the gather's own 3.2 s. Whether the item is wanted is asked twice - before the gather, so an
+		///     inert object plays nothing, and again when it ends, since a pickup elsewhere may have filled the goal
+		///     meanwhile.
+		/// </remarks>
+		private async Task StartPickupGather(INetworkClient client, uint target)
+		{
+			if (client.Session.GatheringPickupHandle == target)
+				return; // the same use again while it runs
+
+			if (await _questProgression.ResolveCollectPickupItem(client, _worldObjects.PickupItemAt(client, target)) is null)
+				return;
+
+			client.Session.GatheringPickupHandle = target;
+			var commandId = _simulation.PlayerWorldEntity(client)?.NextBehaviorCommandId() ?? 1;
+			await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.PlayerGatherPickup(client.Session.Character.Id, target, commandId)));
+
+			Task.RunAfter(TimeSpan.FromSeconds(BehaviorAnimations.PickupGatherSeconds), () => _simulation.RunInZoneOf(client, async () =>
+			{
+				if (client.Session.GatheringPickupHandle != target)
+					return; // the player started on another object
+				client.Session.GatheringPickupHandle = null;
+
+				if (await _questProgression.ResolveCollectPickupItem(client, _worldObjects.PickupItemAt(client, target)) is not { } pickedItem)
+					return;
+
+				// The node is marked harvested only if something actually arrived: otherwise the pickup plays the whole
+				// animation - fade out, "it grows back in 14s", regrow - and puts nothing in the bag. Both reasons a grant
+				// can fail want the node left standing: a full backpack means try again after making room, and a
+				// template we do not hold means this node can never pay out and should not pretend to.
+				if (await _economyOutbound.GrantItemToBackpack(client, pickedItem) != null)
+					await _worldObjects.MarkPickupHarvested(client, target);
+				else
+					await _agentServerDispatcher.SendSystemMessage(client.Session.Character.Id, "You cannot carry that.");
+			}), _logger);
 		}
 
 		private async Task HandleBccUseCharacter(INetworkClient client, byte[] rawPayload, CommandMessage args, uint from, uint target)

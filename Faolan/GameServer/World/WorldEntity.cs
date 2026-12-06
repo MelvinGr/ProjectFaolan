@@ -120,6 +120,17 @@ namespace Faolan.GameServer.World
 		// quest is completed. Data-driven from the Escort goal (escortee template -> escort quest id). null = never hidden.
 		public uint? HideWhenQuestCompletedId { get; set; }
 
+		/// <summary>
+		///     For an NPC: a quest the viewer must have started - held active or completed - to see this NPC. Null = no
+		///     such gate.
+		/// </summary>
+		/// <remarks>
+		///     A story arrival that stays: retail's Tina spawns Si-Khu in the Thirsty Dog when she grants "Letter to the
+		///     King I" (12562) and he is streamed there on every visit after, the line long past that quest. From
+		///     <c>NpcSpawn.ShowFromQuestId</c>.
+		/// </remarks>
+		public uint? ShowFromQuestId { get; set; }
+
 		// The spawn record to send once this escortee is freed - its own body with the story pose swapped for the
 		// creature's ordinary idle, and in walk mode. Null for everything that is not a posed escortee.
 		//
@@ -898,6 +909,10 @@ namespace Faolan.GameServer.World
 		{
 			// Hidden once the viewer has completed the gating quest (e.g. Casilda after her escort is done).
 			if (HideWhenQuestCompletedId is { } hideQuest && viewer != null && viewer.Knowledge.CompletedQuestIds.Contains(hideQuest))
+				return false;
+			// Not yet arrived: the viewer has not started the quest that brings this NPC.
+			if (ShowFromQuestId is { } fromQuest && (viewer == null ||
+			                                         (!viewer.Knowledge.ActiveQuestIds.Contains(fromQuest) && !viewer.Knowledge.CompletedQuestIds.Contains(fromQuest))))
 				return false;
 
 			if (GateQuestIds == null || GateQuestIds.Count == 0)

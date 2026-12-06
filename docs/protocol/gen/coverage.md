@@ -8,8 +8,8 @@
 ## Headline
 
 - **861** RPC methods — all **V1** (enumerated + client-verified). See [`opcodes.md`](opcodes.md).
-- **83** IIR carrier types: **72 V3** (byte-exact builder), **11 V2** (built, no golden), **0 V1** (no builder found).
-- **71** codec classes, **60** with a byte-exact test.
+- **83** IIR carrier types: **71 V3** (byte-exact builder), **12 V2** (built, no golden), **0 V1** (no builder found).
+- **71** codec classes, **59** with a byte-exact test.
 - **8** Python dissectors (`tools/capture/decode_*.py`).
 
 ### The distinction this table exists to make
@@ -69,7 +69,6 @@ the margins, but never invents a golden that isn't there.
 | V3 | `KnubotAppendTextIIR` | `KnubotCodec` |
 | V3 | `KnubotCloseChatWindowIIR` | `KnubotCodec` |
 | V3 | `KnubotOpenChatWindowIIR` | `KnubotCodec` |
-| V3 | `KnubotStartTradeIIR` | `KnubotStartTradeCodec` |
 | V3 | `LookAtIIR` | `LookAtCodec` |
 | V3 | `LootBagFullUpdateIIR` | `WorldObjectCodec` |
 | V3 | `LootRemoveItemsIIR` | `LootRemoveItemsCodec` |
@@ -117,6 +116,7 @@ the margins, but never invents a golden that isn't there.
 | V2 | `DeleteItemIIR` | `DeleteItemCodec` |
 | V2 | `FanaticCommandIIR` | `FanaticCommandCodec` |
 | V2 | `KnubotFinishTradeIIR` | `KnubotFinishTradeCodec` |
+| V2 | `KnubotStartTradeIIR` | `KnubotStartTradeCodec` |
 | V2 | `LockedToChangedIIR` | `LockedToChangedCodec` |
 | V2 | `MoveInventoryItemIIR` | `MoveInventoryItemCodec` |
 | V2 | `SetShadowCoverageIIR` | `SetShadowCoverageCodec` |

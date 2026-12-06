@@ -6,12 +6,12 @@ using Xunit;
 
 namespace Faolan.Tests
 {
-	// The pick-one-of-N quest reward exchange - two IIR types the opcode catalog could not even name before
-	// this, so the whole subsystem read as raw hex in a timeline.
+	// The quest reward exchange: the window a completing quest opens, the client's answer, and the confirm.
 	//
-	// Oracle: xxx_mage-necromancer_login_play3, quest 10928 "The Trainer of Mages" (Destiny 05 Mage). The maintainer
-	// confirmed the in-client reading independently ("the quest reward had 3 possible options"), and the capture then
-	// closes the loop by itself - the pick is answered with a DispatchAddItem for the template at that index.
+	// Oracles: xxx_mage-necromancer_login_play3, quest 10928 "The Trainer of Mages" (Destiny 05 Mage), whose three
+	// options the maintainer confirmed in-client and whose pick is answered with a DispatchAddItem for the template at
+	// that index; and the 1-10 barbarian capture, whose seven offers are what show the grammar carries two lists - the
+	// granted items, then the options - because 10928 grants nothing.
 	public class QuestRewardCodecTests
 	{
 		// Frame 2864: the offer, three options.
@@ -32,6 +32,7 @@ namespace Faolan.Tests
 			var parsed = QuestRewardNotifyCodec.Parse(captured);
 
 			Assert.Equal(10928u, parsed.QuestId);
+			Assert.Empty(parsed.Granted);
 			Assert.Equal(3, parsed.Options.Count);
 
 			// Acolyte's Dagger / Longsword / Staff - the three the client showed.
@@ -82,7 +83,7 @@ namespace Faolan.Tests
 			Assert.Equal(3394679u, offer.Options[(int)pick.Index].ItemTemplateId);
 		}
 
-		// The confirm is the same grammar with an empty option list - which is what makes one codec correct for both.
+		// The confirm is the same grammar with both lists empty - which is what makes one codec correct for both.
 		[Fact]
 		public void ParseConfirm_IsTheSameGrammarWithNoOptions()
 		{
@@ -91,8 +92,99 @@ namespace Faolan.Tests
 			var parsed = QuestRewardNotifyCodec.Parse(captured);
 
 			Assert.Equal(10928u, parsed.QuestId);
+			Assert.Empty(parsed.Granted);
 			Assert.Empty(parsed.Options);
 			Assert.Equal(Convert.ToHexStringLower(captured), Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(parsed)));
+		}
+
+		// 1-10 barbarian f34225, quest 11317: grants "Basic Arrow Quiver" (137657) and offers three more.
+		private const string CapturedGrantAndOffer =
+			"8bb2799c0000c3500131b54f0100002c3500000001000219b9000219b900000000000000050000000078f03d7d1c56e90c9c87792a6c0df08678f03d7d1c56e90c9c87792a6c0df086b290805c29e627cab290805c29e627ca0000000100000003000abcce000abcce00000000000000050000000014fd6655aa88ed7452b5df203878ce4214fd6655aa88ed7452b5df203878ce42b290805c29e627cab290805c29e627ca00000001003008cd003008cd00000000000000050000000096d984fbeafb2d95ebe196e4476b89aa96d984fbeafb2d95ebe196e4476b89aab290805c29e627cab290805c29e627ca00000001000abccd000abccd000000000000000500000000df1f48cac87604739bf144822e6d0152df1f48cac87604739bf144822e6d0152b290805c29e627cab290805c29e627ca000000010000000200000000000000000000000100000001";
+
+		// f34266: the pick of index 1. f34268: the confirm, carrying 2 in the word the index would echo.
+		private const string CapturedSelectionOfOne = "80138d7b0000c3500131b54f0100002c3500000001";
+
+		private const string CapturedConfirmAfterOne =
+			"8bb2799c0000c3500131b54f0100002c3500000000000000000000000000000000000000000000000200000000";
+
+		// f46707, quest 14030: grants five "Rat-in-a-Trap" (163134) and offers nothing to choose.
+		private const string CapturedGrantOnly =
+			"8bb2799c0000c3500131b54f01000036ce0000000100027d3e00027d3e0000000000000005000000007f11ef18d7f93d2d2f12b420969e2fe67f11ef18d7f93d2d2f12b420969e2fe6b290805c29e627cab290805c29e627ca00000005000000000000000100000000000000000000000100000001";
+
+		// The word after the quest id is the granted list's count, not a constant 0: here it is 1, and one granted
+		// element follows before the option count.
+		[Fact]
+		public void ParseOffer_ReadsTheGrantedListBeforeTheOptions()
+		{
+			var captured = Convert.FromHexString(CapturedGrantAndOffer);
+
+			var parsed = QuestRewardNotifyCodec.Parse(captured);
+
+			Assert.Equal(11317u, parsed.QuestId);
+			Assert.Equal([137657u], parsed.Granted.Select(g => g.ItemTemplateId));
+			Assert.Equal([703694u, 3147981u, 703693u], parsed.Options.Select(o => o.ItemTemplateId));
+			Assert.Equal(Convert.ToHexStringLower(captured), Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(parsed)));
+		}
+
+		// A quest that only grants still opens the window: the option list is empty and the granted one is not. The
+		// element's last word is the quantity - the 5 this quest's journal record states for the item.
+		[Fact]
+		public void ParseOffer_AGrantOnlyOfferCarriesTheQuantity()
+		{
+			var captured = Convert.FromHexString(CapturedGrantOnly);
+
+			var parsed = QuestRewardNotifyCodec.Parse(captured);
+
+			Assert.Equal(14030u, parsed.QuestId);
+			var granted = Assert.Single(parsed.Granted);
+			Assert.Equal(163134u, granted.ItemTemplateId);
+			Assert.Equal(5u, granted.Quantity);
+			Assert.Empty(parsed.Options);
+			Assert.Equal(Convert.ToHexStringLower(captured), Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(parsed)));
+		}
+
+		// The confirm's fourth trailing word is 2 after a pick of 1 as after a pick of 2, so it is not the index: the
+		// confirm the server builds is the captured one whatever was picked.
+		[Fact]
+		public void TheConfirm_IsTheSameWhateverWasPicked()
+		{
+			var pick = QuestRewardSelectionCodec.Parse(Convert.FromHexString(CapturedSelectionOfOne));
+			Assert.Equal(1u, pick.Index);
+
+			var confirm = Convert.FromHexString(CapturedConfirmAfterOne);
+			Assert.Equal(Convert.ToHexStringLower(confirm), Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(QuestRewardNotifies.Confirm(0x0131b54f, 11317))));
+			Assert.Equal(QuestRewardNotifies.ConfirmTrailing, QuestRewardNotifyCodec.Parse(Convert.FromHexString(CapturedConfirm)).Trailing);
+		}
+
+		// A full backpack, a level 10-13 barbarian capture, quest 12944 ("Report back to Litharia", grants Aged
+		// Bloodbelly Ale x3). Frame 64356: the offer made with no room. Frame 64450: the pick refused and the reward held.
+		// Frame 64687: the re-offer RequestNextQuestPendingReward drew once a slot was free, identical but for t3.
+		private const string CapturedNoRoomOffer =
+			"8bb2799c0000c3500131b54f0100003290000000010002c1010002c101000000000000000a000000000335274ace4f8467c36bbf5fec5967ef0335274ace4f8467c36bbf5fec5967efb290805c29e627cab290805c29e627ca00000003000000000000000100000000000000000000000300000001";
+
+		private const string CapturedHeldConfirm = "8bb2799c0000c3500131b54f010000329000000000000000000000000100000000000000000000000000000001";
+
+		private const string CapturedReOffer =
+			"8bb2799c0000c3500131b54f0100003290000000010002c1010002c101000000000000000a000000000335274ace4f8467c36bbf5fec5967ef0335274ace4f8467c36bbf5fec5967efb290805c29e627cab290805c29e627ca00000003000000000000000100000000000000000000000100000001";
+
+		[Fact]
+		public void AFullBackpack_MarksTheOfferAndHoldsThePick()
+		{
+			var noRoom = QuestRewardNotifyCodec.Parse(Convert.FromHexString(CapturedNoRoomOffer));
+			Assert.Equal(12944u, noRoom.QuestId);
+			var ale = Assert.Single(noRoom.Granted);
+			Assert.Equal(180481u, ale.ItemTemplateId);
+			Assert.Equal(3u, ale.Quantity);
+			Assert.Equal(QuestRewardNotifies.OfferNoRoomTrailing, noRoom.Trailing);
+
+			Assert.Equal(CapturedNoRoomOffer,
+				Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(QuestRewardNotifies.Offer(0x0131b54f, 12944, noRoom.Granted, noRoom.Options, bagHasRoom: false))));
+			Assert.Equal(CapturedReOffer,
+				Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(QuestRewardNotifies.Offer(0x0131b54f, 12944, noRoom.Granted, noRoom.Options))));
+
+			var held = QuestRewardNotifyCodec.Parse(Convert.FromHexString(CapturedHeldConfirm));
+			Assert.Equal(QuestRewardNotifies.HeldTrailing, held.Trailing);
+			Assert.Equal(CapturedHeldConfirm, Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(QuestRewardNotifies.Held(0x0131b54f, 12944))));
 		}
 
 		[Fact]

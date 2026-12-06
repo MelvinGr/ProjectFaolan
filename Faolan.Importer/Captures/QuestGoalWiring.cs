@@ -60,6 +60,8 @@ namespace Faolan.Importer.Captures
 			await SeedBeachQuestGoals(db);
 			await SeedShipwreckedCityChain(db);
 			await SeedCasildaChain(db);
+			await SeedEmptyStallsChain(db);
+			await SeedMageTrainerChain(db);
 			await SeedCasildaQuestSnapshot(db);
 			await TypeItemGoalsFromTrailingCategory(db); // first of the rules, and the only one that retypes a row
 			await TypeTalkGoalsFromCatalogName(db);
@@ -71,6 +73,7 @@ namespace Faolan.Importer.Captures
 			await TypeKillGoalsFromKind(db);
 			await TypeInvestigateGoalsAsReach(db);
 			await TypeUseGoalsFromKind(db);
+			await TypeFindGoalsFromKind(db);
 			await TypeLocationGoalsFromTrailingCategory(db);
 			await DeriveQuestIndexFromLine(db);
 			await SeedQuestWorldEffects(db);
@@ -192,12 +195,30 @@ namespace Faolan.Importer.Captures
 			await SeedGoal(db, 10286, 399, QuestGoalType.TalkToNpc, "Laranga"); // VI The Guard - talk the city guard
 			await SeedGoal(db, 10287, 400, QuestGoalType.TalkToNpc, "Tina"); // VII The Barmaid - talk Tina
 
-			// VIII "Nadini" (10915, granted by Tina): the objective is "Talk to Nadini", but Nadini 806 has no
-			// conversation imported, so her greeting cannot fire the talk trigger (PickConversationScreen returns
-			// null). Her spawn (1026/670 on map 4022, the night city) exactly matches the goal marker, so it is wired
-			// as a reach until her dialogue is imported. Chain end: "The Awakening I" is a separate destiny quest, and
-			// Nadini cannot grant it without dialogue.
-			await SeedGoal(db, 10915, 1352, QuestGoalType.ReachArea);
+			// VIII "Nadini" (10915, granted by Tina): "Talk to Nadini". Her greeting is the trigger. The goal's marker
+			// (1026/670 on map 4022) is her spawn, so a reach there completes on the stairs up to her house, before
+			// she is spoken to. Chain end: "The Awakening I" is a separate destiny quest.
+			await CorrectNadiniGoal(db);
+			await SeedGoal(db, 10915, 1352, QuestGoalType.TalkToNpc, "Nadini");
+		}
+
+		/// <summary>
+		///     Resets quest 10915's goal 1352 "Talk to Nadini" when it is the bare reach a seed wired while Nadini had
+		///     no dialogue, so <see cref="SeedShipwreckedCityChain" /> can type it as the talk it is.
+		/// </summary>
+		/// <remarks>
+		///     A wired goal is skipped by <c>IsWired</c> forever, so the reach in a shipped database would outlive the
+		///     seed's fix. Only that exact row is reset: a ReachArea with no target of any kind.
+		/// </remarks>
+		private static async Task CorrectNadiniGoal(DatabaseContext db)
+		{
+			var goal = await db.QuestGoalDefinitions.FirstOrDefaultAsync(g => g.GoalId == 1352 && g.QuestDefinitionId == 10915);
+			if (goal is not { GoalType: QuestGoalType.ReachArea, TargetName: null, QuestItemId: null, TargetWorldObjectId: null })
+				return;
+
+			goal.GoalType = QuestGoalType.None;
+			await db.SaveChangesAsync();
+			Console.WriteLine("Corrected quest 10915: goal 1352 'Talk to Nadini' was a ReachArea that completed on proximity.");
 		}
 
 		/// <summary>
@@ -238,6 +259,36 @@ namespace Faolan.Importer.Captures
 				findKey.Partial = false;
 
 			await db.SaveChangesAsync();
+		}
+
+		/// <summary>
+		///     "[NPE] Empty Stalls": Dead Men's Tools (14020) is superseded by 14030, the walk back to the Blacksmith.
+		///     Idempotent.
+		/// </summary>
+		/// <remarks>
+		///     Retail completes 14020 on the third stall pickup and sends 14030's QuestFullUpdate in the same burst, with
+		///     no dialogue in between, in both captures that run it (a level 1-10 barbarian capture, frames 44140-44141;
+		///     a level 5-10 bear shaman capture, frames 26207-26218). Without the chain the quest line stopped at 14020.
+		/// </remarks>
+		private static async Task SeedEmptyStallsChain(DatabaseContext db)
+		{
+			await Chain(db, 14020, 14030);
+		}
+
+		/// <summary>
+		///     The mage's "Awakening I" opens with The Trainer of Mages (10928), handed in at Cramaleico, who grants
+		///     Rescue Arias (10830). Idempotent.
+		/// </summary>
+		/// <remarks>
+		///     The rogue twin is captured: Tina's last answer satisfies 11317 "Trainer of Rogues", offers its reward
+		///     window and grants 11176 in one burst (a level 1-10 barbarian capture, frames 34222-34225), and
+		///     <c>quest-chains</c> links it from that frame. No capture walks the mage's turn-in, but Cramaleico's graph
+		///     grants 10830, the line's step 2, from the same kind of last answer. With the link the talk goal waits for
+		///     that answer, as Tina's does, instead of completing 10928 and offering its rewards on the greeting.
+		/// </remarks>
+		private static async Task SeedMageTrainerChain(DatabaseContext db)
+		{
+			await Chain(db, 10928, 10830);
 		}
 
 		/// <summary>
@@ -795,6 +846,36 @@ namespace Faolan.Importer.Captures
 			{
 				await db.SaveChangesAsync();
 				Console.WriteLine($"Typed {typed} investigate goal(s) ReachArea from their own marker.");
+			}
+		}
+
+		/// <summary>
+		///     A find goal is solved by targeting the NPC it names, because that is what retail ticks it on
+		///     (<see cref="QuestGoalType.SelectNpc" />).
+		/// </summary>
+		/// <remarks>
+		///     The verb decides, as for kills: every goal carrying the client's find kind is typed, and its target is the
+		///     51000 npc_template reference the row already carries, which the trigger matches by id. A goal whose
+		///     reference is not an NPC template is left inert rather than matched by name alone.
+		/// </remarks>
+		private static async Task TypeFindGoalsFromKind(DatabaseContext db)
+		{
+			var goals = await db.QuestGoalDefinitions.Where(g => g.Separator == (uint)QuestGoalKind.FindNpc).ToListAsync();
+
+			var typed = 0;
+			foreach (var goal in goals)
+			{
+				if (IsWired(goal) || goal is not { TrailingRefId: > 0, TrailingCategory: QuestProgress.NpcTemplateNameCategory })
+					continue;
+
+				goal.GoalType = QuestGoalType.SelectNpc;
+				typed++;
+			}
+
+			if (typed > 0)
+			{
+				await db.SaveChangesAsync();
+				Console.WriteLine($"Typed {typed} goal(s) SelectNpc from the client's own find verb.");
 			}
 		}
 

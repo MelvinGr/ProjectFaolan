@@ -158,6 +158,15 @@ namespace Faolan.GameServer
 					break;
 				}
 
+				case IirTypes.KnubotFinishTradeIIR:
+				{
+					// The player handed the goods over in a quest hand-in's trade window. Parsed whole so a malformed
+					// record throws here rather than completing a quest.
+					KnubotFinishTradeCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
+					await _conversation.FinishTrade(client);
+					break;
+				}
+
 				case IirTypes.KnubotCloseChatWindowIIR:
 				{
 					// The player closed the NPC chat window (ESC/X). The client signals this with its own
@@ -206,6 +215,13 @@ namespace Faolan.GameServer
 					client.Session.ConversationEndedNpcHandle = null;
 
 					Logger.LogInformation("SelectDeselect: subject 0x{Subject:X8} -> target 0x{Target:X8} (trailers {A}/{B})", lookAt.Subject, targetHandle, lookAt.TrailerA, lookAt.TrailerB);
+
+					// Targeting an NPC is what solves a find goal (QuestGoalType.SelectNpc). Resolved in the player's own instance
+					// of the map, the same lookup the aggro-status reply uses.
+					if (targetHandle != 0 && _simulation.PlayerWorldEntity(client) is { } selector
+					    && _simulation.World.ZoneForEntity(selector).TryGet(targetHandle, out var selected) && selected.NpcTemplateId > 0)
+						await _questProgression.AdvanceSelectGoals(client, selected.Name, selected.NpcTemplateId);
+
 
 					break;
 				}
@@ -327,7 +343,7 @@ namespace Faolan.GameServer
 					// The player picked one of the rewards a completing quest offered. The body names its own quest, so
 					// QuestRewardService re-checks that this character actually completed it and has not already been
 					// rewarded - the packet is not evidence of either.
-					var pick = QuestRewardSelectionCodec.Parse(body.ToArray());
+					var pick = QuestRewardSelectionCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
 					await _questRewards.TryGrant(client, pick.QuestId, pick.Index);
 
 					break;
@@ -845,6 +861,16 @@ namespace Faolan.GameServer
 				case GameCharAgentMethods.ShareQuestAccepted:
 				{
 					await _questSharing.Accept(client.Session.Character.Id, body.ReadUInt32());
+					break;
+				}
+
+				// 0x2053 RequestNextQuestPendingReward([ID32 self]): the player clicked the minimap claim for a quest reward
+				// a full backpack held. Retail answers with the held quest's reward window again (a level 10-13 barbarian
+				// capture, frames 38445->38447 and 64686->64687); the body only names the requester.
+				case GameCharAgentMethods.RequestNextQuestPendingReward:
+				{
+					EntityIdCodec.Parse(body.ReadArray(EntityIdCodec.Length));
+					await _questRewards.OfferNextPending(client);
 					break;
 				}
 

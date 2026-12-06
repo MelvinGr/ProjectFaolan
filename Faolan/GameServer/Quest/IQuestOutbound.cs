@@ -63,12 +63,16 @@ namespace Faolan.GameServer.Quest
 		// QuestIIR (0x97E02314): add/update `questId` in the journal at `state` (StateActive 2 / StateCompleted 4).
 		Task SendQuestIir(INetworkClient client, uint questId, uint state);
 
-		// QuestRewardNotifyIIR (0x8BB2799C) with options: the pick-one-of-N reward window a completing quest presents.
-		// Each entry carries the item's own ProtoDecryptionKey, which is what lets the client render it.
-		Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> options);
+		// QuestRewardNotifyIIR (0x8BB2799C) as an offer: the reward window a completing quest presents, listing what it
+		// grants and what the player picks from. Each entry carries the item's own ProtoDecryptionKey, which is what lets
+		// the client render it. `bagHasRoom` false marks an offer the backpack cannot take yet.
+		Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options, bool bagHasRoom);
 
-		// The same IIR with no options - the confirm that closes the reward window, echoing the chosen index.
-		Task SendQuestRewardConfirm(INetworkClient client, uint questId, uint index);
+		// The same IIR with both lists empty - the confirm that closes the reward window.
+		Task SendQuestRewardConfirm(INetworkClient client, uint questId);
+
+		// The same IIR with both lists empty, refusing a pick the backpack has no room for: the reward stays owed.
+		Task SendQuestRewardHeld(INetworkClient client, uint questId);
 
 		// The quest-driven companion trigger: the NPC of template id `templateId` (the Escort goal's TrailingRefId)
 		// follows, or stops following, the player. Keyed by id rather than name, so the escort stays data-driven. A

@@ -206,6 +206,8 @@ namespace Faolan.GameServer
 		// The player move and the Authenticate2 hello - the two inbound cases that are handlers rather than forwards.
 		private readonly MovementService _movement;
 		private readonly BehaviorService _behavior;
+		// A target select is a quest trigger of its own: find goals tick on the LookAt (QuestGoalType.SelectNpc).
+		private readonly QuestProgressionService _questProgression;
 		private readonly LoginHandshakeService _login;
 
 		// Background loops (persistence + simulation each own their own loop) and their shared lifetime token. Held
@@ -234,7 +236,7 @@ namespace Faolan.GameServer
 			EquipmentService equipment, ShopService shop, BankService bank, TradepostService tradepost, GuildBankService guildBank,
 			TradeskillService tradeskill, ClaimService claims, FeatService feats, SkillPointService skillPoints, WorldOutbound worldOutbound,
 			WorldEntryService worldEntry, RealmClock clock, GmCommandService gmCommands, StanceService stances, VistaService vista,
-			MovementService movement, LoginHandshakeService login, BehaviorService behavior)
+			MovementService movement, LoginHandshakeService login, BehaviorService behavior, QuestProgressionService questProgression)
 			: base(realm.Port, RealmLogger(loggerFactory, realm), configuration, database, new GameServerPacketTracer(RealmLogger(loggerFactory, realm)), connections)
 		{
 			_agentServerDispatcher = agentServerDispatcher;
@@ -280,6 +282,7 @@ namespace Faolan.GameServer
 			_vista = vista;
 			_movement = movement;
 			_behavior = behavior;
+			_questProgression = questProgression;
 			_login = login;
 
 		}

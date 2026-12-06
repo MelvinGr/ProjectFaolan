@@ -97,6 +97,7 @@ Capture- and DB-sourced, in the default set:
 | `npc-chatter` | ambient NPC bark lines | — |
 | `world-objects` | static world objects | — |
 | `world-teleports` | zone-line door destinations, three tiers in precedence: captured use→teleport sequences, then the client's own teleport table RDB 1000087, then the rest by name against the playfield table ([teleport-changemap.md](../subsystems/teleport-changemap.md)) | — |
+| `quest-pickups` | the item each `QuestItemEffect` pickup hands over, from the captures where one was used (`WorldObject.PickupItemId`); objects no capture used share it with identical objects on the same map | — |
 | `map-loot` | per-map loot pool (overwrite-only) | `items` |
 | `quests` | quest definitions + areas + objective goals | `maps` |
 | `quest-wiring` | the hand-decoded quest wiring (trigger fields, chains) onto the harvested definitions | `quests`, `maps`, `world-objects` |

@@ -74,6 +74,39 @@ namespace Faolan.Core.Database.Tables
 		[ForeignKey(nameof(NpcSpawnAreaId))]
 		public virtual NpcSpawnArea? NpcSpawnArea { get; set; }
 
+		/// <summary>
+		///     The quest a staged placement belongs to: the spawn is streamed only to a player holding this quest active.
+		///     Null = visible as the rest of the population is.
+		/// </summary>
+		/// <remarks>
+		///     For actors a quest step sets up rather than NPCs who live there. Ulric and Quesado meet in the alley below
+		///     the Noble District roofs only for "The Traitor" (11179): a level 1-10 barbarian capture streams them at
+		///     frame 73780, while that quest is active, and never on the earlier night visits to Nadini and Ulric's
+		///     Mansion a few dozen units away. Editorial, set by hand: no capture states the gate. A goal's
+		///     <see cref="QuestGoalDefinition.GatesTargetVisibility" /> is the same gate for a goal's own target; this one
+		///     is for a placement no goal names. SetNull when the quest is deleted.
+		/// </remarks>
+		public uint? ShowWhileQuestId { get; set; }
+
+		[ForeignKey(nameof(ShowWhileQuestId))]
+		public virtual QuestDefinition? ShowWhileQuest { get; set; }
+
+		/// <summary>
+		///     The quest that brings a placement into the world for good: the spawn is streamed only to a player who has
+		///     started it, held active or completed. Null = no such gate.
+		/// </summary>
+		/// <remarks>
+		///     For an NPC a quest step brings who then stays, where <see cref="ShowWhileQuestId" /> is for one who leaves
+		///     again. Si-Khu stands in the Thirsty Dog from "Letter to the King I" (12562) on: in a level 1-10 barbarian
+		///     capture Tina's <c>SiKhuSpawn</c> event spawns him as she grants it (frame 75048), the earlier visits to
+		///     the inn never stream him, and the later ones always do, with the line three quests further on. He stands
+		///     on the inn door's arrival point. Editorial, set by hand. SetNull when the quest is deleted.
+		/// </remarks>
+		public uint? ShowFromQuestId { get; set; }
+
+		[ForeignKey(nameof(ShowFromQuestId))]
+		public virtual QuestDefinition? ShowFromQuest { get; set; }
+
 		// The NPC type this placement is an instance of: the type identity (TemplateId, Name, Community) lives on
 		// NpcTemplate, reached via the NpcTemplate navigation. Required - a real spawn always resolves to a type.
 		public uint NpcTemplateId { get; set; }

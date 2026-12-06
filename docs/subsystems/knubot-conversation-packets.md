@@ -52,6 +52,33 @@ path key is lossy against the shipped data:
   depending on which was served. The option's own LDB string id means one thing everywhere, so the index is
   resolved against the screen actually on the player's display and never persisted.
 
+An option is only wired where some capture picked it, yet one option often appears on several of an NPC's screens.
+When the screen on display has no edge for the picked option, `ConversationService` takes the edge the same option
+takes from that NPC's other screens, provided every such edge agrees on its target and grant and none is quest-gated;
+option `0` (*"Goodbye"*) is never borrowed, because each screen has its own farewell. Wall-Captain Laranga's greeting
+offers *"I seek to enter the city."* (1062), which no capture picked there; it follows the branch 1062 takes out of
+her Nadini screen.
+When those edges disagree, the ones clicked on a screen offering exactly the menu on display decide; failing that,
+the screens sharing the most of its buttons do, again only if they agree. Tina's night greeting offers *[NIGHT TO
+DAY]* (18427) beside a quest button, and 18427 was only ever clicked on that greeting's quest variant (the same menu
+less the quest button) and on a one-button screen; the quest variant is the closer menu, so its branch, which ends in
+the ride back to day Tortage (4020), is the one taken.
+A quest-gated branch is lent only by a screen offering exactly the menu on display, and then with all its branches,
+gates kept, the gate decided on the player as on that screen (`ConversationService.SameMenuBranches`): a greeting
+variant with the same buttons is the same point in the NPC's script. Laranga's 10286 greeting on Tortage
+(*"Hail, I am Wall-Captain Laranga."*) offers *"[SHACKLES REMOVED]No slave irons, Laranga. Let me in."* (1064) with no
+branch of its own, while her other greetings with the same three buttons carry it, gated on *The Blacksmith* (10320)
+completed, on to the letter for Tina whose acceptance grants *The Barmaid* (10287) - the walk a 1-10 barbarian and a
+level 5-10 bear shaman capture both make.
+
+An option whose branches only grant quests the player already holds is left off the list
+(`ConversationService.SpentOffers`): retail drops a taken offer. Sassan's greeting offers his quest (14510), which leads
+through two screens to the grant of *Sassan's Hut* (14014), and "tell me about yourself" (14517), whose screen offers
+14510 again; once the quest is done a capture shows the same greeting without 14510 and the same 14517 line with only
+*"Goodbye!"*. A branch that passes through another option of the same screen is a detour to that offer, not the offer,
+so it stays. No capture revisits him while the quest is active; the grant refuses a held quest in any state, so the
+offer is dropped then too.
+
 The tree beneath a screen carries no surrogate ids either: each child is keyed by its parent's key plus its own
 `Sequence` — `ConversationPacket` = `(node, Sequence)`, `ConversationScreen` = `(node, PacketSequence, Sequence)`,
 `ConversationScreenParameter` = `(node, PacketSequence, ScreenSequence, Sequence)`. The three roots are
@@ -155,6 +182,11 @@ Casilda's escort greeting (`12407` Active) and the two greetings after it all pa
 that by serving the variant gated on the quest the player accepted most recently
 (`ConversationService.PickByLatestQuest` — `CharacterQuest` is insert-ordered, so the highest row id is the beat
 the player is on), falling back to the unconditional variant when no gate passes.
+Before that rule, the variants gated on an active quest with a goal aimed at the NPC win
+(`ConversationService.AimedAt`): a gate is the quest state a screen was captured in, which can be a quest with
+no business with the NPC. Tina's Nadini greeting is gated on *Bushwhacking* (10359, "Slay Flesh Eaters"), so a
+player who took Bushwhacking from Laranga before delivering his letter was greeted without *"Are you Tina?"* and
+had no way to hand the letter over; *The Barmaid* (10287), whose goals are all on Tina, now decides.
 
 A gate keyed on capture file names would be authoritative for every NPC it named and silently drop a screen from
 any capture nobody listed; derived from the data, Casilda's gates are her in-progress greeting plus four further
@@ -199,6 +231,25 @@ The two groups this does not explain stay reported: Casilda's `0>0>0>0>0` farewe
 *"Farewell, then."* / *"I'll never forget your help."* / *"Gods go with you."*, plainly chain beats the captured
 state cannot separate) and Cavan's greeting, whose two variants differ in their option list too (`6416`
 *[HELPING THE SETTLEMENT]* present on one), so its condition is quest availability rather than a greeting count.
+
+### The map — a third condition
+
+One NPC template can stand on several maps and greet differently on each. Tina (`2805`) tends the Thirsty Dog on day
+Tortage (`4020`) and on night Tortage (`4022`), and only the night greeting, *"Welcome to the Thirsty Dog!"*,
+offers the *[NIGHT TO DAY]* option. `ConversationEntry.MapId` records the map a root
+was captured on: `ConversationExtractor` follows the playfield markers (`PlayfieldFCodec`) through each capture and
+stamps every walk with the map it opened on, and the merge, the conflict split and the fold all key on it, so a day
+and a night greeting are two roots rather than a conflict for the quest split to settle with an invented gate.
+
+A walk that saw no playfield marker yields a map-less root. For an NPC spawned on two or more maps, the conversations
+module then places those roots (`ConversationImportOps.PlaceMaplessRoots`): onto the map of a mapped root of the same
+NPC and trigger that opens the same screen (dropping the map-less copy), or onto the map the gating quest's line
+names, directly or through its region (Tortage daytime / nighttime); a root nothing places stays map-less and answers
+on every map.
+
+At run time `ConversationService.EligibleRoots` keeps the roots captured on the player's map plus the map-less ones,
+and a root naming the map replaces a map-less root under the same gate, before the quest and greeting-count gates
+run. The map joins a root's `DerivedKey` only when it is known, so a map-less root keeps its key.
 
 ### Session slots — regenerated, never stored
 

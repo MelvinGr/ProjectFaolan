@@ -114,6 +114,18 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     The item a quest pickup hands over (<c>WorldObject.PickupItemId</c>), or null when no capture used it or
+		///     the handle is not a world object in the player's zone.
+		/// </summary>
+		public uint? PickupItemAt(INetworkClient client, uint handle)
+		{
+			var player = _sim.PlayerWorldEntity(client);
+			return player != null && _sim.World.ZoneForEntity(player).TryGetWorldObject(handle, out var obj)
+				? obj.Row.PickupItemId
+				: null;
+		}
+
+		/// <summary>
 		///     A player used a static world object that is not a loot bag - a door or gate. The reply drops the door's
 		///     collision and plays its open animation, matching the conans-castle capture at records 1697 and 1698.
 		/// </summary>

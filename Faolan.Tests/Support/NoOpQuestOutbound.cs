@@ -69,12 +69,18 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
-		public virtual Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> options)
+		public virtual Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options,
+			bool bagHasRoom)
 		{
 			return Task.CompletedTask;
 		}
 
-		public virtual Task SendQuestRewardConfirm(INetworkClient client, uint questId, uint index)
+		public virtual Task SendQuestRewardConfirm(INetworkClient client, uint questId)
+		{
+			return Task.CompletedTask;
+		}
+
+		public virtual Task SendQuestRewardHeld(INetworkClient client, uint questId)
 		{
 			return Task.CompletedTask;
 		}

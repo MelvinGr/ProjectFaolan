@@ -104,6 +104,32 @@ namespace Faolan.Tests
 		// seed - or present with no respawn point - means the Totem silently does nothing for everyone of that race.
 		// Both failures are content gaps a row count cannot see, and the map ids are hand-authored constants rather
 		// than imported rows, which is exactly the kind of thing that rots when the seed is re-harvested.
+		// The Trainer of Mages completes, and offers its reward window, on the Cramaleico answer that grants Rescue
+		// Arias, as Tina's last answer does for Trainer of Rogues (QuestGoalWiring.SeedMageTrainerChain).
+		[Theory]
+		[InlineData(10928u, 10830u)]
+		[InlineData(11317u, 11176u)]
+		public async Task TrainerQuests_ChainToTheStepTheirTrainerGrants(uint trainerQuest, uint next)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var linked = await db.QuestDefinitions.Where(q => q.QuestId == trainerQuest).Select(q => q.NextQuestId).SingleAsync(TestContext.Current.CancellationToken);
+
+			Assert.Equal(next, linked);
+		}
+
+		// "Save him, and I'll help you. Do we have a deal?" - Cramaleico's "Yes." takes the player to the same screen as
+		// the captured "You ask much..." -> "I'll do it.": "The only sensible choice!", which grants Rescue Arias.
+		[Fact]
+		public async Task CramaleicosYes_GrantsRescueArias()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var yes = await db.ConversationEdges.SingleAsync(e => e.FromNodeId == 0x43DC4C30 && e.OptionId == 12259, TestContext.Current.CancellationToken);
+
+			Assert.Equal(0xA16A3CA6u, yes.ToNodeId);
+			Assert.Equal(10830u, yes.GrantQuestId);
+		}
 		[Fact]
 		public async Task EveryRacialHomeMap_HasADefaultSpawn()
 		{
@@ -551,13 +577,10 @@ namespace Faolan.Tests
 
 			Assert.NotEmpty(reaches);
 
-			// Two deliberate exceptions, both hand-seeded with their reason in the seed (SeedShipwreckedCityChain):
-			// 1352 "Talk to Nadini" - Nadini has no imported conversation, so a greeting cannot fire; her spawn is
-			// exactly on the marker. 3492 "Unlock the Acheronian gate" - the gate object stands on the marker.
-			var seededExceptions = new uint[] { 1352 };
-
+			// No exceptions: a talk goal whose NPC has no dialogue yet stays inert until it does, which is better than
+			// completing on the stairs to the NPC's door.
 			var fromMarker = reaches
-				.Where(g => !seededExceptions.Contains(g.GoalId) && QuestObjectiveText.NeedsMoreThanReachingItsMarker(g.Name))
+				.Where(g => QuestObjectiveText.NeedsMoreThanReachingItsMarker(g.Name))
 				.Select(g => $"goal {g.GoalId} '{g.Name}'")
 				.ToList();
 

@@ -6,8 +6,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Quest;
+using Faolan.GameServer.Dialogue;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
 
@@ -98,6 +100,15 @@ namespace Faolan.GameServer.Quest
 		///     upward.
 		/// </remarks>
 		public const int LitBandBelowPlayer = -2, LitBandAbovePlayer = 1;
+
+		/// <summary>
+		///     Whether a quest sits further above the player than any level retail lights a marker for
+		///     (<see cref="LitBandBelowPlayer" />). An unknown quest level (0) is never above the band.
+		/// </summary>
+		public static bool AboveLitBand(uint playerLevel, uint questLevel)
+		{
+			return questLevel > 0 && (int)playerLevel - (int)questLevel < LitBandBelowPlayer;
+		}
 
 		private readonly ICharacterQuestRepository _quests;
 		private readonly INpcRepository _npcs;
@@ -208,6 +219,14 @@ namespace Faolan.GameServer.Quest
 				var qGoal = QuestProgress.InPlayOrder(qDef.Goals).FirstOrDefault();
 				if (qGoal?.GoalType == QuestGoalType.TalkToNpc && QuestProgress.TargetsNpc(qGoal, npc.NpcTemplateId, npcName))
 					return TurnIn;
+
+				// A reach goal pinned on this NPC is the same errand - it is solved in their dialogue (see
+				// QuestProgressionService.SolveMarkerGoalsOf) - and retail lights it the same way: Laranga is gold '?'
+				// while "The City of Tortage" is active and silver from the pick that completes it (a level 1-10
+				// barbarian capture, 0x04 at frames 20096-20142, 0x01 from 22090; a 5-10 bear shaman capture, 0x04 at
+				// 423, 0x01 from 3400).
+				if (qGoal is { GoalType: QuestGoalType.ReachArea, RegionId: null } && await MarkerNpcOf(qGoal) == npc.NpcTemplateId)
+					return TurnIn;
 			}
 
 			if (!(await Givers()).TryGetValue(npc.NpcTemplateId, out var questIds))
@@ -241,6 +260,7 @@ namespace Faolan.GameServer.Quest
 			// proven.
 			var outstanding = false;
 			var offerable = false;
+			var dialogueGated = await DialogueGatedGrants(npc.NpcTemplateId, context);
 			foreach (var questId in questIds)
 			{
 				// There is deliberately no map gate here. `QuestDefinition.MapId` is the objective's marker pin - where
@@ -264,7 +284,28 @@ namespace Faolan.GameServer.Quest
 				if (held != null)
 					continue;
 
+				// Not on offer yet either: a quest further above the player than the lit band. Retail lights nothing for
+				// one - Sassan goes dark the instant his level 5 quest is taken although his level 10 one is still
+				// untaken, and turns gold for it only later (a level 1-10 barbarian capture, frames 32204 and 106208) -
+				// so it does not count as outstanding, and the NPC falls through to the chain rule below.
+				if (giverQuest != null && AboveLitBand(context.Character.Level, giverQuest.Level))
+					continue;
+
+				// Never on offer: another archetype's Destiny step. Nadini gives all four "Awakening I" trainer quests
+				// and her dialogue branches on the class, so a rogue only ever reaches 11317. Retail clears her marker
+				// the instant that one is granted although the mage, warrior and priest ones stay untaken (a level 1-10
+				// barbarian capture: 0x04 at frame 33048, 11317 granted at 33502, 0x00 from 33517 on).
+				if (giverQuest != null && DestinyArchetype(giverQuest.LineName) is { } archetype && archetype != ConanArchetypes.ArchetypeOf(context.Character.Class))
+					continue;
+
 				outstanding = true;
+				// Outstanding but not offerable when the NPC's dialogue cannot reach the grant yet: Idogbe's 14792 hangs
+				// off a branch that needs "Traces of the Past" (10607) in hand, so a player carrying his 14795 without it
+				// sees him silver, as retail sends (a 5-10 bear shaman capture: 0x02 to frame 73686, 0x01 from the 14795
+				// grant at 74305 on, 0x02 again at 107542 just before 14792 is granted).
+				if (dialogueGated.Contains(questId))
+					continue;
+
 				offerable |= giverQuest == null || await IsLineReady(giverQuest, context);
 			}
 
@@ -374,6 +415,32 @@ namespace Faolan.GameServer.Quest
 			return LightsSilverByMembership(throughQuests.Select(d => d == null ? null : new QuestLineMembership(d.QuestId, d.QuestLineId, d.Level, d.JournalSequence)), startedLines, playerLevel, applyLevelBand);
 		}
 
+		/// <summary>
+		///     The archetype a Destiny quest line is for, or null for a line any character can take.
+		/// </summary>
+		/// <remarks>
+		///     The client's line catalog names the per-archetype Destiny steps by archetype - "[Destiny Rogue 5-9] The
+		///     Awakening I", "[Destiny Mage 10 - 14] The Awakening II" - and the quest rows carry no class of their own.
+		///     The catalog says "Warrior" for the Soldier archetype.
+		/// </remarks>
+		internal static ConanArchetype? DestinyArchetype(string? lineName)
+		{
+			const string prefix = "[Destiny ";
+			if (lineName == null || !lineName.StartsWith(prefix, StringComparison.Ordinal))
+				return null;
+
+			var word = lineName.AsSpan(prefix.Length);
+			var end = word.IndexOfAny(' ', ']');
+			return (end < 0 ? word : word[..end]) switch
+			{
+				"Warrior" => ConanArchetype.Soldier,
+				"Priest" => ConanArchetype.Priest,
+				"Rogue" => ConanArchetype.Rogue,
+				"Mage" => ConanArchetype.Mage,
+				_ => null
+			};
+		}
+
 		// The lean form the live resolver runs on; the QuestDefinition overload above is the report's and the tests'
 		// entry point and delegates here, so there is exactly one rule.
 		public static bool LightsSilverByMembership(IEnumerable<QuestLineMembership?> throughQuests, ISet<uint> startedLines, uint playerLevel, bool applyLevelBand = true)
@@ -469,6 +536,96 @@ namespace Faolan.GameServer.Quest
 		private static async Task<bool> IsLineReady(QuestLineMembership quest, QuestMarkerContext context)
 		{
 			return quest.JournalSequence == 0 || LineReached(quest.JournalSequence, await context.LineSteps(quest.QuestLineId), context.Quests);
+		}
+
+		// Reach goal id -> the NPC standing on its pin (or none), looked up once. Static data.
+		private readonly ConcurrentDictionary<uint, uint?> _markerNpcs = new ConcurrentDictionary<uint, uint?>();
+
+		private async Task<uint?> MarkerNpcOf(QuestGoalDefinition goal)
+		{
+			if (_markerNpcs.TryGetValue(goal.GoalId, out var cached))
+				return cached;
+
+			var npc = goal is { MapId: { } map, MarkerX: { } x, MarkerY: { } z }
+				? await _npcs.GetNpcTemplateNear(map, x, z, QuestProgressionService.MarkerNpcRadius)
+				: null;
+			_markerNpcs[goal.GoalId] = npc;
+			return npc;
+		}
+
+		// NPC template -> its bare talk graph, loaded the first time a marker asks about it. Static data.
+		private readonly ConcurrentDictionary<uint, (ConversationEntry[] Entries, ConversationEdge[] Edges)> _graphs =
+			new ConcurrentDictionary<uint, (ConversationEntry[], ConversationEdge[])>();
+
+		private async Task<IReadOnlySet<uint>> DialogueGatedGrants(uint npcTemplateId, QuestMarkerContext context)
+		{
+			if (!_graphs.TryGetValue(npcTemplateId, out var graph))
+				_graphs[npcTemplateId] = graph = await _npcs.GetConversationGraph(npcTemplateId);
+
+			return DialogueGatedGrants(graph.Entries, graph.Edges, context.Quests, context.Character.MapId);
+		}
+
+		/// <summary>
+		///     The grants an NPC's dialogue holds that the player cannot reach in their present quest state, though some
+		///     other state could.
+		/// </summary>
+		/// <remarks>
+		///     The walk picks as the runtime does (<c>ConversationService.OpenRoot</c> and <c>PickConversationEdge</c>):
+		///     the roots for the player's map, the one gated on the quest accepted most recently or else the unconditional
+		///     one, and per option the latest-gated branch or else the unconditional one. Both greetings are walked where
+		///     an NPC has a first and a repeat one. A grant the graph reaches under no state at all is not reported, so a
+		///     harvest gap leaves the marker as the line rule decides rather than darkening it.
+		/// </remarks>
+		internal static IReadOnlySet<uint> DialogueGatedGrants(ConversationEntry[] entries, IReadOnlyCollection<ConversationEdge> edges,
+			IReadOnlyCollection<CharacterQuest> quests, uint? mapId)
+		{
+			var byNode = edges.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
+
+			var everything = Walk(entries.Select(e => e.NodeId), byNode, null);
+			var roots = ConversationService.EligibleRoots(entries, mapId);
+			var openings = new List<uint>();
+			foreach (var repeat in new[] { false, true })
+			{
+				var eligible = Array.FindAll(roots, r => r.RepeatGreeting == null || r.RepeatGreeting == repeat);
+				if (eligible.Length == 0)
+					eligible = roots;
+				if ((ConversationService.PickByLatestQuest(eligible, quests) ?? Array.Find(eligible, r => r.ConditionQuestId == null)) is { } opening)
+					openings.Add(opening.NodeId);
+			}
+
+			everything.ExceptWith(Walk(openings, byNode, quests));
+			return everything;
+		}
+
+		// Null `quests` walks every branch, gated or not: what the dialogue can give under any quest state.
+		private static HashSet<uint> Walk(IEnumerable<uint> roots, Dictionary<uint, ConversationEdge[]> byNode, IReadOnlyCollection<CharacterQuest>? quests)
+		{
+			var grants = new HashSet<uint>();
+			var seen = new HashSet<uint>();
+			var queue = new Queue<uint>(roots);
+			while (queue.TryDequeue(out var node))
+			{
+				if (!seen.Add(node) || !byNode.TryGetValue(node, out var outgoing))
+					continue;
+
+				foreach (var option in outgoing.GroupBy(e => e.OptionId))
+				{
+					var branches = option.ToArray();
+					IEnumerable<ConversationEdge> taken = quests == null || branches.Length == 1
+						? branches
+						: [ConversationService.PickByLatestQuest(branches, quests) ?? Array.Find(branches, e => e.ConditionQuestId == null)];
+					foreach (var edge in taken)
+					{
+						if (edge == null)
+							continue;
+						if (edge.GrantQuestId is { } grant)
+							grants.Add(grant);
+						queue.Enqueue(edge.ToNodeId);
+					}
+				}
+			}
+
+			return grants;
 		}
 
 		// The rule itself, split from the fetch so it can be tested against the real quest lines without a database.

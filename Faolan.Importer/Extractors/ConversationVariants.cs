@@ -37,7 +37,14 @@ namespace Faolan.Importer.Extractors
 		// quest state at all, like the [MALE]/[FEMALE] answer pair). Those are left to Merge's existing packet-count
 		// tiebreak rather than dropped: the goal is to import the bulk and hand-correct the tail, not to be
 		// exhaustive.
-		public static List<ConversationWalk> SplitConflicts(IReadOnlyList<ConversationWalk> all, ICollection<string>? report = null)
+		//
+		// `questsTargeting` maps an NPC template to the quests with a goal aimed at it. Among the gates a variant could
+		// take, one of those wins: the screen that changes when the player owes this NPC something is about that quest,
+		// not about whatever else was active. The Blacksmith's "I found some items in the empty stalls" greeting was
+		// captured with both Stingers and Fangs (12260) and A New Value (14030) active, and only 14030's three goals are
+		// his; gated on the lower id, the hand-in never showed for a player on 14030 alone.
+		public static List<ConversationWalk> SplitConflicts(IReadOnlyList<ConversationWalk> all, ICollection<string>? report = null,
+			IReadOnlyDictionary<uint, HashSet<uint>>? questsTargeting = null)
 		{
 			var result = new List<ConversationWalk>(all.Count);
 			// Grouped by the NPC's template, not its name - same reason as Merge's: two same-named different
@@ -45,7 +52,10 @@ namespace Faolan.Importer.Extractors
 			// groupings cannot disagree.
 			var groups = all.GroupBy(e => (
 				Identity: ConversationExtractor.WalkIdentity(e),
-				e.TypeId, e.AnswerPath, e.TriggerWorldObjectId));
+				e.TypeId, e.AnswerPath, e.TriggerWorldObjectId,
+				// The map too: day and night Tina are one template saying different things, and comparing them as
+				// variants of one screen invents a quest gate for what is a difference of place.
+				e.MapId));
 
 			foreach (var group in groups)
 			{
@@ -64,7 +74,10 @@ namespace Faolan.Importer.Extractors
 					continue;
 				}
 
-				var (gates, unsplit) = Discriminate(classes);
+				var ownQuests = group.First().NpcTemplateId is { } template && questsTargeting?.TryGetValue(template, out var targeting) == true
+					? targeting
+					: [];
+				var (gates, unsplit) = Discriminate(classes, ownQuests);
 
 				// The quest state is not the only condition retail varies a screen on. When it cannot tell the variants
 				// apart, try the GREETING count: an NPC says a full welcome the first time you open his window and a
@@ -142,7 +155,8 @@ namespace Faolan.Importer.Extractors
 		// are the same screen as far as the captures can say - most often one capture of it carried a trailing close
 		// window and the other did not - so handing both the same gate lets Merge keep the richer, which is exactly the
 		// old behaviour, without dropping the gates every other variant in the group had earned.
-		private static (Dictionary<string, (uint Quest, QuestState State)> Gates, int Unsplit) Discriminate(List<IGrouping<string, ConversationWalk>> classes)
+		private static (Dictionary<string, (uint Quest, QuestState State)> Gates, int Unsplit) Discriminate(List<IGrouping<string, ConversationWalk>> classes,
+			IReadOnlySet<uint> ownQuests)
 		{
 			// A capture that never showed us a quest state says nothing about which variant this is, so it cannot
 			// contribute pairs; a class of nothing BUT such entries can only ever be the fallback.
@@ -163,7 +177,12 @@ namespace Faolan.Importer.Extractors
 				// runtime's most-recent-quest tiebreak can order. Gating Casilda's 12369 greeting on "10238 Completed"
 				// (equally true, and the lowest id available) would be true from far earlier in the chain and would lose
 				// the tiebreak to a later quest, serving the wrong line.
-				var pick = pairs[key].Where(p => !blocked.Contains(p)).OrderBy(p => p.State == QuestState.Active ? 0 : 1).ThenBy(p => p.Quest).ToList();
+				// Then a quest whose goals are aimed at this NPC (see SplitConflicts), then the lowest id.
+				var pick = pairs[key].Where(p => !blocked.Contains(p))
+					.OrderBy(p => p.State == QuestState.Active ? 0 : 1)
+					.ThenBy(p => ownQuests.Contains(p.Quest) ? 0 : 1)
+					.ThenBy(p => p.Quest)
+					.ToList();
 				if (pick.Count == 0)
 				{
 					unsplit++;

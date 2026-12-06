@@ -18,6 +18,23 @@ namespace Faolan.Core.Database.Repositories
 
 		// The branches out of one screen, each with its destination screen loaded.
 		Task<ConversationEdge[]> GetConversationEdges(uint fromNodeId);
+		// One NPC's whole talk graph, bare: its talk roots and every branch out of its screens, with no screen content
+		// loaded. What the quest marker walks to find which of the NPC's grants a player can reach.
+		Task<(ConversationEntry[] Entries, ConversationEdge[] Edges)> GetConversationGraph(uint npcTemplateId);
+
+		// The branches that option `optionId` takes out of the OTHER screens of the NPC who says `fromNodeId`, each with
+		// its destination screen and the screen it leaves loaded: what the same answer does elsewhere in that NPC's
+		// dialogue, and from which menu.
+		Task<ConversationEdge[]> GetSameOptionEdgesElsewhere(uint fromNodeId, uint optionId);
+
+		// The ContentKey of one screen (what it says and which options it offers), or null when it is not stored.
+		Task<string?> GetConversationContentKey(uint nodeId);
+
+		// One screen with its content loaded, or null when it is not stored.
+		Task<ConversationNode?> GetConversationNode(uint nodeId);
+
+		// Whether any of the NPC's screens opens a hand-in's trade window (ConversationNode.TradeLineId).
+		Task<bool> TakesHandInsByTrade(uint npcTemplateId);
 		Task<Dictionary<uint, uint>> GetEscortHiddenNpcMap();
 
 		// The NPC templates whose server-opened conversation is triggered by using world object `worldObjectId`.
@@ -66,6 +83,8 @@ namespace Faolan.Core.Database.Repositories
 		Task<int> GraduateSpawnArea(uint areaId);
 		Task<int> LinkNpcSpawnsToArea(uint areaId, uint templateId, float selectedX, float selectedZ);
 		Task<NpcSpawn[]> SearchNpcSpawns(string nameSubstring, int limit = 50);
+		// The template of an NPC placed within `radius` (horizontal) of (x, z) on the map, the nearest one; null when none.
+		Task<uint?> GetNpcTemplateNear(uint mapId, float x, float z, float radius);
 		Task<bool> SetNpcSpawnAreaCreature(uint areaId, uint? templateId);
 		Task<int> UnlinkNpcSpawnsFromArea(uint areaId);
 	}
@@ -120,6 +139,54 @@ namespace Faolan.Core.Database.Repositories
 				.AsSplitQuery()
 				.Where(e => e.FromNodeId == fromNodeId)
 				.ToArrayAsync();
+		}
+
+		public async Task<(ConversationEntry[] Entries, ConversationEdge[] Edges)> GetConversationGraph(uint npcTemplateId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var entries = await ctx.ConversationEntries.AsNoTracking()
+				.Where(e => e.NpcTemplateId == npcTemplateId && e.Trigger == ConversationTrigger.Talk)
+				.ToArrayAsync();
+			var edges = await ctx.ConversationEdges.AsNoTracking()
+				.Where(e => e.From.NpcTemplateId == npcTemplateId)
+				.ToArrayAsync();
+			return (entries, edges);
+		}
+
+		public async Task<ConversationEdge[]> GetSameOptionEdgesElsewhere(uint fromNodeId, uint optionId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var npcTemplateId = ctx.ConversationNodes.Where(n => n.Id == fromNodeId).Select(n => n.NpcTemplateId);
+			return await ctx
+				.ConversationEdges.Include(e => e.From)
+				.Include(e => e.To)
+				.ThenInclude(n => n.Packets)
+				.ThenInclude(p => p.Screens)
+				.ThenInclude(s => s.Parameters)
+				.Where(e => e.OptionId == optionId && e.FromNodeId != fromNodeId && npcTemplateId.Contains(e.From.NpcTemplateId))
+				.ToArrayAsync();
+		}
+
+		public async Task<string?> GetConversationContentKey(uint nodeId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.ConversationNodes.Where(n => n.Id == nodeId).Select(n => n.ContentKey).SingleOrDefaultAsync();
+		}
+
+		public async Task<ConversationNode?> GetConversationNode(uint nodeId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx
+				.ConversationNodes.Include(n => n.Packets)
+				.ThenInclude(p => p.Screens)
+				.ThenInclude(s => s.Parameters)
+				.SingleOrDefaultAsync(n => n.Id == nodeId);
+		}
+
+		public async Task<bool> TakesHandInsByTrade(uint npcTemplateId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.ConversationNodes.AnyAsync(n => n.NpcTemplateId == npcTemplateId && n.TradeLineId != null);
 		}
 
 		// The distinct NPCs whose server-opened conversation this world object triggers. Retail's city door is the
@@ -569,6 +636,21 @@ namespace Faolan.Core.Database.Repositories
 				s.NpcSpawnAreaId = areaId;
 			await ctx.SaveChangesAsync();
 			return toLink.Count;
+		}
+
+		public async Task<uint?> GetNpcTemplateNear(uint mapId, float x, float z, float radius)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var near = await ctx.NpcSpawns.AsNoTracking()
+				.Where(n => n.MapId == mapId && n.PositionX >= x - radius && n.PositionX <= x + radius && n.PositionZ >= z - radius && n.PositionZ <= z + radius)
+				.Select(n => new { n.NpcTemplateId, n.PositionX, n.PositionZ })
+				.ToListAsync();
+			return near
+				.Select(n => (n.NpcTemplateId, DistSq: (n.PositionX - x) * (n.PositionX - x) + (n.PositionZ - z) * (n.PositionZ - z)))
+				.Where(n => n.DistSq <= radius * radius)
+				.OrderBy(n => n.DistSq)
+				.Select(n => (uint?)n.NpcTemplateId)
+				.FirstOrDefault();
 		}
 
 		public async Task<NpcSpawn[]> SearchNpcSpawns(string nameSubstring, int limit = 50)

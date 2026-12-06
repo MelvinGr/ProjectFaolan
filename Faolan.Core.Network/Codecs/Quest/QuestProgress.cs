@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Extensions;
 
 namespace Faolan.Core.Network.Codecs.Quest
 {
@@ -25,6 +26,29 @@ namespace Faolan.Core.Network.Codecs.Quest
 		public static bool AllGoalsComplete(IEnumerable<QuestGoalDefinition> goals, Func<QuestGoalDefinition, uint> progressOf)
 		{
 			return goals.Where(g => !g.Partial).All(g => progressOf(g) >= Math.Max(g.RequiredCount, 1));
+		}
+
+		/// <summary>
+		///     True when <paramref name="justTicked" /> and every goal sharing its Phase have reached their RequiredCount:
+		///     the moment a step of the quest closes and the next one opens.
+		/// </summary>
+		/// <remarks>
+		///     Goals that share a Phase are parallel objectives, open together. Retail answers each one's completion
+		///     with <c>Satisfied</c> alone and sends no <c>Advanced</c> until the whole phase is done; an <c>Advanced</c>
+		///     on the first of them tells the client the step is over, and it switches off the siblings' pickups. [V2:
+		///     the Tortage stall props, quest 14020 goals 6515, 6514, 6499 (all phase 1) in a level 1-10 barbarian
+		///     capture, frames 42510, 42731, 44140: one <c>Satisfied</c> each, no <c>Advanced</c>.] A goal with Phase
+		///     0, which the catalog does not order, is a phase of its own.
+		/// </remarks>
+		public static bool PhaseComplete(IEnumerable<QuestGoalDefinition> goals, QuestGoalDefinition justTicked, Func<QuestGoalDefinition, uint> progressOf)
+		{
+			if (progressOf(justTicked) < Math.Max(justTicked.RequiredCount, 1))
+				return false;
+			if (justTicked.Phase == 0)
+				return true;
+
+			return goals.Where(g => !g.Partial && g.Phase == justTicked.Phase && g.GoalId != justTicked.GoalId)
+				.All(g => progressOf(g) >= Math.Max(g.RequiredCount, 1));
 		}
 
 		/// <summary>
@@ -103,6 +127,62 @@ namespace Faolan.Core.Network.Codecs.Quest
 			return !IsDelivery(goal)
 				? 0
 				: goal.QuestItemId ?? goal.TrailingRefId;
+		}
+
+		/// <summary>The reserved-slot marker that says the identity beside it is an ACGHash name rather than an LDB id.</summary>
+		public const uint AcgHashMarker = 70099;
+
+		/// <summary>
+		///     The 4-character ACGHash name of the goal's target, from its first reserved slot (<c>Extra1</c> the
+		///     <see cref="AcgHashMarker" />, <c>Extra2</c> the name), or null when the slot holds none.
+		/// </summary>
+		/// <remarks>
+		///     A hand-in's trade window names each item it asks for by this: Tina's note is 3VWC, Turach's stone bricks
+		///     XE7W. A level 1-10 barbarian capture: frames 32534 and 30830.
+		/// </remarks>
+		public static string? TargetAcgHash(QuestGoalDefinition goal)
+		{
+			ArgumentNullException.ThrowIfNull(goal);
+			if (goal.Extra1 != AcgHashMarker || goal.Extra2 == 0)
+				return null;
+
+			Span<byte> name = stackalloc byte[4];
+			name.WriteU32Be(0, goal.Extra2);
+			return System.Text.Encoding.Latin1.GetString(name);
+		}
+
+		/// <summary>
+		///     The items the quest giver hands over when the quest starts: each delivery's item that no other goal of the
+		///     same quest has the player acquire, with the count the delivery asks for.
+		/// </summary>
+		/// <remarks>
+		///     A delivery of something the quest itself has the player fetch (the Quarry's stone bricks, a looted head, the
+		///     Sparkling Blue Stones) is earned, not given, so its item is left out. What remains is carried in from the
+		///     giver: Laranga's letter to Tina, a note to Redrik. Retail grants it in the same burst that starts the
+		///     quest, a DispatchAddItem into the quest container just before the QuestFullUpdate (1-10 barbarian capture,
+		///     packet 31396: item 222055 "Personal Letter" ahead of quest 10287 "The Barmaid", whose first goal hands it to
+		///     Tina). An item fetched by an earlier quest of the chain is still listed; the caller grants only what the
+		///     player does not already hold.
+		/// </remarks>
+		public static IReadOnlyList<(uint ItemId, uint Count)> HandedOverItems(IEnumerable<QuestGoalDefinition> goals)
+		{
+			var all = goals.ToList();
+			var acquired = all.Where(g => !IsDelivery(g))
+				.SelectMany(g => g.GoalType switch
+				{
+					QuestGoalType.CollectItem => new[] { g.TrailingRefId },
+					QuestGoalType.LootFromNpc => new[] { g.QuestItemId ?? 0 },
+					_                         => [g.QuestItemId ?? 0]
+				})
+				.Where(id => id != 0)
+				.ToHashSet();
+
+			return all.Where(IsDelivery)
+				.Select(g => (ItemId: DeliveryItemId(g), Count: Math.Max(1u, g.RequiredCount)))
+				.Where(d => d.ItemId != 0 && !acquired.Contains(d.ItemId))
+				.GroupBy(d => d.ItemId)
+				.Select(grp => (grp.Key, grp.Max(d => d.Count)))
+				.ToList();
 		}
 
 		/// <summary>
@@ -336,9 +416,23 @@ namespace Faolan.Core.Network.Codecs.Quest
 			if (string.IsNullOrEmpty(targetName) && targetTemplateId is not > 0)
 				return null;
 
+			return MatchingGoals(goals, triggerType, targetName, targetTemplateId).FirstOrDefault();
+		}
+
+		/// <summary>
+		///     Every goal of <paramref name="triggerType" /> aimed at the NPC, in sequence order. A quest can send the
+		///     player to the same NPC twice - "The Barmaid" hands Tina the letter (goal 400), then asks her about Nadini
+		///     (goal 7363) - so a trigger must be able to reach the later goal once the earlier one is done.
+		/// </summary>
+		public static IEnumerable<QuestGoalDefinition> MatchingGoals(IEnumerable<QuestGoalDefinition> goals, QuestGoalType triggerType, string targetName,
+			uint? targetTemplateId = null)
+		{
+			if (string.IsNullOrEmpty(targetName) && targetTemplateId is not > 0)
+				return [];
+
 			return goals
 				.OrderBy(g => g.Sequence)
-				.FirstOrDefault(g => g.GoalType == triggerType && TargetsNpc(g, targetTemplateId, targetName));
+				.Where(g => g.GoalType == triggerType && TargetsNpc(g, targetTemplateId, targetName));
 		}
 
 		/// <summary>

@@ -35,6 +35,9 @@ namespace Faolan.Importer.Rdb
 		// `NumGemSlots` - how many gems the item can take.
 		private const uint GemSlotsPropertyField = 114;
 
+		// `MaxStackSize` (the client's stat 0xD4) - how many one inventory cell holds.
+		private const uint MaxStackSizePropertyField = 212;
+
 		// Where the item may be WORN. All three are the client's own stat ids (aoc-client-stat-names.tsv) and
 		// all three are present on every decrypted template: `Placement` is the slot BITMASK (0 = not equippable),
 		// `DefaultPos` the preferred slot when the mask offers several, `OccupySlots` everything the item consumes
@@ -244,6 +247,55 @@ namespace Faolan.Importer.Rdb
 			return true;
 		}
 
+		/// <summary>
+		///     Sets <see cref="Item.MaxStackSize" /> from each keyed item's template and touches nothing else, for a database
+		///     whose other item columns must stay as they are (the <c>rdb-item-stacks</c> module).
+		/// </summary>
+		/// <returns>The templates read, and the items whose stack size changed.</returns>
+		public static async Task<(int Read, int Changed, int Stackable)> ImportStackSizesAsync(DatabaseContext db, string rdbDir, string? cdnBase = null)
+		{
+			ArgumentNullException.ThrowIfNull(db);
+			using var rdb = new RdbReader(rdbDir, cdnBase);
+			var entries = new Dictionary<uint, RdbReader.Entry>();
+			foreach (var e in rdb.EntriesOfType(ItemTemplateTypes[0]))
+			{
+				if (e.Size > 0 && rdb.CanRead(e))
+					entries[e.Id] = e;
+			}
+
+			var items = await db.Items.Where(i => i.Key.Key1 != 0 || i.Key.Key2 != 0 || i.Key.Key3 != 0 || i.Key.Key4 != 0).ToListAsync();
+			int read = 0, changed = 0;
+			foreach (var item in items)
+			{
+				if (!entries.TryGetValue(item.Id, out var entry))
+					continue;
+
+				byte[] template;
+				try
+				{
+					template = rdb.ReadDecrypted(entry, [item.Key.Key1, item.Key.Key2, item.Key.Key3, item.Key.Key4]);
+				}
+				catch
+				{
+					continue;
+				}
+
+				if (template.Length < 12 || template.ReadU32Le(0) != ItemTemplateTypes[0] || template.ReadU32Le(4) != item.Id || template.ReadU32Le(8) != MarkerItem)
+					continue;
+
+				read++;
+				var maxStack = ItemTemplateProperties.Parse(template.AsSpan(12)).Fields.GetValueOrDefault(MaxStackSizePropertyField);
+				if (maxStack == item.MaxStackSize)
+					continue;
+
+				item.MaxStackSize = maxStack;
+				changed++;
+			}
+
+			await db.SaveChangesAsync();
+			return (read, changed, items.Count(i => i.MaxStackSize > 1));
+		}
+
 		public static async Task<Result> ImportAsync(DatabaseContext db, string rdbDir, string? dumpDir = null, string? cdnBase = null)
 		{
 			using var rdb = new RdbReader(rdbDir, cdnBase);
@@ -282,6 +334,7 @@ namespace Faolan.Importer.Rdb
 				flagsAdded = 0,
 				bindFieldsAdded = 0,
 				gemSlotsAdded = 0,
+				stackSizesAdded = 0,
 				placementAdded = 0,
 				weaponDamageAdded = 0,
 				attackRangeAdded = 0,
@@ -404,6 +457,14 @@ namespace Faolan.Importer.Rdb
 				{
 					item.GemSlots = gemSlots;
 					gemSlotsAdded++;
+				}
+
+				// How many one cell holds. Absent reads as 0, an item that does not stack.
+				var maxStack = properties.Fields.GetValueOrDefault(MaxStackSizePropertyField);
+				if (maxStack != item.MaxStackSize)
+				{
+					item.MaxStackSize = maxStack;
+					stackSizesAdded++;
 				}
 
 				// Where the item can be worn. Absent reads as 0, which for `Placement` is the answer for the
@@ -632,6 +693,8 @@ namespace Faolan.Importer.Rdb
 			if (bagsAdded > 0)
 				Console.WriteLine($"  bag capacities (field 104) set on {bagsAdded} item(s).");
 
+			if (stackSizesAdded > 0)
+				Console.WriteLine($"  MaxStackSize (field 212) set on {stackSizesAdded} item(s); {items.Count(i => i.MaxStackSize > 1)} stack.");
 			if (gemSlotsAdded > 0)
 				Console.WriteLine($"  NumGemSlots (field 114) set on {gemSlotsAdded} item(s); {items.Count(i => i.GemSlots > 0)} are socketable.");
 

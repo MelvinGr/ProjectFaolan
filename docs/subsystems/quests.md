@@ -78,10 +78,11 @@ mechanism itself is real.
 | `LootFromNpc` | `LootService` when an item leaves a corpse bag | the bag's source NPC (template, name as fallback) and the item id |
 | `TalkToNpc` | `ConversationService` on the NPC greeting | the target template, `TargetName` as fallback. Solves the goal (jumps to required) rather than +1, so a "deliver N to X" hand-in completes in one talk |
 | `Escort` | the `UseObject` handler, on the object that plays the escortee's farewell | `TrailingRefId` — the escortee's template, resolved from `ConversationNode.TriggerWorldObjectId`, see below |
-| `ReachArea` | the move handler, per accepted move | the goal's region if it has one, else a 40-unit radius around its map marker |
+| `ReachArea` | the move handler, per accepted move; the pinned NPC's dialogue for a pin an NPC stands on | the goal's region if it has one, else a 40-unit radius around its map marker |
 | `CollectItem` | any item reaching the inventory | `TrailingRefId == item template id` |
 | `UseItem` | `UseInventoryItem`, on the right-click that applies the item's own effect | `TrailingRefId == item template id` |
-| `UseWorldObject` | the `UseDynel` handler, on the begin phase of a world-object use | `TargetWorldObjectId == the used object`, plus `QuestItemId` held if it names one |
+| `UseWorldObject` | the `UseDynel` handler, on any phase of a world-object use (only the begin phase says "It is locked") | `TargetWorldObjectId == the used object`, plus `QuestItemId` held if it names one |
+| `SelectNpc` | the `LookAtIIR` handler, when the player targets an NPC (no greeting or range involved) | the target template, `TargetName` as fallback. Typed from the client's find kind (`QuestGoalKind.FindNpc`, tag 8): "The Doomed Prisoners" (12943) ticks each prisoner on its select |
 
 **`UseItem` is not `CollectItem` with a different name.** A collect is satisfied by holding the item; a use, by
 consuming it. The one shipped `Use` goal — *"Use the Vial to Capture
@@ -329,7 +330,8 @@ and the marker is only a map pin.
 ## A quest pays what its own record advertised — and nothing where the record is silent
 
 Completing a quest pays the experience and money the quest's own record states: `QuestDefinition.XpReward`
-(`Quest_c` @+0x28) and `MoneyReward` (@+0x20), through `QuestRewardService.GrantCompletionRewards`. Both the
+(`Quest_c` @+0x28) and `MoneyReward` (@+0x20), through `QuestRewardService.GrantCompletionRewards` - or, for a
+quest with a reward window, with the answer to it (see the reward window below). Both the
 objective path (`QuestProgressionService.CompleteObjective`) and the turn-in path
 (`ConversationService.TryTurnInQuests`) pay at their own state flip, so a quest is paid exactly once whichever
 way it completes.
@@ -359,14 +361,46 @@ corpus by `QuestRewardListsCorpusTests`):
 
 | list | is | source | we |
 |---|---|---|---|
-| `obj1` | this quest's granted items | harvested (`QuestRewardOptions`, `Optional = false`) | grant at completion (`GrantCompletionRewards`) |
-| `obj2` | this quest's choose-one | harvested (`Optional = true`), or the `QuestRewardNotifyIIR` offer | offer at completion |
+| `obj1` | this quest's granted items | harvested (`QuestRewardOptions`, `Optional = false`) from the record or the offer | listed in the reward window, granted with its answer |
+| `obj2` | this quest's choose-one | harvested (`Optional = true`) from the record or the offer | listed in the reward window, the picked one granted |
 | `obj3` | the line's granted items | the client catalog (`QuestLineRewards`) | preview in the journal on every non-last step |
 | `obj4` | the line's choose-one | the client catalog | preview likewise |
 
 On a line's last step the line reward folds into the quest's own set — 574 captured last-step records carry their
 line's catalog lists as `obj1`/`obj2` — so a final quest with nothing harvested grants and offers the line's lists
 (`GetQuestGuaranteedRewards` / `GetQuestRewardOptions`), as the corpus observes.
+
+**The reward window carries both of the quest's own lists.** `QuestRewardNotifyIIR`'s offer is
+`[quest][granted count][granted…][option count][options…][5 trailing words]`: `obj1` then `obj2`, each element ending
+in its quantity. Every quest that rewards an item opens it, including one with nothing to choose: in the 1-10
+barbarian capture quests 14030, 14023 and 10360 send granted items and an empty option list, and the client answers
+each with index 0. The items arrive only after that answer, granted items first and then the pick, in the burst
+that ends with the confirm. So `QuestRewardService.OfferOnCompletion` sends both lists (on the turn-in path too), and
+`TryGrant` grants both. The confirm's trailing block is `(0,0,0,2,0)` after every captured pick (0, 1 and 2 alike),
+so it is not an echo of the index. [V1: Faolan.Tests/QuestRewardCodecTests.cs]
+
+**A quest with a reward window pays its experience and money with the answer, not at completion.** Quest 12875's
++140 and 12261's +52 arrive with their picks (a level 10-13 barbarian capture, frames 36774 and 98739), so
+`GrantCompletionRewards` pays only a quest with no item reward, and `TryGrant` pays the rest after the items: the
+wallet, then the experience, then the confirm, the order 13012's claim arrives in (frames 38464-38475).
+
+**A full backpack holds the reward until the player claims it.** The same capture fills the backpack before
+quests 13012 and 12944 complete:
+
+| step | wire | `QuestRewardService` |
+|---|---|---|
+| completion | the offer with trailing `(1,0,0,3,1)` instead of `(1,0,0,1,1)` | `OfferOnCompletion` asks `IEconomyOutbound.HasRoomFor` |
+| each pick while full | the confirm with trailing `(1,0,0,0,1)`, no item, no money, no experience; the client warns the inventory is full and keeps the window up | `TryGrant` sends the held confirm and records nothing |
+| cancel, log out or disconnect | nothing: the client parks the claim on its minimap | the reward stays owed (completed, `RewardChosenPos` null) |
+| the minimap claim | c2s `RequestNextQuestPendingReward([ID32 self])` | `OfferNextPending`: the earliest completed quest with an unanswered window |
+| the re-offer | the same offer, trailing `(1,0,0,1,1)` | then the exchange runs as usual |
+
+The player retried 13012's window four times (frames 38028-38111), cancelled it, then deleted an item and clicked the
+claim (38418, 38445); between the last held pick and the claim the client sends nothing about the reward, for 12944
+too (64450-64686). No server message carries the "inventory full" warning either: the held confirm is the only
+answer to a pick. `HasRoomFor` uses the grant's own placement rule (a stack held first, then one
+free cell per item), and the reward is all or nothing: it is held whole rather than paid in part.
+[V1: Faolan.Tests/QuestRewardCodecTests.cs]
 
 **Retail never sends the player's experience in a stat update.** Measured over the whole corpus with
 `--report quest-xp`: 10,016 `StatUpdateIIR` stat blocks parse cleanly, carrying 20,213 records across
@@ -414,6 +448,27 @@ quest silently un-completable, which reads in-game as an engine bug.
 The quest-pickup node path (a `QuestItemEffect` dynel) therefore only resolves which item to hand over
 (`ResolveCollectPickupItem`) and lets the grant do the counting; advancing in both places double-counts.
 
+A pickup hands over its own item (`WorldObject.PickupItemId`) and nothing else, and only while a collect goal wants
+it. The object's message names no item, so the pairing comes from the captures: the player's UseDynel on the object
+and the DispatchAddItem about three seconds later (`QuestPickupExtractor`, the `quest-pickups` module). The Tortage
+market stalls give a Rolling Pin, a Roll of Leather and a Meat Cleaver (a level 1-10 barbarian capture, frames
+42480-44140); handing over the first open collect goal's item instead credited *Sparkling Blue Stones* for them. A
+pickup no capture used and no identical object explains gives the one item an open goal wants when exactly one is
+wanted, and nothing when several are (`QuestProgressionService.PickupItemFor`).
+
+The three seconds are a gather. Retail answers the use with an `ObjectInteraction` record: the player kneels into
+`social_item_accept_2` for 3.2 s under the `GenericSimpleDynelPickup` progress bar, and the item, the goal update and
+the prop's fade follow when it ends. All 59 captured pickups send the same record, slot 24 with the same localized keys
+(`BehaviorAnimations.PlayerGatherPickup`, byte-exact against frame 42486). `BehaviorService.StartPickupGather` sends it,
+then grants on a timer. A second use of the object while the gather runs is ignored, a use of another object replaces
+it, and the item is asked for again when the timer fires, since another pickup may have filled the goal meanwhile.
+
+Moving cancels the gather, and the client decides that, not the server: the moment the player moves it sends the gather
+back as `ObjectInteraction` phase 0x0002 beside its move. Retail answers with the abort that drops the progress bar,
+which is that cancel at seq 0x0007 without its `anim_random` (`BehaviorAcks.ObjectActionCancelAbort`, byte-exact
+against a 5-10 bear shaman capture, 6345 -> 6352 and 97338 -> 97343), and pays nothing. Retail also aborts a gather
+itself when combat starts (a level 1-10 barbarian capture, frame 25158); that path is not built.
+
 An item the `Items` catalog does not hold cannot be granted at all (`GrantItemToBackpack` needs the row), so
 those objectives cannot complete — 51 of the 74 referenced items are uncatalogued. They ship in the RDB
 but their templates are `RDBH`-encrypted with a per-item key only a capture yields, so this is a catalog-coverage
@@ -437,12 +492,13 @@ than watching a node dissolve for nothing.
 ## A goal update has three shapes, and the quest picks which one
 
 What a goal move puts on the wire is decided by the state of the quest, not by the goal or by what triggered
-it. There are exactly three shapes across the corpus:
+it. There are four shapes across the corpus:
 
 | the goal | what retail sends |
 |---|---|
 | moved, still short of its count | `QuestGoal(Progress)` |
-| met, and the quest still has an unfinished goal | `QuestGoal(Satisfied)`, `QuestGoal(Advanced)` |
+| met, and a goal of the same phase is still open | `QuestGoal(Satisfied)` |
+| met, its phase is done, and the quest still has an unfinished goal | `QuestGoal(Satisfied)`, `QuestGoal(Advanced)` |
 | met, and that was the last one | `QuestGoal(Satisfied)`, `QuestIIR` 2 (active), `QuestIIR` 4 (completed) |
 
 Two things follow that are easy to get wrong in either direction.
@@ -451,6 +507,50 @@ Two things follow that are easy to get wrong in either direction.
 as that goal's own `Satisfied`; the successor's `Satisfied` lands whenever the successor is actually solved,
 which in the corpus is 34 s to 8 minutes later. All ten sightings are that pair, on four quests:
 12371 g3495→g3497, 10238 g1448→g3490, 12369 g7134→g3492 and 10287 g400→g7363.
+
+**Goals that share a phase are open together, and none of them is left behind until all are met.** The three
+Tortage stall props of 14020 (goals 6515, 6514 and 6499, all phase 1) each answer with a lone `Satisfied`, and the
+third completes the quest and grants 14030, the walk back to the Blacksmith, in the same burst. An `Advanced` on the first one tells the client the step is over, and it switches the
+other two props off. `QuestProgress.PhaseComplete` is the gate.
+
+**One talk hands over everything the phase owes the NPC.** 14030 has three phase 1 talk goals on the Blacksmith
+(6509, 6516 and 6517), one per stall item. Retail satisfies all three in one burst, each goal's `Satisfied` right
+after the `DispatchRemoveItem` of its item, and then completes the quest. This is in a level 1-10 barbarian
+capture, frames 46679-46830. So a talk advances every open goal of the first open goal's phase. A later phase
+still waits for a talk of its own: *The Barmaid*'s second goal on Tina (7363) is phase 2. The hand-in greeting
+is gated on 14030 itself. When a screen's variants could be gated on more than one active quest, the importer
+prefers the quest whose goals are aimed at that NPC (`ConversationVariants.SplitConflicts`).
+
+**A quest the NPC's own dialogue finishes is finished on the answer, not the greeting.** When one of the NPC's
+dialogue branches grants a quest's successor, that quest's spoken goals on the NPC wait for the answer that grants
+it (`QuestProgressionService.AdvanceTalkGoals`, `grantedHere` and `finishing`); hand-ins stay with the trade window.
+The answer then sends the goal's `Satisfied`, the completion and the successor's detail after the NPC's line and
+before the answer list, where a grant goes. Five such quests in the shipped data are captured this way, in a
+1-10 barbarian capture: *The Guard* (10286 g399) on Laranga's "[ACCEPT]I'll bring her your note." (frame 31385),
+*The Blacksmith* (10320 g436) on Turach's "This river won't dam itself" (22562), *The Barmaid* (10287 g7363) on Tina's
+"Then I'll see you tonight. (Night)" (32587), *Trainer of Rogues* (11317 g1947, 34222) and *The Red Hand Guard*
+(13041 g4833, 40839). Met on the greeting, *The Barmaid* completed before the player had asked Tina about Nadini.
+*The Trainer of Mages* (10928) is the one uncaptured member, chained by hand to *Rescue Arias* (10830) as its rogue
+twin is (`QuestGoalWiring`), so Cramaleico finishes it and offers its reward window on the answer that grants 10830
+rather than on the greeting. His "Do we have a deal?" screen offers "Yes." beside "You ask much from a complete
+stranger."; the captures only walked the second, whose "I'll do it." reaches "The only sensible choice! ...Take this
+with you" (`{resolvegoal}`, the 10830 grant). "Yes." is wired by hand to that same screen.
+
+**A delivery goes through the NPC trade window, never through the greeting.** Every retail hand-in has the same
+shape. The player picks the hand-in answer, and the NPC says its "hand it over" line ("My thanks. May I see?"
+for the Blacksmith). Then the server sends `KnubotStartTrade`, and the rest of the screen waits. When the client
+answers `KnubotFinishTrade`, the server takes each item with its goal's `Satisfied`, completes the quest, and
+says the closing line ("This is a fine haul, my friend."). The captures hold 20 windows across 16 lines and 13
+NPCs, including Turach's bricks and Tina's note. A level 1-10 barbarian capture shows the Blacksmith's whole
+exchange, frames 46679-46830.
+
+The window is built, not replayed (`KnubotStartTradeCodec`). It has one entry per open delivery goal aimed at the
+NPC: the goal's ACGHash name for the item (`QuestProgress.TargetAcgHash`), the goal's count, and the quest-bag
+slot that holds the item. After the entries comes the line's own parameter block under the window's fixed root
+(`KnubotTradeWindows.Title`). Which line a window follows is in the captures only, so the opt-in
+`conversation-trades` import module stamps it on the screen (`ConversationNode.TradeLineId`). An NPC with such a
+screen keeps its delivery goals out of the greeting's talk advance, and `ConversationService.FinishTrade`
+satisfies them. Retail also sends a `DispatchUpdateCash` (+0) first on FinishTrade; this server does not.
 
 **A `QuestIIR` means the quest changed state, so it appears only on the third shape.** The fourteen captured
 `Progress`/`Advanced` frames carry none — an active-refresh after every objective tick is a packet retail does
@@ -554,6 +654,12 @@ and the capture:
   - **g3492** = `UseWorldObject` on the Acheronian Gate (975369919), with the key (193186) required in hand.
     Retail's order (`Hoxxling_mage-heraldofxotli_login_gameplay`): fr12193 the player selects the gate dynel,
     fr12196 sends the use, fr12204 g3492 ticks 1/1, fr12205 the quest completes.
+  - **Without the key the gate stays shut.** While an active, unfinished `UseWorldObject` goal names the object and
+    the player is not holding its `QuestItemId`, the use answers "It is locked. You need the key." and skips the
+    open on both phases of the click (`QuestProgressionService.IsLockedByQuest`). Opening it anyway reads as the
+    objective solved while the credit never comes and the key is still in Saddur's bag. Retail opens the gate only
+    in the frame that credits g3492 [V2: 1-10 barbarian capture fr17036 `object_open` + g3492 Satisfied, key
+    looted fr16850].
 
   Markers alone cannot type these: g3492's `(524, 755)` sits ~3 u from both Saddur's spawn `(521, 757)` and the
   "Acheronian Gate" object `(523.4, 754.7)`, so the goal's own name is what settles it. And a `ReachArea` at that
@@ -598,9 +704,18 @@ hand-in does. The delivery removal is in the corpus too: in `..._play2` the slot
 The two orderings are retail's: the unlock's removal lands after its completion packets and the delivery's before.
 `ConsumeRequiredItem` is called after `CompleteObjective` for exactly that reason.
 
-Only the `UseWorldObject` half is wired, because it is the only one whose goal names the item it spends
-(`QuestItemId` — 12369's gate goal names 193186). *"Free Casilda"* spends a key belonging to an earlier quest's goal
-and no column says so, so wiring it would mean inventing the link.
+Two goals name what they spend. A `UseWorldObject` goal names its key in `QuestItemId` (12369's gate goal names
+193186). Any other goal that uses up an earlier goal's item names it in `QuestGoalDefinition.SpentItemId`, which the
+opt-in `quest-spent-items` module harvests from the captures (`QuestSpentItemExtractor`): a quest-bag removal that
+follows a goal's Satisfied within one burst and is no goal's own hand-over. *"Free Casilda"* (5745) spends the
+Scavenger's Key (319224) this way: in a level 1-10 barbarian capture the goal is satisfied and 13480 completes in
+packet 5746, the chain's visual changes and the key leaves the bag in 5756. A hand-in runs the other way round, each
+item leaving before its own goal's Satisfied, which is how the module tells the two apart. `ConsumeRequiredItem`
+takes either item when its goal reaches its count; a spent item nothing demanded is simply not taken if it is gone.
+
+**The giver turn-in completes only a quest whose every goal is done** (`QuestProgressionService.EveryGoalComplete`),
+never one whose primary goal alone is full. *"Shipwrecked V"* (12371) is full at 3 collected bricks while *"Deliver 3
+stone bricks to Turach"* is still open, and completing it on the greeting would skip the hand-in that takes the bricks.
 
 ## Turn-in: the text goes out first, the state follows it
 
@@ -633,7 +748,9 @@ the turn-in line. `TryTurnInQuests` and `AdvanceTalkGoals` therefore both run af
 **Not every quest ends at a giver.** In the same captures, 13479 (*The Scavenger*) and 13563 (*The
 Scavenger's Key*) complete on the kill and the loot with no dialogue at all — goal satisfied, `QuestIIR`
 2 → 4, and the next stage granted in the same burst. A chain stage supersedes where its goal is met; only the
-talk-goal stage (13480) completes in a conversation.
+talk-goal stage (13480) completes in a conversation. *Dead Men's Tools* (14020) supersedes to 14030 the same way, on its third
+pickup. No wire field states a chain, so each one is seeded in `QuestGoalWiring`, and a missing seed ends the
+line silently at the stage before it.
 
 ## The marker over a giver's head: silver is "not yet", never "in progress"
 
@@ -690,6 +807,13 @@ Alyssa sits on a four-step line ending in *"Report back to Alyssa"* and goes sil
 granting hers (`Hoxxling_…_login_gameplay2`: grant at frame 9603, `0x01` at frame 9611). Both are "carrying
 the giver's quest"; the marker differs because what is *left to grant* differs.
 
+Another archetype's Destiny step is never outstanding. Nadini grants all four *Awakening I* trainer quests (10928
+mage, 10998 warrior, 11317 rogue, 11369 priest) and her dialogue branches on the class, so each character can reach
+only one of them. Retail clears her marker the instant a rogue takes 11317, with the other three untaken (a level
+1-10 barbarian capture: `0x04` at frame 33048, 11317 granted at 33502, `0x00` from 33517 on). The quest rows carry no
+class, so `QuestMarkerResolver` reads the archetype off the line's catalog name (*[Destiny Rogue 5-9] The Awakening
+I*; the catalog says *Warrior* for the Soldier archetype) and skips a step whose archetype is not the player's.
+
 **Silver is therefore not simply "your level is too low"**, which is how the community documents the grey
 `!`, nor simply "the chain has not reached them". Alyssa goes gold → silver within 58 seconds, and a
 level cannot drop.
@@ -742,6 +866,21 @@ delta and the gaps either side of the band hold no observation at all:
 
 * quest above the player: lit at −2, dark at −7 → `−7 < T ≤ −2`
 * quest below the player: lit at +1, dark at +56 → `1 < T ≤ 56`
+
+A giver's own grants take the upper cutoff too (`QuestMarkerResolver.AboveLitBand`): a quest more than two
+levels above the player is not on offer, so it lights neither gold nor silver from the giver fold and the NPC falls
+through to the chain rule. Sassan is the case: he grants *Sassan's Hut* (level 5) and *Under Your Skin* (level 10),
+and retail takes him dark the instant the first is accepted, gold again only later on (a level 1-10 barbarian
+capture, frames 32204 and 106208). The lower cutoff is not applied to grants: its gap is fifty levels wide.
+
+**A grant the dialogue cannot reach yet is silver, not gold.** Retail lights Idogbe gold for "Gutting the Beasts"
+(14795), then silver from the moment it is taken while "Evil Deeds of Evil Men" (14792) is still untaken, and gold again
+just before granting it (a 5-10 bear shaman capture, frames 73686, 74305, 107542). His 14792 hangs off a branch gated
+on holding "Traces of the Past" (10607). `QuestMarkerResolver.DialogueGatedGrants` walks the NPC's talk graph with the
+runtime's own picks (the map's roots, the latest-quest gate, the unconditional fallback) and any grant it cannot reach
+counts as outstanding but not offerable. Laranga is the same case: once "Stalkers in the Wild" (12938) is held, his
+Tortage greeting offers nothing, so "Brutal Pirates" (14013) keeps him silver. A grant no root reaches under any quest
+state is a harvest gap and is not counted.
 
 **Necessary, not sufficient.** Being in an untouched line only lights an NPC 20% of the time, so level is
 the second gate rather than a replacement — and neither cutoff can be narrowed further here, since picking a
@@ -871,6 +1010,16 @@ A `51200` reference does not by itself make a goal a reach objective. Goal 11712
 `RequiredCount 3`, so its region *scopes* the objective rather than being it — confirmed by its
 text, *"Overcome the Emperor's Manifested Nightmares"*, which is a defeat objective inside that room.
 
+**A pin with an NPC standing on it is that NPC, not a place.** "The City of Tortage" (12373, goal 3498) is pinned
+0.5 u from Laranga, and retail never completes it by walking up: in a level 1-10 barbarian capture and a 5-10 bear
+shaman capture the player stood 1-3 u from him for seconds without it firing, and it completed on the dialogue pick
+that grants "The Blacksmith" (10320), its Satisfied and completion riding the grant's frame (22062-22082 and 3369).
+So a goal with no region whose pin has a placed NPC within 2 u (Laranga, Varinia 0.3 u, Zefat 1.0 u; the next
+nearest NPC to any pin is 4.5 u off) is not a proximity target: `QuestProgressionService.SolveMarkerGoalsOf` solves
+it when that NPC's dialogue hands over a quest. While it is open the NPC wears the gold '?', as for a talk goal
+(Laranga is 0x04 until the pick, 0x01 after it, in both captures). Solving it by proximity first leaves the player past the greeting
+retail serves at that moment, gated on the quest still being active, so the NPC has nothing to say.
+
 ## Wiring is bootstrap-only
 
 The harvested goal carries the wire fields; the *server trigger* fields (`GoalType`, `TargetName`,
@@ -926,6 +1075,17 @@ They are also read differently. The visibility map deliberately reveals a gated 
 (killing Tuut completes the only quest that reveals him, so without the widening his looted-for key would become
 unobtainable); `GetStoryKillTargets` is a property of the
 target and does no such widening.
+
+A placement that no goal names is staged by the spawn row itself: `NpcSpawn.ShowWhileQuestId` streams that one spawn
+only to a player holding the quest active (`ZonePopulationLoader` stamps it as the spawn's sole `GateQuestIds`
+entry). Ulric and Quesado in the Noble District alley are staged for *The Traitor* (11179): a level 1-10 barbarian
+capture streams them at frame 73780 while it is active, and never on the earlier night visits a few dozen units
+away. Editorial, like the goal flag.
+
+An NPC a quest brings who then stays is staged by `NpcSpawn.ShowFromQuestId` instead (`WorldEntity.ShowFromQuestId`):
+streamed once the player holds the quest, active or completed. Si-Khu stands in the Thirsty Dog, on the inn door's
+arrival point, from *Letter to the King I* (12562) on: in the same capture Tina's `SiKhuSpawn` event spawns him as she
+grants it (frame 75048), the earlier visits to the inn never stream him, and the later ones always do (77996, 86742).
 
 Membership is set by hand, not derived from "a `Kill` goal that has a `TargetName`": `NoRespawn` caps a goal at
 however many spawns exist, so a derived rule turns quest 12057 (*kill 9 Vanir Polluters*, 8 spawns in the world)
@@ -1015,6 +1175,19 @@ a second set. It is deliberately not backpack-only: a quest item lives in the Qu
 
 The removal is in the corpus: the delivered item's slot empties just before the delivery completes (see the quest
 container section above).
+
+**What the giver hands over arrives with the quest.** A delivery whose item no other goal of the same quest has
+the player fetch is carried in from the giver, so `QuestProgress.HandedOverItems` lists it and
+`QuestProgressionService` grants it as the quest starts, on an accepted grant and on a supersession alike, before
+the quest's `QuestFullUpdate`. That is retail's order: Laranga's *"The Barmaid"* (10287) adds 222055 *Personal
+Letter* to the quest container in the same burst as the quest's full update (a level 1-10
+barbarian capture, frame 31396). A delivery of something the quest itself fetches (the Quarry's bricks,
+a looted head) is earned and left out, and a count the player already holds is not granted again.
+
+**A quest can send the player to the same NPC twice.** *"The Barmaid"* hands Tina the letter (400), then asks her
+about Nadini (7363). The talk trigger takes the first goal on that NPC that is still open
+(`QuestProgress.MatchingGoals`), so the second visit reaches the second goal rather than re-matching the finished
+first one.
 
 ### The escort ends at the city door, and the farewell follows the completion
 

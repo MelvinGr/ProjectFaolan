@@ -73,6 +73,25 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     The abort for an object action the client cancels - a quest pickup's gather, which the client drops the
+		///     moment the player moves and reports as ObjectInteraction phase 0x0002.
+		/// </summary>
+		/// <remarks>
+		///     Retail's answer is the cancel itself, carried at seq 0x0007 with the client's <c>anim_random</c> (field 4)
+		///     dropped and its tail, the gather's own, echoed unchanged. Byte-exact against both captured pairs in a 5-10
+		///     bear shaman capture (6345 -&gt; 6352, 97338 -&gt; 97343). The args round-trip through
+		///     <see cref="CommandMessage" />, which writes them back in field order, as the client sent them.
+		/// </remarks>
+		public static BehaviorControlCenterIIR ObjectActionCancelAbort(byte[] cancelPayload, uint instance)
+		{
+			var cancel = ParseRequest(cancelPayload);
+			var message = cancel.Args.FromProtobuf<CommandMessage>();
+			message.ResetAnimRandom();
+
+			return new BehaviorControlCenterIIR(instance, AbortSeq, cancel.BehaviorId, message.ToProtobuf(), cancel.Tail.ToArray());
+		}
+
+		/// <summary>
 		///     The same abort for a cast the server opened rather than the client - today only Rest.
 		/// </summary>
 		/// <remarks>

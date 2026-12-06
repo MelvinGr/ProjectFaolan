@@ -214,8 +214,11 @@ namespace Faolan.Core.Database.Repositories
 				.Where(o => o.QuestId == questId)
 				.OrderBy(o => o.Pos)
 				.ToArrayAsync();
+
+			// Only the choose-one rows: the granted ones are the window's other list (GetQuestGuaranteedRewards). A quest
+			// whose harvested set is all granted offers no choice, and the catalog is still not consulted for it.
 			if (harvested.Length > 0)
-				return harvested;
+				return harvested.Where(o => o.Optional).ToArray();
 
 			var quest = await ctx.QuestDefinitions.AsNoTracking().FirstOrDefaultAsync(q => q.QuestId == questId);
 			if (quest == null || quest.NextQuestId != null)
@@ -345,7 +348,7 @@ namespace Faolan.Core.Database.Repositories
 			{
 				var rows = await ctx.QuestDefinitions.AsNoTracking()
 					.Where(q => chunk.Contains(q.QuestId))
-					.Select(q => new QuestLineMembership(q.QuestId, q.QuestLineId, q.Level, q.JournalSequence))
+					.Select(q => new QuestLineMembership(q.QuestId, q.QuestLineId, q.Level, q.JournalSequence, q.Line.Name))
 					.ToArrayAsync();
 				foreach (var row in rows)
 					result[row.QuestId] = row;
@@ -494,6 +497,7 @@ namespace Faolan.Core.Database.Repositories
 	}
 
 	// The quest-marker rules' view of a definition: its line, its level (the silver band), its step (the
-	// line-reached gate). See IWorldRepository.GetQuestLineMembership.
-	public sealed record QuestLineMembership(uint QuestId, uint QuestLineId, uint Level, uint JournalSequence);
+	// line-reached gate) and its line's internal name (the archetype a Destiny line is for). See
+	// IWorldRepository.GetQuestLineMembership.
+	public sealed record QuestLineMembership(uint QuestId, uint QuestLineId, uint Level, uint JournalSequence, string? LineName = null);
 }

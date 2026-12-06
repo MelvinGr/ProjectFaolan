@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -117,9 +118,52 @@ namespace Faolan.GameServer.Economy
 			var capacity = isQuestItem
 				? 48 // quest tab holds 48 (NewContainer(QuestKind, 48))
 				: await BackpackCapacity(characterId); // backpack = 24 base + the equipped bag's extra slots
+
+			// A stackable item tops up the stacks the player already holds before it takes a free cell, and only what
+			// does not fit there goes on. Retail answers an arrival on a stack with one DispatchSetItemStat StackSize
+			// carrying the new total and no DispatchAddItem: a level 1-10 barbarian capture, frames 6796 to 12481, a
+			// looted Gold Tooth climbing Bag slot 2 from 2 to 9, and the Quarry Stonebricks in Quest slot 0 (frames
+			// 28341 and 28417). A hand-over keeps its instance, so it is never merged.
+			var granted = count;
+			int? stackedSlot = null;
+			if (transferring == null && item.MaxStackSize > 1)
+			{
+				foreach (var held in (await _inventory.GetCharacterItems(characterId, kind))
+				         .Where(i => i.TemplateId == itemTemplateId && Math.Max(1u, i.Count) < item.MaxStackSize)
+				         .OrderBy(i => i.Slot))
+				{
+					if (count == 0)
+						break;
+
+					var size = Math.Max(1u, held.Count);
+					var added = Math.Min(count, item.MaxStackSize - size);
+					if (!await _inventory.SetCharacterItemCount(characterId, kind, held.Slot, size + added))
+						continue;
+
+					await SendStackSize(client, kind, (uint)held.Slot, size + added);
+					stackedSlot ??= held.Slot;
+					count -= added;
+				}
+
+				if (count == 0)
+				{
+					await _advanceCollectGoals(client, itemTemplateId, granted);
+					return stackedSlot;
+				}
+			}
 			var slot = await FindFreeContainerSlot(characterId, kind, capacity, isQuestItem
 				? null
 				: preferredSlot);
+			if (slot == null && stackedSlot != null)
+			{
+				// Part of it went onto a stack and the rest has nowhere to go. What did land is the player's, and it
+				// still counts toward a collect goal; the rest is lost to a full bag the same way a whole item is.
+				_logger.LogInformation("Grant for {Char}: {Stacked} of {Count} {Name} went onto a stack, and no free {Kind} slot took the other {Rest}.",
+					client.Session.Character.Name, granted - count, granted, item.Name, kind, count);
+				await _advanceCollectGoals(client, itemTemplateId, granted - count);
+				return stackedSlot;
+			}
+
 			if (slot == null)
 			{
 				// An ordinary player condition rather than a defect, so it is informational. It is still stated,
@@ -160,8 +204,15 @@ namespace Faolan.GameServer.Economy
 			// The item is now in the player's inventory, so any collect objective asking for it ticks, however it got
 			// here: quest-pickup node, corpse bag, vendor, harvest, claim or GM command. This is the one choke point
 			// every grant passes through, which is why the hook lives here rather than in each caller.
-			await _advanceCollectGoals(client, itemTemplateId, count);
-			return slot;
+			await _advanceCollectGoals(client, itemTemplateId, granted);
+			return stackedSlot ?? slot;
+		}
+
+		/// <summary>A stack the player holds changed size: <see cref="SetItemStats.StackSize" />.</summary>
+		private static Task SendStackSize(INetworkClient client, ContainerKind container, uint slot, uint size)
+		{
+			return client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), SetItemStatCodec.Method,
+				SetItemStatCodec.Build(SetItemStats.StackSize(container, client.Session.Character.Id, slot, size))));
 		}
 
 		/// <summary>
@@ -307,6 +358,11 @@ namespace Faolan.GameServer.Economy
 			return GrantItemToBackpack(client, itemTemplateId, count, preferredSlot, creatorName);
 		}
 
+		Task<bool> IEconomyOutbound.HasRoomFor(INetworkClient client, IReadOnlyList<(uint TemplateId, uint Count)> items)
+		{
+			return HasRoomFor(client.Session.Character.Id, items);
+		}
+
 
 		Task IEconomyOutbound.SendAddItem(INetworkClient client, ContainerKind containerType, uint itemPos, ProtoInventoryGameEntry entry, uint feedback)
 		{
@@ -385,6 +441,54 @@ namespace Faolan.GameServer.Economy
 		///     fallback: the player did drop it there, the bag has already handed the item over, and neither losing the
 		///     item nor overwriting what is in the slot is defensible.
 		/// </remarks>
+		/// <summary>
+		///     Whether every one of <paramref name="items" /> would land if granted now, by the same rule
+		///     <see cref="GrantItemToBackpack" /> places them: a quest item in the quest tab, anything else in the
+		///     backpack, a stackable item onto the stacks already held before it takes a free cell, and whatever is left
+		///     over taking one cell of its own.
+		/// </summary>
+		/// <remarks>
+		///     A template the catalog does not hold needs no cell, because the grant refuses it whatever the bag holds.
+		///     Each item is measured against the stacks as they are now, so two rows of one template that would share
+		///     the last stack room are both counted as fitting.
+		/// </remarks>
+		public async Task<bool> HasRoomFor(uint characterId, IReadOnlyList<(uint TemplateId, uint Count)> items)
+		{
+			var needed = new Dictionary<ContainerKind, int>();
+			foreach (var (templateId, count) in items)
+			{
+				if (await _catalog.GetItem(templateId) is not { } item)
+					continue;
+
+				var kind = item.Type == ItemType.Quest
+					? ContainerKind.Quest
+					: ContainerKind.Bag;
+				var left = Math.Max(1u, count);
+				if (item.MaxStackSize > 1)
+				{
+					var stackRoom = (await _inventory.GetCharacterItems(characterId, kind))
+						.Where(i => i.TemplateId == templateId)
+						.Sum(i => (long)item.MaxStackSize - Math.Min(item.MaxStackSize, Math.Max(1u, i.Count)));
+					left = (uint)Math.Max(0, left - stackRoom);
+				}
+
+				if (left > 0)
+					needed[kind] = needed.GetValueOrDefault(kind) + 1;
+			}
+
+			foreach (var (kind, cells) in needed)
+			{
+				var capacity = kind == ContainerKind.Quest
+					? 48
+					: await BackpackCapacity(characterId);
+				var taken = (await _inventory.GetCharacterItems(characterId, kind)).Select(i => i.Slot).Where(s => s >= 0 && s < capacity).ToHashSet();
+				if (capacity - taken.Count < cells)
+					return false;
+			}
+
+			return true;
+		}
+
 		public async Task<int?> FindFreeContainerSlot(uint characterId, ContainerKind container, int capacity, int? preferred = null)
 		{
 			if (preferred is { } slot && (slot < 0 || slot >= capacity))

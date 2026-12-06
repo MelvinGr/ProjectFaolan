@@ -7,6 +7,7 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Server.ChatServer;
 using Faolan.GameServer.Economy;
@@ -45,6 +46,11 @@ namespace Faolan.GameServer.Quest
 		// are approximate - Shipwrecked's "Enter the jungle" is at 416/701, about 28 u off the spawn-to-Saddur path - so
 		// this is generous enough to fire while walking past, yet far enough (94 u) not to trip at the spawn.
 		private const float ReachRadius = 40f;
+
+		// How close a placed NPC must stand to a ReachArea goal's marker for the goal to be "go and see them" rather than
+		// a place: Laranga stands 0.5 u from "The City of Tortage"'s pin, Varinia 0.3 u and Zefat 1.0 u from theirs,
+		// and the next nearest NPC to any reach pin is 4.5 u off.
+		internal const float MarkerNpcRadius = 2f;
 		private readonly IChatServerDispatcher _agents;
 		private readonly IDatabaseRepository _database;
 
@@ -109,6 +115,8 @@ namespace Faolan.GameServer.Quest
 
 			await _database.SetCharacterQuest(character.Id, questId, QuestState.Active, goalRequired: goalRequired, goalTargetName: goalTargetName);
 			_outbound.ForgetQuestMarkers(character.Id);
+			if (def != null)
+				await GrantHandedOverItems(client, def);
 			_logger.LogInformation("Quest {QuestId} granted to {Name} from {Source} (goalRequired={Req}, target={Target}).", questId, character.Name, source, goalRequired,
 				goalTargetName ?? "-");
 			return def;
@@ -165,9 +173,74 @@ namespace Faolan.GameServer.Quest
 		///     <paramref name="npcTemplateId" /> is the greeted NPC's stable type; the name stays for goals with no
 		///     resolved template, since the greeter may be on a map whose creatures are not imported.
 		/// </remarks>
-		public Task AdvanceTalkGoals(INetworkClient client, string npcName, uint? npcTemplateId = null)
+		/// <param name="includeDeliveries">
+		///     False leaves the hand-in goals for the trade window (<see cref="HandInItems" />): retail takes the items and
+		///     satisfies those goals only once the client answers <c>KnubotFinishTrade</c>, not on the greeting.
+		/// </param>
+		/// <param name="grantedHere">
+		///     The quests the NPC's own dialogue grants. A quest whose successor is one of them is finished by that
+		///     dialogue: its spoken goals for this NPC wait for the answer that grants the successor
+		///     (<paramref name="finishing" />) rather than being met on the greeting. Tina's "Ask Tina about Nadini" (10287
+		///     goal 7363) is met as the player takes "Then I'll see you tonight. (Night)", the answer that grants 10915, two
+		///     screens after the Nadini question - a 1-10 barbarian capture, frame 32587. Hand-ins are not held back: they
+		///     stay with the trade window.
+		/// </param>
+		/// <param name="finishing">
+		///     The quest an answer is granting: only the quests it succeeds advance, their held-back goals included.
+		/// </param>
+		public Task AdvanceTalkGoals(INetworkClient client, string npcName, uint? npcTemplateId = null, bool includeDeliveries = true, IReadOnlySet<uint>? grantedHere = null,
+			uint? finishing = null)
 		{
-			return Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId);
+			return Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId, includeDeliveries: includeDeliveries,
+				talkFilter: (def, goal) => finishing is { } next
+					? def.NextQuestId == next
+					: QuestProgress.IsDelivery(goal) || def.NextQuestId is not { } successor || grantedHere == null || !grantedHere.Contains(successor));
+		}
+
+		/// <summary>
+		///     The player targeted <paramref name="npcName" />: advances any active find goal aimed at it
+		///     (<see cref="QuestGoalType.SelectNpc" />).
+		/// </summary>
+		public Task AdvanceSelectGoals(INetworkClient client, string npcName, uint npcTemplateId)
+		{
+			return Advance(client, QuestGoalType.SelectNpc, npcName, npcTemplateId: npcTemplateId);
+		}
+
+		/// <summary>
+		///     What the trade window asks for when the player hands <paramref name="npcName" /> the goods: one entry per
+		///     open delivery goal aimed at the NPC whose item the player holds, in goal order.
+		/// </summary>
+		/// <remarks>
+		///     Each entry names the item by the goal's ACGHash (<see cref="QuestProgress.TargetAcgHash" />), wants the goal's
+		///     count, and points at the quest-bag slot that holds it. The Blacksmith's stall items are 2QP2, UMPE and XYGX in
+		///     goal order (6509, 6516, 6517), each at its own slot. A level 1-10 barbarian capture, frame 46689.
+		/// </remarks>
+		public async Task<List<KnubotTradeItem>> HandInItems(INetworkClient client, string npcName, uint? npcTemplateId = null)
+		{
+			var items = new List<KnubotTradeItem>();
+			var character = client.Session.Character;
+			if (character == null)
+				return items;
+
+			var held = await _database.GetCharacterItems(character.Id);
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+			{
+				var talks = QuestProgress.MatchingGoals(def.Goals, QuestGoalType.TalkToNpc, npcName, npcTemplateId).Where(QuestProgress.IsDelivery).ToList();
+				if (talks.Count == 0 || await FirstOpenGoal(character.Id, quest, def, talks) is not { } first)
+					continue;
+
+				foreach (var goal in await OpenGoalsOfPhase(character.Id, quest, def, first, talks))
+				{
+					var itemId = QuestProgress.DeliveryItemId(goal);
+					var item = held.Where(i => i.TemplateId == itemId).OrderBy(i => i.Container == ContainerKind.Quest ? 0 : 1).ThenBy(i => i.Slot).FirstOrDefault();
+					if (item == null || await GoalProgressOf(character.Id, quest, def, goal) >= GoalRequired(quest, def, goal))
+						continue;
+
+					items.Add(new KnubotTradeItem(QuestProgress.TargetAcgHash(goal) ?? "", 0, GoalRequired(quest, def, goal), (uint)item.Container, character.Id, (uint)item.Slot));
+				}
+			}
+
+			return items;
 		}
 
 		/// <summary>
@@ -207,10 +280,22 @@ namespace Faolan.GameServer.Quest
 		///     had been looted and without the gate ever being touched. Retail's order is unambiguous - target the gate,
 		///     send the use, and only then does the goal tick (`Hoxxling_mage-heraldofxotli_login_gameplay` fr12193 select,
 		///     fr12196 use, fr12204 goal 3492 1/1).
+		///     <para>
+		///         Called on every phase of the use, not only the begin phase: a click on the gate with the key in hand
+		///         has arrived as a single record that was not the begin phase, opened the gate and credited nothing. The
+		///         re-fire guard in Advance (a satisfied goal is skipped) keeps a two-phase click from counting twice.
+		///     </para>
 		/// </remarks>
-		public Task AdvanceUseObjectGoals(INetworkClient client, uint worldObjectId)
+		/// <param name="announceLock">
+		///     Whether a refusal for a missing key says "It is locked" - true on the begin phase only, so a two-phase click
+		///     on a locked gate answers once.
+		/// </param>
+		public async Task AdvanceUseObjectGoals(INetworkClient client, uint worldObjectId, bool announceLock = true)
 		{
-			return Advance(client, QuestGoalType.UseWorldObject, null!, worldObjectId);
+			if (!announceLock && await IsLockedByQuest(client.Session.Character.Id, worldObjectId))
+				return;
+
+			await Advance(client, QuestGoalType.UseWorldObject, null!, worldObjectId);
 		}
 
 		/// <summary>
@@ -225,6 +310,31 @@ namespace Faolan.GameServer.Quest
 		private static uint? ResolveFactionRank(string factionTitle)
 		{
 			return null;
+		}
+
+		/// <summary>
+		///     Whether a quest keeps this world object shut for the player: an active, unfinished goal is about using it
+		///     and wants an item in hand that the player is not holding - the Acheronian Gate without its key.
+		/// </summary>
+		/// <remarks>
+		///     A query with no side effects, so the use path can ask it on every phase of the click: the begin phase is
+		///     where <see cref="AdvanceUseObjectGoals" /> answers "It is locked", and no other phase may open the gate
+		///     either. Opening it anyway reads as the objective solved while the credit never comes and the key is
+		///     still lying in its bag.
+		/// </remarks>
+		public async Task<bool> IsLockedByQuest(uint characterId, uint worldObjectId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+			{
+				var goal = QuestProgress.MatchingUseObjectGoal(def.Goals, worldObjectId);
+				if (goal == null || await HoldsRequiredItem(characterId, goal))
+					continue;
+
+				if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal))
+					return true;
+			}
+
+			return false;
 		}
 
 		/// <summary>
@@ -282,6 +392,12 @@ namespace Faolan.GameServer.Quest
 						continue;
 					}
 
+					// A pin with an NPC standing on it is that NPC's to solve, in their dialogue (SolveMarkerGoalsOf):
+					// retail players stood 1-3 u from Laranga for seconds without "The City of Tortage" completing, and it
+					// completed only on the dialogue pick that handed over "The Blacksmith".
+					if (goal.RegionId == null && await MarkerNpcOf(goal) != null)
+						continue;
+
 					// The client's real trigger volume where the goal carries one, else the marker radius. The region's
 					// own MapId wins when the goal has none: goal 14073 carries no map at all, and its region
 					// (`BossRoom`) is what says which playfield it is on.
@@ -291,6 +407,45 @@ namespace Faolan.GameServer.Quest
 			}
 
 			return targets;
+		}
+
+		/// <summary>
+		///     Solves the player's open ReachArea goals whose pin this NPC stands on. Called from the dialogue at the
+		///     moment it hands over a quest.
+		/// </summary>
+		/// <remarks>
+		///     Retail completes "The City of Tortage" (12373, goal 3498, pinned on Laranga) on the dialogue pick that
+		///     grants "The Blacksmith" (10320): the goal's Satisfied and the quest's completion ride the same frame as
+		///     that grant, after the screen's text and before its options (a level 1-10 barbarian capture, frames
+		///     22062-22082; a 5-10 bear shaman capture, frame 3369). Neither player had completed it while standing at
+		///     him for seconds before, so the pin is not a proximity trigger.
+		/// </remarks>
+		public async Task SolveMarkerGoalsOf(INetworkClient client, uint npcTemplateId)
+		{
+			var character = client.Session.Character;
+			if (character == null)
+				return;
+
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+			{
+				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.ReachArea && g.RegionId == null))
+				{
+					if (await MarkerNpcOf(goal) != npcTemplateId || await GoalProgressOf(character.Id, quest, def, goal) >= GoalRequired(quest, def, goal))
+						continue;
+
+					_logger.LogInformation("Quest {Quest} goal {Goal} solved in the dialogue of the NPC on its pin (template {Npc}) for {Char}.", quest.QuestId, goal.GoalId,
+						npcTemplateId, character.Name);
+					await SolveGoal(client, goal.GoalId);
+				}
+			}
+		}
+
+		// The NPC standing on a reach goal's pin, if any.
+		private Task<uint?> MarkerNpcOf(QuestGoalDefinition goal)
+		{
+			return goal is { MapId: { } map, MarkerX: { } x, MarkerY: { } z }
+				? _database.GetNpcTemplateNear(map, x, z, MarkerNpcRadius)
+				: Task.FromResult<uint?>(null);
 		}
 
 		/// <summary>
@@ -322,7 +477,7 @@ namespace Faolan.GameServer.Quest
 				if (await AllGoalsComplete(character.Id, quest, def, goal, required))
 					await CompleteObjective(client!, character, quest, def!, goal, required);
 				else
-					await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, true); // this goal done, others pending -> Satisfied + Advanced
+					await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, true, await PhaseComplete(character.Id, quest, def, goal, required));
 
 				_logger.LogInformation("Quest {Quest} goal {Goal} solved (reach) for {Char}.", quest.QuestId, goalId, character.Name);
 			}
@@ -333,35 +488,51 @@ namespace Faolan.GameServer.Quest
 
 		/// <summary>
 		///     The player interacted with a quest-pickup world object - a QuestItemEffect dynel such as a quarry stone
-		///     brick. One item per call.
+		///     brick or a Tortage stall prop. One item per call.
 		/// </summary>
+		/// <param name="pickupItemId">The item this object hands over (<c>WorldObject.PickupItemId</c>), or null when no capture used it.</param>
 		/// <remarks>
 		///     Resolve only: it deliberately does not advance the goal. The caller grants the item, and the grant is what
 		///     ticks the goal (AdvanceCollectGoals, off GrantItemToBackpack); advancing here as well would double-count
-		///     every pickup.
+		///     every pickup. The rule is <see cref="PickupItemFor" />.
 		/// </remarks>
-		/// <returns>
-		///     The item the node should hand over - the TrailingRefId of the first active, still-incomplete CollectItem
-		///     goal - or null when no collect quest is active, which is what makes the brick nodes inert for a player
-		///     without Shipwrecked V.
-		/// </returns>
-		public async Task<uint?> ResolveCollectPickupItem(INetworkClient client)
+		/// <returns>The item to hand over, or null when the pickup gives this player nothing.</returns>
+		public async Task<uint?> ResolveCollectPickupItem(INetworkClient client, uint? pickupItemId)
 		{
 			var character = client.Session.Character;
 
+			// Every collect goal still short of its count, across all active quests - a quest can ask for several
+			// things at once (Dead Men's Tools: a Meat Cleaver, a Roll of Leather and a Rolling Pin).
+			var wanted = new List<uint>();
 			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
 			{
-				var goal = def.Goals.FirstOrDefault(g => g.GoalType == QuestGoalType.CollectItem);
-				if (goal == null || goal.TrailingRefId == 0)
-					continue;
-
-				if (await GoalProgressOf(character.Id, quest, def, goal) >= GoalRequired(quest, def, goal))
-					continue; // this collect goal is already full
-
-				return goal.TrailingRefId;
+				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.CollectItem && g.TrailingRefId != 0))
+				{
+					if (await GoalProgressOf(character.Id, quest, def, goal) < GoalRequired(quest, def, goal))
+						wanted.Add(goal.TrailingRefId);
+				}
 			}
 
-			return null;
+			return PickupItemFor(pickupItemId, wanted);
+		}
+
+		/// <summary>
+		///     What a pickup hands over, given the item it is known to give and the items the player's open collect goals
+		///     still want.
+		/// </summary>
+		/// <remarks>
+		///     A pickup gives its own item and nothing else, and only while a goal wants it - which is what keeps a
+		///     node inert for a player without the quest. Using a Tortage stall's Rolling Pin while also collecting
+		///     Sparkling Blue Stones must not hand over a stone. A pickup no capture used has no known item; it gives the
+		///     one item an open goal wants when exactly one is wanted, and nothing when several are, rather than guess.
+		/// </remarks>
+		internal static uint? PickupItemFor(uint? pickupItemId, IReadOnlyCollection<uint> wanted)
+		{
+			if (pickupItemId is { } item)
+				return wanted.Contains(item) ? item : null;
+
+			var distinct = wanted.Distinct().ToList();
+			return distinct.Count == 1 ? distinct[0] : null;
 		}
 
 		/// <summary>
@@ -419,7 +590,7 @@ namespace Faolan.GameServer.Quest
 		///     by its whole count, so picking up three bricks at once is three of the three.
 		/// </param>
 		private async Task Advance(INetworkClient client, QuestGoalType triggerType, string targetName, uint? targetTemplateId = null, uint step = 1,
-			uint? npcTemplateId = null)
+			uint? npcTemplateId = null, bool includeDeliveries = true, Func<QuestDefinition, QuestGoalDefinition, bool>? talkFilter = null)
 		{
 			var character = client.Session.Character;
 			if (character == null || (string.IsNullOrEmpty(targetName) && targetTemplateId is null))
@@ -430,6 +601,10 @@ namespace Faolan.GameServer.Quest
 			var changed = false;
 			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
 			{
+				// The talk goals this trigger may advance. A greeting leaves the deliveries for the trade window.
+				IEnumerable<QuestGoalDefinition> Talks() => QuestProgress.MatchingGoals(def.Goals, triggerType, targetName, npcTemplateId)
+					.Where(g => (includeDeliveries || !QuestProgress.IsDelivery(g)) && (talkFilter == null || talkFilter(def, g)));
+
 				// Match the goal to advance: a kill by the stable target template id with the name as fallback; a
 				// collect by its item id (TrailingRefId); an escort by the escortee's template (TrailingRefId); a loot
 				// by the bag's source NPC and the item received; a talk by the greeted NPC.
@@ -438,7 +613,7 @@ namespace Faolan.GameServer.Quest
 				// kill path does - id first, name only where the goal has no resolved template. A talk goal's own
 				// TrailingRefId is no help there, being the hand-over item rather than the NPC; the resolved
 				// `TargetTemplateId` column is what gives those two an id to match on at all.
-				var goal = triggerType switch
+				var single = triggerType switch
 				{
 					QuestGoalType.Kill        => QuestProgress.MatchingKillGoal(def.Goals, targetTemplateId, targetName),
 					QuestGoalType.CollectItem => QuestProgress.MatchingCollectGoal(def.Goals, targetTemplateId ?? 0),
@@ -446,92 +621,109 @@ namespace Faolan.GameServer.Quest
 					QuestGoalType.LootFromNpc => QuestProgress.MatchingLootGoal(def.Goals, targetName, targetTemplateId ?? 0, npcTemplateId),
 					QuestGoalType.Escort      => QuestProgress.MatchingEscortGoal(def.Goals, targetTemplateId ?? 0),
 					QuestGoalType.UseWorldObject => QuestProgress.MatchingUseObjectGoal(def.Goals, targetTemplateId ?? 0),
-					_                         => QuestProgress.MatchingGoal(def.Goals, triggerType, targetName, npcTemplateId)
+					_                         => await FirstOpenGoal(character.Id, quest, def, Talks())
 				};
-				if (goal == null)
-					continue;
 
-				// A stated precondition must hold before the goal can advance. Enforced here, at the trigger, rather than
-				// by refusing to wire the goal: the level check works today, and the faction-rank one starts working the
-				// day ResolveFactionRank has a real answer, with no re-harvest and no re-wiring.
-				if (!QuestProgress.PreconditionMet(goal, character.Level, ResolveFactionRank))
+				// A talk hands over everything the NPC is owed at once: every open goal of the phase that aims at it, not only
+				// the first. "A New Value" (14030) has three Phase 1 goals on the Blacksmith, one per stall item, and retail
+				// satisfies all three in one burst, each after its own DispatchRemoveItem (a level 1-10 barbarian capture,
+				// frames 46679-46830). Goals in a later phase still wait for their turn: "The Barmaid" asks Tina about the
+				// letter (Phase 1) and only then about Nadini (Phase 2), two separate talks.
+				var goals = triggerType == QuestGoalType.TalkToNpc && single != null
+					? await OpenGoalsOfPhase(character.Id, quest, def, single, Talks())
+					: single == null ? [] : new List<QuestGoalDefinition> { single };
+				foreach (var goal in goals)
 				{
-					await _agents.SendSystemMessage(character.Id, goal.RequiredLevel is { } lvl
-						? $"You must be level {lvl} for this."
-						: "You are not of high enough standing for this yet.");
-					continue;
+					// A stated precondition must hold before the goal can advance. Enforced here, at the trigger, rather than
+					// by refusing to wire the goal: the level check works today, and the faction-rank one starts working the
+					// day ResolveFactionRank has a real answer, with no re-harvest and no re-wiring.
+					if (!QuestProgress.PreconditionMet(goal, character.Level, ResolveFactionRank))
+					{
+						await _agents.SendSystemMessage(character.Id, goal.RequiredLevel is { } lvl
+							? $"You must be level {lvl} for this."
+							: "You are not of high enough standing for this yet.");
+						break; // one answer for the whole hand-in, not one per goal
+					}
+
+					// A Deliver goal is a hand-in, so the player must actually be carrying what it hands over. Without this
+					// the talk alone solves it and "deliver a supply crate to Croiss" completes by walking up empty-handed.
+					if (!await HoldsDeliveryItem(character.Id, goal))
+					{
+						// Answered rather than dropped: the player is on the right quest talking to the right NPC, so
+						// silence reads as a broken quest. This only fires once the goal has already matched.
+						await _agents.SendSystemMessage(character.Id, "You are not carrying what this delivery needs.");
+						break; // one answer for the whole hand-in, not one per goal
+					}
+
+					// An "unlock X" goal wants the key in hand. The same shape as the delivery check above, and a separate
+					// rule for one reason: this one does not take the item, so the key stays in the bag (see
+					// QuestProgress.RequiredHeldItemId). Without it, "Unlock the Acheronian gate" is solved by shoving the
+					// gate empty-handed.
+					if (!await HoldsRequiredItem(character.Id, goal))
+					{
+						await _agents.SendSystemMessage(character.Id, "It is locked. You need the key.");
+						break; // one answer for the whole hand-in, not one per goal
+					}
+
+					var required = GoalRequired(quest, def, goal);
+					// A talk goal is binary: talking to the NPC solves it, jumping to the required count regardless of the
+					// display count. That lets a "deliver N to X" hand-in - Shipwrecked V's "deliver 3 bricks to Turach",
+					// RequiredCount 3 for the captured objective text - complete in one talk. Every other trigger is +1.
+					var current = await GoalProgressOf(character.Id, quest, def, goal);
+					if (current >= required)
+						continue; // already complete (a re-fired trigger on a satisfied objective)
+
+					var progress = triggerType == QuestGoalType.TalkToNpc
+						? required
+						: Math.Min(required, current + step);
+
+					// The hand-in takes the goods. Placed after the `current >= required` re-fire guard above, so talking to
+					// the recipient a second time cannot take a second set; HoldsDeliveryItem has already verified the count
+					// is present.
+					//
+					// The corpus shows this removal (`--report quest-container`): in xxx_mage-necromancer_login_play2 the
+					// 0x71 slot is emptied at packet 5765 and quest 12371 - whose completing goal is "Deliver 3 stone bricks
+					// to Turach" - completes four packets later at 5769.
+					if (QuestProgress.IsDelivery(goal))
+						await ConsumeDeliveryItems(client!, character.Id, goal, required);
+
+					changed = true;
+					await PersistGoalProgress(character.Id, quest, def, goal, progress);
+					// The next goal of the same hand-in reads the primary goal's progress off this snapshot.
+					if (IsPrimaryGoal(def, goal))
+						quest.GoalProgress = progress;
+
+					// The goal's first advance can spring an ambush - the Quarry Bat Demon on the first of three stone
+					// bricks. First only: the captured session picks up all three and gets exactly one Bat Demon, so the
+					// gate is `current == 0` rather than every tick. Persisted progress is what makes it survive a relog, so
+					// a player who already holds a brick is not ambushed again.
+					if (current == 0 && await _database.GetNpcAmbushForGoal(def.QuestId, goal.GoalId) is { } ambush)
+						_outbound.ScheduleQuestAmbush(client!, ambush);
+
+					// The whole quest is done only when this goal hit its count and every other goal is already complete.
+					if (progress >= required && await AllGoalsComplete(character.Id, quest, def, goal, progress))
+					{
+						await CompleteObjective(client!, character, quest, def, goal, required);
+
+						// The key an "unlock X" goal demanded is spent by the unlocking, and it goes after the completion
+						// because that is where retail puts it: fr12205 QuestIIR completed, fr12206 DispatchRemoveItem 0x71
+						// slot 0. The delivery consume above lands before its completion for the same reason (fr5765
+						// remove, fr5769 completed), so both orderings are retail's.
+						await ConsumeRequiredItem(client!, character.Id, goal);
+						break; // the quest is done, and every other goal was already complete
+					}
+
+					// An objective tick - 2/5 kills, or one of several goals done: refresh the HUD and leave the quest
+					// Active. A tick that reaches the required count says Satisfied even though the quest as a whole is not
+					// done, which is what retail sends on the third of three stone bricks, and it closes with Advanced.
+					await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, progress >= required,
+						progress >= required && await PhaseComplete(character.Id, quest, def, goal, progress));
+					// A spent item goes when its goal is satisfied, completion or not. An unlock's key keeps retail's place
+					// after the completion, above.
+					if (progress >= required && goal.SpentItemId != null && QuestProgress.RequiredHeldItemId(goal) == 0)
+						await ConsumeRequiredItem(client!, character.Id, goal);
+					await _agents.SendSystemMessage(character.Id, $"Objective {progress}/{required}.");
 				}
-
-				// A Deliver goal is a hand-in, so the player must actually be carrying what it hands over. Without this
-				// the talk alone solves it and "deliver a supply crate to Croiss" completes by walking up empty-handed.
-				if (!await HoldsDeliveryItem(character.Id, goal))
-				{
-					// Answered rather than dropped: the player is on the right quest talking to the right NPC, so
-					// silence reads as a broken quest. This only fires once the goal has already matched.
-					await _agents.SendSystemMessage(character.Id, "You are not carrying what this delivery needs.");
-					continue;
-				}
-
-				// An "unlock X" goal wants the key in hand. The same shape as the delivery check above, and a separate
-				// rule for one reason: this one does not take the item, so the key stays in the bag (see
-				// QuestProgress.RequiredHeldItemId). Without it, "Unlock the Acheronian gate" is solved by shoving the
-				// gate empty-handed.
-				if (!await HoldsRequiredItem(character.Id, goal))
-				{
-					await _agents.SendSystemMessage(character.Id, "It is locked. You need the key.");
-					continue;
-				}
-
-				var required = GoalRequired(quest, def, goal);
-				// A talk goal is binary: talking to the NPC solves it, jumping to the required count regardless of the
-				// display count. That lets a "deliver N to X" hand-in - Shipwrecked V's "deliver 3 bricks to Turach",
-				// RequiredCount 3 for the captured objective text - complete in one talk. Every other trigger is +1.
-				var current = await GoalProgressOf(character.Id, quest, def, goal);
-				if (current >= required)
-					continue; // already complete (a re-fired trigger on a satisfied objective)
-
-				var progress = triggerType == QuestGoalType.TalkToNpc
-					? required
-					: Math.Min(required, current + step);
-
-				// The hand-in takes the goods. Placed after the `current >= required` re-fire guard above, so talking to
-				// the recipient a second time cannot take a second set; HoldsDeliveryItem has already verified the count
-				// is present.
-				//
-				// The corpus shows this removal (`--report quest-container`): in xxx_mage-necromancer_login_play2 the
-				// 0x71 slot is emptied at packet 5765 and quest 12371 - whose completing goal is "Deliver 3 stone bricks
-				// to Turach" - completes four packets later at 5769.
-				if (QuestProgress.IsDelivery(goal))
-					await ConsumeDeliveryItems(client!, character.Id, goal, required);
-
-				changed = true;
-				await PersistGoalProgress(character.Id, quest, def, goal, progress);
-
-				// The goal's first advance can spring an ambush - the Quarry Bat Demon on the first of three stone
-				// bricks. First only: the captured session picks up all three and gets exactly one Bat Demon, so the
-				// gate is `current == 0` rather than every tick. Persisted progress is what makes it survive a relog, so
-				// a player who already holds a brick is not ambushed again.
-				if (current == 0 && await _database.GetNpcAmbushForGoal(def.QuestId, goal.GoalId) is { } ambush)
-					_outbound.ScheduleQuestAmbush(client!, ambush);
-
-				// The whole quest is done only when this goal hit its count and every other goal is already complete.
-				if (progress >= required && await AllGoalsComplete(character.Id, quest, def, goal, progress))
-				{
-					await CompleteObjective(client!, character, quest, def, goal, required);
-
-					// The key an "unlock X" goal demanded is spent by the unlocking, and it goes after the completion
-					// because that is where retail puts it: fr12205 QuestIIR completed, fr12206 DispatchRemoveItem 0x71
-					// slot 0. The delivery consume above lands before its completion for the same reason (fr5765
-					// remove, fr5769 completed), so both orderings are retail's.
-					await ConsumeRequiredItem(client!, character.Id, goal);
-					continue;
-				}
-
-				// An objective tick - 2/5 kills, or one of several goals done: refresh the HUD and leave the quest
-				// Active. A tick that reaches the required count says Satisfied even though the quest as a whole is not
-				// done, which is what retail sends on the third of three stone bricks, and it closes with Advanced.
-				await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, progress >= required);
-				await _agents.SendSystemMessage(character.Id, $"Objective {progress}/{required}.");
 			}
 
 			// A stage change can un-gate or re-gate NPCs - completing Casilda's kill stage despawns Tuut - so re-run the
@@ -558,19 +750,23 @@ namespace Faolan.GameServer.Quest
 		///             that uses it.
 		///         </item>
 		///     </list>
-		///     Only the <c>UseWorldObject</c> half is wired, because it is the only one whose goal names the item it
-		///     spends (<c>QuestItemId</c>, such as 12369's gate goal naming 193186). "Free Casilda" spends a key that
-		///     belongs to an earlier quest's goal and no column says so, so wiring that would mean inventing the link.
+		///     Two goals name what they spend. A <c>UseWorldObject</c> goal names its key in <c>QuestItemId</c> (12369's
+		///     gate goal naming 193186), and the hold check has already demanded it. Any other goal that uses up an earlier
+		///     goal's item names it in <c>SpentItemId</c>, harvested from the captures ("Free Casilda", 5745, spends 319224);
+		///     no check demands that one, so a player who no longer holds it simply has nothing taken.
 		/// </remarks>
 		private async Task ConsumeRequiredItem(INetworkClient client, uint characterId, QuestGoalDefinition goal)
 		{
 			var itemId = QuestProgress.RequiredHeldItemId(goal);
-			if (itemId == 0)
+			if (itemId != 0)
+			{
+				if (await _economy.TakeItemsFromInventory(client, itemId, 1) < 1)
+					_logger.LogWarning("Goal {Goal} spent key {Item}, but character {Character} no longer held it - the hold check passed, so the inventory changed under it.", goal.GoalId, itemId, characterId);
 				return;
+			}
 
-			var taken = await _economy.TakeItemsFromInventory(client, itemId, 1);
-			if (taken < 1)
-				_logger.LogWarning("Goal {Goal} spent key {Item}, but character {Character} no longer held it - the hold check passed, so the inventory changed under it.", goal.GoalId, itemId, characterId);
+			if (goal.SpentItemId is { } spent && await _economy.TakeItemsFromInventory(client, spent, 1) < 1)
+				_logger.LogInformation("Goal {Goal} spends item {Item}, which character {Character} does not hold; nothing taken.", goal.GoalId, spent, characterId);
 		}
 
 		/// <summary>
@@ -631,6 +827,92 @@ namespace Faolan.GameServer.Quest
 		///     How many of <paramref name="itemId" /> the character holds, summed across slots: a stack can be split over
 		///     several cells, and a split stack is still the items.
 		/// </summary>
+		/// <summary>
+		///     Gives the player what the quest giver hands over as the quest starts (<see cref="QuestProgress.HandedOverItems" />),
+		///     topping up to the count its delivery asks for, so a hand-in such as "Give Laranga's letter to Tina" has
+		///     something to hand in.
+		/// </summary>
+		/// <remarks>
+		///     Called before the quest's QuestFullUpdate, the order retail sends them in (DispatchAddItem 222055, then the
+		///     QuestFullUpdate for 10287, both in packet 31396 of the 1-10 barbarian capture). What the player already
+		///     holds is not granted again, so an item an earlier stage of the chain had them fetch is not duplicated.
+		/// </remarks>
+		private async Task GrantHandedOverItems(INetworkClient client, QuestDefinition def)
+		{
+			var character = client.Session.Character;
+			foreach (var (itemId, count) in QuestProgress.HandedOverItems(def.Goals))
+			{
+				var held = await HeldCount(character.Id, itemId);
+				if (held >= count)
+					continue;
+
+				if (await _economy.GrantItemToBackpack(client, itemId, count - held) == null)
+					_logger.LogWarning("Quest {Quest}: could not hand {Char} item {Item} x{Count} for its delivery.", def.QuestId, character.Name, itemId, count - held);
+			}
+		}
+
+		/// <summary>
+		///     Whether every goal of the character's active <paramref name="questId" /> has reached its required count. A
+		///     quest with no goal rows falls back to its primary progress.
+		/// </summary>
+		/// <remarks>
+		///     The giver turn-in asks this rather than reading the primary progress alone: "Shipwrecked V" (12371) has its
+		///     primary goal full at 3 collected bricks while "Deliver 3 stone bricks to Turach" is still open, and
+		///     completing it there skips the hand-in that takes the bricks.
+		/// </remarks>
+		public async Task<bool> EveryGoalComplete(uint characterId, uint questId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+			{
+				if (quest.QuestId != questId)
+					continue;
+
+				if (def.Goals.Count == 0)
+					return quest.GoalRequired > 0 && quest.GoalProgress >= quest.GoalRequired;
+
+				foreach (var goal in def.Goals)
+					if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal))
+						return false;
+
+				return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		///     The first of <paramref name="candidates" /> not yet at its required count, or the first candidate when all
+		///     are done, so a re-fired trigger on a finished objective still meets the caller's re-fire guard.
+		/// </summary>
+		private async Task<QuestGoalDefinition?> FirstOpenGoal(uint characterId, CharacterQuest quest, QuestDefinition def, IEnumerable<QuestGoalDefinition> candidates)
+		{
+			QuestGoalDefinition? first = null;
+			foreach (var goal in candidates)
+			{
+				first ??= goal;
+				if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal))
+					return goal;
+			}
+
+			return first;
+		}
+
+		/// <summary>
+		///     The goals of <paramref name="candidates" /> in <paramref name="first" />'s phase that are not yet at their
+		///     required count, in sequence order; <paramref name="first" /> alone when none is open, so a re-fired trigger
+		///     still meets the caller's re-fire guard.
+		/// </summary>
+		private async Task<List<QuestGoalDefinition>> OpenGoalsOfPhase(uint characterId, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition first,
+			IEnumerable<QuestGoalDefinition> candidates)
+		{
+			var open = new List<QuestGoalDefinition>();
+			foreach (var goal in candidates.Where(g => g.Phase == first.Phase))
+				if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal))
+					open.Add(goal);
+
+			return open.Count == 0 ? [first] : open;
+		}
+
 		private async Task<uint> HeldCount(uint characterId, uint itemId)
 		{
 			return (await _database.GetCharacterItems(characterId)).Where(i => i.TemplateId == itemId).Aggregate(0u, (sum, i) => sum + Math.Max(1u, i.Count));
@@ -646,9 +928,21 @@ namespace Faolan.GameServer.Quest
 		/// </remarks>
 		private async Task<bool> AllGoalsComplete(uint characterId, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition justTicked, uint justProgress)
 		{
+			return QuestProgress.AllGoalsComplete(def.Goals, await ProgressAfterTick(characterId, quest, def, justTicked, justProgress));
+		}
+
+		private async Task<bool> PhaseComplete(uint characterId, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition justTicked, uint justProgress)
+		{
+			return QuestProgress.PhaseComplete(def.Goals, justTicked, await ProgressAfterTick(characterId, quest, def, justTicked, justProgress));
+		}
+
+		// Every goal's progress as it stands once `justTicked` has moved to `justProgress`.
+		private async Task<Func<QuestGoalDefinition, uint>> ProgressAfterTick(uint characterId, CharacterQuest quest, QuestDefinition def,
+			QuestGoalDefinition justTicked, uint justProgress)
+		{
 			var primary = QuestProgress.InPlayOrder(def.Goals).FirstOrDefault();
 			var rows = await _database.GetCharacterQuestGoals(characterId, quest.QuestId);
-			return QuestProgress.AllGoalsComplete(def.Goals, g =>
+			return g =>
 			{
 				if (g.GoalId == justTicked.GoalId)
 					return justProgress;
@@ -656,7 +950,7 @@ namespace Faolan.GameServer.Quest
 					return quest.GoalProgress;
 
 				return rows.FirstOrDefault(r => r.GoalId == g.GoalId)?.Progress ?? 0;
-			});
+			};
 		}
 
 		/// <summary>
@@ -681,7 +975,10 @@ namespace Faolan.GameServer.Quest
 			await _database.SetCharacterQuest(character.Id, nextQuestId, QuestState.Active, 0, nextGoal?.RequiredCount ?? 0, nextGoal?.TargetName);
 			_outbound.ForgetQuestMarkers(character.Id);
 			if (nextDef != null)
+			{
+				await GrantHandedOverItems(client, nextDef);
 				await _outbound.SendQuestFullUpdate(client, nextDef);
+			}
 
 			// If the next stage is "talk to NPC X" - 13563 loot leading to 13480 talk Casilda - push X's '?' marker now.
 			// The supersession happens away from X, at Tuut's corpse, so without this the marker would not appear until
@@ -753,12 +1050,12 @@ namespace Faolan.GameServer.Quest
 			else
 				await CompleteFinal(client, character, quest, goal.GoalId, required); // chainless loot/talk -> just complete
 
-			// A quest that offers a choice of rewards presents it now, and deliberately not on the turn-in path above:
-			// that one leaves the quest Active awaiting a hand-in, and the reward belongs to completion. The capture puts
-			// the offer inside the completion burst, after the QuestIIR state flip, which is where this lands.
+			// A quest that rewards an item opens its reward window now, and deliberately not on the turn-in path above:
+			// that one leaves the quest Active awaiting a hand-in, and the reward belongs to completion. The captures put
+			// the offer inside the completion burst.
 			//
 			// The XP and money the quest's own record states are paid on the same condition and for the same reason: the
-			// turn-in path has not completed anything yet, so it pays at its own flip
+			// turn-in path has not completed anything yet, so it pays and opens the window at its own flip
 			// (ConversationService.TryTurnInQuests) rather than here.
 			if (goal.GoalType != QuestGoalType.Kill || def.NextQuestId is not null)
 			{
@@ -814,7 +1111,12 @@ namespace Faolan.GameServer.Quest
 		///     <code>
 		///     still short of the count        -&gt; QuestGoal(Progress)
 		///     count reached, quest not done   -&gt; QuestGoal(Satisfied), QuestGoal(Advanced)
+		///     count reached, phase still open -&gt; QuestGoal(Satisfied)
 		///     </code>
+		///     <para>
+		///         The last line is a goal with open siblings in its phase (see <c>QuestProgress.PhaseComplete</c>): the
+		///         step has not closed, so there is nothing to hand off.
+		///     </para>
 		///     <para>
 		///         Advanced is the hand-off marker on the goal being left behind: it rides in the same frame as that goal's
 		///         own Satisfied, and the successor goal's Satisfied follows whenever it is actually solved, up to eight
@@ -827,13 +1129,13 @@ namespace Faolan.GameServer.Quest
 		///         Satisfied then QuestIIR 2/4 and no Advanced. No QuestIIR appears in any Progress or Advanced frame.]
 		///     </para>
 		/// </remarks>
-		private async Task SendGoalUpdate(INetworkClient client, uint questId, uint goalId, bool satisfied)
+		private async Task SendGoalUpdate(INetworkClient client, uint questId, uint goalId, bool satisfied, bool closesPhase)
 		{
 			await _outbound.SendQuestGoal(client, questId, goalId, satisfied
 				? QuestGoalUpdate.Satisfied
 				: QuestGoalUpdate.Progress);
 
-			if (satisfied)
+			if (satisfied && closesPhase)
 				await _outbound.SendQuestGoal(client, questId, goalId, QuestGoalUpdate.Advanced);
 		}
 

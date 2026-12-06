@@ -69,6 +69,39 @@ namespace Faolan.Tests
 			Assert.False(QuestProgress.AllGoalsComplete([real, partial], g => g.GoalId == 100 ? 1u : 0u));
 		}
 
+		// The Tortage stall props: three goals of one phase, open together. The first two met leave the phase open, so
+		// retail sends them Satisfied alone; an Advanced would switch off the props still to be picked up.
+		[Fact]
+		public void PhaseComplete_ParallelGoals_CloseTogether()
+		{
+			var cleaver = GoalReq(6499, 1);
+			var leather = GoalReq(6514, 1);
+			var pin = GoalReq(6515, 1);
+			foreach (var g in new[] { cleaver, leather, pin })
+				g.Phase = 1;
+			QuestGoalDefinition[] goals = [cleaver, leather, pin];
+			var done = new HashSet<uint> { 6515 };
+
+			Assert.False(QuestProgress.PhaseComplete(goals, pin, g => done.Contains(g.GoalId) ? 1u : 0u));
+			done.Add(6514);
+			Assert.False(QuestProgress.PhaseComplete(goals, leather, g => done.Contains(g.GoalId) ? 1u : 0u));
+			done.Add(6499);
+			Assert.True(QuestProgress.PhaseComplete(goals, cleaver, g => done.Contains(g.GoalId) ? 1u : 0u));
+		}
+
+		// A chained goal (10238 g1448, phase 1, before g3490 in phase 2) closes its phase alone: the Advanced retail sends.
+		[Fact]
+		public void PhaseComplete_ChainedGoal_ClosesItsOwnPhase()
+		{
+			var first = GoalReq(1448, 1);
+			var second = GoalReq(3490, 1);
+			first.Phase = 1;
+			second.Phase = 2;
+
+			Assert.True(QuestProgress.PhaseComplete([first, second], first, g => g.GoalId == 1448 ? 1u : 0u));
+			Assert.False(QuestProgress.PhaseComplete([first, second], first, _ => 0u));
+		}
+
 		[Fact]
 		public void BuildQuestFullUpdate_MatchesCasildaCapture()
 		{
@@ -332,6 +365,28 @@ namespace Faolan.Tests
 				"the gate key left the catalog - the unlock can never be satisfied");
 		}
 
+		// "The Doomed Prisoners" (12943): three find goals, one per prisoner, each a 51000 reference to the prisoner's
+		// template. Targeting one prisoner solves its own goal and no other, and a kill of that prisoner solves none.
+		[Fact]
+		public void SelectNpc_MatchesTheTargetedPrisonerOnly()
+		{
+			QuestGoalDefinition Find(uint goalId, uint templateId, string name)
+			{
+				return new QuestGoalDefinition
+				{
+					GoalId = goalId, GoalType = QuestGoalType.SelectNpc, Separator = (uint)QuestGoalKind.FindNpc, TargetName = name,
+					TrailingCategory = QuestProgress.NpcTemplateNameCategory, TrailingRefId = templateId, RequiredCount = 1
+				};
+			}
+
+			var goals = new[] { Find(4605, 10370, "Sick Prisoner"), Find(4607, 10371, "Injured Prisoner"), Find(4608, 10372, "Dying Prisoner") };
+
+			Assert.Equal([4608u], QuestProgress.MatchingGoals(goals, QuestGoalType.SelectNpc, "Dying Prisoner", 10372).Select(g => g.GoalId));
+			// The template is the key: a same-named NPC of another type does not count.
+			Assert.Empty(QuestProgress.MatchingGoals(goals, QuestGoalType.SelectNpc, "Dying Prisoner", 12302));
+			Assert.Empty(QuestProgress.MatchingGoals(goals, QuestGoalType.Kill, "Dying Prisoner", 10372));
+		}
+
 		[Fact]
 		public void CanHandIn_DeliveryNeedsTheItemInHand_OthersUnaffected()
 		{
@@ -390,6 +445,59 @@ namespace Faolan.Tests
 			};
 			Assert.False(QuestProgress.CanHandIn(single, 0));
 			Assert.True(QuestProgress.CanHandIn(single, 1));
+		}
+
+		// What the giver hands over at the start is what a delivery hands in and nothing in the quest fetches. The Barmaid
+		// (10287) delivers Laranga's letter, and retail adds it to the quest bag as the quest starts; the Quarry (12371)
+		// delivers bricks its own collect goal has the player dig up, so those are earned rather than given.
+		[Fact]
+		public void HandedOverItems_AreDeliveriesNothingInTheQuestFetches()
+		{
+			QuestGoalDefinition Deliver(uint goalId, uint item, uint count = 1)
+			{
+				return new QuestGoalDefinition
+				{
+					GoalId = goalId,
+					GoalType = QuestGoalType.TalkToNpc,
+					Separator = (uint)QuestGoalKind.Deliver,
+					TrailingCategory = QuestProgress.ItemNameCategory,
+					TrailingRefId = item,
+					RequiredCount = count
+				};
+			}
+
+			var barmaid = new[] { Deliver(400, 222055), GoalSeq(2, 7363, QuestGoalType.TalkToNpc, "Tina") };
+			Assert.Equal([(222055u, 1u)], QuestProgress.HandedOverItems(barmaid));
+
+			var quarry = new[]
+			{
+				new QuestGoalDefinition { GoalId = 3495, GoalType = QuestGoalType.CollectItem, TrailingRefId = 193400, RequiredCount = 3 },
+				Deliver(3497, 193400, 3)
+			};
+			Assert.Empty(QuestProgress.HandedOverItems(quarry));
+
+			var loot = new[]
+			{
+				new QuestGoalDefinition { GoalId = 1, GoalType = QuestGoalType.LootFromNpc, QuestItemId = 785151 },
+				Deliver(6502, 785151)
+			};
+			Assert.Empty(QuestProgress.HandedOverItems(loot));
+		}
+
+		// A quest that sends the player to the same NPC twice must let the second visit reach the second goal: every
+		// talk goal on Tina is a candidate, in sequence, and the service takes the first one still open.
+		[Fact]
+		public void MatchingGoals_ListsEveryGoalOnTheNpcInSequence()
+		{
+			var goals = new[]
+			{
+				GoalSeq(2, 7363, QuestGoalType.TalkToNpc, "Tina"),
+				GoalSeq(1, 400, QuestGoalType.TalkToNpc, "Tina"),
+				GoalSeq(3, 9, QuestGoalType.TalkToNpc, "Laranga")
+			};
+
+			Assert.Equal([400u, 7363u], QuestProgress.MatchingGoals(goals, QuestGoalType.TalkToNpc, "Tina").Select(g => g.GoalId));
+			Assert.Equal(400u, QuestProgress.MatchingGoal(goals, QuestGoalType.TalkToNpc, "Tina")!.GoalId);
 		}
 
 		// The second delivery shape: a hand-in whose evidence is the client's plaintext objective sentence rather than

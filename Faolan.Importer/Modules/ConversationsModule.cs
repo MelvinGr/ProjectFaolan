@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Faolan.Importer.Captures;
 using Faolan.Importer.Cli;
 using Faolan.Importer.Extractors;
+using Microsoft.EntityFrameworkCore;
 
 namespace Faolan.Importer.Modules
 {
@@ -44,7 +45,14 @@ namespace Faolan.Importer.Modules
 				.SelectMany(c => ConversationExtractor.Extract(c.Packets))
 				.ToList();
 			var variants = new List<string>();
-			var split = ConversationVariants.SplitConflicts(extracted, variants);
+			// Which quests send the player to each NPC, so a variant's gate is that NPC's own quest where there is one.
+			var questsTargeting = (await ctx.Db.QuestGoalDefinitions.AsNoTracking()
+					.Where(g => g.TargetTemplateId != null)
+					.Select(g => new { Template = g.TargetTemplateId!.Value, g.QuestDefinitionId })
+					.ToListAsync())
+				.GroupBy(g => g.Template)
+				.ToDictionary(g => g.Key, g => g.Select(x => x.QuestDefinitionId).ToHashSet());
+			var split = ConversationVariants.SplitConflicts(extracted, variants, questsTargeting);
 			foreach (var line in variants)
 				ctx.Out.WriteLine($"[conversations] {line}");
 
@@ -55,6 +63,10 @@ namespace Faolan.Importer.Modules
 				: await ConversationImportOps.ImportConversations(ctx.Db, conversations, ctx.Force);
 			foreach (var line in result.Report)
 				ctx.Out.WriteLine($"[conversations] {line}");
+
+			// The roots harvested before the map was recorded, for an NPC on more than one map: see PlaceMaplessRoots.
+			var (placed, duplicates, left) = await ConversationImportOps.PlaceMaplessRoots(ctx.Db);
+			ctx.Out.WriteLine($"[conversations] map-less roots of multi-map NPCs: {placed} given a map, {duplicates} dropped as copies of a mapped root, {left} left on every map");
 
 			var held = result.Protected > 0 ? $", {result.Protected} left as hand-verified" : "";
 
