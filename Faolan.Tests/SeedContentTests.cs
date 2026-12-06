@@ -403,6 +403,24 @@ namespace Faolan.Tests
 			Assert.True(wrongSpace.Count == 0, $"Kill goals whose target reference is not an NPC: {string.Join(", ", wrongSpace)}");
 		}
 
+		// Every find goal is solved by targeting its NPC, which needs both the trigger type and an NPC template to match
+		// the target against. Typed from the client's find verb (QuestGoalWiring.TypeFindGoalsFromKind).
+		[Fact]
+		public async Task FindGoals_AreTypedSelectNpc()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var finds = await db.QuestGoalDefinitions.Where(g => g.Separator == (uint)QuestGoalKind.FindNpc).ToListAsync(ct);
+			Assert.True(finds.Count >= 3, $"only {finds.Count} find goals in the seed; quest 12943 carries 3.");
+
+			Assert.All(finds, g =>
+			{
+				Assert.Equal(QuestGoalType.SelectNpc, g.GoalType);
+				Assert.NotNull(QuestProgress.TargetTemplateOf(g));
+			});
+		}
+
 		// A `TargetName` is a match key - it is compared for equality against the live entity's name - so a name we hold
 		// must be stored the way the catalog spells it.
 		//

@@ -82,6 +82,7 @@ mechanism itself is real.
 | `CollectItem` | any item reaching the inventory | `TrailingRefId == item template id` |
 | `UseItem` | `UseInventoryItem`, on the right-click that applies the item's own effect | `TrailingRefId == item template id` |
 | `UseWorldObject` | the `UseDynel` handler, on any phase of a world-object use (only the begin phase says "It is locked") | `TargetWorldObjectId == the used object`, plus `QuestItemId` held if it names one |
+| `SelectNpc` | the `LookAtIIR` handler, when the player targets an NPC (no greeting or range involved) | the target template, `TargetName` as fallback. Typed from the client's find kind (`QuestGoalKind.FindNpc`, tag 8): "The Doomed Prisoners" (12943) ticks each prisoner on its select |
 
 **`UseItem` is not `CollectItem` with a different name.** A collect is satisfied by holding the item; a use, by
 consuming it. The one shipped `Use` goal — *"Use the Vial to Capture

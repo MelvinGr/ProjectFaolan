@@ -374,6 +374,12 @@ namespace Faolan.Core.Database.Tables
 		// The item names alone suggest "acquire one"; the verb says these are recipe objectives.
 		Craft = 5,
 
+		// Find an NPC: the target is an npc_template (51000) and the goal reads "Find a <NPC>". The three goals of quest
+		// 12943 in the Tortage Underhalls (4605 "Find a Sick Prisoner", 4607 "Find an Injured Prisoner", 4608 "Find a
+		// Dying Prisoner"). Distinct from Kill, whose target is also a 51000 template: these prisoners are
+		// found, not fought. Solved by targeting the NPC (QuestGoalType.SelectNpc).
+		FindNpc = 8,
+
 		// Region-scoped: the target is a bounded-area reference (TrailingCategory 51200), so the trigger volume is
 		// recoverable. Only 3 goals carry one, and only one of the three is a reach - "Enter the jungle" (1448). The
 		// others are "Overcome the Emperor's Manifested Nightmares" (11712, count 3) and "Locate the Red-Hand Leader"
@@ -472,7 +478,20 @@ namespace Faolan.Core.Database.Tables
 		///         see <c>QuestProgress.RequiredHeldItemId</c>.
 		///     </para>
 		/// </remarks>
-		UseWorldObject = 8
+		UseWorldObject = 8,
+
+		/// <summary>
+		///     Target the NPC the goal names - the trigger of a <see cref="QuestGoalKind.FindNpc" /> goal. Solved by the
+		///     client's <c>LookAtIIR</c> selecting it; no greeting, dialogue or range is involved.
+		/// </summary>
+		/// <remarks>
+		///     Retail's own order: the client's LookAt selecting the prisoner, the server's LookAt echo and the
+		///     goal's <c>QuestGoalIIR</c> Satisfied all land in one frame - "The Doomed Prisoners" (12943), goals 4608,
+		///     4607 and 4605 each on its own select, a level 10-13 barbarian capture, frames 58906-58907 and
+		///     60186-60188. Matched like a talk goal: the target template first, the name only where the goal has
+		///     none.
+		/// </remarks>
+		SelectNpc = 9
 	}
 
 	public enum QuestTextSlot
