@@ -34,20 +34,21 @@ namespace Faolan.Core.Network.Codecs.Quest
 	///         not at completion.
 	///     </para>
 	///     <para>
-	///         The five trailing words are not decoded and are carried verbatim. Every confirm in both captures carries
-	///         (0,0,0,2,0) whatever was picked - 8 confirms answering picks of 0, 1 and 2 - so t3 is a constant, not an echo
-	///         of the index. An offer carries (t0,0,0,1,1) with t0 1 or 2, and neither list's count predicts which. [V0]
+	///         The five trailing words are carried verbatim; their four captured shapes are named in
+	///         <see cref="QuestRewardNotifies" />. t3 reads as the exchange's state: 1 on an offer the bag has room for,
+	///         3 on an offer made while the bag is full, 2 on the confirm that granted the reward, and 0 on the confirm
+	///         that refused a pick because the bag was still full and kept the reward for later. A granted confirm is
+	///         (0,0,0,2,0) whatever was picked - picks of 0, 1 and 2 - so t3 is not an echo of the index. t0 and t4 are 1
+	///         while the reward is still owed (every offer, the held confirm) and 0 once it is paid; t0 is 2 on the one
+	///         offer that both grants and offers (quest 10925), so it is not only a flag. A level 10-13 barbarian
+	///         capture: quest 13012 offered with t3 3 (frame 37899), four picks held (38030-38111), re-offered with t3 1
+	///         after a freed slot (38447) and granted (38475); quest 12944 the same (64356, 64450, 64687, 64704).
+	///         [V1: Faolan.Tests/QuestRewardCodecTests.cs]
 	///     </para>
 	/// </remarks>
 	public static class QuestRewardNotifyCodec
 	{
 		public const uint Opcode = (uint)IirTypes.QuestRewardNotifyIIR;
-
-		/// <summary>The five undecoded trailing words an offer carries (t0 is 1 on most captured offers).</summary>
-		public static readonly uint[] OfferTrailing = [1, 0, 0, 1, 1];
-
-		/// <summary>The five undecoded trailing words every captured confirm carries, whichever option was picked.</summary>
-		public static readonly uint[] ConfirmTrailing = [0, 0, 0, 2, 0];
 
 		/// <summary>Canonical build: the only method here that writes bytes.</summary>
 		public static byte[] Build(QuestRewardNotifyIIR value)
@@ -56,18 +57,6 @@ namespace Faolan.Core.Network.Codecs.Quest
 			using var s = new FaolanStream();
 			Write(s, value);
 			return s.ToArray();
-		}
-
-		/// <summary>The offer: what the quest grants and what the player picks from.</summary>
-		public static byte[] Build(uint clientInstance, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options)
-		{
-			return Build(new QuestRewardNotifyIIR(clientInstance, 0x01, questId, granted, options, OfferTrailing));
-		}
-
-		/// <summary>The confirm that closes the window, with both lists empty.</summary>
-		public static byte[] Build(uint clientInstance, uint questId)
-		{
-			return Build(new QuestRewardNotifyIIR(clientInstance, 0x01, questId, [], [], ConfirmTrailing));
 		}
 
 		public static QuestRewardNotifyIIR Parse(in ReadOnlySpan<byte> data)

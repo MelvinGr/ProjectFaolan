@@ -63,6 +63,31 @@ namespace Faolan.Tests
 			});
 		}
 
+		// The room a quest reward needs is measured by the grant's own rule: a full backpack takes nothing that needs a
+		// cell, but still takes what fits on a stack it already holds.
+		[Fact]
+		public async Task AFullBackpack_HasRoomOnlyForWhatStacks()
+		{
+			var full = Enumerable.Range(0, 24).Select(slot => slot == 2 ? (GoldTooth, slot, 2u) : (GarishTop, slot, 1u)).ToArray();
+			await WithBag(full, async (economy, _, _) =>
+			{
+				Assert.False(await economy.HasRoomFor(CharacterId, [(GarishTop, 1u)]));
+				Assert.True(await economy.HasRoomFor(CharacterId, [(GoldTooth, 3u)]));
+				Assert.False(await economy.HasRoomFor(CharacterId, [(GoldTooth, 99u)])); // 98 fit on the stack, 1 needs a cell
+			});
+		}
+
+		[Fact]
+		public async Task OneFreeCell_TakesOneItemThatNeedsACellButNotTwo()
+		{
+			var nearlyFull = Enumerable.Range(0, 23).Select(slot => (GarishTop, slot, 1u)).ToArray();
+			await WithBag(nearlyFull, async (economy, _, _) =>
+			{
+				Assert.True(await economy.HasRoomFor(CharacterId, [(GarishTop, 1u)]));
+				Assert.False(await economy.HasRoomFor(CharacterId, [(GarishTop, 1u), (GoldTooth, 1u)]));
+			});
+		}
+
 		private static async Task WithBag((uint Template, int Slot, uint Count)[] held, Func<EconomyOutbound, DatabaseRepository, RecordingNetworkClient, Task> assert)
 		{
 			var path = Path.Combine(Path.GetTempPath(), $"faolan-stacks-{Guid.NewGuid():N}.db");

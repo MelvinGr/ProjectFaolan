@@ -330,7 +330,8 @@ and the marker is only a map pin.
 ## A quest pays what its own record advertised — and nothing where the record is silent
 
 Completing a quest pays the experience and money the quest's own record states: `QuestDefinition.XpReward`
-(`Quest_c` @+0x28) and `MoneyReward` (@+0x20), through `QuestRewardService.GrantCompletionRewards`. Both the
+(`Quest_c` @+0x28) and `MoneyReward` (@+0x20), through `QuestRewardService.GrantCompletionRewards` - or, for a
+quest with a reward window, with the answer to it (see the reward window below). Both the
 objective path (`QuestProgressionService.CompleteObjective`) and the turn-in path
 (`ConversationService.TryTurnInQuests`) pay at their own state flip, so a quest is paid exactly once whichever
 way it completes.
@@ -375,8 +376,27 @@ in its quantity. Every quest that rewards an item opens it, including one with n
 barbarian capture quests 14030, 14023 and 10360 send granted items and an empty option list, and the client answers
 each with index 0. The items arrive only after that answer, granted items first and then the pick, in the burst
 that ends with the confirm. So `QuestRewardService.OfferOnCompletion` sends both lists (on the turn-in path too), and
-`TryGrant` grants both; `GrantCompletionRewards` pays only experience and money. The confirm's trailing block is
-`(0,0,0,2,0)` after every captured pick (0, 1 and 2 alike), so it is a constant, not an echo of the index.
+`TryGrant` grants both. The confirm's trailing block is `(0,0,0,2,0)` after every captured pick (0, 1 and 2 alike),
+so it is not an echo of the index. [V1: Faolan.Tests/QuestRewardCodecTests.cs]
+
+**A quest with a reward window pays its experience and money with the answer, not at completion.** Quest 12875's
++140 and 12261's +52 arrive with their picks (a level 10-13 barbarian capture, frames 36774 and 98739), so
+`GrantCompletionRewards` pays only a quest with no item reward, and `TryGrant` pays the rest after the items: the
+wallet, then the experience, then the confirm, the order 13012's claim arrives in (frames 38464-38475).
+
+**A full backpack holds the reward until the player claims it.** The same capture fills the backpack before
+quests 13012 and 12944 complete:
+
+| step | wire | `QuestRewardService` |
+|---|---|---|
+| completion | the offer with trailing `(1,0,0,3,1)` instead of `(1,0,0,1,1)` | `OfferOnCompletion` asks `IEconomyOutbound.HasRoomFor` |
+| each pick while full | the confirm with trailing `(1,0,0,0,1)`, no item, no money, no experience | `TryGrant` sends the held confirm and records nothing |
+| the minimap claim | c2s `RequestNextQuestPendingReward([ID32 self])` | `OfferNextPending`: the earliest completed quest with an unanswered window |
+| the re-offer | the same offer, trailing `(1,0,0,1,1)` | then the exchange runs as usual |
+
+The player retried 13012's window four times before freeing a slot (frames 37899-38111), then deleted an item and
+clicked the claim (38418, 38445). `HasRoomFor` uses the grant's own placement rule (a stack held first, then one
+free cell per item), and the reward is all or nothing: it is held whole rather than paid in part.
 [V1: Faolan.Tests/QuestRewardCodecTests.cs]
 
 **Retail never sends the player's experience in a stat update.** Measured over the whole corpus with

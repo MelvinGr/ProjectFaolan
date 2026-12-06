@@ -24,9 +24,22 @@ namespace Faolan.GameServer.Quest
 	// the items arrive only then, in the same burst as the confirm. Decoded first from xxx_mage-necromancer_login_play3
 	// on quest 10928, where the pick was answered with a DispatchAddItem for the template at that index.
 	//
-	// The offer is sent for the quest that just completed and is not re-sent. A player who ignores the window keeps a
-	// claimable reward: `TryGrant` only requires the quest to be completed and unrewarded, exactly as the wire allows,
-	// because nothing binds the client's answer to the moment of the offer.
+	// The offer is sent for the quest that just completed. A player who ignores the window keeps a claimable reward:
+	// `TryGrant` only requires the quest to be completed and unrewarded, exactly as the wire allows, because nothing
+	// binds the client's answer to the moment of the offer.
+	//
+	// A full backpack holds the reward rather than losing it (a level 10-13 barbarian capture, quests 13012 and 12944):
+	//
+	//   completion -> the offer, marked "no room" (QuestRewardNotifies.OfferNoRoomTrailing)
+	//   c2s        -> QuestRewardSelectionIIR, as often as the player retries
+	//   refusal    -> the held confirm (QuestRewardNotifies.HeldTrailing): nothing paid, the client puts the claim on
+	//                 its minimap
+	//   c2s        -> RequestNextQuestPendingReward, once the player has made room and clicks it
+	//   re-offer   -> the same offer, now with room, and the exchange runs as above
+	//
+	// A quest with a reward window pays its experience and money with the answer, not at completion: quest 12875's +140
+	// and 12261's +52 arrive with their picks, and 13012's +132 and its level-up only with the claim that finally took
+	// its reward (frames 36774, 98739, 38464-38466).
 	public sealed class QuestRewardService
 	{
 		private readonly IDatabaseRepository _database;
@@ -87,9 +100,17 @@ namespace Faolan.GameServer.Quest
 			if (def == null)
 				return;
 
-			// The items are not paid here: retail lists them in the reward window and hands them over with the player's
-			// answer to it (TryGrant).
+			// A quest with a reward window is paid with the answer to it, items, experience and money together
+			// (TryGrant), so a full bag holds all of it.
+			if (!(await ResolveOffer(questId)).IsEmpty)
+				return;
 
+			await PayStatedRewards(client, character, def);
+		}
+
+		// The experience and money the quest's own record states. No-op for the quest that states neither.
+		private async Task PayStatedRewards(INetworkClient client, Character character, QuestDefinition def)
+		{
 			if (def.XpReward == 0 && def.MoneyReward == 0)
 				return;
 
@@ -105,7 +126,7 @@ namespace Faolan.GameServer.Quest
 			if (def.XpReward > 0)
 				await _applyXp(client, def.XpReward);
 
-			_logger.LogInformation("Quest {Quest} paid {Char}: {Xp} XP, {Money} tin.", questId, character.Name, def.XpReward, def.MoneyReward);
+			_logger.LogInformation("Quest {Quest} paid {Char}: {Xp} XP, {Money} tin.", def.QuestId, character.Name, def.XpReward, def.MoneyReward);
 		}
 
 		/// <summary>
@@ -122,16 +143,55 @@ namespace Faolan.GameServer.Quest
 			if (offer.IsEmpty)
 				return;
 
-			await _outbound.SendQuestRewardOffer(client, questId, offer.Granted.Select(g => g.Entry).ToList(), offer.Options.Select(o => o.Entry).ToList());
-			_logger.LogInformation("Quest {Quest} rewards {Char}: grants [{Granted}], offers [{Options}].", questId, character.Name,
-				string.Join(", ", offer.Granted.Select(g => g.Entry.ItemTemplateId)), string.Join(", ", offer.Options.Select(o => o.Entry.ItemTemplateId)));
+			await SendOffer(client, character, questId, offer);
+		}
+
+		/// <summary>
+		///     The client asked for the next reward its player is still owed (<c>RequestNextQuestPendingReward</c>, the
+		///     minimap claim): re-offers the earliest completed quest whose reward window was never answered.
+		/// </summary>
+		/// <returns>The quest re-offered, or null when nothing is owed.</returns>
+		public async Task<uint?> OfferNextPending(INetworkClient client)
+		{
+			var character = client.Session.Character;
+			if (character == null)
+				return null;
+
+			foreach (var quest in (await _database.GetCharacterQuests(character.Id, QuestState.Completed)).Where(q => q.RewardChosenPos == null).OrderBy(q => q.Id))
+			{
+				var offer = await ResolveOffer(quest.QuestId);
+				if (offer.IsEmpty)
+					continue;
+
+				await SendOffer(client, character, quest.QuestId, offer);
+				return quest.QuestId;
+			}
+
+			_logger.LogInformation("{Char} asked for a pending quest reward and is owed none.", character.Name);
+			return null;
+		}
+
+		// The offer is marked "no room" when the backpack cannot take what it grants plus one option - which option is
+		// the player's to pick, so any of them must fit.
+		private async Task SendOffer(INetworkClient client, Character character, uint questId, RewardOffer offer)
+		{
+			var needed = offer.Granted.Select(g => g.Row).ToList();
+			if (offer.Options.Count > 0)
+				needed.Add(offer.Options.MaxBy(o => Math.Max(1u, o.Row.Quantity)).Row);
+			var hasRoom = await _economy.HasRoomFor(client, needed.Select(r => (r.ItemTemplateId, Math.Max(1u, r.Quantity))).ToList());
+
+			await _outbound.SendQuestRewardOffer(client, questId, offer.Granted.Select(g => g.Entry).ToList(), offer.Options.Select(o => o.Entry).ToList(), hasRoom);
+			_logger.LogInformation("Quest {Quest} rewards {Char}: grants [{Granted}], offers [{Options}]{Room}.", questId, character.Name,
+				string.Join(", ", offer.Granted.Select(g => g.Entry.ItemTemplateId)), string.Join(", ", offer.Options.Select(o => o.Entry.ItemTemplateId)),
+				hasRoom ? "" : " - no room in the backpack");
 		}
 
 		/// <summary>
 		///     The player answered the reward window for <paramref name="questId" /> with <paramref name="index" />. Grants
-		///     the quest's granted items and the chosen option, then confirms. Returns false when the answer is refused - an
-		///     unknown quest, one the character has not completed, one whose reward is already spent, or an index outside
-		///     the offer (0 is the only answer to a window with nothing to choose).
+		///     the quest's granted items and the chosen option, pays the experience and money the quest states, then
+		///     confirms. Returns false when the answer is refused - an unknown quest, one the character has not completed,
+		///     one whose reward is already spent, an index outside the offer (0 is the only answer to a window with
+		///     nothing to choose), or a backpack with no room for it, which holds the reward for a later claim.
 		/// </summary>
 		public async Task<bool> TryGrant(INetworkClient client, uint questId, uint index)
 		{
@@ -166,15 +226,23 @@ namespace Faolan.GameServer.Quest
 				return false;
 			}
 
-			// Recorded before the grant: if the item hand-off throws, the reward stays spent rather than becoming
-			// re-claimable, which is the safe direction for a duplicate.
-			await _database.SetCharacterQuestReward(character.Id, questId, index);
-			_outbound.ForgetQuestMarkers(character.Id);
-
 			// Granted first, then the pick - the order retail's DispatchAddItems arrive in.
 			var grants = offer.Granted.Select(g => g.Row).ToList();
 			if (optionCount > 0)
 				grants.Add(offer.Options[(int)index].Row);
+
+			// All of it or none of it: a reward the backpack cannot take whole is held, unrecorded, and claimed later.
+			if (!await _economy.HasRoomFor(client, grants.Select(r => (r.ItemTemplateId, Math.Max(1u, r.Quantity))).ToList()))
+			{
+				await _outbound.SendQuestRewardHeld(client, questId);
+				_logger.LogInformation("Quest {Quest}: {Char}'s backpack has no room for the reward - held for a later claim.", questId, character.Name);
+				return false;
+			}
+
+			// Recorded before the grant: if the item hand-off throws, the reward stays spent rather than becoming
+			// re-claimable, which is the safe direction for a duplicate.
+			await _database.SetCharacterQuestReward(character.Id, questId, index);
+			_outbound.ForgetQuestMarkers(character.Id);
 
 			var allGranted = true;
 			foreach (var row in grants)
@@ -185,6 +253,11 @@ namespace Faolan.GameServer.Quest
 				allGranted = false;
 				_logger.LogWarning("Quest {Quest}: reward item {Item} x{Count} could not be granted to {Char} (no free slot?).", questId, row.ItemTemplateId, row.Quantity, character.Name);
 			}
+
+			// Then the wallet and the experience, in that order - retail's claim of 13012 sends its DispatchUpdateCash and
+			// then its NewLevelIIR, both after the item and before the confirm.
+			if (await _database.GetQuestDefinition(questId) is { } def)
+				await PayStatedRewards(client, character, def);
 
 			await _outbound.SendQuestRewardConfirm(client, questId);
 			_logger.LogInformation("Quest {Quest}: {Char} answered the reward window with {Index} (items {Items}).", questId, character.Name, index,

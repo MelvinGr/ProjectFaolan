@@ -864,6 +864,16 @@ namespace Faolan.GameServer
 					break;
 				}
 
+				// 0x2053 RequestNextQuestPendingReward([ID32 self]): the player clicked the minimap claim for a quest reward
+				// a full backpack held. Retail answers with the held quest's reward window again (a level 10-13 barbarian
+				// capture, frames 38445->38447 and 64686->64687); the body only names the requester.
+				case GameCharAgentMethods.RequestNextQuestPendingReward:
+				{
+					EntityIdCodec.Parse(body.ReadArray(EntityIdCodec.Length));
+					await _questRewards.OfferNextPending(client);
+					break;
+				}
+
 				// 0x2054 RequestTeamQuestList(): no arguments (the captured body is empty). Retail's answer when there
 				// is no list to send is not the list method - it is DispatchCancelTeamQuestList (0x204C) carrying
 				// share code 2, twice in `login_2-clients_group-trade-friend` (frames 1978->1979, 2851->2853), the

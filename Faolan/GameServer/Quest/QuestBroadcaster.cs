@@ -166,18 +166,28 @@ namespace Faolan.GameServer.Quest
 
 		// Sends the reward window: what the quest grants and what the player picks from. The addressed instance is the
 		// character id, the same slot every other quest packet here uses.
-		public static Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options)
+		public static Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options,
+			bool bagHasRoom = true)
 		{
-			return client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
-				s => s.WriteArrayUInt32Length(QuestRewardNotifyCodec.Build(client.Session.Character.Id, questId, granted, options))));
+			return SendQuestRewardNotify(client, QuestRewardNotifies.Offer(client.Session.Character.Id, questId, granted, options, bagHasRoom));
 		}
 
-		// The confirm: the same IIR with both lists empty. Its undecoded trailing block is the one every captured confirm
-		// carries, whichever option was picked.
+		// The confirm: the same IIR with both lists empty, once the reward is paid.
 		public static Task SendQuestRewardConfirm(INetworkClient client, uint questId)
 		{
+			return SendQuestRewardNotify(client, QuestRewardNotifies.Confirm(client.Session.Character.Id, questId));
+		}
+
+		// The answer to a pick the bag has no room for: the reward stays owed, and the client offers to claim it later.
+		public static Task SendQuestRewardHeld(INetworkClient client, uint questId)
+		{
+			return SendQuestRewardNotify(client, QuestRewardNotifies.Held(client.Session.Character.Id, questId));
+		}
+
+		private static Task SendQuestRewardNotify(INetworkClient client, QuestRewardNotifyIIR notify)
+		{
 			return client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
-				s => s.WriteArrayUInt32Length(QuestRewardNotifyCodec.Build(client.Session.Character.Id, questId))));
+				s => s.WriteArrayUInt32Length(QuestRewardNotifyCodec.Build(notify))));
 		}
 
 		// The quest-marker state byte for a handle the client polled via 0x2020, resolving the entity in the player's

@@ -152,8 +152,39 @@ namespace Faolan.Tests
 			Assert.Equal(1u, pick.Index);
 
 			var confirm = Convert.FromHexString(CapturedConfirmAfterOne);
-			Assert.Equal(Convert.ToHexStringLower(confirm), Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(0x0131b54f, 11317)));
-			Assert.Equal(QuestRewardNotifyCodec.ConfirmTrailing, QuestRewardNotifyCodec.Parse(Convert.FromHexString(CapturedConfirm)).Trailing);
+			Assert.Equal(Convert.ToHexStringLower(confirm), Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(QuestRewardNotifies.Confirm(0x0131b54f, 11317))));
+			Assert.Equal(QuestRewardNotifies.ConfirmTrailing, QuestRewardNotifyCodec.Parse(Convert.FromHexString(CapturedConfirm)).Trailing);
+		}
+
+		// A full backpack, a level 10-13 barbarian capture, quest 12944 ("Report back to Litharia", grants Aged
+		// Bloodbelly Ale x3). Frame 64356: the offer made with no room. Frame 64450: the pick refused and the reward held.
+		// Frame 64687: the re-offer RequestNextQuestPendingReward drew once a slot was free, identical but for t3.
+		private const string CapturedNoRoomOffer =
+			"8bb2799c0000c3500131b54f0100003290000000010002c1010002c101000000000000000a000000000335274ace4f8467c36bbf5fec5967ef0335274ace4f8467c36bbf5fec5967efb290805c29e627cab290805c29e627ca00000003000000000000000100000000000000000000000300000001";
+
+		private const string CapturedHeldConfirm = "8bb2799c0000c3500131b54f010000329000000000000000000000000100000000000000000000000000000001";
+
+		private const string CapturedReOffer =
+			"8bb2799c0000c3500131b54f0100003290000000010002c1010002c101000000000000000a000000000335274ace4f8467c36bbf5fec5967ef0335274ace4f8467c36bbf5fec5967efb290805c29e627cab290805c29e627ca00000003000000000000000100000000000000000000000100000001";
+
+		[Fact]
+		public void AFullBackpack_MarksTheOfferAndHoldsThePick()
+		{
+			var noRoom = QuestRewardNotifyCodec.Parse(Convert.FromHexString(CapturedNoRoomOffer));
+			Assert.Equal(12944u, noRoom.QuestId);
+			var ale = Assert.Single(noRoom.Granted);
+			Assert.Equal(180481u, ale.ItemTemplateId);
+			Assert.Equal(3u, ale.Quantity);
+			Assert.Equal(QuestRewardNotifies.OfferNoRoomTrailing, noRoom.Trailing);
+
+			Assert.Equal(CapturedNoRoomOffer,
+				Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(QuestRewardNotifies.Offer(0x0131b54f, 12944, noRoom.Granted, noRoom.Options, bagHasRoom: false))));
+			Assert.Equal(CapturedReOffer,
+				Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(QuestRewardNotifies.Offer(0x0131b54f, 12944, noRoom.Granted, noRoom.Options))));
+
+			var held = QuestRewardNotifyCodec.Parse(Convert.FromHexString(CapturedHeldConfirm));
+			Assert.Equal(QuestRewardNotifies.HeldTrailing, held.Trailing);
+			Assert.Equal(CapturedHeldConfirm, Convert.ToHexStringLower(QuestRewardNotifyCodec.Build(QuestRewardNotifies.Held(0x0131b54f, 12944))));
 		}
 
 		[Fact]
