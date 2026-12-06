@@ -241,6 +241,25 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 		private const uint SpellweaveGaugeMagnitude = 80;
 
+		/// <summary>
+		///     The <c>Resting</c> spell (3164147, "Recovering health, mana, energy, and stamina") that every rest tick
+		///     credits (1-10 barbarian capture, frames 55354..55381).
+		/// </summary>
+		public const uint RestingSpellId = 3164147;
+
+		private const uint RestingMagnitude = 6;
+
+		/// <summary>
+		///     One tick of the rest channel raising <paramref name="statId" /> on the resting player, who is both target and
+		///     caster. <paramref name="statValue" /> is the pool after the tick and <paramref name="delta" /> the rise, both
+		///     x100. Retail sends a health and a stamina record every 0.5 s while a pool is below its max (1-10 barbarian
+		///     capture fr55354: health +1987 to 25812, stamina +1950, idx 1, magnitude 6).
+		/// </summary>
+		public static StatDamageIIR Resting(uint player, uint statId, uint statValue, int delta)
+		{
+			return new StatDamageIIR(player, 0x00, statValue, statId, CasterCount, delta, (DamageSchool)0, EntityClass.Character, player, 1, RestingSpellId, RestingMagnitude);
+		}
+
 		/// <summary>A spell or damage-over-time tick from <paramref name="caster" /> on <paramref name="target" />.</summary>
 		public static StatDamageIIR Combat(uint target, uint statValue, int delta, DamageSchool school, uint caster, uint idx, uint spellBaseId)
 		{
