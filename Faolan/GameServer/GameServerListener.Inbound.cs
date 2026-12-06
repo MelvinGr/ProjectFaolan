@@ -13,6 +13,7 @@ using Faolan.Core.Network.Codecs.Economy;
 using Faolan.Core.Network.Codecs.Guild;
 using Faolan.Core.Network.Codecs.Inventory;
 using Faolan.Core.Network.Codecs.Quest;
+using Faolan.Core.Network.Codecs.Spawn;
 using Faolan.Core.Network.Codecs.Team;
 using Faolan.Core.Network.Codecs.Text;
 using Faolan.Core.Network.Codecs.World;
@@ -175,15 +176,15 @@ namespace Faolan.GameServer
 
 				case IirTypes.CharacterActionIIR:
 				{
-					// Standard IIR carrier head: [u32 entity class][u32 handle]. Corpus (21 c2s CharacterActionIIRs,
-					// every one on quit) continues [u32 0][u8 0x21][24 zero bytes] - the same [u32 0][u8 code] slot
-					// QuestIIR below uses, with the action code 0x21 = the client's "CloseGame".
-					body.ReadUInt32(); // EntityClass.Character (0xC350)
-					var clientInst = body.ReadUInt32();
+					// The client's Exit Game (kind 0x21, CloseGame). A player's client counts down and disconnects by
+					// itself; a GM's waits for the server to end the session (GameWire.BuildCloseGameReply). The
+					// character is persisted in ClientDisconnected, not here.
+					var action = CharacterActionCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
+					Logger.LogInformation("GameServer close request for character {CharacterId} (kind 0x{Kind:X2}, GM {IsGm})", action.Handle.ToHex(), action.Kind, client.Session.Account.IsGm);
 
-					Logger.LogInformation("GameServer close request for character {CharacterId}", clientInst.ToHex());
+					if (GameWire.BuildCloseGameReply(client, action) is { } reply)
+						await client.SendAsync(reply);
 
-					// The character is persisted in ClientDisconnected, not here.
 					break;
 				}
 
