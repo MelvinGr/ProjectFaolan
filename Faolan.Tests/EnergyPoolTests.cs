@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using Faolan.Core.Extensions;
+using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.GameServer.Combat;
 using Xunit;
 
@@ -11,6 +14,22 @@ namespace Faolan.Tests
 	{
 		private const uint Max = 14000;
 		private const double Tick = 0.1;
+
+		[Fact]
+		public void TheEnergyPush_CarriesThePoolUnscaled_AsRetailDoes()
+		{
+			// A retail own-handle push from the 10-13 barbarian capture: Energy 13980 as 0x0000369C, not x100. Scaled,
+			// it reads to the client as a pool far above its 14000 max and the bar fades out mid-sprint.
+			const string Captured = "96b8dc590000c3500131b54f0000000001000f425c0000369c";
+			var stats = CharacterStatBlockCodec.Build(EnergyService.EnergyStat(13980));
+			var body = new byte[16 + stats.Length];
+			body.WriteU32Be(0, 0x96B8DC59u);
+			body.WriteU32Be(4, 0x0000C350u);
+			body.WriteU32Be(8, 0x0131B54Fu);
+			stats.CopyTo(body, 16);
+
+			Assert.Equal(Captured, Convert.ToHexStringLower(body));
+		}
 
 		[Fact]
 		public void ASprintFromAFullBar_IsPushedOnItsFirstStep()

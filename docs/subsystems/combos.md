@@ -510,7 +510,9 @@ of every `DispatchSetIsSprinting 01` from a full bar), every ~5 s while it moves
 instant it is full again (14000), then nothing. A server that never reports the drop leaves the client believing the
 pool is full, and the bar fades the moment the sprint key is let go instead of after the refill. The rates read off
 those pushes are ~950/s of sprint drain (13980 -> 9204 over 5.02 s) and ~655/s of regen (9596 -> 14000 over 6.70 s),
-and regen waits 1.0 s after a sprint ends. `EnergyPool` (`Faolan/GameServer/Combat/EnergyPool.cs`) is that step,
+and regen waits 1.0 s after a sprint ends. The pushed value is the pool itself, unscaled (`0x0000369C` for 13980), although the
+client's tooltip divisor for `0xF425C` is 100: a x100 push reads as a pool far above the max, a full bar, which
+fades out mid-sprint. `EnergyPool` (`Faolan/GameServer/Combat/EnergyPool.cs`) is that step,
 pinned by `EnergyPoolTests`.
 
 ### The sprint family: four messages, and the server owns the state
