@@ -92,7 +92,10 @@ namespace Faolan.Core.Network.Codecs.Dialogue
 	/// <param name="Version">The Knubot base prefix's streaming version, 1 on every capture.</param>
 	/// <param name="TargetClass">The NPC's entity class.</param>
 	/// <param name="TargetInstance">The NPC's live handle.</param>
-	/// <param name="Trailer64">0 on every capture.</param>
+	/// <param name="Trailer64">
+	///     0 on every captured window that lists items, which is every hand-in. The windows that list none carry a
+	///     non-zero value here (7500, 50000, 70000 and 120000 in the shared corpus); not decoded.
+	/// </param>
 	/// <param name="Text">The window's <c>remoteformat</c> text, Latin1.</param>
 	public sealed record KnubotStartTradeIIR(uint Handle, byte Env, ushort Version, uint TargetClass, uint TargetInstance, ulong Trailer64,
 		IReadOnlyList<KnubotTradeItem> Items, byte[] Text);

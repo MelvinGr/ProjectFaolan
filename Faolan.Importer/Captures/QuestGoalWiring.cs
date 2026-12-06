@@ -282,9 +282,12 @@ namespace Faolan.Importer.Captures
 		/// <remarks>
 		///     The rogue twin is captured: Tina's last answer satisfies 11317 "Trainer of Rogues", offers its reward
 		///     window and grants 11176 in one burst (a level 1-10 barbarian capture, frames 34222-34225), and
-		///     <c>quest-chains</c> links it from that frame. No capture walks the mage's turn-in, but Cramaleico's graph
-		///     grants 10830, the line's step 2, from the same kind of last answer. With the link the talk goal waits for
-		///     that answer, as Tina's does, instead of completing 10928 and offering its rewards on the greeting.
+		///     <c>quest-chains</c> links it from that frame. The mage's turn-in has the same shape:
+		///     xxx_mage-necromancer_login_play3 walks Cramaleico's "Do we have a deal?" (option 12260, frame 2853) to
+		///     answer 12262 (frame 2861), and retail satisfies 10928 and offers its reward window at frame 2864, then sends
+		///     10830's QuestFullUpdate at frame 2866. The two frames differ, which is why <c>quest-chains</c> does not
+		///     link it. With the link the talk goal waits for that answer, as Tina's does, instead of completing 10928
+		///     and offering its rewards on the greeting.
 		/// </remarks>
 		private static async Task SeedMageTrainerChain(DatabaseContext db)
 		{

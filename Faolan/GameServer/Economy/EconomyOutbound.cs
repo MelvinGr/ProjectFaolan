@@ -426,22 +426,6 @@ namespace Faolan.GameServer.Economy
 		}
 
 		/// <summary>
-		///     The first free cell (0..capacity-1) in <paramref name="container" />, skipping persisted rows.
-		/// </summary>
-		/// <param name="preferred">
-		///     The slot the player dropped the item on - the loot window's drag target.
-		/// </param>
-		/// <exception cref="ArgumentOutOfRangeException">
-		///     <paramref name="preferred" /> is outside the container. The client cannot drop an item outside the
-		///     backpack, so an out-of-range slot means the wire was misread, and treating it as "first free" would make
-		///     a mis-parsed body look like a working loot.
-		/// </exception>
-		/// <remarks>
-		///     An occupied preferred slot falls through to the first free one, which is a game rule rather than a
-		///     fallback: the player did drop it there, the bag has already handed the item over, and neither losing the
-		///     item nor overwriting what is in the slot is defensible.
-		/// </remarks>
-		/// <summary>
 		///     Whether every one of <paramref name="items" /> would land if granted now, by the same rule
 		///     <see cref="GrantItemToBackpack" /> places them: a quest item in the quest tab, anything else in the
 		///     backpack, a stackable item onto the stacks already held before it takes a free cell, and whatever is left
@@ -489,6 +473,22 @@ namespace Faolan.GameServer.Economy
 			return true;
 		}
 
+		/// <summary>
+		///     The first free cell (0..capacity-1) in <paramref name="container" />, skipping persisted rows.
+		/// </summary>
+		/// <param name="preferred">
+		///     The slot the player dropped the item on - the loot window's drag target.
+		/// </param>
+		/// <exception cref="ArgumentOutOfRangeException">
+		///     <paramref name="preferred" /> is outside the container. The client cannot drop an item outside the
+		///     backpack, so an out-of-range slot means the wire was misread, and treating it as "first free" would make
+		///     a mis-parsed body look like a working loot.
+		/// </exception>
+		/// <remarks>
+		///     An occupied preferred slot falls through to the first free one, which is a game rule rather than a
+		///     fallback: the player did drop it there, the bag has already handed the item over, and neither losing the
+		///     item nor overwriting what is in the slot is defensible.
+		/// </remarks>
 		public async Task<int?> FindFreeContainerSlot(uint characterId, ContainerKind container, int capacity, int? preferred = null)
 		{
 			if (preferred is { } slot && (slot < 0 || slot >= capacity))
