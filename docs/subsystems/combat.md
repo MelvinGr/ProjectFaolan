@@ -872,6 +872,10 @@ Losing the target out in the field also sends it home, but only after `NpcChaseD
 its ground (`NpcRoute.TargetLostAt`), so stepping out of aggro range and straight back in is one engagement.
 Killing its player sends it home at once, without the delay and with its grudge (`WorldEntity.LastAttackerHandle`)
 cleared, and a dead player draws no aggro, so a player revived nearby is not picked straight back up.
+A mob already in attack range of its target holds its ground (the mode-8 face bind turns it) instead of walking to
+a new ring slot as the target moves: such a shuffle reverses its last walk, and a reversal in combat starts the client's
+walk-back, which a beast has no animation for (the client logs `HACK_WalkBackStart but animation is empty` and the
+ape stalls until the next segment snaps it).
 Verified in-client (it moves + leashes + stops on de-aggro).
 
 ### Each attacker chases its own slot, and the ring is retail's
@@ -2076,7 +2080,7 @@ encounter, GM-summoned and the necromancer's pets.
 Retail chases with mode-4 MoveTask segments about every 0.35 s and sends the opening swing, with the mode-8 face bind
 beside it, a median 0.35 s after the last segment: 246 of 439 captured openings come within 0.5 s, and 90% within
 2.1 s (`--report npc-first-swing`, which also prints the first engagements as timelines). The mob does not stand in
-reach and wait. `WorldEntity.WindUpAttack` gives the same: while a mob is out of reach its swing timer keeps
+reach and wait. `WorldEntity.WindUpAttack` gives the same: while a mob or pet is out of reach its swing timer keeps
 running down without firing, so it swings as it arrives once `WorldState.NpcAttackInterval` has passed since it took
 the target or last swung, and a target stepping briefly out of reach does not restart the wait.
 
