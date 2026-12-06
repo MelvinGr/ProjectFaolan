@@ -275,6 +275,11 @@ namespace Faolan.GameServer.World
 			}
 		}
 
+		public Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
+		{
+			return CombatService.SendNpcCastAttack(client, npcHandle, targetHandle, cast, counter, phase);
+		}
+
 		public Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta)
 		{
 			return CombatService.SendRegen(client, handle, healthDelta, manaDelta, staminaDelta);
@@ -335,6 +340,11 @@ namespace Faolan.GameServer.World
 		public Task<WorldEntity?> SwapEncounterLureForBoss(WorldEntity lure)
 		{
 			return _broadcaster.SwapEncounterLureForBoss(lure);
+		}
+
+		public Task SummonMinions(WorldEntity summoner, WorldEntity target)
+		{
+			return _broadcaster.SummonMinions(summoner, target);
 		}
 
 		// The tick's seam onto the buff stat engine (expiry and death clear), with the same body as the listener's own

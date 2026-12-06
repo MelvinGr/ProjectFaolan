@@ -23,6 +23,10 @@ namespace Faolan.GameServer.World
 		NpcFaceTarget, // an engaged NPC (Entity) arrived in attack range of its Target: bind its facing to the Target (mode-8 MoveTask) so it turns as the Target moves
 		NpcStopped, // an NPC (Entity) arrived home and stopped; broadcast its StopIIR (final position and facing)
 		NpcCast, // a caster NPC (Entity) casts a spell at a player (Target); the caller sends ApplySpell and applies damage
+		NpcCastAttackBegin, // a creature (Entity) starts its kit's cast attack at a player (Target): the Magic:Attack begin
+		NpcCastAttackComplete, // ...and the cast lands: the Magic:Attack complete and the damage, naming the ability
+		NpcCastAttackAbort, // ...or it is called off before it lands (the caster disengaged or died): the Magic:Attack abort to the player it was aimed at (Target)
+		NpcSummonMinions, // a creature (Entity) engaged a player (Target) for the first time this life: spawn its kit's minions on that player
 		NpcPatrol, // a patrolling NPC (Entity) should re-issue its patrol route so it keeps walking its loop
 		NpcFollow, // a companion NPC (Entity) stepped toward the player it follows (Target); broadcast its MoveTask, ungated because this is not combat
 		NpcAmbientAnimation, // the NPC (Entity) performs one of its creature's ambient idle animations (Entity.Presentation.AmbientAnimationPicked): a BehaviorId.Emote record

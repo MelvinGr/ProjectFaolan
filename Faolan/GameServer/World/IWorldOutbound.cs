@@ -71,6 +71,12 @@ namespace Faolan.GameServer.World
 		Task<WorldEntity?> RestoreEncounterLure(WorldEntity boss);
 
 		/// <summary>
+		///     Spawn a creature's kit minions (<see cref="CreatureSummon" />) around it, engaged on the player it has just
+		///     locked onto.
+		/// </summary>
+		Task SummonMinions(WorldEntity summoner, WorldEntity target);
+
+		/// <summary>
 		///     Broadcast an NPC's tick step - its MoveTask transform - to the players who can see it, whether it is
 		///     chasing a target or returning home.
 		/// </summary>
@@ -242,6 +248,11 @@ namespace Faolan.GameServer.World
 		///     <see cref="PushVitals" />, as the swing does.
 		/// </remarks>
 		Task SendNpcSpellCast(INetworkClient client, uint npcHandle, NpcSpellCast spell);
+
+		/// <summary>
+		///     Send one phase of a creature's cast attack at the player: the <c>Magic:Attack</c> begin, or its complete.
+		/// </summary>
+		Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase);
 
 		/// <summary>
 		///     Retail's per-tick vitals regen delta (<c>RegenIIR</c>): health, mana and stamina deltas in the x100 wire
