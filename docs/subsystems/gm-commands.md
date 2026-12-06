@@ -371,6 +371,16 @@ reply is undecoded: no capture in the corpus contains one, because the retail tr
 than GM sessions. The client's own `Fanatic` debug channel (level 2) logs its view of the exchange
 (`--debug-channels Fanatic`).
 
+### Exit Game is server-driven for a GM
+
+The client's Exit Game sends a `CharacterActionIIR` of kind `0x21` (CloseGame, `CharacterActionCodec.CloseGameKind`).
+A player's client then counts down 15 s and drops its own connections; retail answers nothing (a level 1-10
+barbarian capture: the client resets its sockets 2 s after CloseGame). A client holding a non-zero `gm_level` shows
+no countdown and waits for the server to end the session, so `GameWire.BuildCloseGameReply` answers a GM's
+CloseGame with GameInterface `DispatchQuitGame` (no arguments), whose handler `GameInterface_t::OnQuitGame` runs
+the client's disconnect path back to character select (checked in-client with a GM account).
+[V3: CloseGameReplyTests.Gm_CloseGame_IsAnsweredWithAnEmptyQuitGame]
+
 ## The two other `player_stats` GM fields
 
 Both are in the protobuf schema, both unset by us, and both have a meaning:

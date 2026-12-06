@@ -14,11 +14,13 @@ namespace Faolan.Core.Network.Codecs.Spawn
 	///     values over the corpus, splitting cleanly by direction and content.
 	///     <code>
 	///     0x1D  505 records, all s2c, actionId non-zero  - the grant this codec was written for
-	///     0x21   31 records, all c2s, everything zero    - the client asking rather than being told
+	///     0x21   31 records, all c2s, everything zero    - CloseGame: the client's Exit Game
 	///     0x1C    1 record,      s2c, actionId 1         - in the untrain-feats capture, so plausibly the inverse
 	///     </code>
-	///     The 24 filler bytes are zero on all 537 records, so the kind byte is the only thing that splits them. What 0x21
-	///     and 0x1C mean is undecoded. [V0]
+	///     The 24 filler bytes are zero on all 537 records, so the kind byte is the only thing that splits them. Every
+	///     captured 0x21 is the last thing a client sends before it quits, beside the logout behaviour (BCC Transition,
+	///     action 42025): a level 1-10 barbarian capture, frames 112934/112935, and an in-client Exit Game against this
+	///     server send the same pair. What 0x1C means is undecoded. [V0]
 	///     <para>
 	///         The create-editor WorldPrep burst streams one per granted id, in the same ability and feat id space as the
 	///         player spawn's id list. Decoded by tools/capture/decode_character_action.py and validated byte-exact against
@@ -35,6 +37,9 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		///     does not name one. It is carried rather than asserted.
 		/// </summary>
 		public const byte GrantKind = 0x1D;
+
+		/// <summary>The client's Exit Game: c2s only, handle = the player, action id 0.</summary>
+		public const byte CloseGameKind = 0x21;
 
 		/// <summary>Canonical build: the only method here that writes bytes.</summary>
 		public static byte[] Build(CharacterActionIIR value)

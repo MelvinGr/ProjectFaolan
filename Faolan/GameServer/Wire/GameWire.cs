@@ -12,6 +12,7 @@ using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Faction;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Codecs.Guild;
+using Faolan.Core.Network.Codecs.Spawn;
 using Faolan.Core.Network.Codecs.Team;
 using Faolan.Core.Network.Codecs.Text;
 using Faolan.Core.Network.Codecs.World;
@@ -20,6 +21,7 @@ using Faolan.Core.Network.Protocol;
 using Faolan.Core.Progression;
 using Faolan.Core.Protobuf;
 using Faolan.GameServer.Combat;
+using Faolan.GameServer.CreateFlow;
 using Faolan.GameServer.World;
 
 namespace Faolan.GameServer.Wire
@@ -69,6 +71,25 @@ namespace Faolan.GameServer.Wire
 		internal static Task SendTeleportPending(INetworkClient client)
 		{
 			return client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), GameCharInterfaceMethods.DispatchTeleportStarted, _ => { }));
+		}
+
+		/// <summary>
+		///     The server's answer to the client's Exit Game (CharacterActionIIR kind <c>0x21</c>, CloseGame), or null when
+		///     it gets none: GameInterface <c>DispatchQuitGame</c> (no arguments) for a GM, nothing for a player.
+		/// </summary>
+		/// <remarks>
+		///     A player's client counts down for itself and drops its own connections, so retail sends it nothing (a level
+		///     1-10 barbarian capture: the client resets its sockets 2 s after its CloseGame, with no server reply). A client
+		///     with a non-zero <c>gm_level</c> (stat <c>0x0D7</c>) shows no countdown and waits for the server to end the
+		///     session; <c>GameInterface_t::OnQuitGame</c> then runs the client's disconnect path, back to character
+		///     select. Without this a GM account cannot leave the world. [V3: CloseGameReplyTests.Gm_CloseGame_IsAnsweredWithAnEmptyQuitGame], checked in-client with a GM account
+		/// </remarks>
+		internal static Rpc? BuildCloseGameReply(INetworkClient client, CharacterActionIIR action)
+		{
+			if (action.Kind != CharacterActionCodec.CloseGameKind || client.Session.Account.ClientGmLevel() == 0)
+				return null;
+
+			return new Rpc(CreateFlowWire.MorphAckSender, CreateFlowWire.Receiver(client), GameInterfaceMethods.DispatchQuitGame, _ => { });
 		}
 
 		// `now` and the offset are parameters so a golden test can feed the capturing instant and the captured dayTime
