@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Constants;
 using Faolan.GameServer.Combat;
 using Microsoft.Extensions.Logging;
@@ -156,6 +157,69 @@ namespace Faolan.GameServer.World
 
 			_logger.LogInformation("Mount: {Player} was thrown from their mount after {Damage} damage.", target.Client?.Session.Character?.Name, target.MountDamageTaken);
 			await _output.SendDismount(target.Client!);
+		}
+
+		/// <summary>
+		///     A creature starts its kit's cast attack (<see cref="CreatureCastAttack" />) at the target player: the
+		///     <c>Magic:Attack</c> begin. The damage waits for <see cref="CompleteCastAttack" />.
+		/// </summary>
+		public async Task BeginCastAttack(WorldEntity npc, WorldEntity target)
+		{
+			if (npc.CastInFlight is not { } inFlight || target.Client is not { } client)
+				return;
+
+			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, inFlight.Cast, inFlight.Counter, NpcCastPhase.Begin);
+		}
+
+		/// <summary>
+		///     A creature's cast attack is called off before it lands: the <c>Magic:Attack</c> abort, which closes the
+		///     cast on the target's client.
+		/// </summary>
+		public async Task AbortCastAttack(WorldEntity npc, WorldEntity target)
+		{
+			if (npc.CastResolved is not { } called || target.Client is not { } client)
+				return;
+
+			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, called.Cast, called.Counter, NpcCastPhase.Abort);
+		}
+
+		/// <summary>
+		///     A creature's cast attack lands: the <c>Magic:Attack</c> complete, then the health record naming the
+		///     ability.
+		/// </summary>
+		/// <remarks>
+		///     Retail sends exactly those two records for a Poison Spit hit and no <c>DamageResultIIR</c>, so no floating
+		///     number is pushed here. The magnitude is the melee-scaled NPC damage mitigated as magic, the interim
+		///     <see cref="ApplyNpcCast" /> uses; the spell's own damage is not decoded.
+		/// </remarks>
+		public async Task CompleteCastAttack(WorldEntity npc, WorldEntity target)
+		{
+			var client = target.Client;
+			var character = client?.Session.Character;
+			if (npc.CastResolved is not { } landed || character == null || npc.IsDead)
+				return;
+
+			var cast = landed.Cast;
+
+			var vitals = target.Vitals ??= EntityVitals.FromCharacter(character, target.GearBonuses, target.ClassBase);
+			if (vitals.IsDead)
+				return;
+
+			await _output.SendNpcCastAttack(client!, npc.Handle, target.Handle, cast, landed.Counter, NpcCastPhase.Complete);
+			if (target.GodMode)
+				return;
+
+			var damage = CombatResolver.ApplyMagicMitigation((int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level), target.Protection, character.Level,
+				target.AttributeWireScore(CharacterStatId.Intelligence));
+			target.LastAttackerHandle = npc.Handle;
+			target.LastCombatAt = DateTimeOffset.UtcNow;
+			vitals.ApplyHealthDelta(-damage);
+			await _output.SendStatDamage(client!, target.Handle, vitals.Health, -damage, (uint)DamageSchool.Generic, npc.Handle, cast.SpellBaseId);
+			await _output.PushVitals(client!, vitals);
+			await ThrowFromMountIfBattered(target, damage);
+
+			if (vitals.IsDead)
+				_logger.LogInformation("Combat: {Player} was killed by {NpcTemplate}'s cast attack.", character.Name, npc.Name);
 		}
 
 		/// <summary>

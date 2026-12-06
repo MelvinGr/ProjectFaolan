@@ -1082,5 +1082,10 @@ namespace Faolan.GameServer.World
 		{
 			_encounters.ScheduleQuestAmbush(client, ambush);
 		}
+
+		public Task SummonMinions(WorldEntity summoner, WorldEntity target)
+		{
+			return _encounters.SummonMinions(summoner, target);
+		}
 	}
 }

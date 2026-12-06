@@ -239,26 +239,87 @@ namespace Faolan.GameServer.World
 				return;
 			}
 
-			var handle = _handles.Next();
-			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, type.Name, VitalsFromWireHealth(health), type.TemplateId);
-			entity.InstanceId = zone.InstanceId;
-			entity.Level = level;
-			entity.SightRange = WorldState.SightRangeFor(null, type.StatCore?.SightSkill);
-			entity.Disposition = WorldEntity.DispositionHostile; // it is an ambush - it attacks on arrival
-			entity.Hostile = true;
-			entity.LootContainer = type.LootContainerTemplateId;
-			entity.SpawnBody = NpcSpawnBuilder.BuildFromType(type, handle, position, rotation, zone.PlayfieldToken,
-				normalsetOverride: zone.IsEpic ? EpicDecorations.NormalsetFor(type.StatCore) : null);
-			await StampCombatKit(entity, type);
-			entity.Route.NoRespawn = true; // the corpse fades: an ambush is a one-off, not a placement that comes back
-			foreach (var sp in type.Spells)
-				entity.Spells.Add(new NpcSpellCast(sp.SpellId, NpcSpellEffectColumns.ToBuffData(sp.SpellId, sp.Duration, sp.DescriptorSlot3, sp.CastingLevel, sp.FlagA, sp.DescriptorSlot0, sp.DescriptorSlot8)));
+			var entity = await BuildHostileFromType(zone, type, health, level, position, rotation);
 
 			// Zone-only, as the encounter swap and the ambient pools are: the interest pass streams it to everyone in
 			// range on its next tick, and the simulation's own aggro pass puts the player on its hate list, which is
 			// what the capture shows arriving with it.
 			zone.Add(entity);
 			_logger.LogInformation("Ambush: goal {Goal} sprang {Name} (level {Level}) on map {Map} at ({X:F1}, {Z:F1}).", ambush.GoalId, type.Name, level, zone.MapId, position.X, position.Z);
+		}
+
+		/// <summary>
+		///     A creature's kit minions (<see cref="CreatureSummon" />): spawned from their type around the summoner, on
+		///     the player it has just locked onto.
+		/// </summary>
+		/// <remarks>
+		///     The Flesheater's two Lesser Feeders land 14-16 units from it and a couple of units from each other, and
+		///     swing at once; so each is placed at the kit's distance on one random bearing, the second a few degrees
+		///     round from the first, set to the ground there, and handed the player as the one who attacked it, which
+		///     engages it on its first tick whatever its sight range. Like an ambusher they have no placement and do
+		///     not come back.
+		/// </remarks>
+		public async Task SummonMinions(WorldEntity summoner, WorldEntity target)
+		{
+			if (summoner.Kit?.Summon is not { } summon || summoner.IsDead)
+				return;
+
+			var type = await _database.GetNpcByTemplateId(summon.TemplateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				_logger.LogWarning("Summon: {Name} calls type {Type}, which has no usable stat core - nothing summoned.", summoner.Name, summon.TemplateId);
+				return;
+			}
+
+			var zone = _sim.World.ZoneForEntity(summoner);
+			var bearing = Random.Shared.NextSingle() * MathF.Tau;
+			for (var i = 0; i < summon.Count; i++)
+			{
+				var angle = bearing + i * MinionSpreadRadians;
+				var x = summoner.Position.X + MathF.Cos(angle) * summon.Distance;
+				var z = summoner.Position.Z + MathF.Sin(angle) * summon.Distance;
+				var y = _sim.Terrain?.GroundHeightNear(zone.MapId, x, z, summoner.Position.Y, MinionGroundTolerance) ?? summoner.Position.Y;
+				var position = new Vector3(x, y, z);
+				// Facing the player it is sent after.
+				var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(target.Position.X - x, target.Position.Z - z));
+
+				var minion = await BuildHostileFromType(zone, type, health, level, position, rotation);
+				minion.LastAttackerHandle = target.Handle;
+				minion.LastCombatAt = DateTimeOffset.UtcNow;
+				zone.Add(minion);
+			}
+
+			_logger.LogInformation("Summon: {Name} called {Count} {Minion} on map {Map}.", summoner.Name, summon.Count, type.Name, zone.MapId);
+		}
+
+		// Two summoned Lesser Feeders stand about 2 units apart at 15 units out: some 8 degrees of arc.
+		private const float MinionSpreadRadians = 0.14f;
+
+		// How far above or below the summoner a minion's ground may be found. A captured pair stood about 4 units below
+		// their Flesheater.
+		private const float MinionGroundTolerance = 8f;
+
+		/// <summary>
+		///     A hostile NPC built whole from its type, as an ambusher or a summoned minion is: no placement, no respawn.
+		/// </summary>
+		private async Task<WorldEntity> BuildHostileFromType(Zone zone, NpcTemplate type, uint health, uint level, Vector3 position, Quaternion rotation)
+		{
+			var handle = _handles.Next();
+			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, type.Name, VitalsFromWireHealth(health), type.TemplateId);
+			entity.InstanceId = zone.InstanceId;
+			entity.Level = level;
+			entity.SightRange = WorldState.SightRangeFor(null, type.StatCore?.SightSkill);
+			entity.Disposition = WorldEntity.DispositionHostile; // it is there to fight - it attacks on arrival
+			entity.Hostile = true;
+			entity.LootContainer = type.LootContainerTemplateId;
+			entity.SpawnBody = NpcSpawnBuilder.BuildFromType(type, handle, position, rotation, zone.PlayfieldToken,
+				normalsetOverride: zone.IsEpic ? EpicDecorations.NormalsetFor(type.StatCore) : null);
+			await StampCombatKit(entity, type);
+			entity.Route.NoRespawn = true; // the corpse fades: a one-off, not a placement that comes back
+			foreach (var sp in type.Spells)
+				entity.Spells.Add(new NpcSpellCast(sp.SpellId, NpcSpellEffectColumns.ToBuffData(sp.SpellId, sp.Duration, sp.DescriptorSlot3, sp.CastingLevel, sp.FlagA, sp.DescriptorSlot0, sp.DescriptorSlot8)));
+
+			return entity;
 		}
 	}
 }

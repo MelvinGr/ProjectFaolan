@@ -101,6 +101,14 @@ namespace Faolan.Tests.Support
 			return Task.FromResult<WorldEntity?>(null);
 		}
 
+		public List<(uint Summoner, uint Target)> Summons { get; } = [];
+
+		public Task SummonMinions(WorldEntity summoner, WorldEntity target)
+		{
+			Summons.Add((summoner.Handle, target.Handle));
+			return Task.CompletedTask;
+		}
+
 		public Task BroadcastNpcMove(WorldEntity npc)
 		{
 			return Task.CompletedTask;
@@ -224,6 +232,14 @@ namespace Faolan.Tests.Support
 
 		public Task SendNpcSpellCast(INetworkClient client, uint npcHandle, NpcSpellCast spell)
 		{
+			return Task.CompletedTask;
+		}
+
+		public List<(uint NpcHandle, uint TargetHandle, uint SpellBaseId, uint Counter, NpcCastPhase Phase)> CastAttacks { get; } = [];
+
+		public Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
+		{
+			CastAttacks.Add((npcHandle, targetHandle, cast.SpellBaseId, counter, phase));
 			return Task.CompletedTask;
 		}
 

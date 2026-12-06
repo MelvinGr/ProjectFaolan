@@ -132,13 +132,15 @@ namespace Faolan.GameServer.World
 			// The map's scripted encounters, keyed by lure type - one query per zone load rather than per placement.
 			var encounters = (await _npcs.GetNpcEncounters(mapId)).ToDictionary(e => e.LureNpcTemplateId);
 
-			// The map's trigger-spawned types: a quest ambusher and an encounter boss alike. Neither stands in the
-			// world - one appears when a goal advances, the other when a lure swaps - so a captured placement of one is
-			// a harvest of the trigger firing, and it is skipped below. The importer already excludes them from the
-			// burst-truth set, so on a current database this finds nothing; it is the second net, for a database built
-			// before that rule.
+			// The map's trigger-spawned types: a quest ambusher, an encounter boss and a creature's summoned minion (the
+			// Flesheater's Lesser Feeders) alike. None stands in the world - they appear when a goal advances, a lure
+			// swaps or their summoner engages - so a captured placement of one is a harvest of the trigger firing, and
+			// it is skipped below. The importer already excludes ambushers and bosses from the burst-truth set, so for
+			// those this is the second net, for a database built before that rule; for a summoned minion, which the
+			// importer cannot tell from a placed creature, it is the only one.
 			var triggerSpawned = (await _npcs.GetNpcAmbushes(mapId)).Select(a => a.NpcTemplateId)
 				.Concat(encounters.Values.Select(e => e.BossNpcTemplateId))
+				.Concat(CreatureKits.SummonedTemplateIds)
 				.ToHashSet();
 			var zone = _sim.World.ZoneFor(mapId, instanceId);
 
