@@ -1954,7 +1954,7 @@ action.
 |---|---|---|
 | records per attack | **one**, seq 0x0004 (1,957 of 2,117) | **two**: seq 0x0004 BEGIN then 0x000A COMPLETE (212 / 196 of 424) |
 | result-block tail | 81 bytes with one result | **82** - the same block plus one trailing `0x00` |
-| `bcc_action_id` | ~0xBEEC (48876), per-NPC jitter of a few | 77813-77817, modal 77817 |
+| `bcc_action_id` | the weapon's family, one id per direction (below) | 77813-77817, one per direction |
 | combo rate | 427 of 1,504 acks (28.4%) | 57 of 418 (13.6%) |
 
 The two records of one shot carry the **same** swing counter, the same combo id and a byte-identical tail, which
@@ -1968,6 +1968,31 @@ The tail grammar accounts for all 3,687 captured attack tails across all three b
 trailing byte.
 
 [V3: BehaviorAnimationsTests.ANpcShot_MatchesCapture - rebuilds both records of one captured shot byte-exact]
+
+### The swing animation is a family, one id per direction
+
+`bcc_action_id` names the swing animation, and the client plays it only when the id is in a family the creature
+can perform. An unarmed ape sent a humanoid's two-handed overhead stands still while the hit lands. Every family is
+five ids, one for each direction the hit result states (`0xC9` upper left .. `0xCD` lower right), with no
+exceptions. The family is the weapon's on an armed NPC. With no weapon it is the body's, and the behaviour becomes
+`Combat:Unarmed` (0x11):
+
+| fights with | behaviour | UL | UR | overhead | LL | LR |
+|---|---|---|---|---|---|---|
+| 2h edge (Tortage Pirate) | 0x0F | 41906 | 41907 | 41908 | 41909 | 41910 |
+| 2h blunt (Saddur) | 0x0F | 48878 | 48877 | 48876 | 48875 | 48874 |
+| two daggers (Scavenger Lackey) | 0x0F | 49732 | 49730 | 49728 | 49733 | 49731 |
+| two one-handers (Poacher, Pillager) | 0x0F | 43809 | 43807 | 43805 | 43810 | 43808 |
+| polearm (Bat Pict Mauler) | 0x0F | 41813 | 41815 | 41814 | 41811 | 41812 |
+| nothing, humanoid (Slave of Acheron, Flesheater) | 0x11 | 195858 | 195856 | 195857 | 195861 | 195860 |
+| nothing, beast (Jungle Ape, Ehtuu-Agh's Panther) | 0x11 | 215362 | 215363 | 215359 | 215360 | 215358 |
+| bow, shooting | 0x10 | 77815 | 77814 | 77817 | 77813 | 77816 |
+
+`NpcWeapon.Swing` picks the row and `NpcSwing` holds it. Other families appear in the capture that one session
+cannot tie to a single loadout: a one-hander with a shield or alone, and a bow-holder fighting in melee (41917-41922,
+`Combat:Unarmed`). Those NPCs keep the two-handed blunt family.
+Measured on the 1-10 barbarian capture, every plain NPC swing's action id against its hit-result direction; the
+tables are pinned by `NpcSwingTests`.
 
 ### The level-gap penalty is a cliff, not a slope
 

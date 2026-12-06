@@ -178,6 +178,7 @@ namespace Faolan.GameServer.World
 			// What the member shoots with and how far, both taken from the outfit it was dressed in, which is a real
 			// harvested placement's kit.
 			entity.RangedAttacker = NpcWeapon.IsRanged(wearing?.Equipment);
+			entity.Swing = NpcWeapon.Swing(wearing?.Equipment, wearing is { Morphs.Count: > 0 });
 			entity.AttackRange = NpcWeapon.AttackRange(wearing?.Equipment, WorldState.NpcMeleeRange);
 			// And which combos it swings, from the same outfit index.
 			var combos = pool.Combos[Math.Min(slot, pool.Combos.Length - 1)];

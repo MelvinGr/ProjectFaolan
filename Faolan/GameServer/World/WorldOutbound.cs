@@ -238,9 +238,9 @@ namespace Faolan.GameServer.World
 			return WorldIir.Send(client, ChainKillCodec.Build(handle, count));
 		}
 
-		public Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, bool ranged)
+		public Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing)
 		{
-			return CombatService.SendNpcAttackAnimation(client, npcHandle, damage, swingCounter, direction, comboId, ranged);
+			return CombatService.SendNpcAttackAnimation(client, npcHandle, damage, swingCounter, direction, comboId, swing);
 		}
 
 		public Task SendNpcSpellCast(INetworkClient client, uint npcHandle, NpcSpellCast spell)
