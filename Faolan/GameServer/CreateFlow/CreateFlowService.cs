@@ -188,11 +188,6 @@ namespace Faolan.GameServer.CreateFlow
 					// Sex enum is Male = 2 and Female = 3, so the decoded value casts straight to it.
 					character?.Sex = (Sex)value;
 
-					// The creator shows the Male Template while Male is picked, and the retail burst leaves him in a
-					// seated pose - stand him up (see SendMaleTemplateStandingPose).
-					if ((Sex)value == Sex.Male && !IsCreateWorldConnection(client))
-						await CreateEditorBursts.SendMaleTemplateStandingPose(client);
-
 					break;
 				}
 

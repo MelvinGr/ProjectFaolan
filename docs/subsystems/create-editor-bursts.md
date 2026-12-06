@@ -227,14 +227,5 @@ Every record in the initial burst (`CreateEditorBursts.SendRetailCreateEditorIni
    different handle each time and are **scene NPCs**. Reading them as the avatar's makes a per-class constant look
    like an editor-wide one.
 
-   **The Male Template is stood up on a male creator.** The editor shows the Male Template (`0x0009FF94`) or the
-   Female Template (`0x0009FF95`) as the avatar being customised, by the chosen sex. The creation-script burst
-   (retail's bytes, from a female create) gives the female the plain slot-7 idle 41413 and the male slot-5
-   behaviour 85843, which in-client is a seated bench pose, side-on to the camera. So on a `ChangeSex` Male callback
-   the server replaces his slot-5 behaviour with the idle 41413 (queue id 3, after the burst's 1 and 2) and turns him a
-   quarter turn about Y with a mode-2 Rotate MoveTask. Verified in-client: he stands and faces the camera like the
-   female. The burst itself stays byte-exact (`BurstGoldenTests`). Retail's own answer for a male creator is not in a
-   capture.
-
    **Still verbatim:** the 54-byte `MagicBuffIIR` apply payload (spell `0xB90`) in the creation-script burst
    (`CreateEditorBursts.cs`) — the record is built by `MagicBuffCodec`, its payload bytes are the capture's.
