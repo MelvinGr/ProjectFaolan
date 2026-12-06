@@ -227,5 +227,17 @@ Every record in the initial burst (`CreateEditorBursts.SendRetailCreateEditorIni
    different handle each time and are **scene NPCs**. Reading them as the avatar's makes a per-class constant look
    like an editor-wide one.
 
+   **A `ChangeSex` pick poses and turns the Male Template.** The creation-script burst leaves the Male Template
+   (`0x0009FF94`) on the slot-5 emote 85843, his seat on the galley bench, facing along the deck. Retail answers a Male
+   pick with a mode-2 Rotate `MoveTaskIIR` per template (the male a quarter turn about Y to face his camera, the female
+   to her home facing) and then emote 102903 in his pose slot. A Female pick gets, per template, a `StopIIR` at the
+   spawn position and a Rotate back to the home facing, then 85843 again. Each emote takes the Male Template's next
+   behaviour queue id, counting on from the burst's 1 and 2. Two retail creates show it: the "1-10 barbarian" capture
+   (frames 898 and 908-909, a Male pick then a Female one) and the "1-5 priest of mitra" capture (25 Female picks).
+   Retail leaves the Stops off 4 of the 26 Female picks, with nothing on the wire to say which, so the server always
+   sends them. Both facings are retail's float bits, not computed ones. `CreateEditorBursts.SexChoiceReply` builds the
+   reply [V3: CreateEditorSexChoiceTests.AFemalePick_StopsAndTurnsBackBothTemplates_AndSeatsTheMaleTemplateAgain].
+   The timeline report folds `MoveTaskIIR` into its per-frame summary, so read these records off the dump.
+
    **Still verbatim:** the 54-byte `MagicBuffIIR` apply payload (spell `0xB90`) in the creation-script burst
    (`CreateEditorBursts.cs`) — the record is built by `MagicBuffCodec`, its payload bytes are the capture's.
