@@ -467,6 +467,19 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public float SightRange { get; set; } = WorldState.NpcDefaultSightRange;
 
+		/// <summary>
+		///     The NPC's community (faction membership, its type's <c>Community</c>), or null when the type states none.
+		///     Social aggro joins allies of one community (<see cref="WorldState.SameSide" />).
+		/// </summary>
+		public uint? Community { get; set; }
+
+		/// <summary>
+		///     When an ally last called this NPC into a fight. An engagement within <see cref="WorldState.NpcIrritationForgetSeconds" />
+		///     of it is that call being answered, which does not call this NPC's own allies in turn; after it the NPC
+		///     engages on its own account again.
+		/// </summary>
+		public DateTimeOffset CalledToHelpAt { get; set; } = DateTimeOffset.MinValue;
+
 		// Whether this NPC shoots rather than swings - its main hand holds a bow/crossbow/thrown weapon
 		// (`NpcWeapon.IsRanged`). Stamped from the spawn's equipment at load, because that is where the rows are
 		// already Included; combat then only needs the flag. False for a player, an animal and anything unarmed.

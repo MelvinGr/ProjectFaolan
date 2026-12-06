@@ -787,6 +787,9 @@ namespace Faolan.GameServer.World
 				// transition (the captured combat-mode stat) before the chase/swing, mirroring retail - the stat-20
 				// update lands the tick the mob acquires its target, while it is still closing the distance. The
 				// target rides the effect so the broadcaster can also push the aggro (HateList/ThreatLevel).
+				// A fresh engagement calls the mob's allies in; one already fighting has called them already.
+				if (!entity.InCombat && target.IsPlayer)
+					CallForHelp(zone, entity, target);
 				SetCombat(entity, true, target);
 				entity.Route.RouteInterrupted = true; // a chase leaves the beat; the walk rejoins at the nearest waypoint
 
@@ -1232,6 +1235,69 @@ namespace Faolan.GameServer.World
 				if (kvp.Key.MapId == mapId)
 					yield return kvp.Value;
 			}
+		}
+
+		/// <summary>
+		///     Social aggro: when <paramref name="caller" /> engages <paramref name="player" />, every aggressive ally that can
+		///     see it joins the fight against the same player.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         An ally is an idle, living, hostile and <see cref="WorldEntity.Aggressive" /> NPC of the caller's side
+		///         (<see cref="SameSide" />) standing within its own <see cref="WorldEntity.SightRange" /> of the caller, inside
+		///         the vertical band and with line of sight to it. It joins by being handed the player as its attacker, so
+		///         its own tick engages through <see cref="RecentAttackerOf" />, bounded by the leash like any other chase.
+		///     </para>
+		///     <para>
+		///         Measured on a level 1-10 retail capture (Tortage Island, City of Tortage): every mob that joined within
+		///         a second of another engaging shared its community and stood 2-14u from it (Pillagers, Bat Picts,
+		///         Pirates, Slaves of Acheron); same-community mobs 15-19u away stayed put, and the unarmed Slaves of
+		///         Acheron 3-6u away never joined - the passive mobs <see cref="WorldEntity.Aggressive" /> already marks.
+		///         Joins later in a fight came 15-40u from the first engager after the chase had moved, which is the
+		///         joiner seeing the player itself.
+		///     </para>
+		///     <para>
+		///         One hop only: a mob that joins does not call its own allies, so engaging one mob pulls its
+		///         neighbours rather than chaining across a whole camp.
+		///     </para>
+		/// </remarks>
+		private void CallForHelp(Zone zone, WorldEntity caller, WorldEntity player)
+		{
+			var now = DateTimeOffset.UtcNow;
+			if (caller.IsPlayer || caller.OwnerHandle != null || (now - caller.CalledToHelpAt).TotalSeconds < NpcIrritationForgetSeconds)
+				return;
+
+			foreach (var ally in zone.EntitiesInRange(caller.Position, CallForHelpScanRange, caller.Handle).ToArray())
+			{
+				if (ally.IsPlayer || ally.IsDead || ally.InCombat || ally.OwnerHandle != null || ally.Route.Returning)
+					continue;
+				if (!ally.Hostile || !ally.Aggressive || !SameSide(ally, caller) || !ally.IsVisibleTo(player))
+					continue;
+				if (HorizontalDistance(ally.Position, caller.Position) > ally.SightRange || MathF.Abs(ally.Position.Y - caller.Position.Y) > NpcAggroVerticalRange)
+					continue;
+				if (_terrain != null && !_terrain.HasLineOfSight(zone.MapId, ally.Position, caller.Position))
+					continue;
+
+				ally.LastAttackerHandle = player.Handle;
+				ally.LastCombatAt = now;
+				ally.CalledToHelpAt = now;
+			}
+		}
+
+		/// <summary>
+		///     The furthest an ally is looked for: the widest common <c>SightSkill</c>. An ally only joins inside its own
+		///     sight range, so this only bounds the scan.
+		/// </summary>
+		internal const float CallForHelpScanRange = 20f;
+
+		/// <summary>
+		///     Whether two NPCs fight on one side: the same community, or - where neither states one - the same type.
+		/// </summary>
+		internal static bool SameSide(WorldEntity a, WorldEntity b)
+		{
+			return a.Community is { } c
+				? c == b.Community
+				: b.Community == null && a.NpcTemplateId != 0 && a.NpcTemplateId == b.NpcTemplateId;
 		}
 
 		// The player this mob is already fighting - whoever hit it last, while the combat memory holds - or null.
