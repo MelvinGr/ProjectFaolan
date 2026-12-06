@@ -115,9 +115,12 @@ namespace Faolan.GameServer.Combat
 							await SendSprintFlag(client, GameCharInterfaceProjectMethods.DispatchSyncRegenDelayed, false);
 
 						// The push goes first: retail's Energy 0 precedes the refusal and the Exhausted apply.
+						if (step.Push)
+							_logger.LogDebug("Energy push {Energy}/{Max} (sprinting {Sprinting}).", step.Energy, session.EnergyMax, session.IsSprinting);
+						if (step.ClearRegenDelay)
+							_logger.LogDebug("Energy regen delay over at {Energy}.", step.Energy);
 						if (step.Push && session.Character != null)
-							await GameWire.SendStatUpdate(client, new CharacterStatBlock { [CharacterStatId.Energy] = session.Energy },
-								session.Character.Id);
+							await GameWire.SendStatUpdate(client, EnergyStat(session.Energy), session.Character.Id);
 
 						// Exhausted rides the pool, not the weave: retail applies it the instant Energy reaches 0 and sends
 						// the end twin on the first push that lifts it back above zero, sprint included
@@ -128,6 +131,7 @@ namespace Faolan.GameServer.Combat
 							if (session.Energy == 0 && !exhausted)
 							{
 								exhausted = true;
+								_logger.LogInformation("Energy empty: Exhausted applied, sprint {Ended}.", session.IsSprinting ? "ended" : "already off");
 								await _buffs.ApplyBuffById(client, self.Id, self.Id, SpellweaveCatalog.ExhaustedBuff);
 
 								// An empty pool ends the sprint, and the client has to be told, or it keeps rendering a
@@ -161,6 +165,22 @@ namespace Faolan.GameServer.Combat
 				var session = client.Session;
 				session.EnergyLoopActive = false;
 			}
+		}
+
+		/// <summary>
+		///     The <see cref="CharacterStatId.Energy" /> push, carrying the pool as it is: the wire value is the pool
+		///     itself, with no display scale.
+		/// </summary>
+		/// <remarks>
+		///     The client's tooltip divisor for 1000028 is 100 (<see cref="StatDisplayScale" />), so the
+		///     scaling indexer of <see cref="CharacterStatBlock" /> would send 13980 as 1,398,000. Retail sends it raw
+		///     (<c>...000f425c 0000369c</c> for 13980 against a max of 14000; its Resting record's 1400 renders as
+		///     "+14.00"), and a scaled push reads to the client as a pool far above the max - a full bar, which fades
+		///     out mid-sprint.
+		/// </remarks>
+		internal static CharacterStatBlock EnergyStat(uint energy)
+		{
+			return new CharacterStatBlock().SetRaw(CharacterStatId.Energy, energy);
 		}
 
 		public static Task SendSprintBar(INetworkClient client, uint energy)
@@ -206,6 +226,7 @@ namespace Faolan.GameServer.Combat
 
 			var granted = sprinting && session.Energy > 0;
 			session.IsSprinting = granted;
+			_logger.LogDebug("Sprint input {Input} -> isSprinting {Granted} at energy {Energy}/{Max}.", sprinting, granted, session.Energy, session.EnergyMax);
 			await SendSprintFlag(client, GameCharInterfaceProjectMethods.DispatchSetIsSprinting, granted);
 
 			// The regen-delay clear that follows a stop is the loop's, sent when EnergyPool's delay runs out. Every
