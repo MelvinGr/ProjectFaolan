@@ -361,8 +361,8 @@ namespace Faolan.Core.Database.Tables
 	///     "collect 3 quarry bricks" is 23 and "deliver 3 to Turach" is 20.
 	///     <para>
 	///         Values seen in the corpus only - this is not the client's full enum, and the gaps are unmapped rather
-	///         than absent. There is no kind 0: across all 158 snapshot goals and all 111 full-update goals the tag
-	///         takes 5/9/10/12/20/22/23/24/25 and nothing else, so a 0 on a row means the tag was never harvested.
+	///         than absent. There is no kind 0: across every captured snapshot and full-update goal the tag
+	///         takes 5/8/9/10/12/20/22/23/24/25 and nothing else, so a 0 on a row means the tag was never harvested.
 	///         <c>Separator</c> keeps its wire-derived name on the row because it is a captured field; this enum is
 	///         the meaning.
 	///     </para>
@@ -373,6 +373,12 @@ namespace Faolan.Core.Database.Tables
 		// Khat Blackbeer, Darkwinter Wine, Bitterbrisk, Visionwine, Musewater, Ale of Auspice (quests 13141/13143/13145).
 		// The item names alone suggest "acquire one"; the verb says these are recipe objectives.
 		Craft = 5,
+
+		// Find an NPC: the target is an npc_template (51000) and the goal reads "Find a <NPC>". The three goals of quest
+		// 12943 in the Tortage Underhalls (4605 "Find a Sick Prisoner", 4607 "Find an Injured Prisoner", 4608 "Find a
+		// Dying Prisoner"). Distinct from Kill, whose target is also a 51000 template: these prisoners are
+		// found, not fought.
+		FindNpc = 8,
 
 		// Region-scoped: the target is a bounded-area reference (TrailingCategory 51200), so the trigger volume is
 		// recoverable. Only 3 goals carry one, and only one of the three is a reach - "Enter the jungle" (1448). The

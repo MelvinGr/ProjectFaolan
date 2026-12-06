@@ -749,8 +749,8 @@ namespace Faolan.Tests
 				string.Join(", ", placed.Select(p => $"{p.Name} ({p.NpcTemplateId}) on map {p.MapId}")));
 		}
 
-		// No shipped goal carries kind 0, because the wire never sends one. The tag takes 5/9/10/12/20/22/23/24/25
-		// across all 158 snapshot goals and all 111 full-update ones, and 0 is not among them: a row holding 0 is not a
+		// No shipped goal carries kind 0, because the wire never sends one. The tag takes 5/8/9/10/12/20/22/23/24/25
+		// across every captured snapshot and full-update goal, and 0 is not among them: a row holding 0 is not a
 		// kind at all but an un-harvested default, which reads as an untargeted verb-less objective.
 		//
 		// A regression gate rather than a decode claim: a re-harvest that stops lifting the tag repopulates that phantom
