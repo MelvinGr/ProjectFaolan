@@ -38,7 +38,7 @@ encoding rules for the fields inside are in [`04-encoding.md`](../04-encoding.md
 | V3 | `FeedbackIIR` | `0xBA1FD222` | `FeedbackCodec` | [V3: CreateEditorRecordTests.FeedbackIir_MatchesCapturedBytes] |
 | V3 | `FormatFeedbackIIR` | `0x8D5A8B6B` | `FormatFeedbackCodec` | [V3: FormatFeedbackCodecTests.BuildAreaNameXml_MatchesCapturedBanner] |
 | V3 | `FullPlayerCharacterIIR` | `0x737A6DF9` | `FullPlayerCharacterCodec` | [V3: FullPlayerCharacterCodecTests.WriterOutput_SplitsBackIntoItsOwnInputs] |
-| V3 | `GameActionListIIR` | `0xF508F4C1` | `GameActionListCodec` | [V3: GameActionListCodecTests.Parse_ThenBuild_RoundTripsByteExact] |
+| V3 | `GameActionListIIR` | `0xF508F4C1` | `GameActionListCodec` | [V3: GameActionListCodecTests.StartClientSideScryScript_MatchesCapture] |
 | V3 | `GameTimeIIR` | `0x4F57DC08` | `GameTimeCodec` | [V3: GameTimeCodecTests.Build_AtTheCapturedInstant_MatchesCapturedSnapshot] |
 | V3 | `GuildUpdateIIR` | `0x2550C99A` | `GuildUpdateCodec` | [V3: GuildPacketTests.GuildUpdate_Matches_ExpectedLayout] |
 | V3 | `HateListUpdateIIR` | `0x8A01E5A1` | `HateListUpdateCodec` | [V3: CombatRecordCodecTests.HateList_BuildsByteExact] |
