@@ -188,6 +188,10 @@ namespace Faolan.GameServer.CreateFlow
 					// Sex enum is Male = 2 and Female = 3, so the decoded value casts straight to it.
 					character?.Sex = (Sex)value;
 
+					// Retail answers on the editor connection by posing the Male Template (SendSexChoiceReply).
+					if (!IsCreateWorldConnection(client))
+						await CreateEditorBursts.SendSexChoiceReply(client, (Sex)value);
+
 					break;
 				}
 

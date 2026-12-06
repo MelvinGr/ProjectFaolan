@@ -122,6 +122,11 @@ namespace Faolan.Core.Network
 		// than on the role.
 		bool IsUnnamedCreatePhase { get; }
 		bool PostMorphBurstSent { get; set; }
+
+		// The queue id of the last behaviour command sent to the editor's Male Template. Retail numbers each
+		// BehaviorControlCenterIIR to one entity 1, 2, 3, ... across the editor session: the creation-script burst sends
+		// 1 and 2, and every ChangeSex reply takes the next.
+		uint EditorMaleTemplateQueueId { get; set; }
 		bool SeatedHoldConfirmed { get; set; }
 
 		// The achievement vista the player is currently watching, or null. Set when a vista object is used and cleared
@@ -383,6 +388,7 @@ namespace Faolan.Core.Network
 		// client's double-send - gets the hold-assert that commits the pose. Without answering the second, the sit-down
 		// plays and then reverts after the ~2.6 s blend. This gates the assert to fire exactly once per sit.
 		public bool SeatedHoldConfirmed { get; set; }
+		public uint EditorMaleTemplateQueueId { get; set; }
 		public ActiveVistaScene? ActiveVista { get; set; }
 		public bool WorldEntered { get; set; }
 		public bool WorldEntryDelivered { get; set; }

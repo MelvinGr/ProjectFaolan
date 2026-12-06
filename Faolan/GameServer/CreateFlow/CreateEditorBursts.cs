@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Constants;
 using Faolan.Core.Database.Repositories;
@@ -199,6 +200,95 @@ namespace Faolan.GameServer.CreateFlow
 				return CreateFlowWire.SendIirRecord(client, sender, receiver, record);
 			}
 		}
+
+		/// <summary>
+		///     Retail's answer to the editor's <c>ChangeSex</c> callback: the Male Template's pose and facing follow the
+		///     sex picked.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         The creation-script burst leaves the Male Template (<c>0x0009FF94</c>) on the slot-5 emote 85843, his
+		///         seat on the galley bench, facing along the deck. Picking Male answers with a mode-2 Rotate MoveTask
+		///         for each template - the male a quarter turn to face his camera, the female to her home facing - and
+		///         then emote 102903 in the male's pose slot. Picking Female answers, for each template, with a Stop at
+		///         its spawn position and a Rotate back to the home facing, then 85843 again.
+		///     </para>
+		///     <para>
+		///         Read off two retail creates: the "1-10 barbarian" capture (frames 898 and 908-909, a Male pick then a
+		///         Female one) and the "1-5 priest of mitra" capture (25 Female picks). Every pick follows that sequence,
+		///         and <c>CreateEditorSexChoiceTests</c> holds the builder to the captured records byte for byte. Retail
+		///         leaves the Stops off 4 of the 26 Female picks, with nothing on the wire to say which, so every Female
+		///         pick gets them; they restate the spawn position and rotation, and the Rotate after each sets the facing
+		///         anyway.
+		///     </para>
+		///     <para>
+		///         Both facings are retail's own float bits rather than computed ones: the quarter turn is not quite
+		///         unit-length (<c>w</c> is one ulp past <c>-y</c>), and the home facing carries a <c>y</c> of 4.4e-8.
+		///     </para>
+		/// </remarks>
+		/// <param name="sex">The sex the editor reported.</param>
+		/// <param name="queueId">The Male Template's next behaviour queue id (see <c>EditorMaleTemplateQueueId</c>).</param>
+		/// <param name="maleHandle">The Male Template's handle; the editor scene's own unless a test re-addresses it.</param>
+		/// <param name="femaleHandle">The Female Template's handle, likewise.</param>
+		internal static IReadOnlyList<byte[]> SexChoiceReply(Sex sex, uint queueId, uint maleHandle = MaleTemplateHandle, uint femaleHandle = FemaleTemplateHandle)
+		{
+			var malePosition = CreateEditorScene.MaleTemplate().Position;
+			var femalePosition = CreateEditorScene.FemaleTemplate().Position;
+
+			if (sex == Sex.Male)
+				return
+				[
+					Rotate(maleHandle, malePosition, MaleTemplateCameraFacing),
+					Rotate(femaleHandle, femalePosition, TemplateHomeFacing),
+					BehaviorControlCenterCodec.Build(BehaviorAnimations.Registration(maleHandle, MaleTemplatePoseSlot, MaleTemplateMalePickedEmote, queueId, 24, 0))
+				];
+
+			return
+			[
+				StopCodec.Build(maleHandle, malePosition, Quaternion.Identity),
+				Rotate(maleHandle, malePosition, TemplateHomeFacing),
+				StopCodec.Build(femaleHandle, femalePosition, Quaternion.Identity),
+				Rotate(femaleHandle, femalePosition, TemplateHomeFacing),
+				BehaviorControlCenterCodec.Build(BehaviorAnimations.Registration(maleHandle, MaleTemplatePoseSlot, MaleTemplateBenchEmote, queueId, 24, 0))
+			];
+
+			static byte[] Rotate(uint handle, Vector3 position, Quaternion facing)
+			{
+				return MoveTaskCodec.Build(new MoveTaskIIR(handle, position, MoveTaskNodes.Rotate(position, facing)));
+			}
+		}
+
+		/// <summary>Sends <see cref="SexChoiceReply" /> on the editor connection, numbering it after the last command.</summary>
+		internal static async Task SendSexChoiceReply(INetworkClient client, Sex sex)
+		{
+			if (sex is not (Sex.Male or Sex.Female))
+				return;
+
+			var id = client.Session.Account.ClientInstance;
+			var sender = Endpoints.Endpoint(RpcInterfaces.GameAgentType, 0x59);
+			var receiver = Endpoints.Endpoint(RpcInterfaces.GameInterfaceType, id);
+
+			// The burst has already sent queue ids 1 and 2; a session that somehow skipped it still numbers past them.
+			var queueId = Math.Max(client.Session.EditorMaleTemplateQueueId, CreationScriptMaleTemplateQueueIds) + 1;
+			client.Session.EditorMaleTemplateQueueId = queueId;
+
+			foreach (var record in SexChoiceReply(sex, queueId))
+				await CreateFlowWire.SendIirRecord(client, sender, receiver, record);
+		}
+
+		private const uint MaleTemplateHandle = 0x0009FF94;
+		private const uint FemaleTemplateHandle = 0x0009FF95;
+		private const uint MaleTemplatePoseSlot = 5;
+		private const uint MaleTemplateBenchEmote = 85843;
+		private const uint MaleTemplateMalePickedEmote = 102903;
+		private const uint CreationScriptMaleTemplateQueueIds = 2;
+
+		// A quarter turn about Y, -90 degrees: the Male Template standing up to face his creator camera.
+		private static readonly Quaternion MaleTemplateCameraFacing =
+			new(0f, BitConverter.UInt32BitsToSingle(0xBF3504F2), 0f, BitConverter.UInt32BitsToSingle(0x3F3504F4));
+
+		// Both templates' home facing, the spawn's identity rotation as retail rounds it.
+		private static readonly Quaternion TemplateHomeFacing = new(0f, BitConverter.UInt32BitsToSingle(0x333BBD2E), 0f, 1f);
 
 		// Verbatim replay of the fixed tail of the retail create-editor post-ready follow-up from
 		// Captures/account-stricken998-character-create-no-worldenter.tshark.json (rows 198-199, 203-204).
