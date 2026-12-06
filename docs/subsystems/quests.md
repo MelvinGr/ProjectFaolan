@@ -390,12 +390,15 @@ quests 13012 and 12944 complete:
 | step | wire | `QuestRewardService` |
 |---|---|---|
 | completion | the offer with trailing `(1,0,0,3,1)` instead of `(1,0,0,1,1)` | `OfferOnCompletion` asks `IEconomyOutbound.HasRoomFor` |
-| each pick while full | the confirm with trailing `(1,0,0,0,1)`, no item, no money, no experience | `TryGrant` sends the held confirm and records nothing |
+| each pick while full | the confirm with trailing `(1,0,0,0,1)`, no item, no money, no experience; the client warns the inventory is full and keeps the window up | `TryGrant` sends the held confirm and records nothing |
+| cancel, log out or disconnect | nothing: the client parks the claim on its minimap | the reward stays owed (completed, `RewardChosenPos` null) |
 | the minimap claim | c2s `RequestNextQuestPendingReward([ID32 self])` | `OfferNextPending`: the earliest completed quest with an unanswered window |
 | the re-offer | the same offer, trailing `(1,0,0,1,1)` | then the exchange runs as usual |
 
-The player retried 13012's window four times before freeing a slot (frames 37899-38111), then deleted an item and
-clicked the claim (38418, 38445). `HasRoomFor` uses the grant's own placement rule (a stack held first, then one
+The player retried 13012's window four times (frames 38028-38111), cancelled it, then deleted an item and clicked the
+claim (38418, 38445); between the last held pick and the claim the client sends nothing about the reward, for 12944
+too (64450-64686). No server message carries the "inventory full" warning either: the held confirm is the only
+answer to a pick. `HasRoomFor` uses the grant's own placement rule (a stack held first, then one
 free cell per item), and the reward is all or nothing: it is held whole rather than paid in part.
 [V1: Faolan.Tests/QuestRewardCodecTests.cs]
 
