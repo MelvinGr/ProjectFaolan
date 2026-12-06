@@ -51,6 +51,19 @@ namespace Faolan.Tests
 			Assert.Equal(level, row.Level);
 		}
 
+		// The barbarian 10-13 capture's level-13 ding puts Whirlwind I on the combo book and not the Reaver's Savage Rage I,
+		// which the client names `_UNUSED`, as it does every rank of that line.
+		[Fact]
+		public async Task NoClass_OwnsAnUnusedCombo()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var unused = await db.ClassCombos.Where(cc => cc.Combo.Name.EndsWith("_UNUSED")).Select(cc => cc.Combo.Name)
+				.ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Empty(unused);
+		}
+
 		// A dance is the race's, never the class's: a class row would teach a Stygian necromancer the Aquilonian dance.
 		[Fact]
 		public async Task NoClass_OwnsARaceDance()

@@ -175,9 +175,10 @@ namespace Faolan.Tests
 		// (`Combo - Skewer`) instead of a class.
 		//
 		// What is gated is the property the rule rests on: each of these trees is complete and unanimous. A tree that
-		// splits across two classes would mean the inheritance had attributed something wrongly.
+		// splits across two classes would mean the inheritance had attributed something wrongly. A member the client
+		// names `_UNUSED` (the Reaver's four Savage Rage ranks) is no class's grant, so it is not counted.
 		[Theory]
-		[InlineData("Reaver_", ConanClass.Barbarian, 30)]
+		[InlineData("Reaver_", ConanClass.Barbarian, 26)]
 		[InlineData("Halberdier_", ConanClass.Guardian, 30)]
 		[InlineData("Liberator_", ConanClass.Conqueror, 27)]
 		public async Task AFeatTree_IsOneClass_AndEveryMemberIsMapped(string tree, ConanClass expected, int members)
@@ -185,7 +186,7 @@ namespace Faolan.Tests
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 			var ct = TestContext.Current.CancellationToken;
 
-			var combos = await db.Combos.AsNoTracking().Where(c => c.Name != null && c.Name.StartsWith(tree)).Select(c => new
+			var combos = await db.Combos.AsNoTracking().Where(c => c.Name != null && c.Name.StartsWith(tree) && !c.Name.EndsWith("_UNUSED")).Select(c => new
 			{
 				c.Id,
 				c.Name
