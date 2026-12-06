@@ -189,69 +189,39 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			// the spawn opens with it. Retail's Word2 slots corroborate: slot 1 is the face-paint slot, and a character
 			// who removed his runs slots 2..15 with slot 1 vacated and opens with his beard instead. The sort is
 			// stable, so everything else keeps its send order.
-			//
-			// The Word2 slot ordinals are reserved per kind, not counted: slot 1 is the face paint's and slot 2 the
-			// beard's, and either stays vacant when the character has none - retail vacates slot 1 the same way. The rest
-			// run from 3 in send order. Counting instead puts a beardless (female) character's hair in the beard slot:
-			// it still renders in the world, which keys on the tag, but the client's select-screen preview reads slot 3
-			// as the hair (a bearded male's hair lands there and becomes the preview's slot-0 hair mesh) and drops what
-			// sits in slot 2, so every woman showed bald on character select.
-			var nextSlot = FirstUnreservedSlot;
-			var usedSlots = new HashSet<uint>();
-			foreach (var resource in ordered.OrderBy(r => registry[r.Ref].Category == FacePaintCategory ? 0 : 1))
+			foreach (var resource in ordered.OrderBy(r => registry[r.Ref].Category == 2 ? 0 : 1))
 			{
 				var target = registry[resource.Ref];
-				var slot = target.Category switch
-				{
-					FacePaintCategory when usedSlots.Add(FacePaintSlot) => FacePaintSlot,
-					BeardCategory when usedSlots.Add(BeardSlot) => BeardSlot,
-					_ => nextSlot++
-				};
 				entries.Add(new AppearanceEntry
 				{
 					MorphId = (uint)target.Id,
-					Value = target.Weight,
-					Word2 = slot
+					Value = target.Weight
 				});
 			}
 
 			return entries;
 		}
 
-		// The MorphTargets categories with a reserved Word2 slot, and those slots - see BuildWeightedEntries.
-		private const byte FacePaintCategory = 2;
-		private const byte BeardCategory = 4;
-		private const uint FacePaintSlot = 1;
-		private const uint BeardSlot = 2;
-		private const uint FirstUnreservedSlot = 3;
-
 		/// <summary>
 		///     The scaffold's appearance table, built whole from the character's appearance model - the one generator, used
 		///     by every spawn. In wire order: the weighted appearance entries (<see cref="BuildWeightedEntries" />, empty
 		///     when the character chose none and never somebody else's face), then the character's own editor morphs
 		///     (<see cref="CharacterMorphs" />, absent sliders yielding no entry, which is the captured shape of an
-		///     unmorphed character). The weighted entries keep the Word2 slots BuildWeightedEntries reserved for them (an
-		///     entry without one takes the next free slot), and the morphs number on from the highest.
+		///     unmorphed character). Word2 slot ordinals run 1..n in that order.
 		/// </summary>
 		/// <remarks>
-		///     Retail's captured ordinals are per-character slot ids that survive appearance edits, so a re-barbered
-		///     character carries gaps and appends its new hair or beard after its morphs. Only the face-paint and beard
-		///     slots are reserved here; everything else is numbered in order.
+		///     Retail's captured ordinals are not always 1..n: they are per-character slot ids that survive appearance
+		///     edits, so a re-barbered character carries gaps and appends its new hair or beard after its morphs. Nothing
+		///     derives them, and nothing needs to - every character created here spawns with 1..n and renders correctly.
 		/// </remarks>
 		public static List<AppearanceEntry> BuildAppearanceEntries(Character character, IReadOnlyList<AppearanceEntry> weightedAppearance)
 		{
 			ArgumentNullException.ThrowIfNull(weightedAppearance);
 
 			var entries = new List<AppearanceEntry>(weightedAppearance);
-			var nextSlot = entries.Count == 0 ? 1u : entries.Max(e => e.Word2) + 1;
-			foreach (var entry in entries.Where(e => e.Word2 == 0))
-				entry.Word2 = nextSlot++;
-
-			foreach (var morph in CharacterMorphs.BuildEntries(character.Body))
-			{
-				morph.Word2 = nextSlot++;
-				entries.Add(morph);
-			}
+			entries.AddRange(CharacterMorphs.BuildEntries(character.Body));
+			for (var i = 0; i < entries.Count; i++)
+				entries[i].Word2 = (uint)i + 1;
 
 			return entries;
 		}
