@@ -31,7 +31,7 @@ namespace Faolan.Importer.Cli
 			var walksOf = captures.ToDictionary(c => c.Name, c => ConversationExtractor.Extract(c.Packets));
 			var withWalks = captures.Where(c => walksOf[c.Name].Count > 0).OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
 
-			Console.WriteLine($"conversation fold stability over {captures.Count} captures, {withWalks.Count} of which carry dialogue (#643)");
+			Console.WriteLine($"conversation fold stability over {captures.Count} captures, {withWalks.Count} of which carry dialogue");
 			if (withWalks.Count < 2)
 			{
 				Console.WriteLine("  fewer than two captures carry dialogue - nothing to hold out");
@@ -83,7 +83,7 @@ namespace Faolan.Importer.Cli
 			if (worst == 0)
 			{
 				Console.WriteLine("  ⭐ Every capture is append-stable: adding one moves no id the fold had already assigned.");
-				Console.WriteLine("     So #643's option (b) holds ON THIS CORPUS, and an incremental importer would only ever ADD rows.");
+				Console.WriteLine("     So option (b) holds ON THIS CORPUS, and an incremental importer would only ever ADD rows.");
 				Console.WriteLine();
 				Console.WriteLine("  ⚠️ And WHY it holds is the caveat, not a footnote. A node's id is");
 				Console.WriteLine("     ComputeId(template, contentKey, DISCRIMINATOR), and the discriminator is the class's INDEX within");
@@ -98,7 +98,7 @@ namespace Faolan.Importer.Cli
 				return;
 			}
 
-			Console.WriteLine("  ⛔ #643's option (b) is FALSE: adding a capture moves node ids that already existed.");
+			Console.WriteLine("  ⛔ option (b) is FALSE: adding a capture moves node ids that already existed.");
 			Console.WriteLine("     A node's id is ComputeId(template, contentKey, DISCRIMINATOR), and the discriminator is the class's");
 			Console.WriteLine("     INDEX within its (template, contentKey) group, ordered by each class's own first walk. A new walk that");
 			Console.WriteLine("     splits one class therefore renumbers every class the new one sorts before - and a new walk that is the");

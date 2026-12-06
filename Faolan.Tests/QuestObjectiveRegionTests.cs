@@ -84,7 +84,7 @@ namespace Faolan.Tests
 			Assert.Contains("category=\"50304\"", g1.Objective);
 			Assert.All(g1.Reserved, w => Assert.Equal(0u, w));
 
-			Assert.Equal(1u, g1.RequiredCount); // beach objectives are "do 1" (the on-wire count, #47)
+			Assert.Equal(1u, g1.RequiredCount); // beach objectives are "do 1" (the on-wire count)
 
 			var g2 = region.Goals[1];
 			Assert.Equal(10238u, g2.QuestId);

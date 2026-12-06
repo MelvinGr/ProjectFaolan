@@ -27,7 +27,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Db;
 
-		public string Description => "Class<->spell membership derived from the captured spellbooks (#851).";
+		public string Description => "Class<->spell membership derived from the captured spellbooks.";
 		public string Name => "class-spells-known";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

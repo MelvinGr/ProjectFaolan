@@ -56,7 +56,7 @@ namespace Faolan.Importer.Modules
 			foreach (var d in lineOrder.Disagreements)
 				Console.WriteLine($"  ⚠️ line order: {d}");
 			var (orderedSteps, orderDisagree, orderNoRow) = await QuestImportOps.ImportLineOrder(ctx.Db, lineOrder.ByQuest);
-			Console.WriteLine($"Line order from the quest index blocks + MainQuestUpdate lists: {lineOrder.ByQuest.Count} steps captured ({lineOrder.OnIndexBlocks} on an index block, {lineOrder.OnlyOnUpdateLists} only on a list), {orderedSteps} filled a 0 JournalSequence, {orderDisagree} disagree with the completed journal, {orderNoRow} name a quest with no row (#926).");
+			Console.WriteLine($"Line order from the quest index blocks + MainQuestUpdate lists: {lineOrder.ByQuest.Count} steps captured ({lineOrder.OnIndexBlocks} on an index block, {lineOrder.OnlyOnUpdateLists} only on a list), {orderedSteps} filled a 0 JournalSequence, {orderDisagree} disagree with the completed journal, {orderNoRow} name a quest with no row.");
 
 			// The @609 objective goals - required before a quest can ride the login snapshot.
 			var goals = ObjectiveGoalExtractor.Extract(packets);

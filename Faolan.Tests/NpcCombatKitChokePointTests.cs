@@ -59,7 +59,7 @@ namespace Faolan.Tests
 
 			Assert.True(offenders.Count == 0,
 				"these files mint an NPC with `WorldEntity.ForNpc` and never stamp its combat kit, so whatever they spawn fights "
-				+ "unarmed with no combos regardless of what it is holding (#837). Derive them from the kit at the mint site, or add "
+				+ "unarmed with no combos regardless of what it is holding. Derive them from the kit at the mint site, or add "
 				+ "the file to `Exempt` with the reason it has no kit. Offenders: " + string.Join("; ", offenders));
 		}
 	}

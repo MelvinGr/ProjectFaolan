@@ -114,7 +114,7 @@ namespace Faolan.Importer.Cli
 		internal static readonly ReportSpec[] Reports =
 
 		[
-			new("acg-token-check", "DB-only: how many minted ACGHash tokens collide with harvested ones, and the next clean salt (#729).", Needs.None, async ctx =>
+			new("acg-token-check", "DB-only: how many minted ACGHash tokens collide with harvested ones, and the next clean salt.", Needs.None, async ctx =>
 			{
 				return await AcgTokenCheck();
 			}),
@@ -131,12 +131,12 @@ namespace Faolan.Importer.Cli
 				await TerrainLos(ctx.Arg);
 				return 0;
 			}),
-			new("quest-line-order", "#926: does any SHIPPED column order the steps of a quest line? Scores each candidate against the lines whose captured JournalSequence is complete. DB-only, so it runs from a plain clone.", Needs.None, async ctx =>
+			new("quest-line-order", "does any SHIPPED column order the steps of a quest line? Scores each candidate against the lines whose captured JournalSequence is complete. DB-only, so it runs from a plain clone.", Needs.None, async ctx =>
 			{
 				await QuestLineOrder();
 				return 0;
 			}),
-			new("spell-effect-gap", "DB-only, no corpus and no RDB: how much of the imported spell-effect table reaches a live engine (#701).", Needs.None, async ctx =>
+			new("spell-effect-gap", "DB-only, no corpus and no RDB: how much of the imported spell-effect table reaches a live engine.", Needs.None, async ctx =>
 			{
 				await SpellEffectGap(ctx.Arg);
 				return 0;
@@ -151,52 +151,52 @@ namespace Faolan.Importer.Cli
 				LdbSearch(RdbDir(), ctx.Arg ?? "");
 				return 0;
 			}),
-			new("npc-chatter", "RDB + DB, no corpus: the ambient-bark catalog's readable set (#331).", Needs.None, async ctx =>
+			new("npc-chatter", "RDB + DB, no corpus: the ambient-bark catalog's readable set.", Needs.None, async ctx =>
 			{
 				await NpcChatter(RdbDir());
 				return 0;
 			}),
-			new("fall-speed", "Corpus-only: pair every captured fall with the impact SPEED the client reported for it (#515).", Needs.None, async ctx =>
+			new("fall-speed", "Corpus-only: pair every captured fall with the impact SPEED the client reported for it.", Needs.None, async ctx =>
 			{
 				FallSpeed(ctx.Captures);
 				return 0;
 			}),
-			new("class-hierarchy", "RDB-only, no corpus: the client's archetype -> class membership (RDB 1000506), checked against the hard-coded ConanArchetypes (#469).", Needs.None, async ctx =>
+			new("class-hierarchy", "RDB-only, no corpus: the client's archetype -> class membership (RDB 1000506), checked against the hard-coded ConanArchetypes.", Needs.None, async ctx =>
 			{
 				ClassHierarchy(RdbDir());
 				return 0;
 			}),
-			new("factions", "RDB-only, no corpus: the Khitai faction & reputation catalog (#310) - RDB 1010701's relation matrix joined to LDB[254]'s names and rank ladders.", Needs.None, async ctx =>
+			new("factions", "RDB-only, no corpus: the Khitai faction & reputation catalog - RDB 1010701's relation matrix joined to LDB[254]'s names and rank ladders.", Needs.None, async ctx =>
 			{
 				Factions(RdbDir());
 				return 0;
 			}),
-			new("name-group-templates", "RDB (LDB 51000) + DB, no corpus: can the client name the creature behind an unresolved `Name`-category spawn group? (#684 - the group->creature link is recoverable statically; the STATS are not.)", Needs.None, async ctx =>
+			new("name-group-templates", "RDB (LDB 51000) + DB, no corpus: can the client name the creature behind an unresolved `Name`-category spawn group? (the group->creature link is recoverable statically; the STATS are not.)", Needs.None, async ctx =>
 			{
 				await NameGroupTemplates(RdbDir());
 				return 0;
 			}),
-			new("bounded-areas", "RDB (+ DB for the cross-checks), no corpus: the bounded-area trigger-volume survey (#513).", Needs.None, async ctx =>
+			new("bounded-areas", "RDB (+ DB for the cross-checks), no corpus: the bounded-area trigger-volume survey.", Needs.None, async ctx =>
 			{
 				await BoundedAreas(RdbDir(), ctx.Arg, CapturedBanners(ctx.CapturesDir));
 				return 0;
 			}),
-			new("ldb-quest-text", "RDB (ciphertext) + DB (the captured per-string keys), no corpus: the encrypted quest text (#520).", Needs.None, async ctx =>
+			new("ldb-quest-text", "RDB (ciphertext) + DB (the captured per-string keys), no corpus: the encrypted quest text.", Needs.None, async ctx =>
 			{
 				await LdbQuestText(RdbDir(), ctx.Arg);
 				return 0;
 			}),
-			new("rdb-quest-catalog", "RDB + DB, no corpus: the client's own quest catalog, RDB type 1000104 (#569). The DEFINITION side of the quest system - every quest in the game, with the designers' names in plaintext. The DB half is the captured `JournalSequence`, which the step-order check scores the catalog's own row order against.", Needs.None, async ctx =>
+			new("rdb-quest-catalog", "RDB + DB, no corpus: the client's own quest catalog, RDB type 1000104. The DEFINITION side of the quest system - every quest in the game, with the designers' names in plaintext. The DB half is the captured `JournalSequence`, which the step-order check scores the catalog's own row order against.", Needs.None, async ctx =>
 			{
 				await RdbQuestCatalog(RdbDir(), ctx.Arg);
 				return 0;
 			}),
-			new("professions", "RDB (plaintext LDB) + DB (the stat cores), no corpus: the NPC PROFESSION catalog - what each ProfessionName hash resolves to, grouped by the role tag beside it (#649).", Needs.None, async ctx =>
+			new("professions", "RDB (plaintext LDB) + DB (the stat cores), no corpus: the NPC PROFESSION catalog - what each ProfessionName hash resolves to, grouped by the role tag beside it.", Needs.None, async ctx =>
 			{
 				await Professions(RdbDir());
 				return 0;
 			}),
-			new("quest-goal-targets", "RDB (plaintext LDB) + DB (the goal catalog), no corpus: what each goal's TRAILING typed reference resolves to, and whether that string can serve as the match key `TargetName` is (#521).", Needs.None, async ctx =>
+			new("quest-goal-targets", "RDB (plaintext LDB) + DB (the goal catalog), no corpus: what each goal's TRAILING typed reference resolves to, and whether that string can serve as the match key `TargetName` is.", Needs.None, async ctx =>
 			{
 				await QuestGoalTargets(RdbDir());
 				return 0;
@@ -211,17 +211,17 @@ namespace Faolan.Importer.Cli
 				await Timeline(ctx.Arg ?? "", RdbDir());
 				return 0;
 			}),
-			new("fctx-header", "RDB only, no corpus: #464's one entry whose evidence was never the capture corpus - the two u32s after an FCTX texture's magic, censused against the header fields around them.", Needs.None, async ctx =>
+			new("fctx-header", "RDB only, no corpus: the one entry whose evidence was never the capture corpus - the two u32s after an FCTX texture's magic, censused against the header fields around them.", Needs.None, async ctx =>
 			{
 				FctxHeaderCensus(RdbDir(), ctx.Arg);
 				return 0;
 			}),
-			new("spell-tooltip", "RDB only, no corpus: a spell's in-client TOOLTIP rendered out of our own decode, chain and all - the end-to-end gate on the spell record (#775). --report-arg <spellId>[,<id>...][@<casterLevel>].", Needs.None, async ctx =>
+			new("spell-tooltip", "RDB only, no corpus: a spell's in-client TOOLTIP rendered out of our own decode, chain and all - the end-to-end gate on the spell record. --report-arg <spellId>[,<id>...][@<casterLevel>].", Needs.None, async ctx =>
 			{
 				SpellTooltip(RdbDir(), ctx.Arg);
 				return 0;
 			}),
-			new("snapshot-eligibility", "DATABASE only, no corpus and no RDB: which quests can ride the login snapshot and which arm stops the rest (#389). It reads only what we SHIP, so it runs from a plain clone.", Needs.None, async ctx =>
+			new("snapshot-eligibility", "DATABASE only, no corpus and no RDB: which quests can ride the login snapshot and which arm stops the rest. It reads only what we SHIP, so it runs from a plain clone.", Needs.None, async ctx =>
 			{
 				return await SnapshotEligibility();
 			}),
@@ -230,12 +230,12 @@ namespace Faolan.Importer.Cli
 				LdbDecryptOne(RdbDir(), ctx.Arg);
 				return 0;
 			}),
-			new("fixture-repack", "Rewrites the fixture archive in the current container format, content unchanged. Reads no captures for the same reason `fixture-set` does not: the archive's content cannot be re-derived here (#555). It also replaces any capture NAME still stored as an entry's source by its opaque capture id (#465).", Needs.None, async ctx =>
+			new("fixture-repack", "Rewrites the fixture archive in the current container format, content unchanged. Reads no captures for the same reason `fixture-set` does not: the archive's content cannot be re-derived here. It also replaces any capture NAME still stored as an entry's source by its opaque capture id.", Needs.None, async ctx =>
 			{
 				FixtureArchiveWriter.Repack(Global.FixturesPath);
 				return 0;
 			}),
-			new("fixture-rename", "Re-keys ONE named fixture without touching its bytes (#465). Above the corpus check for the same reason fixture-set is: it reads no captures.", Needs.None, async ctx =>
+			new("fixture-rename", "Re-keys ONE named fixture without touching its bytes. Above the corpus check for the same reason fixture-set is: it reads no captures.", Needs.None, async ctx =>
 			{
 				var split = (ctx.Arg ?? "").IndexOf('=');
 				if (split <= 0)
@@ -248,7 +248,7 @@ namespace Faolan.Importer.Cli
 				FixtureArchiveWriter.RenameNamed(Global.FixturesPath, ctx.Arg![..split], ctx.Arg[(split + 1)..]);
 				return 0;
 			}),
-			new("fixture-substitute", "Substitutes personal character names inside the archive's packet bytes by EQUAL-LENGTH pseudonyms (#465 option B). Reads no captures - it edits the committed archive in place, verifying the old names are gone. `--dry-run` reports what it would change and writes nothing. The pseudonyms are the caller's call and must match the real name's byte length; the three golden test literals move in the same change (see FixtureArchiveWriter.Substitute).", Needs.None, async ctx =>
+			new("fixture-substitute", "Substitutes personal character names inside the archive's packet bytes by EQUAL-LENGTH pseudonyms. Reads no captures - it edits the committed archive in place, verifying the old names are gone. `--dry-run` reports what it would change and writes nothing. The pseudonyms are the caller's call and must match the real name's byte length; the three golden test literals move in the same change (see FixtureArchiveWriter.Substitute).", Needs.None, async ctx =>
 			{
 				var pairs = new List<(string Old, string New)>();
 				foreach (var token in (ctx.Arg ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -278,7 +278,7 @@ namespace Faolan.Importer.Cli
 				if (split <= 0)
 				{
 					await Console.Error.WriteLineAsync("usage: --report fixture-set --report-ctx.Arg <key>=<file>   e.g. golden/InitialBurst.bin=/tmp/burst.bin");
-					await Console.Error.WriteLineAsync("       --report fixture-set --report-ctx.Arg <key>=        removes it (an empty source, #555)");
+					await Console.Error.WriteLineAsync("       --report fixture-set --report-ctx.Arg <key>=        removes it (an empty source)");
 					return 1;
 				}
 
@@ -317,7 +317,7 @@ namespace Faolan.Importer.Cli
 				ConversationStates(ctx.Captures);
 				return 0;
 			}),
-			new("conversation-fold-stability", "#643: is the graph fold append-stable? Folds the corpus, then folds it again with each capture held out, and counts the node ids that MOVE when it is added back. The measurement that ticket asks for before its option (b) can be believed.", Needs.Captures, async ctx =>
+			new("conversation-fold-stability", "is the graph fold append-stable? Folds the corpus, then folds it again with each capture held out, and counts the node ids that MOVE when it is added back. The measurement that ticket asks for before its option (b) can be believed.", Needs.Captures, async ctx =>
 			{
 				ConversationFoldStability(ctx.Captures);
 				return 0;
@@ -416,12 +416,12 @@ namespace Faolan.Importer.Cli
 				BccRelay(ctx.Captures);
 				return 0;
 			}),
-			new("codec-sweep", "#809's generalisation: every codec against every captured record of the type it declares, over all the dumps. Parse then re-Build, byte-compared.", Needs.Captures, async ctx =>
+			new("codec-sweep", "every codec against every captured record of the type it declares, over all the dumps. Parse then re-Build, byte-compared.", Needs.Captures, async ctx =>
 			{
 				CodecSweep(ctx.Captures, ctx.Arg);
 				return 0;
 			}),
-			new("death-timing", "#781: every death record's `field12` against the creature that died - is the animation's length the CREATURE's, or the animation's?", Needs.Captures, async ctx =>
+			new("death-timing", "every death record's `field12` against the creature that died - is the animation's length the CREATURE's, or the animation's?", Needs.Captures, async ctx =>
 			{
 				DeathTiming(ctx.Captures);
 				return 0;
@@ -431,22 +431,22 @@ namespace Faolan.Importer.Cli
 				CorpseTiming(ctx.Captures);
 				return 0;
 			}),
-			new("quest-xp", "#820: what retail actually PAYS for a quest - every completion in the corpus with its Exp/cash delta, with the kill-completed ones held apart, since their delta is the kill's.", Needs.Captures, async ctx =>
+			new("quest-xp", "what retail actually PAYS for a quest - every completion in the corpus with its Exp/cash delta, with the kill-completed ones held apart, since their delta is the kill's.", Needs.Captures, async ctx =>
 			{
 				QuestXp(ctx.Captures);
 				return 0;
 			}),
-			new("quest-markers", "#848/#559: every DispatchSetQuestMarker retail sent, cross-tabbed against what the shipped quest data says the NPC is worth - and the client's own five-value enum for the state byte.", Needs.Captures, async ctx =>
+			new("quest-markers", "every DispatchSetQuestMarker retail sent, cross-tabbed against what the shipped quest data says the NPC is worth - and the client's own five-value enum for the state byte.", Needs.Captures, async ctx =>
 			{
 				QuestMarkers(ctx.Captures);
 				return 0;
 			}),
-			new("respawn-interval", "#855: WHICH property of a creature picks its respawn interval - 120 s or 150 s. corpse-timing established that retail respawns at all; this one carries the attributes and cross-tabs them.", Needs.Captures, async ctx =>
+			new("respawn-interval", "WHICH property of a creature picks its respawn interval - 120 s or 150 s. corpse-timing established that retail respawns at all; this one carries the attributes and cross-tabs them.", Needs.Captures, async ctx =>
 			{
 				RespawnInterval(ctx.Captures);
 				return 0;
 			}),
-			new("weapon-set-drawn", "#588/#400: does a captured spawn's worn list state which weapon SET is drawn?", Needs.Captures, async ctx =>
+			new("weapon-set-drawn", "does a captured spawn's worn list state which weapon SET is drawn?", Needs.Captures, async ctx =>
 			{
 				WeaponSetDrawn(ctx.Captures, ctx.Arg);
 				return 0;
@@ -456,12 +456,12 @@ namespace Faolan.Importer.Cli
 				TravelTrips(ctx.Captures);
 				return 0;
 			}),
-			new("feat-procs", "#697: the last unread feat-modifier table - what Amount and Trigger mean.", Needs.Captures, async ctx =>
+			new("feat-procs", "the last unread feat-modifier table - what Amount and Trigger mean.", Needs.Captures, async ctx =>
 			{
 				await FeatProcs(RdbDirOrNull());
 				return 0;
 			}),
-			new("teleport-match", "#880: name every particle effect by the textures its payload references. #883: does the client's own teleport table line up with our door rows?", Needs.Captures, async ctx =>
+			new("teleport-match", "name every particle effect by the textures its payload references, and does the client's own teleport table line up with our door rows?", Needs.Captures, async ctx =>
 			{
 				await TeleportMatch(RdbDirOrNull());
 				return 0;
@@ -471,7 +471,7 @@ namespace Faolan.Importer.Cli
 				ParticleEffects(RdbDirOrNull(), ctx.Arg);
 				return 0;
 			}),
-			new("feat-keys", "#877: does a feat's TEA key ride the wire? The #251 instrument, finally given a trigger.", Needs.Captures, async ctx =>
+			new("feat-keys", "does a feat's TEA key ride the wire?", Needs.Captures, async ctx =>
 			{
 				await FeatKeys(ctx.CapturesDir, RdbDirOrNull(), ctx.Arg);
 				return 0;
@@ -481,7 +481,7 @@ namespace Faolan.Importer.Cli
 				FrameHealth(ctx.Captures);
 				return 0;
 			}),
-			new("entity-classes", "#868: which object-class word each dynel-family IIR carries - the EntityClass registry's holes.", Needs.Captures, async ctx =>
+			new("entity-classes", "which object-class word each dynel-family IIR carries - the EntityClass registry's holes.", Needs.Captures, async ctx =>
 			{
 				EntityClasses(ctx.Captures, ctx.Arg);
 				return 0;
@@ -496,7 +496,7 @@ namespace Faolan.Importer.Cli
 				MethodBodies(ctx.Captures, ctx.Arg);
 				return 0;
 			}),
-			new("sprint", "#867: the sprint/regen family - what retail answers a sprint key with, and who it is addressed to.", Needs.Captures, async ctx =>
+			new("sprint", "the sprint/regen family - what retail answers a sprint key with, and who it is addressed to.", Needs.Captures, async ctx =>
 			{
 				Sprint(ctx.Captures);
 				return 0;
@@ -529,12 +529,12 @@ namespace Faolan.Importer.Cli
 				DailyKills(ctx.Captures);
 				return 0;
 			}),
-			new("spell-damage-ratio", "#924: every captured spell hit against what the spell's own template STATES, split by the TARGET - which is what the ~4.7x actually varies with. Same caster, same spell, same session: 2.53 to 8.02 across targets, and the spell's own roll within one.", Needs.Captures, async ctx =>
+			new("spell-damage-ratio", "every captured spell hit against what the spell's own template STATES, split by the TARGET - which is what the ~4.7x actually varies with. Same caster, same spell, same session: 2.53 to 8.02 across targets, and the spell's own roll within one.", Needs.Captures, async ctx =>
 			{
 				await SpellDamageRatio(ctx.Captures);
 				return 0;
 			}),
-			new("aa-xp", "#150: what a kill pays into the ALTERNATE-ADVANCEMENT xp pool - retail announces every grant in an on-screen feedback message, so the amount is stated verbatim beside the kill that earned it.", Needs.Captures, async ctx =>
+			new("aa-xp", "what a kill pays into the ALTERNATE-ADVANCEMENT xp pool - retail announces every grant in an on-screen feedback message, so the amount is stated verbatim beside the kill that earned it.", Needs.Captures, async ctx =>
 			{
 				await AaXp(ctx.Captures);
 				return 0;

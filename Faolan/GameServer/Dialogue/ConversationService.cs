@@ -143,7 +143,7 @@ namespace Faolan.GameServer.Dialogue
 
 				if (await TryOpenApproachConversation(client, npc.NpcTemplateId, npc.Handle))
 				{
-					_logger.LogInformation("#523: player {Char} approached {Npc} - opening its server-initiated conversation.", client.Session.Character.Name, npc.Name);
+					_logger.LogInformation("Player {Char} approached {Npc} - opening its server-initiated conversation.", client.Session.Character.Name, npc.Name);
 					return; // one conversation at a time
 				}
 			}
@@ -361,7 +361,7 @@ namespace Faolan.GameServer.Dialogue
 			// re-triggering.
 			if (clickedNpcHandle != 0 && client.Session.ConversationEndedNpcHandle == clickedNpcHandle)
 			{
-				_logger.LogInformation("Conversation: suppressed the reflexive post-close greeting for NPC 0x{NpcTemplate:X} (#217; re-select to talk again).", clickedNpcHandle);
+				_logger.LogInformation("Conversation: suppressed the reflexive post-close greeting for NPC 0x{NpcTemplate:X} (re-select to talk again).", clickedNpcHandle);
 				return true;
 			}
 
@@ -690,7 +690,7 @@ namespace Faolan.GameServer.Dialogue
 					continue;
 				}
 
-				_logger.LogInformation("Script: {Name} fired \"{Event}\", which is harvested but carries no mapped action yet (#839).", node.NpcName, name);
+				_logger.LogInformation("Script: {Name} fired \"{Event}\", which is harvested but carries no mapped action yet.", node.NpcName, name);
 			}
 		}
 

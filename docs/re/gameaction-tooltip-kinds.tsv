@@ -1,4 +1,4 @@
-# GameAction type id -> the tooltip TOKEN(s) its branch of FUN_0149e450 looks LDB category 170 up by (#782).
+# GameAction type id -> the tooltip TOKEN(s) its branch of FUN_0149e450 looks LDB category 170 up by.
 #
 # Composed from two dumps, neither of which says this on its own:
 #   1. tools/ghidra/DumpSwitchTable.java over the builder's dense switch

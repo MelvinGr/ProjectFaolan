@@ -1,6 +1,6 @@
 // START=hex END=hex : every ASCII string referenced FROM code in [START,END), with the referencing function.
 // The reverse of StrXrefs - use it to NAME an anonymous subsystem from the log/assert strings its own
-// function band references (written for #464's snapshot tail lists D/E).
+// function band references (written for the snapshot tail lists D/E).
 // Output: $FAOLAN_GHIDRA_OUT/strings_in_range.txt
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;

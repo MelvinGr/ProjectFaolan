@@ -50,9 +50,9 @@ namespace Faolan.Tests
 			[CharacterStatId.RunSpeed] = "movement stats not derived",
 
 			// Named-unknown slots that vary: undecoded, so there is nothing to derive them from yet.
-			[CharacterStatId.Unknown15] = "undecoded slot (#464)",
-			[CharacterStatId.Unknown46] = "undecoded slot (#464)",
-			[CharacterStatId.ElderFrostSpecialization] = "undecoded slot (#464)"
+			[CharacterStatId.Unknown15] = "undecoded slot",
+			[CharacterStatId.Unknown46] = "undecoded slot",
+			[CharacterStatId.ElderFrostSpecialization] = "undecoded slot"
 		};
 
 		// Stats authored on the block rather than in the sheet: SubClassPostAccessBlock.ApplyClassVitals writes these

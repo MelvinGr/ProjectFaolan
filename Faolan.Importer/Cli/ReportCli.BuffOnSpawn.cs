@@ -140,7 +140,7 @@ namespace Faolan.Importer.Cli
 				}
 			}
 
-			Console.WriteLine("#677: does retail send an already-buffed entity's buffs when it streams into view?\n");
+			Console.WriteLine("Does retail send an already-buffed entity's buffs when it streams into view?\n");
 			Console.WriteLine($"  {spawnBodies} SimpleCharFullUpdateIIR spawn bodies, {spawnBodiesCarryingBuff} of them carrying a buff list "
 			                  + "(the decoded body has no such field - a non-zero here would mean one was found).");
 			Console.WriteLine($"  {totalApplies} MagicBuff applies: {selfApplies} self, {totalApplies - selfApplies} at another entity.");

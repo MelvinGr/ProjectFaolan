@@ -155,7 +155,7 @@ namespace Faolan.Importer.Cli
 				}
 			}
 
-			Console.WriteLine($"spell element lists over {records:N0} records of RDB {SpellTemplateType} (#785)");
+			Console.WriteLine($"spell element lists over {records:N0} records of RDB {SpellTemplateType}");
 			Console.WriteLine($"  records with at least one element : {withElements:N0}");
 			Console.WriteLine($"  records whose lists TILE exactly  : {tiled:N0} / {withElements:N0}"
 			                  + $" = {(withElements == 0 ? 0 : 100.0 * tiled / withElements):0.00}%");
@@ -169,7 +169,7 @@ namespace Faolan.Importer.Cli
 				Console.WriteLine($"    {count} list(s)   {n,7:N0} record(s)");
 
 			Console.WriteLine();
-			Console.WriteLine($"  ⭐ head word `a` vs the record's LIST-valued fields, over {headAMeasured:N0} records (#632):");
+			Console.WriteLine($"  ⭐ head word `a` vs the record's LIST-valued fields, over {headAMeasured:N0} records:");
 			Console.WriteLine($"     `a` == {HeadWordAFloor} + element lists + 1 if the record carries a [22][36] block"
 			                  + $"   : {headAAgrees:N0} / {headAMeasured:N0}"
 			                  + $" = {(headAMeasured == 0 ? 0 : 100.0 * headAAgrees / headAMeasured):0.00}%");

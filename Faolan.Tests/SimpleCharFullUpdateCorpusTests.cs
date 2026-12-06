@@ -34,7 +34,7 @@ namespace Faolan.Tests
 
 			foreach (var (source, body) in CorpusExtract.OfType((uint)IirTypes.SimpleCharFullUpdateIIR))
 			{
-				var record = body[4..]; // the u32 carrier length is the sender's (#530 rule 2)
+				var record = body[4..]; // the u32 carrier length is the sender's
 				SimpleCharFullUpdateIIR spawn;
 				try
 				{

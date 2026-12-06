@@ -1,6 +1,6 @@
 // CONSTS=2d24368,2d246dc : every instruction whose immediate is one of the listed values, the function that
 // contains it, and that function decompiled once. The multi-value, decompiling form of ConstScan - written for the
-// tweak hunt in #592, where a client tweak's NAME is a static std::string global and the question is which code
+// tweak hunt, where a client tweak's NAME is a static std::string global and the question is which code
 // looks the tweak up under it, so scanning one constant at a time meant one full instruction sweep per name.
 //
 //   CONSTS=2d24368,2d246dc /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc \

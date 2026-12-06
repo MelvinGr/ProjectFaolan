@@ -19,7 +19,7 @@ namespace Faolan.Importer.Modules
 		public ImportSource Source => ImportSource.Rdb;
 		public bool InDefaultSet => false;
 
-		public string Description => "Quest wiring from the goals' decrypted objective text + typed target reference (#520/#521, opt-in).";
+		public string Description => "Quest wiring from the goals' decrypted objective text + typed target reference (opt-in).";
 		public string Name => "rdb-quest-text";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

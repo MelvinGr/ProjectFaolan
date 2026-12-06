@@ -24,7 +24,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Captures;
 
-		public string Description => "Pool the stationary spawn rows the corpus proves are one NPC seen twice (PlacementId, #718).";
+		public string Description => "Pool the stationary spawn rows the corpus proves are one NPC seen twice (PlacementId).";
 		public string Name => "npc-placements";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

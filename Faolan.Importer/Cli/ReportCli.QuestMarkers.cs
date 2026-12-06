@@ -271,7 +271,7 @@ namespace Faolan.Importer.Cli
 			var silver = hit + miss;
 			var dark = over + correctDark;
 			Console.WriteLine();
-			Console.WriteLine("=== ⭐ what the SHIPPING rule would send (QuestMarkerResolver.LightsSilver, #857) ===");
+			Console.WriteLine("=== ⭐ what the SHIPPING rule would send (QuestMarkerResolver.LightsSilver) ===");
 			Console.WriteLine();
             Console.WriteLine($"  Scored over the {silver + dark:N0} packet(s) where retail sent 0x00 or 0x01 and the viewer's level is known.");
 			Console.WriteLine();
@@ -494,7 +494,7 @@ namespace Faolan.Importer.Cli
 			}
 
 			Console.WriteLine();
-			Console.WriteLine("=== ⭐ which quest RELATION do the states track? (#848) ===");
+			Console.WriteLine("=== ⭐ which quest RELATION do the states track? ===");
 			Console.WriteLine();
 			Console.WriteLine("  Each marker packet, scored against the player's journal as of that packet:");
 			Console.WriteLine();
@@ -573,7 +573,7 @@ namespace Faolan.Importer.Cli
 			Dictionary<uint, uint[]> grants, Dictionary<uint, uint[]> targeted, Dictionary<uint, uint> levelOf)
 		{
 			Console.WriteLine();
-			Console.WriteLine("=== ⭐ level gap vs the line rule - which explains a DARK marker? (#848 thread 2) ===");
+			Console.WriteLine("=== ⭐ level gap vs the line rule - which explains a DARK marker? ===");
 			Console.WriteLine();
 
 			var rows = new List<(int Delta, bool LineUntouched, byte State, string Capture)>();

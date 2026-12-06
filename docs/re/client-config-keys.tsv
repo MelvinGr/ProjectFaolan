@@ -1,4 +1,4 @@
-# The client's BOOLEAN UniversalConfig keys - the complete set, recovered from the binary (#448).
+# The client's BOOLEAN UniversalConfig keys - the complete set, recovered from the binary.
 #
 # The getter is FUN_00A7E1F0(default), and a call site builds its key first with FUN_0040EC10(<literal>, <len>) -
 # the shape FUN_00A7EBE0 uses for `IsDeveloperUniverse`. Walking every caller of the getter back to that literal
@@ -8,7 +8,7 @@
 # LocalConfig.xml (only the last ships in a retail install), self-context `Universe/Client/`, values `True`/`False`.
 #
 # ⚠️ This is the BOOL getter only. A key read through an int/string/float sibling would not appear here - but
-# every name on #448's dev-lever backlog was checked by xref and NONE of them is a config key of any kind; see
+# every name on the dev-lever list was checked by xref and NONE of them is a config key of any kind; see
 # docs/subsystems/client-dev-levers.md for what each one turned out to be instead.
 key	site	function
 DisableBackgroundScheduler	0043f5d7	FUN_0043ea20

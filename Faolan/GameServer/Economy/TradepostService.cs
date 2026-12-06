@@ -99,7 +99,7 @@ namespace Faolan.GameServer.Economy
 				case TradepostAgentMethods.ItemSearch:
 				{
 					var query = TradepostItemSearchCodec.Parse(body.ReadRemainingArray());
-					var listings = await _database.GetTradepostListings(query.ItemId, client.Session.Character.RealmId); // #324: realm-local market
+					var listings = await _database.GetTradepostListings(query.ItemId, client.Session.Character.RealmId); // realm-local market
 					_logger.LogInformation("Tradepost: {Char} searched lang={Lang} itemId=0x{Item:X} page={Page} -> {Count} listing(s).", client.Session.Character!.Name, query.Lang, query.ItemId,
 						query.Page, listings.Length);
 
@@ -192,7 +192,7 @@ namespace Faolan.GameServer.Economy
 			var mail = new Mail
 			{
 				MailId = mailId,
-				RealmId = realmId, // #324: no cross-realm mail (recipient = buyer)
+				RealmId = realmId, // no cross-realm mail (recipient = buyer)
 				RecipientClass = MailConstants.EndpointClass,
 				RecipientName = buyer,
 				SenderClass = MailConstants.EndpointClass,
@@ -483,14 +483,14 @@ namespace Faolan.GameServer.Economy
 			var listing = new TradepostListing
 			{
 				Handle = 0,
-				RealmId = character.RealmId, // #324: the AH is realm-local (the seller's realm)
+				RealmId = character.RealmId, // the AH is realm-local (the seller's realm)
 				SellerName = character.Name!,
 				BankSlot = (uint)bankSlot,
 				Price = price,
 				Quantity = listed.Count == 0
 					? 1u
 					: listed.Count,
-				ItemId = searchCategory, // #181: the item-type search category (was the template id)
+				ItemId = searchCategory, // the item-type search category (was the template id)
 				InstanceField = 0,
 				ItemHandle = 0,
 				EntryFlags = TradepostListingCodec.DefaultEntryFlags,
@@ -547,7 +547,7 @@ namespace Faolan.GameServer.Economy
 				if (!ListFrame.TryCountOf(attachmentWord, out var attachmentCount))
 				{
 					// Not count-framed, so not the expected shape. Report the bytes rather than guessing.
-					_logger.LogWarning("Tradepost mail: attachment word 0x{Word:X} is not count-framed; ignoring attachments (#378).", attachmentWord);
+					_logger.LogWarning("Tradepost mail: attachment word 0x{Word:X} is not count-framed; ignoring attachments.", attachmentWord);
 					attachmentCount = 0;
 				}
 
@@ -559,7 +559,7 @@ namespace Faolan.GameServer.Economy
 				}
 
 				if (attachmentCount > 1)
-					_logger.LogWarning("Tradepost mail: {Char} sent {Count} attachments; only the first is escrowed (#378).", character.Name, attachmentCount);
+					_logger.LogWarning("Tradepost mail: {Char} sent {Count} attachments; only the first is escrowed.", character.Name, attachmentCount);
 			}
 
 			var recipient = await _database.GetCharacterByName(recipientName, character.RealmId);
@@ -582,7 +582,7 @@ namespace Faolan.GameServer.Economy
 				var built = new Mail
 				{
 					MailId = mailId,
-					RealmId = recipient.RealmId, // #324: no cross-realm mail (recipient's realm)
+					RealmId = recipient.RealmId, // no cross-realm mail (recipient's realm)
 					RecipientClass = MailConstants.EndpointClass,
 					RecipientName = recipient.Name!,
 					SenderClass = MailConstants.EndpointClass,

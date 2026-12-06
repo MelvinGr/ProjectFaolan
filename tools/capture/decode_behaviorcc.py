@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode the create-burst BehaviorControlCenterIIR (0x642CD3D6) "registration" form (#234).
+"""Decode the create-burst BehaviorControlCenterIIR (0x642CD3D6) "registration" form.
 
 Distinct from the COMBAT BccAck (the type-switch reader in docs/re/behaviorcontrolcenter-grammar.md): the
 create-world cutscene registers behaviors on scene entities with this fixed-shape record:

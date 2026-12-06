@@ -6,7 +6,7 @@
 //   OFF=c8 MODE=w WITH=3c /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc \
 //     -process AgeOfConan.exe -noanalysis -scriptPath tools/ghidra -postScript FindOffPairAccess.java
 //
-// Written for #630: the spell template's flag word at +0xC8 (bit 2 picks percent-of-pool vs flat mana cost) has
+// Written for the spell template's flag word at +0xC8 (bit 2 picks percent-of-pool vs flat mana cost) has
 // 3,216 writers across the image, but the object it lives on also carries the RDB property accessor at +0x3c,
 // which is what FUN_008d6f70 reaches it through.
 //

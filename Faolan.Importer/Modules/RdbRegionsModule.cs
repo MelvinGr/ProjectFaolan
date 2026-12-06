@@ -27,7 +27,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Rdb;
 
-		public string Description => "Consumed bounded-area trigger volumes -> MapRegion (1000053, #519/#521/#513).";
+		public string Description => "Consumed bounded-area trigger volumes -> MapRegion (1000053).";
 		public string Name => "rdb-regions";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

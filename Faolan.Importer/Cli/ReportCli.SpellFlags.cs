@@ -119,7 +119,7 @@ namespace Faolan.Importer.Cli
 			(1, "the spell OPTS OUT of the global spell modifier - `FUN_014a9f90` skips the Ferocity (stat 0x57B) scaling "
 			    + "when it is set, unless the spell is on the `GlobalModIncludedSpellLine` tuning line; the apply side "
 			    + "(`FUN_007f5360`) runs the same predicate negated"),
-			(2, "the mana cost is a PERCENT of the caster's pool (#629/#630) - the control row"),
+			(2, "the mana cost is a PERCENT of the caster's pool - the control row"),
 			(15, "the spell is HOSTILE. The client's combat-feedback builders pick their VERB on it and say so in "
 			     + "English: `FUN_007E9B50` does `if ((flags >> 0xf & 1) == 0) \"YouAffectOtherByEffect\" else "
 			     + "\"YouAfflictOtherByEffect\"`, and the same if/else again for `OtherAffectsYouByEffect` / "
@@ -156,7 +156,7 @@ namespace Faolan.Importer.Cli
 			     + "523 of its 2,086 records that are hostile - the rest take that branch on bit 15 alone"),
 			(23, "`NoAutomaticReplace` - refuse the cast when the target already has THIS spell running. See bit 30 for "
 			     + "how the two names split"),
-			(24, "hide this spell's line from a tooltip (#789)"),
+			(24, "hide this spell's line from a tooltip"),
 			(26, "the cast raises NO post-cast notification at all, and it changes which record the stacking "
 			     + "comparison reads. It is the outer guard of the `CastMagicSpell` block quoted under bit 11 - set, and "
 			     + "neither signal fires - and in `FUN_007ef6b0` it selects which object\'s `+0x34` is compared against "
@@ -242,9 +242,9 @@ namespace Faolan.Importer.Cli
 				("elements", r => r.Elements), ("castnano", r => r.CastNano)
 			};
 
-			Console.WriteLine($"spell FLAGS-word bit sweep over {rows.Count:N0} records (#632)");
+			Console.WriteLine($"spell FLAGS-word bit sweep over {rows.Count:N0} records");
 			Console.WriteLine("  agreement = how often the BIT and the predicate say the same thing. Bit 2 is the CONTROL:");
-			Console.WriteLine("  it is a known predicate (ManaCostIsPercent, #630), so every other row is read against it.");
+			Console.WriteLine("  it is a known predicate (ManaCostIsPercent), so every other row is read against it.");
 			Console.WriteLine();
 			// What the client does with a bit, printed beside what the data correlates it with. A bit whose meaning
 			// came out of the disassembly does not need a predicate to score well, and a predicate score that

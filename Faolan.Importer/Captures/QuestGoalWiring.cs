@@ -220,7 +220,7 @@ namespace Faolan.Importer.Captures
 				unlock.GoalType = QuestGoalType.None; // the shape IsWired reads as "not wired"
 				unlock.TargetName = null;
 				unlock.QuestItemId = null;
-				Console.WriteLine("Corrected quest 12369: goal 3492 'Unlock the Acheronian gate' was carrying goal 7134's key loot (#527).");
+				Console.WriteLine("Corrected quest 12369: goal 3492 'Unlock the Acheronian gate' was carrying goal 7134's key loot.");
 			}
 
 			// The other shape: a bare ReachArea with no target of any kind, which the gate object standing on the
@@ -229,7 +229,7 @@ namespace Faolan.Importer.Captures
 			if (unlock is { GoalType: QuestGoalType.ReachArea, TargetName: null, QuestItemId: null, TargetWorldObjectId: null })
 			{
 				unlock.GoalType = QuestGoalType.None; // hand it back to the seed below, which types it properly
-				Console.WriteLine("Corrected quest 12369: goal 3492 'Unlock the Acheronian gate' was a ReachArea that completed on proximity (#527).");
+				Console.WriteLine("Corrected quest 12369: goal 3492 'Unlock the Acheronian gate' was a ReachArea that completed on proximity.");
 			}
 
 			var findKey = goals.Find(g => g.GoalId == 7134);
@@ -371,7 +371,7 @@ namespace Faolan.Importer.Captures
 				await db.SaveChangesAsync();
 
 			if (untyped > 0)
-				Console.WriteLine($"Un-typed {untyped} item goal(s) whose verb is not satisfied by the item ARRIVING (craft/use/destroy/deliver/investigate) - they read as un-wired now rather than completing on a pickup (#522).");
+				Console.WriteLine($"Un-typed {untyped} item goal(s) whose verb is not satisfied by the item ARRIVING (craft/use/destroy/deliver/investigate) - they read as un-wired now rather than completing on a pickup.");
 		}
 
 		/// <remarks>
@@ -468,7 +468,7 @@ namespace Faolan.Importer.Captures
 
 			Console.WriteLine($"Typed {typed} talk goal(s) from the client's own plaintext objective name ({withoutNpc} naming an NPC we do not "
 			                  + $"hold yet, {withoutDialogue} held but with no captured dialogue, so inert either way); {reconciled} short name(s) "
-			                  + $"reconciled to the catalog spelling, {gated} precondition(s) recorded, {noName} naming a role rather than a name (#704).");
+			                  + $"reconciled to the catalog spelling, {gated} precondition(s) recorded, {noName} naming a role rather than a name.");
 		}
 
 		/// <summary>
@@ -566,7 +566,7 @@ namespace Faolan.Importer.Captures
 
 			Console.WriteLine($"Typed {typed} hand-in goal(s) from the client's own plaintext objective name, each with the item it hands over so "
 			                  + $"the hand-in is GATED; {noRecipient} name a recipient we cannot resolve, {noItem} a hand-over phrase that is not an "
-			                  + "item we hold - both stay un-typed rather than completing on a bare greeting (#704).");
+			                  + "item we hold - both stay un-typed rather than completing on a bare greeting.");
 		}
 
 		/// <summary>
@@ -606,7 +606,7 @@ namespace Faolan.Importer.Captures
 				await db.SaveChangesAsync();
 
 			Console.WriteLine($"Read the required amount off {set} goal(s) own objective name ({plural} asking for more than one - they completed "
-			                  + "on the FIRST tick before, since an un-harvested count of 0 reads as 1) (#704).");
+			                  + "on the FIRST tick before, since an un-harvested count of 0 reads as 1).");
 		}
 
 		/// <summary>
@@ -670,7 +670,7 @@ namespace Faolan.Importer.Captures
 				await db.SaveChangesAsync();
 
 			Console.WriteLine($"Typed {typed} kill goal(s) from the creature their own objective name states; {unresolved} name something that is "
-			                  + "not one creature we hold - a role, a title the prose adds, or a map we have not imported - and stay un-typed (#704).");
+			                  + "not one creature we hold - a role, a title the prose adds, or a map we have not imported - and stay un-typed.");
 		}
 
 		/// <summary>
@@ -706,7 +706,7 @@ namespace Faolan.Importer.Captures
 			if (typed > 0)
 			{
 				await db.SaveChangesAsync();
-				Console.WriteLine($"Typed {typed} goal(s) Kill from the client's own kill verb (#522).");
+				Console.WriteLine($"Typed {typed} goal(s) Kill from the client's own kill verb.");
 			}
 		}
 
@@ -749,7 +749,7 @@ namespace Faolan.Importer.Captures
 			if (typed > 0)
 			{
 				await db.SaveChangesAsync();
-				Console.WriteLine($"Typed {typed} investigate goal(s) ReachArea from their own marker (#522).");
+				Console.WriteLine($"Typed {typed} investigate goal(s) ReachArea from their own marker.");
 			}
 		}
 
@@ -794,7 +794,7 @@ namespace Faolan.Importer.Captures
 			if (typed > 0 || noItem > 0)
 			{
 				await db.SaveChangesAsync();
-				Console.WriteLine($"Typed {typed} goal(s) UseItem from the client's own use verb; {noItem} left inert (the item is not in the catalog) (#522).");
+				Console.WriteLine($"Typed {typed} goal(s) UseItem from the client's own use verb; {noItem} left inert (the item is not in the catalog).");
 			}
 		}
 
@@ -867,7 +867,7 @@ namespace Faolan.Importer.Captures
 
 			Console.WriteLine($"Typed {typed} location goal(s) ReachArea from TrailingCategory 100"
 			                  + (noMarker > 0 ? $"; {noMarker} carry no map marker and stay inert" : "")
-			                  + (otherVerb > 0 ? $"; {otherVerb} state a talk/escort objective and are left for their own verb (#522)" : "") + " (#641).");
+			                  + (otherVerb > 0 ? $"; {otherVerb} state a talk/escort objective and are left for their own verb" : "") + ".");
 		}
 
 		/// <summary>
@@ -939,7 +939,7 @@ namespace Faolan.Importer.Captures
 			foreach (var line in disagreed)
 				Console.WriteLine($"  ⚠️ quest index: {line}");
 
-			Console.WriteLine($"Quest index derived from the line catalog for {quests.Count} quest(s) (#641).");
+			Console.WriteLine($"Quest index derived from the line catalog for {quests.Count} quest(s).");
 		}
 
 		/// <summary>
@@ -1092,7 +1092,7 @@ namespace Faolan.Importer.Captures
 
 			Console.WriteLine($"Resolved {byReference + byUniqueName + byMap + byConversation} quest goal target template(s): {byReference} from the goal's own 51000 "
 			                  + $"reference, {byUniqueName} from a uniquely-named catalog row, {byMap} from the name + the goal's own map, "
-			                  + $"{byConversation} from the name + the conversation catalog on a talk goal (#521, #707).");
+			                  + $"{byConversation} from the name + the conversation catalog on a talk goal.");
 			Console.WriteLine($"  Left by NAME only: {notHeld} whose stated template no imported map holds, {unknownName} whose name matches no "
 			                  + $"catalog row, {ambiguous} genuinely ambiguous. These still match on TargetName.");
 			foreach (var line in unresolved)

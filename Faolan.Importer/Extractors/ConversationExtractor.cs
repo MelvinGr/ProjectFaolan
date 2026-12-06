@@ -158,7 +158,7 @@ namespace Faolan.Importer.Extractors
 			var index = -1;
 			var path = ""; // answer-index path of the CURRENT screen (the one whose responses we're collecting)
 			var screen = new List<byte[]>();
-			var parentContentKey = ""; // the screen the player picked FROM, by content (#642)
+			var parentContentKey = ""; // the screen the player picked FROM, by content
 			uint optionId = 0; // and the LDB id of the option they clicked
 			uint grant = 0; // a quest the server granted while collecting THIS screen's responses (0 = none)
 			var questsSeen = new HashSet<uint>(); // every quest whose full-update appeared earlier in THIS capture

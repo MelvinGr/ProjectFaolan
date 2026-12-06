@@ -45,7 +45,7 @@ namespace Faolan.Core.Cli
 			Setting(Keys.LogPacketBytes, "Add the raw byte dump to every packet log line. Verbose - for protocol work.", false),
 			Setting(Keys.McpEnabled, "Host the in-process MCP endpoint: database queries, live-session inspection and GM commands.", false),
 			Setting<ushort>(Keys.McpPort,
-				"The BASE port the MCP endpoint binds. Loopback only, so there is no address to configure. A realm host adds its realm's offset from the first realm (realm 1 = this port, realm 2 = +1, ...), so a multi-realm run does not collide - #910.",
+				"The BASE port the MCP endpoint binds. Loopback only, so there is no address to configure. A realm host adds its realm's offset from the first realm (realm 1 = this port, realm 2 = +1, ...), so a multi-realm run does not collide.",
 				7099),
 			Setting(Keys.ServerListenAddress, "The interface the server BINDS. Not an address to dial - that is Server:PublicAddress.", "0.0.0.0"),
 			Setting<ushort>(Keys.ServerPlayerAgentPort, "The port the PlayerAgent binds - the tier the UniverseAgent hands a client on to.", 7011),

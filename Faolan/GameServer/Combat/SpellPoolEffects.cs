@@ -170,7 +170,7 @@ namespace Faolan.GameServer.Combat
 				var rows = await _database.GetSpellStatEffects();
 				var catalog = BuildCatalog(rows);
 				_catalog = catalog;
-				_logger.LogInformation("SpellPoolEffects: {Spells} spell(s) move a pool instantly, out of {Rows} imported records (#702). Built in {Ms} ms.", catalog.Count, rows.Length, clock.ElapsedMilliseconds);
+				_logger.LogInformation("SpellPoolEffects: {Spells} spell(s) move a pool instantly, out of {Rows} imported records. Built in {Ms} ms.", catalog.Count, rows.Length, clock.ElapsedMilliseconds);
 
 				return catalog;
 			}

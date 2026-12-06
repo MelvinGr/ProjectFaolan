@@ -118,9 +118,9 @@ namespace Faolan.Importer.Modules
 				? $"cleared {cleared}; "
 				: "";
 			return new ImportResult($"{prefix}{links.Count} teleport links harvested, {matched} matched to world objects, {misses} unmatched; " +
-				$"{fromRdb} more from the client's teleport table, {rdbAmbiguous} skipped as ambiguous (#883); " +
-				$"{named} more resolved by name against the playfield table, {ambiguous} named but unresolved (#341); " +
-				$"{confirms} destination map(s) carry a travel confirmation box (#637).");
+				$"{fromRdb} more from the client's teleport table, {rdbAmbiguous} skipped as ambiguous; " +
+				$"{named} more resolved by name against the playfield table, {ambiguous} named but unresolved; " +
+				$"{confirms} destination map(s) carry a travel confirmation box.");
 		}
 
 		// the "Do you want to travel to <map>?" confirmation box, scoped to the DESTINATION map (Map.TravelConfirmKey
@@ -141,7 +141,7 @@ namespace Faolan.Importer.Modules
 
 				if (keys.TryGetValue(link.DestMapId, out var existing) && !Equals(LdbKey.Encode(existing), LdbKey.Encode(key)))
 				{
-					Console.WriteLine($"  ⚠️ map {link.DestMapId} has two different travel-confirm keys across captures - keeping the first (#637).");
+					Console.WriteLine($"  ⚠️ map {link.DestMapId} has two different travel-confirm keys across captures - keeping the first.");
 					continue;
 				}
 
@@ -240,7 +240,7 @@ namespace Faolan.Importer.Modules
 		{
 			if (string.IsNullOrWhiteSpace(ctx.RdbDir) || !Directory.Exists(ctx.RdbDir))
 			{
-				ctx.Out.WriteLine("  (no client RDB configured - skipping the client teleport table, #883)");
+				ctx.Out.WriteLine("  (no client RDB configured - skipping the client teleport table)");
 				return (0, 0);
 			}
 
@@ -248,7 +248,7 @@ namespace Faolan.Importer.Modules
 			var table = RdbTeleportExtractor.Extract(rdb);
 			if (table.Count == 0)
 			{
-				ctx.Out.WriteLine($"  ⚠️ RDB {RdbTeleportExtractor.ResourceType}:{RdbTeleportExtractor.RecordId} is not readable in this client - no teleport table (#883).");
+				ctx.Out.WriteLine($"  ⚠️ RDB {RdbTeleportExtractor.ResourceType}:{RdbTeleportExtractor.RecordId} is not readable in this client - no teleport table.");
 				return (0, 0);
 			}
 

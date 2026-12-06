@@ -46,7 +46,7 @@ public class DumpQuestLineFlagBits extends GhidraScript {
 
     public void run() throws Exception {
         PrintWriter out = new PrintWriter(OUT + "questline_flag_bits.txt");
-        out.println("Quest_c @+0x14 bits 3 (0x08) and 10 (0x400): sites that load [reg+0x14] then mask it (#570)");
+        out.println("Quest_c @+0x14 bits 3 (0x08) and 10 (0x400): sites that load [reg+0x14] then mask it");
         out.println("A hit is a CANDIDATE - 0x14 is a common offset and these are common masks. See the script header.");
         out.println();
 

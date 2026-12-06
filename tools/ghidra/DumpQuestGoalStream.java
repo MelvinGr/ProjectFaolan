@@ -1,8 +1,8 @@
-// Find QuestGoal_c's stream READER and WRITER by their field signature - #550.
+// Find QuestGoal_c's stream READER and WRITER by their field signature.
 //
 // `CoreQuestHolder::QuestGoalEvent` (FUN_00810070) pins two adjacent members of the goal object: `+0x38` is the
 // goal's required count and `+0x3c` is `SolvedTimes`, the progress counter (`SetSolvedTimes(goal, goal->0x38)` on
-// GoalFinished, `SetSolvedTimes(goal, goal->0x3c + delta)` on progress). The question #550 asks is which WIRE word
+// GoalFinished, `SetSolvedTimes(goal, goal->0x3c + delta)` on progress). The question is which WIRE word
 // lands in `+0x3c`, so what is wanted is the function that stores a freshly-read stream word there.
 //
 // Anchor: the BinaryStream u32 primitive is FUN_0048f900 (see DumpStringPrimitive / the questc decode notes).

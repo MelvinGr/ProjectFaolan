@@ -149,7 +149,7 @@ namespace Faolan.GameServer.CreateFlow
 			foreach (var spellId in barSpells)
 				await database.SetCharacterShortcut(character.Id, secondBarSlot++, ShortcutTypeSpell, spellId);
 
-			logger.LogInformation("Loadout: seeded '{Name}' (class={Class}) with {S} spells, {A} abilities and the default bar (#74/#71).", character.Name, character.Class, spells.Length,
+			logger.LogInformation("Loadout: seeded '{Name}' (class={Class}) with {S} spells, {A} abilities and the default bar.", character.Name, character.Class, spells.Length,
 				abilities.Length);
 		}
 	}

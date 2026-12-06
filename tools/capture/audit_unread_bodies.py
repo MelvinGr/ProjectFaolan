@@ -163,7 +163,7 @@ def opcode_index(sources):
     `RequestSmallCharList` -> `GetStartupData`), and the same method index means a DIFFERENT method on every
     interface. So resolve it the way `ProtocolCatalog` does: receiver class hash -> method enum -> member.
 
-    Keyed by the WIRE opcode the dump recorded, because that is what the dump has. Since #615 the enum member
+    Keyed by the WIRE opcode the dump recorded, because that is what the dump has. The enum member
     is the `method_instance` constant itself, so `WIRE_OPCODE_BASE` is added back here - the one place this
     script crosses the two number spaces. It is exact for every index-registered class (an index <= 0xFF is
     one varint group, or two whose first group equals it); the hashed PlayerAgent/PlayerInterface pair is not

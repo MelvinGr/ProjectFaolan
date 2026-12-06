@@ -47,7 +47,7 @@ namespace Faolan.Core.Database.Tables
 				if (address.AddressFamily != AddressFamily.InterNetwork)
 					throw new InvalidOperationException(
 						$"Realm '{Name}' IpAddress '{IpAddress}' is {address.AddressFamily}; the chat/CS handoff carries a " +
-						"u32 IPv4 address and the retail client is IPv4-only (#845)");
+						"u32 IPv4 address and the retail client is IPv4-only");
 				return BinaryPrimitives.ReadUInt32BigEndian(address.GetAddressBytes());
 			}
 		}

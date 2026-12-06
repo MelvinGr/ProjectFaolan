@@ -87,7 +87,7 @@ def parse(b):
         i += 1; rlen, i = _read_varint(b, i); receiver = b[i:i+rlen]; i += rlen
         opcode = int.from_bytes(b[i:i+2], 'big'); i += 2
         # The method: the opcode's low byte is the varint's first group, each remaining header byte
-        # adds seven more bits (#610). Same value the dump's MethodId states.
+        # adds seven more bits. Same value the dump's MethodId states.
         method_id, shift = opcode & 0x7F, 7
         for x in b[i:hend]:
             method_id |= (x & 0x7F) << shift; shift += 7

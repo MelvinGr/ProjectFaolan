@@ -443,7 +443,7 @@ namespace Faolan.Importer.Rdb
 					qualitiesAdded++;
 				}
 
-				// The item's equipped stat bonuses (docs/rdb/item-template-stats.md, #3), as ItemStatModifier rows keyed
+				// The item's equipped stat bonuses (docs/rdb/item-template-stats.md), as ItemStatModifier rows keyed
 				// (ItemId, StatId). one decoded source: the [2][9] stat-modifier region
 				// (ItemTemplateStatModifiers.Parse) - the whole tooltip stat list (attributes, vitals, ratings) at wire
 				// scale, whitelisted to the stats we can name (ApplicableStatIds).
@@ -633,10 +633,10 @@ namespace Faolan.Importer.Rdb
 				Console.WriteLine($"  bag capacities (field 104) set on {bagsAdded} item(s).");
 
 			if (gemSlotsAdded > 0)
-				Console.WriteLine($"  NumGemSlots (field 114) set on {gemSlotsAdded} item(s); {items.Count(i => i.GemSlots > 0)} are socketable (#754).");
+				Console.WriteLine($"  NumGemSlots (field 114) set on {gemSlotsAdded} item(s); {items.Count(i => i.GemSlots > 0)} are socketable.");
 
 			if (placementAdded > 0)
-				Console.WriteLine($"  Placement/DefaultPos/OccupySlots (fields 298/88/148) set on {placementAdded} item(s); {items.Count(i => i.Placement > 0)} are equippable (#916).");
+				Console.WriteLine($"  Placement/DefaultPos/OccupySlots (fields 298/88/148) set on {placementAdded} item(s); {items.Count(i => i.Placement > 0)} are equippable.");
 
 			if (flagsAdded > 0 || bindFieldsAdded > 0)
 			{
@@ -644,7 +644,7 @@ namespace Faolan.Importer.Rdb
 				// `uint?` and a LIFTED `!= 0` is true for null, which counted all 61 items with no readable template
 				// as bound the first time this was written.
 				Console.WriteLine($"  Flags (field 0) set on {flagsAdded} item(s), MoreFlags/Can (177/30) on {bindFieldsAdded}; " +
-					$"{items.Count(i => i.BindsOnPickup)} bind on PICKUP, {items.Count(i => i.BindsOnEquip)} on EQUIP (#756).");
+					$"{items.Count(i => i.BindsOnPickup)} bind on PICKUP, {items.Count(i => i.BindsOnEquip)} on EQUIP.");
 			}
 
 			if (weaponDamageAdded > 0)
@@ -653,17 +653,17 @@ namespace Faolan.Importer.Rdb
 				Console.WriteLine($"  weapon attack range (field 287) set on {attackRangeAdded} item(s).");
 
 			if (lockLinesAdded > 0)
-				Console.WriteLine($"  {lockLinesAdded} consumable(s) got their SHARED-cooldown line from CoreLockSpellLineTemplate (#764).");
+				Console.WriteLine($"  {lockLinesAdded} consumable(s) got their SHARED-cooldown line from CoreLockSpellLineTemplate.");
 
 			if (nonFlatKinds.Count > 0)
-				Console.WriteLine($"  ⚠ {nonFlatKinds.Values.Sum()} stat element(s) on an APPLIED stat carry a non-flat kind and were skipped (#806): "
+				Console.WriteLine($"  ⚠ {nonFlatKinds.Values.Sum()} stat element(s) on an APPLIED stat carry a non-flat kind and were skipped: "
 					+ string.Join(", ", nonFlatKinds.OrderByDescending(k => k.Value)
 						.Select(k => $"{k.Key} {GameActionTypes.Get(k.Key)?.Name ?? "<unregistered>"} x{k.Value}"))
 					+ " - ItemStatModifier has no kind column, so these need one before they can be stored.");
 
 			if (onUseAdded > 0 || onUseUnknownSpell > 0)
 				Console.WriteLine($"  on-use spells (CastNano, kind 53051) set on {onUseAdded} item(s); " +
-					$"{onUseUnknownSpell} named a spell the catalog does not hold and were skipped (#762).");
+					$"{onUseUnknownSpell} named a spell the catalog does not hold and were skipped.");
 
 			return new Result(items.Count, decrypted, noEntry, headerMismatch, decryptFailed, namesAdded, descriptionsAdded, categoriesAdded, valuesAdded, qualitiesAdded, statsAdded);
 		}

@@ -386,7 +386,7 @@ namespace Faolan.Tests
 				}
 			}
 
-			o.WriteLine($"quest indexes compared={compared} byteExact={exact} notGeneratable(multi-area, #389)={notGeneratable}");
+			o.WriteLine($"quest indexes compared={compared} byteExact={exact} notGeneratable(multi-area)={notGeneratable}");
 			if (first.Length > 0)
 				o.WriteLine($"  {first}");
 

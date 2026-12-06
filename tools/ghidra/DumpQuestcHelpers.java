@@ -1,6 +1,6 @@
 // Pin the two stream helpers used by the Quest_c reader (FUN_0091df50): FUN_00cc0540 (the per-objective
 // localized-text/remoteformat reference reader — 4 output words) and FUN_0048f840 (the header "short" read).
-// Also FUN_0091ff80 (vector clear) for completeness. #186 — finishing the Quest_c wire grammar.
+// Also FUN_0091ff80 (vector clear) for completeness. Finishing the Quest_c wire grammar.
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;
 import ghidra.program.model.listing.*;

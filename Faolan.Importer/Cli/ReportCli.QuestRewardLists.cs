@@ -239,7 +239,7 @@ namespace Faolan.Importer.Cli
 				}
 			}
 
-			Console.WriteLine("=== the four reward lists of Quest_c, against what retail handed out (#893) ===\n");
+			Console.WriteLine("=== the four reward lists of Quest_c, against what retail handed out ===\n");
 
 			// 1. Shape: how the four counts co-occur.
 			Console.WriteLine("  list-count shapes (obj1,obj2,obj3,obj4) over every captured journal record:");

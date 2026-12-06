@@ -6,7 +6,7 @@ The scaffold is the player spawn's POST-IIR id-list; the FEAT tree is a differen
 PRE-IIR feat list - see `decode_unlocked_feats.py` - plus the FeatIIR 0x28da68a0 train record). Feat ids
 (112700/109488/410600/80004/...) are ABSENT here. Proof: unlocking the Hellfire feat left this scaffold
 byte-identical (the pre-IIR feat list is what changed). See the feat_trees_decode_251 memory. This tool + the
-scaffold still matter (the list gates spell usability, #298), it's just skills, not feats.
+scaffold still matter (the list gates spell usability), it's just skills, not feats.
 
 The ability/skill list a high-level character carries is the SKILL list of its own FA015807 player spawn.
 

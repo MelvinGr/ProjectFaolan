@@ -52,7 +52,7 @@ namespace Faolan.Importer.Cli
 				("Spells", (await db.Spells.AsNoTracking().Select(s => s.Id).ToListAsync()).ToHashSet())
 			};
 
-			Console.WriteLine("LDB name categories against every row of each catalog (#415)");
+			Console.WriteLine("LDB name categories against every row of each catalog");
 			Console.WriteLine($"  {"cat",-6} {"what",-28} {"ids",8}   " + string.Join("  ", catalogs.Select(c => $"{c.Name,-18}")));
 			foreach (var (category, what) in NameCategories)
 			{
@@ -112,7 +112,7 @@ namespace Faolan.Importer.Cli
 			// (`FUN_01506a60`, log tag `GUI/AAFeatPlanner`), so the reserved range is something the LDB can be asked
 			// about directly: if AA content ships in this build, its names sit above that line in some category.
 			Console.WriteLine();
-			Console.WriteLine($"  ⭐ ids at or above {AaReservedIdFloor:N0} - the AA/perk reserved range (#150):");
+			Console.WriteLine($"  ⭐ ids at or above {AaReservedIdFloor:N0} - the AA/perk reserved range:");
 			var anyAbove = false;
 			foreach (var (category, ids) in byCategory.OrderBy(c => c.Key))
 			{

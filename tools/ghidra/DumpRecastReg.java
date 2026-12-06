@@ -1,4 +1,4 @@
-// #271: FUN_008bde20 is the GameActionData descriptor registrar (desc+8 = typeId, stashes desc ptr in DAT_0297d418).
+// FUN_008bde20 is the GameActionData descriptor registrar (desc+8 = typeId, stashes desc ptr in DAT_0297d418).
 // The recast type's registration calls it then appends keyList indices 0x27 (recast) + 0x58 (spell). Find the
 // callers of the registrar + whoever writes the "current descriptor" global DAT_0297d418 (the keyList appender),
 // so the recast registration site can be located.

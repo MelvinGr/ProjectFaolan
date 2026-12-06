@@ -30,7 +30,7 @@ namespace Faolan.Tests
 					stopped |= e.Type == WorldTickEffectType.NpcStopped && e.Entity == npc;
 			}
 
-			Assert.True(stopped, "an NPC arriving home should emit NpcStopped (#190)");
+			Assert.True(stopped, "an NPC arriving home should emit NpcStopped");
 			Assert.False(npc.Route.Returning);
 		}
 

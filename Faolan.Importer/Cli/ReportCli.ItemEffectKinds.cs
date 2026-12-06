@@ -135,7 +135,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine();
 			Console.WriteLine("--- what the import stores, read both ways (the whitelist and the last-write-wins rule are the import's own):");
 			Console.WriteLine($"  positional pair view (shipping)  : {pairView.Count} (item, stat) rows");
-			Console.WriteLine($"  key-addressed view   (#701 rule) : {keyView.Count} (item, stat) rows");
+			Console.WriteLine($"  key-addressed view             : {keyView.Count} (item, stat) rows");
 
 			var onlyPair = pairView.Keys.Except(keyView.Keys).ToList();
 			var onlyKey = keyView.Keys.Except(pairView.Keys).ToList();

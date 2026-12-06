@@ -1,5 +1,5 @@
 // Recover the FullCharacterIIR (0x737A6DF9) ReadSubClass wire-reader to pin the snapshot-tails grammar,
-// specifically the still-opaque UnknownBeforeAccessWindowTable progression region (#91 / .bin removal).
+// specifically the still-opaque UnknownBeforeAccessWindowTable progression region.
 // Method = the proven vtable-xref ([[ghidra_vtable_xref_readers]]): ReadSubClass is vtable slot 8.
 //   1. confirm the slot index from the known SimpleChar reader (FUN_01121c00),
 //   2. enumerate every <Class>FullUpdateIIR*::vftable / *Character*::vftable symbol,

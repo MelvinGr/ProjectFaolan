@@ -1,4 +1,4 @@
-// Decompile the ReadSubClass readers for the remaining verbatim IIR types (#187 dynel/loot, #188 knubot).
+// Decompile the ReadSubClass readers for the remaining verbatim IIR types (dynel/loot, knubot).
 // Anchors on the .cpp filename / type-name strings the readers reference.
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;

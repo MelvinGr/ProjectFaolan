@@ -108,7 +108,7 @@ namespace Faolan.Tests
 		[InlineData(2048u, 11u, CharacterEquipmentSlot.Cape)] // "Drinking Cape"
 		[InlineData(65536u, 16u, CharacterEquipmentSlot.Legs)] // "Fine Steelsilk Pants"
 		[InlineData(262144u, 18u, CharacterEquipmentSlot.Wrist)] // "Slave Manacles"
-		[InlineData(8388608u, 23u, CharacterEquipmentSlot.Carried)] // "Bundle of Wood" - the slot #916 named
+		[InlineData(8388608u, 23u, CharacterEquipmentSlot.Carried)] // "Bundle of Wood"
 		[InlineData(67108864u, 26u, CharacterEquipmentSlot.ResourceBag)] // "Artisan's Satchel"
 		public void ASingleBitResolvesToThatSlot(uint placement, uint defaultPos, CharacterEquipmentSlot expected)
 		{

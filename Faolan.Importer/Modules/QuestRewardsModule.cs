@@ -23,7 +23,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Captures;
 
-		public string Description => "Per-quest OWN reward sets (granted + choose-one) from journal records and offers, plus line-reward quantities (#815/#893).";
+		public string Description => "Per-quest OWN reward sets (granted + choose-one) from journal records and offers, plus line-reward quantities.";
 		public string Name => "quest-rewards";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

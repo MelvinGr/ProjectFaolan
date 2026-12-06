@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Project Faolan WEB - the Blazor armory / 3D character viewer / GM tools (#275). Build from the repo ROOT:
+# Project Faolan WEB - the Blazor armory / 3D character viewer / GM tools. Build from the repo ROOT:
 #   docker build -f Faolan.Web/Dockerfile -t projectfaolan-web .
 
 # ---- build ----------------------------------------------------------------------------------------------------

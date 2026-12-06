@@ -119,7 +119,7 @@ either runs off the end or returns plausible values (that is how a `StatDamageII
 `Flags +0.02` where the capture said `HealthCurrent -37.25`).
 
 There used to be a second family that read a u32 LENGTH first, and the two were indistinguishable from a
-`Parse(in ReadOnlySpan<byte>)` signature. That split is gone (#530) and now GATED (#531): a codec must
+`Parse(in ReadOnlySpan<byte>)` signature. That split is gone and now GATED: a codec must
 either open by consuming its own opcode word, or declare `OpcodeIsInTheFrame` — which the c2s codecs
 (`DeleteItemCodec`, `MoveInventoryItemCodec`) do, because their sub-opcode rides in the RPC frame and their
 body genuinely starts at the entity class. So the answer is always in the codec's own type; you never have

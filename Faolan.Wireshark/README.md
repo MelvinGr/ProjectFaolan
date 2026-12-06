@@ -21,20 +21,20 @@ Wireshark without the JSON dump + Python dissector pipeline.
   position, in **any order**, because they do not have a fixed one:
   - sender = field 1 / `0x0A`, receiver = field 2 / `0x12` - server->client replies swap them
     (receiver-first), so a fixed sender-then-receiver assumption misframed those (the old
-    CSPlayerAgent `op=0x0a0a` bug, #108);
+    CSPlayerAgent `op=0x0a0a` bug);
   - `full_routing_context` = field 3 / `0x1A` (`faolan.pkt.routing_class`) - the object the method
     fires on when that is not the receiver. Only the four login handoffs carry it (472 frames in the
     corpus). Stopping the walk there made all four read as "opcode `0x1A07`" - that field's tag plus
-    its length byte - which is the misreading #609/#610 removed from the server and #618 from here.
+    its length byte - which is the misreading removed from the server and from here.
 - **Method identity is `method_instance`, not a 16-bit opcode.** `faolan.pkt.method_id` is the whole
   varint and is what the name tables are keyed by; `faolan.pkt.opcode` is kept as the two bytes a hex
   dump shows (the tag plus the varint's first group), which is a rendering and not an identity - on
-  the hash-registered pair it keeps 7 of 32 bits and names two methods at once (#613/#615).
+  the hash-registered pair it keeps 7 of 32 bits and names two methods at once.
 - **Method names**: the (class, `method_instance`) pair resolves to its recovered method name
   (`faolan.pkt.method`, e.g. `GameCharAgent TryLootItem`) via tables **generated at build time from
   the server's curated C# catalogs** (`Faolan.Core/Enums/Opcodes.cs`, `scripts/gen_opcode_names.py`) -
   the plugin never drifts from what the server calls a method. One table shape covers every class,
-  including the hash-registered PlayerAgent/PlayerInterface, since #615 made each enum member the
+  including the hash-registered PlayerAgent/PlayerInterface, since each enum member is the
   constant itself. The key is the RECEIVER class - including on the login handoffs, which retail
   addresses `sender=ServiceConnection -> receiver=PlayerInterface`, so they name themselves once the
   walk reads past field 3. Unresolved methods fall back to raw hex.
@@ -104,7 +104,7 @@ Useful fields:
 | `faolan.pkt.direction`                                            | `c2s`/`s2c` (receiver class Agent/Interface suffix)              |
 | `faolan.pkt.sender_class` / `receiver_class`                      | ProtoEndpoint class id, resolved to class name                   |
 | `faolan.pkt.sender_instance` / `receiver_instance`                | character/zone instance                                          |
-| `faolan.pkt.len` / `crc` / `header_len` / `method_id` / `body` | packet layout fields (`method_id` = the varint the opcode and the bytes after it form, #610) |
+| `faolan.pkt.len` / `crc` / `header_len` / `method_id` / `body` | packet layout fields (`method_id` = the varint the opcode and the bytes after it form) |
 | `faolan.chat.opcode` / `method` / `direction` / `len` / `body`    | ChatServer chat packets (names per direction)                   |
 | `faolan.compression_state`                                        | Plain / TransitionHeader / Compressed / Failed / Chat / Skipped  |
 | `faolan.stream_note`                                              | retransmission / out-of-order / capture-gap diagnostics          |
@@ -160,7 +160,7 @@ pcap captures below the process layer, so Wireshark has no PID to filter on.
 - **Capture from before both logins.** The auto-follow learns the world/chat ports from the handoff; start late and
   those connections dissect as plain TCP.
 
-The reshape pass is python3 (was a jq filter; #106) - same dump, but ~10x faster on large
+The reshape pass is python3 (was a jq filter) - same dump, but ~10x faster on large
 captures (131 MB tshark JSON: ~11.7 s jq -> ~1.1 s) and no jq dependency. Not schema-identical
 to the `Faolan.PacketAnalyzer` dumps, but carries the same essentials and additionally includes
 the compressed-stream packets the analyzer drops. Regenerated dumps also carry the plugin's

@@ -4,7 +4,7 @@
 //
 // ⚠️ The slot holds a POINTER to the tweak object; the VALUE lives at slot+8, and that is the address consuming code
 // names. Reporting only the slot's own references produces false "never read" verdicts - it did for
-// TWK_OOCHealthRegen{Con,Str}Modifier, which the client reads at 0x02D244A0/B0 = slot+8 (#442). Hence both are
+// TWK_OOCHealthRegen{Con,Str}Modifier, which the client reads at 0x02D244A0/B0 = slot+8. Hence both are
 // counted, and "never read" now means neither was referenced.
 //
 // The stubs sit in a table of identical 5-instruction thunks:

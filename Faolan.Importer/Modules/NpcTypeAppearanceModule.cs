@@ -43,7 +43,7 @@ namespace Faolan.Importer.Modules
 		// Derived from the spawn rows already in the database - no captures, no RDB.
 		public ImportSource Source => ImportSource.Db;
 
-		public string Description => "Lift each creature's morph table + worn equipment from a placement onto its TYPE, so type-built spawns are not bald and naked (#835).";
+		public string Description => "Lift each creature's morph table + worn equipment from a placement onto its TYPE, so type-built spawns are not bald and naked.";
 		public string Name => "npc-type-appearance";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

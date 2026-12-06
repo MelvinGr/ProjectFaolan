@@ -697,7 +697,7 @@ namespace Faolan.GameServer
 					{
 						// Every observed id is in 0..47. A wider one would silently shift out of the mask, so it is
 						// reported rather than dropped: it means the id space is bigger than the captures showed.
-						Logger.LogWarning("SetTutorialStats id {Step} is outside the 0..63 the bitmask holds; not recorded (#461).", tutorialStep);
+						Logger.LogWarning("SetTutorialStats id {Step} is outside the 0..63 the bitmask holds; not recorded.", tutorialStep);
 						return;
 					}
 

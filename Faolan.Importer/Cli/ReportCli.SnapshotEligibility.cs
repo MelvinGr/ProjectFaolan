@@ -98,8 +98,8 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine("\n  ⚠️ A row of zeroes here is the finding, not a bug: the capture-only inputs - the SUMMARY's");
 			Console.WriteLine("     per-string LDB key, the Quest_c record's Level word, and every goal's wire KIND tag - are all");
 			Console.WriteLine("     known for the SAME quests, because one captured journal carries all three at once. So no single");
-			Console.WriteLine("     arm can be relaxed to widen coverage; what widens it is a capture. See #389.");
-			Console.WriteLine("     The one arm that DOES fail alone is the line ORDER (#926): a quest with everything else whose");
+			Console.WriteLine("     arm can be relaxed to widen coverage; what widens it is a capture.");
+			Console.WriteLine("     The one arm that DOES fail alone is the line ORDER: a quest with everything else whose");
 			Console.WriteLine("     multi-step line no capture has ordered. That too is a capture - a login of a character who");
 			Console.WriteLine("     completed the line, whose completed journal carries the [seq][questId] pairs.");
 			Console.WriteLine("\n  The summary's category (50302) and RefId (the quest's own id) ARE derivable; its 128-bit LDB key");

@@ -125,7 +125,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Rdb;
 
-		public string Description => "Class/level attribute + health base from the RDB class-feat template blocks (#444).";
+		public string Description => "Class/level attribute + health base from the RDB class-feat template blocks.";
 		public string Name => "class-attributes";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)
@@ -166,7 +166,7 @@ namespace Faolan.Importer.Modules
 			foreach (var cls in TemplateClassNames.Values.OrderBy(c => c.ToString(), StringComparer.Ordinal))
 			{
 				var n = byClass.GetValueOrDefault(cls)?.Count ?? 0;
-				ctx.Out.WriteLine($"  {cls,-16} {n,3}/{MaxLevel} levels{(n < MaxLevel ? "   ⚠ INCOMPLETE (#444)" : "")}");
+				ctx.Out.WriteLine($"  {cls,-16} {n,3}/{MaxLevel} levels{(n < MaxLevel ? "   ⚠ INCOMPLETE" : "")}");
 			}
 
 			return new ImportResult($"{rows.Count} base rows over {byClass.Count} classes" +

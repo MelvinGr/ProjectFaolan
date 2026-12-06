@@ -2,7 +2,7 @@
 //
 // The neighbourhood tool. A hit from FindStr/FindSym tells you a string exists; what usually matters is what sits
 // AROUND it, because this binary stores related strings contiguously - a stat-name table, a tweak-key table, a
-// window-name registry. Written for #509, where finding `DailyChallenge` was worth little and the twenty strings
+// window-name registry. Written for the daily-challenge hunt, where finding `DailyChallenge` was worth little and the twenty strings
 // on either side of it turned out to be the entire daily-challenge stat block in declaration order
 // (DailyResetTimestamp / ... / CounterDailyChallenges), which is what made the subsystem decodable at all.
 //

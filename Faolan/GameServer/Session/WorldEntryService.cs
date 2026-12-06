@@ -637,7 +637,7 @@ namespace Faolan.GameServer.Session
 			var classBase = await _database.GetClassAttributeBase(character.Class, character.Level);
 			if (classBase.Count == 0)
 			{
-				_logger.LogWarning("World entry: no class attribute base for {Class} at level {Level} (#444) - {Name}'s attributes are gear+buffs only, so regen and mitigation will read low.",
+				_logger.LogWarning("World entry: no class attribute base for {Class} at level {Level} - {Name}'s attributes are gear+buffs only, so regen and mitigation will read low.",
 					character.Class, character.Level, character.Name);
 			}
 
@@ -689,7 +689,7 @@ namespace Faolan.GameServer.Session
 					foreach (var (buffId, buff) in carried)
 						entered.ActiveBuffs.TryAdd(buffId, buff);
 
-					_logger.LogInformation("World entry: carried {Count} live buff(s) across the zone change for {Name} (#907).", carried.Count, character.Name);
+					_logger.LogInformation("World entry: carried {Count} live buff(s) across the zone change for {Name}.", carried.Count, character.Name);
 				}
 				var instanceId = _simulation.PlayerWorldEntity(client)?.InstanceId ?? WorldState.DefaultInstance;
 

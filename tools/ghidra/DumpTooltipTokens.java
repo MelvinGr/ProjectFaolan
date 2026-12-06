@@ -32,7 +32,7 @@
 //     CALL 0x0060f2f0
 //
 // so a nearest-match scan reports the Decrease half of the pair and drops the Increase half - which is exactly how
-// `UpgradeCombo_Increase{Damage,Cooldown}` and `FinishingComboAttack` went missing from the artifact (#782). The
+// `UpgradeCombo_Increase{Damage,Cooldown}` and `FinishingComboAttack` went missing from the artifact. The
 // cost of emitting all of them is a row that names a candidate SET rather than one token, which is what the
 // kind -> token file already says a row means.
 import ghidra.app.script.GhidraScript;

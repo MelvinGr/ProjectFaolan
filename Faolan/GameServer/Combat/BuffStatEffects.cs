@@ -686,8 +686,8 @@ namespace Faolan.GameServer.Combat
 					"BuffStatEffects: {Spells} spell(s) with flat stat effects, {PercentSpells} with percent ones and {DerivedSpells} with a stat DERIVED from another, " +
 					"out of {Rows} imported records " +
 					"({Percent} percent-kind on unmodelled stats, {Kind} other kinds, {Stat} unmodelled stats, " +
-					"{Derived} derived from a stat we do not resolve - see #367/#807); " +
-					"{Conditional} honored delta(s) carry CONDITIONS and are evaluated per carrier (#791). Built in {Ms} ms.",
+					"{Derived} derived from a stat we do not resolve); " +
+					"{Conditional} honored delta(s) carry CONDITIONS and are evaluated per carrier. Built in {Ms} ms.",
 					catalog.BySpellBase.Count, catalog.PercentBySpellBase.Count, catalog.DerivedBySpellBase?.Count ?? 0, rows.Length, catalog.PercentSkipped, catalog.KindSkipped, catalog.StatSkipped,
 					catalog.DerivedSkipped,
 					catalog.BySpellBase.Values.Concat(catalog.PercentBySpellBase.Values).Sum(d => d.Count(x => x.Criteria != null)), clock.ElapsedMilliseconds);

@@ -6,7 +6,7 @@
 #   tshark -r capture.pcapng -o tcp.analyze_sequence_numbers:FALSE -T json \
 #     | tools/capture/tshark_to_dump.py > capture.tshark.json
 #
-# Drop-in replacement for the old tshark_to_dump.jq (#106): byte-for-byte the same dump, but
+# Drop-in replacement for the old tshark_to_dump.jq: byte-for-byte the same dump, but
 # Python's C-accelerated json parser is ~10x faster than the jq pass on large captures
 # (131 MB tshark JSON: ~11.7 s jq -> ~1.1 s here), and it drops the jq dependency.
 #

@@ -76,7 +76,7 @@ namespace Faolan.Tests
 			Assert.True(withCharacterTags > 0, "corpus has no character_tag-carrying root - this gate would be vacuous");
 			// And specifically the single-tag case, which is the one protobuf-net writes unpacked. A corpus
 			// without it would pass this gate while the re-pack was broken.
-			Assert.True(singleTag > 0, "corpus has no single-character_tag root - the #538 packing case would go untested");
+			Assert.True(singleTag > 0, "corpus has no single-character_tag root - the packing case would go untested");
 		}
 
 		// ProtoCoreCharacterIIR (the FA015807 spawn's character message) must re-encode byte-identically.

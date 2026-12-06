@@ -85,7 +85,7 @@ namespace Faolan.Importer.Cli
 				}
 			}
 
-			Console.WriteLine("npc-debuff: what retail sends when a MOB lands a spell on the PLAYER (#907)\n");
+			Console.WriteLine("npc-debuff: what retail sends when a MOB lands a spell on the PLAYER\n");
 			Console.WriteLine($"MagicBuffIIR records: {selfApplies} self-applied (applyFrom == applyTo), {npcOntoPlayer} NPC-onto-player, {noCaster} with no caster named.\n");
 
 			if (runs.Count == 0)

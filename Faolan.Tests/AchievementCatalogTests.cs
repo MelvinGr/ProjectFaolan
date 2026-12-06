@@ -18,7 +18,7 @@ namespace Faolan.Tests
 		// landed. Hand-carried from `--report method-census --report-arg Tag` + `--report ldb-search --report-arg id:<n>`.
 		[Theory]
 		[InlineData(7917u, "Seeing Red", "Achieve a kill streak.")] // 6 captures - the most-awarded tag in the corpus
-		[InlineData(716u, "Old Tarantia Docks", null)] // annotated_2 t+285.5, the instant the vista fly-through of #740 ended
+		[InlineData(716u, "Old Tarantia Docks", null)] // annotated_2 t+285.5, the instant the vista fly-through ended
 		[InlineData(3509u, "Pet Collector", "Collect and summon your first pet, companion or mini-pet.")] // ..._login_summon_pet
 		[InlineData(3546u, "Uncommon Pet", "Collect and summon a pet, companion or mini-pet of uncommon quality.")] // same instant
 		[InlineData(2562u, "Spider Caverns", "Defeat the Lurking Horror in the Spider Caverns")] // awarded beside 2563

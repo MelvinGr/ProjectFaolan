@@ -1,4 +1,4 @@
-// Recover SetNameIIR_t::ReadSubClass (the in-world n3 IIR name reader) via the vtable slot-8 xref (#363).
+// Recover SetNameIIR_t::ReadSubClass (the in-world n3 IIR name reader) via the vtable slot-8 xref.
 // Run:
 //   /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc -process AgeOfConan.exe -noanalysis \
 //     -scriptPath tools/ghidra -postScript DumpSetNameReader.java

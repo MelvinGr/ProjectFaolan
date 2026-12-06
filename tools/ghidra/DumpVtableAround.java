@@ -1,5 +1,5 @@
 // Prints the vtable that CONTAINS a given slot address, by walking back to its start and forward to its end.
-// Written for #714 - the MoveTask decode pinned the READER of a PathMoveTask but not what EXECUTES it, and the
+// Written when the MoveTask decode pinned the READER of a PathMoveTask but not what EXECUTES it, and the
 // executor is the reader's sibling: both are virtual slots of the same class, so the vtable is the shortest path
 // from "I know who parses this record" to "I know who acts on it".
 //

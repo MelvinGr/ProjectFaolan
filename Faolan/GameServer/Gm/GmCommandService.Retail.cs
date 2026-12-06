@@ -812,7 +812,7 @@ namespace Faolan.GameServer.Gm
 				$"'{subject.Name}' skill {stat} ({(uint)stat}, 0x{(uint)stat:X}):",
 				$"  base {baseValue}, item {item}, buffed {full} (scale {stat.GetScale()})",
 				$"  level {subject.Level}",
-				"  float and rank: not modelled (#507)"
+				"  float and rank: not modelled"
 			]));
 		}
 
@@ -873,7 +873,7 @@ namespace Faolan.GameServer.Gm
 					// Cross-map for a non-player would mean taking the handle out of one zone and into another while
 					// every viewer of the old one still holds it. Refused by name rather than half-done.
 					await _agentServerDispatcher.SendSystemMessage(characterId,
-						ChatMarkup.Color("orange", $"'{target.Name}' is an NPC - it can only be moved within its own playfield (map {target.MapId}), not to map {mapId} (#917)."));
+						ChatMarkup.Color("orange", $"'{target.Name}' is an NPC - it can only be moved within its own playfield (map {target.MapId}), not to map {mapId}."));
 					return;
 				}
 
@@ -944,7 +944,7 @@ namespace Faolan.GameServer.Gm
 			var reached = await FanOutBroadcast(announcement, playfieldOnly ? client : null);
 			await _agentServerDispatcher.SendSystemMessage(characterId,
 				$".{verb} -> {reached} player(s) {scope}"
-				+ (verb.Equals("sitecast", StringComparison.OrdinalIgnoreCase) ? " (retail's DIMENSION is wider than one realm; this host holds only its own - #324)" : "")
+				+ (verb.Equals("sitecast", StringComparison.OrdinalIgnoreCase) ? " (retail's DIMENSION is wider than one realm; this host holds only its own)" : "")
 				+ $"{(repeats > 0 ? $", repeating every {pause}s for {duration}s ({repeats} more)" : "")}.");
 
 			if (repeats <= 0)
@@ -1393,7 +1393,7 @@ namespace Faolan.GameServer.Gm
 				case "clearlog":
 				case "clearallcooldowns":
 					await _agentServerDispatcher.SendSystemMessage(characterId, ChatMarkup.Color("orange",
-						$".quest {verb} is not backed: quest progression exposes solving a GOAL and nothing else - no fail path, no task-level or phase-level advance, no journal wipe (#559)."));
+						$".quest {verb} is not backed: quest progression exposes solving a GOAL and nothing else - no fail path, no task-level or phase-level advance, no journal wipe."));
 					return;
 
 				default:

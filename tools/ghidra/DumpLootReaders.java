@@ -1,4 +1,4 @@
-// Decode the loot-window display readers for #226 via the VTABLE-xref method:
+// Decode the loot-window display readers via the VTABLE-xref method:
 //   LootRemoveItemsIIR_c::ReadSubClass  - the s2c packet that drops a single item from the open bag window
 //   LootBagFullUpdateIIR_c::ReadSubClass - the bag contents list (why the window shows N-1 items)
 // The ReadSubClass slot index is the slot in the KNOWN SimpleCharFullUpdateIIR_t vtable whose pointer == its

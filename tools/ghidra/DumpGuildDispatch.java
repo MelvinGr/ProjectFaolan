@@ -1,4 +1,4 @@
-// Decode the 0x203F GuildFullUpdate renown block (#219). It is NOT an IIR ReadSubClass: the block is the tail
+// Decode the 0x203F GuildFullUpdate renown block. It is NOT an IIR ReadSubClass: the block is the tail
 // of the i_pcGuild argument deserialized by CSPlayerInterfaceDispatch_t::DispatchGuildUpdate. Locate that
 // handler via its assert string ("...DispatchGuildUpdate() not possible, stream bad after 'i_pcGuild'!" @
 // 0x1c68c00), decompile it + the functions it calls (one reads the guild object -> the renown stat-list).

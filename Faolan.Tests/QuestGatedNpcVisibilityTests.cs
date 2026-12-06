@@ -18,7 +18,7 @@ namespace Faolan.Tests
 	// loot ... she is still locked".
 	public class QuestGatedNpcVisibilityTests
 	{
-		private const uint Tuut = 11561; // the Scavenger Tuut NPC template (#521: the map is keyed by template, not name)
+		private const uint Tuut = 11561; // the Scavenger Tuut NPC template (the map is keyed by template, not name)
 		private const uint TheScavenger = 13479; // Kill Tuut - the goal that carries GatesTargetVisibility
 		private const uint TheScavengersKey = 13563; // Loot the key off Tuut - targets him, but is not the flagged goal
 

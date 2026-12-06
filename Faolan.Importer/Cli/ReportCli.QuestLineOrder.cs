@@ -33,7 +33,7 @@ namespace Faolan.Importer.Cli
 	{
 		private static async Task QuestLineOrder()
 		{
-			Console.WriteLine("=== does any shipped column order a quest line's steps? (#926) ===\n");
+			Console.WriteLine("=== does any shipped column order a quest line's steps? ===\n");
 
 			List<Candidate> quests;
 			await using (var db = OpenDb())

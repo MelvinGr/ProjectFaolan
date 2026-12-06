@@ -153,7 +153,7 @@ namespace Faolan.Core.Cli
 			return address.AddressFamily == AddressFamily.InterNetwork
 				? text
 				: throw new InvalidOperationException(
-					$"{Where(realm, key)} is '{text}', which is {address.AddressFamily}. The chat and CS handoffs carry a u32 IPv4 address and the retail client is IPv4-only (#845), so a realm must have a v4 address.");
+					$"{Where(realm, key)} is '{text}', which is {address.AddressFamily}. The chat and CS handoffs carry a u32 IPv4 address and the retail client is IPv4-only, so a realm must have a v4 address.");
 		}
 
 		private static T Choice<T>(IConfigurationSection realm, string key) where T : struct, Enum

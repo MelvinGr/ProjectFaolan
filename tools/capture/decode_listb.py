@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Probe the List B region of the 0x737A6DF9 FullChar snapshot TAILS (#258).
+"""Probe the List B region of the 0x737A6DF9 FullChar snapshot TAILS.
 
 Per the client reader (docs/re/fullplayer-snapshot-reader.md top-level grammar), after List A (Quest_c journal)
 comes List B (driver FUN_00798c70 -> per-record FUN_00922c90). The static order says List B is next after

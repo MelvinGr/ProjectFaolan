@@ -257,7 +257,7 @@ namespace Faolan.Importer.Cli
 
 			Console.WriteLine();
 			Console.WriteLine("  A speed column at or near 1.000 where the drop column is not says the client's number is the");
-			Console.WriteLine("  better predictor - which is #515's premise, now measured rather than asserted.");
+			Console.WriteLine("  better predictor - which is the premise, now measured rather than asserted.");
 
 			Fit(falls);
 		}

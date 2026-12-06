@@ -80,7 +80,7 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public void ResolveEntryInstance_KeepsCopyOnReentry_NewCopyOnMapChange( /* #268 */)
+		public void ResolveEntryInstance_KeepsCopyOnReentry_NewCopyOnMapChange()
 		{
 			var world = new WorldState();
 			var solo = world.ResolveEntryInstance(null, 4010, MapInstanceMode.Solo);
@@ -166,7 +166,7 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public void Shared_PlacesEveryoneInOneCopy( /* #268 */)
+		public void Shared_PlacesEveryoneInOneCopy()
 		{
 			var world = new WorldState();
 			var a = world.ResolveEntryInstance(null, 4010, MapInstanceMode.Shared);
@@ -187,7 +187,7 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public void Solo_GivesEachPlayerAPrivateCopy_NoCrossVisibility( /* #268 */)
+		public void Solo_GivesEachPlayerAPrivateCopy_NoCrossVisibility()
 		{
 			var world = new WorldState();
 			var i1 = world.ResolveEntryInstance(null, 4010, MapInstanceMode.Solo);

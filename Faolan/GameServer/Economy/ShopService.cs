@@ -96,7 +96,7 @@ namespace Faolan.GameServer.Economy
 			// this a buy would still go through on a stale window.
 			if (character.IsCriminal && !CriminalStatus.TradesWithCriminals(shop.VendorName))
 			{
-				_logger.LogInformation("BuyItem: \"{Vendor}\" refuses {Character} - criminal until {Until:u} (#503).", shop.VendorName, character.Name, character.CriminalUntil);
+				_logger.LogInformation("BuyItem: \"{Vendor}\" refuses {Character} - criminal until {Until:u}.", shop.VendorName, character.Name, character.CriminalUntil);
 				return;
 			}
 
@@ -158,7 +158,7 @@ namespace Faolan.GameServer.Economy
 			if (character.IsCriminal && _openShop.TryGetValue(client, out var openShop))
 				if (!CriminalStatus.TradesWithCriminals(openShop.VendorName))
 				{
-					_logger.LogInformation("SellItem: \"{Vendor}\" refuses {Character} - criminal until {Until:u} (#503).", openShop.VendorName, character.Name, character.CriminalUntil);
+					_logger.LogInformation("SellItem: \"{Vendor}\" refuses {Character} - criminal until {Until:u}.", openShop.VendorName, character.Name, character.CriminalUntil);
 					return;
 				}
 
@@ -245,7 +245,7 @@ namespace Faolan.GameServer.Economy
 			// from the server side.
 			if (client.Session.Character.IsCriminal && !CriminalStatus.TradesWithCriminals(shop.VendorName))
 			{
-				_logger.LogInformation("Shop: \"{Vendor}\" refuses {Character} - criminal until {Until:u} (#503).",
+				_logger.LogInformation("Shop: \"{Vendor}\" refuses {Character} - criminal until {Until:u}.",
 					shop.VendorName, client.Session.Character.Name, client.Session.Character.CriminalUntil);
 				return;
 			}

@@ -144,7 +144,7 @@ namespace Faolan.Tests
 			zone.Add(a);
 			zone.Add(b);
 			InterestManager.ResolveMove(zone, a, Range);
-			b.Knowledge.Confirmed.Add(1); // B polled (0x2020) -> built A, so a later despawn is safe (#245/#322 gate)
+			b.Knowledge.Confirmed.Add(1); // B polled (0x2020) -> built A, so a later despawn is safe
 
 			var events = new WorldEvents(InterestManager.ResolveRemove(zone, a));
 

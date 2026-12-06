@@ -311,7 +311,7 @@ answering one prints the grammar, the privilege it needs, and what it would take
 'spawnpoints' is a retail client command this server does not implement yet.
   retail: Clear or respawn the guru spawnpoints of the current playfield
   usage:  .spawnpoints clear | respawn | overridetimer | time
-  needs:  guru spawn points (#363)
+  needs:  guru spawn points
 ```
 
 **Why register a command we cannot perform.** The client's hidden GM affordances only ever emit verbs from its

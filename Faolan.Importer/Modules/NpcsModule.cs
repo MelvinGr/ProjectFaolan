@@ -34,7 +34,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Captures;
 
-		public string Description => "NPC spawns/types/spells/patrol (burst-truth set, #266; overwrite is scoped to the maps the run saw).";
+		public string Description => "NPC spawns/types/spells/patrol (burst-truth set; overwrite is scoped to the maps the run saw).";
 		public string Name => "npcs";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

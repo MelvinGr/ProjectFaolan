@@ -79,7 +79,7 @@ namespace Faolan.Importer.Cli
 				}
 			}
 
-			Console.WriteLine("=== which StatIIR records does retail send TWICE, back to back? (#842) ===");
+			Console.WriteLine("=== which StatIIR records does retail send TWICE, back to back? ===");
 			Console.WriteLine();
 			// Counted at arrival, ahead of the parse, so "no packet carried this" cannot read as "none was doubled".
 			Console.WriteLine($"  control - StatIIR: {arrivals,7} arrived, {parsed,7} parsed");
@@ -116,7 +116,7 @@ namespace Faolan.Importer.Cli
 			if (others == 0)
 			{
 				Console.WriteLine("  ⭐ CarsGroup is the ONLY stat retail ever sends doubled, so the second copy is specific to it and");
-				Console.WriteLine("     #842's question is a real one rather than an instance of a general habit.");
+				Console.WriteLine("     the question is a real one rather than an instance of a general habit.");
 				return 0;
 			}
 

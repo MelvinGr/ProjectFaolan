@@ -1,4 +1,4 @@
-// Decompile the SimpleDynel/LootBag FullUpdate readers (#187). Their ReadSubClass references the .cpp filename
+// Decompile the SimpleDynel/LootBag FullUpdate readers. Their ReadSubClass references the .cpp filename
 // string for assertions; Ghidra's ref index missed it, so we find the string address and search the code for
 // that address used as a 4-byte LE immediate (push <addr>), then decompile the containing function.
 import ghidra.app.script.GhidraScript;

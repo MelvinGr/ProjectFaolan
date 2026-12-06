@@ -110,7 +110,7 @@ namespace Faolan.Importer.Cli
 			if (wanted.Count == 0)
 			{
 				Console.WriteLine("  Nothing to scan. ⭐ For a NAMED or feat hunt that is the ANSWER rather than a dead end: a target");
-				Console.WriteLine("  that is PLAINTEXT needs no key at all, which is the whole story for the feat half of #251.");
+				Console.WriteLine("  that is PLAINTEXT needs no key at all, which is the whole story for the feat half.");
 				return;
 			}
 
@@ -146,7 +146,7 @@ namespace Faolan.Importer.Cli
 				Console.WriteLine($"NO NEW KEY. None of the {wanted.Count} sampled record(s) is opened by any 16-byte window of any");
 				Console.WriteLine("captured packet body.");
 				Console.WriteLine();
-				Console.WriteLine("⚠️ CALIBRATE that before reading it as a strong negative (#897). A key only rides the wire when the");
+				Console.WriteLine("⚠️ CALIBRATE that before reading it as a strong negative. A key only rides the wire when the");
 				Console.WriteLine("   server SENDS you the thing, so a record nobody in the corpus was sent can never be opened here -");
 				Console.WriteLine("   and an even sample of the catalog is almost entirely such records.");
 				Console.WriteLine("   Recall itself is NOT the limit: on 20 known-keyed Items the scan now returns 20/20 (18 through");
@@ -298,7 +298,7 @@ namespace Faolan.Importer.Cli
 			var featTargets = encrypted.Where(featIds.Contains).Take(count).ToList();
 			Console.WriteLine($"  FEAT hunt: {featIds.Count:N0} feat ids in the DB, {featTargets.Count} of them encrypted catalog entries.");
 			if (featTargets.Count == 0)
-				Console.WriteLine("  ⭐ ZERO feat records are encrypted - every one is plaintext, so #251's feat half never needed a key.");
+				Console.WriteLine("  ⭐ ZERO feat records are encrypted - every one is plaintext, so the feat half never needed a key.");
 
 			return featTargets;
 		}

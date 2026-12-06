@@ -32,7 +32,7 @@ namespace Faolan.Tests
 			var capturedXml = MailMessageCodec.Parse(Convert.FromHexString(CapturedMail)).BodyXml;
 
 			// Recipient = the captured character, because the captured XML this is compared against contains it.
-			var built = TradepostMailBodyCodec.Build(new TradepostMailBody("Assas23" /* the capture's buyer, pseudonymised in the golden XML above (#465) */,
+			var built = TradepostMailBodyCodec.Build(new TradepostMailBody("Assas23" /* the capture's buyer, pseudonymised in the golden XML above */,
 				7310868733973495813ul, // the mail XML's param-1 item id (decimal, distinct from the saleId)
 				TradepostMailBodyCodec.CapturedItemNameEscaped, "Ponakin", "25"));
 

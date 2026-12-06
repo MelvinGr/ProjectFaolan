@@ -1,7 +1,7 @@
 // OFFS=6c,50 MAXINS=12 : every SMALL function (at most MAXINS instructions) that reads [reg + off] for any listed
 // offset - the accessor scan. A field whose consumer an offset census cannot find is often read through a one-line
 // getter (`return this->m_flag`), and the getter's CALLERS are then the consumers a co-offset scan on the struct
-// never sees, because they touch the field through a call rather than a displacement. Written for #929.
+// never sees, because they touch the field through a call rather than a displacement.
 //
 //   OFFS=6c,50 MAXINS=12 /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc \
 //     -process AgeOfConan.exe -noanalysis -scriptPath tools/ghidra -postScript FindTinyReaders.java

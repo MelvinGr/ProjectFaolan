@@ -1,7 +1,7 @@
 // The ARGUMENT GRAMMAR behind every verb in the client's chat-command registry.
 //
 // DumpCommandRegistry.java recovers verb -> class -> vftable -> permission mask, and stops there. That is what left
-// `/teleportself` refusing the client's own map UI (#913): we had the right verb under the right mask and parsed its
+// `/teleportself` refusing the client's own map UI: we had the right verb under the right mask and parsed its
 // argument as a map name, because nothing recorded that retail's first two parameters are `posx posz`.
 //
 // Every Fanatic command class declares its parameters in one vtable slot, as a run of
@@ -82,11 +82,11 @@ public class DumpCommandArgs extends GhidraScript {
             // writes 1, so 0 is the server form and 1 the local one. Without it a shared class looks like one
             // command wearing several names.
             //
-            // ⚠️ It is a WORD, not a byte (#923). The registration writes `MOV word ptr [EAX + 0xc], ...` and the
+            // ⚠️ It is a WORD, not a byte. The registration writes `MOV word ptr [EAX + 0xc], ...` and the
             // broadcast trio uses the HIGH half to separate itself: /servcast 0x0000, /sitecast 0x0001,
             // /broadcast 0x0100. Read as a byte, 0x0100 truncates to 0 and /broadcast becomes indistinguishable
             // from /servcast - a plausible wrong value, and one that happens to equal what a class with no
-            // selector legitimately has, which is why it stood in the docs and in a test's skip list until #919
+            // selector legitimately has, which is why it stood in the docs and in a test's skip list
             // read the registration sites. Match either width so a genuine byte write is still picked up.
             if (dst.contains("[EAX + 0xc]") && (dst.startsWith("word ptr") || dst.startsWith("byte ptr")))
                 mode = imm == null ? 0L : imm; // a register operand is BX/BL, and EBX is zeroed throughout

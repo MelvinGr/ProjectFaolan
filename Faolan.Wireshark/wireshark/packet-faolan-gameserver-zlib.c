@@ -258,8 +258,8 @@ static uint32_t method_constant(tvbuff_t *tvb, uint16_t opcode, uint32_t tail_st
    like [u16 BE opcode][trailing header bytes] is one protobuf varint cut after its first group,
    and two methods sharing their low 7 bits share the cut - 0x20EC is BOTH
    ReceivedCharacterSettings and AuthenticateLoggedIn, 0x20D6 BOTH VerifyLanguageSetting and
-   UpdateCharacterPreview, and retail sends all four (#608/#610). It used to take two lookups
-   because the index-registered enums were written as `0x2000 + index`; #615 renumbered them onto
+   UpdateCharacterPreview, and retail sends all four. It used to take two lookups
+   because the index-registered enums were written as `0x2000 + index`; they are now numbered onto
    the constant, so one table shape serves both kinds. */
 static const char *method_name(uint32_t receiver_class, uint32_t method)
 {
@@ -298,7 +298,7 @@ static uint64_t read_varint(tvbuff_t *tvb, uint32_t offset, uint32_t end, uint32
 /* Dissects one serialized ProtoEndpoint header field: [tag 0x0A/0x12][len][0x0D <fixed32 LE
    class>][0x10 <varint instance>]. Returns the bytes consumed (0 on malformed input). */
 /* Which RpcHeader field an endpoint came out of. Three, not two: field 3 (full_routing_context) is also a
-   ProtoEndpoint, and reading it is what stops the four login handoffs being misframed (#618). */
+   ProtoEndpoint, and reading it is what stops the four login handoffs being misframed. */
 typedef enum {
     FAOLAN_EP_SENDER,   /* field 1, caller_id      */
     FAOLAN_EP_RECEIVER, /* field 2, endpoint_id    */
@@ -476,12 +476,12 @@ static void dissect_conan_packet(
        in a fixed order: client->server requests write sender-then-receiver, while our server->client replies
        swap them (WriteHeader(ReceiverBytes, SenderBytes, ...)) so the receiver (0x12) comes first. Assuming an
        order made a receiver-first reply skip the sender (class "None") and read the opcode out of the sender's
-       0x0A tag+len bytes (the CSPlayerAgent op=0x0a0a misframe, #108).
+       0x0A tag+len bytes (the CSPlayerAgent op=0x0a0a misframe).
 
        Field 3, full_routing_context (tag 0x1A), is a ProtoEndpoint too - the object the method actually fires
        on when that is not the receiver. Only the four login handoffs carry it (472 frames), and stopping the
        loop at it is what made all four dissect as "opcode 0x1A07": that is field 3's tag plus its length byte,
-       and the method varint sat behind the endpoint it introduces (#618, the same misreading #609/#610 removed
+       and the method varint sat behind the endpoint it introduces (the same misreading removed
        from the server). */
     while (pos < hdr_end) {
         const uint8_t tag = tvb_get_uint8(tvb, pos);
@@ -519,12 +519,12 @@ static void dissect_conan_packet(
     /* Method name resolved by (receiver class, method_instance) - the receiver's method table names the call,
        since a connection multiplexes several class-pairs and the same constant means different things on each.
        The WHOLE varint is the key, never the 16-bit opcode: that reading names two methods at once on the
-       hash-registered pair (#613/#615). Unresolved methods stay raw hex.
+       hash-registered pair. Unresolved methods stay raw hex.
 
        The receiver is the right key on the login handoffs too, and it is worth saying why, because the server
        needs a hint there and this does not: retail addresses those frames sender=ServiceConnection (0x1D359116)
        -> receiver=PlayerInterface, so the receiver already names them once the header walk reads past
-       full_routing_context (#618). `ProtocolCatalog.ResolveName` takes a fallback enum for its own synthetic
+       full_routing_context. `ProtocolCatalog.ResolveName` takes a fallback enum for its own synthetic
        ServiceConnection-addressed case; no captured frame has that shape. Keying on the routing context
        instead would be identical on all 472 captured frames - it restates PlayerInterface - so it would be an
        untested branch bought with nothing. */
@@ -537,7 +537,7 @@ static void dissect_conan_packet(
 
     /* The method id, over the WHOLE field it lives in - the opcode and everything after it up to the end
        of the header. There is no separate trailing "header extra" blob to show: those bytes are the rest
-       of this varint (#610), and rendering them as their own field is what made the same value look like
+       of this varint, and rendering them as their own field is what made the same value look like
        an opcode plus an unexplained marker byte. */
     proto_item *id_item = proto_tree_add_uint(pkt_tree, hf_faolan_pkt_method_id, tvb, pos, (int)(hdr_end - pos), method_id);
     proto_item_set_generated(id_item);
@@ -572,7 +572,7 @@ static void dissect_conan_packet(
     }
 
     /* Call description: method name when recovered (plus the carried IIR type for PassBlob),
-       else the method_instance constant - the identity, not the two bytes it renders as (#615). */
+       else the method_instance constant - the identity, not the two bytes it renders as. */
     const char *call = method != NULL
         ? (iir_name != NULL
             ? wmem_strdup_printf(pinfo->pool, "%s:%s", method, iir_name)
@@ -594,7 +594,7 @@ static void dissect_conan_packet(
  * "host:port" string (the UniverseAgent realm handoff and the GameServer zone-change handoff) or
  * as binary [u32 ip][u16 port BE] (the four login handoffs, found by their full_routing_context -
  * this used to say "the PlayerAgent 0x1A07 handoffs", which was that field's tag read as an
- * opcode, #618). Registering the advertised TCP port is what makes a whole session dissect from
+ * opcode). Registering the advertised TCP port is what makes a whole session dissect from
  * just the fixed UniverseAgent port, and it is doing nearly all of the work: 99.8% of the frames
  * this plugin dissects across the capture corpus are on a followed port rather than on 7010.
  *
@@ -713,8 +713,8 @@ static void follow_advertised_ports(const uint8_t *pkt, uint32_t len)
     /* The binary service handoffs are exactly the frames carrying a full_routing_context - the four
        login handoffs, which address the ServiceConnection and restate PlayerInterface there. This used
        to test `opcode == 0x1A07`, which is that field's tag plus its length byte read as an opcode
-       because the walk above stopped at it: the same misreading #609/#610 removed from the server and
-       #618 from the dissector proper. Same frames, named for what distinguishes them. */
+       because the walk above stopped at it: the same misreading removed from the server and
+       from the dissector proper. Same frames, named for what distinguishes them. */
     bool has_routing_context = false;
     uint32_t body_offset = 0;
     if (parse_packet_blob(pkt, len, &has_routing_context, &body_offset) &&

@@ -1,6 +1,6 @@
 // SLOT=0x24 [MINCOUNT=1]: every function that CALLS a virtual at that vtable offset - `MOV E?X,[reg + SLOT];
 // CALL E?X` or `CALL dword ptr [reg + SLOT]`. The reverse of a vtable dump: given a slot whose meaning is known
-// (`slot 9 = Apply` on the GameAction executors, #709), this finds the code that INVOKES it, which is what says
+// (`slot 9 = Apply` on the GameAction executors), this finds the code that INVOKES it, which is what says
 // when the behaviour actually runs. Writes $FAOLAN_GHIDRA_OUT/virtual_callers.txt.
 //   SLOT=0x24 analyzeHeadless <data-repo>/Ghidra aoc -process AgeOfConan.exe -noanalysis \
 //     -scriptPath tools/ghidra -postScript FindVirtualCallers.java

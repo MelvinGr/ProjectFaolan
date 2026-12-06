@@ -183,11 +183,11 @@ namespace Faolan.Tests
 			var banners = await db.MapRegions.CountAsync(r => r.AreaNameId != null, ct);
 			var hazards = await db.MapHazards.CountAsync(ct);
 			var noMount = await db.MapRegions.CountAsync(r => r.NoMount, ct);
-			Assert.True(discovery >= 68, $"{discovery} respawn points carry a discovery volume; the import resolves 68 (#519/#682).");
+			Assert.True(discovery >= 68, $"{discovery} respawn points carry a discovery volume; the import resolves 68.");
 			Assert.True(goals >= 3, $"{goals} quest goals carry a region; the import resolves 3.");
-			Assert.True(banners >= 140, $"{banners} volumes carry an area banner; the import resolves 140+ (#513/#679/#680).");
-			Assert.True(hazards >= 100, $"{hazards} hazard volumes carry behaviour; the lava import resolves 100+ (#504).");
-			Assert.True(noMount == 14, $"{noMount} volumes forbid riding; the client ships 14 (#681).");
+			Assert.True(banners >= 140, $"{banners} volumes carry an area banner; the import resolves 140+.");
+			Assert.True(hazards >= 100, $"{hazards} hazard volumes carry behaviour; the lava import resolves 100+.");
+			Assert.True(noMount == 14, $"{noMount} volumes forbid riding; the client ships 14.");
 
 			var linked = (await db.RespawnPoints.Where(p => p.DiscoveryRegionId != null).Select(p => p.DiscoveryRegionId!.Value).ToListAsync(ct))
 				.Concat(await db.QuestGoalDefinitions.Where(g => g.RegionId != null).Select(g => g.RegionId!.Value).ToListAsync(ct))

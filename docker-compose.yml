@@ -122,7 +122,7 @@ services:
 #    restart: unless-stopped
 
 # ---------------------------------------------------------------------------------------------------------------
-# WEB armory / 3D viewer / GM tools (commented; #275). Its own image (Faolan.Web/Dockerfile). Reads the roster from
+# WEB armory / 3D viewer / GM tools (commented). Its own image (Faolan.Web/Dockerfile). Reads the roster from
 # the same DB, plus the client RDB dir (RdbDir - a DATA mount) for meshes/renders and Cdn__PublicAddress (the `cdn`
 # service below - the SAME key the mirror reads, so one override points every consumer at it).
 #

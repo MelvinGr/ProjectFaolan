@@ -100,7 +100,7 @@ namespace Faolan.Importer.Cli
 				if (name.Length == 0)
 					verdict = "NO NAME - the group declares `Name` and carries none (unresolvable from the client)";
 				else if (DevContent.IsMatch(name))
-					verdict = "DEV CONTENT - do not chase (#684)";
+					verdict = "DEV CONTENT - do not chase";
 				else if (heldByName.ContainsKey(name.ToLowerInvariant()))
 					verdict = $"ALREADY HELD as template {heldByName[name.ToLowerInvariant()]} - the resolver should have taken it";
 				else if (!templateByName.TryGetValue(name, out var ids))
@@ -125,7 +125,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine($"⚠️ {ambiguous.Count} more ({ambiguous.Sum(r => r.Areas)} area(s)) are named but NOT UNIQUELY: several templates share the");
 			Console.WriteLine("   string, which is the same-name-different-number footgun. The 4-char tag beside the name does");
 			Console.WriteLine("   NOT break the tie either - `Shark (H8AV)` and `Coast Shark (H8AV)` share one - and the tag is an");
-			Console.WriteLine("   ACGHash-family authoring token with no algorithm to reproduce (#723). Left unresolved.");
+			Console.WriteLine("   ACGHash-family authoring token with no algorithm to reproduce. Left unresolved.");
 			Console.WriteLine();
 			Console.WriteLine("⚠️ And a name is an IDENTITY, not an entity. Level, health, model, faction and profession are still");
 			Console.WriteLine("   capture-bound (NPC HP is not in the client at all), so nothing is written: a stats-less");

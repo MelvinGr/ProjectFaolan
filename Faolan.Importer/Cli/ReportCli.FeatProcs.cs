@@ -87,7 +87,7 @@ namespace Faolan.Importer.Cli
 			RawProcSlots(rdbDir);
 
 			Console.WriteLine();
-			Console.WriteLine("== Trigger is NAMED by the client's generic proc tooltip switch (FUN_0149e450 @ 0x0149ef57, #697):");
+			Console.WriteLine("== Trigger is NAMED by the client's generic proc tooltip switch (FUN_0149e450 @ 0x0149ef57):");
 			Console.WriteLine("   key 117 -> 0 AddProcOnHit, 1 AddProcDamage, 2 AddProcSpellDamage (key 66 = 1 picks the Getting");
 			Console.WriteLine("   twin, which neither 53212 nor 53070 carries); 3 is the switch's DEFAULT and is named by the feats");
 			Console.WriteLine("   that carry it - every one hangs off a HEALING line and reads 'after casting...' -> Cast. So the");

@@ -456,7 +456,7 @@ namespace Faolan.GameServer.World
 						? $", +{undisposedNames.Count - 8} more"
 						: ""));
 			}
-			_logger.LogDebug("World: #363 {Labelled}/{Total} captured spawns have a spawn-area label on map {Map} (.togglenpcgroup to show; sample: {Sample}).", labelledCount, npcs.Length, mapId,
+			_logger.LogDebug("World: {Labelled}/{Total} captured spawns have a spawn-area label on map {Map} (.togglenpcgroup to show; sample: {Sample}).", labelledCount, npcs.Length, mapId,
 				labelSample ?? "<none>");
 		}
 
@@ -564,7 +564,7 @@ namespace Faolan.GameServer.World
 				bound++;
 			}
 
-			_logger.LogDebug("World: #741 bound {Bound} of {Total} formation follower(s) to a leader within {Range}u.", bound, followers.Count, FormationBindRange);
+			_logger.LogDebug("World: bound {Bound} of {Total} formation follower(s) to a leader within {Range}u.", bound, followers.Count, FormationBindRange);
 		}
 
 		/// <summary>

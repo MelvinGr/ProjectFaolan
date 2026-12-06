@@ -135,7 +135,7 @@ namespace Faolan.Importer.Captures
 				.ToDictionaryAsync(n => n.TemplateId, n => n.StatCore!);
 			var corrected = modes.CorrectObservedTypes(observedCores);
 			if (corrected > 0)
-				System.Console.WriteLine($"[pets] corrected the per-spawn-event pose on {corrected} type(s) the byName dedup shadows (#689).");
+				System.Console.WriteLine($"[pets] corrected the per-spawn-event pose on {corrected} type(s) the byName dedup shadows.");
 
 			await db.SaveChangesAsync();
 			logger?.LogInformation("CapturePetImporter: lifted {Seeded} pet creature type(s) ({Names}).", seeded, string.Join(", ", byName.Keys));

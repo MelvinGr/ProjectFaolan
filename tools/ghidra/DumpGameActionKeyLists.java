@@ -1,7 +1,7 @@
 // Recovers every GameAction type descriptor's KEY LIST - and its per-slot field NAMES - statically, from the
 // initialiser FUN_008bdf40. The key list is the type's field grammar: a GameAction element carries exactly one
 // u32 per key, in key order, which is what makes an element's WIDTH predictable (8 words + one per key) and what
-// names the words of the RDB feat/spell/item modifier record (#591).
+// names the words of the RDB feat/spell/item modifier record.
 //
 // This supersedes the live-Frida keyList dump that produced the 68-entry docs/re/gameaction_types.json: static
 // recovery reaches all 260 registered types, and it disagrees with that file on a few (AddProc has SIX keys, not

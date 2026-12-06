@@ -1,5 +1,5 @@
 // Dump the per-type MoveTask wire readers: vtable slot 10 (offset 0x28) of ListMoveTask / PathMoveTask /
-// RotateMoveTask (the read method ReadSubClass calls as (*obj+0x28)()). #53.
+// RotateMoveTask (the read method ReadSubClass calls as (*obj+0x28)()).
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;
 import ghidra.program.model.address.Address;

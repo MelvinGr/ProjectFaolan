@@ -176,7 +176,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine($"(control) spawns the same scan calls interest churn: {churnSpawns}");
 			Console.WriteLine();
 			Console.WriteLine("The RESPAWN itself - the same creature back at the dead one's spawn point on a NEW handle, how long it");
-			Console.WriteLine("takes and what selects the number - is `--report respawn-interval` (#855). It lived here and was moved so");
+			Console.WriteLine("takes and what selects the number - is `--report respawn-interval`. It lived here and was moved so");
 			Console.WriteLine("the interval has one home: this report is about the CORPSE.");
 		}
 

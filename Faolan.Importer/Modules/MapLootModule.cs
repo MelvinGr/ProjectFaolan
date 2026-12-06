@@ -22,7 +22,7 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Captures;
 
-		public string Description => "Per-map loot pool from captured bag contents (#273).";
+		public string Description => "Per-map loot pool from captured bag contents.";
 		public string Name => "map-loot";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

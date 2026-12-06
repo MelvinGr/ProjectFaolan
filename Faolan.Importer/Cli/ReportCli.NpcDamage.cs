@@ -380,7 +380,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine($"\n=== NPC -> PLAYER, BY ATTACKER (the level buckets above mix archetypes) ===");
 			Console.WriteLine("⚠️ `x model` is scored in WIRE units on both sides. `modes` splits an attacker's hits at their");
 			Console.WriteLine("   largest RATIO gap when that gap is >= 3x with 2+ hits either side - a median taken across two");
-			Console.WriteLine("   mechanics (an auto-swing and a special) describes neither, which is what #671 stalled on.");
+			Console.WriteLine("   mechanics (an auto-swing and a special) describes neither.");
 			Console.WriteLine($"{"level",5} {"tpl",8} {"attacker",-24} {"hits",5} {"min",7} {"median",7} {"max",7} {"ours",7} {"x model",8} {"pc lvl",7} {"lvl gap",8} {"hp/curve",9} {"hit%hp",7}  modes");
 			foreach (var ((template, level), hits) in fromNpcByAttacker.OrderBy(k => k.Key.Level).ThenBy(k => k.Key.Template))
 			{
@@ -608,7 +608,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine();
 			Console.WriteLine("A train of length 2 contributes exactly ONE gap, and that gap is a re-application phase offset as often "
 			                  + "as it is the period. A spell whose gaps come mostly from length-2 trains has no measured cadence, whatever "
-			                  + "the pooled gaps look like (#524).");
+			                  + "the pooled gaps look like.");
 
 			if (outPath == null)
 				return;
@@ -638,7 +638,7 @@ namespace Faolan.Importer.Cli
 		// byte-exact off the client's own reader (handle, env, count). What is missing is when to send one.
 		private static void ChainKill(IReadOnlyList<NamedCapture> captures)
 		{
-			const uint chainCounterA = 0x6A; // 106 - "remaining of 20" in #446's reading
+			const uint chainCounterA = 0x6A; // 106 - "remaining of 20" in the chain-counter reading
 			const uint chainCounterB = 0xF4256; // 1000070 - DailyPvPKills per the client's stat-name table
 			const uint chainCounterC = 0xF4255; // 1000069 - DailyPvEKills, its sibling
 

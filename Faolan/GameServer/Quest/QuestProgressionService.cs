@@ -749,7 +749,7 @@ namespace Faolan.GameServer.Quest
 			if (def.NextQuestId is not null)
 				await CompleteAndSupersede(client, character, quest, def, goal.GoalId); // the escort follow / beach wall fire from here when the NEXT stage is an Escort
 			else if (goal.GoalType == QuestGoalType.Kill)
-				await ObjectiveCompleteAwaitTurnIn(client, character, quest, goal.GoalId, required); // legacy #47 (chainless kill)
+				await ObjectiveCompleteAwaitTurnIn(client, character, quest, goal.GoalId, required); // legacy chainless kill
 			else
 				await CompleteFinal(client, character, quest, goal.GoalId, required); // chainless loot/talk -> just complete
 
@@ -886,7 +886,7 @@ namespace Faolan.GameServer.Quest
 			foreach (var target in reached)
 			{
 				player.Knowledge.PendingReachGoals?.Remove(target);
-				_logger.LogInformation("#262: player {Char} reached quest {Quest} goal {Goal} area ({X},{Z}).", client.Session.Character.Name, target.QuestId, target.GoalId, target.X, target.Z);
+				_logger.LogInformation("Player {Char} reached quest {Quest} goal {Goal} area ({X},{Z}).", client.Session.Character.Name, target.QuestId, target.GoalId, target.X, target.Z);
 				await SolveGoal(client, target.GoalId);
 			}
 		}

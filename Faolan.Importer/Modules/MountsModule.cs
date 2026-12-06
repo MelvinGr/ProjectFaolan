@@ -24,7 +24,7 @@ namespace Faolan.Importer.Modules
 		public ImportSource Source => ImportSource.Captures;
 		public bool InDefaultSet => false;
 
-		public string Description => "Summonable mount creatures (#27, opt-in).";
+		public string Description => "Summonable mount creatures (opt-in).";
 		public string Name => "mounts";
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)

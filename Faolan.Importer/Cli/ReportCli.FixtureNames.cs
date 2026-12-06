@@ -130,7 +130,7 @@ namespace Faolan.Importer.Cli
 			var prefixedTotal = byIir.Values.Sum(v => v.Prefixed) + byNamed.Values.Sum(v => v.Prefixed);
 			Console.WriteLine($"  {total} occurrence(s), {prefixedTotal} of them framed as a protobuf length-delimited field.");
 			Console.WriteLine("  A framed hit is a real wire string and can be substituted in place by an EQUAL-LENGTH pseudonym");
-			Console.WriteLine("  (#465 option B) - the length byte does not move, so nothing after it shifts. The rest are byte");
+			Console.WriteLine("  (option B) - the length byte does not move, so nothing after it shifts. The rest are byte");
 			Console.WriteLine("  coincidences or a framing this scan does not know; look at the window above before assuming.");
 			Console.WriteLine();
 			Console.WriteLine("  ⚠️ Needles that PREFIX one another double-count: a 7-char name whose first 6 chars are");

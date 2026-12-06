@@ -231,7 +231,7 @@ namespace Faolan.Importer.Cli
 			// says so: word 5 is a known attacker-side direction, and it comes out just as unstable per attacker as
 			// per defender. Both words are rolled per swing, so neither is a property of an entity at all - and the
 			// populations (19 attackers / 18 defenders) are far too small either way.
-			Console.WriteLine("word 4 SCOPE (#661) - is it the ATTACKER's or the DEFENDER's? A value is 'unstable' in a");
+			Console.WriteLine("word 4 SCOPE - is it the ATTACKER's or the DEFENDER's? A value is 'unstable' in a");
 			Console.WriteLine("grouping when that entity was seen with more than one of them. Word 5, the known");
 			Console.WriteLine("attacker-side direction, is the CONTROL - and it fails, so this test cannot answer word 4:");
 			Console.WriteLine($"{"word",6} {"per ATTACKER",28} {"per DEFENDER",28}");
@@ -248,7 +248,7 @@ namespace Faolan.Importer.Cli
 			}
 
 			Console.WriteLine();
-			Console.WriteLine("word 2 (the flag bits) against everything else the tail states (#661):");
+			Console.WriteLine("word 2 (the flag bits) against everything else the tail states:");
 			foreach (var field in word2Versus.Keys.Select(k => k.Field).Distinct())
 			{
 				Console.WriteLine($"  by {field}:");
@@ -321,7 +321,7 @@ namespace Faolan.Importer.Cli
 			}
 
 			Console.WriteLine();
-			Console.WriteLine("by ACTOR - does a MOB's swing state a direction at all? (#673):");
+			Console.WriteLine("by ACTOR - does a MOB's swing state a direction at all?:");
 			foreach (var ((player, field, value), n) in byActor.OrderBy(kv => kv.Key.Player).ThenBy(kv => kv.Key.Field).ThenByDescending(kv => kv.Value))
 			{
 				var named = abilities.TryGetValue(value, out var an) ? an : value == 0 ? "-" : $"0x{value:X}";

@@ -1,7 +1,7 @@
 // OFF=6c STRIDE=70 : every function that reads [reg + OFF] AND carries the immediate STRIDE in an add/sub/imul/lea -
 // the signature of a loop over a vector of fixed-size records reading one field of each. An offset census alone
 // cannot see it (+0x6c is thousands of functions), and a stride alone is just a constant; the pair is "who walks
-// THIS record type and looks at THIS field". Written for #929: the completed-quest journal's line record is 0x70
+// THIS record type and looks at THIS field". Written for the completed-quest journal's line record is 0x70
 // bytes with the unexplained flag at +0x6c, and its reader (FUN_00922c90) was the only function any census found.
 //
 //   OFF=6c STRIDE=70 /opt/ghidra/support/analyzeHeadless <data-repo>/Ghidra aoc \

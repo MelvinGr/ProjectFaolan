@@ -116,11 +116,11 @@ namespace Faolan.Importer.Cli
 				}
 			}
 
-			Console.WriteLine("ranged-standoff: the distance a retail mob is at when it attacks (#838)");
+			Console.WriteLine("ranged-standoff: the distance a retail mob is at when it attacks");
 			Console.WriteLine("Melee is the CONTROL - the same pipeline must put melee mobs at contact range for the archer figure to mean anything.\n");
 			Console.WriteLine($"{npcAttacks} attacks by an NPC; {withTargets} of them name a target at all.");
 			if (withTargets == 0)
-				Console.WriteLine("=> a mob's attack record carries an EMPTY target list, so retail's own stand-off distance cannot be measured from the corpus (#838).\n");
+				Console.WriteLine("=> a mob's attack record carries an EMPTY target list, so retail's own stand-off distance cannot be measured from the corpus.\n");
 			Console.WriteLine($"{samples.Count} attack/target pairs with both positions known; {noPosition} skipped (a party never seen moving).\n");
 
 			Report("RANGED (bow/crossbow/thrown)", samples.Where(s => s.Ranged).ToList());

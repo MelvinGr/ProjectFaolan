@@ -1,5 +1,5 @@
 // Prints a C++ class's vtable address and the functions it points at, plus every function that REFERENCES the vtable
-// (constructors, destructors, and anything that type-checks against it). Written for #570 - naming the Quest_c record's
+// (constructors, destructors, and anything that type-checks against it). Written for naming the Quest_c record's
 // `@+0x14` flag bits - where the question is "who reads this field", and the answers are reachable two ways: the
 // class's own methods (the vtable), and the code that handles instances of it (the references).
 //

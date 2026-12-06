@@ -283,7 +283,7 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine(rate >= 95
 				? "     ⭐ The control is strong enough that the extrapolation would have been worth taking seriously per family."
 				: $"     ⛔ REFUTED as a rule: right on only {rate:F0}% of the families where the answer is known - which is why the"
-				  + " schedule column, not this one, is what got written (#853).");
+				  + " schedule column, not this one, is what got written.");
 		}
 
 		/// <summary>

@@ -1,4 +1,4 @@
-# GameAction kind -> the keys its branch of FUN_0149e450 FETCHES, in fetch order (#782). Recovered by
+# GameAction kind -> the keys its branch of FUN_0149e450 FETCHES, in fetch order. Recovered by
 # disassembling each branch and taking its `MOV ECX,<statKey>; CALL 0x0077a510` sequence in address order.
 #
 # ⚠️ **FETCH ORDER IS NOT SLOT ORDER, and an earlier revision of this file claimed it was.** The branch reads its
@@ -14,7 +14,7 @@
 # What this file IS good for: which keys a branch touches at all (a strict subset of the record's declared list on
 # every kind measured), and the controls that say the extraction is right - 53002 and 53250 reproduce their
 # `statKeys` column exactly, and 53046 comes out as [722,793,755,756,1123], character-for-character the key list
-# #711 documents from the other direction.
+# the tooltip decode documents from the other direction.
 #
 # ⚠️ 53007 fetches key 754, which its record does not declare - corroborating the existing note that this branch
 #    "reads all four slots plus key 32".

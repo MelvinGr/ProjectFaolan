@@ -99,7 +99,7 @@ namespace Faolan.Tests
 
 			Assert.True(offenders.Count == 0,
 				"these files open the shared seed fixture AND read a table the seed excludes, so any assertion over those rows "
-				+ "is vacuous - the left-hand side is empty. Move the comparison to a `--report` (#729/#849), or add the file to "
+				+ "is vacuous - the left-hand side is empty. Move the comparison to a `--report`, or add the file to "
 				+ "`Allowed` with the reason it is building its own rows. Offenders: " + string.Join("; ", offenders));
 		}
 

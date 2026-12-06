@@ -1,4 +1,4 @@
-// Resolve which client reader consumes the snapshot-tails @609 objective-detail block (#186).
+// Resolve which client reader consumes the snapshot-tails @609 objective-detail block.
 // Candidates: List B driver FUN_00798c70 / record FUN_00922c90, and the QuestFullUpdateIIR (0x63268258)
 // ReadSubClass (the @609 bytes have the QuestFullUpdate-content shape). Dump all + QuestFullUpdate's vtable
 // slot 8 via the proven vtable-xref method (slot 8 = ReadSubClass; FUN_01121c00 in SimpleChar's vtable).

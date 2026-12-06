@@ -48,7 +48,7 @@ namespace Faolan.Tests
 			foreach (var templateId in new[] { KeairaTemplateId, KingConanTemplateId })
 			{
 				var core = await db.NpcStatCores.FirstOrDefaultAsync(s => s.NpcTemplateId == templateId, ct);
-				Assert.True(core != null, $"template {templateId} has no stat core - it is one of the two NPCs #508's identification rests on");
+				Assert.True(core != null, $"template {templateId} has no stat core - it is one of the two NPCs the rank identification rests on");
 				Assert.Equal(3u, core!.NpcType);
 			}
 		}
@@ -84,7 +84,7 @@ namespace Faolan.Tests
 			var total = await db.NpcStatCores.CountAsync(ct);
 			var untitled = await db.NpcStatCores.CountAsync(s => s.NpcType == 4, ct);
 
-			Assert.True(untitled * 2 > total, $"only {untitled} of {total} NPCs are npc_type 4 - the rest would render a Minion/Mini Boss/Boss title (#758)");
+			Assert.True(untitled * 2 > total, $"only {untitled} of {total} NPCs are npc_type 4 - the rest would render a Minion/Mini Boss/Boss title");
 		}
 
 		// The kind is a small closed enum. A fifth value appearing means a re-harvest found something the reading in

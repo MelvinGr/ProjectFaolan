@@ -350,7 +350,7 @@ namespace Faolan.Importer.Cli
 			}
 
 			Console.WriteLine();
-			Console.WriteLine("--- Quest_c @+0xf0/@+0xf8 vs the catalog's LINE reward (#759) ---");
+			Console.WriteLine("--- Quest_c @+0xf0/@+0xf8 vs the catalog's LINE reward ---");
 			if (carriers == 0)
 			{
 				Console.WriteLine("  no shipped quest carries @+0xf0 - import the capture corpus first.");
@@ -409,7 +409,7 @@ namespace Faolan.Importer.Cli
 			var expected = captured.Count == 0 ? 0 : (double)f0Any * xpAny / captured.Count;
 
 			Console.WriteLine();
-			Console.WriteLine("--- are @+0xf0/@+0xf8 and @+0x28/@+0x20 the SAME pair in two slots? (#802) ---");
+			Console.WriteLine("--- are @+0xf0/@+0xf8 and @+0x28/@+0x20 the SAME pair in two slots? ---");
 			Console.WriteLine($"  per QUEST over the {captured.Count} captured: @+0xf0 only {f0Only}, @+0x28 only {xpOnly}, BOTH {bothQ}" +
 			                  $"  (chance predicts {expected:0.0} overlaps)");
 
