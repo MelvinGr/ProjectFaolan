@@ -26,18 +26,27 @@ namespace Faolan.GameServer.World
 		// follower ~one step behind; its MoveTasks track the player ~6-7u apart). A follower never leashes/aggros.
 		public const float FollowStopRange = 4f;
 
-		// The client interpolates a MoveTask's from->to segment over the implied time, so the server must feed it
-		// retail-sized segments - retail's chase/follow stream is ~6-7u steps. The model still steps Position every
-		// tick (combat/interest fidelity), but a MoveTask is only broadcast once the entity has travelled this far since
-		// the last one; a per-tick MoveTask flood is what the client cannot interpolate (jitter/teleport). At
-		// NpcMoveSpeed (7 u/s) this broadcasts ~once a second.
+		// The longest walk segment a chase, a return or a follow is sent as - retail's chase/follow stream is ~6-7u
+		// steps, so a humanoid running at 7 u/s gets about one a second. A per-tick MoveTask flood is what the client
+		// cannot interpolate (jitter/teleport).
 		//
-		// Do not lengthen this to thin out traffic: a broadcast segment is the straight line MoveFrom -> Position. At
-		// ~6u the chord tracks a harvested polyline (median waypoint gap 5.8u), so the wire path is the street; at 25u
-		// (tried in-client) the chord spans several waypoints and cuts through buildings, with the NPC covering the
-		// chord too fast and then standing still. Idle patrol is not streamed at all - the route is issued and the
-		// client walks it (see WalkRoute) - so this constant only ever paces a chase, a return or a follow.
+		// Do not lengthen this to thin out traffic: a broadcast segment is a straight line. At ~6u the chord tracks a
+		// harvested polyline (median waypoint gap 5.8u), so the wire path is the street; at 25u (tried in-client) the
+		// chord spans several waypoints and cuts through buildings. Idle patrol is not streamed at all - the route is
+		// issued and the client walks it (see WalkRoute) - so this constant only ever paces a chase, a return or a
+		// follow.
 		public const float MoveBroadcastSegment = 6f;
+
+		// When a segment in flight is replaced because its goal has moved: by more than this, horizontally, and no
+		// sooner than SegmentReaimSeconds after it was sent. Ours - no capture pins them; they bound the packet rate
+		// against a strafing target at two a second while keeping a chaser within a body's width of its slot.
+		internal const float SegmentReaimDistance = 1.5f;
+
+		internal const double SegmentReaimSeconds = 0.5;
+
+		// Slack on the client's walk clock (WorldEntity.ClientWalkRemaining): a segment counts as walked once less than
+		// this is left on it, so float error in the countdown cannot hold the next segment back a whole tick.
+		internal const double ClientWalkEpsilon = 1e-3;
 
 		// How close a player must be for a hostile NPC to aggro + attack (world units).
 		public const float NpcAggroRange = 20f;
@@ -63,19 +72,6 @@ namespace Faolan.GameServer.World
 		// carries 2.02 and Phocas 3.50). It is a real per-route number that means something - it is just not u/s over
 		// the ground.
 		public const float RouteWalkSpeed = 2.2f;
-
-		// A companion's follow speed, measured off retail rather than reused from the chase constant.
-		//
-		// Casilda's 52 follow MoveTasks in Hoxxling_mage-heraldofxotli_login_gameplay chain exactly - each segment
-		// starts where the last ended - so the emitted path is her ground track and seg/dt is her speed. Over the 29
-		// consecutive pairs where the player was actually moving (dt under 5s; the longer gaps are the player standing
-		// still) the median is 4.94 u/s, mean 4.69, and the segments are 7.06u median.
-		//
-		// It matters because the client renders the walk at its own per-mode speed and only ever reacts to where the
-		// server puts her (the executor advances by speed * dt from a per-entity field). Stepping her at
-		// `NpcMoveSpeed` - 7 u/s, the chase constant - outruns the client by ~42%, so she walks the first segment and
-		// is then snapped forward by each new one.
-		public const float FollowStepSpeed = 4.94f;
 
 		// How close a route walker must get to a waypoint to count as having reached it and take the next one. Small
 		// relative to the 5.8u median gap between waypoints, so the walk stays on the harvested polyline rather than
@@ -156,14 +152,6 @@ namespace Faolan.GameServer.World
 		// inside its weapon's range an archer stands, so a shot is not sitting exactly on the boundary where one step
 		// of player movement would break it and restart the approach.
 		public const float RangeCheckSlack = 1.25f;
-
-		// How fast a chasing NPC closes on its target (world units per second). Capture-measured: retail renders NPC
-		// locomotion at ~6.9 u/s (median over 207 clear-locomotion samples, mode 7). This must equal the speed the
-		// client renders the NPC at, because the client paces a no-duration 2-point MoveTask segment by the entity's
-		// movement speed, not by the packet: a model that steps faster than the client renders outruns the on-screen
-		// NPC and each new segment makes it jump forward. 7 matches the render speed so consecutive segments chain
-		// smoothly.
-		public const float NpcMoveSpeed = 7f;
 
 		// A pet holds a tighter distance to its formation slot than a lone escort keeps to the player, so the fan-out
 		// slots stay distinct (a 4u stop would let two pets share one slot).
@@ -480,6 +468,13 @@ namespace Faolan.GameServer.World
 				}
 
 				// Past here the entity is a live NPC.
+				// Walk the segment the client is walking, alongside it, and send the stop an ended move was holding once
+				// that segment is done.
+				if (entity.ClientWalkRemaining > 0)
+					entity.ClientWalkRemaining = Math.Max(0, entity.ClientWalkRemaining - deltaSeconds);
+				AdvanceSegment(entity);
+				FlushEndedMove(entity);
+
 				// The ambient idle animation - a citizen leaning on a wall, scratching, looking round. Per-entity and
 				// self-timed: the animation's own length plus the pause the creature stands for afterwards, because
 				// retail never starts one before the last has finished.
@@ -534,7 +529,18 @@ namespace Faolan.GameServer.World
 					if (!zone.TryGet(followTargetHandle, out var leader) || (!leader.IsPlayer && leader.IsDead))
 					{
 						entity.FollowTargetHandle = null;
-						EndMove(entity, true, WorldTickEffectType.NpcFollow);
+						if (entity.FormationBoundTo != null || entity.EscortFacing)
+						{
+							// An escort is never Moving, so EndMove below sends nothing: stand her down where she is,
+							// releasing the client's bind to a leader who has gone.
+							entity.MoveFrom = entity.Position;
+							entity.MoveTo = null;
+							entity.FormationBoundTo = null;
+							entity.EscortFacing = false;
+							effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcStopped));
+						}
+
+						EndMove(entity, true);
 						continue;
 					}
 
@@ -547,6 +553,12 @@ namespace Faolan.GameServer.World
 					// does: the four `Black Dragon Guard Patroller`s behind one captain each hold their own corner
 					// of a 3x3 grid rather than standing in his back.
 					var inFormation = entity.OwnerHandle != null || !leader.IsPlayer;
+					if (!inFormation)
+					{
+						TickEscort(entity, leader);
+						continue;
+					}
+
 					var (ox, oz) = inFormation
 						? FollowFormationOffset(entity.Handle)
 						: (0f, 0f);
@@ -557,10 +569,10 @@ namespace Faolan.GameServer.World
 					var fdz = leader.Position.Z + oz - entity.Position.Z;
 					var fdist = MathF.Sqrt(fdx * fdx + fdz * fdz);
 					if (fdist > stop)
-						StepAndStream(entity, fdx, fdz, fdist, stop, WorldTickEffectType.NpcFollow, leader, speed: FollowStepSpeed);
+						StepAndStream(entity, fdx, fdz, fdist, stop, WorldTickEffectType.NpcFollow, leader);
 					else
-						// Caught up: flush the trailing approach (a real ~6u segment toward the leader, so its facing
-						// points straight at her) but send no StopIIR.
+						// Caught up: let the segment in flight finish (it ends at the slot, facing the leader) but send no
+						// StopIIR.
 						//
 						// A follower oscillates around FollowStopRange for as long as the player is walking - out of
 						// range, step, back in range - so a Stop here would fire on every oscillation. Retail's
@@ -572,7 +584,7 @@ namespace Faolan.GameServer.World
 						// The Stop belongs to the follow ending - the leader-gone branch above still sends one - not
 						// to her briefly catching up. With the task bound to the leader (mode-08) the client holds
 						// its own position near them anyway.
-						EndMove(entity, false, WorldTickEffectType.NpcFollow);
+						EndMove(entity, false);
 					continue;
 				}
 
@@ -681,7 +693,7 @@ namespace Faolan.GameServer.World
 					// gap would be left standing. Arriving is the point to be exact about it.
 					entity.Position = new Vector3(entity.Position.X, entity.Route.SpawnPosition.Y, entity.Position.Z);
 					entity.Vitals.ReviveToFull(); // home again
-					EndMove(entity, true, WorldTickEffectType.NpcMove); // arrived: flush + stop
+					EndMove(entity, true); // arrived: stop once the last segment is walked
 					continue;
 				}
 
@@ -691,7 +703,7 @@ namespace Faolan.GameServer.World
 					entity.ArmAttackCooldown(NpcAttackInterval); // re-aggro should not swing instantly
 
 					// A route walker resumes its beat here, and must not be stopped first - EndMove would close its
-					// move stream every idle tick. It keeps one continuous walk instead, so the flush/stop below is
+					// move stream every idle tick. It keeps one continuous walk instead, so the stop below is
 					// for the wander and the chase, which genuinely end.
 					if (entity.Route.WalksRoute)
 					{
@@ -702,7 +714,7 @@ namespace Faolan.GameServer.World
 						continue;
 					}
 
-					EndMove(entity, true, WorldTickEffectType.NpcMove); // stop if mid-chase
+					EndMove(entity, true); // stop if mid-chase
 					// Disengaged with no one in range: heal back to full so it cannot be whittled from out of range.
 					//
 					// Only once the fight is genuinely over - "nobody stands next to me" is not the same as "nobody
@@ -710,13 +722,16 @@ namespace Faolan.GameServer.World
 					// after the last hit is the test; keeping the mob chasing is a shorter, separate clock.
 					if (entity.Vitals.Health < entity.Vitals.MaxHealth && !entity.InCombatWithin(NpcAntiWhittleSeconds))
 						entity.Vitals.ReviveToFull();
+					// A segment still in flight - a wander hop, or the end of a chase that has just let go - is being
+					// walked at the top of the tick; the next hop waits for it.
+					if (entity.SegmentEnd != null)
+						continue;
+
 					// Retail wander (capture-verified): a beach NPC drifts with a single short 2-point move to a
-					// nearby anchor every ~25-60s - not a continuous client-walked route. Server-driven: the model
-					// moves to the destination and the one MoveFrom->Position segment is broadcast, so every player
-					// sees the same spot and a later chase starts from where the NPC actually is.
+					// nearby anchor every ~25-60s - not a continuous client-walked route. The one segment is broadcast
+					// up front and the client walks it at its own pace, the model alongside it (AdvanceSegment).
 					if (entity.Route.Patrols && entity.Route.TickPatrolCycle(deltaSeconds))
 					{
-						entity.MoveFrom = entity.Position;
 						// Ambient anti-stacking: an area-managed pool member (SpawnAreaId set) avoids drifting onto a
 						// point another live entity already occupies (within ~2u, matching FreeAmbientPoint), so a pool
 						// spreads across its area instead of piling up. Captured patrols (no SpawnAreaId) keep their route.
@@ -729,17 +744,20 @@ namespace Faolan.GameServer.World
 									if (ReferenceEquals(other, entity) || other.IsDead || other.IsLoot)
 										continue;
 
-									var odx = other.Position.X - pt.X;
-									var odz = other.Position.Z - pt.Z;
+									// A member still walking a hop is claiming where the hop ends.
+									var at = other.SegmentEnd ?? other.Position;
+									var odx = at.X - pt.X;
+									var odz = at.Z - pt.Z;
 									if (odx * odx + odz * odz < 4f)
 										return true;
 								}
 
 								return false;
 							};
-						entity.Position = entity.Route.NextWanderPoint(entity.Position, occupied);
+						var hop = entity.Route.NextWanderPoint(entity.Position, occupied);
 						entity.Route.ArmPatrolCycle();
-						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcMove));
+						if (HorizontalDistance(entity.Position, hop) > 0.01f)
+							EmitSegment(entity, hop, WorldTickEffectType.NpcMove, null, timed: false); // one untimed hop, paced by the client
 					}
 
 					continue;
@@ -796,9 +814,24 @@ namespace Faolan.GameServer.World
 				if (horizontal > walkTo)
 					StepAndStream(entity, dx, dz, horizontal, walkTo, WorldTickEffectType.NpcMove, target);
 				else
-					// In position: flush the trailing approach step so the client sees it close the last bit (no StopIIR -
+					// In position: the last approach segment ends at the slot (no StopIIR -
 					// the swing/combat-mode draw plants it).
-					EndMove(entity, false, WorldTickEffectType.NpcMove);
+					EndMove(entity, false);
+
+				// In attack range of the target: bind its facing to it, once - after this tick's walk segment, if any, so
+				// the bind is the task the client is left holding. The walk only ever pointed the mob along its last
+				// segment, so a player who stepped round it was swung at by a mob facing the old way. The client keeps a
+				// mode-8 task's NPC turned toward the bound entity on its own. Measured on the target rather than on the
+				// ring slot the mob walks to, because a mob is in range - and swinging - before it reaches its slot.
+				//
+				// Held while the client is still walking up: the bind replaces the walk in flight, so sent the moment the
+				// server's model arrives it cuts the client's approach short and the NPC jumps the rest of the way.
+				if (targetDistance <= attackRange && entity.FacingTargetHandle != target.Handle
+				    && entity.SegmentEnd == null)
+				{
+					entity.FacingTargetHandle = target.Handle;
+					effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcFaceTarget, target));
+				}
 
 				if (targetDistance > attackRange)
 				{
@@ -826,6 +859,7 @@ namespace Faolan.GameServer.World
 					return;
 
 				e.InCombat = inCombat;
+				e.FacingTargetHandle = null; // a fresh engage, or none: re-bind on the next arrival
 				// Engaging remembers the player it hated, and disengaging hands that player to the exit effect so the
 				// broadcaster can release the aggro it pushed on engage.
 				if (inCombat)
@@ -880,26 +914,155 @@ namespace Faolan.GameServer.World
 				                                       || Vector3.Distance(p.Position, e.Position) > GreetingForgetRange);
 			}
 
-			// Steps `e` toward (dx,dz) this tick and queues a move broadcast only once it has travelled a retail-sized
-			// segment since the last one, so the client interpolates ~6u segments instead of a per-tick snap. The model
-			// position advances every call regardless; `moveType` is NpcMove (chase/return) or NpcFollow (companion) so
-			// the loop gates/handles it correctly. `target` rides the effect (the aggro/leader the broadcaster wants).
-			void StepAndStream(WorldEntity e, float dx, float dz, float dist, float stopShort, WorldTickEffectType moveType, WorldEntity target, float? targetY = null,
-				float speed = NpcMoveSpeed)
+			// Moves `e` toward (dx,dz), stopping `stopShort` of it, as a stream of retail-sized walk segments (up to
+			// MoveBroadcastSegment). Each segment is sent as it starts and walked by the model alongside the client
+			// (AdvanceSegment), so the two agree on where the NPC is throughout; the next is planned when it ends, or
+			// sooner when the goal has moved, and then starts where the client has the NPC. `moveType` is NpcMove
+			// (chase/return) or NpcFollow (companion); `target` rides the effect (the aggro/leader the broadcaster wants).
+			void StepAndStream(WorldEntity e, float dx, float dz, float dist, float stopShort, WorldTickEffectType moveType, WorldEntity target, float? targetY = null)
 			{
-				if (!e.Moving) // a fresh move: anchor the first segment at the start point
+				var fresh = !e.Moving;
+				e.Moving = true;
+				e.StopPending = false;
+
+				var reach = dist - stopShort;
+				if (reach <= 1e-3f)
+					return;
+
+				var goal = new Vector3(e.Position.X + dx / dist * reach, targetY ?? e.Position.Y, e.Position.Z + dz / dist * reach);
+
+				// A segment in flight is replaced only when it is worth a packet: a fresh move (a chase cutting a wander
+				// hop short), or a goal that has moved well off the one it was aimed at, and not more often than
+				// SegmentReaimSeconds, so a target strafing in place does not turn the stream into a per-tick flood.
+				if (!fresh && e.SegmentEnd != null
+				    && (e.SegmentAge < SegmentReaimSeconds || HorizontalDistance(goal, e.SegmentGoal) <= SegmentReaimDistance))
+					return;
+
+				var length = MathF.Min(MoveBroadcastSegment, reach);
+				var y = targetY is { } destY
+					? e.Position.Y + (destY - e.Position.Y) * length / reach
+					: e.Position.Y;
+				var end = Grounded(e.MapId, new Vector3(e.Position.X + dx / dist * length, y, e.Position.Z + dz / dist * length));
+				e.SegmentGoal = goal;
+				EmitSegment(e, end, moveType, target, timed: true);
+			}
+
+			// An escort following a player has two modes, because neither client task does the whole job.
+			//
+			// - Formation (mode-07), while the player is on the move: the client walks her to a spot behind them at her
+			//   own pace. The formation is sent once and nothing re-places her. But a
+			//   formation holds its offset exactly, so up close she copies every strafe and turn the player makes.
+			// - Facing (mode-8), once the player has stood still long enough for her to arrive: she stands where she is
+			//   and only turns to face them, until they walk EscortReleaseDistance from where she stood down.
+			//
+			// The server never sees where the client has put her, so the model walks her to the formation spot itself, at
+			// the speed the client walks her (WorldEntity.ClientSpeed), and the switch to facing happens once the model has
+			// her on the spot and the player has been still for EscortSettleSeconds. The facing task carries a position the
+			// client places her at, so it lands where she already is.
+			void TickEscort(WorldEntity e, WorldEntity leader)
+			{
+				if (Vector3.DistanceSquared(leader.Position, e.EscortLeaderLast) > EscortLeaderStillEpsilon * EscortLeaderStillEpsilon)
+					e.EscortLeaderStillSeconds = 0;
+				else
+					e.EscortLeaderStillSeconds += deltaSeconds;
+				e.EscortLeaderLast = leader.Position;
+
+				if (e.EscortFacing)
 				{
-					e.MoveOrigin = e.Position;
-					e.Moving = true;
+					var ax = leader.Position.X - e.EscortAnchor.X;
+					var az = leader.Position.Z - e.EscortAnchor.Z;
+					if (ax * ax + az * az <= EscortReleaseDistance * EscortReleaseDistance)
+						return; // still close: the client keeps her turned toward the player
+
+					// The player has walked off: back into formation, bound from where she stands.
+					e.EscortFacing = false;
+					e.FacingTargetHandle = null;
+					e.FormationBoundTo = leader.Handle;
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcFollow, leader));
+					return;
 				}
 
-				StepToward(e, dx, dz, dist, deltaSeconds, stopShort, targetY, speed);
-				if (Vector3.DistanceSquared(e.MoveOrigin, e.Position) < MoveBroadcastSegment * MoveBroadcastSegment)
-					return; // segment too short to broadcast yet - keep accumulating
+				// In formation. Bind it if the client does not hold it (first tick, or a viewer has just streamed her in).
+				if (e.FormationBoundTo != leader.Handle)
+				{
+					e.FormationBoundTo = leader.Handle;
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcFollow, leader));
+				}
 
-				e.MoveFrom = e.MoveOrigin; // the segment the broadcaster sends (MoveFrom -> Position)
-				e.MoveOrigin = e.Position; // re-anchor for the next segment
+				// The model walks to the same spot the client is walking her to.
+				var spot = EscortSpot(leader);
+				var dx = spot.X - e.Position.X;
+				var dz = spot.Z - e.Position.Z;
+				var dist = MathF.Sqrt(dx * dx + dz * dz);
+				if (dist > 0.01f)
+				{
+					StepToward(e, dx, dz, dist, deltaSeconds, 0f, null, e.ClientSpeed);
+					SnapToGround(e);
+				}
+
+				if (e.EscortLeaderStillSeconds < EscortSettleSeconds || dist > EscortSettledDistance)
+					return;
+
+				// Settled: stand her down at the spot and bind her facing to the player instead.
+				e.Position = new Vector3(spot.X, e.Position.Y, spot.Z);
+				e.EscortFacing = true;
+				e.EscortAnchor = leader.Position;
+				e.FormationBoundTo = null;
+				e.FacingTargetHandle = leader.Handle;
+				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcFaceTarget, leader));
+			}
+
+			// Sends the segment Position -> `end` and starts both walks on it: the client's on receipt, the model's
+			// (AdvanceSegment) at the client's speed for this NPC. `timed` states the walk's duration on the wire; a
+			// wander hop goes untimed, as retail's do.
+			void EmitSegment(WorldEntity e, Vector3 end, WorldTickEffectType moveType, WorldEntity? target, bool timed)
+			{
+				e.MoveSpeed = e.ClientSpeed;
+				var seconds = e.MoveSpeed > 0f
+					? HorizontalDistance(e.Position, end) / e.MoveSpeed
+					: 0f;
+
+				e.MoveFrom = e.Position; // the segment the broadcaster sends (MoveFrom -> MoveTo)
+				e.MoveTo = end; // pinned: the model moves on before the broadcast goes out after the tick
+				e.SegmentEnd = end;
+				e.SegmentAge = 0;
+				e.MoveSegmentSeconds = timed
+					? seconds
+					: 0f;
+				e.ClientWalkRemaining = seconds;
+				e.FacingTargetHandle = null; // the walk segment replaces any facing bind on the client: re-bind in range
 				effects.Add(new WorldTickEffect(e, moveType, target));
+			}
+
+			// Walks the model along the segment in flight at the speed the client walks it, so a re-aim, a stop, a
+			// death or a swing that interrupts it acts on the spot the client has the NPC at.
+			void AdvanceSegment(WorldEntity e)
+			{
+				if (e.SegmentEnd is not { } end)
+					return;
+
+				e.SegmentAge += deltaSeconds;
+				var dx = end.X - e.Position.X;
+				var dz = end.Z - e.Position.Z;
+				var dist = MathF.Sqrt(dx * dx + dz * dz);
+				if (dist > 1e-3f)
+				{
+					StepToward(e, dx, dz, dist, deltaSeconds, 0f, end.Y, e.MoveSpeed);
+					SnapToGround(e);
+				}
+
+				if (HorizontalDistance(e.Position, end) <= 1e-3f)
+					e.SegmentEnd = null;
+			}
+
+			// Sends the StopIIR an ended move holds, once the client has walked the segment before it.
+			void FlushEndedMove(WorldEntity e)
+			{
+				if (e.SegmentEnd != null || e.ClientWalkRemaining > ClientWalkEpsilon || !e.StopPending)
+					return;
+
+				e.StopPending = false;
+				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcStopped));
 			}
 
 			// Walks `e` along its harvested route - one waypoint at a time, in the order the route was captured in.
@@ -969,25 +1132,17 @@ namespace Faolan.GameServer.World
 				}
 			}
 
-			// Ends `e`'s move (it reached its target / home / leader): flushes the trailing sub-segment the throttle did
-			// not broadcast (so the client walks the last bit instead of snapping) and, when `stop`, closes the stream
-			// with a single StopIIR. The flush's segment direction also gives the stop a non-degenerate facing. No-op if
-			// `e` was not moving, so an idle entity never re-emits a stop.
-			void EndMove(WorldEntity e, bool stop, WorldTickEffectType moveType)
+			// Ends `e`'s move (it reached its target / home / leader). The segment in flight is walked to its end - the
+			// client is walking it too - and, when `stop`, a single StopIIR follows it (FlushEndedMove). No-op if `e` was
+			// not moving, so an idle entity never re-emits a stop.
+			void EndMove(WorldEntity e, bool stop)
 			{
 				if (!e.Moving)
 					return;
 
 				e.Moving = false;
-				if (Vector3.DistanceSquared(e.MoveOrigin, e.Position) > 1e-4f)
-				{
-					e.MoveFrom = e.MoveOrigin;
-					e.MoveOrigin = e.Position;
-					effects.Add(new WorldTickEffect(e, moveType)); // final approach step (no target needed)
-				}
-
-				if (stop)
-					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcStopped));
+				e.StopPending = stop;
+				FlushEndedMove(e);
 			}
 		}
 
@@ -1159,7 +1314,34 @@ namespace Faolan.GameServer.World
 		// following one player fan out instead of piling on the same spot. Derived from the entity handle so it is
 		// stable across ticks (no per-tick jitter that would make the pet jitter in place): the handle picks an angle
 		// around the circle and one of a few radius rings (so more than a ring's worth of pets do not collide).
-		private static (float X, float Z) FollowFormationOffset(uint handle)
+		// How far behind the player an escort's formation spot is: inside retail's measured formation offsets, which put
+		// a follower 1-4.5u behind its leader (Scruffy at 4.5, the patrollers' grid at 1 and 3).
+		public const float EscortFormationDistance = 3f;
+
+		// The escort's mode switch (TickEscort). She stands down once the player has been still this long and the model
+		// has her on her spot, and goes back into formation once the player is this far from where she stood down.
+		// The model walks her at the client's own speed for her, so "on her spot" in the model is on her spot on the
+		// client; the short wait only keeps a player who pauses mid-walk from flipping her into facing and straight back.
+		internal const double EscortSettleSeconds = 0.5;
+
+		internal const float EscortSettledDistance = 0.5f;
+
+		internal const float EscortReleaseDistance = 5f;
+
+		// Leader movement under this per tick counts as standing still (client position jitter).
+		private const float EscortLeaderStillEpsilon = 0.05f;
+
+		// Where the formation puts an escort: EscortFormationDistance straight behind the player's facing. The formation
+		// offset is in the leader's frame, +Z forward (retail's followers carry negative Z offsets to sit behind), and a
+		// facing is a yaw from +Z toward +X (Vector3.FaceTowards).
+		internal static Vector3 EscortSpot(WorldEntity leader)
+		{
+			var yaw = 2.0 * Math.Atan2(leader.Rotation.Y, leader.Rotation.W);
+			return new Vector3(leader.Position.X - EscortFormationDistance * (float)Math.Sin(yaw), leader.Position.Y,
+				leader.Position.Z - EscortFormationDistance * (float)Math.Cos(yaw));
+		}
+
+		internal static (float X, float Z) FollowFormationOffset(uint handle)
 		{
 			var angle = handle % 3600 * (MathF.PI / 1800f); // 0..2pi in 0.1 degree steps, deterministic per handle
 			var radius = 3f + handle % 3; // 3 / 4 / 5u rings
@@ -1176,7 +1358,7 @@ namespace Faolan.GameServer.World
 		// street.
 		private bool IsStanding(Zone zone, WorldEntity entity)
 		{
-			if (entity.Moving || entity.InCombat || entity.Route.Returning || entity.FollowTargetHandle != null)
+			if (entity.Moving || entity.SegmentEnd != null || entity.InCombat || entity.Route.Returning || entity.FollowTargetHandle != null)
 				return false;
 			if (entity.Route.WalksRoute && !entity.Route.RouteDwelling)
 				return false;
@@ -1194,16 +1376,49 @@ namespace Faolan.GameServer.World
 			return Math.Max(0.1, -Math.Log(1.0 - Random.Shared.NextDouble()) * medianSeconds / Math.Log(2.0));
 		}
 
+		/// <summary>
+		///     How far from an NPC's current height the ground may be and still be the ground it is walking on - the same 5 m
+		///     the loot drop allows (<c>LootBroadcaster.MaxLootGroundSnap</c>), and for the same reason: past it the NPC is
+		///     somewhere the outdoor heightmap does not describe (a cave, a building, under a bridge) and keeps its height.
+		/// </summary>
+		private const float NpcGroundSnapTolerance = 5f;
+
+		// Puts a stepping NPC on the ground under it, when the baked terrain is loaded. Without it a chase, a follow or a
+		// walk home keeps the altitude it started at, so a mob that chased a player up the beach dies a metre or two
+		// inside the sand - corpse sunk, and before the loot drop learned to snap, its bag with it (Scavenger Tuut's key).
+		// GroundHeightNear rather than GroundHeight, as the loot drop does: a rock or trunk owns its footprint cells at
+		// its own height, and the plain sample there reads tens of metres up. A no-op without terrain.
+		// `p` dropped onto the terrain under it, when there is terrain within NpcGroundSnapTolerance of it.
+		private Vector3 Grounded(uint mapId, Vector3 p)
+		{
+			return _terrain?.GroundHeightNear(mapId, p.X, p.Z, p.Y, NpcGroundSnapTolerance) is { } ground && MathF.Abs(ground - p.Y) <= NpcGroundSnapTolerance
+				? p with { Y = ground }
+				: p;
+		}
+
+		private static float HorizontalDistance(Vector3 a, Vector3 b)
+		{
+			var dx = a.X - b.X;
+			var dz = a.Z - b.Z;
+			return MathF.Sqrt(dx * dx + dz * dz);
+		}
+
+		private void SnapToGround(WorldEntity e)
+		{
+			if (_terrain?.GroundHeightNear(e.MapId, e.Position.X, e.Position.Z, e.Position.Y, NpcGroundSnapTolerance) is { } ground
+			    && MathF.Abs(ground - e.Position.Y) <= NpcGroundSnapTolerance)
+				e.Position = e.Position with { Y = ground };
+		}
+
 		// Advances `entity` one tick's worth toward (dx, dz) - a horizontal step at `speed` (keeping terrain Y),
 		// `stopShort` leaves that many units short of the point (melee range when chasing, follow range when following);
-		// 0 lands on it (returning home). The broadcast anchor (MoveOrigin) is managed by StepAndStream, not here, so a
+		// 0 lands on it (returning home). Broadcasting is StepAndStream's and EmitSegment's, not this, so a
 		// caller that wants the step broadcast must go through StepAndStream.
 		// `targetY` closes the vertical gap over the same walk instead of keeping the current Y: the return home knows
 		// the altitude it is walking to (the spawn's), so it descends smoothly rather than arriving and snapping.
-		// `speed` defaults to NpcMoveSpeed, the run a chase/return uses; an idle route walk passes its own captured
-		// speed instead, because a beat is walked and the two are not the same number.
-		private static void StepToward(WorldEntity entity, float dx, float dz, float distance, double deltaSeconds, float stopShort = 0f, float? targetY = null,
-			float speed = NpcMoveSpeed)
+		// `speed` is the ground speed: the NPC's WorldEntity.ClientSpeed, or a route's own walk speed for a beat.
+		private static void StepToward(WorldEntity entity, float dx, float dz, float distance, double deltaSeconds, float stopShort, float? targetY,
+			float speed)
 		{
 			var travel = MathF.Min((float)(speed * deltaSeconds), distance - stopShort);
 			var y = entity.Position.Y;

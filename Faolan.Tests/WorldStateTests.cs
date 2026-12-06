@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Faolan.Core.Database.Tables;
@@ -265,6 +267,273 @@ namespace Faolan.Tests
 			var released = Assert.Single(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcAggroReleased);
 			Assert.Same(player, released.Target);
 			Assert.DoesNotContain(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcAggroReleased);
+		}
+
+		// A mob in attack range has its facing bound to its target, once per arrival: the walk only ever pointed it along
+		// its last segment, so without the bind a player who stepped round it was swung at by a mob facing the old way.
+		// Re-binding every tick would flood the client; any step clears the bind and the next arrival re-sends it.
+		[Fact]
+		public void Tick_NpcInAttackRange_BindsItsFacingToTheTarget_OncePerArrival()
+		{
+			var world = new WorldState();
+			var npc = WorldEntity.ForNpc(10, 2040, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			var player = Player(1, 1, 0); // already within contact range
+			world.Place(npc, 2040, npc.Position, Quaternion.Identity);
+			world.Place(player, 2040, player.Position, Quaternion.Identity);
+
+			// Settling onto its ring slot may send one short walk step first, which the bind waits for (it would replace
+			// the walk on the client) - and once settled it must not re-send the bind every tick.
+			var binds = new List<WorldTickEffect>();
+			for (var i = 0; i < 10; i++)
+			{
+				var effects = world.Tick(0.1);
+				AssertBindFollowsAnyStep(effects);
+				binds.AddRange(effects.Where(e => e.Type == WorldTickEffectType.NpcFaceTarget));
+			}
+
+			Assert.Same(player, Assert.Single(binds).Target);
+			Assert.DoesNotContain(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcFaceTarget);
+
+			// The player steps back out of contact: the mob walks after them, and binds again once back in range.
+			player.Position = new Vector3(8, 0, 0);
+			var rebound = false;
+			for (var i = 0; i < 30 && !rebound; i++)
+			{
+				var effects = world.Tick(0.1);
+				AssertBindFollowsAnyStep(effects);
+				rebound = effects.Any(e => e.Type == WorldTickEffectType.NpcFaceTarget && e.Target == player);
+			}
+
+			Assert.True(rebound, "the mob should re-bind its facing after walking back into range");
+			return;
+
+			void AssertBindFollowsAnyStep(IReadOnlyList<WorldTickEffect> effects)
+			{
+				var bind = effects.ToList().FindIndex(e => e.Type == WorldTickEffectType.NpcFaceTarget);
+				var step = effects.ToList().FindLastIndex(e => e.Type == WorldTickEffectType.NpcMove && e.Entity == npc);
+				if (bind >= 0 && step >= 0)
+					Assert.True(bind > step, "the facing bind must follow the tick's walk step, or the step replaces it on the client");
+			}
+		}
+
+		// A MoveTask replaces the walk the client is on rather than queueing behind it, so a segment that starts anywhere
+		// but where the client has the NPC snaps it there - the "warpy" chase. Each segment is sent as it starts, the
+		// model walks it alongside the client, and a re-aim at a target that has moved starts from the spot both have
+		// reached; the facing bind still waits for the walk to end.
+		[Fact]
+		public void Tick_ChaseSegments_StartWhereTheClientHasTheNpc()
+		{
+			var world = new WorldState();
+			var npc = WorldEntity.ForNpc(10, 2040, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			var player = Player(1, 17.3f, 0); // a chase of a few segments
+			world.Place(npc, 2040, npc.Position, Quaternion.Identity);
+			world.Place(player, 2040, player.Position, Quaternion.Identity);
+
+			var client = new ClientWalk(npc.Position);
+			var segments = 0;
+			var bound = false;
+			for (var i = 0; i < 120 && !bound; i++)
+			{
+				// The target sidesteps partway in, so the chase re-aims mid-segment.
+				if (i == 8)
+					player.Position = new Vector3(17.3f, 0, 6f);
+
+				client.Advance(0.1);
+				foreach (var e in world.Tick(0.1))
+				{
+					if (e.Type == WorldTickEffectType.NpcMove && e.Entity == npc)
+					{
+						client.AssertSegmentStartsHere(npc, segments);
+						Assert.Equal(Horizontal(npc.MoveFrom, npc.MoveEnd) / npc.ClientSpeed, npc.MoveSegmentSeconds, 3);
+						client.Start(npc);
+						segments++;
+					}
+					else if (e.Type == WorldTickEffectType.NpcFaceTarget)
+					{
+						Assert.True(client.Done, "the facing bind must wait for the client to finish walking up");
+						bound = true;
+					}
+				}
+			}
+
+			Assert.True(segments >= 3, $"expected a streamed chase, got {segments} segments");
+			Assert.True(bound, "the mob should bind its facing once the client has it in range");
+		}
+
+		// The model steps an NPC at the speed the client moves it - its movement set at its current mode, the combat set
+		// once it is engaged - not at a shared constant, or the two drift apart and each segment snaps it forward. One
+		// spawned walking runs at its target once engaged.
+		[Fact]
+		public void Tick_Chase_RunsAtTheCombatSetsSpeed_EvenWhenSpawnedWalking()
+		{
+			var world = new WorldState();
+			var npc = WorldEntity.ForNpc(10, 2040, new Vector3(0, 0, 0), Quaternion.Identity, "Ape", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			npc.IdleSpeeds = new MovementSpeeds(1f, 1.2f, 3f);
+			npc.CombatSpeeds = new MovementSpeeds(2f, 4f, 6f);
+			npc.MovementMode = 1; // walk
+			var player = Player(1, 15f, 0);
+			world.Place(npc, 2040, npc.Position, Quaternion.Identity);
+			world.Place(player, 2040, player.Position, Quaternion.Identity);
+
+			world.Tick(0.1); // engages and sends the first segment
+			world.Tick(0.1); // walks it
+
+			Assert.True(npc.InCombat);
+			Assert.Equal(2u, npc.CurrentMovementMode);
+			Assert.Equal(0.4f, new Vector2(npc.Position.X, npc.Position.Z).Length(), 3); // combat run 4 u/s for 0.1 s
+		}
+
+		// A wander hop is walked by the model at the client's pace rather than landed on at once, so a chase that
+		// starts mid-hop starts where the client has the NPC.
+		[Fact]
+		public void Tick_WanderHop_IsWalkedAtTheClientsSpeed_NotJumpedTo()
+		{
+			var world = new WorldState();
+			var start = new Vector3(0, 0, 0);
+			var far = new Vector3(10, 0, 0);
+			var npc = WorldEntity.ForNpc(10, 2040, start, Quaternion.Identity, "Croc", EntityVitals.FromMax(100, 0, 100));
+			npc.Route.PatrolWaypoints = [start, far];
+			npc.IdleSpeeds = new MovementSpeeds(1f, 2f, 3f); // runs (the default spawn mode) at 2 u/s
+			world.Place(npc, 2040, npc.Position, Quaternion.Identity);
+
+			var hops = world.Tick(0.1).Count(e => e.Type == WorldTickEffectType.NpcMove && e.Entity == npc);
+			Assert.Equal(1, hops);
+			Assert.Equal(far, npc.MoveEnd); // the hop the client is sent ends at the anchor...
+			Assert.True(npc.Position.X < 1f, "...but the model has not jumped there");
+			Assert.Equal(5.0, npc.ClientWalkRemaining, 3);
+
+			for (var i = 0; i < 50; i++) // the hop starts walking on the tick after it is sent
+				world.Tick(0.1);
+			Assert.Equal(10f, npc.Position.X, 1); // 10 u at 2 u/s
+		}
+
+		// A pet following a player who keeps stopping and starting catches up and sets off again. Every segment must
+		// start where the client has the pet at that moment (anywhere else is a snap on screen), keep the follow form,
+		// and be timed at the pet's own speed.
+		[Fact]
+		public void Tick_FollowSegments_StartWhereTheClientHasThePet_ThroughCatchUps()
+		{
+			var world = new WorldState();
+			var escort = WorldEntity.ForNpc(10, 2040, new Vector3(0, 0, 0), Quaternion.Identity, "Pet", EntityVitals.FromMax(100, 0, 100));
+			var player = Player(1, 0, 0);
+			world.Place(escort, 2040, escort.Position, Quaternion.Identity);
+			world.Place(player, 2040, player.Position, Quaternion.Identity);
+			escort.OwnerHandle = player.Handle;
+			escort.FollowTargetHandle = player.Handle;
+
+			var client = new ClientWalk(escort.Position);
+			var segments = 0;
+			for (var i = 0; i < 400; i++)
+			{
+				// Walk on for a second and a half, pause for a second, repeat: a stream of catch-ups and restarts.
+				if (i % 25 < 15)
+					player.Position += new Vector3(0.45f, 0, 0.1f);
+
+				client.Advance(0.1);
+				foreach (var e in world.Tick(0.1))
+				{
+					if (e.Entity != escort || e.Type is not (WorldTickEffectType.NpcFollow or WorldTickEffectType.NpcMove))
+						continue;
+
+					Assert.Equal(WorldTickEffectType.NpcFollow, e.Type);
+					Assert.Same(player, e.Target);
+					client.AssertSegmentStartsHere(escort, segments);
+					Assert.Equal(Horizontal(escort.MoveFrom, escort.MoveEnd) / escort.ClientSpeed, escort.MoveSegmentSeconds, 3);
+					client.Start(escort);
+					segments++;
+				}
+			}
+
+			Assert.True(segments >= 10, $"expected a stream of follow segments, got {segments}");
+		}
+
+		private static float Horizontal(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
+
+		// The client's copy of an NPC: it walks the last segment it was sent, from its start, at the stated speed, and a
+		// new segment replaces it from wherever it has got to.
+		private sealed class ClientWalk(Vector3 at)
+		{
+			private Vector3 _at = at;
+			private Vector3 _to = at;
+			private float _speed;
+
+			public bool Done => Horizontal(_at, _to) < 1e-3f;
+
+			public void Advance(double dt)
+			{
+				var left = Horizontal(_at, _to);
+				if (left < 1e-6f)
+					return;
+
+				var step = MathF.Min(left, (float)(_speed * dt));
+				_at += new Vector3(_to.X - _at.X, 0, _to.Z - _at.Z) / left * step;
+			}
+
+			public void AssertSegmentStartsHere(WorldEntity npc, int index)
+			{
+				var gap = Horizontal(_at, npc.MoveFrom);
+				Assert.True(gap < 0.05f, $"segment {index} starts {gap:F2}u from where the client has the NPC");
+			}
+
+			public void Start(WorldEntity npc)
+			{
+				_at = npc.MoveFrom;
+				_to = npc.MoveEnd;
+				_speed = npc.MoveSpeed;
+			}
+		}
+
+		// An escort is bound to the player in formation once (never re-placed step by step), stands down to only facing
+		// the player once they have been still long enough for her to arrive behind them, and goes back into formation
+		// only when they walk away - so up close she turns instead of copying the player's strafes.
+		[Fact]
+		public void Tick_Escort_FormationWhileMoving_FacingOnceSettled_FormationAgainOnLeaving()
+		{
+			var world = new WorldState();
+			var escort = WorldEntity.ForNpc(10, 2040, new Vector3(0, 0, -10), Quaternion.Identity, "Escort", EntityVitals.FromMax(100, 0, 100));
+			var player = Player(1, 0, 0); // facing +Z, so her spot is 3u behind at (0, 0, -3)
+			player.Rotation = Quaternion.Identity;
+			world.Place(escort, 2040, escort.Position, Quaternion.Identity);
+			world.Place(player, 2040, player.Position, Quaternion.Identity);
+			escort.FollowTargetHandle = player.Handle;
+
+			List<WorldTickEffect> Run(int ticks, Vector3 step = default)
+			{
+				var all = new List<WorldTickEffect>();
+				for (var i = 0; i < ticks; i++)
+				{
+					player.Position += step;
+					all.AddRange(world.Tick(0.1).Where(e => e.Entity == escort));
+				}
+
+				return all;
+			}
+
+			// The first tick binds the formation, once; nothing re-places her while the player walks.
+			var walking = Run(20, new Vector3(0, 0, 0.5f));
+			Assert.Single(walking, e => e.Type == WorldTickEffectType.NpcFollow && e.Target == player);
+			Assert.DoesNotContain(walking, e => e.Type is WorldTickEffectType.NpcMove or WorldTickEffectType.NpcFaceTarget);
+			Assert.False(escort.EscortFacing);
+
+			// The player stops: once she has had time to arrive, she stands down at her spot behind them, facing them.
+			var settling = Run(40);
+			var face = Assert.Single(settling, e => e.Type == WorldTickEffectType.NpcFaceTarget);
+			Assert.Same(player, face.Target);
+			Assert.True(escort.EscortFacing);
+			var spot = player.Position - new Vector3(0, 0, WorldState.EscortFormationDistance);
+			Assert.True(Vector3.Distance(spot, escort.Position) < 0.01f, $"she should stand down on her spot, {Vector3.Distance(spot, escort.Position):F2}u off");
+
+			// Moving about near her keeps her facing; nothing re-binds the formation.
+			Assert.Empty(Run(8, new Vector3(0.5f, 0, 0)));
+			Assert.True(escort.EscortFacing);
+
+			// Walking off past the release distance puts her back into formation, once.
+			var leaving = Run(10, new Vector3(0.5f, 0, 0));
+			Assert.Single(leaving, e => e.Type == WorldTickEffectType.NpcFollow && e.Target == player);
+			Assert.False(escort.EscortFacing);
 		}
 
 		// The two sides of the shield rose are owned by different ends. A player enters the world already guarding

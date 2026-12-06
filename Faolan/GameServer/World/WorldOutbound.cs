@@ -101,6 +101,11 @@ namespace Faolan.GameServer.World
 			return _npcs.ReleaseNpcAggro(npc, target);
 		}
 
+		public Task BroadcastNpcFaceTarget(WorldEntity npc, WorldEntity target)
+		{
+			return _npcs.BroadcastNpcFaceTarget(npc, target);
+		}
+
 		public Task BroadcastNpcAmbientAnimation(WorldEntity npc)
 		{
 			return _npcs.BroadcastNpcAmbientAnimation(npc);

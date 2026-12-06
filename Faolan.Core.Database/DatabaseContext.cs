@@ -58,6 +58,8 @@ namespace Faolan.Core.Database
 		DbSet<ClassComboScaling> ClassComboScalings { get; }
 		DbSet<ClassSpell> ClassSpells { get; }
 		DbSet<Combo> Combos { get; }
+		DbSet<MovementSet> MovementSets { get; }
+		DbSet<MonsterMovement> MonsterMovements { get; }
 		DbSet<Faction> Factions { get; }
 		DbSet<FactionKillAward> FactionKillAwards { get; }
 		DbSet<CharacterFactionStanding> CharacterFactionStandings { get; }
@@ -181,6 +183,8 @@ namespace Faolan.Core.Database
 		public DbSet<ClassComboScaling> ClassComboScalings { get; set; }
 		public DbSet<ClassSpell> ClassSpells { get; set; }
 		public DbSet<Combo> Combos { get; set; }
+		public DbSet<MovementSet> MovementSets { get; set; }
+		public DbSet<MonsterMovement> MonsterMovements { get; set; }
 		public DbSet<Faction> Factions { get; set; }
 		public DbSet<FactionKillAward> FactionKillAwards { get; set; }
 		public DbSet<CharacterFactionStanding> CharacterFactionStandings { get; set; }
@@ -337,6 +341,8 @@ namespace Faolan.Core.Database
 			modelBuilder.Entity<Spell>().Property(s => s.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Combo>().Property(c => c.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Faction>().Property(f => f.Id).ValueGeneratedNever(); // the client's own faction id (10, 20, ... 330)
+			modelBuilder.Entity<MovementSet>().Property(m => m.Id).ValueGeneratedNever(); // the RDB 1010205 id
+			modelBuilder.Entity<MonsterMovement>().Property(m => m.MonsterDataId).ValueGeneratedNever(); // the RDB 1010201 id
 			modelBuilder.Entity<Item>().Property(i => i.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Map>().Property(m => m.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Recipe>().Property(r => r.Id).ValueGeneratedNever();

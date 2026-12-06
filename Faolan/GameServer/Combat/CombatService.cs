@@ -943,13 +943,10 @@ namespace Faolan.GameServer.Combat
 				// UI). The dying mob drops its target first (retail sends this LookAtIIR on 95% of captured kills,
 				// Stickienecro idx 545, between the killing damage and the pose); then the pose freezes the corpse.
 				//
-				// Flush what it walked but never had broadcast before freezing it. The tick only emits a move once the
-				// creature has covered 6u since the last one, so a mob killed mid-chase - which is what killing one at
-				// range means - is carrying up to 6u the client has not seen. The pose states the true death position,
-				// so without the flush the corpse jumps that distance onto its killer and only then plays the death
-				// animation. Retail keeps the two in agreement: 250 of 267 captured death poses sit at distance 0.00
-				// from the end of that handle's preceding MoveTask.
-				await _sim.FlushPendingMove(npcEntity);
+				// Nothing needs flushing first: the tick sends each walk segment as it starts and walks the model along
+				// it, so the pose's position is where the client already has the creature. Retail keeps the two in
+				// agreement too: 250 of 267 captured death poses sit at distance 0.00 from the end of that handle's
+				// preceding MoveTask.
 
 				// Broadcast, not sent to the killer alone. A death is world-visible: everyone watching the creature
 				// must see it drop its target, freeze in its death pose and play its death animation, or it stands

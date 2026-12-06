@@ -822,19 +822,15 @@ Two cases under this rule: the NPC death sequence (drop-target, death pose, deat
 a creature someone else killed stays standing for you), and the search / hide / rest player stances (sent to the
 actor only, a rogue entering the shadows stays standing upright to everyone else).
 
-### The death pose flushes what the chase never sent
+### The death pose lands where the client has the creature
 
-The tick throttles a chase into ~6u segments (`MoveBroadcastSegment`) and flushes the remainder in its own
-`EndMove` when the NPC arrives. **Death is the one way a move ends without going through that**, so a mob still
-running at you carries up to 6u the client was never told about — and the death pose states the *true* position.
-Unflushed, a creature killed mid-chase from a distance jumps onto its killer before playing its death animation (a
-melee kill has already stopped and flushed).
+The tick sends each chase segment (up to `MoveBroadcastSegment`, ~6u) the moment it starts and walks the server's
+model along it at the speed the client walks it (`WorldEntity.SegmentEnd`), so at every tick the model is where
+the client draws the creature. A death mid-chase therefore needs nothing sent first: the pose states the true
+position and the client already has the creature there.
 
-Retail keeps the two in agreement rather than posing somewhere else: over the whole corpus **250 of 267 death
-poses sit at distance 0.00** from the end of that handle's preceding MoveTask (median 0.00). So the pose is right
-and the client was simply behind — `WorldSimulation.FlushPendingMove` sends the missing segment before
-`DeathSequence.Pose`, and `WorldEntity.TakePendingMoveSegment` re-anchors so a second call cannot re-send the same
-ground. Gated by `PendingMoveFlushTests`.
+Retail keeps the two in agreement the same way: over the whole corpus **250 of 267 death poses sit at distance
+0.00** from the end of that handle's preceding MoveTask (median 0.00).
 
 ## NPC chase / aggro movement
 
@@ -849,9 +845,9 @@ so if damage did not aggro, any mob attacked from outside 20u would reset to ful
 take the most recent hit — in-client "the first hit is fine, everything following is not".
 
 Once engaged, `WorldState.Tick` steps the NPC toward
-the target (horizontal, `NpcMoveSpeed` 7u/s, keeping terrain Y) and `NpcBroadcaster.BroadcastNpcMove`
-sends a per-tick **MoveTask transform** (`MoveTaskCodec.Build`, the 61-byte `0x02` "orient" form:
-origin->this-tick position, facing travel direction) so nearby viewers watch it move. In melee range
+the target (horizontal, at `WorldEntity.ClientSpeed` - its movement set at its current mode, which switches a walker to run once engaged (`WorldEntity.CurrentMovementMode`, sent with the combat-mode stat) - 7u/s for a humanoid in combat - keeping terrain Y). `NpcBroadcaster.BroadcastNpcMove`
+sends it as a stream of walk segments of up to `MoveBroadcastSegment`, each sent as it starts and re-aimed when the
+target moves off it, so nearby viewers watch it move. In melee range
 (`NpcMeleeRange` 3u) it swings (the attack-animation ack above). **Leash:** past `NpcLeashRange` (45u) from
 spawn it disengages *immediately*, walks home (ignoring re-aggro, `NpcRoute.Returning`), and heals on arrival.
 Losing the target out in the field also sends it home, but only after `NpcChaseDeaggroDelaySeconds` of standing
