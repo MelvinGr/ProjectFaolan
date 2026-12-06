@@ -365,6 +365,28 @@ namespace Faolan.Tests
 				"the gate key left the catalog - the unlock can never be satisfied");
 		}
 
+		// "The Doomed Prisoners" (12943): three find goals, one per prisoner, each a 51000 reference to the prisoner's
+		// template. Targeting one prisoner solves its own goal and no other, and a kill of that prisoner solves none.
+		[Fact]
+		public void SelectNpc_MatchesTheTargetedPrisonerOnly()
+		{
+			QuestGoalDefinition Find(uint goalId, uint templateId, string name)
+			{
+				return new QuestGoalDefinition
+				{
+					GoalId = goalId, GoalType = QuestGoalType.SelectNpc, Separator = (uint)QuestGoalKind.FindNpc, TargetName = name,
+					TrailingCategory = QuestProgress.NpcTemplateNameCategory, TrailingRefId = templateId, RequiredCount = 1
+				};
+			}
+
+			var goals = new[] { Find(4605, 10370, "Sick Prisoner"), Find(4607, 10371, "Injured Prisoner"), Find(4608, 10372, "Dying Prisoner") };
+
+			Assert.Equal([4608u], QuestProgress.MatchingGoals(goals, QuestGoalType.SelectNpc, "Dying Prisoner", 10372).Select(g => g.GoalId));
+			// The template is the key: a same-named NPC of another type does not count.
+			Assert.Empty(QuestProgress.MatchingGoals(goals, QuestGoalType.SelectNpc, "Dying Prisoner", 12302));
+			Assert.Empty(QuestProgress.MatchingGoals(goals, QuestGoalType.Kill, "Dying Prisoner", 10372));
+		}
+
 		[Fact]
 		public void CanHandIn_DeliveryNeedsTheItemInHand_OthersUnaffected()
 		{

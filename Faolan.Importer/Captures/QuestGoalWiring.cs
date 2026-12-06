@@ -73,6 +73,7 @@ namespace Faolan.Importer.Captures
 			await TypeKillGoalsFromKind(db);
 			await TypeInvestigateGoalsAsReach(db);
 			await TypeUseGoalsFromKind(db);
+			await TypeFindGoalsFromKind(db);
 			await TypeLocationGoalsFromTrailingCategory(db);
 			await DeriveQuestIndexFromLine(db);
 			await SeedQuestWorldEffects(db);
@@ -846,6 +847,36 @@ namespace Faolan.Importer.Captures
 			{
 				await db.SaveChangesAsync();
 				Console.WriteLine($"Typed {typed} investigate goal(s) ReachArea from their own marker (#522).");
+			}
+		}
+
+		/// <summary>
+		///     A find goal is solved by targeting the NPC it names, because that is what retail ticks it on
+		///     (<see cref="QuestGoalType.SelectNpc" />).
+		/// </summary>
+		/// <remarks>
+		///     The verb decides, as for kills: every goal carrying the client's find kind is typed, and its target is the
+		///     51000 npc_template reference the row already carries, which the trigger matches by id. A goal whose
+		///     reference is not an NPC template is left inert rather than matched by name alone.
+		/// </remarks>
+		private static async Task TypeFindGoalsFromKind(DatabaseContext db)
+		{
+			var goals = await db.QuestGoalDefinitions.Where(g => g.Separator == (uint)QuestGoalKind.FindNpc).ToListAsync();
+
+			var typed = 0;
+			foreach (var goal in goals)
+			{
+				if (IsWired(goal) || goal is not { TrailingRefId: > 0, TrailingCategory: QuestProgress.NpcTemplateNameCategory })
+					continue;
+
+				goal.GoalType = QuestGoalType.SelectNpc;
+				typed++;
+			}
+
+			if (typed > 0)
+			{
+				await db.SaveChangesAsync();
+				Console.WriteLine($"Typed {typed} goal(s) SelectNpc from the client's own find verb.");
 			}
 		}
 

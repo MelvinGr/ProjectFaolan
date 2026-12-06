@@ -198,6 +198,15 @@ namespace Faolan.GameServer.Quest
 		}
 
 		/// <summary>
+		///     The player targeted <paramref name="npcName" />: advances any active find goal aimed at it
+		///     (<see cref="QuestGoalType.SelectNpc" />).
+		/// </summary>
+		public Task AdvanceSelectGoals(INetworkClient client, string npcName, uint npcTemplateId)
+		{
+			return Advance(client, QuestGoalType.SelectNpc, npcName, npcTemplateId: npcTemplateId);
+		}
+
+		/// <summary>
 		///     What the trade window asks for when the player hands <paramref name="npcName" /> the goods: one entry per
 		///     open delivery goal aimed at the NPC whose item the player holds, in goal order.
 		/// </summary>

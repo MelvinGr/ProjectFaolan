@@ -215,6 +215,13 @@ namespace Faolan.GameServer
 
 					Logger.LogInformation("SelectDeselect: subject 0x{Subject:X8} -> target 0x{Target:X8} (trailers {A}/{B})", lookAt.Subject, targetHandle, lookAt.TrailerA, lookAt.TrailerB);
 
+					// Targeting an NPC is what solves a find goal (QuestGoalType.SelectNpc). Resolved in the player's own instance
+					// of the map, the same lookup the aggro-status reply uses.
+					if (targetHandle != 0 && _simulation.PlayerWorldEntity(client) is { } selector
+					    && _simulation.World.ZoneForEntity(selector).TryGet(targetHandle, out var selected) && selected.NpcTemplateId > 0)
+						await _questProgression.AdvanceSelectGoals(client, selected.Name, selected.NpcTemplateId);
+
+
 					break;
 				}
 
