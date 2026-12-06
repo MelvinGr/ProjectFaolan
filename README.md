@@ -366,7 +366,10 @@ dotnet run --project Faolan.ClientLauncher -- --patch-universeaddr --patch-cdn -
   default). `--patch-cdn` points its content downloads at the mirror. Both flags edit the client's
   `LocalConfig.xml` and keep the original as a `.bak` file. The change stays in place for later launches;
   `--restore` puts the original back.
-- `-u` and `-p` log in automatically. Leave them off to type the name and password into the client instead. Until
+- `-u` and `-p` log in automatically. The client's auto-login also enters the account's last-played character
+  straight away, skipping character select (the server sends the normal character list; the client picks for
+  itself), so leave them off whenever you want the select screen or a new character. Without them you type the
+  name and password into the client instead. Until
   you turn on password checking (see [After the first run](#after-the-first-run)), any password is accepted, but
   the account must exist. The game has no sign-up of its own, so further accounts come from the web app.
 - `--console` shows the client's log in this terminal. Add `--dx10` to run the DX10 client. The launcher closes a
