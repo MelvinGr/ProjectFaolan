@@ -501,8 +501,19 @@ correction on top of the client's own simulation rather than the sole source.
 is not a value it wrote. So the client sources the ceiling and the rates itself; do not invent a push for them.
 
 `Energy`'s own-handle series independently confirms `EnergyMaxForClass`: it tops out at exactly 9000 for
-casters and exactly 14000 for the rest, and retail's cadence is a push every ~3–7s while the pool is moving,
-going silent once it is back at the max.
+casters and exactly 14000 for the rest.
+
+**The push rule keeps the client's copy in step, and the bar depends on it.** The client sprints, drains and
+regenerates its own copy of the pool and draws the bar from it; the bar fades out only when that copy is back at the
+max. Retail pushes `Energy` on the player's own handle the instant the pool leaves the max (13979-13985 within ~20 ms
+of every `DispatchSetIsSprinting 01` from a full bar), every ~5 s while it moves, the instant it empties, and the
+instant it is full again (14000), then nothing. A server that never reports the drop leaves the client believing the
+pool is full, and the bar fades the moment the sprint key is let go instead of after the refill. The rates read off
+those pushes are ~950/s of sprint drain (13980 -> 9204 over 5.02 s) and ~655/s of regen (9596 -> 14000 over 6.70 s),
+and regen waits 1.0 s after a sprint ends. The pushed value is the pool itself, unscaled (`0x0000369C` for 13980), although the
+client's tooltip divisor for `0xF425C` is 100: a x100 push reads as a pool far above the max, a full bar, which
+fades out mid-sprint. `EnergyPool` (`Faolan/GameServer/Combat/EnergyPool.cs`) is that step,
+pinned by `EnergyPoolTests`.
 
 ### The sprint family: four messages, and the server owns the state
 
@@ -531,8 +542,10 @@ character a flag is about is the receiver endpoint's instance, and in all 65 cap
 one instance per capture — the session's own character. These are not broadcasts about other players. The sender is
 `GameCharAgentProject` at the session's small instance, the same pair `0x200E` uses.
 
-`regenDelayed` is **`00` in all 1,226 captured frames** — every send clears the delay, most of them just after a
-sprint ends (514 follow an `isSprinting = 0`, median 820 ms later). The corpus proves the transport and the clear;
+`regenDelayed` is **`00` in all 1,226 captured frames**, and every send clears the delay. In the barbarian captures
+each clear follows a `DispatchSetIsSprinting 00` by 1.00 s, even when the sprint has been resumed in between (stop,
+resume 0.55 s later, clear at 1.03 s), so it marks the end of the post-sprint regen delay; the energy loop sends it
+when `EnergyPool`'s delay runs out. The corpus proves the transport and the clear;
 what sets it is uncaptured. `[V0: what sets regenDelayed — no capture carries a 1]`
 
 **`Exhausted` is server-applied on the sprint path too**, not only the weave. In `Hoxxling_..._gameplay2` the `Energy`
