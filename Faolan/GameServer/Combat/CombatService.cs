@@ -410,7 +410,8 @@ namespace Faolan.GameServer.Combat
 
 			// 1) BehaviorControlCenterIIR ack - releases the swing. The record (header, echoed args, 81-byte result
 			// block naming the victim) is BehaviorAcks.HitResultAck's.
-			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage, swingDirection)));
+			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage, swingDirection,
+				comboStep: combo is { StepCount: > 1 })));
 
 			// 2) DamageResultIIR - the hit / floating number (crits are just a bigger number, same school).
 			await SendDamageNumber(client, targetHandle, instance, damage, school);
