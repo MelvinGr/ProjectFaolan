@@ -65,7 +65,7 @@ namespace Faolan.GameServer.Inventory
 			// into `Health Potion Effect 10` carries +40500, i.e. 405 HP - so the buff and the consume alone would
 			// leave the bar where it was.
 			await buffs.ApplyPoolEffects(client, self, spellBase);
-			await economyOutbound.RemoveItemFromBackpack(client, slot, 1);
+			await economyOutbound.ConsumeFromBackpack(client, slot);
 			await SendConsumableCooldown(client, item);
 		}
 

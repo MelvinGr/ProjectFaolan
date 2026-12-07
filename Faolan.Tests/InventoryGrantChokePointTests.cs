@@ -30,9 +30,9 @@ namespace Faolan.Tests
 		private static readonly Dictionary<string, (int Calls, string Why)> Writers = new()
 		{
 			["Faolan/GameServer/Economy/EconomyOutbound.cs"] =
-				(3, "THE choke point itself (GrantItemToBackpack) + TakeItemsFromInventory's per-step clear + "
-				    + "RemoveItemFromBackpack's bag clear (a clear cannot introduce an item, so it cannot tick a collect "
-				    + "goal). The only file allowed to write a GRANT."),
+				(4, "THE choke point itself (GrantItemToBackpack) + TakeItemsFromInventory's per-step clear + "
+				    + "RemoveItemFromBackpack's bag clear + ConsumeFromBackpack's clear of the last one in a stack (a clear "
+				    + "cannot introduce an item, so it cannot tick a collect goal). The only file allowed to write a GRANT."),
 
 			["Faolan/GameServer/Inventory/EquipmentService.cs"] =
 				(2, "a drop (clearing the dropped cell) and the new half of a stack SPLIT. Splitting is the one inventory "

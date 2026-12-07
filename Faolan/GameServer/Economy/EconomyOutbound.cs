@@ -560,9 +560,41 @@ namespace Faolan.GameServer.Economy
 		///     <see cref="GrantItemToBackpack" />.
 		/// </summary>
 		/// <returns>True when an item was there to remove.</returns>
-		public async Task<bool> RemoveItemFromBackpack(INetworkClient client, int slot, uint amountToRemove = 0)
+		/// <remarks>The whole cell goes, stack and all; using up part of a stack is <see cref="ConsumeFromBackpack" />.</remarks>
+		public async Task<bool> RemoveItemFromBackpack(INetworkClient client, int slot)
 		{
-			return await RemoveItemAt(client, ContainerKind.Bag, slot, amountToRemove);
+			return await RemoveItemAt(client, ContainerKind.Bag, slot);
+		}
+
+		/// <summary>
+		///     Uses up <paramref name="amount" /> of the stack in one backpack cell, as eating or drinking a consumable
+		///     does: the rest of the stack stays, persisted and drawn.
+		/// </summary>
+		/// <returns>True when the cell held an item.</returns>
+		/// <remarks>
+		///     Retail answers a use that leaves some of the stack with one DispatchSetItemStat StackSize carrying what is
+		///     left, and the use that takes the last one with StackSize 0 and then a DispatchRemoveItem for the cell. No
+		///     container push follows either (a level 10-13 barbarian capture: Hearty Meal in Bag slot 21, 3 to 2 at frame
+		///     16085, the last one at frames 64639-64641).
+		/// </remarks>
+		public async Task<bool> ConsumeFromBackpack(INetworkClient client, int slot, uint amount = 1)
+		{
+			var characterId = client.Session.Character.Id;
+			var held = await _inventory.GetCharacterItemSlot(characterId, ContainerKind.Bag, slot);
+			if (held == null)
+				return false;
+
+			var size = Math.Max(1u, held.Count);
+			if (size > amount && await _inventory.SetCharacterItemCount(characterId, ContainerKind.Bag, slot, size - amount))
+			{
+				await SendStackSize(client, ContainerKind.Bag, (uint)slot, size - amount);
+				return true;
+			}
+
+			await _inventory.SetCharacterItemSlot(characterId, ContainerKind.Bag, slot, null);
+			await SendStackSize(client, ContainerKind.Bag, (uint)slot, 0);
+			await SendRemoveItem(client, ContainerKind.Bag, (uint)slot);
+			return true;
 		}
 
 		/// <summary>
@@ -604,14 +636,14 @@ namespace Faolan.GameServer.Economy
 		///     Deletes the persisted item in one cell and tells the client: DispatchRemoveItem, then both containers in
 		///     full.
 		/// </summary>
-		private async Task<bool> RemoveItemAt(INetworkClient client, ContainerKind container, int slot, uint amountToRemove = 0)
+		private async Task<bool> RemoveItemAt(INetworkClient client, ContainerKind container, int slot)
 		{
 			var characterId = client.Session.Character.Id;
 			if (await _inventory.GetCharacterItemSlot(characterId, container, slot) == null)
 				return false;
 
 			await _inventory.SetCharacterItemSlot(characterId, container, slot, null);
-			await SendRemoveItem(client, container, (uint)slot, amountToRemove);
+			await SendRemoveItem(client, container, (uint)slot);
 
 			// Retail follows a server-initiated removal with both containers in full, which is exactly this case: the
 			// server took something out of the bag, the player did not move it, and that is the shape the ShacklesOff
