@@ -231,6 +231,52 @@ namespace Faolan.Tests
 			Assert.Equal(CunningStrikeFinisherAckArgs, Convert.ToHexStringLower(ack.Args));
 		}
 
+		// Retail's completion of a Vicious Strike I finisher (combo 225931; 1-10 barbarian, 05:42:34.547 c2s report /
+		// 34.628 s2c answer): the report is the finisher's ack handed back with anim_random added, and the answer echoes
+		// it at seq 0x000F with flags 10 -> 14 and a fresh anim_random (0x734E0FF0 here).
+		private const string ViciousStrikeCompletionReport =
+			"0000005d642cd3d60000c3500131b54f00020000000f0000002708b3c7021043184c20f98901280a3000388be50d40014801520808d086031080df0b581f6082010000" +
+			"00003df1a9fd00000003000000020000000000000000000000c9000bbc47";
+
+		private const string ViciousStrikeCompletionArgs = "08b3c7021043184c20f09fb89a07280e3000388be50d40014801520808d086031080df0b581f608201";
+
+		[Fact]
+		public void ComboCompletionAck_EchoesTheReportAsRetailDoes()
+		{
+			var tail = new byte[] { 1, 2, 3 };
+
+			var ack = BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.ComboCompletionAck(Convert.FromHexString(ViciousStrikeCompletionReport), 0x0131B54F, 0x734E0FF0, tail)));
+
+			Assert.Equal(0x000F, ack.Seq);
+			Assert.Equal(0x0Fu, ack.BehaviorId);
+			Assert.Equal(ViciousStrikeCompletionArgs, Convert.ToHexStringLower(ack.Args));
+			Assert.Equal(tail, ack.Tail);
+		}
+
+		// Retail's abort of a Vicious Strike I finisher reported early (1-10 barbarian): the request (05:54:21.403)
+		// carries activation_time 130, the report reaches the server 0.26 s later (21.665), and the answer (21.743) is
+		// the report at seq 0x0007 with only anim_random replaced (0x05A6B6E4), and the ack's tail (21.487) verbatim.
+		private const string ViciousStrikeEarlyReport =
+			"00000053642cd3d60000c3500131b54f00020000000f0000001d08b3c7021033183920ced501280a3000388be50d40014801581f608201" +
+			"000000003d8106250000000300000000000000000000000000000000000bbc47";
+
+		private const string ViciousStrikeAbortRecord =
+			"642cd3d60000c3500131b54f00070000000f0000001e08b3c7021033183920e4ed9a2d280a3000388be50d40014801581f608201" +
+			"000000003d8106250000000300000000000000200000000000000000000bbc47000000000000000000000000";
+
+		private const string ViciousStrikeAckTail =
+			"000000003d8106250000000300000000000000200000000000000000000bbc47000000000000000000000000";
+
+		[Fact]
+		public void ComboReportAbort_MatchesRetailsAbortOfAnEarlyReport()
+		{
+			var abort = BehaviorControlCenterCodec.Build(BehaviorAcks.ComboReportAbort(Convert.FromHexString(ViciousStrikeEarlyReport), 0x0131B54F,
+				0x05A6B6E4, Convert.FromHexString(ViciousStrikeAckTail)));
+
+			Assert.Equal(ViciousStrikeAbortRecord, Convert.ToHexStringLower(abort));
+		}
+
 		[Fact]
 		public void HitResultAck_OnAPlainSwing_CarriesNoComboHits()
 		{

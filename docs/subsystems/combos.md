@@ -427,8 +427,29 @@ and 23 more — 840 swings in all). Re-derive the whole census with
   Without it the client treats the step as having reached nobody: it re-sends the finisher and holds the finisher's
   key (Overhead, for Cunning Strike) for about the combo's reuse time. `BehaviorAcks.HitResultAck` takes it as
   `comboStep`.
-- **Phases** (the record's `Seq`): c2s `0x03` request → s2c `0x04` ack, and c2s `0x02` → s2c `0x07` is the abort
-  pair (the capture's deliberately failed combos). `commandqueue_client_id` (field 2) is the client's own monotonic
+- **A finisher is closed by a report and its answer.** After a combo finisher (or the single-step Slam) the client
+  sends a second `Combat:Melee` record at request form `0x0002`: the finisher's ack handed back with `anim_random`
+  (field 4) added. It is a report, not a swing. Resolved as a swing, the finisher lands twice and the answer carries
+  seq 3, which the client logs as "Unknown Action Command: 3"; the command never leaves the client's queue, which
+  fills ("Control - CommandQueue is full") and stops sending swings for seconds.
+  - **Time decides the answer, not whether the finisher landed.** Across the 86 reports in the local barbarian and
+    bear shaman captures, every report that reached the server before the finisher's own `activation_time` (its
+    request's field 12, in centiseconds) had run since that request got the seq-`0x0007` abort (32), and every later
+    one got the seq-`0x000F` completion (54), with no exception either way (`tools/capture/decode_combo_reports.py`
+    re-derives it). Aborts follow landed finishers as well as
+    ones with no result.
+  - **The abort** is the report with a fresh `anim_random` and the ack's tail
+    [V3: BehaviorAcksTests.ComboReportAbort_MatchesRetailsAbortOfAnEarlyReport]. **The completion** is the report with
+    `flags` 10 -> 14, a fresh `anim_random` and the ack's tail on 52 of the 54
+    [V3: BehaviorAcksTests.ComboCompletionAck_EchoesTheReportAsRetailDoes]. Above selector 1 (the tail's middle word 1)
+    the extra word carries the selector in a completion and selector - 1 in an abort; this server's acks are always
+    selector 1, so both re-send the ack's tail as is.
+  - The other 2 completions, a Sweep each, echo the report with `flags` and `anim_random` unchanged and the hit results
+    dropped from the tail. `[V0: what selects the echo form of the completion]`
+  - `CombatService.SendComboReportAnswer` applies the rule against the swing's own `activation_time`, timed from the
+    request's arrival, and leaves a report for a command it did not just ack unanswered (logged).
+- **Phases** (the record's `Seq`): c2s `0x03` request → s2c `0x04` ack, and the finisher's c2s `0x02` report →
+  s2c `0x07` abort or `0x0F` completion (above). `commandqueue_client_id` (field 2) is the client's own monotonic
   command counter and `commandqueue_server_id` (field 3) the server's, assigned in the ack — they drift apart
   exactly where the client abandoned a command.
 - `recharge_time` (11) and `activation_time` (12) are **centiseconds**, and both are per (combo, step, animation):

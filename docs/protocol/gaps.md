@@ -122,6 +122,17 @@ is told a creature spawned, never when it will. That closes the "read it off the
 measurement above closes the "infer it from timings" one, and leaves the ticket's own conclusion intact: it needs
 a deliberate stationary capture, per creature.
 
+### What selects the echo form of a combo finisher's completion
+A combo finisher's report (c2s `Combat:Melee` form `0x0002`) is answered by time: the seq-`0x0007` abort before the
+finisher's `activation_time` has run since its request, the seq-`0x000F` completion after
+([`../subsystems/combos.md`](../subsystems/combos.md)). Of the 54 completions in the local barbarian and bear shaman
+captures, 52 carry `flags` 14 and a fresh `anim_random`; 2, both Sweep (3536865) at about 1.09 s, echo the report
+with `flags` 10 and its `anim_random`, and drop the hit results from the tail. Their acks, timing, next command and
+victim (alive in both) match those of Sweep completions that got the usual form. The shared corpus's one
+completion (Hell Strikes II) is also the echo form. The server sends the usual form. Close it by finding what the
+three echo completions share that the 52 do not.
+`[V0: what selects the echo form of the completion]`
+
 ---
 
 ## Minigames / Massive PvP

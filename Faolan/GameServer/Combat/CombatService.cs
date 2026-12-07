@@ -1,17 +1,20 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Server.CsPlayerAgent;
 using Faolan.Core.Progression;
+using Faolan.Core.Protobuf;
 using Faolan.GameServer.Progression;
 using Faolan.GameServer.Quest;
 using Faolan.GameServer.World;
@@ -310,6 +313,50 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     Sends a melee swing's ack and remembers what a combo finisher's report is answered from
+		///     (<see cref="SendComboReportAnswer" />): the command id, the ack's tail, when the request arrived and the
+		///     swing's <c>activation_time</c>.
+		/// </summary>
+		private Task SendMeleeAck(INetworkClient client, uint commandId, long requestTimestamp, BehaviorControlCenterIIR ack)
+		{
+			var session = client.Session;
+			session.LastMeleeAckCommandId = commandId;
+			session.LastMeleeAckTail = ack.Tail;
+			session.LastMeleeRequestTimestamp = requestTimestamp;
+			session.LastMeleeActivationCentiseconds = ack.Args.FromProtobuf<CommandMessage>().ActivationTime;
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(ack));
+		}
+
+		/// <summary>
+		///     Answers a combo finisher's report (a form-0x0002 Combat:Melee record), closing the command in the client's
+		///     queue: retail's completion once the finisher's <c>activation_time</c> has run since its request, its abort
+		///     before then (<see cref="BehaviorAcks.ComboCompletionAck" />). The report is not a swing: nothing is
+		///     resolved, damaged or cast again.
+		/// </summary>
+		/// <remarks>
+		///     A report for a command this server did not just ack is logged and left unanswered rather than given a tail
+		///     retail never pairs with it. This server acks a swing as it arrives, so the report follows its ack.
+		/// </remarks>
+		public Task SendComboReportAnswer(INetworkClient client, byte[] rawPayload, uint commandId)
+		{
+			var session = client.Session;
+			if (session.LastMeleeAckCommandId != commandId || session.LastMeleeAckTail is not { } tail)
+			{
+				_logger.LogWarning("Combo report for command {Command} does not follow its ack (last melee ack: command {Last}); left unanswered.",
+					commandId, session.LastMeleeAckCommandId);
+				return Task.CompletedTask;
+			}
+
+			var elapsed = Stopwatch.GetElapsedTime(session.LastMeleeRequestTimestamp);
+			var completed = elapsed >= TimeSpan.FromMilliseconds(session.LastMeleeActivationCentiseconds * 10.0);
+			var animRandom = (uint)Random.Shared.Next();
+
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(completed
+				? BehaviorAcks.ComboCompletionAck(rawPayload, session.Character.Id, animRandom, tail)
+				: BehaviorAcks.ComboReportAbort(rawPayload, session.Character.Id, animRandom, tail)));
+		}
+
+		/// <summary>
 		///     The melee swing / auto-attack (Combat:Melee, BehaviorId 0x0F). Retail's response sequence (the strickenbla
 		///     combat capture) is: a BehaviorControlCenterIIR acking the behavior (the client blocks on it - without it
 		///     the swing stalls), then a DamageResultIIR hit.
@@ -337,6 +384,7 @@ namespace Faolan.GameServer.Combat
 			if (rawPayload.Length < 26)
 				return false;
 
+			var requestTimestamp = Stopwatch.GetTimestamp();
 			var instance = client.Session.Character.Id;
 
 			// Retail's ack echoes the request args with a field3 "phase" inserted, and the phase value is the request's
@@ -353,7 +401,7 @@ namespace Faolan.GameServer.Combat
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
 			if (!hasEnemyTarget || !WithinMeleeReach(client, targetHandle))
 			{
-				await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, phase)));
+				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.EchoAck(rawPayload, instance, phase));
 				return false;
 			}
 
@@ -410,8 +458,8 @@ namespace Faolan.GameServer.Combat
 
 			// 1) BehaviorControlCenterIIR ack - releases the swing. The record (header, echoed args, 81-byte result
 			// block naming the victim) is BehaviorAcks.HitResultAck's.
-			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage, swingDirection,
-				comboStep: combo is { StepCount: > 1 })));
+			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage, swingDirection,
+				comboStep: combo is { StepCount: > 1 }));
 
 			// 2) DamageResultIIR - the hit / floating number (crits are just a bigger number, same school).
 			await SendDamageNumber(client, targetHandle, instance, damage, school);
