@@ -25,6 +25,13 @@ namespace Faolan.GameServer.Combat
 	///         wire: <c>DispatchSyncRegenDelayed 00</c> follows every <c>DispatchSetIsSprinting 00</c> by 1.00 s, even
 	///         when the sprint has been resumed in between (110.38 stop, 110.93 resume, 111.41 clear).
 	///     </para>
+	///     <para>
+	///         Between those pushes retail mirrors the pool on <c>EnergyIIR</c>
+	///         (<see cref="Faolan.Core.Network.Codecs.Combat.EnergyCodec" />): one with every sprint start or stop, one
+	///         with every regen-delay clear, and one each second while the pool moves (1-10 barbarian: 13029, 12069 a
+	///         second apart into a sprint, 11650 -> 12389 -> 13037 -> 13699 through the refill, then the 14000 push).
+	///         <see cref="EnergyStep.Mirror" /> is that record, never on a step that already pushes.
+	///     </para>
 	/// </remarks>
 	internal sealed class EnergyPool
 	{
@@ -32,6 +39,7 @@ namespace Faolan.GameServer.Combat
 		public const double RegenPerSecond = 655;
 		public const double RegenDelaySeconds = 1.0;
 		public const double PushIntervalSeconds = 5.0;
+		public const double MirrorIntervalSeconds = 1.0;
 
 		// Summed tick lengths drift off the round seconds above (ten 0.1 s steps are not exactly 1.0).
 		private const double Epsilon = 1e-9;
@@ -44,6 +52,8 @@ namespace Faolan.GameServer.Combat
 		private uint _last;
 		private uint _pushed;
 		private double _sincePush;
+		private uint _sent;
+		private double _sinceSent;
 		private double? _regenDelayLeft;
 		private bool _wasSprinting;
 
@@ -52,6 +62,7 @@ namespace Faolan.GameServer.Combat
 		{
 			_last = energy;
 			_pushed = energy;
+			_sent = energy;
 		}
 
 		/// <summary>
@@ -63,6 +74,7 @@ namespace Faolan.GameServer.Combat
 		/// </param>
 		public EnergyStep Step(double seconds, bool sprinting, uint energy, uint max)
 		{
+			var sprintChanged = _wasSprinting != sprinting;
 			if (_wasSprinting && !sprinting)
 				_regenDelayLeft = RegenDelaySeconds;
 			_wasSprinting = sprinting;
@@ -101,9 +113,17 @@ namespace Faolan.GameServer.Combat
 				_sincePush = 0;
 			}
 
+			_sinceSent += seconds;
+			var mirror = !push && (sprintChanged || clearRegenDelay || (energy != _sent && _sinceSent >= MirrorIntervalSeconds - Epsilon));
+			if (push || mirror)
+			{
+				_sent = energy;
+				_sinceSent = 0;
+			}
+
 			_last = energy;
 
-			return new EnergyStep(energy, push, clearRegenDelay);
+			return new EnergyStep(energy, push, clearRegenDelay, mirror);
 		}
 
 		private uint Take(double earned, bool drains, uint room)
@@ -127,5 +147,6 @@ namespace Faolan.GameServer.Combat
 	/// <param name="Energy">The pool after the step.</param>
 	/// <param name="Push">Put the pool on the wire as <see cref="Faolan.Core.Enums.CharacterStatId.Energy" />.</param>
 	/// <param name="ClearRegenDelay">Send <c>DispatchSyncRegenDelayed 00</c>: the post-sprint regen delay just ran out.</param>
-	internal readonly record struct EnergyStep(uint Energy, bool Push, bool ClearRegenDelay);
+	/// <param name="Mirror">Put the pool on the wire as an <c>EnergyIIR</c>: the in-between record of a moving pool.</param>
+	internal readonly record struct EnergyStep(uint Energy, bool Push, bool ClearRegenDelay, bool Mirror);
 }

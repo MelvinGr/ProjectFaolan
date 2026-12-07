@@ -40,20 +40,20 @@ namespace Faolan.Tests
 		[Fact]
 		public void EnergyBody_MatchesExpectedLayout()
 		{
-			var body = EnergyCodec.Build(Target, 0x189C); // stamina 6300
+			var body = EnergyCodec.Build(Target, 0x189C); // energy 6300
 
 			Assert.Equal(17, body.Length);
 			Assert.Equal("40749b8a0000c350021663dd010000189c", Convert.ToHexStringLower(body));
 		}
 
 		[Theory, InlineData(0u), InlineData(6300u)]
-		public void EnergyBody_RoundTrips(uint stamina)
+		public void EnergyBody_RoundTrips(uint energy)
 		{
-			var body = EnergyCodec.Build(Target, stamina);
+			var body = EnergyCodec.Build(Target, energy);
 
 			var parsed = EnergyCodec.Parse(body);
 			Assert.Equal(Target, parsed.Actor);
-			Assert.Equal(stamina, parsed.Stamina);
+			Assert.Equal(energy, parsed.Energy);
 			Assert.Equal(body, EnergyCodec.Build(parsed));
 		}
 

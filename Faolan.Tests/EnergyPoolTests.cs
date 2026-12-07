@@ -138,5 +138,51 @@ namespace Faolan.Tests
 			Assert.True(energy < Max);
 			Assert.True(pool.Step(Tick, false, Max, Max).Push);
 		}
+
+		[Fact]
+		public void AMovingPool_IsMirroredEverySecond_BetweenThePushes()
+		{
+			// Retail, 1-10 barbarian: Energy 13979 on the sprint start, then EnergyIIR 13029 and 12069 a second apart.
+			var pool = new EnergyPool(Max);
+			var energy = Max;
+			var mirrors = new List<uint>();
+			for (var i = 0; i < 30; i++)
+			{
+				var step = pool.Step(Tick, true, energy, Max);
+				energy = step.Energy;
+				Assert.False(step.Push && step.Mirror);
+				if (step.Mirror)
+					mirrors.Add(energy);
+			}
+
+			Assert.Equal(new[] { Max - 1045u, Max - 1995u }, mirrors);
+		}
+
+		[Fact]
+		public void ASprintStopAndTheDelayClear_AreEachMirrored()
+		{
+			var pool = new EnergyPool(Max);
+			var energy = Max;
+			for (var i = 0; i < 5; i++)
+				energy = pool.Step(Tick, true, energy, Max).Energy;
+
+			Assert.True(pool.Step(Tick, false, energy, Max).Mirror); // the stop
+
+			var clear = default(EnergyStep);
+			for (var i = 0; i < 10 && !clear.ClearRegenDelay; i++)
+				clear = pool.Step(Tick, false, energy, Max);
+
+			Assert.True(clear.ClearRegenDelay);
+			Assert.True(clear.Mirror);
+		}
+
+		[Fact]
+		public void AFullIdlePool_IsNeverMirrored()
+		{
+			var pool = new EnergyPool(Max);
+
+			for (var i = 0; i < 100; i++)
+				Assert.False(pool.Step(Tick, false, Max, Max).Mirror);
+		}
 	}
 }

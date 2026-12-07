@@ -511,8 +511,12 @@ pool is full, and the bar fades the moment the sprint key is let go instead of a
 those pushes are ~950/s of sprint drain (13980 -> 9204 over 5.02 s) and ~655/s of regen (9596 -> 14000 over 6.70 s),
 and regen waits 1.0 s after a sprint ends. The pushed value is the pool itself, unscaled (`0x0000369C` for 13980), although the
 client's tooltip divisor for `0xF425C` is 100: a x100 push reads as a pool far above the max, a full bar, which
-fades out mid-sprint. `EnergyPool` (`Faolan/GameServer/Combat/EnergyPool.cs`) is that step,
-pinned by `EnergyPoolTests`.
+fades out mid-sprint. Between the `Energy` pushes retail mirrors the pool on `EnergyIIR` (`0x40749B8A`, `EnergyCodec`):
+one with every `DispatchSetIsSprinting`, one with every `DispatchSyncRegenDelayed 00`, and one each second while the
+pool moves (13029, 12069 a second apart into a sprint; 11650 -> 12389 -> 13037 -> 13699 through a refill). All 8,520
+`EnergyIIR`s in the six local barbarian, bear shaman and priest captures carry the pool (none is part of a hit), and the
+client loads the value into its copy, so an `EnergyIIR` carrying anything else (stamina) resets the bar.
+`EnergyPool` (`Faolan/GameServer/Combat/EnergyPool.cs`) is that step, pinned by `EnergyPoolTests`.
 
 ### The sprint family: four messages, and the server owns the state
 
