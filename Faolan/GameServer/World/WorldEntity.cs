@@ -703,6 +703,13 @@ namespace Faolan.GameServer.World
 
 		public double SegmentAge { get; set; }
 
+		/// <summary>
+		///     True while the segment in flight is a fan-out sidestep (<see cref="WorldState.FanOutSpot" />): a mob already
+		///     in swing range moving off another mob's body. It holds the swing until the step lands, so the client is not
+		///     asked to attack mid-walk.
+		/// </summary>
+		public bool FanningOut { get; set; }
+
 		// A move that has ended on the server with its StopIIR still to send, held until the segment in flight ends.
 		public bool StopPending { get; set; }
 

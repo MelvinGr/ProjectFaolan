@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Faolan.GameServer.World;
@@ -96,6 +97,88 @@ namespace Faolan.Tests
 		public void StandingOnASlot_LeavesTheAttackerInsideMeleeRange()
 		{
 			Assert.True(WorldState.AttackerSlotRadius < WorldState.NpcMeleeRange);
+		}
+
+		[Fact]
+		// An attacker in range with room around it stops and fights where its approach ended.
+		public void AnAttackerWithRoom_HoldsWhereItStands()
+		{
+			var target = Player(TargetHandle);
+			var a = At(Npc(0x101), 2f, 0f);
+			var b = At(Npc(0x102), -2f, 0f);
+
+			Assert.Null(WorldState.FanOutSpot([target, a, b], a, target));
+		}
+
+		[Theory]
+		[InlineData(2)]
+		[InlineData(5)]
+		[InlineData(8)]
+		[InlineData(12)]
+		// A pile-up all arriving on the same point - the clump the approach makes when every mob comes from one side -
+		// resolves, a sidestep at a time over a few ticks, into a fan where nobody stands inside anybody, every one still
+		// in swing range. The pile itself blocks the spots nearest it, so a big one drains over several ticks.
+		public void APileUp_FansOutAroundTheTarget(int count)
+		{
+			var target = Player(TargetHandle);
+			var mobs = Attackers(count).Select(m => At(m, 2f, 0.1f)).ToList();
+			List<WorldEntity> all = [target, .. mobs];
+
+			for (var tick = 0; tick < 10; tick++)
+			{
+				foreach (var mob in mobs)
+				{
+					if (mob.SegmentEnd is { } landed)
+					{
+						mob.Position = landed; // the step walked last tick has landed
+						mob.SegmentEnd = null;
+					}
+				}
+
+				foreach (var mob in mobs)
+					if (WorldState.FanOutSpot(all, mob, target) is { } spot)
+						mob.SegmentEnd = spot;
+			}
+
+			var ends = mobs.Select(m => m.SegmentEnd ?? m.Position).ToList();
+			var gaps = from i in Enumerable.Range(0, ends.Count)
+				from j in Enumerable.Range(i + 1, ends.Count - i - 1)
+				select Horizontal(ends[i], ends[j]);
+			Assert.All(gaps, g => Assert.True(g >= WorldState.NpcBodySpacing - 1e-3f, $"two mobs {g:0.00}u apart"));
+			Assert.All(ends, e => Assert.True(Horizontal(e, target.Position) <= WorldState.NpcMeleeRange));
+		}
+
+		[Fact]
+		// A crowd bigger than the rings hold packs in: once no spot in reach is free the extras hold, overlapping,
+		// rather than walking off the fight.
+		public void TooManyMobs_TheExtrasStayInsideEachOther()
+		{
+			var target = Player(TargetHandle);
+			var mobs = Attackers(40).Select(m => At(m, 2f, 0.1f)).ToList();
+			List<WorldEntity> all = [target, .. mobs];
+
+			var held = 0;
+			foreach (var mob in mobs)
+			{
+				if (WorldState.FanOutSpot(all, mob, target) is { } spot)
+					mob.SegmentEnd = spot;
+				else
+					held++;
+			}
+
+			Assert.True(held > 0);
+			Assert.All(mobs, m => Assert.True(Horizontal(m.SegmentEnd ?? m.Position, target.Position) <= WorldState.NpcMeleeRange));
+		}
+
+		private static WorldEntity At(WorldEntity e, float x, float z)
+		{
+			e.Position = new Vector3(x, 0f, z);
+			return e;
+		}
+
+		private static float Horizontal(Vector3 a, Vector3 b)
+		{
+			return Vector2.Distance(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
 		}
 
 		private static Vector2 Slot(WorldEntity attacker)

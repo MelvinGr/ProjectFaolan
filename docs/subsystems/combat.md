@@ -927,6 +927,15 @@ The walk aims at the slot; the **range check still measures the target**. They d
 radius, so reusing the slot distance would let a mob swing from out of range on one side and refuse a legitimate
 swing on the other. Gated by `AttackerSlotTests`, which compares each crowd size against the retail median above.
 
+**A mob stops where it first comes into swing range**, wherever on the ring that is, so mobs arriving from one
+side still meet on that side. **The fan-out** (`WorldState.FanOutSpot`) separates them: a melee attacker in swing
+range whose centre is within `NpcBodySpacing` (1.2u, ours) of another living NPC takes one sidestep to the nearest
+free spot on two rings around the target (7 spots at 1.5u, 13 at 2.7u, both inside `NpcMeleeRange`), no further
+than `FanOutMaxStep` (4u), and holds its swing until the step lands (`WorldEntity.FanningOut`). Another mob counts
+where it is walking to, so in tick order the first of two overlapping mobs steps off and the second finds room. When
+no spot in reach is free, the extras hold where they are and overlap: a crowd bigger than the rings packs in rather
+than leaving the fight. Ranged attackers and stand-off casters do not fan out.
+
 **Three AI clocks are retail's own** (from the client's tuning sheet RDB 1000516 —
 `docs/rdb/client-tweak-table.md`): `AIDefaults_MaximumChaseRadius` 45 → `NpcLeashRange`,
 `AIDefaults_IrritationForgetPeriod` 4 → `NpcIrritationForgetSeconds`, `AIDefaults_ChaseDeaggroDelayTime` 5 →
