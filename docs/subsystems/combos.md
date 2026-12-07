@@ -412,13 +412,21 @@ and 23 more — 840 swings in all). Re-derive the whole census with
   |---|---|---|
   | 7 | `combo_id` | the `Combos` catalog id, **verbatim** |
   | 8 | `combo_attack_num` | the **0-based step**, absent on the opener (protobuf omits a zero) |
-  | 9 | `combo_attack_hits` | the hit count — never set anywhere in the corpus |
+  | 9 | `combo_attack_hits` | never sent by the client; the server sets it to 1 in its ack (below) |
 
   Across 840 captured swings in 26 captures, all 60 distinct `combo_id` values resolve to a shipped catalog row,
   with zero unknowns, and `combo_attack_num` never once runs past the combo's own step count
   [V3: ComboWireTests.CapturedComboSwings_AllResolveToTheCatalog,
   ComboWireTests.ComboAttackNum_StaysInsideTheCatalogStepSequence]. So the server does not have to match key
   sequences at all — the client says which combo and which step, every swing.
+
+- **The ack of a landed step of a multi-step combo carries `combo_attack_hits = 1`.** Retail's ack echoes the
+  request's `CommandMessage` with the server id (field 3) and field 9 inserted, opener and finisher alike: 1,204 of
+  the 1,222 landed two-step acks in the three local barbarian captures carry it, and none of the 127 landed acks of
+  the single-step Slam or the 379 landed plain swings do [V3: BehaviorAcksTests.HitResultAck_OnAComboStep_EchoesTheArgsAsRetailDoes].
+  Without it the client treats the step as having reached nobody: it re-sends the finisher and holds the finisher's
+  key (Overhead, for Cunning Strike) for about the combo's reuse time. `BehaviorAcks.HitResultAck` takes it as
+  `comboStep`.
 - **Phases** (the record's `Seq`): c2s `0x03` request → s2c `0x04` ack, and c2s `0x02` → s2c `0x07` is the abort
   pair (the capture's deliberately failed combos). `commandqueue_client_id` (field 2) is the client's own monotonic
   command counter and `commandqueue_server_id` (field 3) the server's, assigned in the ack — they drift apart

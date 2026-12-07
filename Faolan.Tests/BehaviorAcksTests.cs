@@ -210,5 +210,36 @@ namespace Faolan.Tests
 
 			Assert.Equal(expected, ack.ReadU32Be(ack.Length - 41 + 13));
 		}
+
+		// Retail's Cunning Strike I finisher (combo 225934, step 1; 1-10 barbarian capture, 05:14:31.867 c2s /
+		// 31.952 s2c). The ack echoes the request's CommandMessage with the server id (f3 = 0x5C) and
+		// combo_attack_hits (f9 = 1) inserted; without f9 the client re-sends the finisher and holds the Overhead key.
+		private const string CunningStrikeFinisherRequest =
+			"00000064642cd3d60000c3500131b54f00030000000f0000001e08ecfd021048280a3000388ee50d4001520808d0860310afb108581e6059" +
+			"000000020000c350000218b10000c350000218c13dc28f5d0000000200000000000000000000000000000000000bbc4b";
+
+		private const string CunningStrikeFinisherAckArgs = "08ecfd021048185c280a3000388ee50d40014801520808d0860310afb108581e6059";
+
+		[Fact]
+		public void HitResultAck_OnAComboStep_EchoesTheArgsAsRetailDoes()
+		{
+			var request = Convert.FromHexString(CunningStrikeFinisherRequest);
+
+			var ack = BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.HitResultAck(request, 0x0131B54F, 0x5C, 0x000218AF, 0x16B0, SwingDirection.Overhead, comboStep: true)));
+
+			Assert.Equal(CunningStrikeFinisherAckArgs, Convert.ToHexStringLower(ack.Args));
+		}
+
+		[Fact]
+		public void HitResultAck_OnAPlainSwing_CarriesNoComboHits()
+		{
+			var request = Convert.FromHexString(CunningStrikeFinisherRequest);
+
+			var ack = BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.HitResultAck(request, 0x0131B54F, 0x5C, 0x000218AF, 0x16B0, SwingDirection.Overhead)));
+
+			Assert.False(ack.Args.FromProtobuf<CommandMessage>().ShouldSerializeComboAttackHits());
+		}
 	}
 }

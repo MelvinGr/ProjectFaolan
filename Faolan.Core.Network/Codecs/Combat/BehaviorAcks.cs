@@ -178,12 +178,26 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///         direction ability (a combo step carries its direction in the catalog, not on the wire). Without it every
 		///         swing reads as "Overhead".
 		///     </para>
+		///     <para>
+		///         <paramref name="comboStep" /> marks a landed step of a multi-step combo, and puts
+		///         <c>combo_attack_hits = 1</c> (CommandMessage field 9) into the echoed args. Retail does this on every
+		///         such step, opener and finisher alike: across the three local barbarian captures it is set on 1,204 of
+		///         the 1,222 landed acks of the two-step combos (Cunning Strike, Vicious Strike, Sweep, Butcher, Stunning
+		///         Punch, Cyclone of Steel, Whirlwind), on none of the 127 landed acks of the single-step Slam and on none
+		///         of the 379 landed plain swings. An ack without it tells the client the step reached nobody, and the client re-sends the
+		///         finisher and holds the Overhead key (Cunning Strike's finisher) for the combo's reuse time.
+		///     </para>
 		/// </remarks>
-		public static BehaviorControlCenterIIR HitResultAck(byte[] rawPayload, uint instance, uint phase, uint victimHandle, uint damage, SwingDirection direction)
+		public static BehaviorControlCenterIIR HitResultAck(byte[] rawPayload, uint instance, uint phase, uint victimHandle, uint damage, SwingDirection direction,
+			bool comboStep = false)
 		{
 			var request = ParseRequest(rawPayload);
+			var args = request.Args.FromProtobuf<CommandMessage>();
+			args.CommandqueueServerId = phase;
+			if (comboStep)
+				args.ComboAttackHits = 1;
 
-			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)BehaviorId.CombatMelee, InsertBehaviorPhaseField(request.Args, phase),
+			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)BehaviorId.CombatMelee, args.ToProtobuf(),
 				HitResultBlock(victimHandle, damage, SwingDirectionCode(direction)));
 		}
 
