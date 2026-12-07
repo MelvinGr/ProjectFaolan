@@ -283,7 +283,7 @@ namespace Faolan.GameServer.World
 				var angle = bearing + i * MinionSpreadRadians;
 				var x = summoner.Position.X + MathF.Cos(angle) * summon.Distance;
 				var z = summoner.Position.Z + MathF.Sin(angle) * summon.Distance;
-				var y = _sim.Terrain?.GroundHeightNear(zone.MapId, x, z, summoner.Position.Y, MinionGroundTolerance) ?? summoner.Position.Y;
+				var y = _sim.Terrain?.StandingHeight(zone.MapId, x, z, summoner.Position.Y, MinionGroundTolerance) ?? summoner.Position.Y;
 				var position = new Vector3(x, y, z);
 				// Facing the player it is sent after.
 				var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(target.Position.X - x, target.Position.Z - z));

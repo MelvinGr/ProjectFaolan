@@ -240,12 +240,16 @@ namespace Faolan.GameServer.World
 				// its bag kept the death Y - 0.6 m under the sand, invisible and unclickable, which broke the quest
 				// that needed it looted, while the beach cells a metre away read 146.1. See RdbHeightmap.HeightNear.
 				//
+				// StandingHeight rather than the ground alone: the heightmap is the ground under every prop, so a kill on
+				// a rock top (a Cunning Pirate executed at Y 200.2 on City of Tortage) put its bag 4.5 m down inside the
+				// rock, its name showing through the stone. The rock's top is nearer the death Y, so the bag sits on it.
+				//
 				// The bag goes beside the body rather than under it: retail offsets it by a flat +0.8 units on Z, a
 				// world-axis offset rather than one rotated by the corpse's facing - 60 of the 65 measured kills land
 				// on (dx, dz) = (0.0, +0.8) exactly, whatever direction the creature was facing. The body lies there
 				// for another half-minute, so a bag placed dead-centre would sit inside the mesh.
 				var dropPos = deadNpc.Position with { Z = deadNpc.Position.Z + LootBagCorpseOffsetZ };
-				var groundY = _sim.Terrain?.GroundHeightNear(deadNpc.MapId, dropPos.X, dropPos.Z, dropPos.Y, MaxLootGroundSnap);
+				var groundY = _sim.Terrain?.StandingHeight(deadNpc.MapId, dropPos.X, dropPos.Z, dropPos.Y, MaxLootGroundSnap);
 				if (groundY is { } ground && MathF.Abs(ground - deadNpc.Position.Y) <= MaxLootGroundSnap)
 					dropPos = dropPos with { Y = ground };
 				else if (groundY is { } refused)
