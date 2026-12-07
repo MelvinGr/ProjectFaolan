@@ -36,6 +36,7 @@ namespace Faolan.Tests
 		// and the character is inserted by the test itself, so nothing is being asserted over the empty seed.
 		private static readonly Dictionary<string, string> Allowed = new()
 		{
+			["ConsumeFromBackpackTests.cs"] = "seeds its own Character and the stack in its bag, then uses from it",
 			["ItemTransferTests.cs"] = "seeds its own Account/Realm/Character scaffold, then moves items between them",
 			["ShacklesOffTests.cs"] = "seeds its own Character and the item on its wrist, then takes it off",
 			["StackingGrantTests.cs"] = "seeds its own Character and the stacks in its bag, then grants onto them",
