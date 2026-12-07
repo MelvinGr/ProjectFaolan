@@ -5,6 +5,7 @@ using Faolan.Core.Constants;
 using Faolan.Core.Enums;
 using Faolan.Core.Helpers;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
@@ -121,6 +122,8 @@ namespace Faolan.GameServer.Combat
 							_logger.LogDebug("Energy regen delay over at {Energy}.", step.Energy);
 						if (step.Push && session.Character != null)
 							await GameWire.SendStatUpdate(client, EnergyStat(session.Energy), session.Character.Id);
+						if (step.Mirror && session.Character != null)
+							await WorldIir.Send(client, EnergyCodec.Build(session.Character.Id, session.Energy));
 
 						// Exhausted rides the pool, not the weave: retail applies it the instant Energy reaches 0 and sends
 						// the end twin on the first push that lifts it back above zero, sprint included

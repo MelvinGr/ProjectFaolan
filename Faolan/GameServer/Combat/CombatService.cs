@@ -312,7 +312,7 @@ namespace Faolan.GameServer.Combat
 		/// <summary>
 		///     The melee swing / auto-attack (Combat:Melee, BehaviorId 0x0F). Retail's response sequence (the strickenbla
 		///     combat capture) is: a BehaviorControlCenterIIR acking the behavior (the client blocks on it - without it
-		///     the swing stalls), then a DamageResultIIR hit, then an EnergyIIR stamina update.
+		///     the swing stalls), then a DamageResultIIR hit.
 		/// </summary>
 		/// <remarks>
 		///     <para>
@@ -422,10 +422,8 @@ namespace Faolan.GameServer.Combat
 			// Cleave: the swing also hits the hostile NPCs clustered around the target.
 			await ApplyMeleeCleave(client, instance, targetHandle, damage);
 
-			// 3) EnergyIIR - the player's stamina after the swing.
-			var player = _sim.GetOrAddPlayerVitals(client);
-			await SendWorldPacket(client, EnergyCodec.Build(instance, player.Stamina));
-
+			// No EnergyIIR follows: it carries the sprint pool, not stamina (EnergyCodec), and no retail hit carries one
+			// after a hit.
 			return true;
 		}
 
@@ -466,8 +464,7 @@ namespace Faolan.GameServer.Combat
 
 		/// <summary>
 		///     Spends the caster's mana for a cast and pushes the caster's own StatUpdate so the mana bar drops - the
-		///     spell/mana analogue of the melee swing's stamina cost. Mana is not carried by EnergyIIR (stamina-only in
-		///     the captures); it rides the vitals stat block. The cost is the spell's own RDB percentage of the pool.
+		///     spell/mana analogue of the melee swing's stamina cost. Mana rides the vitals stat block. The cost is the spell's own RDB percentage of the pool.
 		///     No-op if the player has no mana pool, or if the spell costs nothing.
 		/// </summary>
 		public async Task SpendCasterMana(INetworkClient client, uint spellId, SpellModifiers? modifiers = null)
@@ -1056,8 +1053,8 @@ namespace Faolan.GameServer.Combat
 				: SendStatDamage(client, npcHandle, vitals.Health, -damage, SpellDamageStatId, casterHandle, spellId); // already a base id - see the remarks
 		}
 
-		// The hit side of a swing: DamageResultIIR + the target's live-vitals application + the player's EnergyIIR
-		// stamina update (the retail post-ack trio of the armed swing path).
+		// The hit side of a swing: DamageResultIIR + the target's live-vitals application (the retail post-ack pair of
+		// the armed swing path).
 		private async Task SendSwingDamage(INetworkClient client, uint instance, uint targetHandle, uint damage)
 		{
 			await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
@@ -1066,9 +1063,6 @@ namespace Faolan.GameServer.Combat
 
 			// Cleave: the swing also hits the hostile NPCs clustered around the target.
 			await ApplyMeleeCleave(client, instance, targetHandle, damage);
-
-			var player = _sim.GetOrAddPlayerVitals(client);
-			await SendWorldPacket(client, EnergyCodec.Build(instance, player.Stamina));
 		}
 
 		/// <summary>
