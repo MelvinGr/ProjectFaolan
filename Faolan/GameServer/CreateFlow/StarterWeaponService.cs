@@ -49,8 +49,13 @@ namespace Faolan.GameServer.CreateFlow
 		/// <summary>Retail's gap from the beach IntroDone to the auto-equip: 7.0 s in both captures.</summary>
 		public static readonly TimeSpan AutoEquipDelay = TimeSpan.FromSeconds(7.0);
 
-		/// <summary>The client script group retail starts at IntroDone + 7 s, after the weapon is worn.</summary>
-		public const uint WeaponWornScriptGroup = 3863579;
+		/// <summary>
+		///     The client script group retail starts at IntroDone + 7 s, after the weapon is worn: group 3863579, given
+		///     here as the zigzag wire value <see cref="ScryScriptCodec.Build(uint, uint)" /> takes (2 x 3863579; the
+		///     captured field 3 is <c>b6 d0 d7 03</c>). Retail sends nothing else to the script system between IntroDone's
+		///     StartFixed3d and this group.
+		/// </summary>
+		public const uint WeaponWornScriptGroup = 7727158;
 
 		private readonly IEconomyOutbound _economy;
 		private readonly ICharacterInventoryRepository _inventory;
