@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
@@ -142,6 +143,23 @@ namespace Faolan.Tests
 
 			Assert.Equal(18263u, handIn.ClientScriptId);
 			Assert.False(handIn.ClientScriptOnNpc);
+		}
+
+		// Nadini's destiny dialogue forks by race and then by archetype, and the Mage's Awakening I (10928) is only down
+		// the Aquilonian and Mage branches: "I need your help, Nadini." (2968) leads to the screen answering
+		// "[AQUILONIAN]No, sage..." for an Aquilonian only, and its answer (2948) to "[MAGE]Glyphs on old parchment..."
+		// for a Mage only. Ungated, every class was walked to the Mage trainer.
+		[Fact]
+		public async Task NadinisMageAwakening_IsOnlyDownTheAquilonianMageBranches()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var race = await db.ConversationEdges.SingleAsync(e => e.FromNodeId == 0xE4C25C84 && e.OptionId == 2968 && e.ToNodeId == 0xBF3EB9B6, ct);
+			var archetype = await db.ConversationEdges.SingleAsync(e => e.FromNodeId == 0xBF3EB9B6 && e.OptionId == 2948, ct);
+
+			Assert.Equal(Race.Aquilonian, race.ConditionRace);
+			Assert.Equal(ConanArchetype.Mage, archetype.ConditionArchetype);
 		}
 
 		[Fact]

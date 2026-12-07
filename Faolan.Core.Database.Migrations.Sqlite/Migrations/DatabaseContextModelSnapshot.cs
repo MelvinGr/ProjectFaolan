@@ -1089,10 +1089,19 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("Id")
                         .HasColumnType("INTEGER");
 
+                    b.Property<byte?>("ConditionArchetype")
+                        .HasColumnType("INTEGER");
+
                     b.Property<uint?>("ConditionQuestId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("ConditionQuestState")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<byte?>("ConditionRace")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<byte?>("ConditionSex")
                         .HasColumnType("INTEGER");
 
                     b.Property<uint>("FromNodeId")
@@ -1117,7 +1126,13 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
 
                     b.ToTable("ConversationEdges", t =>
                         {
+                            t.HasCheckConstraint("CK_ConversationEdge_ConditionArchetype", "ConditionArchetype IN (0, 1, 2, 3, 4)");
+
                             t.HasCheckConstraint("CK_ConversationEdge_ConditionQuestState", "ConditionQuestState IN (0, 1)");
+
+                            t.HasCheckConstraint("CK_ConversationEdge_ConditionRace", "ConditionRace IN (1, 2, 3, 10)");
+
+                            t.HasCheckConstraint("CK_ConversationEdge_ConditionSex", "ConditionSex IN (0, 1, 2, 3)");
                         });
                 });
 

@@ -426,14 +426,16 @@ namespace Faolan.GameServer.Dialogue
 		/// </remarks>
 		private async Task<ConversationEdge?> PickConversationEdge(INetworkClient client, uint fromNodeId, uint optionId)
 		{
-			var branches = Array.FindAll(await _database.GetConversationEdges(fromNodeId), e => e.OptionId == optionId);
+			var character = client.Session.Character;
+			var branches = ForPlayer((await _database.GetConversationEdges(fromNodeId)).Where(e => e.OptionId == optionId), character);
 			if (branches.Length == 0 && optionId != 0)
 			{
 				// A greeting variant with the very menu of another is the same point in the NPC's script, so it answers
 				// the way that one does, gates and all (SameMenuBranches).
-				var sameMenu = SameMenuBranches(await _database.GetSameOptionEdgesElsewhere(fromNodeId, optionId), await _database.GetConversationContentKey(fromNodeId));
+				var sameMenu = SameMenuBranches(ForPlayer(await _database.GetSameOptionEdgesElsewhere(fromNodeId, optionId), character),
+					await _database.GetConversationContentKey(fromNodeId));
 				if (!sameMenu.Any(e => e.ConditionQuestId != null))
-					return await SameOptionElsewhere(fromNodeId, optionId);
+					return await SameOptionElsewhere(fromNodeId, optionId, character);
 
 				_logger.LogInformation("Conversation: option {Option} was never walked out of screen 0x{Node:X8}; taking the gated branches of a screen with the same menu.", optionId,
 					fromNodeId);
@@ -445,7 +447,6 @@ namespace Faolan.GameServer.Dialogue
 			if (branches.Length == 1)
 				return branches[0];
 
-			var character = client.Session.Character;
 			var quests = character == null
 				? []
 				: await _database.GetCharacterQuests(character.Id);
@@ -488,12 +489,12 @@ namespace Faolan.GameServer.Dialogue
 		///         same condition.
 		///     </para>
 		/// </remarks>
-		private async Task<ConversationEdge?> SameOptionElsewhere(uint fromNodeId, uint optionId)
+		private async Task<ConversationEdge?> SameOptionElsewhere(uint fromNodeId, uint optionId, Character? character)
 		{
 			if (optionId == 0)
 				return null;
 
-			var elsewhere = await _database.GetSameOptionEdgesElsewhere(fromNodeId, optionId);
+			var elsewhere = ForPlayer(await _database.GetSameOptionEdgesElsewhere(fromNodeId, optionId), character);
 			var borrowed = BorrowSameOption(elsewhere, await _database.GetConversationContentKey(fromNodeId));
 			if (borrowed != null)
 				_logger.LogInformation("Conversation: option {Option} was never walked out of screen 0x{Node:X8}; taking the branch the same option takes elsewhere (to 0x{To:X8}).",
@@ -721,6 +722,28 @@ namespace Faolan.GameServer.Dialogue
 			return forThisNpc.Length > 0
 				? forThisNpc
 				: roots;
+		}
+
+		/// <summary>
+		///     The branches <paramref name="character" /> may take: those whose player gates (archetype, race, sex) all
+		///     admit it, the most specific first.
+		/// </summary>
+		/// <remarks>
+		///     A branch gated on another kind of player leads to a screen whose answers retail offers that player only
+		///     (<see cref="ConversationEdge.ConditionArchetype" />), so it is never taken; with no character, only branches
+		///     without player gates are. Ordering the specific ones first is what lets them win over a general branch under
+		///     the same quest gate: <see cref="PickByLatestQuest{T}" /> keeps the first of equal ranks, and the
+		///     unconditional fallback is the first branch without a quest gate.
+		/// </remarks>
+		internal static ConversationEdge[] ForPlayer(IEnumerable<ConversationEdge> branches, Character? character)
+		{
+			return ForPlayer(branches, character == null ? null : ConanArchetypes.ArchetypeOf(character.Class), character?.Race, character?.Sex);
+		}
+
+		/// <inheritdoc cref="ForPlayer(IEnumerable{ConversationEdge}, Character)" />
+		internal static ConversationEdge[] ForPlayer(IEnumerable<ConversationEdge> branches, ConanArchetype? archetype, Race? race, Sex? sex)
+		{
+			return [.. branches.Where(e => e.AdmitsPlayer(archetype, race, sex)).OrderByDescending(e => e.PlayerGateCount)];
 		}
 
 		/// <summary>

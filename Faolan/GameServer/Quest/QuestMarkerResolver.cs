@@ -562,7 +562,7 @@ namespace Faolan.GameServer.Quest
 			if (!_graphs.TryGetValue(npcTemplateId, out var graph))
 				_graphs[npcTemplateId] = graph = await _npcs.GetConversationGraph(npcTemplateId);
 
-			return DialogueGatedGrants(graph.Entries, graph.Edges, context.Quests, context.Character.MapId);
+			return DialogueGatedGrants(graph.Entries, graph.Edges, context.Quests, context.Character.MapId, context.Character);
 		}
 
 		/// <summary>
@@ -577,7 +577,7 @@ namespace Faolan.GameServer.Quest
 		///     harvest gap leaves the marker as the line rule decides rather than darkening it.
 		/// </remarks>
 		internal static IReadOnlySet<uint> DialogueGatedGrants(ConversationEntry[] entries, IReadOnlyCollection<ConversationEdge> edges,
-			IReadOnlyCollection<CharacterQuest> quests, uint? mapId)
+			IReadOnlyCollection<CharacterQuest> quests, uint? mapId, Character? character = null)
 		{
 			var byNode = edges.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
 
@@ -593,12 +593,14 @@ namespace Faolan.GameServer.Quest
 					openings.Add(opening.NodeId);
 			}
 
-			everything.ExceptWith(Walk(openings, byNode, quests));
+			everything.ExceptWith(Walk(openings, byNode, quests, character));
 			return everything;
 		}
 
-		// Null `quests` walks every branch, gated or not: what the dialogue can give under any quest state.
-		private static HashSet<uint> Walk(IEnumerable<uint> roots, Dictionary<uint, ConversationEdge[]> byNode, IReadOnlyCollection<CharacterQuest>? quests)
+		// Null `quests` walks every branch, gated or not: what the dialogue can give under any quest state, to any
+		// player. With `quests` the walk is the player's own, so a branch gated on another kind of player is not taken.
+		private static HashSet<uint> Walk(IEnumerable<uint> roots, Dictionary<uint, ConversationEdge[]> byNode, IReadOnlyCollection<CharacterQuest>? quests,
+			Character? character = null)
 		{
 			var grants = new HashSet<uint>();
 			var seen = new HashSet<uint>();
@@ -610,7 +612,9 @@ namespace Faolan.GameServer.Quest
 
 				foreach (var option in outgoing.GroupBy(e => e.OptionId))
 				{
-					var branches = option.ToArray();
+					var branches = quests == null
+						? option.ToArray()
+						: ConversationService.ForPlayer(option, character);
 					IEnumerable<ConversationEdge> taken = quests == null || branches.Length == 1
 						? branches
 						: [ConversationService.PickByLatestQuest(branches, quests) ?? Array.Find(branches, e => e.ConditionQuestId == null)];
