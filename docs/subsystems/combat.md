@@ -81,6 +81,14 @@ that one. Reading it that way leaves the median at 33.18 s but drops the minimum
    **Except** `NpcRoute.NoRespawn` creatures (summons, ambient pool members): they leave the world
    (`NpcCorpseRemoved`) when the corpse sequence ends instead of waiting out a timer they never use.
 
+**A take that a full backpack refuses keeps the loot window open.** Retail answers a refused Take All with a
+`FeedbackIIR` naming the client's own string LDB 100/113319468, "Your inventory is full!" (flag 2,
+`Feedbacks.InventoryFull`), then an empty `LootRemoveItems`, and sends no close: the window keeps showing the loot,
+and every further click gets the same two messages. That is 34 of 34 refusals in the level 18-20 barbarian capture
+(one bag clicked 28 times, frames 100458-100481). `LootService` returns each item that does not fit to its bag slot
+and answers the same way; a take that grants part of the bag lists the granted slots in the removal, and a refused
+drag gets the same answer, neither of which is captured.
+
 **A respawn comes back on a new entity handle**, which is why it takes a moment to see. A handle is stable for
 as long as an entity *lives* — the same one re-spawns at identical coords across interest churn — so the natural
 test, `death(H)` then `spawn(H)`, looks right and finds nothing at all. The revived creature is a new entity with a

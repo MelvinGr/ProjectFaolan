@@ -86,8 +86,8 @@ namespace Faolan.Tests
 			var f = FeedbackCodec.Parse(body);
 			Assert.Equal(0x01316e71u, f.Handle);
 			Assert.Equal((byte)0x01, f.Env);
-			Assert.Equal(100u, f.Value);
-			Assert.Equal(0x096a3a84u, f.Source);
+			Assert.Equal(100u, f.Category);
+			Assert.Equal(0x096a3a84u, f.StringId);
 			Assert.Equal((byte)0x01, f.Flag);
 			Assert.Equal(body, FeedbackCodec.Build(f));
 		}

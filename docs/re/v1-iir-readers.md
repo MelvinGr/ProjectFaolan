@@ -10,7 +10,7 @@ read `std::string`. Body = the carrier `[len][subop][0xC350][handle][env]` then 
 | **RegenIIR** | `0x28D0AC99` | `FUN_0079dea0` | `[i32 hpDelta][i32 manaDelta][i32 staminaDelta]` — the apply method `FUN_0079dd10` adds each to a current vital (health 0x1B, mana 0x1FA, stamina 0x1F8), ×100 wire scale. Retail's per-tick regen channel | 1045/1045 = 12 B |
 | **LockedToChangedIIR** | `0x6B0AEC58` | `FUN_007a0630` | `[u32 a][u32 b]` (target-lock pair) | 78/78 = 8 B |
 | **ChainKillIIR** | `0x0EED7068` | `FUN_0079c0b0` | `[u32]` | 30/30 = 4 B |
-| **FeedbackIIR** | `0xBA1FD222` | `FUN_0079f8e0` | `[u32][u32][u32]` + uses the env byte | 21/21 = 13 B (3×u32 + 1) |
+| **FeedbackIIR** | `0xBA1FD222` | `FUN_0079f8e0` | `[u32 0][u32 LDB category][u32 LDB string id][u8 flag]` + uses the env byte: one client string as feedback (100/113319468 = "Your inventory is full!") | 21/21 = 13 B (3×u32 + 1) |
 | **CrimeIIR** | `0xC7954504` | `FUN_0148c9f0` | env-gated: `[u32]` **iff** env==1, else empty | 3/3 = 5 B (env==1) |
 | **SpellBookIIR** | `0x6BA10936` | `FUN_00795ba0` | `[u32]` (triggers a spellbook refresh on the handle) | 8/8 = 4 B |
 | **SetShadowCoverageIIR** | `0xD6C1F0CC` | `FUN_007a8910` | `[u32 percent]` — how much shadow the character stands in, **client-sent**; the env byte is the direction (c2s `0x01` / s2c echo `0x00`) | 4/4 = 4 B |

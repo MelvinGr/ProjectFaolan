@@ -3,9 +3,9 @@ using System.Threading.Tasks;
 using Faolan.Core;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Economy;
 using Faolan.Core.Network.Protocol;
-using Faolan.Core.Network.Server.ChatServer;
 using Faolan.GameServer.Economy;
 using Faolan.GameServer.Quest;
 using Microsoft.Extensions.Logging;
@@ -35,21 +35,18 @@ namespace Faolan.GameServer.World
 	/// </remarks>
 	public sealed class LootService
 	{
-		private readonly IChatServerDispatcher _chat;
 		private readonly ICharacterInventoryRepository _database;
 		private readonly IEconomyOutbound _outbound;
 		private readonly ILogger _logger;
 		private readonly QuestProgressionService _questProgression;
 		private readonly LootBroadcaster _loot;
 
-		public LootService(LootBroadcaster loot, IEconomyOutbound outbound, ICharacterInventoryRepository database, QuestProgressionService questProgression,
-			IChatServerDispatcher chat, ILogger logger)
+		public LootService(LootBroadcaster loot, IEconomyOutbound outbound, ICharacterInventoryRepository database, QuestProgressionService questProgression, ILogger logger)
 		{
 			_loot = loot;
 			_outbound = outbound;
 			_database = database;
 			_questProgression = questProgression;
-			_chat = chat;
 			_logger = logger;
 		}
 
@@ -72,19 +69,19 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     A take left items in the bag because the backpack is full: say so once, and close the window.
+		///     A take left items in the bag because the backpack is full: show the client's own "Your inventory is full!"
+		///     line and leave the window open.
 		/// </summary>
 		/// <remarks>
-		///     Left open, the window still shows the bounced items while the client's loot-all keeps firing at a
-		///     backpack that cannot take them. Closing it leaves the bag in the world, so the player frees a slot and
-		///     opens it again.
+		///     Retail answers a refused Take All with <see cref="Feedbacks.InventoryFull" />, then an empty
+		///     LootRemoveItems, and never closes the window: it still shows what did not fit, and every further click is
+		///     answered the same way (34 of 34 refusals in the level 18-20 barbarian capture, frames 100363-100481 for
+		///     one bag). A take that grants part of the bag and a refused drag are not captured; they get the same
+		///     answer, with the granted slots in the removal.
 		/// </remarks>
-		private async Task RefuseForFullBackpack(INetworkClient client, uint bagHandle)
+		private static Task RefuseForFullBackpack(INetworkClient client)
 		{
-			if (client.Session.Character is { } character)
-				await _chat.SendSystemMessage(character.Id, "You have no room for that - free a slot and loot it again.");
-
-			await _loot.CloseLootWindow(client, bagHandle);
+			return WorldIir.Send(client, FeedbackCodec.Build(Feedbacks.InventoryFull(client.Session.Character.Id)));
 		}
 
 		/// <summary>The client closed the loot window without taking everything.</summary>
@@ -134,12 +131,15 @@ namespace Faolan.GameServer.World
 				_logger.LogInformation("Loot: granted {Granted} of {Count} item(s) from bag 0x{Bag:X8} to {Player}.", granted.Count, items.Count, bagHandle, client.Session.Character?.Name);
 			}
 
+			// The refusal goes out before the confirm, as retail orders them.
+			if (granted.Count < items.Count)
+				await RefuseForFullBackpack(client);
+
 			// Confirm the take in one message listing every slot the player received; retail's loot-all names them all,
 			// the contiguous run [0..n-1]. A slot whose item bounced off a full backpack is left out, since naming it
-			// clears it from the window while the bag still holds it. A bag emptied this way is consumed and faded.
+			// clears it from the window while the bag still holds it, so a take that granted nothing confirms an empty
+			// list. A bag emptied this way is consumed and faded; one that still holds items stays open.
 			await _loot.AfterLootTake(client, bagHandle, [.. granted]);
-			if (granted.Count < items.Count)
-				await RefuseForFullBackpack(client, bagHandle);
 		}
 
 		/// <summary>Credits the bag's coins to the player's wallet.</summary>
@@ -197,8 +197,9 @@ namespace Faolan.GameServer.World
 			var item = _loot.Bags.TakeBagItem(client, bagHandle, (int)itemIndex);
 			if (item != null && !await GrantLootedItem(client, bagHandle, item.Value, (int)itemIndex, (int)desiredPosition))
 			{
-				// The item went back to its slot, so the window keeps showing it: no removal to confirm.
-				await RefuseForFullBackpack(client, bagHandle);
+				// The item went back to its slot, so the window keeps showing it: the removal names no slot.
+				await RefuseForFullBackpack(client);
+				await _loot.AfterLootTake(client, bagHandle);
 				return;
 			}
 
