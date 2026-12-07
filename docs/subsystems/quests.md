@@ -1192,6 +1192,17 @@ about Nadini (7363). The talk trigger takes the first goal on that NPC that is s
 (`QuestProgress.MatchingGoals`), so the second visit reaches the second goal rather than re-matching the finished
 first one.
 
+### The escort starts after the freeing dialogue closes
+
+The talk stage that frees the escortee completes while her window is still open, because retail completes it as
+soon as the turn-in text is sent. The release waits until the window closes. That close is
+`KnubotCloseChatWindow`. Retail then sends CombatMode 1 after 1.0 s, the slot-5 struggle abort and the slot-9
+locomotion after 1.2 s, and the slot-5 142007 emote after 3.2 s. Her first follow MoveTask comes 5.8–6.2 s after the
+close. This timing is the same in three captures: 1-5 ranger frames 2972-3083, 1-5 priest of mitra frames
+3811-3919 and 1-10 barbarian frames 5859-5958. The server holds
+the release on `ConversationEndAction` until the dialogue ends. Then `TortageIntroService.PlayEscorteeFreed` replays
+it on that clock. An escort stage completed with no window open (a GM solve) plays it out at once.
+
 ### The escort ends at the city door, and the farewell follows the completion
 
 Decoded from `xxx_mage-necromancer_login_play1_beach-to-enter-tortage_city` (and identical in the `mage-demo`

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Threading;
@@ -234,6 +235,12 @@ namespace Faolan.Core.Network
 		// Greetings for this handle are suppressed until the player re-selects the NPC - a SelectDeselect clears it and
 		// counts as fresh intent to talk. Null when nothing is suppressed.
 		uint? ConversationEndedNpcHandle { get; set; }
+
+		// Work held until the active dialogue closes, however it closes (a terminal screen or the player's ESC), and
+		// then started once. Retail plays a rescued escortee's release out after her window shuts, not while the player
+		// is still reading it. Null when nothing is waiting.
+		Action? ConversationEndAction { get; set; }
+
 		// The NPC of the ACTIVE dialogue, or null when no conversation is open.
 		uint? ConversationNpcHandle { get; set; }
 
@@ -419,6 +426,7 @@ namespace Faolan.Core.Network
 		public Dictionary<uint, long> ComboReadyAt { get; } = [];
 		public uint? ConversationAgentInstance { get; set; }
 		public uint? ConversationEndedNpcHandle { get; set; }
+		public Action? ConversationEndAction { get; set; }
 		public uint? ConversationNpcHandle { get; set; }
 		public int? ConversationTradeAfterSequence { get; set; }
 		public uint? ConversationTriggerObjectId { get; set; }

@@ -1150,6 +1150,14 @@ namespace Faolan.GameServer.Dialogue
 			client.Session.ConversationNpcHandle = null;
 			client.Session.ConversationAgentInstance = null;
 			client.Session.ConversationTradeAfterSequence = null;
+
+			// Whatever was held for the window to shut runs now, once. It schedules its own work rather than doing it
+			// here, so ending a conversation stays synchronous and cheap.
+			if (client.Session.ConversationEndAction is { } onEnd)
+			{
+				client.Session.ConversationEndAction = null;
+				onEnd();
+			}
 		}
 
 		public static Task SendConversationClose(INetworkClient client, uint? npcHandle = null)

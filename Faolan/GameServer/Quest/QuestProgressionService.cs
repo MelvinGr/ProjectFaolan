@@ -995,12 +995,30 @@ namespace Faolan.GameServer.Quest
 			// e.g. Casilda 9411) rather than a hard-coded name; the player's world handle is its ClientInstance.
 			if (nextGoal is { GoalType: QuestGoalType.Escort, TrailingRefId: not 0 })
 			{
-				_outbound.SetNpcFollowByTemplate(character.MapId, nextGoal.TrailingRefId, character.Id, true);
 				// After-quest world effects now that the escort is active - the beach chain-wall collision drops,
-				// data-driven off WorldObject.EffectQuestId and map-scoped, so it no-ops off the beach. Then clear the
-				// escortee's captive struggle pose so she stands and walks as she follows.
+				// data-driven off WorldObject.EffectQuestId and map-scoped, so it no-ops off the beach.
 				await _outbound.ApplyQuestWorldEffects(client);
-				await _tortageIntro.ClearCasildaCaptivePose(client);
+
+				// The release itself - unchained, a little emote, then the follow - waits for the freeing dialogue to
+				// close, as retail's does (TortageIntroService.FreedUnchainDelay). The stage completes while the window
+				// is still open, because retail completes it the moment the turn-in text is on the wire; a stage
+				// completed with no window open (a GM solve) plays it out at once.
+				var mapId = character.MapId;
+				var characterId = character.Id;
+				var escorteeTemplateId = nextGoal.TrailingRefId;
+				void Release()
+				{
+					_tortageIntro.PlayEscorteeFreed(client, () =>
+					{
+						_outbound.SetNpcFollowByTemplate(mapId, escorteeTemplateId, characterId, true);
+						return Task.CompletedTask;
+					});
+				}
+
+				if (client.Session.ConversationNpcHandle is not null)
+					client.Session.ConversationEndAction = Release;
+				else
+					Release();
 			}
 
 			_logger.LogInformation("Quest {Quest} completed for {Char}; superseded by {Next} (goal {Type}, target {Target}).", quest.QuestId, character.Name, nextQuestId, nextGoal?.GoalType,

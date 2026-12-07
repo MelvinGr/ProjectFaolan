@@ -34,13 +34,10 @@ namespace Faolan.Tests
 			Assert.Equal(expected, Convert.ToHexStringLower(bytes));
 		}
 
-		// Freeing Casilda takes two records, and we shipped one - so she followed the player still playing the
-		// chained struggle. A registration is per slot and the struggle lives in slot 5, so writing her locomotion
-		// into slot 9 adds a behaviour rather than replacing the looping one.
-		//
-		// Retail's rescue is three consecutive records on her handle 0x00017ED0 in
-		// Hoxxling_mage-heraldofxotli_login_gameplay - idx 2104 (slot 7, an end stamp), 2106 (slot 9, locomotion) and
-		// 2110 (slot 5, 142007). This pins the one that was missing, byte-exact against frame 1847.
+		// Casilda's freed emote, played on slot 5 about two seconds after she is unchained (see
+		// TortageIntroService.FreedUnchainDelay). Retail's rescue on her handle 0x00017ED0 in
+		// Hoxxling_mage-heraldofxotli_login_gameplay is idx 2104 (the struggle abort), 2106 (slot 9, locomotion) and
+		// 2110 (slot 5, 142007); this pins 2110, byte-exact against frame 1847.
 		//
 		// Its sibling 2106 is deliberately not pinned here: the captured record carries a full behaviour-state tail
 		// (six NullIdentity pairs + three trailing ones, 124 bytes) where we send the short 20-byte bound form. That
@@ -52,6 +49,17 @@ namespace Faolan.Tests
 			var bytes = BehaviorControlCenterCodec.Build(BehaviorAnimations.Registration(0x00017ED0, 5, 142007, 8, 24, 0, field12: 260));
 
 			Assert.Equal("642cd3d60000c35000017ed00004000000050000000d08b7d508180828183000608402", Convert.ToHexString(bytes).ToLowerInvariant());
+		}
+
+		// The abort that ends her chained struggle at the rescue, byte-exact against frame 3819 of the 1-5 priest of
+		// mitra capture (her handle 0x00000CDB, the captive registration it ends at phase 6). Without it she stands up
+		// still struggling until the freed emote overwrites slot 5 two seconds later.
+		[Fact]
+		public void CasildasStruggleAbort_MatchesCapture()
+		{
+			var bytes = BehaviorControlCenterCodec.Build(Faolan.GameServer.Scripting.TortageIntroService.CaptiveStruggleAbort(0x00000CDB, phase: 6));
+
+			Assert.Equal("642cd3d60000c35000000cdb0007000000050000001008c4dd09180620b1d7839c06281c3000", Convert.ToHexStringLower(bytes));
 		}
 
 
