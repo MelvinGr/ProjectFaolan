@@ -35,7 +35,7 @@ encoding rules for the fields inside are in [`04-encoding.md`](../04-encoding.md
 | V3 | `DoorFullUpdateIIR` | `0x33A56FB0` | `WorldObjectCodec` | [V3: WorldObjectCodecTests.DynelFullUpdate_RoundTripsByteExact] |
 | V3 | `EnergyIIR` | `0x40749B8A` | `EnergyCodec` | [V3: EnergyCodecTests.EnergyBody_MatchesExpectedLayout] |
 | V3 | `FeatIIR` | `0x28DA68A0` | `FeatCodec` | [V3: FeatCodecTests.Build_MatchesTheCapturedAck] |
-| V3 | `FeedbackIIR` | `0xBA1FD222` | `FeedbackCodec` | [V3: CreateEditorRecordTests.FeedbackIir_MatchesCapturedBytes] |
+| V3 | `FeedbackIIR` | `0xBA1FD222` | `FeedbackCodec` | [V3: LootRefusalFeedbackTests.InventoryFull_MatchesTheCapturedRefusal] |
 | V3 | `FormatFeedbackIIR` | `0x8D5A8B6B` | `FormatFeedbackCodec` | [V3: FormatFeedbackCodecTests.HostileActionLostGrace_MatchesCapture] |
 | V3 | `FullPlayerCharacterIIR` | `0x737A6DF9` | `FullPlayerCharacterCodec` | [V3: FullPlayerCharacterCodecTests.WriterOutput_SplitsBackIntoItsOwnInputs] |
 | V3 | `GameActionListIIR` | `0xF508F4C1` | `GameActionListCodec` | [V3: GameActionListCodecTests.StartClientSideScryScript_MatchesCapture] |
