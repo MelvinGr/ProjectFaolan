@@ -1743,19 +1743,28 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     How far apart (horizontal) two mobs' centres must be before neither counts as standing inside the other.
-		///     Ours: a humanoid's body width. Retail's own crowds sit 0.83-2.11u apart at their closest pair
-		///     (`--report melee-crowd`), and fewer than 1% of its pairs are inside 0.5u.
 		/// </summary>
-		internal const float NpcBodySpacing = 1.2f;
+		/// <remarks>
+		///     Retail's floor, measured by `--report melee-crowd` over 44,098 walking NPC-NPC pairs crowding a player:
+		///     the closest walking pair settles at a median 0.87-0.92u once a crowd reaches seven to nine mobs (1.05u at
+		///     six, 1.15u at five), and only 4.8% of all walking pairs are inside 1.0u. A floor above that would hold a
+		///     big crowd further apart than retail does; smaller crowds come out wider anyway, since a mob with room
+		///     does not move.
+		/// </remarks>
+		internal const float NpcBodySpacing = 0.9f;
 
 		/// <summary>
 		///     The rings a crowded melee attacker fans out onto, as (radius, spots): both inside
 		///     <see cref="NpcMeleeRange" />, so a sidestep never takes it out of the fight, with the spots on each ring
-		///     at least <see cref="NpcBodySpacing" /> apart, and the rings themselves a body apart so a spot on one never
-		///     sits inside a spot on the other. Twenty spots in all; a crowd bigger than that overlaps.
+		///     at least <see cref="NpcBodySpacing" /> apart. Twenty-eight spots in all; a crowd bigger than that overlaps.
 		/// </summary>
-		private static readonly (float Radius, int Spots)[] FanOutRings =
-			[(NpcContactRange, 7), (NpcContactRange + NpcBodySpacing, 13)];
+		/// <remarks>
+		///     The radii bracket where retail's walking crowd members stand from their player (`--report melee-crowd`,
+		///     20,561 samples in crowds of three or more): the inner ring is the stop distance and sits on that
+		///     distribution's p10 (1.38u), the outer one on its median (2.73u). They are 1.2u apart, so a spot on one never
+		///     sits inside a spot on the other.
+		/// </remarks>
+		private static readonly (float Radius, int Spots)[] FanOutRings = [(NpcContactRange, 10), (2.7f, 18)];
 
 		/// <summary>
 		///     The longest sidestep a crowded attacker takes; a free spot further round the ring is left alone rather than

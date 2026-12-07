@@ -115,6 +115,7 @@ namespace Faolan.Tests
 		[InlineData(5)]
 		[InlineData(8)]
 		[InlineData(12)]
+		[InlineData(16)]
 		// A pile-up all arriving on the same point - the clump the approach makes when every mob comes from one side -
 		// resolves, a sidestep at a time over a few ticks, into a fan where nobody stands inside anybody, every one still
 		// in swing range. The pile itself blocks the spots nearest it, so a big one drains over several ticks.

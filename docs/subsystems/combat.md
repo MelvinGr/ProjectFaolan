@@ -929,12 +929,17 @@ swing on the other. Gated by `AttackerSlotTests`, which compares each crowd size
 
 **A mob stops where it first comes into swing range**, wherever on the ring that is, so mobs arriving from one
 side still meet on that side. **The fan-out** (`WorldState.FanOutSpot`) separates them: a melee attacker in swing
-range whose centre is within `NpcBodySpacing` (1.2u, ours) of another living NPC takes one sidestep to the nearest
-free spot on two rings around the target (7 spots at 1.5u, 13 at 2.7u, both inside `NpcMeleeRange`), no further
+range whose centre is within `NpcBodySpacing` (0.9u) of another living NPC takes one sidestep to the nearest
+free spot on two rings around the target (10 spots at 1.5u, 18 at 2.7u, both inside `NpcMeleeRange`), no further
 than `FanOutMaxStep` (4u), and holds its swing until the step lands (`WorldEntity.FanningOut`). Another mob counts
 where it is walking to, so in tick order the first of two overlapping mobs steps off and the second finds room. When
 no spot in reach is free, the extras hold where they are and overlap: a crowd bigger than the rings packs in rather
 than leaving the fight. Ranged attackers and stand-off casters do not fan out.
+
+The numbers come from the same report's walking population. The spacing is the floor retail's big crowds settle
+at: the closest walking pair is a median 0.87-0.92u for seven to nine mobs (1.05u at six), and 4.8% of walking
+pairs are inside 1.0u. The ring radii bracket the measured distance from a walking crowd member to its player:
+p10 1.38u for the inner ring, median 2.73u for the outer.
 
 **Three AI clocks are retail's own** (from the client's tuning sheet RDB 1000516 —
 `docs/rdb/client-tweak-table.md`): `AIDefaults_MaximumChaseRadius` 45 → `NpcLeashRange`,
