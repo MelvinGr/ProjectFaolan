@@ -885,8 +885,8 @@ A chase that walks every attacker to `NpcContactRange` of the target's *exact* p
 offset, stacks N attackers inside one sphere (in-client, five `Tortage Pirate`s on one player settle 0.03u-0.46u
 apart).
 
-The geometry is **measured, not designed** — `--report melee-crowd`, 25,638 NPC-NPC pairs across 75 captures. The
-method is worth reusing:
+The geometry is **measured, not designed** — `--report melee-crowd`, 25,638 NPC-NPC pairs across 75 captures (the data
+repo's captures at commit `55aeefa`; the fan-out below is measured on a larger set). The method is worth reusing:
 
 - It does not go through attack records. Its sibling `ranged-standoff` established that a mob's `Combat:*`
   BCC carries an empty target list, so "who is attacking whom" is not recoverable that way. It does not need to
@@ -927,6 +927,30 @@ fights while the attackers' relative spacing is untouched.
 The walk aims at the slot; the **range check still measures the target**. They differ by up to the ring
 radius, so reusing the slot distance would let a mob swing from out of range on one side and refuse a legitimate
 swing on the other. Gated by `AttackerSlotTests`, which compares each crowd size against the retail median above.
+
+**A mob stops where it first comes into swing range**, wherever on the ring that is, so mobs arriving from one
+side still meet on that side. **The fan-out** (`WorldState.FanOutSpot`) separates them: a melee attacker in swing
+range whose centre is within `NpcBodySpacing` (0.9u) of another living NPC takes one sidestep to the nearest
+free spot on two rings around the target (10 spots at 1.5u, 18 at 2.7u, both inside `NpcMeleeRange`), no further
+than `FanOutMaxStep` (4u), and holds its swing until the step lands (`WorldEntity.FanningOut`). Another mob counts
+where it is walking to, so in tick order the first of two overlapping mobs steps off and the second finds room. When
+no spot in reach is free, the extras hold where they are and overlap: a crowd bigger than the rings packs in rather
+than leaving the fight. Ranged attackers and stand-off casters do not fan out.
+
+The fan-out's numbers come from the same report over the data repo's captures at commit `a7eb98f` (86 captures
+with crowds, 63,408 walking pairs), a larger set than the 75 behind the slot geometry above, which
+`AttackerSlotTests` still checks against. On it the closest walking pair is a median 0.98u, 1.03u and 0.87u for
+seven, eight and nine mobs, and 4.0% of walking pairs are inside 1.0u. `NpcBodySpacing` sits in that band, and it
+is also the most the rings allow: their spots are 0.93u apart (ten on 1.5u) and 0.94u (eighteen on 2.7u). The
+outer ring is set by melee range rather than fitted: 0.3u inside `NpcMeleeRange` and 1.2u outside the inner ring.
+Retail agrees with it: a walking crowd member stands a median 2.72u from its player on the larger set (p10 1.40u),
+against 2.95u (p10 1.57u) on the 75-capture set; bystanders inside the 6u sample radius pull that figure up on
+both.
+
+**The sidestep and the walk-back.** A creature with no walk-back animation can log `HACK_WalkBackStart but
+animation is empty` on a fan-out step. In-client, against Barrelchest and Young Jungle Apes, 83 sidesteps logged
+it 11 times, after steep sideways or backward steps (at least one of the 11 had no sidestep before it); none
+followed a step within 45° of the line to the target, and no ape visibly stalled or snapped.
 
 **Three AI clocks are retail's own** (from the client's tuning sheet RDB 1000516 —
 `docs/rdb/client-tweak-table.md`): `AIDefaults_MaximumChaseRadius` 45 → `NpcLeashRange`,

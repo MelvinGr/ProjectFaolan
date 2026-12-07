@@ -901,10 +901,27 @@ namespace Faolan.GameServer.World
 				// client's walk-back, which a creature with no walk-back animation cannot play: the client logs
 				// "HACK_WalkBackStart but animation is empty", the ape stalls, and the next segment snaps it. A walk
 				// already in flight still finishes, so an approach still ends on the ring.
+				if (entity.SegmentEnd == null)
+					entity.FanningOut = false; // the sidestep has landed
+
 				if (horizontal > walkTo && targetDistance > attackRange)
 				{
+					entity.FanningOut = false;
 					StepAndStream(entity, dx, dz, horizontal, walkTo, WorldTickEffectType.NpcMove, target);
 					entity.FacingTargetHandle = null; // the walk replaced the bind on the client: bind again on arrival
+				}
+				// In swing range but standing inside another mob: one sidestep to the nearest free spot on the rings
+				// around the target, then it holds again. Only once the step it is on has landed, so the spots the
+				// others are walking to count as taken. With every spot in reach taken it stays where it is and
+				// overlaps - a crowd bigger than the rings hold packs in rather than wandering off the fight.
+				else if (!entity.RangedAttacker && !standOff && entity.SegmentEnd == null
+				         && FanOutSpot(zone.Entities, entity, target) is { } spot)
+				{
+					var sx = spot.X - entity.Position.X;
+					var sz = spot.Z - entity.Position.Z;
+					StepAndStream(entity, sx, sz, MathF.Sqrt(sx * sx + sz * sz), 0f, WorldTickEffectType.NpcMove, target);
+					entity.FanningOut = entity.SegmentEnd != null;
+					entity.FacingTargetHandle = null;
 				}
 				else
 					// In position: the last approach segment ends at the slot (no StopIIR -
@@ -926,9 +943,9 @@ namespace Faolan.GameServer.World
 					effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcFaceTarget, target));
 				}
 
-				if (targetDistance > attackRange)
+				if (targetDistance > attackRange || entity.FanningOut)
 				{
-					entity.WindUpAttack(deltaSeconds); // still out of range: the chase winds the swing up for arrival
+					entity.WindUpAttack(deltaSeconds); // out of range or sidestepping: wind the swing up for arrival
 					continue;
 				}
 
@@ -1728,6 +1745,106 @@ namespace Faolan.GameServer.World
 
 		// 2^32 / phi - the multiplier that turns a sequential id into a golden-angle position on the circle.
 		private const uint GoldenStep = 2654435769;
+
+		/// <summary>
+		///     How far apart (horizontal) two mobs' centres must be before neither counts as standing inside the other.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Inside retail's band: `--report melee-crowd` over the data repo's captures at commit a7eb98f (86
+		///         captures with crowds, 63,408 walking NPC-NPC pairs crowding a player) puts the closest walking pair at
+		///         a median 0.98u, 1.03u and 0.87u for crowds of seven, eight and nine, and 4.0% of walking pairs inside
+		///         1.0u. A floor well above that would hold a big crowd wider than retail does; smaller crowds come out
+		///         wider anyway, since a mob with room does not move.
+		///     </para>
+		///     <para>
+		///         And no more than the rings allow: the spots of <see cref="FanOutRings" /> sit 0.93u apart on the inner
+		///         ring and 0.94u on the outer, so a larger floor would have neighbouring spots block each other.
+		///     </para>
+		/// </remarks>
+		internal const float NpcBodySpacing = 0.9f;
+
+		/// <summary>
+		///     The rings a crowded melee attacker fans out onto, as (radius, spots): both inside
+		///     <see cref="NpcMeleeRange" />, so a sidestep never takes it out of the fight, with the spots on each ring
+		///     at least <see cref="NpcBodySpacing" /> apart. Twenty-eight spots in all; a crowd bigger than that overlaps.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         The inner ring is the stop distance (<see cref="NpcContactRange" />). The outer one is set by the
+		///         fight rather than fitted: 2.7u keeps it 0.3u inside <see cref="NpcMeleeRange" />, so a mob on it does
+		///         not drift out of swing range, and 1.2u outside the inner ring, more than <see cref="NpcBodySpacing" />,
+		///         so a spot on one never sits inside a spot on the other. Each ring holds as many spots as fit at that
+		///         spacing (ten and eighteen).
+		///     </para>
+		///     <para>
+		///         Retail agrees: the same melee-crowd run as <see cref="NpcBodySpacing" /> puts a walking crowd member a
+		///         median 2.72u from its player (p10 1.40u, 30,197 samples in crowds of three or more).
+		///     </para>
+		/// </remarks>
+		private static readonly (float Radius, int Spots)[] FanOutRings = [(NpcContactRange, 10), (2.7f, 18)];
+
+		/// <summary>
+		///     The longest sidestep a crowded attacker takes; a free spot further round the ring is left alone rather than
+		///     walked to across the target.
+		/// </summary>
+		internal const float FanOutMaxStep = 4f;
+
+		/// <summary>
+		///     Where a melee attacker in swing range of <paramref name="target" /> should sidestep to, or null to hold
+		///     where it stands.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Null when nothing stands inside it: an attacker that is in range and has room stops and fights, wherever
+		///         on the ring its approach ended. Otherwise the nearest spot on <see cref="FanOutRings" /> around the
+		///         target that is at least <see cref="NpcBodySpacing" /> from every other body and within
+		///         <see cref="FanOutMaxStep" />; null again when there is none, so a crowd too big for the rings packs in.
+		///     </para>
+		///     <para>
+		///         Another mob counts where it is going, not where it is (<c>SegmentEnd ?? Position</c>): mobs tick one
+		///         after another, so the first of two overlapping mobs steps away and the second, seeing the first's
+		///         destination, finds it has room. Players are not bodies here; only living NPCs within a storey of it.
+		///     </para>
+		/// </remarks>
+		internal static Vector3? FanOutSpot(IEnumerable<WorldEntity> entities, WorldEntity self, WorldEntity target)
+		{
+			List<Vector3> others = [];
+			foreach (var other in entities)
+			{
+				if (ReferenceEquals(other, self) || ReferenceEquals(other, target) || other.IsPlayer || other.IsDead
+				    || other.IsLoot)
+					continue;
+
+				var at = other.SegmentEnd ?? other.Position;
+				if (MathF.Abs(at.Y - self.Position.Y) <= NpcAggroVerticalRange
+				    && HorizontalDistance(at, target.Position) <= NpcMeleeRange + NpcBodySpacing)
+					others.Add(at);
+			}
+
+			if (!others.Exists(o => HorizontalDistance(o, self.Position) < NpcBodySpacing))
+				return null;
+
+			Vector3? best = null;
+			var bestStep = FanOutMaxStep;
+			foreach (var (radius, spots) in FanOutRings)
+			{
+				for (var i = 0; i < spots; i++)
+				{
+					var angle = MathF.Tau * i / spots;
+					var spot = new Vector3(target.Position.X + radius * MathF.Cos(angle), self.Position.Y,
+						target.Position.Z + radius * MathF.Sin(angle));
+					var step = HorizontalDistance(spot, self.Position);
+					if (step > bestStep || others.Exists(o => HorizontalDistance(o, spot) < NpcBodySpacing))
+						continue;
+
+					best = spot;
+					bestStep = step;
+				}
+			}
+
+			return best;
+		}
 
 		// A deterministic per-pet formation slot offset (X, Z) on a small ring around the leader, so multiple pets
 		// following one player fan out instead of piling on the same spot. Derived from the entity handle so it is
