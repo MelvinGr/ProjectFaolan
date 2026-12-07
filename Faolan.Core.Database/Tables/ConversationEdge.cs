@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Faolan.Core.Database.Attributes;
+using Faolan.Core.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace Faolan.Core.Database.Tables
@@ -48,6 +49,22 @@ namespace Faolan.Core.Database.Tables
 		[ConstrainToEnumValues]
 		public QuestState? ConditionQuestState { get; set; }
 
+		// The player gates on this branch: the archetype, race and sex it is for (null = any). Retail offers some answers
+		// to one kind of player only and hides them from the rest, and the designers tagged each such answer at the head
+		// of its text - "[CIMMERIAN]No, sage. My life is a ghost to me.", "[ROGUE]Shadows close about me...",
+		// "[FEMALE]I'll wait until the sun has set." So the same option out of the same screen leads to a different screen
+		// per player: Nadini's destiny dialogue forks first by race and then by archetype, and her Awakening I quest is
+		// the archetype's own. `rdb-dialogue-player-gates` reads the tags and gates the branches into a screen whose
+		// answers all carry one; a branch gated on another player is never taken (ConversationService.ForPlayer).
+		[ConstrainToEnumValues]
+		public ConanArchetype? ConditionArchetype { get; set; }
+
+		[ConstrainToEnumValues]
+		public Race? ConditionRace { get; set; }
+
+		[ConstrainToEnumValues]
+		public Sex? ConditionSex { get; set; }
+
 		// The RDB quest id this branch grants when taken (null = none). Harvested from the captures: a QuestFullUpdate
 		// for a quest arrived while the destination screen's responses were being collected (i.e. the player walked the
 		// accept branch). When the runtime takes the branch it persists the quest (active) for the player and sends its
@@ -57,17 +74,31 @@ namespace Faolan.Core.Database.Tables
 		[ForeignKey(nameof(GrantQuestId))]
 		public virtual QuestDefinition? GrantQuest { get; set; }
 
-		// The branch's identity: which screen it leaves, which option takes it, and under which gate. The destination is
-		// deliberately not part of it - two edges agreeing on all three and disagreeing on the target are a contradiction
-		// the import must fail on, not two rows to keep.
-		public static uint ComputeId(uint fromNodeId, uint optionId, uint? conditionQuestId, QuestState? conditionQuestState)
+		// The branch's identity: which screen it leaves, which option takes it, and under which gates. The destination is
+		// deliberately not part of it - two edges agreeing on all of these and disagreeing on the target are a
+		// contradiction the import must fail on, not two rows to keep. The player gates join the identity only when one is
+		// set, so a branch without them keeps the id it has always had.
+		public static uint ComputeId(uint fromNodeId, uint optionId, uint? conditionQuestId, QuestState? conditionQuestState, ConanArchetype? conditionArchetype = null,
+			Race? conditionRace = null, Sex? conditionSex = null)
 		{
-			return DerivedKey.From(fromNodeId, optionId, conditionQuestId, conditionQuestState);
+			return conditionArchetype == null && conditionRace == null && conditionSex == null
+				? DerivedKey.From(fromNodeId, optionId, conditionQuestId, conditionQuestState)
+				: DerivedKey.From(fromNodeId, optionId, conditionQuestId, conditionQuestState, conditionArchetype, conditionRace, conditionSex);
 		}
 
 		public uint ComputeId()
 		{
-			return ComputeId(FromNodeId, OptionId, ConditionQuestId, ConditionQuestState);
+			return ComputeId(FromNodeId, OptionId, ConditionQuestId, ConditionQuestState, ConditionArchetype, ConditionRace, ConditionSex);
+		}
+
+		// How many player gates this branch sets: a branch for the player's own race and archetype beats one for any.
+		[NotMapped]
+		public int PlayerGateCount => (ConditionArchetype == null ? 0 : 1) + (ConditionRace == null ? 0 : 1) + (ConditionSex == null ? 0 : 1);
+
+		// Whether a player of this archetype, race and sex may take the branch.
+		public bool AdmitsPlayer(ConanArchetype? archetype, Race? race, Sex? sex)
+		{
+			return (ConditionArchetype == null || ConditionArchetype == archetype) && (ConditionRace == null || ConditionRace == race) && (ConditionSex == null || ConditionSex == sex);
 		}
 
 		public override string ToString()

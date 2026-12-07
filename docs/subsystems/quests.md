@@ -810,8 +810,9 @@ granting hers (`Hoxxling_…_login_gameplay2`: grant at frame 9603, `0x01` at fr
 the giver's quest"; the marker differs because what is *left to grant* differs.
 
 Another archetype's Destiny step is never outstanding. Nadini grants all four *Awakening I* trainer quests (10928
-mage, 10998 warrior, 11317 rogue, 11369 priest) and her dialogue branches on the class, so each character can reach
-only one of them. Retail clears her marker the instant a rogue takes 11317, with the other three untaken (a level
+mage, 10998 warrior, 11317 rogue, 11369 priest) and her dialogue branches on the race and then the archetype (the
+player gates on `ConversationEdge`, [knubot-conversation-packets.md](knubot-conversation-packets.md)), so each
+character can reach only one of them. Retail clears her marker the instant a rogue takes 11317, with the other three untaken (a level
 1-10 barbarian capture: `0x04` at frame 33048, 11317 granted at 33502, `0x00` from 33517 on). The quest rows carry no
 class, so `QuestMarkerResolver` reads the archetype off the line's catalog name (*[Destiny Rogue 5-9] The Awakening
 I*; the catalog says *Warrior* for the Soldier archetype) and skips a step whose archetype is not the player's.

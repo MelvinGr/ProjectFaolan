@@ -26,7 +26,7 @@ Three tables, and between them they are retail's own shape:
 | table | is | keyed by |
 |---|---|---|
 | `ConversationNode` | one screen | `(NpcTemplateId, ContentKey, Discriminator)` |
-| `ConversationEdge` | one branch — clicking option *X* on screen *A* serves screen *B* | `(FromNodeId, OptionId, ConditionQuestId, ConditionQuestState)` |
+| `ConversationEdge` | one branch — clicking option *X* on screen *A* serves screen *B* | `(FromNodeId, OptionId, ConditionQuestId, ConditionQuestState)`, plus the player gates when set |
 | `ConversationEntry` | one root — what opens the conversation | `(NpcTemplateId, Trigger, TriggerWorldObjectId, ConditionQuestId, ConditionQuestState)` |
 
 `ContentKey` is the ordered `category:id` list of the screen's remoteformat screens — the NPC's spoken line
@@ -250,6 +250,32 @@ on every map.
 At run time `ConversationService.EligibleRoots` keeps the roots captured on the player's map plus the map-less ones,
 and a root naming the map replaces a map-less root under the same gate, before the quest and greeting-count gates
 run. The map joins a root's `DerivedKey` only when it is known, so a map-less root keeps its key.
+
+### The player — a fourth condition, on branches
+
+Retail offers some answers to one kind of player only, and the designers tagged each at the head of its LDB text:
+*"[CIMMERIAN]No, sage. My life is a ghost to me."*, *"[ROGUE]Shadows close about me, and I hold a man's death in my
+hands."*, *"[FEMALE]I'll wait until the sun has set."* So the same option out of the same screen serves a different
+screen per player. Nadini's destiny dialogue is the case that matters: *"I need your help, Nadini."* (`2968`) forks by
+race, the race's screen forks by archetype, and each archetype's branch ends in its own *Awakening I* trainer quest (a
+level 1-10 barbarian capture, a Cimmerian Rogue: *[CIMMERIAN]* offered at frame 33456, *[ROGUE]* at 33461, 11317 granted at
+frame 33502). The captures cannot tell these apart: two of them reach the same `(screen, option, quest gate)` slot,
+the fold or the append keeps one, and every player is walked down it.
+
+`ConversationEdge.ConditionArchetype`, `ConditionRace` and `ConditionSex` gate a branch on the player
+(`RdbDialoguePlayerGateImporter`, the opt-in `rdb-dialogue-player-gates` module). A screen is for one kind of player
+when every answer it offers bar *"Goodbye"* carries a tag of one kind naming one value - the four archetypes, the four
+races (a combined *[STYGIAN/AQUILONIAN]* gates one branch per race) or the two sexes. Each branch into it is gated on
+that value, and a gated screen no branch reaches is wired beside its sibling, the screen with the same lines from the
+same NPC gated on another value of the same kind. The tag is the evidence, never the capture's character: the designers
+also tag answers by quest (*[ROGUE DESTINY QUEST I]*), level band and object held, and those stay the quest gates'
+business. The text is only in the client install, which must carry the English LDB text pages.
+
+At run time `ConversationService.ForPlayer` drops a branch gated on another archetype, race or sex before the quest
+gate is weighed, and orders the gated ones first so they beat an ungated branch under the same quest gate. The quest
+marker's dialogue walk does the same, so Nadini does not offer a Rogue the Mage trainer. Where the captures hold no
+variant for the player, the answer leads nowhere - never down another player's branch. The player gates join a
+branch's `DerivedKey` only when one is set, so an ungated branch keeps its key.
 
 ### Session slots — regenerated, never stored
 

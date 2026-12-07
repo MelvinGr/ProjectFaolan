@@ -124,6 +124,8 @@ RDB 1065100 — stored HASHED, see [character-names.md](../subsystems/character-
 (+ CDN fetch), `rdb-quest-catalog` (the client's quest catalog, RDB 1000104 — quest lines/quests/goals + their
 plaintext names; see [quest-catalog-1000104.md](../rdb/quest-catalog-1000104.md)), `rdb-items` (template decrypt),
 `rdb-npc-spawns` (the open-world ambient spawn areas, RDB 1010506), `rdb-quest-text`, `rdb-dialogue-teleports`,
+`rdb-dialogue-scripts`, `rdb-dialogue-player-gates` (the archetype/race/sex gates on dialogue branches, read from the
+answers' tags; re-run after any `conversations` import),
 `rdb-regions` (the bounded-area trigger volumes a subsystem consumes — discovery pads, quest goal regions, area
 banners and the lava hazards; depends on `rdb-respawns`), `class-attributes` (the per-class/level attribute +
 health BASE, see below), `rdb-combo-scaling`.
