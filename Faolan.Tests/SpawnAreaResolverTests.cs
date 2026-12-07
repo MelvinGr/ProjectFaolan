@@ -482,5 +482,70 @@ namespace Faolan.Tests
 				TestDb.Delete(path);
 			}
 		}
+			// --- Population: the RDB ships candidate points, not a head count ---------------------------------------
+		// Retail keeps one or two creatures alive in an area that lists six or eight points (Tortage Island's six ape
+		// areas: 40 points, 7 apes). So an area with captured members is sized to them, and one without to a quarter
+		// of its points.
+		[Fact]
+		public async Task Population_Is_The_Captured_Members_Else_A_Quarter_Of_The_Points()
+		{
+			var path = Path.Combine(Path.GetTempPath(), $"faolan-resolver-pop-{Guid.NewGuid():N}.db");
+			try
+			{
+				await using (var db = new DatabaseContext(TestDb.Options(path)))
+				{
+					await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+					db.Maps.Add(new Map
+					{
+						Id = 4010,
+						Name = "Tortage Island"
+					});
+					// Two Crocodile templates of one name: the area resolves to the first, the capture carries the second.
+					db.NpcTemplates.AddRange(Spawnable(102, "Crocodile"), Spawnable(103, "Crocodile"), Spawnable(101, "Jungle Ape"));
+					var croc = WithPoints(Area(4010, 0, "T_Crocodile-1", "Race", 64, 0, 0, 20, 20), 8);
+					var apeA = WithPoints(Area(4010, 1, "Ape2", "Race", 31, 100, 0, 120, 20), 8);
+					var apeB = WithPoints(Area(4010, 2, "Ape3", "Race", 31, 125, 0, 145, 20), 6);
+					var empty = WithPoints(Area(4010, 3, "Ape4", "Race", 31, 300, 300, 320, 320), 7);
+					db.NpcSpawnAreas.AddRange(croc, apeA, apeB, empty);
+					// A crocodile wandering 3 units past its AABB; two sightings of one patroller; one ape in Ape3's box,
+					// which Ape2's padded region also covers.
+					var patrolA = Spawn(4010, 103, 23, 5);
+					var patrolB = Spawn(4010, 103, 10, 10);
+					patrolA.PlacementId = patrolB.PlacementId = 77;
+					db.NpcSpawns.AddRange(patrolA, patrolB, Spawn(4010, 103, 5, 15), Spawn(4010, 101, 110, 10), Spawn(4010, 101, 126, 10));
+					await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+					await SpawnAreaResolver.ResolveAsync(db);
+				}
+
+				await using (var db = new DatabaseContext(TestDb.Options(path)))
+				{
+					var byOrd = await db.NpcSpawnAreas.ToDictionaryAsync(a => a.GroupOrdinal, TestContext.Current.CancellationToken);
+					Assert.Equal(2, byOrd[0].MaxCount); // the patroller once, plus the other crocodile
+					Assert.Equal(1, byOrd[1].MaxCount);
+					Assert.Equal(1, byOrd[2].MaxCount); // its ape, not lost to the neighbour whose padding reaches it
+					Assert.Equal(2, byOrd[3].MaxCount); // no capture: 7 points / 4, rounded up
+
+					var links = await db.NpcSpawns.Select(s => s.NpcSpawnAreaId).ToListAsync(TestContext.Current.CancellationToken);
+					Assert.Equal(3, links.Count(l => l == byOrd[0].Id));
+				}
+			}
+			finally
+			{
+				TestDb.Delete(path);
+			}
+		}
+
+		private static NpcSpawnArea WithPoints(NpcSpawnArea area, int count)
+		{
+			for (var i = 0; i < count; i++)
+				area.Points.Add(new NpcSpawnAreaPoint
+				{
+					PointIndex = i,
+					PositionX = area.BoundsMinX + 1,
+					PositionZ = area.BoundsMinZ + 1 + i
+				});
+			return area;
+		}
 	}
 }

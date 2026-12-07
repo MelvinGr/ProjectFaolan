@@ -79,8 +79,9 @@ namespace Faolan.Core.Database.Tables
 		// repeat within a map. (MapId, GroupOrdinal) is stable across re-imports (the client RDB is fixed content).
 		public int GroupOrdinal { get; set; }
 
-		// The group's population = the number of primary spawn points (~one creature per point). The count an ambient
-		// spawner should keep alive in the area.
+		// The count an ambient spawner keeps alive in the area. The RDB ships candidate points, not a head count, so
+		// SpawnAreaResolver.PopulationFor sets it: the distinct captured placements linked to the area, else a quarter
+		// of its points.
 		public int MaxCount { get; set; }
 
 		// The grouping category the id is scoped by: Community / Race / Superfamily / Name / "no category".

@@ -10,10 +10,9 @@ namespace Faolan.Tests
 	// ended in `pool.Points[Random.Shared.Next(...)]` - dropping the spacing rule entirely and able to hand back the
 	// very point a live member was standing on.
 	//
-	// The obvious suspect is innocent, and it is worth keeping that here: it is not over-subscription. Measured over
-	// the shipped data, `MaxCount` equals the point count exactly on all 3,970 areas. The fallback fires because the
-	// client's own points can sit closer together than our 2u radius - 91 areas (2.3%) hold 244 such pairs, and in
-	// exactly those the greedy walk runs out of clear points 195 spawns before MaxCount.
+	// The obvious suspect is innocent, and it is worth keeping that here: it is not over-subscription. `MaxCount` is
+	// at most an area's point count. The fallback fires because the client's own points can sit closer together than
+	// our 2u radius - 91 areas (2.3%) hold 244 such pairs.
 	public class AmbientSpawnPlacementTests
 	{
 		[Fact]
