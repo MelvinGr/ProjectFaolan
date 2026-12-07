@@ -148,6 +148,28 @@ namespace Faolan.GameServer.World
 				if (sequence.IsFinished)
 					_visualSequences.TryRemove(sequence.Object.Handle, out _);
 			}
+
+			foreach (var (handle, (obj, secondsLeft)) in _destructibleRestores)
+			{
+				if (secondsLeft - deltaSeconds > 0)
+				{
+					_destructibleRestores[handle] = (obj, secondsLeft - deltaSeconds);
+					continue;
+				}
+
+				_destructibleRestores.TryRemove(handle, out _);
+				yield return new DueDynelVisualStep(this, obj, DynelVisualStep.DestructibleRestore);
+			}
+		}
+
+		// The broken destructibles waiting to stand again, each with the seconds left. Keyed by handle, like the
+		// visual sequences.
+		private readonly ConcurrentDictionary<uint, (LiveWorldObject Object, double SecondsLeft)> _destructibleRestores = new ConcurrentDictionary<uint, (LiveWorldObject, double)>();
+
+		/// <summary>A destructible broke: it stands again in <paramref name="seconds" /> (its kind's respawn time).</summary>
+		public void ScheduleDestructibleRestore(LiveWorldObject obj, double seconds)
+		{
+			_destructibleRestores[obj.Handle] = (obj, seconds);
 		}
 
 		/// <summary>

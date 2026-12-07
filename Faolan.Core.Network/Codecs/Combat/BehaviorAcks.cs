@@ -252,8 +252,12 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///         finisher and holds the Overhead key (Cunning Strike's finisher) for the combo's reuse time.
 		///     </para>
 		/// </remarks>
+		/// <param name="destructible">
+		///     The victim is a breakable world object rather than a character: its result names class
+		///     <see cref="EntityClass.Destructible" /> and carries <see cref="DestructibleResult" />'s words.
+		/// </param>
 		public static BehaviorControlCenterIIR HitResultAck(byte[] rawPayload, uint instance, uint phase, uint victimHandle, uint damage, SwingDirection direction,
-			bool comboStep = false)
+			bool comboStep = false, bool destructible = false)
 		{
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
@@ -262,7 +266,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 				args.ComboAttackHits = 1;
 
 			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)BehaviorId.CombatMelee, args.ToProtobuf(),
-				HitResultBlock(victimHandle, damage, SwingDirectionCode(direction)));
+				HitResultBlock([], [destructible
+					? DestructibleResult(victimHandle, damage, direction)
+					: new HitResult(victimHandle, damage, SwingDirectionCode(direction))]));
 		}
 
 		/// <summary>
@@ -355,7 +361,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 			foreach (var r in results)
 			{
 				s
-					.WriteUInt32(EntityClass.Character)
+					.WriteUInt32(r.VictimClass)
 					.WriteUInt32(r.VictimHandle)
 					.WriteUInt32(0)
 					.WriteByte(0x06)
@@ -390,7 +396,23 @@ namespace Faolan.Core.Network.Codecs.Combat
 		private const byte FirstDirectionCode = 0xC9;
 
 		/// <summary>One 41-byte result record: who was hit, for how much, and the still-undecoded result codes.</summary>
-		internal readonly record struct HitResult(uint VictimHandle, uint Damage, byte ResultType = 0xCB, uint K1 = 1, uint K2 = 2);
+		internal readonly record struct HitResult(uint VictimHandle, uint Damage, byte ResultType = 0xCB, uint K1 = 1, uint K2 = 2,
+			uint VictimClass = EntityClass.Character);
+
+		/// <summary>
+		///     A swing's result on a breakable world object: the object's own class, and <c>(0, 1)</c> where a
+		///     character's result carries <c>(1, 2)</c> around the damage.
+		/// </summary>
+		/// <remarks>
+		///     Every one of the ten player swings on a Pict Hut and the two on the mausoleum wall in the local
+		///     captures has this shape (18-20 barbarian frames 75668 and 75704: class 0xC879, damage 6721 then 5902 on
+		///     a hut of 10000 health, the second swing breaking it). No DamageResultIIR follows: the attacker sees no
+		///     floating number on an object.
+		/// </remarks>
+		internal static HitResult DestructibleResult(uint victimHandle, uint damage, SwingDirection direction)
+		{
+			return new HitResult(victimHandle, damage, SwingDirectionCode(direction), K1: 0, K2: 1, VictimClass: EntityClass.Destructible);
+		}
 
 		/// <summary>
 		///     The equip/unequip (Interact 0x09) ack: the echo-ack with the tail's zero padding replaced by an identity block

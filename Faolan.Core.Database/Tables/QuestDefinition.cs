@@ -428,9 +428,8 @@ namespace Faolan.Core.Database.Tables
 		/// <summary>
 		///     No server trigger: the goal is stored, rendered and counted, and nothing advances it. This is the
 		///     un-typed default for the catalog's thousands of goals, and the honest type for a goal whose verb cannot
-		///     yet be triggered: <see cref="QuestGoalKind.Craft" /> (tradeskills), <see cref="QuestGoalKind.Use" />
-		///     (item-use-on-target) and <see cref="QuestGoalKind.DestroyObject" /> (a destructible world object we do
-		///     not hold) all land here rather than being bent into the nearest trigger that would fire early.
+		///     yet be triggered: <see cref="QuestGoalKind.Craft" /> (tradeskills) and <see cref="QuestGoalKind.Use" />
+		///     (item-use-on-target) land here rather than being bent into the nearest trigger that would fire early.
 		/// </summary>
 		/// <remarks>
 		///     0 must never double as a real trigger: a default-typed row would then false-fire on that trigger's
@@ -491,7 +490,19 @@ namespace Faolan.Core.Database.Tables
 		///     60186-60188. Matched like a talk goal: the target template first, the name only where the goal has
 		///     none.
 		/// </remarks>
-		SelectNpc = 9
+		SelectNpc = 9,
+
+		/// <summary>
+		///     Break the destructible world object whose <c>WorldObject.DisplayId</c> is the goal's
+		///     <see cref="QuestGoalDefinition.TrailingRefId" /> - the trigger of a <see cref="QuestGoalKind.DestroyObject" />
+		///     goal. Solved when the player's swing takes the object's health to zero; each object broken counts one.
+		/// </summary>
+		/// <remarks>
+		///     The goal names a kind of object, not one placement: "Getting a Shaman's Attention" (12879) goal 4507 asks
+		///     for five of DisplayId 3487993, the Pict Hut, and the Acheronian Ruins hold five. The credit lands in the
+		///     frame the hut's break visuals start (an 18-20 barbarian capture).
+		/// </remarks>
+		DestroyObject = 10
 	}
 
 	public enum QuestTextSlot

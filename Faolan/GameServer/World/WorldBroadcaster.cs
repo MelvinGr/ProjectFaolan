@@ -194,12 +194,13 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		private static readonly TimeSpan QuestEffectSettleTime = TimeSpan.FromSeconds(1.5);
 
-		// Records the quest-gated objects just streamed to this player, so the next settled move sends their effects.
+		// Records the quest-gated and broken objects just streamed to this player, so the next settled move sends their
+		// effects: a spawn states the intact object, and only the visual changes after it say it is down.
 		private static void MarkQuestObjectEffectsPending(WorldEntity player, IEnumerable<LiveWorldObject> streamed)
 		{
 			foreach (var obj in streamed)
 			{
-				if (obj.Row.EffectQuestId == null)
+				if (obj.Row.EffectQuestId == null && !obj.IsBroken)
 					continue;
 
 				if (player.Knowledge.PendingQuestObjectEffects.Count == 0)
@@ -210,7 +211,7 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     Sends the after-quest effects of the quest-gated objects streamed to this player since the last flush,
-		///     once they have had time to build - the beach chain-wall dropping its collision for a player on or past the
+		///     once they have had time to build - a broken Pict Hut, or the beach chain-wall dropping its collision for a player on or past the
 		///     Casilda escort. Called on the player's moves; a no-op until something is pending and settled.
 		/// </summary>
 		/// <remarks>
@@ -228,7 +229,19 @@ namespace Faolan.GameServer.World
 			var zone = _sim.World.ZoneForEntity(player);
 			foreach (var handle in pending)
 			{
-				if (!zone.TryGetWorldObject(handle, out var obj) || obj.Row.EffectQuestId is not { } quest)
+				if (!zone.TryGetWorldObject(handle, out var obj))
+					continue;
+
+				// A broken hut or wall streamed in while it is down: its kind's Break steps, so it is drawn as the rubble
+				// everyone else sees until its restore.
+				if (obj.IsBroken)
+				{
+					foreach (var change in WorldObjectService.DestructibleVisuals(obj, DestructiblePhase.Break))
+						await WorldIir.Send(client, SimpleDynelVisualChangeCodec.Build(change));
+					continue;
+				}
+
+				if (obj.Row.EffectQuestId is not { } quest)
 					continue;
 
 				if (!player.Knowledge.ActiveQuestIds.Contains(quest) && !player.Knowledge.CompletedQuestIds.Contains(quest))
@@ -270,6 +283,23 @@ namespace Faolan.GameServer.World
 					? WorldObjectColumns.TypeTagForClass(gone.SubOpcode)
 					: WorldObjectColumns.TypeTagForClass(0);
 				await SendWorldDespawn(client, zone.PlayfieldToken, handle, classWord);
+			}
+		}
+
+		/// <summary>
+		///     Draws a world object afresh for everyone who can see it: a quit, then its FullUpdate from the live state.
+		///     For a destructible whose restore was never captured - the spawn is the one record known to draw it intact.
+		/// </summary>
+		public async Task RestreamWorldObject(Zone zone, LiveWorldObject obj)
+		{
+			var classWord = WorldObjectColumns.TypeTagForClass(obj.SubOpcode);
+			foreach (var viewer in zone.PlayersInRange(obj.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client?.Session.WorldEntered != true)
+					continue;
+
+				await SendWorldDespawn(viewer.Client, zone.PlayfieldToken, obj.Handle, classWord);
+				await viewer.Client.SendAsync(WorldObjectRpc(viewer.Client, obj, zone.PlayfieldToken));
 			}
 		}
 

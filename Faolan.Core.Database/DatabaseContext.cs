@@ -133,6 +133,8 @@ namespace Faolan.Core.Database
 		DbSet<StockPhrase> StockPhrases { get; }
 		DbSet<TradepostListing> TradepostListings { get; }
 		DbSet<WorldObject> WorldObjects { get; }
+		DbSet<DestructibleType> DestructibleTypes { get; }
+		DbSet<DestructibleVisualStep> DestructibleVisualSteps { get; }
 
 		Task<int> SaveChangesAsync(CancellationToken cancellationToken = default); // from DbContext
 	}
@@ -258,6 +260,8 @@ namespace Faolan.Core.Database
 		public DbSet<StockPhrase> StockPhrases { get; set; }
 		public DbSet<TradepostListing> TradepostListings { get; set; }
 		public DbSet<WorldObject> WorldObjects { get; set; }
+		public DbSet<DestructibleType> DestructibleTypes { get; set; }
+		public DbSet<DestructibleVisualStep> DestructibleVisualSteps { get; set; }
 
 		public DatabaseContext(DbContextOptions<DatabaseContext> dbContextOptions) : base(dbContextOptions)
 		{
@@ -347,6 +351,7 @@ namespace Faolan.Core.Database
 			modelBuilder.Entity<Map>().Property(m => m.Id).ValueGeneratedNever();
 			modelBuilder.Entity<Recipe>().Property(r => r.Id).ValueGeneratedNever();
 			modelBuilder.Entity<RecipeItem>().HasOne(ri => ri.Recipe).WithMany(r => r.Items).OnDelete(DeleteBehavior.Cascade);
+			modelBuilder.Entity<DestructibleVisualStep>().HasOne(st => st.DestructibleType).WithMany(t => t.Steps).OnDelete(DeleteBehavior.Cascade);
 
 			modelBuilder.Entity<Item>().OwnsOne(i => i.Key, OwnKey);
 

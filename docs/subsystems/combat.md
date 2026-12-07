@@ -330,6 +330,36 @@ This is the flat "everyone in front takes the swing" half; the directional arc +
 mitigation is the section below. The two are independent — the direction picks which of the *defender's*
 guards you meet, the cone picks *who* you meet.
 
+## Breaking a destructible object
+
+A destructible (`DestructibleFullUpdateIIR`, class `0xC879`) is a world object, not an entity: the Pict Huts of the
+Acheronian Ruins, the Mausoleum wall, the weak gates, the cocoons. A swing whose target handle resolves to one in
+the player's zone goes to `DestructibleService` instead of the entity path. Retail's order, from ten hut swings in an
+18-20 barbarian capture and two on the wall in a 15-17 one [V1: Faolan.Importer/Extractors/DestructibleExtractor.cs]:
+
+| moment | what goes out |
+|---|---|
+| every landed swing | the swing's ack, whose result names class `0xC879` with words 0 and 1 around the damage (an NPC result carries 1 and 2; all 12 results on a destructible in the corpus) — `BehaviorAcks.DestructibleResult`. No `DamageResultIIR` goes to the attacker. Other viewers get a `StatDamageIIR` on the object (`StatDamages.OnDestructible`) |
+| the first landed swing | `LockedToChangedIIR` locking the object to the player, then the kind's Hit steps |
+| health reaches 0 | `LockedToChangedIIR` to nobody, the kind's Break steps, and the player's `DestroyObject` quest goal ticks |
+| about 60 s later | the kind's Restore steps |
+
+Health is the spawn trailer's (current, max) pair (`WorldObjectGeometryColumns.HealthCurrentWord` /
+`HealthMaxWord`); a hut has 10000 and broke on its second swing (6721 + 5902). The visual steps are content, not
+code: the `destructibles` importer module harvests them per intact `GeometryAssetId` into `DestructibleTypes` /
+`DestructibleVisualSteps`, taking each phase's modal sequence and the median restore time. The Pict Hut (221312) is
+ChangeMesh to the damaged mesh plus a particle on the hit, the rubble mesh on the break, and the intact mesh and its
+collision back on the restore, 60.2 s after the break over six rebuilds.
+
+Only the hut was captured standing again. A kind with no harvested restore comes back after the same 60.2 s by being
+streamed afresh (a quit and a FullUpdate from its row), so one player's break never locks the next player out of the
+goal. A player who streams a broken object in late receives its Break steps once the spawn has settled, through the
+same deferred path as the quest-gated chain wall (`WorldBroadcaster.FlushPendingQuestObjectEffects`). The lock is
+released when its holder is no longer near the object.
+
+The reach is `DestructibleService.Reach`, the swing reach plus 4 u for the object's footprint, since a hut's origin is
+its centre; it is provisional.
+
 ## The swing's own reach
 
 The target handle a swing carries is the **client's**, so the server is the only thing that can bound a melee

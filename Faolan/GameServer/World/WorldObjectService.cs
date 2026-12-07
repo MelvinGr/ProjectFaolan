@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Interfaces;
@@ -8,6 +10,7 @@ using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.World;
+using Faolan.Core.Network.Constants;
 using Faolan.Core.Progression;
 using Microsoft.Extensions.Logging;
 
@@ -527,6 +530,67 @@ namespace Faolan.GameServer.World
 					_logger.LogInformation("Harvest: '{Node}' 0x{Handle:X8} has grown back.", row.Name, node.Handle);
 					break;
 				}
+
+				case DynelVisualStep.DestructibleRestore:
+				{
+					node.IsBroken = false;
+					node.LockedTo = null;
+					node.Health = node.MaxHealth;
+					// A kind seen rebuilt (the Pict Hut) plays retail's own restore; one never seen restored is spawned
+					// again, which draws it intact from its own row.
+					if (node.Breakable?.Steps.Any(st => st.Phase == DestructiblePhase.Restore) == true)
+						await PlayDestructiblePhase(zone, node, DestructiblePhase.Restore);
+					else
+						await _broadcaster.RestreamWorldObject(zone, node);
+					_logger.LogInformation("Destructible: '{Node}' 0x{Handle:X8} stands again.", row.Name, node.Handle);
+					break;
+				}
+			}
+		}
+
+		/// <summary>
+		///     The breakable object's visual changes for one moment of its break, from its kind's harvested steps, to
+		///     everyone who can see it.
+		/// </summary>
+		public async Task PlayDestructiblePhase(Zone zone, LiveWorldObject node, DestructiblePhase phase)
+		{
+			foreach (var change in DestructibleVisuals(node, phase))
+				await BroadcastDynelVisual(zone, node, change);
+		}
+
+		/// <summary>The visual changes of one phase of <paramref name="node" />'s break, in send order.</summary>
+		public static IEnumerable<SimpleDynelVisualChangeIIR> DestructibleVisuals(LiveWorldObject node, DestructiblePhase phase)
+		{
+			if (node.Breakable == null)
+				yield break;
+
+			var typeTag = WorldObjectColumns.TypeTagForClass(node.SubOpcode);
+			foreach (var step in node.Breakable.Steps.Where(st => st.Phase == phase).OrderBy(st => st.Sequence))
+				yield return SimpleDynelVisualChanges.FromStored(typeTag, node.Handle, step.Kind, step.Name, [step.Word0, step.Word1, step.Word2, step.Word3, step.Word4, step.Word5]);
+		}
+
+		/// <summary>
+		///     Locks a breakable object to the character hitting it, or releases it (<paramref name="characterId" /> 0) when
+		///     it breaks - retail's <c>LockedToChangedIIR</c> on the object itself, to everyone who can see it.
+		/// </summary>
+		public Task BroadcastDestructibleLock(Zone zone, LiveWorldObject node, uint characterId)
+		{
+			var body = LockedToChangedCodec.Build(new LockedToChangedIIR(node.Handle, 0x00, characterId == 0 ? 0 : EntityClass.Character, characterId,
+				WorldObjectColumns.TypeTagForClass(node.SubOpcode)));
+			return BroadcastToViewers(zone, node, body);
+		}
+
+		/// <summary>
+		///     A hit on a breakable object, as the other players watching it see it. The attacker is left out: its own
+		///     swing's ack already states the damage, and retail sends it nothing more (18-20 barbarian, ten hut swings).
+		/// </summary>
+		public async Task BroadcastDestructibleDamage(Zone zone, LiveWorldObject node, uint attacker, uint damage, DamageSchool school)
+		{
+			var body = StatDamageCodec.Build(StatDamages.OnDestructible(node.Handle, damage, school, attacker));
+			foreach (var viewer in zone.PlayersInRange(node.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client?.Session.WorldEntered == true && viewer.Client.Session.Character?.Id != attacker)
+					await WorldIir.Send(viewer.Client, body);
 			}
 		}
 

@@ -1352,6 +1352,59 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleType", b =>
+                {
+                    b.Property<uint>("GeometryAssetId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<float?>("RespawnSeconds")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("GeometryAssetId");
+
+                    b.ToTable("DestructibleTypes");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleVisualStep", b =>
+                {
+                    b.Property<uint>("GeometryAssetId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<byte>("Phase")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("TEXT");
+
+                    b.Property<uint>("Word0")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Word1")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Word2")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Word3")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Word4")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Word5")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("GeometryAssetId", "Phase", "Sequence");
+
+                    b.ToTable("DestructibleVisualSteps");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.Faction", b =>
                 {
                     b.Property<uint>("Id")
@@ -4996,6 +5049,17 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Navigation("Screen");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleVisualStep", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.DestructibleType", "DestructibleType")
+                        .WithMany("Steps")
+                        .HasForeignKey("GeometryAssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DestructibleType");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.FactionKillAward", b =>
                 {
                     b.HasOne("Faolan.Core.Database.Tables.Faction", "VictimFaction")
@@ -6369,6 +6433,11 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
             modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationScreen", b =>
                 {
                     b.Navigation("Parameters");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleType", b =>
+                {
+                    b.Navigation("Steps");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.Faction", b =>

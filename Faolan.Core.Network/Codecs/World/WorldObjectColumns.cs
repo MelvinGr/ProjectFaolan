@@ -279,6 +279,12 @@ namespace Faolan.Core.Network.Codecs.World
 			};
 		}
 
+		/// <summary>Whether a world-object class is a destructible - a hut, wall or gate a swing can break.</summary>
+		public static bool IsDestructible(uint subOpcode)
+		{
+			return subOpcode == (uint)IirTypes.DestructibleFullUpdateIIR;
+		}
+
 		/// <summary>Splits a record's tail into its leading length-prefixed identity message and everything after it.</summary>
 		private static bool TrySplitTail(ReadOnlySpan<byte> record, out ReadOnlySpan<byte> identity, out ReadOnlySpan<byte> geometryTail)
 		{

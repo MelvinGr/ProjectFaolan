@@ -249,6 +249,17 @@ namespace Faolan.Core.Network.Codecs.Quest
 		}
 
 		/// <summary>
+		///     The DestroyObject goal a broken object counts toward: the first, in play order, whose TrailingRefId is the
+		///     object's <c>DisplayId</c> - the kind of object, since the goal asks for any N of them.
+		/// </summary>
+		public static QuestGoalDefinition? MatchingDestroyGoal(IEnumerable<QuestGoalDefinition> goals, uint displayId)
+		{
+			return displayId == 0
+				? null
+				: InPlayOrder(goals.Where(g => g.GoalType == QuestGoalType.DestroyObject && g.TrailingRefId == displayId)).FirstOrDefault();
+		}
+
+		/// <summary>
 		///     The UseWorldObject goal for <paramref name="worldObjectId" />: the first, in play order, pointing at the door,
 		///     gate or lever just used. It matches on the goal's own TargetWorldObjectId column rather than TrailingRefId.
 		/// </summary>

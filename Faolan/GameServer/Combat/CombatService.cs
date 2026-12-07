@@ -95,6 +95,7 @@ namespace Faolan.GameServer.Combat
 		// whose action caused them. See WorldBroadcaster.BroadcastEntityRecords for the measurement behind that.
 		private readonly WorldBroadcaster _outbound;
 		private readonly BuffTickService _buffTicks;
+		private readonly DestructibleService _destructibles;
 
 		// The spell's own stated hit, so a cast's damage is the spell's rather than the level's. Same catalog the
 		// self-heal path reads (`BuffService`) - a heal and a nuke are one mechanism with opposite signs.
@@ -102,8 +103,9 @@ namespace Faolan.GameServer.Combat
 
 		public CombatService(WorldSimulation sim, ICatalogRepository catalog, ICharacterRepository characters, ICharacterStatRepository stats, QuestProgressionService questProgression, ILogger logger,
 			LevelUpService levelUp, AlternateAdvancementService alternateAdvancement, FatalityService fatality, FactionService factions, WorldBroadcaster outbound, ICsPlayerAgentDispatcher csPlayerAgent,
-			SpellPoolEffects poolEffects, BuffTickService buffTicks, bool killStreaks)
+			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, bool killStreaks)
 		{
+			_destructibles = destructibles;
 			_poolEffects = poolEffects;
 			_buffTicks = buffTicks;
 			_csPlayerAgent = csPlayerAgent;
@@ -399,7 +401,10 @@ namespace Faolan.GameServer.Combat
 			// plays no hit-react on the player, matching the unarmed air-swing path - retail's air swing is the bare
 			// ack and nothing more.
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
-			if (!hasEnemyTarget || !WithinMeleeReach(client, targetHandle))
+			// A breakable world object (a Pict Hut, the Mausoleum wall) is not a world entity, so it has its own reach
+			// and its own hit; see DestructibleService.
+			var breakable = hasEnemyTarget ? _destructibles.Resolve(client, targetHandle) : null;
+			if (!hasEnemyTarget || (breakable != null ? !_destructibles.CanHit(client, breakable) : !WithinMeleeReach(client, targetHandle)))
 			{
 				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.EchoAck(rawPayload, instance, phase));
 				return false;
@@ -446,6 +451,18 @@ namespace Faolan.GameServer.Combat
 			// The fallback is only for a combo with no directional grammar at all (a reactive/magic marker, a `Thrust`
 			// step). One draw is spent on both the mitigation and the ack, so the wire and the damage agree on every
 			// swing.
+			if (breakable != null)
+			{
+				// An object has no shield rose and no fatality; the ack names it by its own class, and it takes the
+				// damage itself (no DamageResult goes to the attacker - 18-20 barbarian, ten hut swings).
+				var objectSwing = CombatShieldRose.DirectionFor(BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail))
+				                  ?? combo?.Direction ?? SwingDirection.Overhead;
+				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage, objectSwing,
+					comboStep: combo is { StepCount: > 1 }, destructible: true));
+				await _destructibles.Hit(client, breakable, damage, DamageSchool.Crushing);
+				return true;
+			}
+
 			var swingDirection = CombatShieldRose.DirectionFor(BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail))
 			                     ?? combo?.Direction ?? SwingDirection.Overhead;
 			var swingArc = CombatShieldRose.ArcOf(swingDirection);
@@ -501,6 +518,15 @@ namespace Faolan.GameServer.Combat
 			// gone out above (retail's whole reply to an unarmed air swing is that ack), so an out-of-reach swing needs
 			// nothing further sent - it is already indistinguishable from an air swing.
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
+			var breakable = hasEnemyTarget ? _destructibles.Resolve(client, targetHandle) : null;
+			if (breakable != null)
+			{
+				if (_destructibles.CanHit(client, breakable))
+					await _destructibles.Hit(client, breakable, (uint)CombatResolver.ResolveSpellDamage(
+						BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail), client.Session.Character.Level), DamageSchool.Crushing);
+				return;
+			}
+
 			if (!hasEnemyTarget || !WithinMeleeReach(client, targetHandle))
 				return;
 

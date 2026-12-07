@@ -267,6 +267,17 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     A hit on a breakable world object, as the players watching it receive it. The six stat-sheet words are
+		///     absent for the class, the damage is positive, and everything after the attacker is zero: all 15 such
+		///     records in the corpus (10-13 barbarian fr7555, a barbarian's 16463 on the Acheronian weak gate; the
+		///     necromancer's spells on two objects, schools 7 and 10).
+		/// </summary>
+		public static StatDamageIIR OnDestructible(uint target, uint damage, DamageSchool school, uint attacker)
+		{
+			return new StatDamageIIR(target, 0x00, 0, 0, 0, (int)damage, school, EntityClass.Character, attacker, 0, 0, 0, EntityClass: EntityClass.Destructible);
+		}
+
+		/// <summary>
 		///     The world damaging <paramref name="target" /> - fall damage and the like. No caster, count 0, and the delta is
 		///     the negation of the amount.
 		/// </summary>

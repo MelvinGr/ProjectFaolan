@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Faolan.Core.Database.Interfaces;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
 
 namespace Faolan.GameServer.World
@@ -45,6 +47,32 @@ namespace Faolan.GameServer.World
 		///     but the world owns the value, so wiring that up is a one-line change rather than a schema one.
 		/// </remarks>
 		public bool IsClosed { get; set; } = true;
+
+		/// <summary>
+		///     What this object does when it is broken, when a capture showed its kind breaking; null for everything
+		///     that cannot be. A breakable object's <see cref="Health" /> is its spawn's own current health.
+		/// </summary>
+		public DestructibleType? Breakable { get; init; }
+
+		/// <summary>The character a breakable object is locked to since the first hit landed; null while untouched.</summary>
+		public uint? LockedTo { get; set; }
+
+		/// <summary>True from the break until the object stands again.</summary>
+		public bool IsBroken { get; set; }
+
+		/// <summary>
+		///     The full health its spawn states - the destructible trailer's max word (10000 for a Pict Hut). Null when
+		///     the row carries no trailer.
+		/// </summary>
+		public uint? MaxHealth => TrailerWord(WorldObjectGeometryColumns.HealthMaxWord);
+
+		/// <summary>The health its spawn was captured at - the trailer's current word.</summary>
+		public uint? SpawnHealth => TrailerWord(WorldObjectGeometryColumns.HealthCurrentWord);
+
+		private uint? TrailerWord(int ordinal)
+		{
+			return Row.Words.FirstOrDefault(w => w.Kind == WorldObjectWordKind.Trailer && w.Ordinal == ordinal)?.Value;
+		}
 
 		/// <summary>
 		///     True while this node still has something to give. Health bottoms out at 1 in every capture rather than

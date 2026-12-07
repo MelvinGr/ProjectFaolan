@@ -71,6 +71,7 @@ namespace Faolan.Importer.Captures
 			await SetGoalCountsFromCatalogName(db);
 			await TypeKillGoalsFromCatalogName(db);
 			await TypeKillGoalsFromKind(db);
+			await TypeDestroyGoalsFromKind(db);
 			await TypeInvestigateGoalsAsReach(db);
 			await TypeUseGoalsFromKind(db);
 			await TypeFindGoalsFromKind(db);
@@ -806,6 +807,32 @@ namespace Faolan.Importer.Captures
 			{
 				await db.SaveChangesAsync();
 				Console.WriteLine($"Typed {typed} goal(s) Kill from the client's own kill verb.");
+			}
+		}
+
+		/// <summary>
+		///     A goal is a destroy goal because the client's verb says so (Separator = QuestGoalKind.DestroyObject). Its
+		///     TrailingRefId is the target object's <c>DisplayId</c> - goal 4507's 3487993 is the Pict Hut every hut in
+		///     the Acheronian Ruins spawns as - which is what <c>QuestProgress.MatchingDestroyGoal</c> matches.
+		/// </summary>
+		private static async Task TypeDestroyGoalsFromKind(DatabaseContext db)
+		{
+			var goals = await db.QuestGoalDefinitions.Where(g => g.Separator == (uint)QuestGoalKind.DestroyObject).ToListAsync();
+
+			var typed = 0;
+			foreach (var goal in goals)
+			{
+				if (IsWired(goal))
+					continue;
+
+				goal.GoalType = QuestGoalType.DestroyObject;
+				typed++;
+			}
+
+			if (typed > 0)
+			{
+				await db.SaveChangesAsync();
+				Console.WriteLine($"Typed {typed} goal(s) DestroyObject from the client's own destroy verb.");
 			}
 		}
 
