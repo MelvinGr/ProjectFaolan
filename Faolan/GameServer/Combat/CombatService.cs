@@ -400,6 +400,7 @@ namespace Faolan.GameServer.Combat
 			// handle) must not hit the player. An air swing gets the plain echo-ack (no result block) so the client
 			// plays no hit-react on the player, matching the unarmed air-swing path - retail's air swing is the bare
 			// ack and nothing more.
+			targetHandle = SwingTarget(client, targetHandle);
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
 			// A breakable world object (a Pict Hut, the Mausoleum wall) is not a world entity, so it has its own reach
 			// and its own hit; see DestructibleService.
@@ -457,9 +458,10 @@ namespace Faolan.GameServer.Combat
 				// damage itself (no DamageResult goes to the attacker - 18-20 barbarian, ten hut swings).
 				var objectSwing = CombatShieldRose.DirectionFor(BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail))
 				                  ?? combo?.Direction ?? SwingDirection.Overhead;
-				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage, objectSwing,
+				var objectDamage = DestructibleService.WireDamage(damage);
+				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, objectDamage, objectSwing,
 					comboStep: combo is { StepCount: > 1 }, destructible: true));
-				await _destructibles.Hit(client, breakable, damage, DamageSchool.Crushing);
+				await _destructibles.Hit(client, breakable, objectDamage, DamageSchool.Crushing);
 				return true;
 			}
 
@@ -517,13 +519,14 @@ namespace Faolan.GameServer.Combat
 			// An unarmed swing reaches no further than an armed one. Unlike the armed path the echo-ack has already
 			// gone out above (retail's whole reply to an unarmed air swing is that ack), so an out-of-reach swing needs
 			// nothing further sent - it is already indistinguishable from an air swing.
+			targetHandle = SwingTarget(client, targetHandle);
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
 			var breakable = hasEnemyTarget ? _destructibles.Resolve(client, targetHandle) : null;
 			if (breakable != null)
 			{
 				if (_destructibles.CanHit(client, breakable))
-					await _destructibles.Hit(client, breakable, (uint)CombatResolver.ResolveSpellDamage(
-						BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail), client.Session.Character.Level), DamageSchool.Crushing);
+					await _destructibles.Hit(client, breakable, DestructibleService.WireDamage((uint)CombatResolver.ResolveSpellDamage(
+						BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail), client.Session.Character.Level)), DamageSchool.Crushing);
 				return;
 			}
 
@@ -760,6 +763,20 @@ namespace Faolan.GameServer.Combat
 		///         evidence for a non-biting gate has to appear.
 		///     </para>
 		/// </remarks>
+		/// <summary>
+		///     The handle a swing lands on. A swing at a destructible names no target in its args: the client names the
+		///     object only in the <c>LookAtIIR</c> selecting it, and retail's swings on the Mausoleum wall carry no
+		///     <c>SpellTarget</c> (15-17 barbarian fr91605 select, fr91607 swing) yet lock and break it. So a swing with no
+		///     target falls back to the selection - but only when the selection is a breakable object, since an empty
+		///     target at an NPC is the air swing it looks like.
+		/// </summary>
+		private uint SwingTarget(INetworkClient client, uint targetHandle)
+		{
+			return targetHandle == 0 && client.Session.SelectedTargetHandle is { } selected and not 0 && _destructibles.Resolve(client, selected) != null
+				? selected
+				: targetHandle;
+		}
+
 		private bool WithinMeleeReach(INetworkClient client, uint targetHandle)
 		{
 			var attacker = _sim.PlayerWorldEntity(client);

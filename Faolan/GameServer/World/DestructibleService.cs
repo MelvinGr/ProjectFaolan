@@ -45,6 +45,18 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public const float FallbackRespawnSeconds = 60.2f;
 
+		/// <summary>
+		///     A swing's damage on the scale a destructible's health is on. The combat model works in display units
+		///     (an NPC's health is its wire <c>Life</c> / 100, and melee damage is sized to it), while an object's health
+		///     is its spawn trailer's wire words - 10000 for a Pict Hut, 18500 for the Mausoleum wall - and retail's ack
+		///     states the hit on that scale too (6721 on a hut, 18-20 barbarian). So the damage is scaled up by the
+		///     health stat's own display scale, not left to chip a wire-sized pool a hundredth at a time.
+		/// </summary>
+		public static uint WireDamage(uint displayDamage)
+		{
+			return displayDamage * CharacterStatId.HealthMax.GetScale();
+		}
+
 		private readonly ILogger _logger;
 		private readonly WorldObjectService _objects;
 		private readonly QuestProgressionService _quests;
@@ -118,7 +130,9 @@ namespace Faolan.GameServer.World
 			if (obj.LockedTo == null)
 			{
 				obj.LockedTo = characterId;
-				await _objects.BroadcastDestructibleLock(zone, obj, characterId);
+				var told = await _objects.BroadcastDestructibleLock(zone, obj, characterId);
+				_logger.LogDebug("Destructible: '{Object}' 0x{Handle:X8} locked to {Player}; told {Viewers} viewer(s).", obj.Row.Name, obj.Handle,
+					client.Session.Character?.Name, told);
 				await _objects.PlayDestructiblePhase(zone, obj, DestructiblePhase.Hit);
 			}
 
@@ -126,6 +140,11 @@ namespace Faolan.GameServer.World
 
 			var health = obj.Health ?? obj.MaxHealth ?? 0;
 			obj.Health = health > damage ? health - damage : 0;
+			// The health bar: retail sends a melee attacker nothing past the ack, but the object's HealthCurrent stat is
+			// what the client reads the bar from (the harvest nodes' shape), so without it the bar stays full.
+			await _objects.BroadcastNodeHealth(client, obj, obj.Health.Value);
+			_logger.LogDebug("Destructible: {Player} hit '{Object}' 0x{Handle:X8} for {Damage}; {Health}/{Max} left.", client.Session.Character?.Name, obj.Row.Name,
+				obj.Handle, damage, obj.Health, obj.MaxHealth);
 			if (obj.Health > 0)
 				return;
 

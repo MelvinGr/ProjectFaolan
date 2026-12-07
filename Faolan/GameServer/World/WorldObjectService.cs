@@ -536,6 +536,8 @@ namespace Faolan.GameServer.World
 					node.IsBroken = false;
 					node.LockedTo = null;
 					node.Health = node.MaxHealth;
+					if (node.MaxHealth is { } full)
+						await BroadcastToViewers(zone, node, StatCodec.Build(StatIirs.ForWorldObject(typeTag, node.Handle, CharacterStatId.HealthCurrent, full)));
 					// A kind seen rebuilt (the Pict Hut) plays retail's own restore; one never seen restored is spawned
 					// again, which draws it intact from its own row.
 					if (node.Breakable?.Steps.Any(st => st.Phase == DestructiblePhase.Restore) == true)
@@ -573,11 +575,22 @@ namespace Faolan.GameServer.World
 		///     Locks a breakable object to the character hitting it, or releases it (<paramref name="characterId" /> 0) when
 		///     it breaks - retail's <c>LockedToChangedIIR</c> on the object itself, to everyone who can see it.
 		/// </summary>
-		public Task BroadcastDestructibleLock(Zone zone, LiveWorldObject node, uint characterId)
+		/// <returns>How many players were sent the change.</returns>
+		public async Task<int> BroadcastDestructibleLock(Zone zone, LiveWorldObject node, uint characterId)
 		{
 			var body = LockedToChangedCodec.Build(new LockedToChangedIIR(node.Handle, 0x00, characterId == 0 ? 0 : EntityClass.Character, characterId,
 				WorldObjectColumns.TypeTagForClass(node.SubOpcode)));
-			return BroadcastToViewers(zone, node, body);
+			var told = 0;
+			foreach (var viewer in zone.PlayersInRange(node.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client?.Session.WorldEntered != true)
+					continue;
+
+				await WorldIir.Send(viewer.Client, body);
+				told++;
+			}
+
+			return told;
 		}
 
 		/// <summary>

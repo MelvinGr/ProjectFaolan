@@ -344,8 +344,17 @@ the player's zone goes to `DestructibleService` instead of the entity path. Reta
 | health reaches 0 | `LockedToChangedIIR` to nobody, the kind's Break steps, and the player's `DestroyObject` quest goal ticks |
 | about 60 s later | the kind's Restore steps |
 
+A swing at a destructible names no target in its args: the client names the object only in the `LookAtIIR`
+selecting it (15-17 barbarian fr91605 select, fr91607 swing), so a swing with no target lands on the selection when
+that is a breakable object.
+
 Health is the spawn trailer's (current, max) pair (`WorldObjectGeometryColumns.HealthCurrentWord` /
-`HealthMaxWord`); a hut has 10000 and broke on its second swing (6721 + 5902). The visual steps are content, not
+`HealthMaxWord`) in wire units; a hut has 10000 and broke on its second swing (6721 + 5902), the Mausoleum wall 18500.
+The combat model works in display units (an NPC's health is its wire `Life` / 100), so a swing's damage on an object
+is scaled up by the health stat's display scale (`DestructibleService.WireDamage`) for both the ack and the health.
+After each hit the object's `HealthCurrent` stat goes to everyone who sees it, the harvest nodes' shape, since that is
+what the client's health bar reads; retail sends a melee attacker nothing past the ack, and without it the bar stays
+full. The visual steps are content, not
 code: the `destructibles` importer module harvests them per intact `GeometryAssetId` into `DestructibleTypes` /
 `DestructibleVisualSteps`, taking each phase's modal sequence and the median restore time. The Pict Hut (221312) is
 ChangeMesh to the damaged mesh plus a particle on the hit, the rubble mesh on the break, and the intact mesh and its
