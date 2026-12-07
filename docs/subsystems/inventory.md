@@ -173,6 +173,14 @@ exchange (`EquipmentService.PersistWeaponSetSwap`) and counts 6/8 in the gear ma
 the press itself is in [player-actions.md](player-actions.md#switch-weapons-0x103). `WorldEntryService` resets a
 stored secondary `ActiveWeaponSet` to Primary before it totals the gear.
 
+**An equip pushes out whatever is in its way** (`EquipSlotResolver.Displaced`, `EquipmentService.ClearSlotsFor`): a
+two-hander empties the off hand of its own set, and a one-hander put into the off hand of a worn two-hander empties
+the main hand. The target slot itself is a plain swap into the bag cell the item came from; each displaced item goes
+to the lowest free backpack cell, chosen before the swap so it never takes that cell. Retail, dual-wielding and
+dragging a two-hander from bag 19 onto slot 6, re-sets bag 20 (the off hand), bag 19 (the main hand) and equipped
+6, in that order, under an ack shaped exactly like a plain swap's [V2: 1-10 barbarian.tshark.json frames
+40650-40652]. With no free cell for everything in the way, nothing is persisted.
+
 4,022 of the 5,071 templates are equippable. `Placement` `0` on the other 1,049 is a statement, not a gap: they
 are keys, notes, pelts and crates.
 
