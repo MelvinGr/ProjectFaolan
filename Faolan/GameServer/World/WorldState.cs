@@ -1183,7 +1183,12 @@ namespace Faolan.GameServer.World
 				var y = targetY is { } destY
 					? e.Position.Y + (destY - e.Position.Y) * length / reach
 					: e.Position.Y;
-				var end = Grounded(e.MapId, new Vector3(e.Position.X + dx / dist * length, y, e.Position.Z + dz / dist * length));
+				// A chase samples the ground at the height it would be at on the straight line to its target, so one
+				// toward a player standing on a rock lands on the rock's top, not on the ground hidden under it.
+				var nearY = targetY == null && target is not null
+					? e.Position.Y + (target.Position.Y - e.Position.Y) * MathF.Min(1f, length / dist)
+					: y;
+				var end = Grounded(e.MapId, new Vector3(e.Position.X + dx / dist * length, y, e.Position.Z + dz / dist * length), nearY);
 				e.SegmentGoal = goal;
 				EmitSegment(e, end, moveType, target, timed: true);
 			}
@@ -1826,15 +1831,17 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		private const float NpcGroundSnapTolerance = 5f;
 
-		// Puts a stepping NPC on the ground under it, when the baked terrain is loaded. Without it a chase, a follow or a
+		// Puts a stepping NPC on what it stands on, when the baked terrain is loaded. Without it a chase, a follow or a
 		// walk home keeps the altitude it started at, so a mob that chased a player up the beach dies a metre or two
 		// inside the sand - corpse sunk, and before the loot drop learned to snap, its bag with it (Scavenger Tuut's key).
-		// GroundHeightNear rather than GroundHeight, as the loot drop does: a rock or trunk owns its footprint cells at
-		// its own height, and the plain sample there reads tens of metres up. A no-op without terrain.
-		// `p` dropped onto the terrain under it, when there is terrain within NpcGroundSnapTolerance of it.
-		private Vector3 Grounded(uint mapId, Vector3 p)
+		// TerrainService.StandingHeight: the ground, or the top of a rock on it when that is nearer `nearY` - the height
+		// the walk is heading for (a chase's target, by default `p.Y`) - so a mob chasing a player onto a rock climbs it
+		// rather than stopping inside it. A no-op without terrain.
+		// `p` put at the standing height under it, when there is one within NpcGroundSnapTolerance of `nearY`.
+		private Vector3 Grounded(uint mapId, Vector3 p, float? nearY = null)
 		{
-			return _terrain?.GroundHeightNear(mapId, p.X, p.Z, p.Y, NpcGroundSnapTolerance) is { } ground && MathF.Abs(ground - p.Y) <= NpcGroundSnapTolerance
+			var hint = nearY ?? p.Y;
+			return _terrain?.StandingHeight(mapId, p.X, p.Z, hint, NpcGroundSnapTolerance) is { } ground && MathF.Abs(ground - hint) <= NpcGroundSnapTolerance
 				? p with { Y = ground }
 				: p;
 		}
@@ -1848,9 +1855,7 @@ namespace Faolan.GameServer.World
 
 		private void SnapToGround(WorldEntity e)
 		{
-			if (_terrain?.GroundHeightNear(e.MapId, e.Position.X, e.Position.Z, e.Position.Y, NpcGroundSnapTolerance) is { } ground
-			    && MathF.Abs(ground - e.Position.Y) <= NpcGroundSnapTolerance)
-				e.Position = e.Position with { Y = ground };
+			e.Position = Grounded(e.MapId, e.Position);
 		}
 
 		// Advances `entity` one tick's worth toward (dx, dz) - a horizontal step at `speed` (keeping terrain Y),

@@ -75,6 +75,9 @@ namespace Faolan.GameServer.World
 
 		private readonly ConcurrentDictionary<uint, RdbHeightmap> _heightmaps = [];
 
+		// The map's own grid with its props, where the heightmap is the envelope that removed them (TerrainFile).
+		private readonly ConcurrentDictionary<uint, RdbHeightmap> _surfaces = [];
+
 		// Maps whose terrain file has already been attempted, present or not, so a query never re-reads it.
 		private readonly ConcurrentDictionary<uint, byte> _loaded = [];
 		private readonly ILogger _logger;
@@ -125,6 +128,35 @@ namespace Faolan.GameServer.World
 				? hm.HeightNear(x, z, nearY, radius, tolerance)
 				: null;
 		}
+
+		/// <summary>
+		///     The height a walking creature stands at, at world (x, z): the ground, or the top of a prop on it - a
+		///     rock - when that is nearer <paramref name="nearY" />, the height the walk is heading for.
+		/// </summary>
+		/// <remarks>
+		///     The heightmap is the ground under every prop, which is what a corpse or a loot bag falls to, and a
+		///     creature walking onto a rock would sink into it: a Cunning Pirate on City of Tortage (4020) spawns at
+		///     Y 199.8 on a rock whose ground reads 192.5. The surface layer is the map's own grid, props included, and
+		///     it also holds canopies and roofs nothing stands on, so it is taken only when it is the nearer of the two
+		///     to <paramref name="nearY" />: a chase toward a player on the rock aims at the top, one toward a player
+		///     under a tree stays on the ground. Without a surface layer this is <see cref="GroundHeightNear" />.
+		/// </remarks>
+		public float? StandingHeight(uint mapId, float x, float z, float nearY, float tolerance)
+		{
+			var ground = GroundHeightNear(mapId, x, z, nearY, tolerance);
+			if (ground is not { } g || !_surfaces.TryGetValue(mapId, out var surface) || surface.HeightAt(x, z) is not { } top)
+				return ground;
+
+			return top > g + SurfaceMinimumRise && MathF.Abs(top - nearY) < MathF.Abs(g - nearY)
+				? top
+				: g;
+		}
+
+		/// <summary>
+		///     How far the surface layer must stand above the ground to count as a prop rather than a resampling of the
+		///     same ground: the per-playfield grids disagree on bare terrain by a few centimetres.
+		/// </summary>
+		public const float SurfaceMinimumRise = 0.25f;
 
 		/// <summary>
 		///     Whether nothing blocks the straight eye-line from <paramref name="from" /> to <paramref name="to" />,
@@ -202,6 +234,8 @@ namespace Faolan.GameServer.World
 				var hasHeightmap = data.Heightmap.Length > 0 && RdbHeightmap.TryParse(data.Heightmap, out hm, data.TilemapExtent);
 				if (hasHeightmap)
 					_heightmaps[mapId] = hm!;
+				if (hasHeightmap && data.Surface.Length > 0 && RdbHeightmap.TryParse(data.Surface, out var surface, data.TilemapExtent))
+					_surfaces[mapId] = surface;
 
 				var tris = 0;
 				if (data.Collision.Length > 0 && RdbCollisionMesh.TryParse(data.Collision, out var col))
@@ -211,7 +245,9 @@ namespace Faolan.GameServer.World
 				}
 
 				// The first-touch cost: file read, gunzip, parse and grid build. Paid once per map, then cached.
-				_logger.LogInformation("Terrain: loaded map {Map} (heightmap {Heightmap}, collision {Tris} triangles) in {Ms} ms.", mapId, hasHeightmap
+				_logger.LogInformation("Terrain: loaded map {Map} (heightmap {Heightmap}, surface {Surface}, collision {Tris} triangles) in {Ms} ms.", mapId, hasHeightmap
+					? "yes"
+					: "no", _surfaces.ContainsKey(mapId)
 					? "yes"
 					: "no", tris, clock.ElapsedMilliseconds);
 			}

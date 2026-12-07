@@ -14,7 +14,13 @@ namespace Faolan.Core.Rdb.Assets
 	///     extent that gives the heightmap its cell size. Either body may be absent on a map that has only one.
 	///     <code>
 	///     [u32 magic 'FTR1'][u32 tilemapExtent][u32 gzLen][gzip heightmap body][u32 gzLen][gzip collision body]
+	///     ([u32 gzLen][gzip surface body])
 	///     </code>
+	///     The optional third body is the map's own 1066611 grid, props included, written only when the heightmap is
+	///     the lower envelope of the map's tilemap siblings (<see cref="RdbHeightmap.TryLowerEnvelope" />): the
+	///     envelope is the ground under every prop, and the surface is what stands on it - the rocks a creature can
+	///     stand on, but also the canopies and roofs it cannot. A file written without it reads back with an empty
+	///     surface.
 	///     The layout is big-endian, as FaolanStream writes it.
 	/// </remarks>
 	public static class TerrainFile
@@ -41,16 +47,25 @@ namespace Faolan.Core.Rdb.Assets
 			var extent = fs.ReadUInt32();
 			var heightmap = Unpack(fs.ReadArrayUInt32Length());
 			var collision = Unpack(fs.ReadArrayUInt32Length());
-			return new Data(extent, heightmap, collision);
+			var surface = fs.Position < fs.Length
+				? Unpack(fs.ReadArrayUInt32Length())
+				: [];
+			return new Data(extent, heightmap, collision, surface);
 		}
 
-		public static void Write(Stream stream, uint tilemapExtent, byte[] heightmapBody, byte[] collisionBody)
+		/// <param name="surfaceBody">
+		///     The map's own heightmap grid with its props, when <paramref name="heightmapBody" /> is an envelope that
+		///     removed them; empty otherwise, and then not written at all.
+		/// </param>
+		public static void Write(Stream stream, uint tilemapExtent, byte[] heightmapBody, byte[] collisionBody, byte[]? surfaceBody = null)
 		{
 			using var fs = new FaolanStream();
 			fs.WriteUInt32(Magic);
 			fs.WriteUInt32(tilemapExtent);
 			fs.WriteArrayUInt32Length(Pack(heightmapBody));
 			fs.WriteArrayUInt32Length(Pack(collisionBody));
+			if (surfaceBody is { Length: > 0 })
+				fs.WriteArrayUInt32Length(Pack(surfaceBody));
 			fs.Position = 0;
 			fs.CopyTo(stream);
 		}
@@ -78,6 +93,6 @@ namespace Faolan.Core.Rdb.Assets
 			return output.ToArray();
 		}
 
-		public sealed record Data(uint TilemapExtent, byte[] Heightmap, byte[] Collision);
+		public sealed record Data(uint TilemapExtent, byte[] Heightmap, byte[] Collision, byte[] Surface);
 	}
 }

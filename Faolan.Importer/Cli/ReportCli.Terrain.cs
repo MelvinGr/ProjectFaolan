@@ -42,6 +42,7 @@ namespace Faolan.Importer.Cli
 			{
 				var heightmap = ReadResource(rdb, RdbHeightmap.ResourceType, mapId);
 				var collision = ReadResource(rdb, RdbCollisionMesh.ResourceType, mapId);
+				byte[] surface = [];
 				if (heightmap.Length == 0 && collision.Length == 0)
 				{
 					skipped++;
@@ -66,6 +67,7 @@ namespace Faolan.Importer.Cli
 							? $", +{others.Count - 4} more"
 							: "");
 						Console.WriteLine($"  map {mapId}: terrain shared with {named} - lower envelope of {bodies.Count} same-size grids.");
+						surface = heightmap; // the map's own grid keeps the rocks the envelope strips (TerrainFile)
 						heightmap = envelope;
 						merged++;
 					}
@@ -74,13 +76,13 @@ namespace Faolan.Importer.Cli
 				var extent = TilemapExtent(rdb, mapId);
 				var path = Path.Combine(outDir, $"{mapId}{TerrainFile.Extension}");
 				await using (var fs = File.Create(path))
-					TerrainFile.Write(fs, extent, heightmap, collision);
+					TerrainFile.Write(fs, extent, heightmap, collision, surface);
 
 				baked.Add(Path.GetFileName(path));
 				var size = new FileInfo(path).Length;
 				totalBytes += size;
 				written++;
-				Console.WriteLine($"  map {mapId}: heightmap {heightmap.Length / 1024} KB + collision {collision.Length / 1024} KB -> {size / 1024} KB");
+				Console.WriteLine($"  map {mapId}: heightmap {heightmap.Length / 1024} KB + surface {surface.Length / 1024} KB + collision {collision.Length / 1024} KB -> {size / 1024} KB");
 			}
 
 			// Prune what this run did not write. A.terrain file left behind for a map that has since lost its terrain

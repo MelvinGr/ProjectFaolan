@@ -20,6 +20,12 @@ namespace Faolan.GameServer.Combat
 	/// </remarks>
 	public sealed class KnockbackService
 	{
+		/// <summary>
+		///     How far from the victim's height the standing-height search reaches for the surface it lands on - the
+		///     NPC walk's 5 m. The snap itself is unconditional: a shove down a slope lands on the slope.
+		/// </summary>
+		private const float KnockbackGroundTolerance = 5f;
+
 		private readonly ILogger _logger;
 		private readonly WorldSimulation _sim;
 		private readonly ISpellEffectOutbound _spellEffects;
@@ -69,8 +75,9 @@ namespace Faolan.GameServer.Combat
 			// Ground-snap so the shove follows the terrain instead of leaving the victim at their old altitude - the
 			// difference between being pushed down a slope and being pushed into the air above it. Degrades to the
 			// unsnapped point when no terrain is loaded for the map, which is the documented no-terrain behaviour
-			// rather than a silent failure.
-			var ground = _sim.Terrain?.GroundHeight(victim.MapId, to.X, to.Z);
+			// rather than a silent failure. The standing height, not the bare ground, so a shove across a rock lands on
+			// its top rather than inside it (TerrainService.StandingHeight).
+			var ground = _sim.Terrain?.StandingHeight(victim.MapId, to.X, to.Z, victim.Position.Y, KnockbackGroundTolerance);
 			if (ground is { } y)
 				to = to with { Y = y };
 			else if (_sim.Terrain is { Available: true })

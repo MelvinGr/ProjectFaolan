@@ -165,10 +165,56 @@ namespace Faolan.Tests
 			Assert.Equal(Slope(npc.Position.X), npc.Position.Y, 0.3f);
 		}
 
-		private TerrainService Bake(byte[] heightmap, byte[] collision)
+		// The heightmap is the ground under every prop, so a rock is only in the surface layer. A walk heading for the
+		// rock's top stands on it; one heading for the ground beside a canopy stays on the ground.
+		[Fact]
+		public void Standing_Height_Takes_The_Prop_Top_Only_When_It_Is_Nearer()
+		{
+			var terrain = Bake(Flat(), [], Flat((gx, gz) => gx is >= 20 and <= 30 && gz is >= 28 and <= 36
+				? Ground + 3
+				: Ground));
+
+			Assert.Equal(Ground + 3, terrain.StandingHeight(MapId, 25, 32, Ground + 2.5f, 5f));
+			Assert.Equal(Ground, terrain.StandingHeight(MapId, 25, 32, Ground + 1f, 5f));
+			Assert.Equal(Ground, terrain.StandingHeight(MapId, 10, 32, Ground + 3f, 5f)); // no prop here
+			Assert.Equal(Ground, terrain.GroundHeight(MapId, 25, 32)); // the ground itself is untouched
+		}
+
+		[Fact]
+		public void Without_A_Surface_Layer_Standing_Height_Is_The_Ground()
+		{
+			var terrain = Bake(Flat(), []);
+			Assert.Equal(Ground, terrain.StandingHeight(MapId, 25, 32, Ground + 3f, 5f));
+		}
+
+		// A Cunning Pirate chasing a player who stands on a rock: the rock is in the surface layer only, and the chase
+		// must end on its top rather than inside it at the ground's height.
+		[Fact]
+		public void A_Chasing_Npc_Climbs_Onto_The_Rock_Its_Target_Stands_On()
+		{
+			const float rock = Ground + 3;
+			var terrain = Bake(Flat(), [], Flat((gx, gz) => gx is >= 20 and <= 30 && gz is >= 28 and <= 36
+				? rock
+				: Ground));
+			var world = new WorldState(terrain);
+			var npc = WorldEntity.ForNpc(10, MapId, Npc, Quaternion.Identity, "Mob", Faolan.GameServer.Combat.EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			npc.SightRange = 20f;
+			var player = new WorldEntity(0x02000001, MapId, true, "Target", null!) { Position = new Vector3(26, rock, 32) };
+			world.Place(npc, MapId, npc.Position, Quaternion.Identity);
+			world.Place(player, MapId, player.Position, Quaternion.Identity);
+
+			for (var i = 0; i < 60; i++)
+				world.Tick(0.1);
+
+			Assert.True(npc.Position.X >= 21f, $"the NPC should have reached the rock, but is at x={npc.Position.X}");
+			Assert.Equal(rock, npc.Position.Y, 0.01f);
+		}
+
+		private TerrainService Bake(byte[] heightmap, byte[] collision, byte[]? surface = null)
 		{
 			using (var fs = File.Create(Path.Combine(_dir, $"{MapId}{TerrainFile.Extension}")))
-				TerrainFile.Write(fs, Extent, heightmap, collision);
+				TerrainFile.Write(fs, Extent, heightmap, collision, surface);
 
 			var terrain = new TerrainService(_dir, NullLogger.Instance);
 			Assert.True(terrain.Available);

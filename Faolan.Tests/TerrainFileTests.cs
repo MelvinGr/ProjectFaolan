@@ -67,6 +67,29 @@ namespace Faolan.Tests
 			Assert.Equal(collision, data.Collision);
 		}
 
+		[Fact]
+		public void Write_Read_RoundTripsTheSurfaceLayer()
+		{
+			var heightmap = new byte[] { 1, 2, 3 };
+			var surface = new byte[] { 4, 5, 6, 7 };
+
+			using var ms = new MemoryStream();
+			TerrainFile.Write(ms, 64u, heightmap, [], surface);
+			ms.Position = 0;
+			var data = TerrainFile.Read(ms);
+
+			Assert.NotNull(data);
+			Assert.Equal(heightmap, data.Heightmap);
+			Assert.Equal(surface, data.Surface);
+		}
+
+		[Fact]
+		public void A_File_Without_A_Surface_Reads_An_Empty_One()
+		{
+			RoundTrip(64u, [1, 2, 3], [9], out var data);
+			Assert.Empty(data.Surface);
+		}
+
 		private static byte[] RoundTrip(uint extent, byte[] heightmap, byte[] collision, out TerrainFile.Data data)
 		{
 			using var ms = new MemoryStream();
