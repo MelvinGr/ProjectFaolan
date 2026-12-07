@@ -272,14 +272,18 @@ namespace Faolan.Core.Network.Codecs.Combat
 			if (comboStep)
 				args.ComboAttackHits = 1;
 
+			// The executed victim's result is marked; the cleave's bystanders in the same ack are not (see ExecutedLead).
 			var primary = destructible
 				? DestructibleResult(victimHandle, damage, direction)
-				: new HitResult(victimHandle, damage, SwingDirectionCode(direction));
+				: fatality is null
+					? new HitResult(victimHandle, damage, SwingDirectionCode(direction))
+					: ExecutedResult(victimHandle, damage, direction);
 			splash ??= [];
 			List<HitResult> results = [primary, .. splash.Select(s => new HitResult(s.VictimHandle, s.Damage, SwingDirectionCode(direction)))];
 
 			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)BehaviorId.CombatMelee, args.ToProtobuf(),
-				HitResultBlock([.. splash.Select(s => s.VictimHandle)], results, fatality: fatality));
+				HitResultBlock([.. splash.Select(s => s.VictimHandle)], results, fatality: fatality,
+					directionAbility: fatality is null ? 0 : DirectionAbility(direction)));
 		}
 
 		/// <summary>
@@ -385,12 +389,15 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     Builds the block. Combat:Ranged closes it with one extra 0x00 - not a field, but the only difference between a
 		///     ranged and a melee tail of the same shape: 82 bytes against 81 with one result, 41 against 40 with none.
 		/// </summary>
-		internal static byte[] HitResultBlock(IReadOnlyList<uint> targets, IReadOnlyList<HitResult> results, bool ranged = false, FatalityMark? fatality = null)
+		/// <param name="directionAbility">Middle word 5, the swing's direction as an Abilities id; zero leaves it unnamed.</param>
+		internal static byte[] HitResultBlock(IReadOnlyList<uint> targets, IReadOnlyList<HitResult> results, bool ranged = false, FatalityMark? fatality = null,
+			uint directionAbility = 0)
 		{
 			ArgumentNullException.ThrowIfNull(targets);
 			ArgumentNullException.ThrowIfNull(results);
 
 			var middle = MiddleWords.ToArray();
+			middle[5] = directionAbility;
 			if (fatality is { } mark)
 			{
 				middle[2] = FatalityFlags;
@@ -416,14 +423,35 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 		private const byte FirstDirectionCode = 0xC9;
 
+		/// <summary>
+		///     The Abilities id naming a swing direction, as middle word 5 carries it: 769094 Upper Left, 769095 Upper
+		///     Right, 769099 Overhead, 769096 Lower Left, 769097 Lower Right.
+		/// </summary>
+		/// <remarks>
+		///     A fatal ack always names it: all 17 eight-word fatal acks across the local captures carry the ability of the
+		///     direction their result record states (1-10 barbarian fr16619 0xC9 with 769094, fr80342 0xCB with 769099).
+		/// </remarks>
+		public static uint DirectionAbility(SwingDirection direction)
+		{
+			return direction switch
+			{
+				SwingDirection.UpperLeft => 769094,
+				SwingDirection.UpperRight => 769095,
+				SwingDirection.Overhead => 769099,
+				SwingDirection.LowerLeft => 769096,
+				SwingDirection.LowerRight => 769097,
+				_ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "unknown swing direction")
+			};
+		}
+
 		/// <summary>One 41-byte result record: who was hit, for how much, and the still-undecoded result codes.</summary>
 		/// <param name="Lead">
-		///     The word ahead of the marker byte: zero on every ordinary swing's result (0x01000000 marks a fatality's
-		///     executed victim). Undecoded beyond that; every result we build sends zero.
+		///     The word ahead of the marker byte: zero on every ordinary swing's result, and <see cref="ExecutedLead" /> on a
+		///     fatality's executed victim. Undecoded beyond that.
 		/// </param>
 		/// <param name="Outcome">
 		///     The word after the direction: how the hit met the defence (retail carries 0, 3, 6, 7, 8, 9, 10, 21 or 22
-		///     there). Undecoded; every result we build sends zero.
+		///     there). Undecoded; this server sends zero, and <see cref="ExecutedOutcome" /> on a fatality's executed victim.
 		/// </param>
 		/// <param name="Marker">
 		///     The byte ahead of the direction word: 0x06 on most captured results and 0x08 on some (242 results across
@@ -450,6 +478,26 @@ namespace Faolan.Core.Network.Codecs.Combat
 		internal static HitResult DestructibleResult(uint victimHandle, uint damage, SwingDirection direction)
 		{
 			return new HitResult(victimHandle, damage, SwingDirectionCode(direction), K1: 0, K2: 1, VictimClass: EntityClass.Destructible);
+		}
+
+		/// <summary>
+		///     The lead word of the executed victim's result: 0x01000000 on the first result of 17 of the 21 eight-word
+		///     fatal acks across the local captures, and on that result in every one of the 17 that carries it - the
+		///     four without it are the second and third results of cleaving fatal acks, the bystanders. No ordinary swing
+		///     sets it (0 on all 6,215 ordinary results).
+		/// </summary>
+		private const uint ExecutedLead = 0x01000000;
+
+		/// <summary>
+		///     The outcome word of the executed victim's result: 6 on all 17 (1-10 barbarian fr16619 and fr80342). Ordinary
+		///     swings carry 0, 3, 6, 7, 8, 9, 10, 21 or 22 there.
+		/// </summary>
+		private const uint ExecutedOutcome = 6;
+
+		/// <summary>The executed victim's result on a fatal ack: its direction, plus the lead and outcome marking it.</summary>
+		internal static HitResult ExecutedResult(uint victimHandle, uint damage, SwingDirection direction)
+		{
+			return new HitResult(victimHandle, damage, SwingDirectionCode(direction), Lead: ExecutedLead, Outcome: ExecutedOutcome);
 		}
 
 		/// <summary>

@@ -564,6 +564,11 @@ namespace Faolan.GameServer.Combat
 		/// </remarks>
 		private void ScheduleFatalityKill(INetworkClient client, WorldEntity victim, uint damage, DamageSchool school)
 		{
+			// The corpse lies where the executioner stood when the execution began: across the 37 captured executions
+			// retail's death pose sits at distance 0.00 from the killer's position at the ack on 33, even where the
+			// killer had shuffled 0.2-0.4 units by the kill.
+			var executionSpot = _sim.PlayerWorldEntity(client)?.Position ?? victim.Position;
+
 			Task.RunAfter(FatalityService.MeleeKillDelay, () => _sim.RunInZoneOf(victim, async () =>
 			{
 				if (!victim.BeingExecuted)
@@ -579,12 +584,9 @@ namespace Faolan.GameServer.Combat
 				var blow = Math.Max(damage, vitals.Health);
 				victim.BeingExecuted = false;
 
-				// The execution put the victim on the executioner's attractor, so its corpse lies where the killer
-				// stands: retail's death pose after an execution is at the killer's position (1-10 barbarian fr6561
-				// and fr13292 both equal the killer's SetPos), not the victim's own spot. Posing it back at its own
-				// spot is what leaves the corpse standing.
-				if (_sim.PlayerWorldEntity(client) is { } killer)
-					victim.Position = killer.Position;
+				// The execution put the victim on the executioner's attractor, so its corpse lies at the executioner's
+				// spot, not the victim's own (see executionSpot).
+				victim.Position = executionSpot;
 
 				await ApplyNpcDamage(client, victim.Handle, (int)blow, $"fatality from 0x{instance:X8}",
 					() => SendDamageNumber(client, victim.Handle, instance, damage, school), fatality: true);
@@ -1112,12 +1114,24 @@ namespace Faolan.GameServer.Combat
 			// Stickienecro's ice-strike fatality the victim's only damage record is the StatDamage at idx 542, after
 			// the three ApplySpells at 535-538, and the death pose (546) and death BccIIR (549) follow that. A client
 			// told the mob is dead first has already chosen how it dies before it learns the kill was a fatality.
-			if (target.IsDead && _fatality != null && npcEntity != null && fatality != false)
+			// An execution's victim is posed dead before anything says it took damage. Retail's kill frame after an
+			// execution is the target drop, the death pose, the death BCC, then the burst and the killing DamageResult
+			// last (1-10 barbarian fr80348, and the 37 captured executions); a client told the victim is at zero health
+			// first kills it out of the execution and leaves the corpse standing.
+			if (fatality == true && target.IsDead && npcEntity != null)
 			{
-				if (fatality == true)
+				await OnNpcKilled(client, targetHandle, npcEntity, cause);
+				if (_fatality != null)
 					await _fatality.EmitBurst(client, _sim.PlayerWorldEntity(client), npcEntity);
-				else
-					await _fatality.OnKill(client, _sim.PlayerWorldEntity(client), npcEntity);
+				if (onDamaged != null)
+					await onDamaged();
+				await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
+				return;
+			}
+
+			if (target.IsDead && _fatality != null && npcEntity != null && fatality == null)
+			{
+				await _fatality.OnKill(client, _sim.PlayerWorldEntity(client), npcEntity);
 			}
 
 			if (onDamaged != null)
@@ -1174,7 +1188,8 @@ namespace Faolan.GameServer.Combat
 				// The fatality burst is not sent here. It goes out in ApplyNpcDamage, ahead of the killing blow's own
 				// vitals push: retail's ordering is burst -> the victim's damage -> death pose -> death BccIIR, in 37 of
 				// 37 captured fatalities, and the client cannot pick a finisher for a corpse it was already told is
-				// dead.
+				// dead. A melee execution is the exception: its finisher was named in the ack, and its burst follows
+				// these death records (ApplyNpcDamage's fatality == true branch).
 
 				// The health=0 StatUpdate alone does not play the death animation. Retail drives an NPC death with a
 				// death-pose MoveTask (type 0x06, freezes the corpse in place) + a death-behavior BccIIR (behaviorId

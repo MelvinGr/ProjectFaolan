@@ -21,24 +21,32 @@ namespace Faolan.Tests
 			"00000001" + "0000c35000020ae30100000006000000cb000000060000000300000ede000000010000000000000000";
 
 		// The block's head: the target count, then the eight middle words at 4..36, then the result count at 36.
-		private const int Word2 = 4 + 2 * 4, Word6 = 4 + 6 * 4, Word7 = 4 + 7 * 4, ResultCount = 4 + 8 * 4;
+		private const int Word2 = 4 + 2 * 4, Word5 = 4 + 5 * 4, Word6 = 4 + 6 * 4, Word7 = 4 + 7 * 4, ResultCount = 4 + 8 * 4;
 
-		// Words 0 (the charge float), 4 and 5 (direction codes) and the result record's undecoded codes are not what
-		// makes a fatality, and this server sends its own values there for every swing; the words that do - and the
-		// framing around them - must sit exactly where retail's do.
+		// The first result's lead word sits after the count and the result's class and handle.
+		private const int ResultLead = ResultCount + 4 + 8;
+
+		// Words 0 (the charge float) and 4 (never read) and the result record's undecoded codes are not what makes a
+		// fatality, and this server sends its own values there for every swing; the words that do - the finisher, and
+		// word 5's direction ability, which every captured fatal ack names - and the framing around them must sit
+		// exactly where retail's do.
 		[Fact]
 		public void FatalAck_PutsTheFinisherWhereRetailDoes()
 		{
 			var captured = Convert.FromHexString(CapturedFatalTail);
-			var built = BehaviorAcks.HitResultBlock([], [new BehaviorAcks.HitResult(0x00020AE3, 0x0EDE)],
-				fatality: new BehaviorAcks.FatalityMark(3964223, 1));
+			var built = BehaviorAcks.HitResultBlock([], [BehaviorAcks.ExecutedResult(0x00020AE3, 0x0EDE, SwingDirection.Overhead)],
+				fatality: new BehaviorAcks.FatalityMark(3964223, 1), directionAbility: BehaviorAcks.DirectionAbility(SwingDirection.Overhead));
 
 			Assert.Equal(captured.Length, built.Length);
 			Assert.Equal(captured.ReadU32Be(0), built.ReadU32Be(0));
 			Assert.Equal(captured.ReadU32Be(Word2), built.ReadU32Be(Word2));
+			Assert.Equal(captured.ReadU32Be(Word5), built.ReadU32Be(Word5));
 			Assert.Equal(captured.ReadU32Be(Word6), built.ReadU32Be(Word6));
 			Assert.Equal(captured.ReadU32Be(Word7), built.ReadU32Be(Word7));
 			Assert.Equal(captured.ReadU32Be(ResultCount), built.ReadU32Be(ResultCount));
+
+			// The executed victim's result: lead 0x01000000, the 0x06 byte, the direction, outcome 6.
+			Assert.Equal(captured.AsSpan(ResultLead, 13).ToArray(), built.AsSpan(ResultLead, 13).ToArray());
 		}
 
 		// ...and an ordinary hit carries neither word, which is what keeps every other kill a normal death.
@@ -48,6 +56,7 @@ namespace Faolan.Tests
 			var built = BehaviorAcks.HitResultBlock(0x00020AE3, 0x0EDE);
 
 			Assert.Equal(0u, built.ReadU32Be(Word2));
+			Assert.Equal(0u, built.ReadU32Be(Word5));
 			Assert.Equal(0u, built.ReadU32Be(Word6));
 			Assert.Equal(0u, built.ReadU32Be(Word7));
 		}

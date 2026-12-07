@@ -1459,9 +1459,11 @@ shape. Worked example, `1-10 barbarian` fr6544 → fr6561:
 ```
 fr6544  s ApplySpell 3385319 "Fatality"      killer, self   - the execution starts
         s LookAtIIR  killer deselects
+        s MoveTaskIIR victim: attach to the killer for the finisher's length (mode 9, then 6, then 11)
         s BCC Combat:Melee ack of the combo finisher        - middle words 6/7 = 3964230, 1
-  ... 1.5 s: the execution plays; no damage, death or burst on the victim ...
+  ... 1.5 s: the execution plays; nothing at all is sent to the victim ...
 fr6561  s LookAtIIR  victim deselects
+        s MoveTaskIIR victim: death pose (mode 6) at the killer's position
         s BCC LimboDeath (41877) on the victim
         s ApplySpell 5070797 / 791221 "Fatality"   killer, self   - the ordinary burst
         s DamageResult  victim <- killer, 2512                    - the finisher's own hit, deferred
@@ -1470,9 +1472,15 @@ fr6561  s LookAtIIR  victim deselects
 - **The finisher's ack names the execution.** Words 6/7 of its hit-result middle block
   (`BehaviorAcks.FatalityMark`) are the record id of a `<fatalitygroup>` in RDB 1010219 and the 1-based position of
   a `<fatality>` entry in it; the client plays that entry's `selftargetanimation` / `targetanimation`. 41 of 41
-  fatal acks carry both, word 2 = `0x30` on all 41, and no other player swing has a non-zero word 6. The three
-  packets of the first frame are the whole difference between a fatal and an ordinary kill on the wire — a server
-  that sends only the burst gets the buffs and an ordinary death.
+  fatal acks carry both, word 2 = `0x30` on all 41, and no other player swing has a non-zero word 6. Word 5 names
+  the swing's direction ability on every fatal ack (`BehaviorAcks.DirectionAbility`, 17 of 17 eight-word acks).
+- **The victim's result is marked executed.** Its lead word is `0x01000000` and its outcome word 6
+  (`BehaviorAcks.ExecutedResult`) on all 17; cleave bystanders in the same ack and all 6,215 ordinary results carry
+  lead 0. Without the mark the client starts the victim's half and returns it to idle alive when the attach ends.
+- **The victim is pinned to the killer.** `MoveTaskNodes.ExecutionAttach` is retail's attach record byte for byte;
+  its duration is the finisher's fixed length (`FatalityGroups.ExecutionSeconds`). Nothing else reaches the victim
+  until its death (37 of 37 executions): a knockback or the finisher's spell landing on it replaces the attach, so
+  `ComboFinisher.Deliver` skips a victim under execution.
 - **Only a killing combo finisher qualifies.** All 41 acks carry `combo_attack_num`; no plain swing is ever one.
 - **The group is the wielded weapons'.** A group is keyed by `criteria` (main hand) and optional `offhandcriteria`,
   in the numbering `Combos.Criteria` uses; one character draws the single 1H-Sword group and the dual-sword groups in
@@ -1480,7 +1488,9 @@ fr6561  s LookAtIIR  victim deselects
 - **The position counts only the finishers the level qualifies for.** Entries are listed by ascending `minlevel`,
   and every captured position is inside that prefix (`3964223`, minlevels 1, 1, 5, 30…, is drawn at 1–3 by a level
   10–15 character and never higher).
-- **The kill waits for the animation:** 0.5–4.3 s after the ack, median 0.9 s (`FatalityService.MeleeKillDelay`).
+- **The kill lands mid-animation:** 0.1–4.3 s after the ack, median 0.9 s, unrelated to the finisher's length
+  (`FatalityService.MeleeKillDelay`). It is posed dead first: target drop, death pose, LimboDeath, then the burst and
+  the DamageResult. The pose sits at the killer's position as of the ack (33 of 37 at distance 0.00).
 
 `CombatService.AnnounceFatality` rolls it on a lethal finisher (`FatalityService.ChooseMelee`: the level's chance,
 then a group and entry), sends the first frame, and marks the victim `WorldEntity.BeingExecuted`, which keeps the

@@ -83,6 +83,14 @@ namespace Faolan.GameServer.Combat
 			if (targetHandle == 0 || targetHandle == casterHandle)
 				return;
 
+			// A finisher that opened a fatality has already decided the victim's fate: the execution plays both
+			// bodies out from the attach MoveTask, and retail sends that victim nothing more until its death pose
+			// (1-10 barbarian, every captured execution). A knockback MoveTask here replaces the victim's attach task,
+			// so it never plays its half and stands out of line with the executioner.
+			if (_sim.PlayerWorldEntity(client) is { } executioner
+				&& _sim.World.ZoneForEntity(executioner).TryGet(targetHandle, out var executed) && executed.BeingExecuted)
+				return;
+
 			// ApplySpell takes the wire buff id ((base << 8) | rank); the catalog carries the bare base, same as the
 			// cast path.
 			await _buffs.ApplySpell(client, targetHandle, casterHandle, spellId << 8);
