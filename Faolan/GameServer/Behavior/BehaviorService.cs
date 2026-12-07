@@ -60,7 +60,7 @@ namespace Faolan.GameServer.Behavior
 		private readonly IDatabaseRepository _database;
 
 		/// <summary>
-		///     The request form of a combo finisher's completion report (the u16 after the handle); a swing is 0x0003.
+		///     The request form of a combo finisher's report (the u16 after the handle); a swing is 0x0003.
 		/// </summary>
 		private const ushort CompletionReportForm = 0x0002;
 
@@ -234,11 +234,11 @@ namespace Faolan.GameServer.Behavior
 
 					case BehaviorId.CombatMelee when behaviorType == CompletionReportForm:
 					{
-						// A combo finisher's completion report, not a swing: the client hands back the finisher's ack and
-						// waits for the completion to close the command. Resolving it as a swing would land the finisher
-						// twice and answer with a seq the client does not know, and its command queue fills
+						// A combo finisher's report, not a swing: the client hands back the finisher's ack and waits for
+						// the answer (completion or abort) to close the command. Resolving it as a swing would land the
+						// finisher twice and answer with a seq the client does not know, and its command queue fills
 						// (BehaviorAcks.ComboCompletionAck). Not relayed either: viewers already saw the finisher.
-						await _combat.SendComboCompletion(client, rawPayload, args.CommandqueueClientId);
+						await _combat.SendComboReportAnswer(client, rawPayload, args.CommandqueueClientId);
 						absorbed = true;
 
 						break;

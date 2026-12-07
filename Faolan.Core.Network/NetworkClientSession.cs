@@ -170,10 +170,14 @@ namespace Faolan.Core.Network
 		// capture it increments by 1 per player swing-ack; the client uses it to sequence the behaviour responses.
 		int NormalAttackAckPhase { get; set; }
 
-		// The last melee swing ack this server sent: the client's command id and the ack's tail. A combo finisher's
-		// completion report is answered with that tail re-sent (BehaviorAcks.ComboCompletionAck).
+		// The last melee swing this server acked: the client's command id, the ack's tail, when the swing's request
+		// arrived (a Stopwatch timestamp) and its activation_time. A combo finisher's report is answered with that tail
+		// re-sent, as a completion once the activation_time has run since the request and as an abort before then
+		// (BehaviorAcks.ComboCompletionAck / ComboReportAbort).
 		uint LastMeleeAckCommandId { get; set; }
 		byte[]? LastMeleeAckTail { get; set; }
+		long LastMeleeRequestTimestamp { get; set; }
+		uint LastMeleeActivationCentiseconds { get; set; }
 
 		// The melee combo the player is part-way through, or null between attempts. The client names the combo and the
 		// step on every swing (CommandMessage.combo_id / combo_attack_num), so this is not a reconstruction of the key
@@ -412,6 +416,8 @@ namespace Faolan.Core.Network
 		public int NormalAttackAckPhase { get; set; }
 		public uint LastMeleeAckCommandId { get; set; }
 		public byte[]? LastMeleeAckTail { get; set; }
+		public long LastMeleeRequestTimestamp { get; set; }
+		public uint LastMeleeActivationCentiseconds { get; set; }
 		public uint? ActiveComboId { get; set; }
 		public int ActiveComboStep { get; set; }
 		public uint ActiveComboCentiseconds { get; set; }

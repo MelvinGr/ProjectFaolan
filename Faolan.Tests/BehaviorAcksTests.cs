@@ -254,15 +254,27 @@ namespace Faolan.Tests
 			Assert.Equal(tail, ack.Tail);
 		}
 
-		[Fact]
-		public void ComboCompletionAck_WithNoAckToResend_ClosesWithAnEmptyResultBlock()
-		{
-			var ack = BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
-				BehaviorAcks.ComboCompletionAck(Convert.FromHexString(ViciousStrikeCompletionReport), 0x0131B54F, 1, null)));
+		// Retail's abort of a Vicious Strike I finisher reported early (1-10 barbarian): the request (05:54:21.403)
+		// carries activation_time 130, the report reaches the server 0.26 s later (21.665), and the answer (21.743) is
+		// the report at seq 0x0007 with only anim_random replaced (0x05A6B6E4), and the ack's tail (21.487) verbatim.
+		private const string ViciousStrikeEarlyReport =
+			"00000053642cd3d60000c3500131b54f00020000000f0000001d08b3c7021033183920ced501280a3000388be50d40014801581f608201" +
+			"000000003d8106250000000300000000000000000000000000000000000bbc47";
 
-			// [u32 targetCount 0][8 middle words][u32 resultCount 0]
-			Assert.Equal(40, ack.Tail.Length);
-			Assert.Equal(0u, ack.Tail.ReadU32Be(ack.Tail.Length - 4));
+		private const string ViciousStrikeAbortRecord =
+			"642cd3d60000c3500131b54f00070000000f0000001e08b3c7021033183920e4ed9a2d280a3000388be50d40014801581f608201" +
+			"000000003d8106250000000300000000000000200000000000000000000bbc47000000000000000000000000";
+
+		private const string ViciousStrikeAckTail =
+			"000000003d8106250000000300000000000000200000000000000000000bbc47000000000000000000000000";
+
+		[Fact]
+		public void ComboReportAbort_MatchesRetailsAbortOfAnEarlyReport()
+		{
+			var abort = BehaviorControlCenterCodec.Build(BehaviorAcks.ComboReportAbort(Convert.FromHexString(ViciousStrikeEarlyReport), 0x0131B54F,
+				0x05A6B6E4, Convert.FromHexString(ViciousStrikeAckTail)));
+
+			Assert.Equal(ViciousStrikeAbortRecord, Convert.ToHexStringLower(abort));
 		}
 
 		[Fact]
