@@ -1745,11 +1745,17 @@ namespace Faolan.GameServer.World
 		///     How far apart (horizontal) two mobs' centres must be before neither counts as standing inside the other.
 		/// </summary>
 		/// <remarks>
-		///     Retail's floor, measured by `--report melee-crowd` over 44,098 walking NPC-NPC pairs crowding a player:
-		///     the closest walking pair settles at a median 0.87-0.92u once a crowd reaches seven to nine mobs (1.05u at
-		///     six, 1.15u at five), and only 4.8% of all walking pairs are inside 1.0u. A floor above that would hold a
-		///     big crowd further apart than retail does; smaller crowds come out wider anyway, since a mob with room
-		///     does not move.
+		///     <para>
+		///         Inside retail's band: `--report melee-crowd` over the data repo's captures at commit a7eb98f (86
+		///         captures with crowds, 63,408 walking NPC-NPC pairs crowding a player) puts the closest walking pair at
+		///         a median 0.98u, 1.03u and 0.87u for crowds of seven, eight and nine, and 4.0% of walking pairs inside
+		///         1.0u. A floor well above that would hold a big crowd wider than retail does; smaller crowds come out
+		///         wider anyway, since a mob with room does not move.
+		///     </para>
+		///     <para>
+		///         And no more than the rings allow: the spots of <see cref="FanOutRings" /> sit 0.93u apart on the inner
+		///         ring and 0.94u on the outer, so a larger floor would have neighbouring spots block each other.
+		///     </para>
 		/// </remarks>
 		internal const float NpcBodySpacing = 0.9f;
 
@@ -1759,10 +1765,17 @@ namespace Faolan.GameServer.World
 		///     at least <see cref="NpcBodySpacing" /> apart. Twenty-eight spots in all; a crowd bigger than that overlaps.
 		/// </summary>
 		/// <remarks>
-		///     The radii bracket where retail's walking crowd members stand from their player (`--report melee-crowd`,
-		///     20,561 samples in crowds of three or more): the inner ring is the stop distance and sits on that
-		///     distribution's p10 (1.38u), the outer one on its median (2.73u). They are 1.2u apart, so a spot on one never
-		///     sits inside a spot on the other.
+		///     <para>
+		///         The inner ring is the stop distance (<see cref="NpcContactRange" />). The outer one is set by the
+		///         fight rather than fitted: 2.7u keeps it 0.3u inside <see cref="NpcMeleeRange" />, so a mob on it does
+		///         not drift out of swing range, and 1.2u outside the inner ring, more than <see cref="NpcBodySpacing" />,
+		///         so a spot on one never sits inside a spot on the other. Each ring holds as many spots as fit at that
+		///         spacing (ten and eighteen).
+		///     </para>
+		///     <para>
+		///         Retail agrees: the same melee-crowd run as <see cref="NpcBodySpacing" /> puts a walking crowd member a
+		///         median 2.72u from its player (p10 1.40u, 30,197 samples in crowds of three or more).
+		///     </para>
 		/// </remarks>
 		private static readonly (float Radius, int Spots)[] FanOutRings = [(NpcContactRange, 10), (2.7f, 18)];
 
