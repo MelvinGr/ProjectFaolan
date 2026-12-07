@@ -78,7 +78,7 @@ namespace Faolan.GameServer.World
 			_questMarkers = questMarkers;
 			_handles = handles;
 			_logger = logger;
-			Bags = new LootBagContents(sim, world, logger);
+			Bags = new LootBagContents(sim, catalog, world, logger);
 		}
 
 		/// <summary>
@@ -144,10 +144,9 @@ namespace Faolan.GameServer.World
 		///     </list>
 		///     <para>
 		///         Nothing is consumed here, not even a bag that reads as empty. A no-drop kill leaves no bag at all -
-		///         <see cref="DropCorpseLoot" /> only spawns one for a quest drop, items or cash - so the only bag that
-		///         can be open and empty is the quest one: a LootFromNpc mob whose goal names no quest item drops an
-		///         empty bag deliberately, because looting it is what completes the goal, which matches on the bag's
-		///         source NPC rather than its contents. Consuming that on close would make the quest uncompletable.
+		///         <see cref="DropCorpseLoot" /> only spawns one for a quest drop, items or cash - so a bag opens empty
+		///         only when its quest item was taken out because the looter no longer needs it
+		///         (<c>LootService.OpenLootBag</c>), and the client's loot-all on it is what tears it down.
 		///     </para>
 		///     <para>
 		///         Whether retail keeps a part-looted bag is not something the captures can settle: all 95 closes in
@@ -323,6 +322,15 @@ namespace Faolan.GameServer.World
 
 			_logger.LogInformation("Loot: {Name} opened the loot window on {Bag} 0x{Handle:X8}.", player.Name, bag.Name, bag.Handle);
 			return true;
+		}
+
+		/// <summary>
+		///     Takes item rows out of the looter's window without a take and without the empty-bag teardown: the quest items
+		///     the looter no longer needs, sent just before the window opens (<c>LootService.OpenLootBag</c>).
+		/// </summary>
+		public static Task RemoveFromWindow(INetworkClient client, uint bagHandle, params uint[] positions)
+		{
+			return WorldIir.Send(client, LootRemoveItemsCodec.Build(bagHandle, positions));
 		}
 
 		/// <summary>The bag-window side of a cash take: the money row leaving the open window.</summary>

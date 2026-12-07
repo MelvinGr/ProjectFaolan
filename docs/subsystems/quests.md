@@ -457,6 +457,19 @@ market stalls give a Rolling Pin, a Roll of Leather and a Meat Cleaver (a level 
 pickup no capture used and no identical object explains gives the one item an open goal wants when exactly one is
 wanted, and nothing when several are (`QuestProgressionService.PickupItemFor`).
 
+## A loot bag shows a quest item only to a looter who needs it
+
+A bag can drop while a goal still wants its quest item and be opened after the goal is met elsewhere. Retail then
+takes the item out of the window just before it opens: `LootRemoveItems` naming its slot rides in the frame of the
+UseDynel ack, ahead of `NewCurrentLooter` and `DispatchOpenLootBag`. A bag that held nothing else opens empty, and
+the client's loot-all on it is answered with an empty `LootRemoveItems` and the usual close and fade. Seen on a
+15-17 barbarian capture: bag 0x2800 was opened (frame 33925) after *Sparkling Blue Stones* (13029, collect 7) was
+satisfied out of another bag (frame 33793); bag 0x283b (frame 63532) is the same shape.
+
+`LootService.OpenLootBag` does the same: every quest-typed item in the bag that `QuestProgressionService.NeedsQuestItem`
+says the looter no longer needs (no open `LootFromNpc` goal naming it as its `QuestItemId`, no open `CollectItem` goal
+naming it in its `TrailingRefId`) is discarded and removed from the window before it opens.
+
 The three seconds are a gather. Retail answers the use with an `ObjectInteraction` record: the player kneels into
 `social_item_accept_2` for 3.2 s under the `GenericSimpleDynelPickup` progress bar, and the item, the goal update and
 the prop's fade follow when it ends. All 59 captured pickups send the same record, slot 24 with the same localized keys
