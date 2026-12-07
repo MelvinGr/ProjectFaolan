@@ -637,7 +637,9 @@ NPC line-of-sight + ground-snap read a baked per-map terrain file from the `Cont
 and **not committed** (the maintainer keeps them in the private data repo), so generate them once from the client
 RDB: the export writes them into `Content:TerrainDir`, where the server reads them (`--terrain-out <dir>` writes
 elsewhere). They are optional: without them the server logs that ground-snap and line-of-sight are disabled, and
-carries on.
+carries on. Where playfields share a tilemap, a map's file holds the ground under every prop plus the map's own
+grid with its props, which NPCs stand on (rocks); a file baked without that second grid still loads, but NPCs then
+walk into rocks, so re-run the export after updating.
 
 ```sh
 dotnet run --project Faolan.Importer -- --report terrain-export   # one <mapId>.terrain per map
