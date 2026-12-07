@@ -11,7 +11,7 @@ GameServer connection, confirmed across four create captures (editor/world MapCh
 | **Drowning** (slave galley sinks, player knocked out underwater) | editor | **4000** `0x0FA0` "Slave Galley" | `playorskip(72)\|…\|NEW_character_creation Slave Galley` |
 | **Kalanthes** (wash up on beach, Kalanthes walks up + kneels, ApproachCasilda) | world | **4010** `0x0FAA` "Tortage Beach" | `playorskip(100)\|…\|character_creation Tortage Beach` |
 
-Captures: hoxxling editor=:7018→4000 / world=:7012→4010; stricken998 create-no-worldenter editor :7030→4000;
+Captures: hoxxling editor=:7018→4000 / world=:7012→4010; account-character-create-no-worldenter editor :7030→4000;
 randochar :7016→4000 / :7015→4010; strickenen :7012→4000 / :7013→4010.
 
 ## Camera paths are playfield-scoped (the "invalid camera path" cause)

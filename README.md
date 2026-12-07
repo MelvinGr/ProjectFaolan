@@ -301,7 +301,7 @@ we've seen_, and names the gaps). Regenerate with
 ## Getting started
 
 These steps run the server and a game client on one machine. A first run needs only this repository and an
-installed client. The private data repo (captures, terrain, Ghidra project) is for rebuilding content and for
+installed client. The private data repo (the captures and the fixture archive) is for rebuilding content and for
 research, not for playing.
 
 ### 1. Prerequisites

@@ -1,7 +1,7 @@
 # Spell / stat computation engine (formulas)
 
 An accurate emulator needs the formulas, not per-value lookups. This page maps the client's spell-stat computation,
-reverse-engineered from `AgeOfConan.exe` (the Ghidra project lives in the data repo's `Ghidra/`; scripts in
+reverse-engineered from `AgeOfConan.exe` (the Ghidra project lives in `<data-repo>/Ghidra/`; scripts in
 `tools/ghidra/` and `tools/capture/`). The foundation is decoded; individual properties are decoded as a subsystem
 needs real numbers.
 

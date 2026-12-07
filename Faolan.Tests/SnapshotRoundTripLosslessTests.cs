@@ -26,7 +26,7 @@ namespace Faolan.Tests
 			_o = o;
 		}
 
-		[Theory, InlineData("strie-login-inventory.bin"), InlineData("account-stricken997-character-Strie-login-randomActions-bigboy.bin")]
+		[Theory, InlineData("strie-login-inventory.bin"), InlineData("strie-login-randomActions-bigboy.bin")]
 		public void TypedRoundTrip_NoEdit_IsByteLossless(string bin)
 		{
 			var verbatim = SplitRoot(bin);

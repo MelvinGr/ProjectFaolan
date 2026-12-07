@@ -118,7 +118,7 @@ namespace Faolan.Tests
 		// snapshot in the analyzer JSON captures.
 		private static IEnumerable<(string Source, byte[] Body)> SnapshotBodies()
 		{
-			foreach (var bin in new[] { "account-stricken997-character-Strie-login-randomActions-bigboy.bin", "strie-login-inventory.bin" })
+			foreach (var bin in new[] { "strie-login-randomActions-bigboy.bin", "strie-login-inventory.bin" })
 			{
 				var path = TestPaths.Asset(bin); // committed fixture - must exist (no silent skip)
 

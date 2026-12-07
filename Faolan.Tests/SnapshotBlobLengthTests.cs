@@ -39,7 +39,7 @@ namespace Faolan.Tests
 
 		// The captured prefix's BE32 at offset 1 already equals rootLen (the client's blob length), and the byte
 		// immediately after that many blob bytes is the 0x18 version — proven across both beach captures.
-		[Theory, InlineData("strie-login-inventory.bin", 686), InlineData("account-stricken997-character-Strie-login-randomActions-bigboy.bin", 681)]
+		[Theory, InlineData("strie-login-inventory.bin", 686), InlineData("strie-login-randomActions-bigboy.bin", 681)]
 		public void CapturedPrefix_EncodesBe32BlobLength(string bin, uint expectedBlobLen)
 		{
 			var (prefix, rootLen, tails) = Split(bin);

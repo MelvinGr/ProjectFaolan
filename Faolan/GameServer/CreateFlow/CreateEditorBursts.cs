@@ -29,12 +29,13 @@ namespace Faolan.GameServer.CreateFlow
 		// The overhead name-colour category retail answers RequestAggroStatus with for each of the five editor scene
 		// characters (0 friendly / 2 neutral - see UpdateAggroStatusCodec). The client polls all five as soon as the
 		// editor scene is streamed, before the character is named, and retail answers every poll: 55/55 in
-		// account-stricken998-character-create-no-worldenter, 95/95 in Barbarian-create.
+		// account-character-create-no-worldenter, 95/95 in Barbarian-create.
 		//
 		// Keyed by the burst's own handles (the captured 0x0009FF92-96 the editor scene is emitted with, above). The
 		// categories are per role, not per session: the same five characters carry the same categories under three
-		// different handle blocks - Female Template friendly, the other four neutral (stricken998 0x9FF92-96,
-		// Barbarian-create 0x4302E-32, Strie_rogue-assassin_create 0x818A2-A6).
+		// different handle blocks - Female Template friendly, the other four neutral
+		// (account-character-create-no-worldenter 0x9FF92-96, Barbarian-create 0x4302E-32,
+		// Strie_rogue-assassin_create 0x818A2-A6).
 		internal static readonly FrozenDictionary<uint, uint> EditorSceneDispositions = new Dictionary<uint, uint>
 		{
 			[0x0009FF92] = WorldEntity.DispositionNeutral, // Stygian Female
@@ -291,7 +292,7 @@ namespace Faolan.GameServer.CreateFlow
 		private static readonly Quaternion TemplateHomeFacing = new(0f, BitConverter.UInt32BitsToSingle(0x333BBD2E), 0f, 1f);
 
 		// Verbatim replay of the fixed tail of the retail create-editor post-ready follow-up from
-		// Captures/account-stricken998-character-create-no-worldenter.tshark.json (rows 198-199, 203-204).
+		// Captures/account-character-create-no-worldenter.tshark.json (rows 198-199, 203-204).
 		//
 		// The five editor scene entities the client polls are answered where every other poll is, in
 		// HandleRequestAggroStatus, off the client's own RequestAggroStatus rather than replayed here.

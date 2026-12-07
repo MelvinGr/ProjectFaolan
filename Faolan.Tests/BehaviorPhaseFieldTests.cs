@@ -11,7 +11,7 @@ namespace Faolan.Tests
 	{
 		private static readonly byte[] AckArgs = Convert.FromHexString("08ecfd0210011803280a3000520708d0860310d75858486034");
 
-		// Capture ground truth (account-stricken998 strickenbla combat, swing 1).
+		// Capture ground truth (Blablabla combat, swing 1).
 		private static readonly byte[] RequestArgs = Convert.FromHexString("08ecfd021001280a3000520708d0860310d75858486034");
 
 		[Fact]

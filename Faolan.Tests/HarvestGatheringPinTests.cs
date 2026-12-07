@@ -14,7 +14,7 @@ namespace Faolan.Tests
 	// captured push; the timing is the zone's countdown.
 	public class HarvestGatheringPinTests
 	{
-		// demol80-demonologist_login_gameplay_annotated_1 frames 3407/3456, dynel 0x4D0 (a pyrite lode, kind GoldNode):
+		// demol80-demonologist_login_gameplay_annotated_1 frames 3769/3828, dynel 0x4D0 (a pyrite lode, kind GoldNode):
 		// the gathering push and, ten seconds later, the restore.
 		[Fact]
 		public void TheGatheringPush_MatchesTheCapturedBytes()

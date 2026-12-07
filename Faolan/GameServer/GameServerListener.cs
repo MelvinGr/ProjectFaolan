@@ -501,7 +501,7 @@ namespace Faolan.GameServer
 				// Routed on every connection role, create flows included: the create-editor's handshake packets are on
 				// GameAgent, and the client fires this poll at the five editor scene characters as soon as they are
 				// streamed, before the name is committed. Retail answers those - 55/55 in
-				// account-stricken998-character-create-no-worldenter, 95/95 in Barbarian-create.
+				// account-character-create-no-worldenter, 95/95 in Barbarian-create.
 				RpcInterfaces.GameCharAgentProjectType => HandleGameCharAgentProject(client, packet, body),
 
 				// GameCharAgent: the 0x2002/0x2003 collision forms (bind/tutorial) plus every per-character method

@@ -233,7 +233,7 @@ namespace Faolan.Tests
 		[Fact]
 		public void TailPatch_RoundTripsThroughTheTailsModel()
 		{
-			var bigboy = TestPaths.Asset("account-stricken997-character-Strie-login-randomActions-bigboy.bin");
+			var bigboy = TestPaths.Asset("strie-login-randomActions-bigboy.bin");
 			if (!File.Exists(bigboy))
 				return;
 

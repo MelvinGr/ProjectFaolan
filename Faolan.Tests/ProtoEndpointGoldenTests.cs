@@ -27,7 +27,7 @@ namespace Faolan.Tests
 		 InlineData(RpcInterfaces.GameCharInterfaceType, 0x021662C8u, "0D91F7878B10C8C5D910"), InlineData(RpcInterfaces.GameCharInterfaceProjectType, 0x021662C8u, "0D4876372810C8C5D910")]
 		// world/zone sender (instance 0x58), from LoginWorldSender etc.
 		// create-editor receiver: player object addressed to the temp instance 0x021662C8
-		// stricken997 character receiver 0x02165EFF (RetailCreatePost205FReceiver)
+		// Strie character receiver 0x02165EFF (RetailCreatePost205FReceiver)
 		// post-205F sender (instance 0x59)
 		// 0x201C spawn-handshake endpoint, editor instance 0x021662C8 (LoginWorld201CReceiver)
 		// report-server-id receiver, editor instance 0x021662C8 (RetailCreateEditorPostReadyAck)

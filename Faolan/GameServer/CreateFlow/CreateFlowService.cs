@@ -632,7 +632,7 @@ namespace Faolan.GameServer.CreateFlow
 			}, _logger);
 		}
 		// Verbatim replay of the retail create-editor initial download from
-		// Captures/account-stricken998-character-create-no-worldenter.tshark.json (GameServer port 7030), rows 30-65.
+		// Captures/account-character-create-no-worldenter.tshark.json (GameServer port 7030), rows 30-65.
 		// This stage front-loads MapChange, SpawnObject/Spawn, AccessWindow, GameTime and the first nine 0xF98E10B3
 		// records before the client sends its first 0x205F.
 
@@ -646,7 +646,7 @@ namespace Faolan.GameServer.CreateFlow
 		}
 
 		// The retail create-editor character-creation script burst, from
-		// Captures/account-stricken998-character-create-no-worldenter.tshark.json (GameServer port 7030), rows
+		// Captures/account-character-create-no-worldenter.tshark.json (GameServer port 7030), rows
 		// 274-302 and 324-331.
 		//
 		// This is the burst that starts the character-creation cutscene. The key packets are the two ScryScriptIIR

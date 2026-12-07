@@ -15,7 +15,7 @@ namespace Faolan.Tests
 {
 	public class InventorySnapshotTests
 	{
-		private static string BigboyPath => TestPaths.Asset("account-stricken997-character-Strie-login-randomActions-bigboy.bin");
+		private static string BigboyPath => TestPaths.Asset("strie-login-randomActions-bigboy.bin");
 		private static string BurstInventoryPath => TestPaths.Asset("strie-login-inventory.bin");
 
 		// Reconstruct the full packet (header + body) the way BuildBeachInventoryPacket does and compare to the

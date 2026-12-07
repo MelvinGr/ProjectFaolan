@@ -21,8 +21,8 @@ namespace Faolan.GameServer.CreateFlow
 	public sealed class CharacterCreationService(IDatabaseRepository database, ILogger logger)
 	{
 		// The outcome of committing a chosen name, mirroring the retail create-editor's NicknameOk / NicknameTaken /
-		// NicknameInvalid callbacks (Captures/Stricken_soldier-guardian_create_random-actions: Stricken->taken,
-		// empty->invalid, Strickenen->ok).
+		// NicknameInvalid callbacks (Captures/Guardian_soldier-guardian_create_random-actions: a name in use->taken,
+		// empty->invalid, a free name->ok).
 		public enum NameCommitResult
 		{
 			Committed,
@@ -116,7 +116,7 @@ namespace Faolan.GameServer.CreateFlow
 		// Reject a chosen name so the client re-prompts instead of dead-ending on a loading screen. Retail answers a
 		// bad TheNameIs with the same 0xA36D3B74 callback as NicknameOk but a different token: NicknameTaken (already
 		// in use, echoes the name) or NicknameInvalid (empty or unsaveable, empty value). Verbatim grammar from
-		// Captures/Stricken_soldier-guardian_create_random-actions (frames 151 taken / 158 invalid / 193 ok). The client
+		// Captures/Guardian_soldier-guardian_create_random-actions (frames 151 taken / 158 invalid / 193 ok). The client
 		// then simply re-sends TheNameIs with a new name - no other packets are needed.
 		public static Task SendNicknameRejected(INetworkClient client, string name, bool taken)
 		{

@@ -2,7 +2,7 @@
 
 The dev spawn-area nameplate labels (`.togglenpcgroup`) change the name shown over a live NPC. This documents why
 the spawn-body name cannot do that and the byte-exact grammar that does, recovered from `AgeOfConan.exe` (PE32,
-ImageBase 0x400000, no ASLR → Ghidra addresses == runtime; the Ghidra project lives in the data repo's `Ghidra/`).
+ImageBase 0x400000, no ASLR → Ghidra addresses == runtime; the Ghidra project lives in `<data-repo>/Ghidra/`).
 
 ## Why the spawn-body name is ignored
 

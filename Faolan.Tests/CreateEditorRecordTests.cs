@@ -11,7 +11,7 @@ namespace Faolan.Tests
 	// Locks the fixed-grammar character-create editor IIR records to the captured bytes (decoded by
 	// tools/capture/decode_create_editor.py, see docs/subsystems/create-editor-bursts.md). These records are
 	// streamed verbatim today by RetailCreateEditorInitialBurst; the byte-exact builders are the first step
-	// of replacing that replay with construction. Capture: account-stricken998-character-create-no-worldenter
+	// of replacing that replay with construction. Capture: account-character-create-no-worldenter
 	// (editor avatar handle 0x021662C8).
 	//
 	// The expected strings carry the record's own sub-opcode, because a codec's `Build` returns the whole record -
