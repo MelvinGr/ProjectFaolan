@@ -147,8 +147,9 @@ namespace Faolan.GameServer.World
 		///     Coins auto-loot when the window opens: this is the client's first word about a bag, sent before the
 		///     player takes anything, so it is not an action the player can decline. Across the corpus 67 of 70 bags
 		///     open with it, and the canonical sequence is TryLootCash -> TryLootAll -> CloseLootBag (63 bags) or
-		///     TryLootCash -> TryLootItem -> CloseLootBag (4). The server simply credits what the client asks for, but
-		///     it is why a bag that held only coins is already empty by the time any item take happens.
+		///     TryLootCash -> TryLootItem -> CloseLootBag (4). The server simply credits what the client asks for. It is
+		///     also why no bag holds coins alone: it would already be empty when its window opened, so
+		///     <c>LootBroadcaster.DropCorpseLoot</c> rolls coins only into a bag that holds an item.
 		/// </remarks>
 		public async Task HandleLootCash(INetworkClient client, Rpc packet, FaolanStream body)
 		{

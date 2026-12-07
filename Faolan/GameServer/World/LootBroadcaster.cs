@@ -222,7 +222,10 @@ namespace Faolan.GameServer.World
 				items = await Bags.RollLootItems(dropsContents
 					? Random.Shared.Next(0, 3)
 					: 0, deadNpc.MapId); // zero to two items, or none at all
-				cash = dropsContents
+				// Coins ride along with an item and never drop alone: of the 204 bags opened across the captures, 110
+				// held items only, 94 items and coins, and none coins only. A coin-only bag would also open on an empty
+				// window, since the client takes the coins the moment it opens.
+				cash = dropsContents && items.Count > 0
 					? LootResolver.RollCash(Random.Shared.NextDouble(), deadNpc.Level)
 					: 0u;
 			}
