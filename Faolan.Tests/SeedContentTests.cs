@@ -130,6 +130,34 @@ namespace Faolan.Tests
 			Assert.Equal(0xA16A3CA6u, yes.ToNodeId);
 			Assert.Equal(10830u, yes.GrantQuestId);
 		}
+
+		// Si-Khu arrives in the Thirsty Dog with "Letter to the King I" (12562) and stays (NpcSpawn.ShowFromQuestId).
+		[Fact]
+		public async Task SiKhu_ArrivesWithLetterToTheKing()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var gates = await db.NpcSpawns.Where(s => s.NpcTemplate.Name == "Si-Khu").Select(s => s.ShowFromQuestId).ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.NotEmpty(gates);
+			Assert.All(gates, q => Assert.Equal(12562u, q));
+		}
+
+		// Ulric and Quesado meet in the Noble District alley only for "The Traitor" (11179): a level 1-10 barbarian
+		// capture streams them while that quest is active and never on the earlier night visits close by.
+		[Fact]
+		public async Task UlricAndQuesado_AreStagedForTheTraitor()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var staged = await db.NpcSpawns.Where(s => s.MapId == 4022 && (s.NpcTemplate.Name == "Ulric" || s.NpcTemplate.Name == "Quesado"))
+				.Select(s => s.ShowWhileQuestId).ToListAsync(ct);
+
+			Assert.Equal(2, staged.Count);
+			Assert.All(staged, q => Assert.Equal(11179u, q));
+		}
+
 		[Fact]
 		public async Task EveryRacialHomeMap_HasADefaultSpawn()
 		{
@@ -373,6 +401,24 @@ namespace Faolan.Tests
 				.ToListAsync(ct);
 
 			Assert.True(wrongSpace.Count == 0, $"Kill goals whose target reference is not an NPC: {string.Join(", ", wrongSpace)}");
+		}
+
+		// Every find goal is solved by targeting its NPC, which needs both the trigger type and an NPC template to match
+		// the target against. Typed from the client's find verb (QuestGoalWiring.TypeFindGoalsFromKind).
+		[Fact]
+		public async Task FindGoals_AreTypedSelectNpc()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var finds = await db.QuestGoalDefinitions.Where(g => g.Separator == (uint)QuestGoalKind.FindNpc).ToListAsync(ct);
+			Assert.True(finds.Count >= 3, $"only {finds.Count} find goals in the seed; quest 12943 carries 3.");
+
+			Assert.All(finds, g =>
+			{
+				Assert.Equal(QuestGoalType.SelectNpc, g.GoalType);
+				Assert.NotNull(QuestProgress.TargetTemplateOf(g));
+			});
 		}
 
 		// A `TargetName` is a match key - it is compared for equality against the live entity's name - so a name we hold
