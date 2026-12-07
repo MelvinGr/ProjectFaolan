@@ -29,6 +29,19 @@ namespace Faolan.Tests
 			}
 		};
 
+		// A loot-bag use: a 1-10 barbarian capture, frame 4419 (the client's UseDynel begin, 0x0003, on bag 0x1c62) ->
+		// 4422 (retail's ack, seq 0x0004, field 3 spliced in, tail echoed), sent ahead of the NewCurrentLooter and the
+		// window. Every captured bag use is answered this way; unanswered, the client keeps the use pending and will not
+		// start another. Field 3 is retail's own server-side id (0x13), which the server stands in for.
+		[Fact]
+		public void UseDynelLootBagAck_MatchesCapture()
+		{
+			var use = Convert.FromHexString("00000037642cd3d60000c3500131b54f0003000000120000001508c5c802100e280a3000520908d0860310cfeac6090000c87a00001c6200000001");
+			var expected = Convert.FromHexString("642cd3d60000c3500131b54f0004000000120000001708c5c802100e1813280a3000520908d0860310cfeac6090000c87a00001c6200000001");
+
+			Assert.Equal(expected, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(use, 0x0131B54F, 0x13)));
+		}
+
 		// A quest pickup's gather, cancelled by the player moving - a 5-10 bear shaman capture, frame 6345 (the client's
 		// ObjectInteraction phase 0x0002) -> 6352 (retail's abort). The abort is the cancel at seq 0x0007 without its
 		// anim_random (field 4), tail unchanged.

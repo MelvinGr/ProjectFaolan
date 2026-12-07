@@ -1,4 +1,4 @@
-using System.Linq;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Faolan.Core;
 using Faolan.Core.Database.Repositories;
@@ -62,16 +62,29 @@ namespace Faolan.GameServer.World
 		///     the loot and reports the take as a success.
 		/// </remarks>
 		/// <returns>Whether the player actually received the item.</returns>
-		private async Task<bool> GrantLootedItem(INetworkClient client, uint bagHandle, uint itemTemplateId, int? position = null, int? preferredSlot = null)
+		private async Task<bool> GrantLootedItem(INetworkClient client, uint bagHandle, uint itemTemplateId, int position, int? preferredSlot = null)
 		{
 			if (await _outbound.GrantItemToBackpack(client, itemTemplateId, preferredSlot: preferredSlot) != null)
 				return true;
 
 			_loot.Bags.ReturnBagItem(client, bagHandle, itemTemplateId, position);
+			return false;
+		}
+
+		/// <summary>
+		///     A take left items in the bag because the backpack is full: say so once, and close the window.
+		/// </summary>
+		/// <remarks>
+		///     Left open, the window still shows the bounced items while the client's loot-all keeps firing at a
+		///     backpack that cannot take them. Closing it leaves the bag in the world, so the player frees a slot and
+		///     opens it again.
+		/// </remarks>
+		private async Task RefuseForFullBackpack(INetworkClient client, uint bagHandle)
+		{
 			if (client.Session.Character is { } character)
 				await _chat.SendSystemMessage(character.Id, "You have no room for that - free a slot and loot it again.");
 
-			return false;
+			await _loot.CloseLootWindow(client, bagHandle);
 		}
 
 		/// <summary>The client closed the loot window without taking everything.</summary>
@@ -99,13 +112,13 @@ namespace Faolan.GameServer.World
 			var source = _loot.Bags.BagSource(client, bagHandle);
 
 			var items = _loot.Bags.TakeBagItems(client, bagHandle);
-			var granted = 0;
-			foreach (var itemTemplateId in items)
+			var granted = new List<uint>(items.Count);
+			foreach (var (position, itemTemplateId) in items)
 			{
-				if (!await GrantLootedItem(client, bagHandle, itemTemplateId))
+				if (!await GrantLootedItem(client, bagHandle, itemTemplateId, position))
 					continue;
 
-				granted++;
+				granted.Add((uint)position);
 
 				// A loot goal is satisfied by receiving its quest item, so it advances per granted item rather than
 				// once per loot-all. A bag without that item in it, or a take that bounced off a full backpack,
@@ -118,13 +131,15 @@ namespace Faolan.GameServer.World
 				// Count what the player received, not what the bag handed over: the two differ when the backpack fills
 				// up mid-loot, and the returned items keep the bag open, since AfterLootTake fades it only once it is
 				// truly empty.
-				_logger.LogInformation("Loot: granted {Granted} of {Count} item(s) from bag 0x{Bag:X8} to {Player}.", granted, items.Count, bagHandle, client.Session.Character?.Name);
+				_logger.LogInformation("Loot: granted {Granted} of {Count} item(s) from bag 0x{Bag:X8} to {Player}.", granted.Count, items.Count, bagHandle, client.Session.Character?.Name);
 			}
 
-			// Confirm the take and, since loot-all empties it, consume and fade the bag. A loot-all removes every item
-			// slot the bag handed over and retail says so in one message listing them all, the contiguous run
-			// [0..n-1]; a shorter list leaves the client showing the slots it does not name.
-			await _loot.AfterLootTake(client, bagHandle, [.. Enumerable.Range(0, items.Count).Select(i => (uint)i)]);
+			// Confirm the take in one message listing every slot the player received; retail's loot-all names them all,
+			// the contiguous run [0..n-1]. A slot whose item bounced off a full backpack is left out, since naming it
+			// clears it from the window while the bag still holds it. A bag emptied this way is consumed and faded.
+			await _loot.AfterLootTake(client, bagHandle, [.. granted]);
+			if (granted.Count < items.Count)
+				await RefuseForFullBackpack(client, bagHandle);
 		}
 
 		/// <summary>Credits the bag's coins to the player's wallet.</summary>
@@ -132,8 +147,9 @@ namespace Faolan.GameServer.World
 		///     Coins auto-loot when the window opens: this is the client's first word about a bag, sent before the
 		///     player takes anything, so it is not an action the player can decline. Across the corpus 67 of 70 bags
 		///     open with it, and the canonical sequence is TryLootCash -> TryLootAll -> CloseLootBag (63 bags) or
-		///     TryLootCash -> TryLootItem -> CloseLootBag (4). The server simply credits what the client asks for, but
-		///     it is why a bag that held only coins is already empty by the time any item take happens.
+		///     TryLootCash -> TryLootItem -> CloseLootBag (4). The server simply credits what the client asks for. It is
+		///     also why no bag holds coins alone: it would already be empty when its window opened, so
+		///     <c>LootBroadcaster.DropCorpseLoot</c> rolls coins only into a bag that holds an item.
 		/// </remarks>
 		public async Task HandleLootCash(INetworkClient client, Rpc packet, FaolanStream body)
 		{
@@ -179,7 +195,14 @@ namespace Faolan.GameServer.World
 
 			var source = _loot.Bags.BagSource(client, bagHandle);
 			var item = _loot.Bags.TakeBagItem(client, bagHandle, (int)itemIndex);
-			if (item != null && await GrantLootedItem(client, bagHandle, item.Value, (int)itemIndex, (int)desiredPosition))
+			if (item != null && !await GrantLootedItem(client, bagHandle, item.Value, (int)itemIndex, (int)desiredPosition))
+			{
+				// The item went back to its slot, so the window keeps showing it: no removal to confirm.
+				await RefuseForFullBackpack(client, bagHandle);
+				return;
+			}
+
+			if (item != null)
 				await _questProgression.AdvanceLootGoals(client, source.Name!, item.Value, source.TemplateId); // The goal wants this one item
 
 			// Confirm the take: tell the client to remove the dragged slot from the open window. AfterLootTake consumes
