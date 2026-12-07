@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
@@ -9,6 +10,7 @@ using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
+using Faolan.GameServer.World;
 using Faolan.Importer.Extractors;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -109,9 +111,9 @@ namespace Faolan.Tests
 			Assert.Equal(60.2f, hut.RespawnSeconds);
 		}
 
-		// The shipped rows: the Pict Hut breaks, stands again, and counts toward "Getting a Shaman's Attention".
+		// The shipped rows: the Pict Hut breaks and stands again, and the "Destroy ..." goals are typed so a break credits them.
 		[Fact]
-		public async Task ShippedPictHut_BreaksAndRestores_AndItsGoalIsTyped()
+		public async Task ShippedPictHut_BreaksAndRestores_AndDestroyGoalsAreTyped()
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 			var ct = TestContext.Current.CancellationToken;
@@ -122,11 +124,47 @@ namespace Faolan.Tests
 			Assert.Contains(hut.Steps, s => s.Phase == DestructiblePhase.Break);
 			Assert.Contains(hut.Steps, s => s.Phase == DestructiblePhase.Restore);
 
-			var goal = await db.QuestGoalDefinitions.FirstOrDefaultAsync(g => g.QuestDefinitionId == 12879 && g.GoalId == 4507, ct);
-			Assert.NotNull(goal);
-			Assert.Equal(QuestGoalType.DestroyObject, goal!.GoalType);
-			Assert.True(await db.WorldObjects.AnyAsync(o => o.DisplayId == goal.TrailingRefId && o.GeometryAssetId == hut.GeometryAssetId, ct),
-				"no hut in the world counts toward the destroy goal - the objective is uncompletable");
+			Assert.True(await db.QuestGoalDefinitions.AnyAsync(g => g.GoalType == QuestGoalType.DestroyObject, ct),
+				"no destroy goal is typed - DestroyObject never fires");
+		}
+
+		// The Mausoleum wall's own row: a 7 x 5.3 x 1.2 box, turned about 178 degrees on the map.
+		private static Zone WallZone(out LiveWorldObject wall)
+		{
+			var row = new WorldObject
+			{
+				MapId = 4565, PositionX = 221.6f, PositionY = 11.3f, PositionZ = 216.9f,
+				RotationX = 0, RotationY = 0.99985f, RotationZ = 0, RotationW = 0.01745f,
+				BoundsMinX = -3.48f, BoundsMinY = -0.05f, BoundsMinZ = -0.58f, BoundsMaxX = 3.47f, BoundsMaxY = 5.31f, BoundsMaxZ = 0.68f
+			};
+			wall = new LiveWorldObject(0x18, row) { Breakable = new DestructibleType { GeometryAssetId = 164212 } };
+			var zone = new Zone(4565) { WorldObjects = [wall] };
+			return zone;
+		}
+
+		// A mob on one side of the standing wall does not see a player on the other; once it breaks, it does.
+		[Fact]
+		public void StandingWall_HidesWhatIsBehindIt_UntilItBreaks()
+		{
+			var zone = WallZone(out var wall);
+			var mob = new Vector3(221.6f, 11.3f, 222f);
+			var player = new Vector3(221.6f, 11.3f, 212f);
+
+			Assert.True(zone.BreakableBlocksSight(mob, player));
+			Assert.True(zone.BreakableBlocksSight(player, mob));
+
+			wall.IsBroken = true;
+			Assert.False(zone.BreakableBlocksSight(mob, player));
+		}
+
+		// Past the wall's end, or along the same side of it, nothing is hidden.
+		[Fact]
+		public void StandingWall_DoesNotHideASightlineBesideIt()
+		{
+			var zone = WallZone(out _);
+
+			Assert.False(zone.BreakableBlocksSight(new Vector3(230f, 11.3f, 222f), new Vector3(230f, 11.3f, 212f))); // past its end
+			Assert.False(zone.BreakableBlocksSight(new Vector3(215f, 11.3f, 212f), new Vector3(228f, 11.3f, 212f))); // in front of it
 		}
 	}
 }

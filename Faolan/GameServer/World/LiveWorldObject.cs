@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -68,6 +69,52 @@ namespace Faolan.GameServer.World
 
 		/// <summary>The health its spawn was captured at - the trailer's current word.</summary>
 		public uint? SpawnHealth => TrailerWord(WorldObjectGeometryColumns.HealthCurrentWord);
+
+		/// <summary>
+		///     Whether the segment from <paramref name="from" /> to <paramref name="to" /> (world space) passes through
+		///     the object's bounding box - the row's local <c>Bounds*</c> box, placed by its position and rotation.
+		/// </summary>
+		/// <remarks>
+		///     The segment is carried into the object's frame (the inverse of its rotation about its origin) and tested
+		///     against the axis-aligned local box with the slab method, so a wall turned on the map blocks along its
+		///     own length rather than its world-axis extent.
+		/// </remarks>
+		public bool BoxBlocks(Vector3 from, Vector3 to)
+		{
+			var inverse = Quaternion.Inverse(Row.Rotation);
+			var a = Vector3.Transform(from - Row.Position, inverse);
+			var b = Vector3.Transform(to - Row.Position, inverse);
+			var min = new Vector3(Row.BoundsMinX, Row.BoundsMinY, Row.BoundsMinZ);
+			var max = new Vector3(Row.BoundsMaxX, Row.BoundsMaxY, Row.BoundsMaxZ);
+
+			var d = b - a;
+			float enter = 0f, exit = 1f;
+			for (var axis = 0; axis < 3; axis++)
+			{
+				var origin = axis == 0 ? a.X : axis == 1 ? a.Y : a.Z;
+				var delta = axis == 0 ? d.X : axis == 1 ? d.Y : d.Z;
+				var lo = axis == 0 ? min.X : axis == 1 ? min.Y : min.Z;
+				var hi = axis == 0 ? max.X : axis == 1 ? max.Y : max.Z;
+				if (MathF.Abs(delta) < 1e-6f)
+				{
+					if (origin < lo || origin > hi)
+						return false;
+
+					continue;
+				}
+
+				var t1 = (lo - origin) / delta;
+				var t2 = (hi - origin) / delta;
+				if (t1 > t2)
+					(t1, t2) = (t2, t1);
+				enter = MathF.Max(enter, t1);
+				exit = MathF.Min(exit, t2);
+				if (enter > exit)
+					return false;
+			}
+
+			return true;
+		}
 
 		private uint? TrailerWord(int ordinal)
 		{

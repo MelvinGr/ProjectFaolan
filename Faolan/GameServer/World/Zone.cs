@@ -239,6 +239,38 @@ namespace Faolan.GameServer.World
 		///     The only way back from a handle to a row: the handle is minted by this zone, so nothing else can
 		///     resolve it.
 		/// </remarks>
+		/// <summary>
+		///     Whether a standing breakable object - the Mausoleum wall, a Pict Hut, a weak gate - hides
+		///     <paramref name="to" /> from <paramref name="from" />. A broken one does not: it is rubble, open, or gone.
+		/// </summary>
+		/// <remarks>
+		///     The baked collision is the map's static geometry and holds no dynel, so a wall that a player can break
+		///     would otherwise be see-through to every mob behind it. Tested at eye height with the terrain check's
+		///     three rays (<see cref="TerrainService.EyeHeight" />, <see cref="TerrainService.ShoulderHalfWidth" />): an
+		///     object hides a body only when the centre ray and both shoulder rays meet it, so a cocoon-sized object
+		///     does not wall off a sightline.
+		/// </remarks>
+		public bool BreakableBlocksSight(Vector3 from, Vector3 to)
+		{
+			var eyeFrom = new Vector3(from.X, from.Y + TerrainService.EyeHeight, from.Z); // `from with { ... }` would parse as a query
+			var eyeTo = new Vector3(to.X, to.Y + TerrainService.EyeHeight, to.Z);
+			var dx = to.X - from.X;
+			var dz = to.Z - from.Z;
+			var horizontal = MathF.Sqrt(dx * dx + dz * dz);
+			var side = horizontal < 1e-3f ? Vector3.Zero : new Vector3(-dz / horizontal, 0, dx / horizontal) * TerrainService.ShoulderHalfWidth;
+
+			foreach (var obj in WorldObjects)
+			{
+				if (obj.Breakable == null || obj.IsBroken)
+					continue;
+
+				if (obj.BoxBlocks(eyeFrom, eyeTo) && obj.BoxBlocks(eyeFrom + side, eyeTo + side) && obj.BoxBlocks(eyeFrom - side, eyeTo - side))
+					return true;
+			}
+
+			return false;
+		}
+
 		public bool TryGetWorldObject(uint handle, [MaybeNullWhen(false)] out LiveWorldObject obj)
 		{
 			obj = null;

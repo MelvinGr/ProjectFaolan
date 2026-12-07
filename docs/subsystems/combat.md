@@ -366,6 +366,11 @@ goal. A player who streams a broken object in late receives its Break steps once
 same deferred path as the quest-gated chain wall (`WorldBroadcaster.FlushPendingQuestObjectEffects`). The lock is
 released when its holder is no longer near the object.
 
+A standing breakable object blocks NPC sight: the baked collision is the map's static geometry and holds no dynel,
+so aggro and call-for-help also test the eye-line against each intact breakable's bounding box (the row's local
+`Bounds*` box at its position and rotation, `Zone.BreakableBlocksSight`), with the terrain check's three rays so a
+cocoon-sized object hides nobody. A broken one no longer blocks.
+
 The reach is `DestructibleService.Reach`, the swing reach plus 4 u for the object's footprint, since a hut's origin is
 its centre; it is provisional.
 
