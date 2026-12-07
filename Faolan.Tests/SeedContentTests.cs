@@ -130,6 +130,20 @@ namespace Faolan.Tests
 			Assert.Equal(0xA16A3CA6u, yes.ToNodeId);
 			Assert.Equal(10830u, yes.GrantQuestId);
 		}
+		// Turach's brick hand-in line starts client script 18263, which raises ShacklesOff and takes the beach slave's
+		// manacles off; nothing else does. The directive is only in the client's LDB text, so it reaches the seed only
+		// through `rdb-dialogue-scripts` - a seed regenerated without that module leaves the player shackled.
+		[Fact]
+		public async Task TurachsHandIn_StartsTheShacklesOffScript()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var handIn = await db.ConversationNodes.SingleAsync(n => n.Id == 0xA56CF4B4, TestContext.Current.CancellationToken);
+
+			Assert.Equal(18263u, handIn.ClientScriptId);
+			Assert.False(handIn.ClientScriptOnNpc);
+		}
+
 		[Fact]
 		public async Task EveryRacialHomeMap_HasADefaultSpawn()
 		{
