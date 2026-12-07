@@ -163,6 +163,7 @@ namespace Faolan.Core.Database.Repositories
 				.ThenInclude(n => n.Packets)
 				.ThenInclude(p => p.Screens)
 				.ThenInclude(s => s.Parameters)
+				.AsSplitQuery()
 				.Where(e => e.OptionId == optionId && e.FromNodeId != fromNodeId && npcTemplateId.Contains(e.From.NpcTemplateId))
 				.ToArrayAsync();
 		}
@@ -180,6 +181,7 @@ namespace Faolan.Core.Database.Repositories
 				.ConversationNodes.Include(n => n.Packets)
 				.ThenInclude(p => p.Screens)
 				.ThenInclude(s => s.Parameters)
+				.AsSplitQuery()
 				.SingleOrDefaultAsync(n => n.Id == nodeId);
 		}
 

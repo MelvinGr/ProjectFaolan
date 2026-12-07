@@ -284,6 +284,8 @@ Faolan.ClientHook/*.lib
 # the baked terrain, both retail game data and both large.
 /cdn-store/
 /terrain/
+# The same mirror when Faolan.Web runs from its content project.
+/Faolan.Web.Content/cdn-store/
 # Retail packet bytes for the golden tests: game data, kept in the data repo (Fixtures/fixtures.bin), never here.
 /Faolan.Tests/Assets/fixtures.bin
 
