@@ -541,6 +541,11 @@ namespace Faolan.GameServer.Combat
 			client.Session.SelectedTargetHandle = null;
 			await SendWorldPacket(client, LookAtCodec.Build(LookAts.Select(character.Id, 0)));
 
+			// The victim is pinned to its executioner for the finisher's length, ahead of the ack as in retail's frame
+			// (buff, deselect, this, ack). Broadcast: everyone watching sees the pair line up.
+			await _outbound.BroadcastEntityRecords(victim,
+				MoveTaskCodec.Build(new MoveTaskIIR(victim.Handle, victim.Position, MoveTaskNodes.ExecutionAttach(character.Id, FatalityGroups.ExecutionLength(pick)))));
+
 			_logger.LogInformation("Fatality: '{Killer}' executes {Victim} 0x{Handle:X8} with finisher {Index} of group {Group}.", character.Name, victim.Name, victim.Handle,
 				pick.Index, pick.GroupId);
 
@@ -573,6 +578,14 @@ namespace Faolan.GameServer.Combat
 				var instance = client.Session.Character.Id;
 				var blow = Math.Max(damage, vitals.Health);
 				victim.BeingExecuted = false;
+
+				// The execution put the victim on the executioner's attractor, so its corpse lies where the killer
+				// stands: retail's death pose after an execution is at the killer's position (1-10 barbarian fr6561
+				// and fr13292 both equal the killer's SetPos), not the victim's own spot. Posing it back at its own
+				// spot is what leaves the corpse standing.
+				if (_sim.PlayerWorldEntity(client) is { } killer)
+					victim.Position = killer.Position;
+
 				await ApplyNpcDamage(client, victim.Handle, (int)blow, $"fatality from 0x{instance:X8}",
 					() => SendDamageNumber(client, victim.Handle, instance, damage, school), fatality: true);
 			}), _logger);

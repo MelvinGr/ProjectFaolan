@@ -74,6 +74,43 @@ namespace Faolan.GameServer.Combat
 		];
 
 		/// <summary>
+		///     How long each finisher holds its victim, in seconds: the duration retail puts in the victim's attach
+		///     task (<c>MoveTaskNodes.ExecutionAttach</c>). It is the finisher's own: every captured execution of one
+		///     (group, position) carries the same value - 3964228 #1 is 5.76 on all four, 3964223 #1 4.12 on all three -
+		///     while the kill inside it lands anywhere from 0.1 to 4.3 s in. Measured over the 41 melee fatalities of the
+		///     local barbarian captures; a finisher none of them played takes <see cref="DefaultExecutionSeconds" />.
+		/// </summary>
+		private static readonly Dictionary<(uint Group, uint Index), float> ExecutionSeconds = new()
+		{
+			[(3964217, 1)] = 7.12f,
+			[(3964217, 2)] = 2.76f,
+			[(3964223, 1)] = 4.12f,
+			[(3964223, 2)] = 2.11f,
+			[(3964223, 3)] = 4.17f,
+			[(3964226, 1)] = 2.11f,
+			[(3964226, 2)] = 4.17f,
+			[(3964228, 1)] = 5.76f,
+			[(3964228, 2)] = 2.11f,
+			[(3964228, 3)] = 4.17f,
+			[(3964229, 1)] = 6.28f,
+			[(3964229, 2)] = 5.4f,
+			[(3964230, 1)] = 3.72f,
+			[(3964230, 2)] = 5.4f,
+			[(3964230, 3)] = 4.04f,
+			[(3964232, 1)] = 6.28f,
+			[(3964232, 3)] = 2.72f
+		};
+
+		/// <summary>The median of the measured lengths, for a finisher no capture played.</summary>
+		public const float DefaultExecutionSeconds = 4.17f;
+
+		/// <summary>How long <paramref name="pick" />'s finisher holds its victim; see <see cref="ExecutionSeconds" />.</summary>
+		public static float ExecutionLength(Pick pick)
+		{
+			return ExecutionSeconds.TryGetValue((pick.GroupId, pick.Index), out var seconds) ? seconds : DefaultExecutionSeconds;
+		}
+
+		/// <summary>
 		///     The fatality criteria of a weapon, from its <c>Items.SearchCategory</c>, or null for something that is not
 		///     a weapon (an empty hand, a shield). The pairing is the one <c>Combos.Criteria</c> holds across all 744
 		///     combo rows (docs/subsystems/combos.md).

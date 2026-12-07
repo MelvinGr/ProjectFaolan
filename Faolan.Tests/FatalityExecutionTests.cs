@@ -3,6 +3,7 @@ using System.Linq;
 using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.GameServer.Combat;
 using Xunit;
 
@@ -92,6 +93,25 @@ namespace Faolan.Tests
 				Assert.Contains(pick.GroupId, new[] { 3964223u, 3964228u });
 				Assert.InRange(pick.Index, 1u, (uint)group.EligibleCount(13));
 			}
+		}
+
+		// 1-10 barbarian fr6544: the MoveTask retail sends the victim (0x00046A2C) in the finisher's ack frame, pinning it
+		// to the killer (0x0131B54F) for the 3.72 s of 3964230's first finisher. Byte-exact, including the mode-9 attach
+		// child the codec reads and writes.
+		private const string CapturedExecutionAttach =
+			"96c467400000c35000046a2c000043bf4aef4319ac2a443573de040100030900406e147b406e147b0000c3500131b54f060b00";
+
+		[Fact]
+		public void ExecutionAttach_MatchesCapture()
+		{
+			var captured = Convert.FromHexString(CapturedExecutionAttach);
+			var parsed = MoveTaskCodec.Parse(captured);
+			var seconds = FatalityGroups.ExecutionLength(new FatalityGroups.Pick(3964230, 1));
+
+			var built = MoveTaskCodec.Build(new MoveTaskIIR(0x00046A2C, parsed.FromX, parsed.FromY, parsed.FromZ, MoveTaskNodes.ExecutionAttach(0x0131B54F, seconds)));
+
+			Assert.Equal(CapturedExecutionAttach, Convert.ToHexStringLower(built));
+			Assert.Equal(captured, MoveTaskCodec.Build(parsed));
 		}
 
 		private static uint[] Ids(uint? main, uint? off)

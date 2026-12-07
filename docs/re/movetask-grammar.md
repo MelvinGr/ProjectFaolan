@@ -30,7 +30,7 @@ the captured bodies span 49–370 B.
 | 6  | (0x34 obj)          | `FUN_00a46340` | — |
 | 7  | **FormationMoveTask** | `FUN_00a46440` | `[u32 0xC350][u32 leaderHandle][f32 x][f32 y][f32 z][u32 slot]` |
 | 8  | approach-target     | `FUN_00a46590` | `[u32 0xC350][u32 targetHandle][u8 1][9 zero bytes]` |
-| 9  | (0x1c obj)          | `FUN_00a465f0` | — |
+| 9  | attach-to-entity    | `FUN_00a465f0` | WaitMoveTask base header + `[u32 0xC350][u32 handle]` — a fatality's victim pinned to its executioner for the execution's length (`MoveTaskNodes.ExecutionAttach`; every melee fatality in the local barbarian captures) |
 | 10 | SetPosMoveTask      | `FUN_00a47…`   | `[float x7]` = pos(3) + quaternion(4) |
 | 11 | GroundAlignMoveTask | — | `[u8 flag]` |
 

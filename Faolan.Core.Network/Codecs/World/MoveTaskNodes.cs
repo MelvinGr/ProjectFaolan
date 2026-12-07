@@ -18,6 +18,8 @@ namespace Faolan.Core.Network.Codecs.World
 	public static class MoveTaskNodes
 	{
 		public const byte ModeApproachTarget = 0x08;
+		public const byte ModeAttach = 0x09;
+		public const byte ModeGroundAlign = 0x0B;
 		public const byte ModeBarePosition = 0x00;
 		public const byte ModeForcedMove = 0x05;
 		public const byte ModeFormation = 0x07;
@@ -29,6 +31,40 @@ namespace Faolan.Core.Network.Codecs.World
 
 		// The at-position-facing (mode 2) body length - the dominant form.
 		public const int RotateBodyLength = 57;
+
+		/// <summary>
+		///     The task that pins a fatality's victim to its executioner for the length of the execution - retail sends
+		///     it to the victim in the finisher's ack frame (1-10 barbarian fr6544, 13-15 barbarian fr14388), and without
+		///     it the two halves of the paired animation play wherever each model happens to stand:
+		///     <code>
+		///     List(hdrFlags 1, listMin 0)
+		///       [0] mode 9  - header flags 0, duration = remaining = the execution's length, [class][killer handle]
+		///       [1] mode 6  - animated (nothing)
+		///       [2] mode 11 - ground align, flag 0
+		///     </code>
+		///     All 41 captured executions have this exact shape; only the length and the killer vary.
+		/// </summary>
+		public static MoveTaskNode ExecutionAttach(uint killerHandle, float seconds)
+		{
+			return new MoveTaskNode
+			{
+				Mode = ModeList,
+				HeaderFlags = 0x01,
+				Children =
+				[
+					new MoveTaskNode
+					{
+						Mode = ModeAttach,
+						HeaderDuration = Bits(seconds),
+						HeaderRemaining = Bits(seconds),
+						ApproachType = EntityClass.Character,
+						ApproachTarget = killerHandle
+					},
+					new MoveTaskNode { Mode = ModeStationary },
+					new MoveTaskNode { Mode = ModeGroundAlign }
+				]
+			};
+		}
 
 		/// <summary>mode-08: approach/face a target entity - the NPC "turn to / move toward" a dynel. Validated 825/825.</summary>
 		public static MoveTaskNode ApproachTarget(uint targetHandle)
