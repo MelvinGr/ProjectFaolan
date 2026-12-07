@@ -9,15 +9,18 @@ What it does, in this order:
    (game, chat, patch CDN, bug server, shop): a host the Faolan dissector claims a frame for, a host in a
    ``--funcom-net`` block (the game servers, whether or not the dissector follows their connection), a host a captured
    DNS answer names for an ``ageofconan.com`` / ``funcom.com`` name, or a host a TLS SNI or HTTP Host header names so.
-   DNS lookups of those names are kept frame by frame. Everything else (LAN chatter, browsers, other apps) is dropped:
-   its frame stays as a placeholder (an Ethernet header of the IEEE local-experimental EtherType 0x88B5 with zeroed
+   DNS lookups of those names are kept frame by frame. A dissected connection whose server side is the capturing
+   machine itself (an internet scanner probing a local server's Conan port) is not Funcom traffic. Everything else
+   (LAN chatter, browsers, other apps) is dropped: its frame stays as a placeholder (an Ethernet header of the IEEE local-experimental EtherType 0x88B5 with zeroed
    addresses and nothing after it, at the original timestamp, and in a pcapng a packet comment saying so), so every
    frame keeps its number and a frame cited before sanitizing is the same frame after.
 2. **Blanks the login secrets.** ``InitiateAuthentication``'s account name becomes ``x`` and ``AnswerChallenge``'s
    encrypted answer becomes ``0`` (both keep their length), and the frame CRC is recomputed so the frame still parses.
 3. **Blanks other players' chat.** The text of a ``CharacterChat``, ``ChannelChat`` or ``Whisper`` whose sender is
    another player (one a ``ChatSenderInfo`` announces, and not a character this capture logs in) becomes ``x``. The
-   capture's own lines (the ``/say`` annotations) and NPC lines are kept.
+   capture's own lines (the ``/say`` annotations) and NPC lines are kept, except an own line that names a redact term
+   (a handle, an invite link): that one is blanked whole, in the c2s ``ChatVicinity`` (its frame CRC recomputed) and in
+   the chat server's echo.
 4. **Blanks every ``--redact`` term and every account name step 2 found, everywhere else.** In plain bytes (ASCII,
    either case, and UTF-16) and inside base64 CDATA blocks (the bug server's uploads attach the client log, which
    names the account, and ``dxdiag``, which names the machine), on every kept non-game connection. A term inside a
@@ -58,6 +61,8 @@ CHARACTER_CHAT = 0x0022
 CHANNEL_CHAT = 0x0041
 WHISPER = 0x001E
 CHAT_SENDER_INFO = 0x0014
+# ChatVicinity (c2s, the /say line): [u32 dimension][u32 character][u32][u32][u16 length][text].
+CHAT_VICINITY_TEXT = 16
 
 
 class SanitizeError(Exception):
@@ -178,6 +183,7 @@ class Segment:
         self.payload_len = payload_len
         self.seq = seq
         self.rel = None  # offset of the first payload byte in the direction's stream
+        self.keep_alive = False  # a TCP keep-alive probe: one junk byte, not part of the stream
 
 
 def parse_tcp(index, packet):
@@ -252,6 +258,17 @@ class Direction:
         if span > 2 * carried + 0x100000:
             raise SanitizeError(f"{self.key}: {carried} payload bytes span {span} stream bytes; the segments are not "
                                 f"one connection's")
+        # A TCP keep-alive probe is one byte at the sequence number just below what was already sent (RFC 9293
+        # 3.8.4), and that byte is junk, not a resend of the stream. It is not part of the stream: leave it out of the
+        # buffer and out of patching.
+        high = None
+        for seg in with_data:
+            end = seg.rel + seg.payload_len
+            if seg.payload_len == 1 and high is not None and end == high:
+                seg.keep_alive = True
+                seg.rel = None
+            high = end if high is None else max(high, end)
+        with_data = [s for s in with_data if not s.keep_alive]
         size = max(s.rel + s.payload_len for s in with_data)
         self.buffer = bytearray(size)
         filled = bytearray(size)
@@ -267,7 +284,7 @@ class Direction:
                 filled[lo:hi] = b"\x01" * (hi - lo)
 
     def segment_ending_at(self, frame_index):
-        return [s for s in self.segments if s.index == frame_index and s.payload_len]
+        return [s for s in self.segments if s.index == frame_index and s.payload_len and s.rel is not None]
 
     def patch(self, pos, payload):
         for i, byte in enumerate(payload):
@@ -389,8 +406,8 @@ def find_in_direction(direction, needle, frame_index, what):
     return hits[0]
 
 
-def blank_login(direction, packet, frame_index, fill):
-    """Blanks the u16-prefixed string at the start of a Conan body and recomputes the frame CRC.
+def blank_conan_string(direction, packet, frame_index, fill, offset=0):
+    """Blanks the u16-prefixed string at ``offset`` in a Conan body (its start by default) and recomputes the frame CRC.
 
     Returns the blanked string.
     """
@@ -405,9 +422,9 @@ def blank_login(direction, packet, frame_index, fill):
     frame = bytearray(direction.buffer[start:frame_end])
     if struct.unpack_from(">I", frame, 4)[0] != conan_crc(frame):
         raise SanitizeError(f"{packet['Method']} in frame {frame_index + 1}: the captured CRC does not verify")
-    length = struct.unpack_from(">H", body, 0)[0]
-    old = body[2:2 + length]
-    field = frame_end - len(body) - start + 2
+    length = struct.unpack_from(">H", body, offset)[0]
+    old = body[offset + 2:offset + 2 + length]
+    field = frame_end - len(body) - start + offset + 2
     frame[field:field + length] = fill * length
     struct.pack_into(">I", frame, 4, conan_crc(frame))
     direction.patch(start, frame)
@@ -488,6 +505,25 @@ def sanitize(src, out, terms, nets, summary_path, workdir):
     original = dump(src, workdir / "original.tshark.json")
     if not original:
         raise SanitizeError(f"{src}: the Faolan dissector finds no packets in it")
+    # The dissector claims a connection by port, so an inbound connection to the capturing machine on a Conan port
+    # (an internet scanner probing a local server's 7003) dumps as game or chat traffic with the machine itself as its
+    # "server". Funcom's servers are never this machine: the client's own addresses are those that talk to a
+    # --funcom-net host, and a private address is never a Funcom server. Such packets are not Funcom traffic, and taking
+    # their server side for a Funcom host would keep every frame of the capture.
+    def server(p):
+        return p["Destination" if p["Direction"] == "c2s" else "Source"]["IpAddress"]
+
+    def client(p):
+        return p["Source" if p["Direction"] == "c2s" else "Destination"]["IpAddress"]
+
+    local = {client(p) for p in original if in_nets(server(p), nets)}
+    foreign = [p for p in original
+               if server(p) in local or ipaddress.ip_address(server(p)).is_private]
+    if foreign:
+        print(f"{src}: {len(foreign)} dissected packet(s) in frames {foreign[0]['Frame']}..{foreign[-1]['Frame']} "
+              f"are inbound connections to this machine, not Funcom traffic; dropped", file=sys.stderr)
+        foreign_ids = {id(p) for p in foreign}
+        original = [p for p in original if id(p) not in foreign_ids]
     kind, items, packets = read_capture(src)
     keep_frames, dropped, hosts, frame_streams = classify(src, original, nets)
 
@@ -521,13 +557,33 @@ def sanitize(src, out, terms, nets, summary_path, workdir):
     accounts = set()
     for i, p in enumerate(original):
         if p["Protocol"] == "Conan" and p["Direction"] == "c2s" and p.get("Method") == "InitiateAuthentication":
-            accounts.add(blank_login(direction_of(p), p, p["Frame"] - 1, b"x").decode("latin-1"))
+            accounts.add(blank_conan_string(direction_of(p), p, p["Frame"] - 1, b"x").decode("latin-1"))
             stats["accounts"] += 1
             expected[i] = None
         elif p["Protocol"] == "Conan" and p["Direction"] == "c2s" and p.get("Method") == "AnswerChallenge":
-            blank_login(direction_of(p), p, p["Frame"] - 1, b"0")
+            blank_conan_string(direction_of(p), p, p["Frame"] - 1, b"0")
             stats["answers"] += 1
             expected[i] = None
+
+    all_terms = sorted(set(terms) | accounts)
+
+    def names_a_term(text):
+        low = text.lower()
+        return any(t.lower().encode("latin-1") in low for t in all_terms)
+
+    # The capture's own /say lines are kept as annotations, but one that names a redact term (a handle, a link) is
+    # blanked whole: in the c2s ChatVicinity on the game connection (a u16-prefixed string at body offset 16, under the
+    # frame CRC) and in the chat server's echo of it below.
+    stats["own_lines"] = 0
+    for i, p in enumerate(original):
+        if p["Protocol"] == "Conan" and p["Direction"] == "c2s" and p.get("Method") == "ChatVicinity":
+            body = bytearray(bytes.fromhex(p["BodyHex"]))
+            length = struct.unpack_from(">H", body, CHAT_VICINITY_TEXT)[0]
+            if names_a_term(bytes(body[CHAT_VICINITY_TEXT + 2:CHAT_VICINITY_TEXT + 2 + length])):
+                blank_conan_string(direction_of(p), p, p["Frame"] - 1, b"x", CHAT_VICINITY_TEXT)
+                body[CHAT_VICINITY_TEXT + 2:CHAT_VICINITY_TEXT + 2 + length] = b"x" * length
+                expected[i] = bytes(body).hex()
+                stats["own_lines"] += 1
 
     own = own_characters(original)
     announced = {bytes.fromhex(p["BodyHex"])[:4] for p in original
@@ -542,7 +598,7 @@ def sanitize(src, out, terms, nets, summary_path, workdir):
         if span is None:
             continue
         sender, text_off, text_len = span
-        if sender in own:
+        if sender in own and not names_a_term(body[text_off:text_off + text_len]):
             continue
         if sender not in announced:
             text = body[text_off:text_off + text_len]
@@ -560,7 +616,6 @@ def sanitize(src, out, terms, nets, summary_path, workdir):
         expected[i] = bytes(new_body).hex()
         stats["chat"] += 1
 
-    all_terms = sorted(set(terms) | accounts)
     for key, direction in directions.items():
         if key in game_keys:
             continue

@@ -19,13 +19,20 @@ tools/capture/tshark_dump.sh <data-repo>/Captures/<name>.pcapng
   names an `ageofconan.com` / `funcom.com` host. Everything else (LAN chatter, a local CDN mirror, browsers, other
   apps) is dropped, but its frame stays as a placeholder: an Ethernet header with zeroed addresses and the IEEE
   local-experimental EtherType `0x88B5`, nothing after it, at the original timestamp, and in a pcapng a packet comment
-  naming the tool. Every frame keeps its number, so a frame cited from the raw capture is the same frame in the
-  sanitized one, and Wireshark shows the placeholders as empty `0x88b5` frames (`eth.type != 0x88b5` hides them).
+  naming the tool. The dissector claims a connection by port, so an inbound connection to the capturing machine on a
+  Conan port (an internet scanner probing a local server's 7003) dumps as chat; a dissected connection whose server
+  side is the capturing machine (a client address of a `--funcom-net` connection, or any private address) is not
+  Funcom traffic and is dropped like the rest. Every frame keeps its number, so a frame cited from the raw capture is
+  the same frame in the sanitized one, and Wireshark shows the placeholders as empty `0x88b5` frames
+  (`eth.type != 0x88b5` hides them). A TCP keep-alive probe (one junk byte just below what was already sent) is not
+  part of its connection's stream and is left as captured.
 - **The login secrets are blanked**: `InitiateAuthentication`'s account name becomes `x`s and `AnswerChallenge`'s
   encrypted answer becomes `0`s, and the Conan frame CRC is recomputed.
 - **Other players' chat text is blanked** to `x`s: a `CharacterChat`, `ChannelChat` or `Whisper` whose sender a
   `ChatSenderInfo` announces and that is not a character the capture logs in. The capture's own lines (the `/say`
-  annotations) and NPC lines are kept, so `NpcChatterModule` and the timelines still read them.
+  annotations) and NPC lines are kept, so `NpcChatterModule` and the timelines still read them. An own line that
+  names a `--redact` term (a handle, an invite link) is blanked whole instead: the c2s `ChatVicinity` on the game
+  connection, with its frame CRC recomputed, and the chat server's echo of it.
 - **Every `--redact` term and every blanked account name is blanked everywhere else**, in either case, as ASCII or
   UTF-16, and inside base64 CDATA blocks: the bug server's uploads attach the client log (which names the account)
   and `dxdiag` (which names the machine). A term inside a game or chat connection outside the fields above is an
