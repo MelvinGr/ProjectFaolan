@@ -16,6 +16,9 @@ namespace Faolan.Importer.Rdb
 	// Pre-fills each NpcSpawnArea's creature (NpcTemplateId) from what we can infer, since the RDB carries where but
 	// never which, and sizes each area's MaxCount (the RDB carries no head count either; see PopulationFor). Four confidence tiers, applied in order, never overwriting a Manual assignment:
 	//   1. Name         - the group name / Name-id (4-char tag stripped) matches a spawnable NpcTemplate by name.
+	//                     Names are not unique (the L4-6 Tortage City Scorpion and the L10 Underhalls one share
+	//                     "Scorpion"), so among same-named templates the one captured on the area's own map wins,
+	//                     else the lowest id (see NameIndex).
 	//   2. Containment  - unanimous (>= 2) captured NpcSpawns standing on the group's RDB wander path; the whole roam
 //                     AABB is only a fallback, gated by the same name guard as tier 3. Captured maps only.
 	//   3. IdPropagation- an id->creature learned from tiers 1-2, propagated to a same-id group, doubly GUARDED:
@@ -62,9 +65,9 @@ namespace Faolan.Importer.Rdb
 		public static async Task<ResolveStats> ResolveAsync(DatabaseContext db, IReadOnlyDictionary<uint, IReadOnlyList<IReadOnlyList<Vector3>>>? roamPaths = null,
 			CreatureRaces? raceNames = null)
 		{
-			// Spawnable templates (those with a StatCore) keyed by lowercase name -> a representative TemplateId.
+			// Spawnable templates (those with a StatCore) keyed by name -> every TemplateId of that name, lowest first.
 			var withStatCore = (await db.NpcStatCores.Select(s => s.NpcTemplateId).ToListAsync()).ToHashSet();
-			var templateByName = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+			var templatesByName = new Dictionary<string, List<uint>>(StringComparer.OrdinalIgnoreCase);
 			var nameByTemplate = new Dictionary<uint, string>();
 			foreach (var t in await db
 				         .NpcTemplates.Where(t => t.Name != null)
@@ -73,11 +76,16 @@ namespace Faolan.Importer.Rdb
 					         t.TemplateId,
 					         t.Name
 				         })
+				         .OrderBy(t => t.TemplateId)
 				         .ToListAsync())
 			{
 				nameByTemplate[t.TemplateId] = t.Name!;
-				if (withStatCore.Contains(t.TemplateId))
-					templateByName.TryAdd(t.Name!.ToLowerInvariant(), t.TemplateId);
+				if (!withStatCore.Contains(t.TemplateId))
+					continue;
+
+				if (!templatesByName.TryGetValue(t.Name!, out var ids))
+					templatesByName[t.Name!] = ids = [];
+				ids.Add(t.TemplateId);
 			}
 
 			// Captured placements per map (name + X/Z), for the containment tier.
@@ -99,6 +107,11 @@ namespace Faolan.Importer.Rdb
 					capturedByMap[s.MapId] = list = [];
 				list.Add((s.NpcTemplateId, nm, s.PositionX, s.PositionZ));
 			}
+
+			// Placements per template per map: tier 1's tie-break between same-named templates.
+			var placedOnMap = capturedByMap.ToDictionary(kv => kv.Key,
+				kv => kv.Value.GroupBy(c => c.TemplateId).ToDictionary(g => g.Key, g => g.Count()));
+			var byName = new NameIndex(templatesByName, placedOnMap);
 
 			var areas = await db.NpcSpawnAreas.Include(a => a.Points).ToListAsync();
 
@@ -125,7 +138,7 @@ namespace Faolan.Importer.Rdb
 				if (a.ResolvedBy == SpawnResolutionSource.Manual)
 					continue;
 
-				var t = NameResolve(a, templateByName);
+				var t = NameResolve(a, byName);
 				if (t != null)
 				{
 					a.NpcTemplateId = t;
@@ -503,24 +516,55 @@ namespace Faolan.Importer.Rdb
 
 		// Tier 1: the group name (or Name-category id, 4-char tag stripped) -> a spawnable template. Tries the name as
 		// given, then singularized (Rabbits -> Rabbit).
-		private static uint? NameResolve(NpcSpawnArea a, Dictionary<string, uint> templateByName)
+		private static uint? NameResolve(NpcSpawnArea a, NameIndex byName)
 		{
 			if (string.Equals(a.Category, "Name", StringComparison.OrdinalIgnoreCase))
 			{
 				var tagStripped = FourCharTag.Replace(a.GroupKey ?? "", "").Trim();
-				if (templateByName.TryGetValue(tagStripped, out var byId))
+				if (byName.Pick(tagStripped, a.MapId) is { } byId)
 					return byId;
 			}
 
 			var nm = Family(a.GroupName);
-			if (nm.Length > 0 && templateByName.TryGetValue(nm, out var t))
+			if (nm.Length > 0 && byName.Pick(nm, a.MapId) is { } t)
 				return t;
 
 			var sing = Singularize(nm);
-			if (sing.Length > 2 && templateByName.TryGetValue(sing, out var ts))
+			if (sing.Length > 2 && byName.Pick(sing, a.MapId) is { } ts)
 				return ts;
 
 			return null;
+		}
+
+		/// <summary>
+		///     Tier 1's name lookup. A creature name is shared by templates of different levels and places, so the name
+		///     alone does not say which one an area spawns.
+		/// </summary>
+		/// <remarks>
+		///     The template with the most captured placements on the area's own map wins: that is the creature retail
+		///     was seen spawning there. Lowest id alone let the L10 Underhalls Scorpion (captured only on 4574) take
+		///     Tortage City's twelve Scorpion pools from the L4-6 city scorpion captured there. With no same-named
+		///     template captured on the map the lowest id stands, which is a guess: nothing captured says which one
+		///     spawns there.
+		/// </remarks>
+		internal sealed class NameIndex(
+			IReadOnlyDictionary<string, List<uint>> templatesByName,
+			IReadOnlyDictionary<uint, Dictionary<uint, int>> placedOnMap)
+		{
+			public uint? Pick(string name, uint mapId)
+			{
+				if (!templatesByName.TryGetValue(name, out var ids))
+					return null;
+
+				if (ids.Count == 1)
+					return ids[0];
+
+				placedOnMap.TryGetValue(mapId, out var onMap);
+				return ids
+					.OrderByDescending(id => onMap?.GetValueOrDefault(id) ?? 0)
+					.ThenBy(id => id)
+					.First();
+			}
 		}
 
 		private static string Singularize(string s)

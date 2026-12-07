@@ -223,6 +223,12 @@ row COUNTS unchanged, so a `--dry-run` delta shows nothing. After a spawn-harves
   RACE name, not the creature's: `GrasslandsRabbit42` shares no word with `Old Buck`, which is exactly why the
   creature-name guard tier 3 uses would have rejected 200 correct areas.
 
+  The name tier has to choose when several spawnable templates share a name: `Scorpion` is both the L4-6 Tortage City
+  scorpion and the L10 Underhalls one. It takes the template captured most on the area's own map, else the lowest
+  id. Lowest id alone gave Tortage City's twelve Scorpion pools the Underhalls scorpion, which was captured only on
+  4574. Where no same-named template was captured on the map, the lowest id is a guess: 268 areas resolve that way
+  (Khopshef's scorpions, crocodiles and cobras among them).
+
   The containment tier votes on captured spawns standing **on the group's wander path**, not merely inside its
   roam AABB. The box also holds the hand-placed NPCs standing in it — a village overlapping a territory,
   or a named boss beside its trash — and their votes broke unanimity or won it outright. Members roam along the

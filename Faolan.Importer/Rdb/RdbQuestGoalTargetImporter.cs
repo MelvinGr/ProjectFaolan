@@ -62,8 +62,12 @@ namespace Faolan.Importer.Rdb
 				// the client's kill verb is typed `Kill` before this runs (QuestGoalWiring.TypeKillGoalsFromKind), so a
 				// not-yet-typed test would skip all 24 and the column would never be filled: `Kill` is a decision now
 				// rather than the default. The TargetName test is what protects the two hand-seeded story kills, whose
-				// GatesTargetVisibility this would otherwise clear.
-				if (goal.TargetName != null || goal.QuestItemId != null || goal.GoalType is not (QuestGoalType.None or QuestGoalType.Kill))
+				// GatesTargetVisibility this would otherwise clear. A find goal (`SelectNpc`, typed from the client's
+				// find kind before this runs) names its NPC the same way and is matched by the same template, so it is
+				// filled too: otherwise it never gets a TargetName, and the template resolver, which starts from one,
+				// never links it.
+				if (goal.TargetName != null || goal.QuestItemId != null ||
+				    goal.GoalType is not (QuestGoalType.None or QuestGoalType.Kill or QuestGoalType.SelectNpc))
 				{
 					alreadyWired++;
 					continue;
