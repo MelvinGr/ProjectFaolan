@@ -272,7 +272,7 @@ namespace Faolan.GameServer.Behavior
 
 					case BehaviorId.UseDynel:
 					{
-						await HandleBccUseDynel(client, behaviorType, target);
+						await HandleBccUseDynel(client, behaviorType, target, rawPayload, args.CommandqueueClientId);
 
 						break;
 					}
@@ -431,7 +431,7 @@ namespace Faolan.GameServer.Behavior
 			}), _logger);
 		}
 
-		private async Task HandleBccUseDynel(INetworkClient client, ushort behaviorType, uint target)
+		private async Task HandleBccUseDynel(INetworkClient client, ushort behaviorType, uint target, byte[] rawPayload, uint mode)
 		{
 			// Using a world object - `target` is the object handle (its typetag, 0xC87A for loot bags,
 			// rides in `from`). Dispatch on what the object does (its InteractAction, data-driven from
@@ -577,11 +577,17 @@ namespace Faolan.GameServer.Behavior
 					if (await _worldObjects.OpenWorldObject(client, target))
 						break;
 
-					// A loot window opens on the begin phase only, as a teleport does. The release (0x0002) follows
-					// about a second later and the client re-sends it every 10 s, so opening on it raises the window
-					// again after the player closed it - or after a take refused for a full backpack closed it, while
-					// the bag still holds what did not fit. The release of a bag already looted empty finds no object
-					// either, and must not report it as an un-imported one.
+					// The use is acked before anything it opens, which is retail's order: all 219 captured loot-bag uses
+					// are a lone begin (0x0003) answered by a UseDynel ack ahead of the NewCurrentLooter and the window
+					// (a 1-10 barbarian capture, 4419 -> 4422). Unacked, the use stays pending in the client: it sends
+					// the release (0x0002), re-sends it every 10 s, and starts no new use - the bag will not open again
+					// - until it gives up. The release, should one come, gets its commit from the same echo (0x0F).
+					await CombatService.SendBehaviorEchoAck(client, rawPayload, mode);
+
+					// A loot window opens on the begin phase only, as a teleport does: opening on a release raises the
+					// window again after the player closed it, or after a take refused for a full backpack closed it
+					// while the bag still holds what did not fit. The release of a bag already looted empty finds no
+					// object either, and must not report it as an un-imported one.
 					if (behaviorType != 0x0003)
 						break;
 					if (await _lootBroadcaster.OpenLootBag(client, target))
