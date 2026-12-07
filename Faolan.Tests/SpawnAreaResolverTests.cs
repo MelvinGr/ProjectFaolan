@@ -141,6 +141,45 @@ namespace Faolan.Tests
 			}
 		}
 
+		// Two spawnable templates share "Scorpion": the L10 Underhalls one (lower id, captured only on 4574) and the L4-6
+		// Tortage City one (captured on 4020). The name alone must not hand every Scorpion area the lower id.
+		[Fact]
+		public async Task A_Shared_Name_Resolves_To_The_Template_Captured_On_The_Areas_Own_Map()
+		{
+			var path = Path.Combine(Path.GetTempPath(), $"faolan-resolver-n-{Guid.NewGuid():N}.db");
+			try
+			{
+				await using (var db = new DatabaseContext(TestDb.Options(path)))
+				{
+					await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+					db.Maps.AddRange(new Map { Id = 4020, Name = "City of Tortage" }, new Map { Id = 4574, Name = "Underhalls" },
+						new Map { Id = 3020, Name = "Uncaptured" });
+					db.NpcTemplates.AddRange(Spawnable(9020, "Scorpion"), Spawnable(9417, "Scorpion"));
+					await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+					db.NpcSpawns.AddRange(Spawn(4020, 9417, 900, 900), Spawn(4020, 9417, 910, 900), Spawn(4574, 9020, 900, 900));
+					db.NpcSpawnAreas.AddRange(Area(4020, 0, "Scorpion", "Name", null), Area(4574, 0, "Scorpion", "Name", null),
+						Area(3020, 0, "Scorpion", "Name", null));
+					await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+					await SpawnAreaResolver.ResolveAsync(db);
+				}
+
+				await using (var db = new DatabaseContext(TestDb.Options(path)))
+				{
+					var byMap = await db.NpcSpawnAreas.ToDictionaryAsync(a => a.MapId, TestContext.Current.CancellationToken);
+					Assert.Equal(9417u, byMap[4020].NpcTemplateId); // the city scorpion captured there, not the lower id
+					Assert.Equal(9020u, byMap[4574].NpcTemplateId); // the Underhalls one, captured there
+					Assert.Equal(9020u, byMap[3020].NpcTemplateId); // no capture on the map: the lowest id stands
+					Assert.All(byMap.Values, a => Assert.Equal(SpawnResolutionSource.Name, a.ResolvedBy));
+				}
+			}
+			finally
+			{
+				TestDb.Delete(path);
+			}
+		}
+
 		// The resolver must be idempotent: it resets machine assignments before re-deriving, so a rule change can
 		// actually take effect. Tier 3 only ever fills areas still at None, so without the reset an area already
 		// carrying a now-disallowed guess would be skipped and keep it forever.
