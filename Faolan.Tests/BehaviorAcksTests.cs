@@ -231,6 +231,40 @@ namespace Faolan.Tests
 			Assert.Equal(CunningStrikeFinisherAckArgs, Convert.ToHexStringLower(ack.Args));
 		}
 
+		// Retail's completion of a Vicious Strike I finisher (combo 225931; 1-10 barbarian, 05:42:34.547 c2s report /
+		// 34.628 s2c answer): the report is the finisher's ack handed back with anim_random added, and the answer echoes
+		// it at seq 0x000F with flags 10 -> 14 and a fresh anim_random (0x734E0FF0 here).
+		private const string ViciousStrikeCompletionReport =
+			"0000005d642cd3d60000c3500131b54f00020000000f0000002708b3c7021043184c20f98901280a3000388be50d40014801520808d086031080df0b581f6082010000" +
+			"00003df1a9fd00000003000000020000000000000000000000c9000bbc47";
+
+		private const string ViciousStrikeCompletionArgs = "08b3c7021043184c20f09fb89a07280e3000388be50d40014801520808d086031080df0b581f608201";
+
+		[Fact]
+		public void ComboCompletionAck_EchoesTheReportAsRetailDoes()
+		{
+			var tail = new byte[] { 1, 2, 3 };
+
+			var ack = BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.ComboCompletionAck(Convert.FromHexString(ViciousStrikeCompletionReport), 0x0131B54F, 0x734E0FF0, tail)));
+
+			Assert.Equal(0x000F, ack.Seq);
+			Assert.Equal(0x0Fu, ack.BehaviorId);
+			Assert.Equal(ViciousStrikeCompletionArgs, Convert.ToHexStringLower(ack.Args));
+			Assert.Equal(tail, ack.Tail);
+		}
+
+		[Fact]
+		public void ComboCompletionAck_WithNoAckToResend_ClosesWithAnEmptyResultBlock()
+		{
+			var ack = BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.ComboCompletionAck(Convert.FromHexString(ViciousStrikeCompletionReport), 0x0131B54F, 1, null)));
+
+			// [u32 targetCount 0][8 middle words][u32 resultCount 0]
+			Assert.Equal(40, ack.Tail.Length);
+			Assert.Equal(0u, ack.Tail.ReadU32Be(ack.Tail.Length - 4));
+		}
+
 		[Fact]
 		public void HitResultAck_OnAPlainSwing_CarriesNoComboHits()
 		{

@@ -59,6 +59,11 @@ namespace Faolan.GameServer.Behavior
 		private readonly ILogger _logger;
 		private readonly IDatabaseRepository _database;
 
+		/// <summary>
+		///     The request form of a combo finisher's completion report (the u16 after the handle); a swing is 0x0003.
+		/// </summary>
+		private const ushort CompletionReportForm = 0x0002;
+
 		public BehaviorService(IChatServerDispatcher agentServerDispatcher, WorldBroadcaster broadcaster, BuffService buffs, CastService cast, CombatService combat,
 			ComboFinisher comboFinisher, ComboService combos, ConversationService conversation, EconomyOutbound economyOutbound,
 			EquipmentService equipment, ItemUseService itemUse, LootBroadcaster lootBroadcaster, MountService mounts,
@@ -223,6 +228,18 @@ namespace Faolan.GameServer.Behavior
 					case BehaviorId.MagicAttack:
 					{
 						await _cast.HandleCast(client, rawPayload, args, behaviorType, target, actionTrailer);
+
+						break;
+					}
+
+					case BehaviorId.CombatMelee when behaviorType == CompletionReportForm:
+					{
+						// A combo finisher's completion report, not a swing: the client hands back the finisher's ack and
+						// waits for the completion to close the command. Resolving it as a swing would land the finisher
+						// twice and answer with a seq the client does not know, and its command queue fills
+						// (BehaviorAcks.ComboCompletionAck). Not relayed either: viewers already saw the finisher.
+						await _combat.SendComboCompletion(client, rawPayload, args.CommandqueueClientId);
+						absorbed = true;
 
 						break;
 					}

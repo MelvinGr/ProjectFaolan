@@ -427,6 +427,15 @@ and 23 more — 840 swings in all). Re-derive the whole census with
   Without it the client treats the step as having reached nobody: it re-sends the finisher and holds the finisher's
   key (Overhead, for Cunning Strike) for about the combo's reuse time. `BehaviorAcks.HitResultAck` takes it as
   `comboStep`.
+- **A finisher is closed by a completion handshake.** After a combo finisher (or the single-step Slam) the client
+  sends a second `Combat:Melee` record at request form `0x0002`: the finisher's ack handed back with `anim_random`
+  (field 4) added. It is a report, not a swing. Retail answers every one of the 46 in the local barbarian captures,
+  28 with a seq-`0x000F` completion (args echoed, `flags` 10 -> 14, a fresh `anim_random`, the ack's tail re-sent) and
+  18 with the seq-`0x0007` abort, each of those within ~0.5 s of the ack
+  [V3: BehaviorAcksTests.ComboCompletionAck_EchoesTheReportAsRetailDoes]. Resolved as a swing, the finisher lands twice and
+  the answer carries seq 3, which the client logs as "Unknown Action Command: 3"; the command never leaves the client's
+  queue, which fills ("Control - CommandQueue is full") and stops sending swings for seconds. The server always answers
+  with the completion (`CombatService.SendComboCompletion`), because it resolves the hit when it acks the swing.
 - **Phases** (the record's `Seq`): c2s `0x03` request → s2c `0x04` ack, and c2s `0x02` → s2c `0x07` is the abort
   pair (the capture's deliberately failed combos). `commandqueue_client_id` (field 2) is the client's own monotonic
   command counter and `commandqueue_server_id` (field 3) the server's, assigned in the ack — they drift apart

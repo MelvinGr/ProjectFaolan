@@ -123,6 +123,43 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     The answer to a combo finisher's completion report: the client's seq-0x0002 <c>Combat:Melee</c> record,
+		///     which is not a new swing but the client handing back the finisher's ack with <c>anim_random</c> (field 4)
+		///     added.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         The client sends the report only after a combo finisher or the single-step Slam, and waits for this
+		///         answer to close the command: left unanswered, or answered as a swing (seq 3, which the client logs as
+		///         "Control.IIR - Unknown Action Command: 3"), the command never leaves its queue, which fills ("Control -
+		///         CommandQueue is full") and stops sending swings for seconds.
+		///     </para>
+		///     <para>
+		///         Retail answers all 46 reports in the three local barbarian captures: 28 with this seq-0x000F
+		///         completion and 18 with the seq-0x0007 abort (each within ~0.5 s of the ack, the finisher cut short
+		///         before it landed). The completion echoes the report's args with <c>flags</c> (field 5) 10 -> 14 and a
+		///         fresh <c>anim_random</c> (27 of 28), and re-sends the finisher's ack tail, hit results included
+		///         (1-10 barbarian, 05:42:34.547 report / 34.628 answer). This server resolves the hit when it acks the
+		///         swing, so the finisher has always landed by the time the report arrives and the completion is the
+		///         truthful answer.
+		///     </para>
+		/// </remarks>
+		/// <param name="ackTail">
+		///     The tail of the ack this server sent for the finisher, or null for one it did not just ack (none is
+		///     captured: the report always follows its finisher's ack), which gets the zero-target, zero-result block -
+		///     still enough to close the command.
+		/// </param>
+		public static BehaviorControlCenterIIR ComboCompletionAck(byte[] rawPayload, uint instance, uint animRandom, byte[]? ackTail)
+		{
+			var request = ParseRequest(rawPayload);
+			var args = request.Args.FromProtobuf<CommandMessage>();
+			args.AnimRandom = animRandom;
+			args.Flags |= CompletedFlag;
+
+			return new BehaviorControlCenterIIR(instance, CompletionSeq, request.BehaviorId, args.ToProtobuf(), ackTail ?? HitResultBlock([], []));
+		}
+
+		/// <summary>
 		///     The echo-ack: echoes the request with field 3 (the phase) spliced in, padding the tail only for the behaviours
 		///     that take a pad. <paramref name="tailOverride" /> replaces the echoed tail wholesale.
 		/// </summary>
@@ -389,6 +426,12 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 		/// <summary>The wire seq of the cast-interrupt abort.</summary>
 		private const ushort AbortSeq = 0x0007;
+
+		/// <summary>The wire seq of the combo completion; see <see cref="ComboCompletionAck" />.</summary>
+		private const ushort CompletionSeq = 0x000F;
+
+		/// <summary>The <c>flags</c> bit the completion sets: 10 on the report, 14 on 27 of retail's 28 answers.</summary>
+		private const uint CompletedFlag = 0x4;
 
 		/// <summary>
 		///     The wire seq of the channel-complete ack - retail's completion BCC (ice-strike idx481/534), the record that

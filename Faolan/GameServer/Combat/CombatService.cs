@@ -310,6 +310,31 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     Sends a melee swing's ack and remembers its tail, which a combo finisher's completion report is answered
+		///     with (<see cref="SendComboCompletion" />).
+		/// </summary>
+		private Task SendMeleeAck(INetworkClient client, uint commandId, BehaviorControlCenterIIR ack)
+		{
+			client.Session.LastMeleeAckCommandId = commandId;
+			client.Session.LastMeleeAckTail = ack.Tail;
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(ack));
+		}
+
+		/// <summary>
+		///     Answers a combo finisher's completion report (a seq-0x0002 Combat:Melee record) with retail's seq-0x000F
+		///     completion, closing the command in the client's queue. The report is not a swing: nothing is resolved,
+		///     damaged or cast again.
+		/// </summary>
+		public Task SendComboCompletion(INetworkClient client, byte[] rawPayload, uint commandId)
+		{
+			var session = client.Session;
+			var tail = session.LastMeleeAckCommandId == commandId ? session.LastMeleeAckTail : null;
+
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(
+				BehaviorAcks.ComboCompletionAck(rawPayload, session.Character.Id, (uint)Random.Shared.Next(), tail)));
+		}
+
+		/// <summary>
 		///     The melee swing / auto-attack (Combat:Melee, BehaviorId 0x0F). Retail's response sequence (the strickenbla
 		///     combat capture) is: a BehaviorControlCenterIIR acking the behavior (the client blocks on it - without it
 		///     the swing stalls), then a DamageResultIIR hit.
@@ -353,7 +378,7 @@ namespace Faolan.GameServer.Combat
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
 			if (!hasEnemyTarget || !WithinMeleeReach(client, targetHandle))
 			{
-				await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, phase)));
+				await SendMeleeAck(client, mode, BehaviorAcks.EchoAck(rawPayload, instance, phase));
 				return false;
 			}
 
@@ -410,8 +435,8 @@ namespace Faolan.GameServer.Combat
 
 			// 1) BehaviorControlCenterIIR ack - releases the swing. The record (header, echoed args, 81-byte result
 			// block naming the victim) is BehaviorAcks.HitResultAck's.
-			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage, swingDirection,
-				comboStep: combo is { StepCount: > 1 })));
+			await SendMeleeAck(client, mode, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage, swingDirection,
+				comboStep: combo is { StepCount: > 1 }));
 
 			// 2) DamageResultIIR - the hit / floating number (crits are just a bigger number, same school).
 			await SendDamageNumber(client, targetHandle, instance, damage, school);
