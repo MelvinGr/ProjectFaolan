@@ -75,9 +75,10 @@ namespace Faolan.GameServer.World
 		/// <remarks>
 		///     Retail answers a refused Take All with <see cref="Feedbacks.InventoryFull" />, then an empty
 		///     LootRemoveItems, and never closes the window: it still shows what did not fit, and every further click is
-		///     answered the same way (34 of 34 refusals in the level 18-20 barbarian capture, frames 100363-100481 for
-		///     one bag). A take that grants part of the bag and a refused drag are not captured; they get the same
-		///     answer, with the granted slots in the removal.
+		///     answered the same way (34 of 34 refusals in the level 18-20 barbarian capture; one bag 28 times, 27 of
+		///     them in a row at frames 100458-100576). A take that grants part of the bag gets the feedback after the
+		///     grant and before a removal naming only the granted slot (the level 10-13 barbarian capture, frames
+		///     48090-48094). A refused drag is not captured; it gets the same answer, with an empty removal.
 		/// </remarks>
 		private static Task RefuseForFullBackpack(INetworkClient client)
 		{

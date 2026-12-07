@@ -85,9 +85,10 @@ that one. Reading it that way leaves the median at 33.18 s but drops the minimum
 `FeedbackIIR` naming the client's own string LDB 100/113319468, "Your inventory is full!" (flag 2,
 `Feedbacks.InventoryFull`), then an empty `LootRemoveItems`, and sends no close: the window keeps showing the loot,
 and every further click gets the same two messages. That is 34 of 34 refusals in the level 18-20 barbarian capture
-(one bag clicked 28 times, frames 100458-100481). `LootService` returns each item that does not fit to its bag slot
-and answers the same way; a take that grants part of the bag lists the granted slots in the removal, and a refused
-drag gets the same answer, neither of which is captured.
+(one bag refused 28 times, 27 of them in a row at frames 100458-100576). A take that fits part of the bag gets the
+same feedback between the granted item and a removal that lists only the granted slot (the level 10-13 barbarian
+capture, frames 48090-48094). `LootService` returns each item that does not fit to its bag slot and answers the same
+way; a refused drag gets the same answer, which is not captured.
 
 **A respawn comes back on a new entity handle**, which is why it takes a moment to see. A handle is stable for
 as long as an entity *lives* — the same one re-spawns at identical coords across interest churn — so the natural
