@@ -145,9 +145,10 @@ namespace Faolan.GameServer.CreateFlow
 			logger.LogInformation("Seeded fresh spawn-scaffold rows for character {CharacterId:X8}.", character.Id);
 		}
 
-		// Dresses a newly created character in the starting gear: the manacles both sexes wear, the sex-specific slave
-		// outfit (male loincloth, female gown and bottom, colour randomised per character as retail does) and the
-		// class's improvised weapon.
+		// Dresses a newly created character in the starting gear: the manacles both sexes wear and the sex-specific slave
+		// outfit (male loincloth, female gown and bottom, colour randomised per character as retail does). Retail wears
+		// these from creation on, through the beach cutscene. The class's improvised weapon is not part of it: retail
+		// hands it over when the beach intro ends (StarterWeaponService).
 		//
 		// Keyed on the character being undressed - having no worn items at all, which is what a naked character is.
 		private async Task SeedStarterEquipment(Character character)
@@ -160,8 +161,7 @@ namespace Faolan.GameServer.CreateFlow
 			var female = character.Sex == Sex.Female;
 			var femaleOutfit = StartingData.StartingFemaleOutfits[Random.Shared.Next(StartingData.StartingFemaleOutfits.Length)];
 
-			// A null template is a slot this sex or class does not get (a male gets no gown, a class the create dumps
-			// do not cover gets no weapon), so the slot is left unworn.
+			// A null template is a slot this sex does not get (a male gets no gown), so the slot is left unworn.
 			var gear = new (CharacterEquipmentSlot Slot, uint? Template)[]
 			{
 				(CharacterEquipmentSlot.Wrist, StartingData.StartingWristItem),
@@ -170,11 +170,7 @@ namespace Faolan.GameServer.CreateFlow
 					: null),
 				(CharacterEquipmentSlot.Legs, female
 					? femaleOutfit.Bottom
-					: StartingData.StartingMaleLegsItem),
-				// Class-specific improvised weapon (main-hand-left); only the classes the create dumps cover.
-				(CharacterEquipmentSlot.MainWeapon, StartingData.StartingWeapon.TryGetValue(character.Class, out var weaponId)
-					? weaponId
-					: null)
+					: StartingData.StartingMaleLegsItem)
 			};
 
 			foreach (var (slot, template) in gear)
@@ -183,7 +179,7 @@ namespace Faolan.GameServer.CreateFlow
 					await database.SetCharacterItemSlot(character.Id, ContainerKind.Equipped, (int)slot, id);
 			}
 
-			logger.LogInformation("Dressed new character {CharacterId:X8} ({Class}, {Sex}) in its starting gear.", character.Id, character.Class, character.Sex);
+			logger.LogInformation("Dressed new character {CharacterId:X8} ({Sex}) in its starting outfit.", character.Id, character.Sex);
 		}
 
 		// Binds the new character to its starting map's default respawn point, so bind recalls (the Path of Asura spell,

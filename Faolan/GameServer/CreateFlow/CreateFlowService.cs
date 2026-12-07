@@ -86,9 +86,13 @@ namespace Faolan.GameServer.CreateFlow
 		private readonly AlternateAdvancementService _alternateAdvancement;
 		private readonly IEconomyOutbound _economy;
 
+		// The class's improvised weapon, handed over when the beach intro ends rather than worn from creation.
+		private readonly StarterWeaponService _starterWeapon;
+
 		public CreateFlowService(ILogger logger, IDatabaseRepository database, WorldSimulation simulation, WorldEntryService worldEntry, CharacterCreationService creation, Func<INetworkClient, Task> sendEnterWorldHandoff,
-			AlternateAdvancementService alternateAdvancement, IEconomyOutbound economy)
+			AlternateAdvancementService alternateAdvancement, IEconomyOutbound economy, StarterWeaponService starterWeapon)
 		{
+			_starterWeapon = starterWeapon;
 			_alternateAdvancement = alternateAdvancement;
 			_economy = economy;
 			_logger = logger;
@@ -562,6 +566,8 @@ namespace Faolan.GameServer.CreateFlow
 				case "IntroDone":
 				{
 					await CreateFlowWire.SendScry(client, ScryScriptCodec.Build(id, "StartFixed3d"));
+					// Retail's next message after StartFixed3d, in the same frame: the weapon arrives in the bag.
+					await _starterWeapon.HandOver(client);
 					await CreateFlowWire.SendScry(client, ScryScriptCodec.Build(id, 7727158));
 					break;
 				}

@@ -148,7 +148,9 @@ namespace Faolan.Core.Network.Constants
 		];
 
 		// Per-class starting weapon (main-hand-left slot 0x06), harvested from the create captures. Coverage is only
-		// the classes a create dump shows armed; the rest start unarmed until more create captures land.
+		// the classes a create dump shows armed; the rest start unarmed until more create captures land. Not worn from
+		// creation: retail puts it in bag slot 0 when the beach intro ends and equips it 7 s later
+		// (StarterWeaponService).
 		public static readonly ImmutableDictionary<ConanClass, uint> StartingWeapon = new Dictionary<ConanClass, uint>
 		{
 			[ConanClass.Assassin] = 3735601, // Marlin Spike
