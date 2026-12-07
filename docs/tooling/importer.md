@@ -270,6 +270,14 @@ Rules and edge cases:
   `NpcsModule.ScriptedSpawnPoints` (by type and spot, within `NpcImportOps.ScriptedSpawnRadius`) keep a trigger spawn
   out.
 
+  The radius collapses a group: a camp of NPCs of one name standing within 25u of each other appends as the few
+  the first capture's stored rows cover. Follow an append with the opt-in `npc-fill` module (`NpcFillModule`,
+  `--module-arg <mapId>[:<name>]` to narrow it), which counts instead: it records, across all the run's captures, how
+  many NPCs of a name were live on the client at each instant, and tops each spot (`NpcFillModule.SpotRadius`) up to
+  the largest such count without exceeding it anywhere. It keys on the name rather than the template, because a
+  spawn point rolls one of several templates of a name, and it ends by printing any spot left above the captured
+  maximum (the target is none).
+
   The type-level follow-ups re-measure from the run's captures; in `upsert` the guard puts back every value the
   stored corpus measured, and only `--allow-overwrite` lets the re-measure replace one. `npc-disposition`, `npc-combo-class`, `npc-death-behaviors` and `npc-ambient-animations` take
   `insert`, which fills only a type with no value yet. `npc-type-appearance` never touches a type that already has an
