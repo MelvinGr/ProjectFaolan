@@ -576,6 +576,14 @@ namespace Faolan.GameServer.Behavior
 						break;
 					if (await _worldObjects.OpenWorldObject(client, target))
 						break;
+
+					// A loot window opens on the begin phase only, as a teleport does. The release (0x0002) follows
+					// about a second later and the client re-sends it every 10 s, so opening on it raises the window
+					// again after the player closed it - or after a take refused for a full backpack closed it, while
+					// the bag still holds what did not fit. The release of a bag already looted empty finds no object
+					// either, and must not report it as an un-imported one.
+					if (behaviorType != 0x0003)
+						break;
 					if (await _lootBroadcaster.OpenLootBag(client, target))
 						break;
 
