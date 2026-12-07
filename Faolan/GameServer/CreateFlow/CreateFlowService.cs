@@ -86,9 +86,13 @@ namespace Faolan.GameServer.CreateFlow
 		private readonly AlternateAdvancementService _alternateAdvancement;
 		private readonly IEconomyOutbound _economy;
 
+		// The class's improvised weapon, handed over when the beach intro ends rather than worn from creation.
+		private readonly StarterWeaponService _starterWeapon;
+
 		public CreateFlowService(ILogger logger, IDatabaseRepository database, WorldSimulation simulation, WorldEntryService worldEntry, CharacterCreationService creation, Func<INetworkClient, Task> sendEnterWorldHandoff,
-			AlternateAdvancementService alternateAdvancement, IEconomyOutbound economy)
+			AlternateAdvancementService alternateAdvancement, IEconomyOutbound economy, StarterWeaponService starterWeapon)
 		{
+			_starterWeapon = starterWeapon;
 			_alternateAdvancement = alternateAdvancement;
 			_economy = economy;
 			_logger = logger;
@@ -497,7 +501,7 @@ namespace Faolan.GameServer.CreateFlow
 		///     C2S StartScript int=7088774     -&gt; S2C StartGroup 7088774  (then, ~2.7 s later, WelcomeTutorial)
 		///     C2S StartScript int=7124502     -&gt; S2C StartGroup 7124502
 		///     C2S Move                        -&gt; S2C Kneel
-		///     C2S IntroDone                   -&gt; S2C StartFixed3d (plus StartGroup 7727158)
+		///     C2S IntroDone                   -&gt; S2C StartFixed3d, the starter weapon (StarterWeaponService)
 		///     </code>
 		///     <para>
 		///         The client requests each script group by id - StartScript carries it in field 3 - and waits for the
@@ -562,7 +566,9 @@ namespace Faolan.GameServer.CreateFlow
 				case "IntroDone":
 				{
 					await CreateFlowWire.SendScry(client, ScryScriptCodec.Build(id, "StartFixed3d"));
-					await CreateFlowWire.SendScry(client, ScryScriptCodec.Build(id, 7727158));
+					// Retail's next message after StartFixed3d, in the same frame: the weapon arrives in the bag. The
+					// post-intro script group follows 7 s later, from StarterWeaponService, not here.
+					await _starterWeapon.HandOver(client);
 					break;
 				}
 			}

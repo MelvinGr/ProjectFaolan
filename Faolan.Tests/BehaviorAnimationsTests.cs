@@ -128,6 +128,20 @@ namespace Faolan.Tests
 				Convert.ToHexStringLower(bytes));
 		}
 
+		// The new character's improvised weapon going on, unasked, seven seconds after the beach intro: a level 1-5 priest
+		// of Mitra capture, frame 2518 - the Broken Bottle (215711, hash "OOI9") from bag cell 0 to main-weapon slot 6,
+		// command id 1, on the player 0x0131B5E2. The key quad is that item's own, as faolan.sql carries it.
+		[Fact]
+		public void ServerEquip_MatchesCapture()
+		{
+			var key = new Core.Protobuf.ProtoDecryptionKey { Key1 = 0x0D658EF7, Key2 = 0x5507BD3F, Key3 = 0x008DCA94, Key4 = 0xE8AA4DB1 };
+			var bytes = BehaviorControlCenterCodec.Build(BehaviorAnimations.ServerEquip(0x0131B5E2, 1, 0, 6, 215711, 0x4F4F4939, key));
+			Assert.Equal(
+				"642cd3d60000c3500131b5e20004000000090000000a089bc802180128083000000000000000000600034a9f00034a9f00000000000000014f4f4939" +
+				"0d658ef75507bd3f008dca94e8aa4db10d658ef75507bd3f008dca94e8aa4db1b290805c29e627cab290805c29e627ca000000000000000100000001",
+				Convert.ToHexStringLower(bytes));
+		}
+
 		// A quest pickup's 3.2 s gather - a level 1-10 barbarian capture, frame 42486: the player 0x0131B54F at the
 		// rolling-pin stall prop 0x67EE, command id 0x3E.
 		[Fact]

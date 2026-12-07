@@ -1490,10 +1490,17 @@ A brand-new beach character is seeded its slave outfit in `CharacterCreationServ
 - **Weapon by class** (main-hand-**left** slot 0x06, `StartingData.StartingWeapon`): Assassin → Marlin Spike,
   Barbarian → Broken Oar (23246), Necromancer → Broken Bottle (0x33D0A0), Tempest of Set → Broken Bottle (215711,
   the other bottle). **Per-class, not per-archetype** (Conqueror + Guardian are both Soldiers and do
-  not share a weapon). Coverage is only the classes the create dumps contain; the rest start unarmed. Retail hands
-  the barbarian's oar over when the intro ends (`IntroDone`): it lands in bag slot 0 and is equipped to slot 6
-  seconds later; the server equips it at creation. The Fleshy Club (a level-2 char) is not a create-flow starter
-  and is excluded.
+  not share a weapon). Coverage is only the classes the create dumps contain; the rest start unarmed. The Fleshy
+  Club (a level-2 char) is not a create-flow starter and is excluded.
+- **When each piece goes on.** The outfit and the manacles are worn from creation, so they show in the beach
+  cutscene; retail equips them right after `CharCreationFinished`, before the beach teleport. The weapon is not:
+  `StarterWeaponService` follows retail's beach sequence. On the beach cutscene's `IntroDone` the server sends
+  `StartFixed3d` and the weapon's `DispatchAddItem` into bag slot 0 in the same frame. 7.0 s later, if the weapon is
+  still in the bag, the server equips it to slot 6 unasked (`BehaviorAnimations.ServerEquip`, then the
+  Equipped-slot `DispatchSetItemStat`), and at that same moment it starts client script group 3863579 whether or not
+  it had to equip anything. A level 1-5 priest of Mitra capture shows the server equip (frames 2482-2520); in a
+  level 1-10 barbarian capture the player equipped the oar at +6.4 s and the group still came at +7.0 s (frames
+  3436-3473). [V3: BehaviorAnimationsTests.ServerEquip_MatchesCapture]
 
 ## Armour mitigation: the client's own pipeline
 

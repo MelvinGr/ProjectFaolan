@@ -24,6 +24,16 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		// Retail's StartScriptGroupOnClient at the beach IntroDone + 7 s (1-5 priest of Mitra capture, frame 2520, length
+		// prefix dropped; the 1-10 barbarian's is the same body under its own handle). Pins that the group constant is
+		// the wire value: passing the decoded 3863579 would put a different group on the wire.
+		public void StarterWeaponGroup_MatchesCapture()
+		{
+			Assert.Equal("A36D3B740000C3500131B5E2000000000F0805100018B6D0D703320408001000",
+				Convert.ToHexString(ScryScriptCodec.Build(0x0131B5E2, GameServer.CreateFlow.StarterWeaponService.WeaponWornScriptGroup)));
+		}
+
+		[Fact]
 		public void BuildStep_RichCreationStep_MatchesTheHandWrittenBytes()
 		{
 			// mode 7 + a resource list + a non-zero id_parameter pair (50000, 0x2c1c).

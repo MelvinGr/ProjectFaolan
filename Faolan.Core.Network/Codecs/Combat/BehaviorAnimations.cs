@@ -201,6 +201,32 @@ namespace Faolan.Core.Network.Codecs.Combat
 			return LongMoveForm(handle, 9, (uint)MoveItemInInventoryDirection.EquippedToInventory, commandId, 24, 0, fromSlot, toBagCell);
 		}
 
+		/// <summary>
+		///     The server putting an item on a player: the <c>InventoryToEquipped</c> behaviour (42011) in slot 9, moving bag
+		///     cell <paramref name="fromBagCell" /> to equip slot <paramref name="toEquipSlot" />. It is the
+		///     <see cref="ItemRegistration" /> long form, whose 4-char tag is the item's wire hash and whose 16-byte
+		///     "transform" is the item's key quad, each as the DispatchAddItem for the same item carries them.
+		/// </summary>
+		/// <remarks>
+		///     Retail sends it with no client request when it equips a new character's improvised weapon, seven seconds
+		///     after the beach intro ends: the Broken Bottle (215711, hash "OOI9") from bag cell 0 to main-weapon slot 6,
+		///     command id 1, followed by the Equipped-slot DispatchSetItemStat. A level 1-5 priest of Mitra capture, frame
+		///     2518. The trailing triple is (0, 1, 1) there, where the creation-time equips carry (0, 0, 0).
+		/// </remarks>
+		public static BehaviorControlCenterIIR ServerEquip(uint handle, uint commandId, uint fromBagCell, uint toEquipSlot, uint templateId, uint wireHash, ProtoDecryptionKey key)
+		{
+			var tag = new byte[4];
+			tag.WriteU32Be(0, wireHash);
+			var transform = new byte[16];
+			transform.WriteU32Be(0, key.Key1);
+			transform.WriteU32Be(4, key.Key2);
+			transform.WriteU32Be(8, key.Key3);
+			transform.WriteU32Be(12, key.Key4);
+
+			return ItemRegistration(handle, 9, (uint)MoveItemInInventoryDirection.InventoryToEquipped, commandId, 8, 0, fromBagCell, toEquipSlot, templateId,
+				Encoding.Latin1.GetString(tag), transform, 0, 1, 1);
+		}
+
 		private static BehaviorControlCenterIIR LongMoveForm(uint handle, uint slot, uint behaviorId, uint phase, uint field5, uint field6, uint fromSlot, uint toCell)
 		{
 			var message = new CommandMessage

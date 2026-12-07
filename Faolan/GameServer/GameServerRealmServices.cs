@@ -113,7 +113,7 @@ namespace Faolan.GameServer
 					var teleport = sp.GetRequiredService<TeleportService>();
 					await teleport.SendChangeMapPrep(client, Map.TortageBeachId, Map.NewPlayerSpawnSpawnPoint.Position, 0x32);
 					await teleport.SendWorldHandoff(client);
-				}, sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<IEconomyOutbound>()));
+				}, sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<IEconomyOutbound>(), sp.GetRequiredService<StarterWeaponService>()));
 
 			// --- progression + economy ------------------------------------------------------------------------
 			services.AddSingleton<LevelUpOutbound>();
@@ -193,6 +193,8 @@ namespace Faolan.GameServer
 			services.AddSingleton(sp => new KeepAliveService(sp.GetRequiredService<WorldSimulation>().MetricsFor));
 			services.AddSingleton<ShortcutBarService>();
 			services.AddSingleton<EquipmentService>();
+			// The create flow's beach-intro weapon hand-over: a grant, then a delayed server equip.
+			services.AddSingleton<StarterWeaponService>();
 			services.AddSingleton<ShopService>();
 			services.AddSingleton<BankService>();
 			services.AddSingleton<TradepostService>();
