@@ -604,6 +604,16 @@ namespace Faolan.GameServer.World
 		// Dead = has vitals and they hit zero. A dead entity is excluded from combat and counts down to respawn.
 		public bool IsDead => Vitals?.IsDead == true;
 
+		/// <summary>
+		///     A melee fatality has been announced on this NPC and its killing blow is deferred until the execution has
+		///     played (see <c>CombatService.ScheduleFatalityKill</c>).
+		/// </summary>
+		/// <remarks>
+		///     While set the world tick leaves the NPC alone and no other hit can finish it, so nothing interrupts the
+		///     paired animation the client is playing on it. Cleared when the deferred blow lands.
+		/// </remarks>
+		public bool BeingExecuted { get; set; }
+
 		// A transient loot bag (expires + despawns) rather than a player/NPC.
 		public bool IsLoot { get; private init; }
 
@@ -957,6 +967,7 @@ namespace Faolan.GameServer.World
 		public void MarkDead()
 		{
 			Route.ArmRespawn();
+			BeingExecuted = false;
 			_corpseAge = 0;
 			_corpseStage = CorpseStage.None;
 			InCombat = false; // combat ends on death; a respawn re-engages from a clean (sheathed) state

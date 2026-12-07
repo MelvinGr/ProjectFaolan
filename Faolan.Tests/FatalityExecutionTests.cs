@@ -1,0 +1,102 @@
+using System;
+using System.Linq;
+using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
+using Faolan.Core.Network.Codecs.Combat;
+using Faolan.GameServer.Combat;
+using Xunit;
+
+namespace Faolan.Tests
+{
+	// A melee fatality is announced in the killing combo finisher's ack: middle words 6/7 of its hit-result block name
+	// the client's fatality group (RDB 1010219) and the finisher's position in it, and word 2 sets bits 4/5. Without
+	// them the client has no execution to play, and the kill reads as an ordinary death.
+	public class FatalityExecutionTests
+	{
+		// 13-15 barbarian fr57002: the fatal ack's 81-byte tail, verbatim - no targets, the 8-word middle (selector 1),
+		// one result. Word 6 is 0x003C7D3F = 3964223 (Fatalitygroup_1H-Sword), word 7 is 1 (its first finisher).
+		private const string CapturedFatalTail =
+			"00000000" + "3e981060" + "00000001" + "00000030" + "00000000" + "000000c9" + "000bbc4b" + "003c7d3f" + "00000001" +
+			"00000001" + "0000c35000020ae30100000006000000cb000000060000000300000ede000000010000000000000000";
+
+		// The block's head: the target count, then the eight middle words at 4..36, then the result count at 36.
+		private const int Word2 = 4 + 2 * 4, Word6 = 4 + 6 * 4, Word7 = 4 + 7 * 4, ResultCount = 4 + 8 * 4;
+
+		// Words 0 (the charge float), 4 and 5 (direction codes) and the result record's undecoded codes are not what
+		// makes a fatality, and this server sends its own values there for every swing; the words that do - and the
+		// framing around them - must sit exactly where retail's do.
+		[Fact]
+		public void FatalAck_PutsTheFinisherWhereRetailDoes()
+		{
+			var captured = Convert.FromHexString(CapturedFatalTail);
+			var built = BehaviorAcks.HitResultBlock([], [new BehaviorAcks.HitResult(0x00020AE3, 0x0EDE)],
+				fatality: new BehaviorAcks.FatalityMark(3964223, 1));
+
+			Assert.Equal(captured.Length, built.Length);
+			Assert.Equal(captured.ReadU32Be(0), built.ReadU32Be(0));
+			Assert.Equal(captured.ReadU32Be(Word2), built.ReadU32Be(Word2));
+			Assert.Equal(captured.ReadU32Be(Word6), built.ReadU32Be(Word6));
+			Assert.Equal(captured.ReadU32Be(Word7), built.ReadU32Be(Word7));
+			Assert.Equal(captured.ReadU32Be(ResultCount), built.ReadU32Be(ResultCount));
+		}
+
+		// ...and an ordinary hit carries neither word, which is what keeps every other kill a normal death.
+		[Fact]
+		public void OrdinaryAck_CarriesNoFinisher()
+		{
+			var built = BehaviorAcks.HitResultBlock(0x00020AE3, 0x0EDE);
+
+			Assert.Equal(0u, built.ReadU32Be(Word2));
+			Assert.Equal(0u, built.ReadU32Be(Word6));
+			Assert.Equal(0u, built.ReadU32Be(Word7));
+		}
+
+		// The groups a wielder can draw, keyed by Items.SearchCategory: main hand alone, or main hand with the off hand
+		// it names. A shield in the off hand is not a weapon, so it leaves the main-hand group alone.
+		[Fact]
+		public void Groups_AreKeyedByTheWieldedWeapons()
+		{
+			Assert.Equal([3964223u], Ids(NpcWeapon.OneHandEdge, NpcWeapon.Shield));
+			Assert.Equal([3964223u, 3964228u], Ids(NpcWeapon.OneHandEdge, NpcWeapon.OneHandEdge));
+			Assert.Equal([3964223u, 3964226u], Ids(NpcWeapon.OneHandEdge, NpcWeapon.OneHandBlunt));
+			Assert.Equal([3964229u, 3964232u], Ids(NpcWeapon.TwoHandEdge, null)); // 2H axe and 2H sword share criteria 28
+			Assert.Equal([3964230u], Ids(NpcWeapon.TwoHandBlunt, null));
+			Assert.Equal([3964217u], Ids(NpcWeapon.OneHandBlunt, null));
+			Assert.Empty(Ids(null, null)); // unarmed
+			Assert.Empty(Ids(NpcWeapon.Shield, null));
+		}
+
+		// Positions count only the finishers the level qualifies for, which the captures bear out: 3964223
+		// (minlevels 1, 1, 5, 30, ...) is drawn at 1-3 by a level 10-15 barbarian and never higher; 3964217 (1, 1, 30)
+		// only at 1-2.
+		[Theory]
+		[InlineData(3964223u, 4u, 2)]
+		[InlineData(3964223u, 15u, 3)]
+		[InlineData(3964217u, 15u, 2)]
+		[InlineData(3964232u, 5u, 3)]
+		[InlineData(3964228u, 80u, 15)]
+		public void EligibleFinishers_AreTheLevelPrefix(uint group, uint level, int expected)
+		{
+			Assert.Equal(expected, FatalityGroups.All.Single(g => g.Id == group).EligibleCount(level));
+		}
+
+		[Fact]
+		public void Choose_StaysInsideTheEligiblePrefix()
+		{
+			var random = new Random(7);
+			for (var i = 0; i < 500; i++)
+			{
+				var pick = FatalityGroups.Choose(NpcWeapon.OneHandEdge, NpcWeapon.OneHandEdge, 13, random)!.Value;
+				var group = FatalityGroups.All.Single(g => g.Id == pick.GroupId);
+
+				Assert.Contains(pick.GroupId, new[] { 3964223u, 3964228u });
+				Assert.InRange(pick.Index, 1u, (uint)group.EligibleCount(13));
+			}
+		}
+
+		private static uint[] Ids(uint? main, uint? off)
+		{
+			return FatalityGroups.For(main, off).Select(g => g.Id).Order().ToArray();
+		}
+	}
+}

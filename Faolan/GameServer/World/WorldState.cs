@@ -494,6 +494,12 @@ namespace Faolan.GameServer.World
 					continue;
 				}
 
+				// A victim being executed is still alive on paper, but it is the passive half of a paired fatality
+				// animation until the deferred killing blow lands (CombatService.ScheduleFatalityKill): it must not
+				// swing, cast, chase or walk out of the attacker's pose.
+				if (entity.BeingExecuted)
+					continue;
+
 				// Past here the entity is a live NPC.
 				// Walk the segment the client is walking, alongside it, and send the stop an ended move was holding once
 				// that segment is done.
