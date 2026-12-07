@@ -132,6 +132,22 @@ namespace Faolan.GameServer.World
 			_logger.LogInformation("Loot: bag 0x{Handle:X8} fully looted; consumed + faded.", bag.Handle);
 		}
 
+		/// <summary>
+		///     Closes the looter's window on a bag that keeps its contents: the window close and the current-looter
+		///     reset of the captured completion sequence, without the fade - the bag stays in the world, and its
+		///     allowed looter keeps the right to open it again.
+		/// </summary>
+		public async Task CloseLootWindow(INetworkClient client, uint bagHandle)
+		{
+			var player = _sim.PlayerWorldEntity(client);
+			if (player == null || !_sim.World.ZoneForEntity(player).TryGet(bagHandle, out var bag) || !bag.IsLootable)
+				return;
+
+			await client.SendAsync(new Rpc(Endpoints.Endpoint(RpcInterfaces.GameCharAgentType, 0x58), client.Endpoint(RpcInterfaces.GameCharInterfaceType), GameCharInterfaceMethods.DispatchCloseLootBag,
+				b => b.WriteUInt32(EntityClass.LootBag).WriteUInt32(bag.Handle)));
+			await WorldIir.Send(client, NewLooterCodec.Build(NewLooters.Current(bag.Handle, 0)));
+		}
+
 		/// <summary>A player closed the loot window.</summary>
 		/// <remarks>
 		///     What happens to the bag depends on what is left in it rather than on the close, because closing the

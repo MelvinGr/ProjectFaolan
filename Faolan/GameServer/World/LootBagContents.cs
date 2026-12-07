@@ -70,15 +70,21 @@ namespace Faolan.GameServer.World
 			return item;
 		}
 
-		public IReadOnlyList<uint> TakeBagItems(INetworkClient client, uint bagHandle)
+		/// <summary>Takes every item still in the bag, each with the display position it occupies in the loot window.</summary>
+		/// <remarks>
+		///     Each taken slot is zeroed rather than the list cleared, so an item the caller cannot grant goes back to
+		///     its own position through <see cref="ReturnBagItem" /> and the window's positions stay in step with the bag.
+		/// </remarks>
+		public IReadOnlyList<(int Position, uint Item)> TakeBagItems(INetworkClient client, uint bagHandle)
 		{
 			var player = _sim.PlayerWorldEntity(client);
 			if (player == null || !_sim.World.ZoneForEntity(player).TryGet(bagHandle, out var bag) || !bag.IsLootable || bag.LootItems.All(i => i == 0))
 				return [];
 
-			// Grant the still-present items, skipping already-drag-looted slots; loot-all empties and closes the bag.
-			var taken = bag.LootItems.Where(i => i != 0).ToArray();
-			bag.LootItems.Clear();
+			// Take the still-present items, skipping already-drag-looted slots.
+			var taken = bag.LootItems.Select((item, position) => (Position: position, Item: item)).Where(e => e.Item != 0).ToArray();
+			foreach (var (position, _) in taken)
+				bag.LootItems[position] = 0;
 			_logger.LogInformation("Loot: {Player} loots {Count} item(s) from bag 0x{Handle:X8}.", player.Name, taken.Length, bagHandle);
 			return taken;
 		}
