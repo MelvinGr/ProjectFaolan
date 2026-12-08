@@ -496,11 +496,12 @@ namespace Faolan.GameServer.Behavior
 			// captures the door-use begin phase is followed by the escort completing and the conversation opening, and
 			// then 1,200+ further packets with no playfield handoff at all. The farewell also opens with {hidegoodbye},
 			// which pins the player until it is done - teleporting them mid-dialogue would strand the window on a map
-			// the NPC is not on. The next use goes through.
+			// the NPC is not on.
 			//
-			// So the player enters Tortage on a second use of the gate. The captures are ambiguous on this: both show
-			// the teleport arriving ~0.5 s after Casilda's despawn with no second interaction between (only movement
-			// and pings), which a trigger volume the moving player stepped into would look identical to.
+			// The player does not enter Tortage by a second use either: the server takes them through after the
+			// escortee's own exit (ConversationService.FollowThrough). In three of the five beach-to-city captures no
+			// gate use reaches the server between her quit and the player's teleport (0.41-0.61 s later), and the gate
+			// clicks during her farewell get no teleport (1-10 barbarian frames 19965 and 19976, 1-5 ranger 15589-15611).
 			if (playedFarewell)
 				return;
 
