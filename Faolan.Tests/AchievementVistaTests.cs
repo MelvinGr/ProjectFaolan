@@ -57,7 +57,7 @@ namespace Faolan.Tests
 					"74696f6e2837297c696e746572616374696f6e2832297c47656e65726963416368696576656d656e745669737461222063617465676f72793d223530" +
 					"30323622206b65793d224d5a35262333393b503326616d703b296a4244382671756f743b5d596c7a78324122206b6e75626f743d22302220203e3c70" +
 					"6172616d657465722076616c75653d22373b22206e616d653d22537472696e6722202f3e3c2f72656d6f7465666f726d61743e00000001"),
-				Hex(BehaviorControlCenterCodec.Build(BehaviorAnimations.PlayerViewVista(Player, ObjectHandle, remoteformat))));
+				Hex(BehaviorControlCenterCodec.Build(BehaviorAnimations.PlayerViewVista(Player, ObjectHandle, remoteformat, 5))));
 		}
 
 		// f4057 17:41:09.221 - the casterless scene buff, and f4299 its end twin. `ApplyNowNoCaster` sources the expiry

@@ -49,7 +49,8 @@ namespace Faolan.GameServer.Scripting
 			// class word, like every other world-object record.
 			await WorldIir.Send(client, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, live.Handle, VistaOpenedAnimation)));
 			await WorldIir.Send(client,
-				BehaviorControlCenterCodec.Build(BehaviorAnimations.PlayerViewVista(player.Id, live.Handle, BehaviorAnimations.VistaRemoteformat(vista.ObjectActionIndex))));
+				BehaviorControlCenterCodec.Build(BehaviorAnimations.PlayerViewVista(player.Id, live.Handle, BehaviorAnimations.VistaRemoteformat(vista.ObjectActionIndex),
+					client.Session.Commands.Next())));
 
 			client.Session.ActiveVista = new ActiveVistaScene(vista, live.Handle, typeTag);
 			logger.LogInformation("Vista: {Player} is viewing '{Vista}' 0x{Handle:X8} (path {Path}, {Duration}s).", player.Name, vista.Name, live.Handle, vista.CameraPath,

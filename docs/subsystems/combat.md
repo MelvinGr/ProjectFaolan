@@ -22,10 +22,19 @@ See also `docs/re/quests-and-combat.md`.
 
 ## The ack rules (capture-proven)
 
-1. **Every behavior request gets an echo-ack**: the request echoed with `seq+1` and **field3 spliced into
-   the args, value = the request's own Mode** (not a server counter: the apparent monotonic phase counter is
-   Mode itself incrementing), tail echoed + 12 zero bytes appended
-   (`BehaviorAcks.EchoAck`).
+1. **Every behavior request gets an echo-ack**: the request echoed with `seq+1` and **field 3
+   (`commandqueue_server_id`) spliced into the args**, tail echoed + 12 zero bytes appended (`BehaviorAcks.EchoAck`).
+   Field 3 is the **player's command number**, one server-owned counter per actor (`BehaviorCommandNumbers`), not
+   the client's own id (field 2), which it matches on only 228 of 6,708 captured acks. Each new request's ack takes
+   the next number (+1 on the actor's previous record on 8,730 of 9,214 acks), and so does a record the server starts
+   on the player (a stance, the rest cast, a pickup gather, a vista; retail's seq `0x0010`/`0x0005`). A record that
+   closes a command repeats that command's number: the abort (`0x0007`), the completion (`0x000F`) and the channel
+   end (`0x000A`) carry the same number as the actor's previous record on 597, 396 and 258 of retail's, and a
+   follow-up report (seq `0x0002`) hands the number back (1,024 of 1,069). `CombatService.CommandNumber` applies
+   this: a report is answered under the number it carries, any other request under its command's number, assigned
+   once so the ack, its relay to viewers and its closer agree. One counter for both kinds keeps a server-started
+   record from taking the number of a client command still open.
+   [V3: BehaviorCommandNumbersTests.AClientCommandKeepsItsNumber_AndServerRecordsShareTheCounter]
 2. **Air swings (no target) get exactly that and nothing else** - armed and unarmed alike.
 3. **Targeted armed hits** additionally get the result-block ack variant (the 81-byte block with the
    damage slot - on the wire scale, display x100, like `DamageResultIIR`'s - and the `0x06 000000CB` constant -

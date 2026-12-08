@@ -467,18 +467,17 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
-		///     Decoupled relay: acks the raw behaviour request for <paramref name="instance" />, with the request's own mode
-		///     as the phase (or 1). Returns null when the payload is too short to be a request at all - the guard lives here
-		///     because the relaying call sites do not length-check the packet themselves.
+		///     Decoupled relay: acks the raw behaviour request for <paramref name="instance" /> under the command number its
+		///     own ack carries, so the viewers see the same command the actor does. Returns null when the payload is too
+		///     short to be a request at all - the guard lives here because the relaying call sites do not length-check the
+		///     packet themselves.
 		/// </summary>
-		public static BehaviorControlCenterIIR? Relay(uint instance, byte[] rawPayload, uint mode)
+		public static BehaviorControlCenterIIR? Relay(uint instance, byte[] rawPayload, uint commandNumber)
 		{
 			if (rawPayload.Length < MinimumRequestLength)
 				return null;
 
-			return EchoAck(rawPayload, instance, mode != 0
-				? mode
-				: 1u);
+			return EchoAck(rawPayload, instance, commandNumber);
 		}
 
 		/// <summary>The wire seq of the cast-interrupt abort.</summary>

@@ -47,11 +47,10 @@ namespace Faolan.GameServer.Combat
 				return;
 			}
 
-			var entity = simulation.PlayerWorldEntity(client);
 			// A stance is something other players watch you do, so the same record is relayed to everyone who can see
 			// the actor. `BehaviorControlCenterIIR` is 11 of 11 broadcast in the two-client capture
 			// (`--report broadcast-check`), and a search crouch nobody else sees is a player frozen upright to them.
-			var searchStance = BehaviorControlCenterCodec.Build(BehaviorAnimations.SearchStance(character.Id, animAction, entity?.NextBehaviorPhase() ?? 3));
+			var searchStance = BehaviorControlCenterCodec.Build(BehaviorAnimations.SearchStance(character.Id, animAction, client.Session.Commands.Next()));
 			await WorldIir.Send(client, searchStance);
 			await broadcaster.BroadcastBehaviorToViewers(client, searchStance);
 		}
@@ -78,7 +77,7 @@ namespace Faolan.GameServer.Combat
 
 			var entity = simulation.PlayerWorldEntity(client);
 			var hidden = entity?.IsHidden ?? false;
-			var phase = entity?.NextBehaviorPhase() ?? 3;
+			var phase = client.Session.Commands.Next();
 
 			var record = hidden
 				? BehaviorAnimations.SneakHideExit(character.Id, StartingData.SneakHideExitAction, phase)
@@ -113,7 +112,7 @@ namespace Faolan.GameServer.Combat
 			var character = client.Session.Character;
 			var entity = simulation.PlayerWorldEntity(client);
 
-			var record = BehaviorAnimations.RestCast(character.Id, entity?.NextBehaviorPhase() ?? 1);
+			var record = BehaviorAnimations.RestCast(character.Id, client.Session.Commands.Next());
 			// A 20-second rest cast is an animation on the actor, so it is relayed like every other player behaviour.
 			var restCast = BehaviorControlCenterCodec.Build(record);
 			await WorldIir.Send(client, restCast);

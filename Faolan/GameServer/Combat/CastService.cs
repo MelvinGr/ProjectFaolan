@@ -148,7 +148,7 @@ namespace Faolan.GameServer.Combat
 			// client enter the channel state and render the cast bar; without it the client never channels and the cast
 			// looks instant. Every cast packet is acked (begin and channel ticks); the effect itself resolves once,
 			// below, after the cast time.
-			await CombatService.SendBehaviorEchoAck(client, rawPayload, args.CommandqueueClientId);
+			await CombatService.SendBehaviorEchoAck(client, rawPayload);
 
 			// Shield of the Risen breaks the moment an aggressive cast is committed (cast begin), not when the cast time
 			// elapses - a ground AoE (Deathly Blizzard) or an offensive cast at another entity. A self-buff or
@@ -224,11 +224,11 @@ namespace Faolan.GameServer.Combat
 				// Cast-complete: the cast bar closes on the form-0x0a cast behavior (retail's BEGIN2/completion BCC,
 				// ice-strike idx481/534), not the form-4 begin, with phase=3 (cast-state complete). Without it the bar
 				// fills and then hangs.
-				await CombatService.SendBehaviorChannelCompleteAck(client, rawPayload, 3);
+				await CombatService.SendBehaviorChannelCompleteAck(client, rawPayload);
 				// Observers got the relayed cast begin; without the complete they hold the cast pose for ever. Retail's
 				// cross-player channel is the same BCC replication, so the identical complete body goes to every viewer
 				// who already sees the caster.
-				await _broadcaster.BroadcastBehaviorToViewers(client, BehaviorControlCenterCodec.Build(BehaviorAcks.ChannelCompleteAck(rawPayload, client.Session.Character.Id, 3)));
+				await _broadcaster.BroadcastBehaviorToViewers(client, BehaviorControlCenterCodec.Build(BehaviorAcks.ChannelCompleteAck(rawPayload, client.Session.Character.Id, CombatService.CommandNumber(client, rawPayload))));
 
 				// A cast whose effect is something the server does - a pet summon (creature + PetIIR owner-assign +
 				// follow) - resolves as that instead of applying a target effect. Decoded from the necro-pet capture
@@ -322,10 +322,10 @@ namespace Faolan.GameServer.Combat
 				await CombatService.SendCastInterruptAbort(client, beginArgs, rawPayload, client.Session.PendingCastMode);
 				// Same reason as the complete relay: a cancelled cast must end the pose on the observers' clients too.
 				await _broadcaster.BroadcastBehaviorToViewers(client,
-					BehaviorControlCenterCodec.Build(BehaviorAcks.CastInterruptAbort(beginArgs, rawPayload, client.Session.Character.Id, client.Session.PendingCastMode)));
+					BehaviorControlCenterCodec.Build(BehaviorAcks.CastInterruptAbort(beginArgs, rawPayload, client.Session.Character.Id, client.Session.Commands.ForClientCommand(client.Session.PendingCastMode))));
 			}
 			else
-				await CombatService.SendBehaviorEchoAck(client, rawPayload, args.CommandqueueClientId);
+				await CombatService.SendBehaviorEchoAck(client, rawPayload);
 
 			_logger.LogInformation("CastSpell CANCEL (interrupted/moved) - abort ack sent, cast bar cleared.");
 		}

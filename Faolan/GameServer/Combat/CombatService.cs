@@ -389,12 +389,8 @@ namespace Faolan.GameServer.Combat
 			var requestTimestamp = Stopwatch.GetTimestamp();
 			var instance = client.Session.Character.Id;
 
-			// Retail's ack echoes the request args with a field3 "phase" inserted, and the phase value is the request's
-			// own Mode (field 2; the 2026-06-12 armed+unarmed capture). Echo the Mode when the caller has it; fall back
-			// to the session counter for callers that do not parse the args.
-			var phase = mode != 0
-				? mode
-				: (uint)(++client.Session.NormalAttackAckPhase);
+			// Retail's ack echoes the request args with field 3, the player's command number, inserted.
+			var phase = CommandNumber(client, rawPayload);
 
 			// Only hit a real enemy: an attack with no target selected (or one that resolves to the player's own
 			// handle) must not hit the player. An air swing gets the plain echo-ack (no result block) so the client
@@ -519,7 +515,7 @@ namespace Faolan.GameServer.Combat
 				return;
 
 			var instance = client.Session.Character.Id;
-			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, mode)));
+			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, CommandNumber(client, rawPayload))));
 
 			// An unarmed swing reaches no further than an armed one. Unlike the armed path the echo-ack has already
 			// gone out above (retail's whole reply to an unarmed air swing is that ack), so an out-of-reach swing needs
@@ -1186,46 +1182,66 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     The number a record answering the client's request <paramref name="rawPayload" /> carries in field 3: the
+		///     number of the command it belongs to (<see cref="BehaviorCommandNumbers" />). A follow-up report (seq 0x0002)
+		///     hands back the number its command was given, and is answered under that number; a new request takes the
+		///     player's next number, once, so its ack, its relay to viewers and anything that later closes it all agree.
+		/// </summary>
+		public static uint CommandNumber(INetworkClient client, byte[] rawPayload)
+		{
+			var request = BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
+			var args = request.Args.FromProtobuf<CommandMessage>();
+			if (request.Seq == FollowUpReportSeq && args.ShouldSerializeCommandqueueServerId())
+				return args.CommandqueueServerId;
+
+			return client.Session.Commands.ForClientCommand(args.CommandqueueClientId);
+		}
+
+		/// <summary>The request form of a follow-up report on an open command (a completion report, a cancel).</summary>
+		private const ushort FollowUpReportSeq = 0x0002;
+
+		/// <summary>
 		///     The generic "every behavior gets an echo-ack" reply (docs/subsystems/combat.md rule 1) for an Interact
 		///     request with no special result block - the air-swing path uses it, and so does a plain item-use
-		///     (RightClickItem, e.g. the Totem of Origin). Phase = the request's Mode, or the session counter when the
-		///     caller did not parse the args. No-op for a malformed (too-short) payload.
+		///     (RightClickItem, e.g. the Totem of Origin). Field 3 is the command's number (<see cref="CommandNumber" />).
+		///     No-op for a malformed (too-short) payload.
 		/// </summary>
-		public static Task SendBehaviorEchoAck(INetworkClient client, byte[] rawPayload, uint mode)
+		public static Task SendBehaviorEchoAck(INetworkClient client, byte[] rawPayload)
 		{
 			if (rawPayload.Length < 26)
 				return Task.CompletedTask;
 
 			var instance = client.Session.Character.Id;
-			var phase = mode != 0
-				? mode
-				: (uint)(++client.Session.NormalAttackAckPhase);
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, phase)));
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, CommandNumber(client, rawPayload))));
 		}
 
 		/// <summary>
 		///     The channel-complete twin of <see cref="SendBehaviorEchoAck" />: the record that closes the cast bar when
 		///     a server-timed channel ends (a spell cast, both directions of the mount toggle). Same request echo,
 		///     emitted as form 0x000A - see <c>BehaviorAcks.ChannelCompleteAck</c> for why callers must not reach that
-		///     form by patching the request's bytes.
+		///     form by patching the request's bytes. It closes the command the begin opened, so it carries the begin's
+		///     number (retail: the same number as the actor's previous record on 258 of 275 channel ends).
 		/// </summary>
-		public static Task SendBehaviorChannelCompleteAck(INetworkClient client, byte[] rawPayload, uint phase)
+		public static Task SendBehaviorChannelCompleteAck(INetworkClient client, byte[] rawPayload)
 		{
 			if (rawPayload.Length < 26)
 				return Task.CompletedTask;
 
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.ChannelCompleteAck(rawPayload, client.Session.Character.Id, phase)));
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.ChannelCompleteAck(rawPayload, client.Session.Character.Id,
+				CommandNumber(client, rawPayload))));
 		}
 
 		/// <summary>
 		///     Sends the cast-interrupt abort BccAck: the state=0x0007 reply to the client's cast-cancel that drops the
 		///     cast bar, cancels the animation and pops the "Interrupted" text client-side. Built from the stored cast
-		///     begin args + the incoming cancel payload (behaviorId + tail). Phase = the begin's Mode.
+		///     begin args + the incoming cancel payload (behaviorId + tail). It closes the cast, so it carries the number
+		///     the cast's begin was given (<paramref name="beginCommandId" /> is the begin's client command id).
 		/// </summary>
-		public static Task SendCastInterruptAbort(INetworkClient client, byte[] beginArgs, byte[] cancelPayload, uint phase)
+		public static Task SendCastInterruptAbort(INetworkClient client, byte[] beginArgs, byte[] cancelPayload, uint beginCommandId)
 		{
 			var instance = client.Session.Character.Id;
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.CastInterruptAbort(beginArgs, cancelPayload, instance, phase)));
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.CastInterruptAbort(beginArgs, cancelPayload, instance,
+				client.Session.Commands.ForClientCommand(beginCommandId))));
 		}
 
 		/// <summary>
@@ -1271,12 +1287,13 @@ namespace Faolan.GameServer.Combat
 		///     prefix 0x65 + state = the destination equip slot for a move into a slot, prefix 0x68 + state 0 for a move
 		///     out of one (combat capture frames 289-290/320-321/375-376).
 		/// </summary>
-		public static async Task SendEquipMoveAck(INetworkClient client, byte[] rawPayload, uint mode, Item movedItem)
+		public static async Task SendEquipMoveAck(INetworkClient client, byte[] rawPayload, Item movedItem)
 		{
 			if (rawPayload.Length < 26)
 				return;
 
-			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EquipMoveAck(rawPayload, client.Session.Character.Id, mode, movedItem)));
+			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EquipMoveAck(rawPayload, client.Session.Character.Id, CommandNumber(client, rawPayload),
+				movedItem)));
 		}
 
 		/// <summary>

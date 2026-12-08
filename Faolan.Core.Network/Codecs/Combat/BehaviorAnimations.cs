@@ -483,19 +483,20 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// <summary>
 		///     The achievement vista's object action: the player plays a five-second "accept" gesture at the viewpoint and the
 		///     camera fly-through starts when it ends. The same record as the bench sit - the same startobjectaction mechanism
-		///     - with the vista's own animation, phase and blend. Byte-exact against f4029.
+		///     - with the vista's own animation and blend. Byte-exact against f4029, where <paramref name="commandNumber" /> is 5.
 		/// </summary>
-		public static BehaviorControlCenterIIR PlayerViewVista(uint actor, uint targetHandle, string remoteformat)
+		/// <param name="commandNumber">The player's next behaviour command number (field 3), off the shared counter.</param>
+		public static BehaviorControlCenterIIR PlayerViewVista(uint actor, uint targetHandle, string remoteformat, uint commandNumber)
 		{
-			return ObjectActionAnimation(actor, VistaAnimAction, 5, 0, EntityClass.SimpleDynel, targetHandle, VistaAnimName, 2, 0, VistaBlend, remoteformat, 0x01);
+			return ObjectActionAnimation(actor, VistaAnimAction, commandNumber, 0, EntityClass.SimpleDynel, targetHandle, VistaAnimName, 2, 0, VistaBlend, remoteformat, 0x01);
 		}
 
 		/// <summary>
 		///     A quest pickup's gather: the player kneels into <c>social_item_accept_2</c> at the object for
 		///     <see cref="PickupGatherSeconds" />, under the pickup progress bar, and the item arrives when it ends. The
 		///     vista's record with the pickup's own blend and remoteformat. <paramref name="commandId" /> is the player's
-		///     running command-queue id (0x3E, then 0x42 for the next pickup in the capture). Byte-exact against a level
-		///     1-10 barbarian capture, frame 42486.
+		///     next behaviour command number (field 3; 0x3E, then 0x42 for the next pickup in the capture, the acks between
+		///     taking the numbers in between). Byte-exact against a level 1-10 barbarian capture, frame 42486.
 		/// </summary>
 		public static BehaviorControlCenterIIR PlayerGatherPickup(uint actor, uint targetHandle, uint commandId)
 		{
