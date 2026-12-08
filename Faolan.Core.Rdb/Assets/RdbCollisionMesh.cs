@@ -12,13 +12,36 @@ namespace Faolan.Core.Rdb.Assets
 	///     walls the terrain heightmap cannot represent.
 	/// </summary>
 	/// <remarks>
-	///     The stream is a back-to-back run of <c>NXS\x01MESH</c> cooked-mesh actors, each
-	///     <c>[NXS\x01][MESH][u32 ver][u32 flags][f32][u32][u32][u32 nVerts][u32 nTris][nVerts * vec3 f32][nTris * 3
-	///     index]</c> followed by a per-mesh Ice/RTree BVH, which is skipped in favour of the spatial grid built here.
-	///     Index width follows the vertex count: one byte up to 256 vertices, then two, then four. The vertices are
-	///     already in world coordinates — per-mesh centroids span the whole playfield and there is no actor transform
-	///     to apply — so a triangle can be tested directly against a world-space segment. Tortage beach (4010) parses
-	///     to 666 actors and 116,178 triangles and the city (4020) to 1,518 and 195,763, with no bad parses.
+	///     <para>
+	///         The stream is PhysX's NxuStream binary scene dump: a tree of chunks, each
+	///         <c>[u32 0x00ABCDEF][u32 type][u32 size][u32 0x01234567][size bytes]</c>, where a chunk's payload holds its
+	///         own fields and then its child chunks. Strings are <c>[u32 length][bytes]</c> plus a NUL terminator when the
+	///         length is non-zero. Four chunk types place the geometry:
+	///     </para>
+	///     <list type="bullet">
+	///         <item><see cref="TriangleMeshChunk" /> (9): a cooked mesh, named by its first string (<c>"4ed39%0x1.000000p+0"</c>:
+	///         a mesh id and its scale, already applied), wrapping one <c>NXS\x01MESH</c> blob
+	///         <c>[NXS\x01][MESH][u32 ver][u32 flags][f32][u32][u32][u32 nVerts][u32 nTris][nVerts * vec3 f32][nTris * 3
+	///         index]</c> and an Ice/RTree BVH, which is skipped in favour of the spatial grid built here. Index width
+	///         follows the vertex count: one byte up to 256 vertices, then two, then four.</item>
+	///         <item><see cref="ActorChunk" /> (0x2A): name, 8 bytes, group string, then the global pose.</item>
+	///         <item><see cref="MeshShapeChunk" /> (0x27), inside an actor: the mesh's name, then a
+	///         <see cref="ShapeChunk" /> (0x20) child holding name, 4 bytes, then the shape's local pose.</item>
+	///     </list>
+	///     <para>
+	///         A pose is a row-major 4x4 <c>[R | t; 0 0 0 1]</c>, and a vertex lands at <c>actor * (shape * v)</c>.
+	///         The meshes are in their own local frames and one mesh is instanced by many shapes (Tortage beach 4010:
+	///         666 meshes, 1,333 shapes). The Mausoleum (4565) is one shape at (251.4, 4.5, 213.8): without its pose the
+	///         room sits around the origin, 250 units from the dungeon. Across all 192 locally readable streams every
+	///         actor pose and all but 7 of 196,037 shape poses are rigid. Read row-major, 25-28% of the large flat prop
+	///         triangles on Tortage (4010, 4020) lie within 0.25 of the client's own surface heightmap (1066611, which
+	///         has the props baked in); read transposed, 11-12% do.
+	///     </para>
+	///     <para>
+	///         Actors in the <c>BoundedAreas</c> group (invisible movement blockers) and <c>Rivers</c> (water surfaces)
+	///         are left out: neither hides what is behind it. A stream with no shape chunks is read as bare meshes in
+	///         world space.
+	///     </para>
 	/// </remarks>
 	public sealed class RdbCollisionMesh
 	{
@@ -86,17 +109,8 @@ namespace Faolan.Core.Rdb.Assets
 			var verts = new List<float>();
 			var tris = new List<int>();
 
-			var pos = 0;
-			while (true)
-			{
-				var at = IndexOf(body, MeshMagic, pos);
-				if (at < 0)
-					break;
-
-				pos = at + MeshMagic.Length;
-				if (!TryReadMesh(body, at, verts, tris))
-					continue; // A spurious magic inside the BVH bytes; the next real header still parses.
-			}
+			if (!TryPlaceScene(body, verts, tris))
+				ReadBareMeshes(body, 0, body.Length, verts, tris);
 
 			if (tris.Count == 0)
 				return false;
@@ -105,6 +119,192 @@ namespace Faolan.Core.Rdb.Assets
 			var triArr = tris.ToArray();
 			mesh = new RdbCollisionMesh(vertArr, triArr, BuildGrid(vertArr, triArr));
 			return true;
+		}
+
+		/// <summary>NxuStream chunk type of a cooked triangle mesh.</summary>
+		public const uint TriangleMeshChunk = 9;
+
+		/// <summary>NxuStream chunk type of a shape's common descriptor, which carries its local pose.</summary>
+		public const uint ShapeChunk = 0x20;
+
+		/// <summary>NxuStream chunk type of a triangle-mesh shape: the mesh it instances, plus its <see cref="ShapeChunk" />.</summary>
+		public const uint MeshShapeChunk = 0x27;
+
+		/// <summary>NxuStream chunk type of an actor: its group and global pose, around its shapes.</summary>
+		public const uint ActorChunk = 0x2A;
+
+		private const uint ChunkMagic = 0x00ABCDEF;
+		private const uint ChunkMagic2 = 0x01234567;
+		private const int ChunkHeader = 16;
+		private const int PoseBytes = 16 * sizeof(float);
+
+		/// <summary>Actor groups whose geometry does not hide what is behind it.</summary>
+		private static readonly HashSet<string> SeeThroughGroups = ["BoundedAreas", "Rivers"];
+
+		/// <summary>One chunk header: a class, so the tree's nodes key dictionaries by identity.</summary>
+		private sealed class Chunk(int offset, uint type, int end, Chunk? parent)
+		{
+			public uint Type => type;
+			public int End => end;
+			public Chunk? Parent => parent;
+			public int Body => offset + ChunkHeader;
+		}
+
+		/// <summary>
+		///     Places every triangle-mesh shape of an NxuStream scene into world space. False when the stream has no
+		///     shapes at all, which leaves it to <see cref="ReadBareMeshes" />.
+		/// </summary>
+		private static bool TryPlaceScene(ReadOnlySpan<byte> body, List<float> verts, List<int> tris)
+		{
+			var chunks = ReadChunks(body);
+			var meshes = new Dictionary<string, Chunk>();
+			var shapeBase = new Dictionary<Chunk, Chunk>();
+			foreach (var c in chunks)
+			{
+				if (c.Type == TriangleMeshChunk && TryReadString(body, c.Body, c.End, out var name, out _))
+					meshes.TryAdd(name, c);
+				else if (c.Type == ShapeChunk && c.Parent is { Type: MeshShapeChunk } owner)
+					shapeBase.TryAdd(owner, c);
+			}
+
+			var anyShape = false;
+			var local = new Dictionary<Chunk, (float[] Verts, int[] Tris)?>();
+			foreach (var shape in chunks)
+			{
+				if (shape.Type != MeshShapeChunk)
+					continue;
+
+				anyShape = true;
+				if (!TryReadString(body, shape.Body, shape.End, out var meshName, out _)
+				    || !meshes.TryGetValue(meshName, out var meshChunk)
+				    || !shapeBase.TryGetValue(shape, out var common)
+				    || !TryReadString(body, common.Body, common.End, out _, out var poseAt)
+				    || !TryReadPose(body, poseAt + 4, common.End, out var shapePose))
+					continue;
+
+				var actorPose = Matrix4x4.Identity;
+				var actor = shape.Parent;
+				while (actor != null && actor.Type != ActorChunk)
+					actor = actor.Parent;
+				if (actor != null)
+				{
+					if (!TryReadString(body, actor.Body, actor.End, out _, out var groupAt)
+					    || !TryReadString(body, groupAt + 8, actor.End, out var group, out var actorPoseAt)
+					    || !TryReadPose(body, actorPoseAt, actor.End, out actorPose))
+						continue;
+					if (SeeThroughGroups.Contains(group))
+						continue;
+				}
+
+				if (!local.TryGetValue(meshChunk, out var geometry))
+				{
+					var v = new List<float>();
+					var t = new List<int>();
+					ReadBareMeshes(body, meshChunk.Body, meshChunk.End, v, t);
+					local[meshChunk] = geometry = t.Count > 0 ? (v.ToArray(), t.ToArray()) : null;
+				}
+
+				if (geometry is not { } placed)
+					continue;
+
+				var (localVerts, localTris) = placed;
+
+				var world = shapePose * actorPose;
+				var baseVert = verts.Count / 3;
+				for (var i = 0; i < localVerts.Length; i += 3)
+				{
+					var p = Vector3.Transform(new Vector3(localVerts[i], localVerts[i + 1], localVerts[i + 2]), world);
+					verts.Add(p.X);
+					verts.Add(p.Y);
+					verts.Add(p.Z);
+				}
+
+				foreach (var index in localTris)
+					tris.Add(baseVert + index);
+			}
+
+			return anyShape;
+		}
+
+		/// <summary>Every chunk header in the stream, in order, each with the innermost chunk enclosing it.</summary>
+		private static List<Chunk> ReadChunks(ReadOnlySpan<byte> body)
+		{
+			Span<byte> magic = stackalloc byte[4];
+			magic.WriteU32Le(0, ChunkMagic);
+			var chunks = new List<Chunk>();
+			var open = new Stack<Chunk>();
+			for (var at = IndexOf(body, magic, 0); at >= 0; at = IndexOf(body, magic, at + 1))
+			{
+				if (at + ChunkHeader > body.Length || body.ReadU32Le(at + 12) != ChunkMagic2)
+					continue;
+
+				var end = (long)at + ChunkHeader + body.ReadU32Le(at + 8);
+				if (end > body.Length)
+					continue;
+
+				while (open.Count > 0 && open.Peek().End <= at)
+					open.Pop();
+
+				var chunk = new Chunk(at, body.ReadU32Le(at + 4), (int)end, open.Count > 0 ? open.Peek() : null);
+				chunks.Add(chunk);
+				open.Push(chunk);
+			}
+
+			return chunks;
+		}
+
+		/// <summary>An NxuStream string: <c>[u32 length][bytes]</c>, plus a NUL when the length is non-zero.</summary>
+		private static bool TryReadString(ReadOnlySpan<byte> body, int at, int end, out string value, out int next)
+		{
+			value = "";
+			next = at;
+			if (at < 0 || at + 4 > end)
+				return false;
+
+			var length = body.ReadU32Le(at);
+			var after = (long)at + 4 + length + (length > 0 ? 1 : 0);
+			if (after > end)
+				return false;
+
+			value = System.Text.Encoding.ASCII.GetString(body.Slice(at + 4, (int)length));
+			next = (int)after;
+			return true;
+		}
+
+		/// <summary>
+		///     A stored pose, row-major <c>[R | t; 0 0 0 1]</c>, as a <see cref="Matrix4x4" /> for
+		///     <see cref="Vector3.Transform(Vector3, Matrix4x4)" /> (row vectors, so the stored matrix transposed).
+		/// </summary>
+		private static bool TryReadPose(ReadOnlySpan<byte> body, int at, int end, out Matrix4x4 pose)
+		{
+			pose = Matrix4x4.Identity;
+			if (at < 0 || at + PoseBytes > end)
+				return false;
+
+			Span<float> f = stackalloc float[16];
+			for (var i = 0; i < 16; i++)
+				f[i] = body.ReadF32Le(at + i * 4);
+			if (MathF.Abs(f[12]) > 1e-3f || MathF.Abs(f[13]) > 1e-3f || MathF.Abs(f[14]) > 1e-3f || MathF.Abs(f[15] - 1) > 1e-3f)
+				return false;
+
+			pose = new Matrix4x4(f[0], f[4], f[8], 0, f[1], f[5], f[9], 0, f[2], f[6], f[10], 0, f[3], f[7], f[11], 1);
+			return true;
+		}
+
+		/// <summary>Every <c>NXS\x01MESH</c> blob between <paramref name="from" /> and <paramref name="to" />, untransformed.</summary>
+		private static void ReadBareMeshes(ReadOnlySpan<byte> body, int from, int to, List<float> verts, List<int> tris)
+		{
+			var span = body[..to];
+			var pos = from;
+			while (true)
+			{
+				var at = IndexOf(span, MeshMagic, pos);
+				if (at < 0)
+					break;
+
+				pos = at + MeshMagic.Length;
+				TryReadMesh(span, at, verts, tris); // A spurious magic inside the BVH bytes fails; the next real header still parses.
+			}
 		}
 
 		private static Dictionary<long, List<int>> BuildGrid(float[] verts, int[] tris)
