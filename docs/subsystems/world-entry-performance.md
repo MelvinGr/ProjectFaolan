@@ -75,14 +75,13 @@ state (`IQuestOutbound.ForgetQuestMarkers` — the progression service, the rewa
 DeleteQuest echo) and on disconnect, with a ten-second creation TTL as a bound on any writer the list does not know
 about. Each `0x2020 summary` log line carries `handled in N ms`, so the per-poll cost is visible live.
 
-## `ClearCasildaCaptivePose`
+## The escortee lookup
 
-The post-ready block between `GrantCharacterCombos` and `Sent the post-0x2024 login records` has its own step
-timer. Its `casilda-pose` step asks "is Casilda still captive for this character", which
-`TortageIntroService.EscorteeTemplateId` answers with one projection over the goal rows (`GetEscorteeTemplateId`:
-Active/Completed held quests joined to Escort goals, first by quest id then goal id). Walking every quest the
-character ever held with the five-level Include to find one Escort goal's `TrailingRefId` cost 4.3–4.9 s on a
-level-80 on every world entry, for a character who had never been near the beach.
+"Has this character freed Casilda" is asked whenever she streams in (`TortageIntroService.IsCasildaFreed`, which
+decides whether she arrives in the captive pose), and `TortageIntroService.EscorteeTemplateId` answers it with one
+projection over the goal rows (`GetEscorteeTemplateId`: Active/Completed held quests joined to Escort goals, first by
+quest id then goal id). Walking every quest the character ever held with the five-level Include to find one Escort
+goal's `TrailingRefId` costs 4.3–4.9 s on a level-80, for a character who has never been near the beach.
 
-A slow step here reads as lag rather than a longer loading screen: the client's spawn-poll storm queues behind
-this block, so the world is visible but nothing in it responds.
+A slow lookup here reads as lag rather than a longer loading screen: the client's spawn polls queue behind it, so the
+world is visible but nothing in it responds.

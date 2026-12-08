@@ -14,6 +14,7 @@ using Faolan.Core.Network.Codecs.Text;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
 using Faolan.GameServer.Combat;
+using Faolan.GameServer.Scripting;
 using Microsoft.Extensions.Logging;
 
 namespace Faolan.GameServer.World
@@ -367,14 +368,15 @@ namespace Faolan.GameServer.World
 				// because this is where the row is in hand. What differs is the pose: AnimIdleId is the pose the
 				// creature holds, and Casilda's is 156196, her chained struggle, unique across all 1,208 templates
 				// where the generic idle is shared by 1,008. It ships in the spawn record, so every stream-in
-				// re-asserts the chains no matter what behaviour pose follows.
+				// re-asserts the chains no matter what behaviour pose follows. Her manacles are a worn item, so the freed
+				// body leaves them off too (NpcSpawnBuilder.BuildReleased has retail's captive-to-freed difference).
 				//
 				// The movement mode is deliberately left as the type's - mode 2, run - and not forced to walk. A
 				// follower is stepped by the server at the chase speed while the client animates at the per-mode speed
 				// from its own template data, so walk mode widens the gap that the segment broadcast then closes by
 				// snapping the follower forward.
 				if (entity.IsQuestEscortee)
-					entity.FreedSpawnBody = NpcSpawnBuilder.BuildLive(npc, handle, token, null, GenericIdleAnimationId, OrdinaryBccState, epicNormalset);
+					entity.FreedSpawnBody = NpcSpawnBuilder.BuildReleased(npc, handle, token, GenericIdleAnimationId, OrdinaryBccState, epicNormalset, TortageIntroService.CasildaManaclesItemId);
 
 				// The spells this NPC type casts, read from the template's own rows, which are loaded with the spawn.
 				// Empty for a non-caster.

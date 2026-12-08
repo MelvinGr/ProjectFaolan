@@ -78,14 +78,13 @@ namespace Faolan.GameServer.Session
 		private readonly IChatServerDispatcher _agentServerDispatcher;
 		private readonly TeleportService _teleport;
 		private readonly BuffService _buffs;
-		private readonly TortageIntroService _tortageIntro;
 		private readonly MountService _mounts;
 		private readonly FactionService _factions;
 		private readonly EconomyOutbound _economyOutbound;
 		private readonly RealmClock _clock;
 
 		public WorldEntryService(ILogger logger, IDatabaseRepository database, WorldSimulation simulation, WorldBroadcaster broadcaster, QuestBroadcaster questBroadcaster,
-			NpcBroadcaster npcs, ICsPlayerAgentDispatcher csPlayerAgentDispatcher, IChatServerDispatcher agentServerDispatcher, TeleportService teleport, BuffService buffs, TortageIntroService tortageIntro,
+			NpcBroadcaster npcs, ICsPlayerAgentDispatcher csPlayerAgentDispatcher, IChatServerDispatcher agentServerDispatcher, TeleportService teleport, BuffService buffs,
 			MountService mounts, FactionService factions, EconomyOutbound economyOutbound, RealmClock clock)
 		{
 			_logger = logger;
@@ -98,7 +97,6 @@ namespace Faolan.GameServer.Session
 			_agentServerDispatcher = agentServerDispatcher;
 			_teleport = teleport;
 			_buffs = buffs;
-			_tortageIntro = tortageIntro;
 			_mounts = mounts;
 			_factions = factions;
 			_economyOutbound = economyOutbound;
@@ -287,14 +285,12 @@ namespace Faolan.GameServer.Session
 			}
 
 			// Apply any after-quest world-object effects up-front (a relog after freeing Casilda drops the beach
-			// chain-wall collision, so the returning player is not re-blocked by the entry burst's chain dynel), and
-			// clear the escortee's captive pose if she is already freed. Both are data-driven and no-ops when not
-			// applicable.
+			// chain-wall collision, so the returning player is not re-blocked by the entry burst's chain dynel). A freed
+			// escortee needs no pose records here: her freed spawn body already describes her unchained, and retail
+			// sends none on a relog mid-escort.
 			timing.Mark("sends");
 			await _questBroadcaster.ApplyQuestWorldEffects(client);
 			timing.Mark("quest-world-effects");
-			await _tortageIntro.ClearCasildaCaptivePose(client);
-			timing.Mark("casilda-pose");
 
 			_logger.LogInformation("Sent the post-0x2024 login records - {Timing}.", timing);
 
@@ -831,19 +827,18 @@ namespace Faolan.GameServer.Session
 
 				toSend.Add(snapshot);
 
-				// If the player logs in mid-escort (an escort stage active), resume the escortee's follow now - the live
-				// grant trigger only fires on the talk itself, so without this a relog leaves her at the cage. Driven off
-				// the Escort goal + its escortee template id, not a hard-coded quest.
+				// If the player logs in mid-escort (an escort stage active), resume the escortee's follow now, beside the
+				// player as retail has her - the live grant trigger only fires on the talk itself, so without this a relog
+				// leaves her at the cage. Driven off the Escort goal + its escortee template id, not a hard-coded quest.
 				//
 				// Before the entry burst, and that ordering is load-bearing: the burst is where the escortee's spawn record
-				// is built, and a freed escortee is described by a different body (ordinary idle, walk mode) chosen on
-				// `Following`. Resumed after the burst, her record is built as still-captive and she comes back chained on
-				// every relog no matter what is sent afterwards.
+				// is built, at her position and from a different body for a freed escortee (unchained, ordinary idle)
+				// chosen on `Following`. Resumed after the burst, her record is built as still-captive at her post.
 				foreach (var (_, qdef) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
 				{
 					if (qdef.Goals.FirstOrDefault(g => g.GoalType == QuestGoalType.Escort) is { TrailingRefId: not 0 } escort)
 					{
-						_npcs.SetNpcFollowByTemplate(mapId, escort.TrailingRefId, client.Session.Character.Id, true);
+						_npcs.ResumeEscortBeside(mapId, escort.TrailingRefId, client.Session.Character.Id);
 						break;
 					}
 				}

@@ -1272,7 +1272,7 @@ for — `000E "SpawnScavenger"`, addressed to the NPC firing it, not to the play
 |---|---|---|
 | `None` | harvested, stored, logged when it fires — nothing happens | `SpawnSheep`, `AriasMageLeave`, `ProtectiveSpell`, `knubotconarchdrunk` |
 | `TurnHostile` | the NPC turns on the player | Saddur `Fight` |
-| `LeaveWorld` | walks to the object that opened the window, then despawns | Casilda `RunToTortage` |
+| `LeaveWorld` | walks to the object that opened the window; on arrival the object opens, the NPC leaves the world, and the player goes through the object after it | Casilda `RunToTortage` |
 | `RevealQuestTargets` | the creatures this player's quests are waiting on enter the world | Casilda `SpawnScavenger` |
 
 **The runtime dispatches on the action, never on the string** — which is what makes a future quest's script a

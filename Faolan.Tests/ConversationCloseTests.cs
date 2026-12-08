@@ -62,7 +62,7 @@ namespace Faolan.Tests
 					ConversationServedAt = System.DateTimeOffset.UtcNow
 				}
 			};
-			var service = new ConversationService(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, null!, null!, null!, null!, null!, null!, null!, null!);
+			var service = new ConversationService(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, null!, null!, null!, null!, null!, null!, null!, null!, null!);
 
 			Assert.True(await service.TryReplayConversation(client, 0, 0x21));
 			Assert.Empty(client.Sent);

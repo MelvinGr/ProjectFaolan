@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core;
 using Faolan.Core.Constants;
@@ -501,6 +502,13 @@ namespace Faolan.GameServer.Behavior
 			// the teleport arriving ~0.5 s after Casilda's despawn with no second interaction between (only movement
 			// and pings), which a trigger volume the moving player stepped into would look identical to.
 			if (playedFarewell)
+				return;
+
+			// From the use that ends an escort until the escortee has gone through the object herself, the object does
+			// not send the player through: her farewell and her exit come first, and her exit takes the player through
+			// after her (WorldEntity.FarewellAtObjectId).
+			if (interaction.WorldObjectId is { } farewellObjectId && _simulation.PlayerWorldEntity(client) is { } user
+			    && _simulation.World.ZoneForEntity(user).Entities.Any(e => e.FarewellAtObjectId == farewellObjectId))
 				return;
 
 			// An object a quest keeps locked stays shut on both phases of the click - the begin phase above has already
