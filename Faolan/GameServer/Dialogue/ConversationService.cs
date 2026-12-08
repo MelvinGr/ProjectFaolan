@@ -281,6 +281,15 @@ namespace Faolan.GameServer.Dialogue
 		/// <summary>The beat between the escortee arriving at her farewell spot and her window opening.</summary>
 		private static readonly TimeSpan FarewellAfterArrival = TimeSpan.FromSeconds(0.1);
 
+		/// <summary>How long after the window closes an NPC that turned hostile in its dialogue starts the fight.</summary>
+		/// <remarks>
+		///     Saddur's flip - the doubled CarsGroup restate, then the weapon draw, hate list and CombatMode 4 - lands 3.0 s
+		///     after <c>KnubotCloseChatWindow</c> in all four captured fights (<c>1-5 ranger</c> frame 10531,
+		///     <c>1-5 priest of mitra</c> frame 11136, <c>1-10 barbarian</c> frame 15968, <c>session-20261207-211646</c>
+		///     frame 10577), and his first swing about a second after that.
+		/// </remarks>
+		private static readonly TimeSpan TurnHostileDelay = TimeSpan.FromSeconds(3.0);
+
 		/// <summary>
 		///     Opens one of an NPC's dialogue roots and serves its screen.
 		/// </summary>
@@ -1021,7 +1030,8 @@ namespace Faolan.GameServer.Dialogue
 		/// <summary>
 		///     The scripted events this creature's dialogue fires, run once the window has closed - which is where retail
 		///     runs them. In the capture, Saddur's `Fight` action rides the second-to-last screen and the fight itself
-		///     starts about 3 s after `KnubotCloseChatWindow`: hate list, threat, CombatMode 4, then the first swing.
+		///     starts 3 s after `KnubotCloseChatWindow` (<see cref="TurnHostileDelay" />): hate list, threat, CombatMode 4,
+		///     then the first swing.
 		/// </summary>
 		/// <remarks>
 		///     Dispatched on the row's action, never on the event string. The string is retail's and names one quest's
@@ -1052,12 +1062,23 @@ namespace Faolan.GameServer.Dialogue
 					// the mob group already, and this one spawned as a townsperson. Without it the NPC swings at the
 					// player while still drawing peaceful and refusing to be hit - see BroadcastNpcTurnedHostile for the
 					// corpus measurement that dates it to exactly here, ahead of the hate list.
+					//
+					// Not on the close itself: retail lets the window shut and the player stand a beat before the flip
+					// (TurnHostileDelay). Until then the NPC stays the friendly creature it was.
 					if (_sim.World.ZoneForEntity(_sim.PlayerWorldEntity(client)!)?.TryGet(npcHandle, out var npc) == true && npc != null)
 					{
-						npc.Disposition = WorldEntity.DispositionHostile;
-						npc.Hostile = true;
-						await _npcs.BroadcastNpcTurnedHostile(npc);
-						_logger.LogInformation("Script: {Name} fired \"{Event}\" - it turns on {Player}.", node.NpcName, name, client.Session.Character?.Name);
+						var npcName = node.NpcName;
+						var eventName = name;
+						Task.RunAfter(TurnHostileDelay, () => _sim.RunInZoneOf(npc, async () =>
+						{
+							if (npc.IsDead || npc.Hostile)
+								return;
+
+							npc.Disposition = WorldEntity.DispositionHostile;
+							npc.Hostile = true;
+							await _npcs.BroadcastNpcTurnedHostile(npc);
+							_logger.LogInformation("Script: {Name} fired \"{Event}\" - it turns on {Player}.", npcName, eventName, client.Session.Character?.Name);
+						}), _logger);
 					}
 					else
 					{
