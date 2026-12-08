@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Text;
 using Faolan.Core.Extensions;
 
 namespace Faolan.Core.Rdb.Assets
@@ -46,7 +47,27 @@ namespace Faolan.Core.Rdb.Assets
 	public sealed class RdbCollisionMesh
 	{
 		public const uint ResourceType = 1000012;
+
+		/// <summary>NxuStream chunk type of a cooked triangle mesh.</summary>
+		public const uint TriangleMeshChunk = 9;
+
+		/// <summary>NxuStream chunk type of a shape's common descriptor, which carries its local pose.</summary>
+		public const uint ShapeChunk = 0x20;
+
+		/// <summary>NxuStream chunk type of a triangle-mesh shape: the mesh it instances, plus its <see cref="ShapeChunk" />.</summary>
+		public const uint MeshShapeChunk = 0x27;
+
+		/// <summary>NxuStream chunk type of an actor: its group and global pose, around its shapes.</summary>
+		public const uint ActorChunk = 0x2A;
+
+		private const uint ChunkMagic = 0x00ABCDEF;
+		private const uint ChunkMagic2 = 0x01234567;
+		private const int ChunkHeader = 16;
+		private const int PoseBytes = 16 * sizeof(float);
 		private const float CellSize = 16f; // World units per spatial-grid cell in X/Z: a few triangles per segment.
+
+		/// <summary>Actor groups whose geometry does not hide what is behind it.</summary>
+		private static readonly HashSet<string> SeeThroughGroups = ["BoundedAreas", "Rivers"];
 
 		private static readonly byte[] MeshMagic = [0x4E, 0x58, 0x53, 0x01, 0x4D, 0x45, 0x53, 0x48]; // NXS\x01 + MESH
 		private readonly Dictionary<long, List<int>> _grid; // Packed (cellX, cellZ) to the triangles overlapping it.
@@ -119,35 +140,6 @@ namespace Faolan.Core.Rdb.Assets
 			var triArr = tris.ToArray();
 			mesh = new RdbCollisionMesh(vertArr, triArr, BuildGrid(vertArr, triArr));
 			return true;
-		}
-
-		/// <summary>NxuStream chunk type of a cooked triangle mesh.</summary>
-		public const uint TriangleMeshChunk = 9;
-
-		/// <summary>NxuStream chunk type of a shape's common descriptor, which carries its local pose.</summary>
-		public const uint ShapeChunk = 0x20;
-
-		/// <summary>NxuStream chunk type of a triangle-mesh shape: the mesh it instances, plus its <see cref="ShapeChunk" />.</summary>
-		public const uint MeshShapeChunk = 0x27;
-
-		/// <summary>NxuStream chunk type of an actor: its group and global pose, around its shapes.</summary>
-		public const uint ActorChunk = 0x2A;
-
-		private const uint ChunkMagic = 0x00ABCDEF;
-		private const uint ChunkMagic2 = 0x01234567;
-		private const int ChunkHeader = 16;
-		private const int PoseBytes = 16 * sizeof(float);
-
-		/// <summary>Actor groups whose geometry does not hide what is behind it.</summary>
-		private static readonly HashSet<string> SeeThroughGroups = ["BoundedAreas", "Rivers"];
-
-		/// <summary>One chunk header: a class, so the tree's nodes key dictionaries by identity.</summary>
-		private sealed class Chunk(int offset, uint type, int end, Chunk? parent)
-		{
-			public uint Type => type;
-			public int End => end;
-			public Chunk? Parent => parent;
-			public int Body => offset + ChunkHeader;
 		}
 
 		/// <summary>
@@ -266,7 +258,7 @@ namespace Faolan.Core.Rdb.Assets
 			if (after > end)
 				return false;
 
-			value = System.Text.Encoding.ASCII.GetString(body.Slice(at + 4, (int)length));
+			value = Encoding.ASCII.GetString(body.Slice(at + 4, (int)length));
 			next = (int)after;
 			return true;
 		}
@@ -444,6 +436,15 @@ namespace Faolan.Core.Rdb.Assets
 		private static (float X, float Y, float Z) V(float[] verts, int i)
 		{
 			return (verts[i * 3], verts[i * 3 + 1], verts[i * 3 + 2]);
+		}
+
+		/// <summary>One chunk header: a class, so the tree's nodes key dictionaries by identity.</summary>
+		private sealed class Chunk(int offset, uint type, int end, Chunk? parent)
+		{
+			public uint Type => type;
+			public int End => end;
+			public Chunk? Parent => parent;
+			public int Body => offset + ChunkHeader;
 		}
 	}
 }
