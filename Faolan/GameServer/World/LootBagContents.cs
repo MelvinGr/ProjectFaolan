@@ -115,19 +115,20 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     A few random snapshot-buildable item templates for a loot bag, drawn from the map's loot pool when it
-		///     has one, so what a corpse holds belongs to where it died.
+		///     A few random snapshot-buildable item templates for a loot bag, drawn from the map's loot pool, so what a
+		///     corpse holds belongs to where it died.
 		/// </summary>
+		/// <remarks>
+		///     A map with no captured loot pool rolls nothing: an item from the whole catalog would be gear from another
+		///     zone and level band, which reads as a bug in play. Without items the kill drops no coins either, so it
+		///     leaves no bag unless it carries a quest drop.
+		/// </remarks>
 		public async Task<List<uint>> RollLootItems(int count, uint mapId)
 		{
 			if (count <= 0)
 				return [];
 
-			var items = await _world.GetMapLootSample(mapId, count);
-			if (items.Length == 0)
-				items = await _catalog.GetRandomBuildableItems(count); // map has no captured loot pool - fall back
-
-			return items.Select(i => i.Id).ToList();
+			return (await _world.GetMapLootSample(mapId, count)).Select(i => i.Id).ToList();
 		}
 	}
 }

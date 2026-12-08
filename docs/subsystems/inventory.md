@@ -307,7 +307,9 @@ Gated by `MailEscrowTests`.
 
 Not part of this at all. `MapLootEntries` is `(MapId,
 ItemTemplateId)` — a per-map loot **pool**, i.e. content data. A looted item has no per-instance history to
-preserve because it does not exist until it is granted.
+preserve because it does not exist until it is granted. A kill on a map with no pool rolls no random items, and so
+no coins and no bag unless it carries a quest drop (`LootBagContents`): retail bags tie their gear to the zone, and a
+catalog-wide pick would hand out gear from another zone and level band.
 
 ### The guild bank vault
 
