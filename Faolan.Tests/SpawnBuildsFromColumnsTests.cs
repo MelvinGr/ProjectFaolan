@@ -3,6 +3,7 @@ using System.Linq;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Network.Codecs.Spawn;
+using Faolan.GameServer.Scripting;
 using Faolan.GameServer.World;
 using Faolan.Tests.Support;
 using Microsoft.EntityFrameworkCore;
@@ -166,6 +167,35 @@ namespace Faolan.Tests
 
 			_out.WriteLine($"built={rows.Count} mismatches={mismatches}");
 			Assert.Equal(0, mismatches);
+		}
+
+		// Retail's freed Casilda differs from the chained one in four character-message fields, and the manacles are
+		// one of them: a worn item, so a freed body that keeps it draws the chains over her as she walks. The released
+		// build takes all four off and changes nothing else about the worn set.
+		[Fact]
+		public void BuildReleased_TakesTheManaclesOff_AsRetailsFreedCasilda()
+		{
+			using var ctx = new DatabaseContext(TestDb.ReadOnly(TestPaths.FaolanDb));
+			var row = ctx
+				.NpcSpawns.Include(s => s.NpcTemplate)
+				.ThenInclude(n => n.StatCore)
+				.Include(s => s.Morphs)
+				.Include(s => s.Equipment)
+				.ThenInclude(e => e.Item)
+				.AsNoTracking()
+				.First(s => s.NpcTemplateId == TortageIntroService.CasildaTemplateId);
+
+			var captive = SimpleCharFullUpdateCodec.Parse(NpcSpawnBuilder.BuildLive(row, 0x1000, 0x00A00001)).Character;
+			var freed = SimpleCharFullUpdateCodec.Parse(NpcSpawnBuilder.BuildReleased(row, 0x1000, 0x00A00001, 42024, 1, null, TortageIntroService.CasildaManaclesItemId)).Character;
+
+			Assert.Contains(captive.InventoryEntries, e => e.Pos == 18);
+			Assert.DoesNotContain(freed.InventoryEntries, e => e.Pos == 18);
+			Assert.Equal(captive.InventoryEntries.Count - 1, freed.InventoryEntries.Count);
+			Assert.Equal(1u, freed.Stats.MovementMultiplier);
+			Assert.Equal(1f, freed.Bcc.AnimIdleTimer);
+			Assert.Equal(42024u, freed.Bcc.AnimIdleId);
+			Assert.Equal(1u, freed.Stats.BccState);
+			Assert.False(freed.npc_stats.ShouldSerializeSpawnAnimation());
 		}
 	}
 }

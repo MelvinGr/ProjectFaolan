@@ -51,9 +51,11 @@ namespace Faolan.GameServer.World
 		/// <inheritdoc cref="NpcCombatModeValue" />
 		private const uint NpcIdleStateValue = 1;
 
-		// A scripted exit's two beats, timed from the farewell window closing - see ScheduleScriptedExit.
+		// A scripted exit's walk, timed from the farewell window closing - see ScheduleScriptedExit.
 		private const int ScriptedExitMoveDelayMs = 4000;
-		private const int ScriptedExitDespawnDelayMs = 1200;
+
+		// From a scripted exit's quit to its follow-through (the player's teleport) - see ScheduleScriptedExit.
+		private static readonly TimeSpan ScriptedExitFollowThroughDelay = TimeSpan.FromSeconds(0.6);
 
 		private readonly AmbientPoolService _ambient;
 		private readonly WorldBroadcaster _broadcaster;
@@ -87,6 +89,42 @@ namespace Faolan.GameServer.World
 		public bool SetNpcFollowByTemplate(uint mapId, uint templateId, uint playerHandle, bool follow)
 		{
 			return SetNpcFollow(mapId, playerHandle, follow, e => e.NpcTemplateId == templateId, $"template {templateId}");
+		}
+
+		/// <summary>
+		///     A player entering the world mid-escort: the escortee resumes following them from her formation spot
+		///     behind them, not from her spawn point.
+		/// </summary>
+		/// <remarks>
+		///     Retail keeps the player's copy of the beach across a relog, so she is where they left her: the same handle,
+		///     spawned 5-6u from the player with no walk in (two relogs mid-escort in the
+		///     <c>session-20261207-211646</c> capture, frames 11696 and 12057). A Solo map here mints a fresh copy on
+		///     every login and places her at her post, so without this she runs the length of the beach to catch up.
+		///     Run before the entry burst, so her spawn record is built at the spot.
+		/// </remarks>
+		/// <returns>False when no such NPC is loaded in the player's zone.</returns>
+		public bool ResumeEscortBeside(uint mapId, uint templateId, uint playerHandle)
+		{
+			var zone = _sim.World.ZonesForMap(mapId).FirstOrDefault(z => z.TryGet(playerHandle, out _));
+			if (zone == null || !zone.TryGet(playerHandle, out var player))
+				return false;
+
+			var npc = zone.Entities.FirstOrDefault(e => !e.IsPlayer && e.NpcTemplateId == templateId);
+			if (npc == null)
+				return false;
+
+			var spot = _sim.World.Grounded(mapId, WorldState.EscortSpot(player, WorldState.FollowOffset(npc)));
+			npc.ResetMoveStream();
+			npc.Position = spot;
+			npc.MoveFrom = spot;
+			npc.MoveTo = null;
+			npc.Rotation = player.Rotation;
+			npc.Route.SpawnPosition = spot;
+			npc.Route.Returning = false;
+			npc.Route.TargetLostAt = null;
+			npc.FollowTargetHandle = playerHandle;
+			_logger.LogInformation("Follow: {Name} 0x{Handle:X8} resumes the escort beside player 0x{Player:X8} at {Spot}.", npc.Name, npc.Handle, playerHandle, spot);
+			return true;
 		}
 
 		/// <summary>
@@ -191,26 +229,39 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     A scripted exit: the NPC walks to a point and then leaves the world. Casilda's <c>RunToTortage</c> is
-		///     the case it exists for - her escort is over, so she heads for the city gate and is gone.
+		///     A scripted exit: the NPC walks to a world object and goes through it - the object plays its open
+		///     animation and the NPC leaves the world. Casilda's <c>RunToTortage</c> is the case it exists for: her escort
+		///     is over, so she heads for the city gate and is gone.
 		/// </summary>
 		/// <remarks>
-		///     The timing is retail's, measured over both beach-to-city captures, which agree to within 0.3 s. Timed
-		///     from the farewell window closing:
+		///     Retail's beats, timed from the farewell window closing:
 		///     <code>
-		///     +4.0 s   a MoveTask carries her the last few units to the gate
-		///     +5.2 s   n3ToClientQuit - she is gone
+		///     +4.0 s            a MoveTask carries her to the gate
+		///     on arrival        n3ToClientQuit, then the gate's object_open
+		///     +0.5 to 0.6 s     the player's teleport through the gate
 		///     </code>
-		///     (<c>xxx_mage-necromancer_login_play1_beach-to-enter-tortage_city</c> frames 11419 close, 11438 move,
-		///     11446 quit; <c>xxx_mage-demo_login_play_beach-to-enter-tortage_city</c> frames 10239, 10254, 10264.)
+		///     The walk is in the two captures that carry it (<c>xxx_mage-necromancer_login_play1_beach-to-enter-tortage_city</c>
+		///     frames 11419 close, 11438 move, 11446 quit + open; <c>xxx_mage-demo_login_play_beach-to-enter-tortage_city</c>
+		///     10239, 10254, 10264), ending beside the gate at (744.6, 177.8, 669.1) and (743.7, 177.8, 668.8). The quit
+		///     lands 1.2 s after the move there, which is the ~6-unit walk at her 5 u/s, and 4.9 to 5.6 s after the close
+		///     across all five beach-to-city captures (<c>1-5 ranger</c> 15570 -> 15617, <c>1-10 barbarian</c> 19947 ->
+		///     20002), with no player action in front of it. So the quit waits for the walk rather than a fixed delay: she
+		///     stood down nearer or further than retail's, and a fixed delay drops her partway along a longer walk.
+		///     <para>
+		///         In all five the player's IntendedTeleport into the city follows her quit by 0.5 to 0.6 s (ranger
+		///         15617 -> 15622, barbarian 20002 -> 20013). That step is the caller's
+		///         (<paramref name="afterExit" />), since what going through the object means for the player is not this
+		///         class's business.
+		///     </para>
 		///     <para>
 		///         Scheduled rather than awaited: the caller is finishing a conversation, and holding its reply chain
-		///         for five seconds would stall the window's own close.
+		///         for four seconds would stall the window's own close.
 		///     </para>
 		/// </remarks>
-		public void ScheduleScriptedExit(WorldEntity npc, Vector3 exit)
+		public void ScheduleScriptedExit(WorldEntity npc, LiveWorldObject exit, Func<Task>? afterExit = null)
 		{
 			ArgumentNullException.ThrowIfNull(npc);
+			ArgumentNullException.ThrowIfNull(exit);
 			var zone = _sim.World.ZoneForEntity(npc);
 
 			// Each step runs on the NPC's zone loop, and only while the NPC is still in its zone: it may be gone by then -
@@ -220,14 +271,24 @@ namespace Faolan.GameServer.World
 			{
 				npc.ResetMoveStream(); // an untimed walk, paced by the client
 				npc.MoveFrom = npc.Position;
-				npc.Position = exit;
+				npc.Position = exit.Position;
+				npc.Route.SpawnPosition = exit.Position; // she is not walked home from the gate meanwhile
 				await BroadcastNpcMove(npc);
 
-				Task.RunAfter(ScriptedExitDespawnDelayMs, () => _sim.RunInZoneOf(npc, async () =>
+				var speed = npc.ClientSpeed > 0f ? npc.ClientSpeed : 5f;
+				var walk = TimeSpan.FromSeconds(Vector3.Distance(npc.MoveFrom, exit.Position) / speed);
+				Task.RunAfter(walk, () => _sim.RunInZoneOf(npc, async () =>
 				{
 					await _broadcaster.BroadcastEntityDespawn(npc);
 					zone.Remove(npc.Handle);
+
+					// The gate opens for her, after her quit as retail orders the two. The animation only: nothing goes
+					// through it that needs the collision dropped.
+					await BroadcastObjectAnimation(zone, exit, "object_open");
 					_logger.LogInformation("Script: {Npc} reached its exit and left the world.", npc.Name);
+
+					if (afterExit != null)
+						Task.RunAfter(ScriptedExitFollowThroughDelay, () => WorldSimulation.RunInZone(zone, afterExit), _logger); // she has left the zone by then
 				}), _logger);
 			}), _logger);
 		}
@@ -603,6 +664,81 @@ namespace Faolan.GameServer.World
 				if (viewer.Client != null && viewer.Knowledge.Known.Add(npc.Handle))
 					await _broadcaster.SendWorldSpawn(viewer.Client, npc, spawnAnimation: true); // no route replay: the tick drives the wander
 			}
+		}
+
+		/// <summary>
+		///     Ends a follower's follow where it stands: drops the follow, the formation bind and the facing bind, holds
+		///     it on the spot, and broadcasts the StopIIR that releases the client's bind to the leader.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Casilda at the city gate is the case: retail completes her escort on the gate use and stops her in the
+		///         same burst, and the farewell window opens in the frame of a second StopIIR. Opening the window with
+		///         her still bound in formation leaves the dialogue camera somewhere in the jungle.
+		///         (<c>1-5 ranger</c> frames 15494-15532, <c>1-10 barbarian</c> 19870-19902, <c>1-5 priest of mitra</c>
+		///         21963-22060.)
+		///     </para>
+		///     <para>
+		///         Her home moves to where she stopped. A follower with no leader is otherwise a plain NPC away from its
+		///         spawn, and the de-aggro return would walk her back across the jungle in the middle of her farewell.
+		///     </para>
+		/// </remarks>
+		public async Task StandDownFollower(WorldEntity npc)
+		{
+			ArgumentNullException.ThrowIfNull(npc);
+			if (npc.FollowTargetHandle == null)
+				return;
+
+			npc.FollowTargetHandle = null;
+			npc.FacingTargetHandle = null;
+			npc.ResetMoveStream(); // the formation and facing modes too
+			npc.MoveFrom = npc.Position;
+			npc.Route.SpawnPosition = npc.Position;
+			npc.Route.Returning = false;
+			npc.Route.TargetLostAt = null;
+			await BroadcastNpcStop(npc);
+			_logger.LogInformation("Follow: {Name} 0x{Handle:X8} stood down at {Pos}.", npc.Name, npc.Handle, npc.Position);
+		}
+
+		// A world object's base animation (object_open) to every player near enough to see it.
+		private static async Task BroadcastObjectAnimation(Zone zone, LiveWorldObject obj, string animation)
+		{
+			var body = SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(WorldObjectColumns.TypeTagForClass(obj.SubOpcode), obj.Handle, animation));
+			foreach (var viewer in zone.PlayersInRange(obj.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client?.Session.WorldEntered == true)
+					await WorldIir.Send(viewer.Client, body);
+			}
+		}
+
+		/// <summary>
+		///     Walks a standing NPC to the point <paramref name="standOff" /> units short of <paramref name="target" />,
+		///     on the line from where it stands, and returns how long the client takes to walk it there.
+		/// </summary>
+		/// <remarks>
+		///     The walk is untimed on the wire and paced by the client at the NPC's own speed, so the returned time is the
+		///     distance over <see cref="WorldEntity.ClientSpeed" />. An NPC already that close stays put: zero.
+		/// </remarks>
+		public async Task<TimeSpan> WalkToStandOff(WorldEntity npc, Vector3 target, float standOff)
+		{
+			ArgumentNullException.ThrowIfNull(npc);
+			var flat = new Vector3(npc.Position.X - target.X, 0f, npc.Position.Z - target.Z);
+			var distance = flat.Length();
+			if (distance <= standOff + 0.5f)
+				return TimeSpan.Zero;
+
+			var along = flat / distance * standOff;
+			var t = 1f - standOff / distance; // how far along her own height runs toward the target's
+			var spot = new Vector3(target.X + along.X, npc.Position.Y + (target.Y - npc.Position.Y) * t, target.Z + along.Z);
+
+			npc.ResetMoveStream(); // an untimed walk, paced by the client
+			npc.MoveFrom = npc.Position;
+			npc.Position = spot;
+			npc.Route.SpawnPosition = spot; // she is not walked home from it meanwhile
+			await BroadcastNpcMove(npc);
+
+			var speed = npc.ClientSpeed > 0f ? npc.ClientSpeed : 5f;
+			return TimeSpan.FromSeconds(Vector3.Distance(npc.MoveFrom, spot) / speed);
 		}
 
 		public async Task BroadcastNpcStop(WorldEntity npc)

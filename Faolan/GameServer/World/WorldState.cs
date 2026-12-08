@@ -1964,7 +1964,7 @@ namespace Faolan.GameServer.World
 		// the walk is heading for (a chase's target, by default `p.Y`) - so a mob chasing a player onto a rock climbs it
 		// rather than stopping inside it. A no-op without terrain.
 		// `p` put at the standing height under it, when there is one within NpcGroundSnapTolerance of `nearY`.
-		private Vector3 Grounded(uint mapId, Vector3 p, float? nearY = null)
+		internal Vector3 Grounded(uint mapId, Vector3 p, float? nearY = null)
 		{
 			var hint = nearY ?? p.Y;
 			return _terrain?.StandingHeight(mapId, p.X, p.Z, hint, NpcGroundSnapTolerance) is { } ground && MathF.Abs(ground - hint) <= NpcGroundSnapTolerance

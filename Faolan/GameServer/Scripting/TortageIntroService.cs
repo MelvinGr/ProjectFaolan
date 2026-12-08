@@ -31,6 +31,9 @@ namespace Faolan.GameServer.Scripting
 		// WorldObject.EffectQuestId); the pose stays Casilda-specific until per-NPC pose data exists.
 		public const uint CasildaTemplateId = 9411;
 
+		/// <summary>The <c>Casilda Manacles</c> she wears in her wrist slot while captive; her freed body leaves them off.</summary>
+		public const uint CasildaManaclesItemId = 402981;
+
 		// The ordinary BCC (behaviour-control) state, against her captive 80 - see SendCasildaPose.
 		public const uint OrdinaryBccState = 1;
 
@@ -112,7 +115,8 @@ namespace Faolan.GameServer.Scripting
 		// counterpart to the captive pose the interest stream sends while she is a prisoner. Deliberately not generic:
 		// unlike the follow (Escort goal) and the wall (WorldObject.EffectQuestId), the pose BCC behaviour ids (159428
 		// captive, 42010 freed) are Casilda's alone, so this is gated to her template and is a no-op for any other
-		// escortee, which would need its own decoded poses. Called on the escort start and at world entry.
+		// escortee, which would need its own decoded poses. Called on the rescue only: a relog streams her in from her
+		// freed spawn body, which needs no pose records (retail sends none).
 		public async Task ClearCasildaCaptivePose(INetworkClient client)
 		{
 			if (await LiveCasilda(client) is { } casilda)

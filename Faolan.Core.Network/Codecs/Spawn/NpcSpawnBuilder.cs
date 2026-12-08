@@ -187,16 +187,7 @@ namespace Faolan.Core.Network.Codecs.Spawn
 				throw new InvalidOperationException(
 					$"NpcSpawn (id {row?.Id}, type '{row?.NpcTemplate?.Name ?? "?"}') has no lifted StatCore.IirHeader - the type is not imported/lifted (or StatCore was not Included).");
 
-			var morphs = row
-				.Morphs.OrderBy(m => m.Ordinal)
-				.Select(m => new AppearanceEntry
-				{
-					MorphId = m.MorphId,
-					Value = m.Value,
-					Word2 = m.Word2, // carried, or the two tables that use it would round-trip lossily
-					Text = m.Text ?? ""
-				})
-				.ToList();
+			var morphs = MorphsOf(row);
 
 			var message = BuildMessageFromColumns(row);
 			if (movementMode is { } mode)
@@ -212,11 +203,62 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		}
 
 		/// <summary>
+		///     A rescued escortee's spawn: her <see cref="BuildLive" /> record with the restraint taken off, as retail
+		///     describes her to a client that streams her in after the rescue.
+		/// </summary>
+		/// <remarks>
+		///     Retail's captive and freed Casilda records differ in the character message in exactly four places
+		///     (<c>session-20261207-211646</c>, frame 942 chained against the relog spawns at frames 11696 and 12057):
+		///     the worn <c>Casilda Manacles</c> (wrist slot 18) is gone, <c>movement_multiplier</c> is 1,
+		///     <c>anim_idle_timer</c> is 1.0 and <c>npc_stats.spawn_animation</c> is absent. The manacles are an item she
+		///     wears, so a body that keeps them draws the chains over her once she stands and walks normally.
+		/// </remarks>
+		/// <param name="restraintItemId">The item the captive wears as her bonds; dropped from the worn set when present.</param>
+		public static byte[] BuildReleased(NpcSpawn row, uint handle, uint playfieldToken, uint animIdleId, uint bccState, uint? normalsetOverride, uint restraintItemId)
+		{
+			if (row?.NpcTemplate?.StatCore?.IirHeader is not { } x)
+				throw new InvalidOperationException(
+					$"NpcSpawn (id {row?.Id}, type '{row?.NpcTemplate?.Name ?? "?"}') has no lifted StatCore.IirHeader - the type is not imported/lifted (or StatCore was not Included).");
+
+			var morphs = MorphsOf(row);
+
+			var message = BuildMessageFromColumns(row, restraintItemId);
+			(message.Bcc ??= new ProtoCoreCharacterIIR.CharacterBcc()).AnimIdleId = animIdleId;
+			message.Bcc.AnimIdleTimer = 1f;
+			message.Stats ??= new ProtoCoreCharacterIIR.CharacterStats();
+			message.Stats.BccState = bccState;
+			message.Stats.MovementMultiplier = 1;
+			message.npc_stats?.ResetSpawnAnimation();
+			if (normalsetOverride is { } normalset)
+				(message.npc_stats ??= new ProtoCoreCharacterIIR.NpcStats()).Normalset = normalset;
+
+			return BuildBody(handle, x, row.Position, row.Rotation, playfieldToken, message, morphs);
+		}
+
+		// The placement's appearance rows in wire order. Word2 is carried, or the two tables that use it would round-trip
+		// lossily.
+		private static List<AppearanceEntry> MorphsOf(NpcSpawn row)
+		{
+			return row
+				.Morphs.OrderBy(m => m.Ordinal)
+				.Select(m => new AppearanceEntry
+				{
+					MorphId = m.MorphId,
+					Value = m.Value,
+					Word2 = m.Word2,
+					Text = m.Text ?? ""
+				})
+				.ToList();
+		}
+
+		/// <summary>
 		///     Constructs the whole ProtoCoreCharacterIIR message for a spawn from typed columns and rows: the name from the
 		///     type, the stat core from StatCore plus the placement (<see cref="ApplyStatCore" />), and worn equipment from
 		///     the NpcSpawnEquipment rows. Runtime and target fields are omitted, giving the canonical fresh spawn.
 		/// </summary>
-		public static ProtoCoreCharacterIIR BuildMessageFromColumns(NpcSpawn row)
+		/// <param name="row">The placement.</param>
+		/// <param name="withoutItemId">An item left out of the worn set (a rescued captive's bonds); null keeps them all.</param>
+		public static ProtoCoreCharacterIIR BuildMessageFromColumns(NpcSpawn row, uint? withoutItemId = null)
 		{
 			var msg = new ProtoCoreCharacterIIR
 			{
@@ -225,7 +267,7 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			ApplyStatCore(msg, row);
 			if (row.Equipment is { Count: > 0 })
 			{
-				foreach (var entry in NpcSpawnEquipmentBuilder.BuildEntries(row.Equipment))
+				foreach (var entry in NpcSpawnEquipmentBuilder.BuildEntries(row.Equipment.Where(e => e.Template != withoutItemId)))
 					msg.InventoryEntries.Add(entry);
 			}
 

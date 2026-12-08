@@ -8,6 +8,7 @@ using Faolan.Core.Constants;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.Quest;
@@ -74,6 +75,7 @@ namespace Faolan.GameServer.Dialogue
 
 		// The live world model - the approach trigger asks it who is standing near the player.
 		private readonly WorldSimulation _sim;
+		private readonly TeleportService _teleport;
 		private readonly TravelService _travel;
 
 		// A turn-in is a quest completion, so it pays the quest's stated reward the same way the objective path does.
@@ -81,8 +83,9 @@ namespace Faolan.GameServer.Dialogue
 		private readonly QuestRewardService _rewards;
 
 		public ConversationService(IDatabaseRepository database, ILogger logger, WorldBroadcaster broadcaster, NpcBroadcaster npcs, QuestBroadcaster questBroadcaster, WorldSimulation sim,
-			QuestProgressionService questProgression, TravelService travel, IChatServerDispatcher agents, QuestRewardService rewards)
+			QuestProgressionService questProgression, TravelService travel, IChatServerDispatcher agents, QuestRewardService rewards, TeleportService teleport)
 		{
+			_teleport = teleport;
 			_database = database;
 			_agents = agents;
 			_logger = logger;
@@ -232,8 +235,51 @@ namespace Faolan.GameServer.Dialogue
 			if (handle == 0)
 				return false; // the escortee is not spawned for this player - the conversation simply does not open
 
-			return await OpenRoot(client, npcTemplateId, ConversationTrigger.UseWorldObject, worldObjectId, handle) != null;
+			if (EligibleRoots(await _database.GetConversationEntries(npcTemplateId, ConversationTrigger.UseWorldObject, worldObjectId), client.Session.Character?.MapId).Length == 0)
+				return false;
+
+			// The escort is over: she stops, walks up to her farewell spot short of the object, and her window opens as
+			// she arrives. Left following, the client still holds her in formation and the dialogue camera frames the
+			// wrong spot; opened at once, the camera catches the client still walking her onto her stop.
+			if (_sim.PlayerWorldEntity(client) is not { } player || !_sim.World.ZoneForEntity(player).TryGet(handle, out var escortee))
+				return await OpenRoot(client, npcTemplateId, ConversationTrigger.UseWorldObject, worldObjectId, handle) != null;
+
+			if (escortee.Following)
+				await _npcs.StandDownFollower(escortee);
+
+			var walk = TimeSpan.Zero;
+			if (_sim.World.ZoneForEntity(player).WorldObjects.FirstOrDefault(o => o.Row.Id == worldObjectId) is { } gate)
+				walk = await _npcs.WalkToStandOff(escortee, gate.Position, FarewellStandOff);
+
+			// The object stays shut to the player until she has gone through it (NpcBroadcaster.ScheduleScriptedExit):
+			// the hold lifts when she leaves the world.
+			escortee.FarewellAtObjectId = worldObjectId;
+			Task.RunAfter(walk + FarewellAfterArrival, () => _sim.RunInZoneOf(client, async () =>
+			{
+				if (!_sim.World.ZoneForEntity(escortee).TryGet(handle, out _))
+					return; // she left the world meanwhile
+
+				// Retail's second StopIIR, in the window's own frame: she is placed where the window will frame her.
+				await _npcs.BroadcastNpcStop(escortee);
+				await OpenRoot(client, npcTemplateId, ConversationTrigger.UseWorldObject, worldObjectId, handle);
+			}), _logger);
+			return true;
 		}
+
+		/// <summary>
+		///     How far short of the object that ended her escort the escortee stands for her farewell.
+		/// </summary>
+		/// <remarks>
+		///     Retail completes the escort and stops her on the use, places her (SetPosIIR) ~10 units back, and she walks
+		///     up to one spot - (738.9, 176.8, 665.7) in <c>1-5 ranger</c> frame 15531, (738.6, 176.9, 665.5) in
+		///     <c>1-10 barbarian</c> frame 19901 - 8 units from the city gate. Her window opens with a second StopIIR
+		///     there, 2.1 s and 1.8 s after the use: the ~10-unit walk at her 5 u/s, so the pause is the walk, not a
+		///     clock.
+		/// </remarks>
+		private const float FarewellStandOff = 8f;
+
+		/// <summary>The beat between the escortee arriving at her farewell spot and her window opening.</summary>
+		private static readonly TimeSpan FarewellAfterArrival = TimeSpan.FromSeconds(0.1);
 
 		/// <summary>
 		///     Opens one of an NPC's dialogue roots and serves its screen.
@@ -1024,14 +1070,15 @@ namespace Faolan.GameServer.Dialogue
 
 				if (script.Action == NpcScriptAction.LeaveWorld)
 				{
-					// The escort is over, so the escortee heads for the gate the player opened her window with and is
-					// gone. Retail plays it out - MoveTask then n3ToClientQuit - rather than blinking her away, which is
-					// why the exit point is the trigger object rather than a hard-coded pair of coordinates: the object
-					// that opened this conversation is the place the escort was leading to, the same reasoning
-					// `TryOpenTriggeredConversation` uses to find the escortee at all.
-					if (ExitPointFor(client) is { } exit && _sim.World.ZoneForEntity(_sim.PlayerWorldEntity(client)!)?.TryGet(npcHandle, out var leaving) == true && leaving != null)
+					// The escort is over, so the escortee heads for the gate the player opened her window with and goes
+					// through it. Retail plays it out - a MoveTask to the gate, then n3ToClientQuit as the gate opens -
+					// rather than blinking her away, which is why the exit point is the trigger object rather than a
+					// hard-coded pair of coordinates: the object that opened this conversation is the place the escort was
+					// leading to, the same reasoning `TryOpenTriggeredConversation` uses to find the escortee at all.
+					if (ExitObjectFor(client) is { } exit && _sim.World.ZoneForEntity(_sim.PlayerWorldEntity(client)!)?.TryGet(npcHandle, out var leaving) == true && leaving != null)
 					{
-						_npcs.ScheduleScriptedExit(leaving, exit);
+						var characterId = client.Session.Character!.Id;
+						_npcs.ScheduleScriptedExit(leaving, exit, () => FollowThrough(client, characterId, exit));
 						_logger.LogInformation("Script: {Name} fired \"{Event}\" - she heads for the gate and leaves.", node.NpcName, name);
 					}
 					else
@@ -1060,10 +1107,30 @@ namespace Faolan.GameServer.Dialogue
 		}
 
 		/// <summary>
-		///     Where a leaving NPC walks to: the world object that opened this conversation. Null when the player opened it
+		///     The player goes through the object the escortee just left by, as retail sends them into the city after
+		///     Casilda (NpcBroadcaster.ScheduleScriptedExit). Only a player still beside it on the same map: one who has
+		///     walked off, zoned or logged out meanwhile is left where they are.
+		/// </summary>
+		private async Task FollowThrough(INetworkClient client, uint characterId, LiveWorldObject exit)
+		{
+			if (client.IsStopped || _sim.PlayerWorldEntity(client) is not { } player || player.MapId != exit.Row.MapId
+			    || Vector3.Distance(player.Position, exit.Position) > WorldSimulation.PlayerInterestRange)
+				return;
+
+			if (exit.Row.DestinationMapId is not { } destMap || destMap == 0)
+			{
+				_logger.LogInformation("Script: {Object} has no captured destination - the player stays.", exit.Row.Id);
+				return;
+			}
+
+			await _teleport.DoTeleport(characterId, destMap, exit.Row.DestinationPosition);
+		}
+
+		/// <summary>
+		///     Where a leaving NPC goes: the world object that opened this conversation. Null when the player opened it
 		///     themselves, which is the honest answer - a farewell with no door behind it has no gate to head for.
 		/// </summary>
-		private Vector3? ExitPointFor(INetworkClient client)
+		private LiveWorldObject? ExitObjectFor(INetworkClient client)
 		{
 			if (client.Session.ConversationTriggerObjectId is not { } objectId)
 				return null;
@@ -1075,7 +1142,7 @@ namespace Faolan.GameServer.Dialogue
 			foreach (var candidate in _sim.World.ZoneForEntity(player).WorldObjects)
 			{
 				if (candidate.Row.Id == objectId)
-					return candidate.Position;
+					return candidate;
 			}
 
 			return null;

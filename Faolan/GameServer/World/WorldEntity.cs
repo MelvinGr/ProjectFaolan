@@ -115,10 +115,20 @@ namespace Faolan.GameServer.World
 		// no capture measured; `DeathSequence` then uses the animation's own modal length.
 		public uint? DeathActivationTime { get; set; }
 
-		// For an NPC: a quest that, once the viewer has completed it, hides this NPC (not spawned / despawned). The
-		// complement of GateQuestIds ("show while active") - e.g. Casilda vanishes from the beach once her escort
-		// quest is completed. Data-driven from the Escort goal (escortee template -> escort quest id). null = never hidden.
+		// For an NPC: a quest that, once the viewer has completed it, hides this NPC from a viewer who does not already
+		// hold it (not spawned; one who holds it keeps it until it leaves on its own). The complement of GateQuestIds
+		// ("show while active") - e.g. Casilda vanishes from the beach once her escort quest is completed. Data-driven from the Escort goal (escortee template -> escort quest id). null = never hidden.
 		public uint? HideWhenQuestCompletedId { get; set; }
+
+
+		/// <summary>
+		///     For an escortee whose escort just ended at a world object (row id): set from that use until she leaves the
+		///     world through the object, so the player cannot go through it ahead of her farewell and her exit. Retail
+		///     answers the player's uses of the city gate in that stretch with no teleport (<c>1-5 ranger</c> uses at
+		///     730.1 s and 730.9 s, teleport only after her quit at 732.2 s; likewise <c>1-10 barbarian</c> and
+		///     <c>1-5 priest of mitra</c>).
+		/// </summary>
+		public uint? FarewellAtObjectId { get; set; }
 
 		/// <summary>
 		///     For an NPC: a quest the viewer must have started - held active or completed - to see this NPC. Null = no
@@ -914,8 +924,13 @@ namespace Faolan.GameServer.World
 		// a gated NPC requires the viewer to hold one of its gating quests active.
 		public bool IsVisibleTo(WorldEntity viewer)
 		{
-			// Hidden once the viewer has completed the gating quest (e.g. Casilda after her escort is done).
-			if (HideWhenQuestCompletedId is { } hideQuest && viewer != null && viewer.Knowledge.CompletedQuestIds.Contains(hideQuest))
+			// Hidden once the viewer has completed the gating quest (e.g. Casilda after her escort is done) - but only from
+			// a viewer who does not already hold her. Her escort completes on the gate use, before her farewell, and the
+			// visibility refresh that completion runs would otherwise despawn her under her own window, leaving the
+			// dialogue camera framing a dynel the client no longer has. Retail keeps her through the farewell and removes
+			// her at her scripted exit (n3ToClientQuit ~5 s after the window closes; `1-5 ranger` frames 15494-15617).
+			if (HideWhenQuestCompletedId is { } hideQuest && viewer != null && viewer.Knowledge.CompletedQuestIds.Contains(hideQuest)
+			    && !viewer.Knowledge.Known.Contains(Handle))
 				return false;
 			// Not yet arrived: the viewer has not started the quest that brings this NPC.
 			if (ShowFromQuestId is { } fromQuest && (viewer == null ||
