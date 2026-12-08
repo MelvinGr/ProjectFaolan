@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Text;
 using Faolan.Core.Enums;
@@ -109,6 +110,14 @@ namespace Faolan.Core.Network.Codecs.World
 				s.WriteUInt32(word);
 		}
 
+		/// <summary>How many payload words <paramref name="kind" /> carries: 0 for a named kind, -1 for one the client does not know.</summary>
+		internal static int WordCount(uint kind)
+		{
+			return IsNamed(kind)
+				? 0
+				: PayloadWords.GetValueOrDefault(kind, -1);
+		}
+
 		// The four kinds whose payload is a length-prefixed name. They are one branch in the client's switch, split
 		// across `case 0/6/7` and `case 1` only because the decompiler kept the duplicated tails apart.
 		private static bool IsNamed(uint kind)
@@ -126,6 +135,22 @@ namespace Faolan.Core.Network.Codecs.World
 	// `DynelVisualChange` case with its payload spelled out, so a caller says what it wants to happen.
 	public static class SimpleDynelVisualChanges
 	{
+		/// <summary>
+		///     A change stored as its kind plus a name or a fixed run of words - a <c>DestructibleVisualStep</c> row -
+		///     with the words cut to the kind's own payload length.
+		/// </summary>
+		public static SimpleDynelVisualChangeIIR FromStored(uint typeTag, uint handle, uint kind, string? name, IReadOnlyList<uint> words)
+		{
+			ArgumentNullException.ThrowIfNull(words);
+			var count = SimpleDynelVisualChangeCodec.WordCount(kind);
+			if (count < 0 || count > words.Count)
+				throw new ArgumentOutOfRangeException(nameof(kind), kind, $"kind {kind} does not fit {words.Count} stored words");
+
+			return count == 0
+				? new SimpleDynelVisualChangeIIR(typeTag, handle, kind, name ?? "", [])
+				: new SimpleDynelVisualChangeIIR(typeTag, handle, kind, null, [.. words.Take(count)]);
+		}
+
 		/// <summary>Plays a base animation by name - the loot/container window's "Open", a door's "object_open" / "object_closed".</summary>
 		public static SimpleDynelVisualChangeIIR SetBaseAnim(uint typeTag, uint handle, string animation)
 		{

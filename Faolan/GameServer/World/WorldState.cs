@@ -1625,7 +1625,7 @@ namespace Faolan.GameServer.World
 					continue;
 				if (HorizontalDistance(ally.Position, caller.Position) > ally.SightRange || MathF.Abs(ally.Position.Y - caller.Position.Y) > NpcAggroVerticalRange)
 					continue;
-				if (_terrain != null && !_terrain.HasLineOfSight(zone.MapId, ally.Position, caller.Position))
+				if (!HasLineOfSight(zone, ally.Position, caller.Position))
 					continue;
 
 				ally.LastAttackerHandle = player.Handle;
@@ -1676,6 +1676,15 @@ namespace Faolan.GameServer.World
 				: null;
 		}
 
+		/// <summary>
+		///     The aggro eye-line: the map's terrain and baked collision, plus the zone's standing breakable objects,
+		///     which the bake does not hold - a mob behind the Mausoleum wall does not see through it until it breaks.
+		/// </summary>
+		private bool HasLineOfSight(Zone zone, Vector3 from, Vector3 to)
+		{
+			return (_terrain == null || _terrain.HasLineOfSight(zone.MapId, from, to)) && !zone.BreakableBlocksSight(from, to);
+		}
+
 		// The closest player within `range` of the NPC (its aggro target), or null if none.
 		private WorldEntity? NearestPlayerInRange(Zone zone, WorldEntity npc, float range)
 		{
@@ -1698,7 +1707,7 @@ namespace Faolan.GameServer.World
 				// the NPC must always aggro, so a thin triangle between two adjacent eye-points cannot wedge the mob
 				// into never attacking. Beyond that the line-of-sight gate fails open when the assets are unavailable,
 				// so it only ever removes false aggros the range + tier-1 vertical gate would have wrongly allowed.
-				if (dist > NpcMeleeRange && _terrain != null && !_terrain.HasLineOfSight(zone.MapId, npc.Position, player.Position))
+				if (dist > NpcMeleeRange && !HasLineOfSight(zone, npc.Position, player.Position))
 					continue;
 
 				if (dist < nearestDist)

@@ -56,20 +56,21 @@ namespace Faolan.Core.Network.Codecs.World
 		///     load-bearing: 142 of the 193 shipped harvest nodes were captured mid-harvest, one of them at 1/1000, so
 		///     without it a fresh zone renders most of its nodes empty while the server holds them full.
 		/// </param>
+		/// <param name="look">The live mesh pair and base animation (<see cref="WorldObjectLook" />); null writes the row's.</param>
 		/// <remarks>
 		///     An object with no bounds writes an inverted box rather than zeros: min = +FLT_MAX, max = -FLT_MAX. The
 		///     columns keep the actual float values, with no sentinel translation, so the record round-trips bit-for-bit.
 		/// </remarks>
-		public static byte[] ToWire(WorldObject row, uint? currentHealth = null)
+		public static byte[] ToWire(WorldObject row, uint? currentHealth = null, WorldObjectLook? look = null)
 		{
-			var name = row.GeometryName ?? "";
+			var name = (look == null ? row.GeometryName : look.BaseAnim) ?? "";
 			var nodes = row.Words.Where(w => w.Kind == WorldObjectWordKind.GeometryNode).OrderBy(w => w.Ordinal).Select(w => w.Value).ToArray();
 			if (nodes.Length % 6 != 0)
 				throw new InvalidOperationException($"WorldObject {row.Id} has {nodes.Length} geometry-node word(s), which is not a whole number of 6-word nodes.");
 
 			using var stream = new FaolanStream();
-			stream.WriteUInt32(row.GeometryAssetId)
-				.WriteUInt32(row.GeometryAssetType)
+			stream.WriteUInt32(look?.GeometryAssetId ?? row.GeometryAssetId)
+				.WriteUInt32(look?.GeometryAssetType ?? row.GeometryAssetType)
 				.WriteUInt32((uint)name.Length)
 				.WriteArray(Encoding.Latin1.GetBytes(name))
 				.WriteUInt32((uint)(nodes.Length / 6));

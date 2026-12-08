@@ -83,6 +83,7 @@ mechanism itself is real.
 | `UseItem` | `UseInventoryItem`, on the right-click that applies the item's own effect | `TrailingRefId == item template id` |
 | `UseWorldObject` | the `UseDynel` handler, on any phase of a world-object use (only the begin phase says "It is locked") | `TargetWorldObjectId == the used object`, plus `QuestItemId` held if it names one |
 | `SelectNpc` | the `LookAtIIR` handler, when the player targets an NPC (no greeting or range involved) | the target template, `TargetName` as fallback. Typed from the client's find kind (`QuestGoalKind.FindNpc`, tag 8): "The Doomed Prisoners" (12943) ticks each prisoner on its select |
+| `DestroyObject` | `DestructibleService`, when a swing takes a destructible world object's health to zero | `TrailingRefId == the broken object's WorldObject.DisplayId` — the kind, not one placement. Typed from the client's destroy kind (`QuestGoalKind.DestroyObject`, tag 25) by `QuestGoalWiring.TypeDestroyGoalsFromKind` |
 
 **`UseItem` is not `CollectItem` with a different name.** A collect is satisfied by holding the item; a use, by
 consuming it. The one shipped `Use` goal — *"Use the Vial to Capture
@@ -584,9 +585,10 @@ stuck) rather than silently completing.
 (quest 15051) carries a real map marker (2090 @ 928/1011), so it is a reach. Retail may want an interaction
 with the gateway rather than proximity; we hold no world object at that marker to interact with — map 2090's
 `WorldObject` rows are all worn NPC gear — so a reach is the only trigger the data supports, and it errs toward
-completing on something a player cannot do without going there. `Craft`, `Use` and `DestroyObject` still have no
-trigger: `DestroyObject`'s nine goals sit on maps 3034/3044/3045/6130, for which we hold no world objects at
-all, so it is blocked on coverage rather than on the trigger.
+completing on something a player cannot do without going there. `Craft` and `Use` still have no trigger.
+`DestroyObject` has one (above), and the seed's nine destroy goals are all typed - the seven "Destroy Bowl of Set"
+goals of 13473 and the two wolf goals of 16183. A goal completes only where we hold a breakable object of its kind,
+and these sit on maps 3034/3044/3045/6130, for which we hold no world objects at all.
 
 ### "No trigger" is a value — `QuestGoalType.None`, and `Kill` is not the default
 
@@ -611,8 +613,8 @@ template (category `51000`, or `0` for a hand-authored goal with no typed refere
 collides, which is a matter of NPC coverage rather than design. `SeedContentTests
 .KillGoals_AreTypedFromTheClientsOwnVerb` gates both halves.
 
-`None` is also the honest type for a verb we cannot trigger. `Craft` (9), `Use` (1) and `DestroyObject` (9)
-land there rather than being bent into the nearest trigger that would fire early.
+`None` is also the honest type for a verb we cannot trigger. `Craft` (9) and `Use` (1) land there rather than
+being bent into the nearest trigger that would fire early.
 
 ### Goal order is `Phase`, not `Sequence`
 

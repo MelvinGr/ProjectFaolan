@@ -96,6 +96,7 @@ Capture- and DB-sourced, in the default set:
 | `npc-follow-pairs` | which creature TYPE walks with which, from the captured mode-07 formation MoveTasks | — |
 | `npc-chatter` | ambient NPC bark lines | — |
 | `world-objects` | static world objects | — |
+| `destructibles` | how each breakable object kind looks while it is hit, when it breaks and when it stands again: the `SimpleDynelVisualChangeIIR` steps retail sends around a destructible's `LockedToChangedIIR`, per intact `GeometryAssetId`, with the median break-to-restore time (`DestructibleTypes`, `DestructibleVisualSteps`; [combat.md](../subsystems/combat.md#breaking-a-destructible-object)) | — |
 | `world-teleports` | zone-line door destinations, three tiers in precedence: captured use→teleport sequences, then the client's own teleport table RDB 1000087, then the rest by name against the playfield table ([teleport-changemap.md](../subsystems/teleport-changemap.md)) | — |
 | `quest-pickups` | the item each `QuestItemEffect` pickup hands over, from the captures where one was used (`WorldObject.PickupItemId`); objects no capture used share it with identical objects on the same map | — |
 | `map-loot` | per-map loot pool (overwrite-only) | `items` |

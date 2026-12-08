@@ -194,7 +194,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		private static readonly TimeSpan QuestEffectSettleTime = TimeSpan.FromSeconds(1.5);
 
-		// Records the quest-gated objects just streamed to this player, so the next settled move sends their effects.
+		// Records the quest-gated objects just streamed to this player, so the next settled move sends their effects. A
+		// broken destructible is not one of them: its spawn already states it broken (LiveWorldObject.Look), and retail
+		// sends nothing after it.
 		private static void MarkQuestObjectEffectsPending(WorldEntity player, IEnumerable<LiveWorldObject> streamed)
 		{
 			foreach (var obj in streamed)
@@ -228,7 +230,10 @@ namespace Faolan.GameServer.World
 			var zone = _sim.World.ZoneForEntity(player);
 			foreach (var handle in pending)
 			{
-				if (!zone.TryGetWorldObject(handle, out var obj) || obj.Row.EffectQuestId is not { } quest)
+				if (!zone.TryGetWorldObject(handle, out var obj))
+					continue;
+
+				if (obj.Row.EffectQuestId is not { } quest)
 					continue;
 
 				if (!player.Knowledge.ActiveQuestIds.Contains(quest) && !player.Knowledge.CompletedQuestIds.Contains(quest))
@@ -281,7 +286,8 @@ namespace Faolan.GameServer.World
 				// The door state comes from the live object, not the row, so a door this zone has open streams open. So
 				// does a destructible's health: 142 of the 193 shipped harvest nodes were captured mid-harvest, so
 				// replaying the captured word would render most of a zone's nodes empty while the server holds them full.
-				s => s.WriteArrayUInt32Length(WorldObjectCodec.Build(obj.Row, obj.Handle, playfieldToken, obj.IsClosed, obj.Health)));
+				// And a broken destructible spawns as its break left it (LiveWorldObject.Look).
+				s => s.WriteArrayUInt32Length(WorldObjectCodec.Build(obj.Row, obj.Handle, playfieldToken, obj.IsClosed, obj.Health, obj.Look)));
 		}
 
 		/// <summary>

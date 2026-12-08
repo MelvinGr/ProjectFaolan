@@ -72,6 +72,9 @@ namespace Faolan.Core.Database.Repositories
 		Task<RespawnPoint?> GetRespawnPoint(uint id);
 		Task<RespawnPoint[]> GetRespawnPoints(uint mapId);
 		Task<WorldObject[]> GetWorldObjects(uint mapId);
+
+		/// <summary>Every breakable kind with its visual steps, keyed by the intact geometry its spawns carry.</summary>
+		Task<IReadOnlyDictionary<uint, DestructibleType>> GetDestructibleTypes();
 	}
 
 	public partial class DatabaseRepository
@@ -493,6 +496,12 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.WorldObjects.Include(o => o.Words).Where(o => o.MapId == mapId && o.DisplayKind != null).ToArrayAsync();
+		}
+
+		public async Task<IReadOnlyDictionary<uint, DestructibleType>> GetDestructibleTypes()
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.DestructibleTypes.Include(t => t.Steps).AsNoTracking().ToDictionaryAsync(t => t.GeometryAssetId);
 		}
 	}
 

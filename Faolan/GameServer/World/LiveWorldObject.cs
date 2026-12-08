@@ -1,7 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Faolan.Core.Database.Interfaces;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
 
 namespace Faolan.GameServer.World
@@ -45,6 +49,105 @@ namespace Faolan.GameServer.World
 		///     but the world owns the value, so wiring that up is a one-line change rather than a schema one.
 		/// </remarks>
 		public bool IsClosed { get; set; } = true;
+
+		/// <summary>
+		///     What this object does when it is broken, when a capture showed its kind breaking; null for everything
+		///     that cannot be. A breakable object's <see cref="Health" /> is its spawn's own current health.
+		/// </summary>
+		public DestructibleType? Breakable { get; init; }
+
+		/// <summary>The character a breakable object is locked to since the first hit landed; null while untouched.</summary>
+		public uint? LockedTo { get; set; }
+
+		/// <summary>True from the break until the object stands again.</summary>
+		public bool IsBroken { get; set; }
+
+		/// <summary>
+		///     The full health its spawn states - the destructible trailer's max word (10000 for a Pict Hut). Null when
+		///     the row carries no trailer.
+		/// </summary>
+		public uint? MaxHealth => TrailerWord(WorldObjectGeometryColumns.HealthMaxWord);
+
+		/// <summary>
+		///     How a spawn draws the object now: a broken one as its kind's Break steps left it, null (the row's own
+		///     look) otherwise.
+		/// </summary>
+		/// <remarks>
+		///     A spawn is the whole of what a late viewer learns - retail sends no visual change after a broken object's
+		///     spawn - so the Break steps are folded into it: <c>SetBaseAnim</c> sets the resting animation,
+		///     <c>SetKdTree</c> the collision mesh and <c>ChangeMesh</c> the mesh pair. The weak gate confirms the first
+		///     two to the byte (see <see cref="WorldObjectLook" />); no broken spawn of a mesh-swapping kind was captured,
+		///     and the Pict Hut's folded <c>ChangeMesh</c> is confirmed in-client: a late viewer sees it as rubble.
+		/// </remarks>
+		public WorldObjectLook? Look => IsBroken && Breakable != null ? Fold(DestructiblePhase.Break) : null;
+
+		private WorldObjectLook Fold(DestructiblePhase phase)
+		{
+			var look = WorldObjectLook.Of(Row);
+			foreach (var step in Breakable!.Steps.Where(st => st.Phase == phase).OrderBy(st => st.Sequence))
+			{
+				look = (DynelVisualChange)step.Kind switch
+				{
+					DynelVisualChange.SetBaseAnim => look with { BaseAnim = step.Name },
+					DynelVisualChange.SetKdTree => look with { Kdtree = step.Word0 },
+					DynelVisualChange.ChangeMesh => look with { GeometryAssetId = step.Word0, GeometryAssetType = step.Word1 },
+					_ => look
+				};
+			}
+
+			return look;
+		}
+
+		/// <summary>
+		///     Whether the segment from <paramref name="from" /> to <paramref name="to" /> (world space) passes through
+		///     the object's bounding box - the row's local <c>Bounds*</c> box, placed by its position and rotation.
+		/// </summary>
+		/// <remarks>
+		///     The segment is carried into the object's frame (the inverse of its rotation about its origin) and tested
+		///     against the axis-aligned local box with the slab method, so a wall turned on the map blocks along its
+		///     own length rather than its world-axis extent.
+		/// </remarks>
+		public bool BoxBlocks(Vector3 from, Vector3 to)
+		{
+			var inverse = Quaternion.Inverse(Row.Rotation);
+			var a = Vector3.Transform(from - Row.Position, inverse);
+			var b = Vector3.Transform(to - Row.Position, inverse);
+			var min = new Vector3(Row.BoundsMinX, Row.BoundsMinY, Row.BoundsMinZ);
+			var max = new Vector3(Row.BoundsMaxX, Row.BoundsMaxY, Row.BoundsMaxZ);
+
+			var d = b - a;
+			float enter = 0f, exit = 1f;
+			for (var axis = 0; axis < 3; axis++)
+			{
+				var origin = axis == 0 ? a.X : axis == 1 ? a.Y : a.Z;
+				var delta = axis == 0 ? d.X : axis == 1 ? d.Y : d.Z;
+				var lo = axis == 0 ? min.X : axis == 1 ? min.Y : min.Z;
+				var hi = axis == 0 ? max.X : axis == 1 ? max.Y : max.Z;
+				if (MathF.Abs(delta) < 1e-6f)
+				{
+					if (origin < lo || origin > hi)
+						return false;
+
+					continue;
+				}
+
+				var t1 = (lo - origin) / delta;
+				var t2 = (hi - origin) / delta;
+				if (t1 > t2)
+					(t1, t2) = (t2, t1);
+				enter = MathF.Max(enter, t1);
+				exit = MathF.Min(exit, t2);
+				if (enter > exit)
+					return false;
+			}
+
+			return true;
+		}
+
+		private uint? TrailerWord(int ordinal)
+		{
+			return Row.Words.FirstOrDefault(w => w.Kind == WorldObjectWordKind.Trailer && w.Ordinal == ordinal)?.Value;
+		}
 
 		/// <summary>
 		///     True while this node still has something to give. Health bottoms out at 1 in every capture rather than

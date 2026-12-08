@@ -115,13 +115,13 @@ namespace Faolan.Tests
 		private const int TrailerWords = 5;
 
 		// The playfield token: a 4-byte LEB128 varint at [0x18] right after the transform (offset 60).
-		private static uint ReadToken(byte[] body)
+		internal static uint ReadToken(byte[] body)
 		{
 			var o = SpawnPacketBuilder.RotWOffset + 4;
 			return (uint)((body[o + 1] & 0x7F) | ((body[o + 2] & 0x7F) << 7) | ((body[o + 3] & 0x7F) << 14) | (body[o + 4] << 21));
 		}
 
-		private static WorldObject RowFromCapturedBody(byte[] body)
+		internal static WorldObject RowFromCapturedBody(byte[] body)
 		{
 			var row = new WorldObject
 			{

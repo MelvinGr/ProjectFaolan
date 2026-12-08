@@ -34,7 +34,10 @@ namespace Faolan.GameServer.World
 		RespawnMesh,
 
 		// Restore its collision and restate its CarsGroup - the node is harvestable again.
-		RespawnCollision
+		RespawnCollision,
+
+		// A broken destructible's respawn time ran out: play its kind's restore steps, and it can be broken again.
+		DestructibleRestore
 	}
 
 	/// <summary>A step that has come due on a zone's schedule: what to play, and on which object.</summary>

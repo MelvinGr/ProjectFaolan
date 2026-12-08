@@ -271,6 +271,15 @@ namespace Faolan.GameServer.Quest
 		}
 
 		/// <summary>
+		///     The player broke a destructible world object of kind <paramref name="displayId" /> (its
+		///     <c>WorldObject.DisplayId</c>): advances the DestroyObject goal that asks for that kind.
+		/// </summary>
+		public Task AdvanceDestroyGoals(INetworkClient client, uint displayId)
+		{
+			return Advance(client, QuestGoalType.DestroyObject, null!, displayId);
+		}
+
+		/// <summary>
 		///     The player used a world object - a door, a gate, a lever: completes any active goal that is about using that
 		///     object. Called from the same <c>UseDynel</c> choke point the escort hand-off uses, on the begin phase only.
 		/// </summary>
@@ -621,6 +630,7 @@ namespace Faolan.GameServer.Quest
 					QuestGoalType.LootFromNpc => QuestProgress.MatchingLootGoal(def.Goals, targetName, targetTemplateId ?? 0, npcTemplateId),
 					QuestGoalType.Escort      => QuestProgress.MatchingEscortGoal(def.Goals, targetTemplateId ?? 0),
 					QuestGoalType.UseWorldObject => QuestProgress.MatchingUseObjectGoal(def.Goals, targetTemplateId ?? 0),
+					QuestGoalType.DestroyObject => QuestProgress.MatchingDestroyGoal(def.Goals, targetTemplateId ?? 0),
 					_                         => await FirstOpenGoal(character.Id, quest, def, Talks())
 				};
 

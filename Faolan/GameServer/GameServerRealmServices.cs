@@ -86,6 +86,8 @@ namespace Faolan.GameServer
 			services.AddSingleton<WorldBroadcaster>();
 			services.AddSingleton<NpcBroadcaster>();
 			services.AddSingleton<LootBroadcaster>();
+			// Breaking a hut or a wall credits a destroy goal, so it follows the quest services; combat swings into it.
+			services.AddSingleton<DestructibleService>();
 			services.AddSingleton<QuestOutbound>();
 			services.AddSingleton<IQuestOutbound>(sp => sp.GetRequiredService<QuestOutbound>());
 			services.AddSingleton<WorldObjectService>();
@@ -164,7 +166,7 @@ namespace Faolan.GameServer
 					sp.GetRequiredService<QuestProgressionService>(), sp.GetRequiredService<ILogger>(), sp.GetRequiredService<LevelUpService>(),
 					sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<FatalityService>(), sp.GetRequiredService<FactionService>(), sp.GetRequiredService<WorldBroadcaster>(),
 					sp.GetRequiredService<ICsPlayerAgentDispatcher>(), sp.GetRequiredService<SpellPoolEffects>(), sp.GetRequiredService<BuffTickService>(),
-					sp.GetRequiredService<IConfiguration>().ContentKillStreaks);
+					sp.GetRequiredService<DestructibleService>(), sp.GetRequiredService<IConfiguration>().ContentKillStreaks);
 				sp.GetRequiredService<LevelUpOutbound>().BindReseed(combat.ReseedFromMaxStats);
 				return combat;
 			});

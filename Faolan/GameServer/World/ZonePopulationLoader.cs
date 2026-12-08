@@ -479,17 +479,31 @@ namespace Faolan.GameServer.World
 				return;
 
 			var zone = _sim.World.ZoneFor(mapId, instanceId);
+			var breakables = await _world.GetDestructibleTypes();
 			zone.WorldObjects =
 			[
-				.. (await _world.GetWorldObjects(mapId)).Select(row => new LiveWorldObject(zone.AllocateHandle(), row)
+				.. (await _world.GetWorldObjects(mapId)).Select(row =>
 				{
+					// A destructible whose kind a capture saw broken can be broken here; any other stays inert.
+					var breakable = WorldObjectColumns.IsDestructible(row.SubOpcode) && breakables.TryGetValue(row.GeometryAssetId, out var kind)
+						? kind
+						: null;
+					var obj = new LiveWorldObject(zone.AllocateHandle(), row)
+					{
+						Breakable = breakable
+					};
+
 					// A harvest node starts full on every zone load. Retail's nodes are shared across the whole
 					// playfield and regrow, and neither the sharing nor a respawn cadence is measured, so a fresh zone
 					// giving a full node is the closest honest model and means a harvested node comes back rather than
-					// being gone for good. Null for everything that is not a node.
-					Health = HarvestCatalog.IsHarvestable(row.DisplayCategory, row.DisplayId)
+					// being gone for good. A breakable object starts at the health its spawn states. Null for
+					// everything else.
+					obj.Health = HarvestCatalog.IsHarvestable(row.DisplayCategory, row.DisplayId)
 						? HarvestCatalog.NodeMaxHealth
-						: null
+						: breakable != null
+							? obj.MaxHealth
+							: null;
+					return obj;
 				})
 			];
 		}
