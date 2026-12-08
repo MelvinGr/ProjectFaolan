@@ -28,7 +28,8 @@ See also `docs/re/quests-and-combat.md`.
    (`BehaviorAcks.EchoAck`).
 2. **Air swings (no target) get exactly that and nothing else** - armed and unarmed alike.
 3. **Targeted armed hits** additionally get the result-block ack variant (the 81-byte block with the
-   damage slot and the `0x06 000000CB` constant - `SendNormalAttackResponse`), then `DamageResultIIR
+   damage slot - on the wire scale, display x100, like `DamageResultIIR`'s - and the `0x06 000000CB` constant -
+   `SendNormalAttackResponse`), then `DamageResultIIR
    (0xFEC4158A)` + the target's vitals application. No `EnergyIIR (0x40749B8A)` follows: it carries the sprint
    pool, not stamina, and loading a stamina value into the client's pool empties the sprint bar (`EnergyCodec`).
 4. **Targeted unarmed damage is not captured** (the capture's unarmed swings hit air); the server reuses

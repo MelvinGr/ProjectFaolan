@@ -476,8 +476,9 @@ namespace Faolan.GameServer.Combat
 			const DamageSchool school = DamageSchool.Crushing; // the player's physical-melee damage school (capture-derived)
 
 			// 1) BehaviorControlCenterIIR ack - releases the swing. The record (header, echoed args, 81-byte result
-			// block naming the victim) is BehaviorAcks.HitResultAck's.
-			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage, swingDirection,
+			// block naming the victim) is BehaviorAcks.HitResultAck's. Its damage is on the wire scale, like the
+			// DamageResult's: retail's captured acks state the hit x100 (0x16B0, BehaviorAcksTests).
+			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, swingDirection,
 				comboStep: combo is { StepCount: > 1 }));
 
 			// 2) DamageResultIIR - the hit / floating number (crits are just a bigger number, same school).
@@ -1275,6 +1276,8 @@ namespace Faolan.GameServer.Combat
 			uint? targetHandle = null)
 		{
 			var playerHandle = targetHandle ?? client.Session.Character.Id;
+			// The hit result's damage is on the wire scale (display x100), like the DamageResult's.
+			damage *= VitalsWireScale;
 			// args.f1 (bcc_action_id) is the swing animation, not an ability id (an ability id there plays the player's
 			// hit-react and audio but leaves the NPC body un-animated). It comes from the NPC's swing family and the
 			// direction drawn, so the animation and the result's direction code agree; an id outside the creature's
