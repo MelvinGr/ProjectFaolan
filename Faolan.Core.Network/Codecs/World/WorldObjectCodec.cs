@@ -46,13 +46,18 @@ namespace Faolan.Core.Network.Codecs.World
 		///     The same idea for a destructible's health bar: null writes the captured word, which is what the round-trip
 		///     and import paths want.
 		/// </param>
+		/// <param name="look">
+		///     The object's live look, stated in place of the row's mesh, base animation and collision: a broken
+		///     destructible spawns as its Break steps left it. Null writes the row's own.
+		/// </param>
 		/// <exception cref="InvalidOperationException">
 		///     The row is not lifted (it has no display element), i.e. it was only partially imported.
 		/// </exception>
-		public static byte[] Build(WorldObject row, uint handle, uint playfieldInstance = 0, bool isClosed = true, uint? currentHealth = null)
+		public static byte[] Build(WorldObject row, uint handle, uint playfieldInstance = 0, bool isClosed = true, uint? currentHealth = null,
+			WorldObjectLook? look = null)
 		{
 			ArgumentNullException.ThrowIfNull(row);
-			return Build(row, handle, row.Position, row.Rotation, WorldObjectColumns.TypeTagForClass(row.SubOpcode), playfieldInstance, isClosed, currentHealth);
+			return Build(row, handle, row.Position, row.Rotation, WorldObjectColumns.TypeTagForClass(row.SubOpcode), playfieldInstance, isClosed, currentHealth, look);
 		}
 
 		/// <summary>
@@ -60,9 +65,9 @@ namespace Faolan.Core.Network.Codecs.World
 		///     with no captured world-object row behind it (LootContainerTemplate).
 		/// </summary>
 		public static byte[] Build(WorldObject row, uint handle, ProtoVec3 position, ProtoQuat rotation, uint typeTag, uint playfieldToken, bool isClosed = true,
-			uint? currentHealth = null)
+			uint? currentHealth = null, WorldObjectLook? look = null)
 		{
-			return Build(ToIir(row, handle, position, rotation, typeTag, playfieldToken, isClosed, currentHealth));
+			return Build(ToIir(row, handle, position, rotation, typeTag, playfieldToken, isClosed, currentHealth, look));
 		}
 
 		public static WorldObjectIIR Parse(in ReadOnlySpan<byte> data)
@@ -99,7 +104,7 @@ namespace Faolan.Core.Network.Codecs.World
 		// The row -> value mapping the delegating Build overloads use. Stays private rather than becoming a second
 		// encoder.
 		private static WorldObjectIIR ToIir(WorldObject row, uint handle, ProtoVec3 position, ProtoQuat rotation, uint typeTag, uint playfieldToken, bool isClosed,
-			uint? currentHealth)
+			uint? currentHealth, WorldObjectLook? look)
 		{
 			if (row?.DisplayKind == null)
 				throw new InvalidOperationException(
@@ -116,8 +121,8 @@ namespace Faolan.Core.Network.Codecs.World
 				PlayfieldInstance = playfieldToken
 			}.ToProtobuf();
 
-			var identity = SimpleDynelIdentityCodec.Build(WorldObjectColumns.ToMessage(row, isClosed));
-			var geometry = WorldObjectGeometryColumns.ToWire(row, currentHealth); // the bounds record plus the per-class trailer
+			var identity = SimpleDynelIdentityCodec.Build(WorldObjectColumns.ToMessage(row, isClosed, look));
+			var geometry = WorldObjectGeometryColumns.ToWire(row, currentHealth, look); // the bounds record plus the per-class trailer
 
 			// A container's trailer is its loot contents, which are session state and are not persisted: every chest
 			// spawns with the same clean empty scaffold a dropped bag gets, and WithLootContents splices the live cash and
@@ -133,4 +138,25 @@ namespace Faolan.Core.Network.Codecs.World
 	// One world object's full-update record. `Tail` is everything after the transform - the identity message, the
 	// geometry record and (for a container) the loot contents - carried verbatim by the family codec.
 	public sealed record WorldObjectIIR(uint SubOpcode, uint TypeTag, uint Handle, byte Env, byte[] Transform, byte[] Tail);
+
+	/// <summary>
+	///     The part of a world object's spawn that its visual changes rewrite: the mesh pair (<c>ChangeMesh</c>), the
+	///     resting animation (<c>SetBaseAnim</c>, the geometry record's name) and the collision mesh (<c>SetKdTree</c>,
+	///     the identity's field 1).
+	/// </summary>
+	/// <remarks>
+	///     A spawn states the object as it stands now, with nothing sent after it: the Acheronian weak gate re-spawns
+	///     broken with base animation <c>object_breakingdown</c>, collision 0 and health 0 - its Break steps' end state -
+	///     and no visual change follows (10-13 barbarian fr14073/27967/30706/32119, 18-20 barbarian handle 0x44DF
+	///     fr63605-90862; intact at 10-13 fr4543).
+	/// </remarks>
+	public sealed record WorldObjectLook(uint GeometryAssetId, uint GeometryAssetType, string? BaseAnim, uint Kdtree)
+	{
+		/// <summary>The look the row was captured with.</summary>
+		public static WorldObjectLook Of(WorldObject row)
+		{
+			ArgumentNullException.ThrowIfNull(row);
+			return new WorldObjectLook(row.GeometryAssetId, row.GeometryAssetType, row.GeometryName, row.Kdtree);
+		}
+	}
 }

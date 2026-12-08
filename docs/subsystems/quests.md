@@ -83,7 +83,7 @@ mechanism itself is real.
 | `UseItem` | `UseInventoryItem`, on the right-click that applies the item's own effect | `TrailingRefId == item template id` |
 | `UseWorldObject` | the `UseDynel` handler, on any phase of a world-object use (only the begin phase says "It is locked") | `TargetWorldObjectId == the used object`, plus `QuestItemId` held if it names one |
 | `SelectNpc` | the `LookAtIIR` handler, when the player targets an NPC (no greeting or range involved) | the target template, `TargetName` as fallback. Typed from the client's find kind (`QuestGoalKind.FindNpc`, tag 8): "The Doomed Prisoners" (12943) ticks each prisoner on its select |
-| `DestroyObject` | `DestructibleService`, when a swing takes a destructible world object's health to zero | `TrailingRefId == the broken object's WorldObject.DisplayId` — the kind, not one placement. Typed from the client's destroy kind (`QuestGoalKind.DestroyObject`, tag 25) by `QuestGoalWiring.TypeDestroyGoalsFromKind`: "Getting a Shaman's Attention" (12879) goal 4507 counts five Pict Huts (DisplayId 3487993) |
+| `DestroyObject` | `DestructibleService`, when a swing takes a destructible world object's health to zero | `TrailingRefId == the broken object's WorldObject.DisplayId` — the kind, not one placement. Typed from the client's destroy kind (`QuestGoalKind.DestroyObject`, tag 25) by `QuestGoalWiring.TypeDestroyGoalsFromKind` |
 
 **`UseItem` is not `CollectItem` with a different name.** A collect is satisfied by holding the item; a use, by
 consuming it. The one shipped `Use` goal — *"Use the Vial to Capture
@@ -572,7 +572,7 @@ the item arriving in the backpack:
 |---|---:|---|
 | `20` `Deliver` | 13 | the item is handed over — obtaining it starts the objective |
 | `5` `Craft` | 9 | *"Make Visionwine"* — a bought Visionwine is not a made one |
-| `25` `DestroyObject` | 11 | destroying an object does not put it in your bag, so it can only ever be wrong |
+| `25` `DestroyObject` | 9 | destroying an object does not put it in your bag, so it can only ever be wrong |
 | `10` `Use` | 1 | *"Use the Vial to Capture Gas"* |
 | `24` `Investigate` | 1 | typed `ReachArea` instead, below |
 
@@ -586,10 +586,9 @@ stuck) rather than silently completing.
 with the gateway rather than proximity; we hold no world object at that marker to interact with — map 2090's
 `WorldObject` rows are all worn NPC gear — so a reach is the only trigger the data supports, and it errs toward
 completing on something a player cannot do without going there. `Craft` and `Use` still have no trigger.
-`DestroyObject` has one (above), and all eleven of its goals are typed; a goal completes only where we hold a
-breakable object of its kind, which today is goal 4507's Pict Huts in the Acheronian Ruins. Goal 4508's Acheronian
-Standing Stones (DisplayId 3487995) are spawned but have no harvested break, and the rest sit on maps
-3034/3044/3045/6130, for which we hold no world objects at all.
+`DestroyObject` has one (above), and the seed's nine destroy goals are all typed - the seven "Destroy Bowl of Set"
+goals of 13473 and the two wolf goals of 16183. A goal completes only where we hold a breakable object of its kind,
+and these sit on maps 3034/3044/3045/6130, for which we hold no world objects at all.
 
 ### "No trigger" is a value — `QuestGoalType.None`, and `Kill` is not the default
 

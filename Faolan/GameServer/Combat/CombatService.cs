@@ -461,7 +461,7 @@ namespace Faolan.GameServer.Combat
 				var objectDamage = DestructibleService.WireDamage(damage);
 				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, objectDamage, objectSwing,
 					comboStep: combo is { StepCount: > 1 }, destructible: true));
-				await _destructibles.Hit(client, breakable, objectDamage, DamageSchool.Crushing);
+				await _destructibles.Hit(client, breakable, objectDamage);
 				return true;
 			}
 
@@ -526,7 +526,7 @@ namespace Faolan.GameServer.Combat
 			{
 				if (_destructibles.CanHit(client, breakable))
 					await _destructibles.Hit(client, breakable, DestructibleService.WireDamage((uint)CombatResolver.ResolveSpellDamage(
-						BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail), client.Session.Character.Level)), DamageSchool.Crushing);
+						BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail), client.Session.Character.Level)));
 				return;
 			}
 
@@ -740,6 +740,21 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     The handle a swing lands on. A swing at a destructible may or may not name it in its args: the 18-20
+		///     barbarian's swings at a hut name <c>0000C879 000044E2</c> (fr101559, fr101590), while the 15-17
+		///     barbarian's swings at the Mausoleum wall carry no <c>SpellTarget</c> (fr91605 select, fr91607 swing) yet
+		///     lock and break it, the client naming the object only in the <c>LookAtIIR</c> that selects it. So a swing
+		///     with no target falls back to the selection - but only when the selection is a breakable object, since an
+		///     empty target at an NPC is the air swing it looks like.
+		/// </summary>
+		private uint SwingTarget(INetworkClient client, uint targetHandle)
+		{
+			return targetHandle == 0 && client.Session.SelectedTargetHandle is { } selected and not 0 && _destructibles.Resolve(client, selected) != null
+				? selected
+				: targetHandle;
+		}
+
+		/// <summary>
 		///     Whether the swing can reach its named target. The target handle is the client's and nothing else bounds
 		///     it: `CombatTargeting` exempts the primary from the cleave cone on purpose (you face what you selected, so
 		///     cone-testing it would reject a legitimate swing), so the distance is checked here.
@@ -763,20 +778,6 @@ namespace Faolan.GameServer.Combat
 		///         evidence for a non-biting gate has to appear.
 		///     </para>
 		/// </remarks>
-		/// <summary>
-		///     The handle a swing lands on. A swing at a destructible names no target in its args: the client names the
-		///     object only in the <c>LookAtIIR</c> selecting it, and retail's swings on the Mausoleum wall carry no
-		///     <c>SpellTarget</c> (15-17 barbarian fr91605 select, fr91607 swing) yet lock and break it. So a swing with no
-		///     target falls back to the selection - but only when the selection is a breakable object, since an empty
-		///     target at an NPC is the air swing it looks like.
-		/// </summary>
-		private uint SwingTarget(INetworkClient client, uint targetHandle)
-		{
-			return targetHandle == 0 && client.Session.SelectedTargetHandle is { } selected and not 0 && _destructibles.Resolve(client, selected) != null
-				? selected
-				: targetHandle;
-		}
-
 		private bool WithinMeleeReach(INetworkClient client, uint targetHandle)
 		{
 			var attacker = _sim.PlayerWorldEntity(client);

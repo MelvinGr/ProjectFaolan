@@ -112,6 +112,7 @@ namespace Faolan.Core.Network.Codecs.World
 		///     open in another. It defaults to closed, the resting state and the state all 2400 shipped objects were
 		///     captured in, and the live world overrides it per object (LiveWorldObject.IsClosed).
 		/// </param>
+		/// <param name="look">The live collision mesh (<see cref="WorldObjectLook" />); null writes the row's.</param>
 		/// <remarks>
 		///     Kdtree is always 0 on world dynels; the nullable columns are emitted only when present, reproducing the
 		///     captured field set. Field 12 is written only when closed - retail omits it on an open door, so "absent"
@@ -122,11 +123,11 @@ namespace Faolan.Core.Network.Codecs.World
 		///         layer to the protobuf message type.
 		///     </para>
 		/// </remarks>
-		public static ProtoSimpleDynelIIR ToMessage(WorldObject row, bool isClosed = true)
+		public static ProtoSimpleDynelIIR ToMessage(WorldObject row, bool isClosed = true, WorldObjectLook? look = null)
 		{
 			var message = new ProtoSimpleDynelIIR
 			{
-				Kdtree = row.Kdtree,
+				Kdtree = look?.Kdtree ?? row.Kdtree,
 				Name = row.Name,
 				DisplayName = WorldObjectDisplay.ToWire(row),
 				CarsGroup = row.CarsGroup

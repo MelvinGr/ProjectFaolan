@@ -337,34 +337,45 @@ Acheronian Ruins, the Mausoleum wall, the weak gates, the cocoons. A swing whose
 the player's zone goes to `DestructibleService` instead of the entity path. Retail's order, from ten hut swings in an
 18-20 barbarian capture and two on the wall in a 15-17 one [V1: Faolan.Importer/Extractors/DestructibleExtractor.cs]:
 
-| moment | what goes out |
+| moment | what goes out, to everyone who sees the object |
 |---|---|
-| every landed swing | the swing's ack, whose result names class `0xC879` with words 0 and 1 around the damage (an NPC result carries 1 and 2; all 12 results on a destructible in the corpus) — `BehaviorAcks.DestructibleResult`. No `DamageResultIIR` goes to the attacker. Other viewers get a `StatDamageIIR` on the object (`StatDamages.OnDestructible`) |
-| the first landed swing | `LockedToChangedIIR` locking the object to the player, then the kind's Hit steps |
-| health reaches 0 | `LockedToChangedIIR` to nobody, the kind's Break steps, and the player's `DestroyObject` quest goal ticks |
-| about 60 s later | the kind's Restore steps |
+| every landed swing | the swing's ack, whose result names class `0xC879` with words 0 and 1 around the damage (an NPC result carries 1 and 2; all 12 results on a destructible in the corpus) — `BehaviorAcks.DestructibleResult`; no `DamageResultIIR` goes to the attacker. Then `StatIIR` `HealthCurrent` with the object's new health |
+| the first landed swing | after that stat, `LockedToChangedIIR` locking the object to the player, then the kind's Hit steps (18-20 fr75678/75683) |
+| health reaches 0 | `StatIIR` `HealthCurrent` 0, `LockedToChangedIIR` to nobody, the player's `DestroyObject` goal, then the kind's Break steps (fr75712-75716) |
+| `RespawnSeconds` later | the kind's Restore steps, then `StatIIR` `HealthCurrent` at full (fr77920; 10-13 fr9095) |
 
-A swing at a destructible names no target in its args: the client names the object only in the `LookAtIIR`
-selecting it (15-17 barbarian fr91605 select, fr91607 swing), so a swing with no target lands on the selection when
-that is a breakable object.
+No `StatDamageIIR` goes to the watchers of a melee hit: the one capture of another player's swings on a hut (10-13
+barbarian fr6877/6879, 7204/7208) carries the stat, the lock and the visual steps and nothing else. Every
+`StatDamageIIR` on a destructible in the corpus is an ability or a spell (school 4 on the weak gate at 10-13 fr7555,
+schools 7 and 10 for the necromancer).
+
+A swing at a destructible may or may not name it in its args: the 18-20 barbarian's swings at a hut name
+`0000C879 000044E2` (fr101559, fr101590), while the 15-17 barbarian's swings at the Mausoleum wall carry no target
+(fr91605 select, fr91607 swing). A swing with no target lands on the selection when that is a breakable object.
 
 Health is the spawn trailer's (current, max) pair (`WorldObjectGeometryColumns.HealthCurrentWord` /
 `HealthMaxWord`) in wire units; a hut has 10000 and broke on its second swing (6721 + 5902), the Mausoleum wall 18500.
 The combat model works in display units (an NPC's health is its wire `Life` / 100), so a swing's damage on an object
-is scaled up by the health stat's display scale (`DestructibleService.WireDamage`) for both the ack and the health.
-After each hit the object's `HealthCurrent` stat goes to everyone who sees it, the harvest nodes' shape, since that is
-what the client's health bar reads; retail sends a melee attacker nothing past the ack, and without it the bar stays
-full. The visual steps are content, not
-code: the `destructibles` importer module harvests them per intact `GeometryAssetId` into `DestructibleTypes` /
-`DestructibleVisualSteps`, taking each phase's modal sequence and the median restore time. The Pict Hut (221312) is
-ChangeMesh to the damaged mesh plus a particle on the hit, the rubble mesh on the break, and the intact mesh and its
-collision back on the restore, 60.2 s after the break over six rebuilds.
+is scaled up by the health stat's display scale (`DestructibleService.WireDamage`) for both the ack and the health. The
+visual steps are content, not code: the `destructibles` importer module harvests them per intact `GeometryAssetId`
+into `DestructibleTypes` / `DestructibleVisualSteps`, taking each phase's modal sequence and the median restore time.
+The Pict Hut (221312) is ChangeMesh to the damaged mesh plus a particle on the hit, the rubble mesh on the break, and
+the intact mesh and its collision back on the restore, 60.2 s after the break over six rebuilds.
 
-Only the hut was captured standing again. A kind with no harvested restore comes back after the same 60.2 s by being
-streamed afresh (a quit and a FullUpdate from its row), so one player's break never locks the next player out of the
-goal. A player who streams a broken object in late receives its Break steps once the spawn has settled, through the
-same deferred path as the quest-gated chain wall (`WorldBroadcaster.FlushPendingQuestObjectEffects`). The lock is
-released when its holder is no longer near the object.
+Only the hut was captured standing again. A kind with no harvested restore stays broken: the Acheronian weak gate
+re-spawns broken more than 16 minutes after its break (10-13 barbarian, handle 0x76DE, fr7555 break, re-spawns
+fr14073-32119), and in every 18-20 spawn of handle 0x44DF. With no zone reload modelled, it stays down until a restart.
+Open work tracked in #60.
+
+A broken object reaches a late viewer through its spawn alone; nothing follows it. The spawn states the object as its
+Break steps left it (`LiveWorldObject.Look`, `WorldObjectLook`): `SetBaseAnim` sets the geometry record's resting
+animation, `SetKdTree` the identity's collision mesh (field 1), `ChangeMesh` the mesh pair, and the health word is 0.
+Built from the intact weak gate's row, that is the captured broken spawn to the byte (10-13 fr4543 intact, fr14073
+broken; `DestructibleTests`). No broken spawn of a mesh-swapping kind was captured, so the hut's folded `ChangeMesh`
+is unverified. Open work tracked in #62.
+
+The first hit's lock holds until the object breaks, and nobody else can hit it meanwhile. No capture shows a lock
+released any other way. Open work tracked in #61.
 
 A standing breakable object blocks NPC sight: the baked collision is the map's static geometry and holds no dynel,
 so aggro and call-for-help also test the eye-line against each intact breakable's bounding box (the row's local
@@ -372,7 +383,7 @@ so aggro and call-for-help also test the eye-line against each intact breakable'
 cocoon-sized object hides nobody. A broken one no longer blocks.
 
 The reach is `DestructibleService.Reach`, the swing reach plus 4 u for the object's footprint, since a hut's origin is
-its centre; it is provisional.
+its centre; it is provisional. Open work tracked in #59.
 
 ## The swing's own reach
 

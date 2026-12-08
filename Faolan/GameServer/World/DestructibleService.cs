@@ -18,32 +18,29 @@ namespace Faolan.GameServer.World
 	///     that type's visual steps, played as retail sent them.
 	/// </summary>
 	/// <remarks>
-	///     Retail's order, an 18-20 barbarian capture's ten hut swings:
+	///     Retail's order, to everyone watching the object (18-20 barbarian, ten hut swings; 10-13 barbarian, another
+	///     player's hut seen from outside):
 	///     <code>
-	///     first landed hit   LockedToChanged(object -> the player) + the Hit steps
-	///     every hit          the swing's ack names the object (class c879) and the damage; no DamageResult
-	///     health reaches 0   LockedToChanged(object -> nobody) + the Break steps + the DestroyObject goal ticks
-	///     ~60 s later        the Restore steps (the kind's harvested RespawnSeconds)
+	///     every landed hit   the swing's ack names the object (class c879) and the damage; no DamageResult
+	///                        StatIIR HealthCurrent (the object's new health)
+	///     the first hit      ... then LockedToChanged(object -> the player) and the Hit steps (fr75678/75683)
+	///     health reaches 0   StatIIR HealthCurrent 0, LockedToChanged(object -> nobody), the DestroyObject goal,
+	///                        then the Break steps (fr75712-75716)
+	///     RespawnSeconds on  the Restore steps, then StatIIR HealthCurrent at full (fr77920)
 	///     </code>
-	///     The other players watching see each hit as a <c>StatDamageIIR</c> on the object.
-	///     A broken object refuses further swings until it is restored, and a locked one belongs to the player who
-	///     locked it.
+	///     No <c>StatDamageIIR</c> reaches the watchers of a melee hit: the one capture of another player's swings on a
+	///     hut (10-13 fr6877/6879, 7204/7208) carries none. A broken object refuses further swings, and a kind with no
+	///     captured restore stays broken until its zone reloads (<see cref="DestructibleType" />). A locked object
+	///     belongs to the player who locked it until it breaks.
 	/// </remarks>
 	public sealed class DestructibleService
 	{
 		/// <summary>
 		///     How far from an object's origin a swing still reaches it. Provisional: the swing's own reach
 		///     (<see cref="CombatTargeting.SwingReach" />) plus room for the object's footprint, since a hut's origin is
-		///     its centre and the player stands at its wall. Open work tracked in Gitea (destructible reach).
+		///     its centre and the player stands at its wall. Open work tracked in #59.
 		/// </summary>
 		public const float Reach = CombatTargeting.SwingReach + 4f;
-
-		/// <summary>
-		///     How long a broken object whose kind was never seen restored stays down: the Pict Hut's measured 60.2 s
-		///     median. Only the hut was captured standing again; the Mausoleum wall, the weak gates and the cocoons were
-		///     left behind broken, and leaving them down until a restart would lock every later player out of the goal.
-		/// </summary>
-		public const float FallbackRespawnSeconds = 60.2f;
 
 		/// <summary>
 		///     A swing's damage on the scale a destructible's health is on. The combat model works in display units
@@ -91,20 +88,8 @@ namespace Faolan.GameServer.World
 		{
 			var player = _sim.PlayerWorldEntity(client);
 			var characterId = client.Session.Character?.Id ?? 0;
-			if (player == null || obj.IsBroken)
+			if (player == null || obj.IsBroken || obj.LockedTo is { } owner && owner != characterId)
 				return false;
-
-			// A lock outlives nobody: the holder who walked off, logged out or died no longer keeps the object, and it
-			// takes back its full health for whoever hits it next.
-			var zone = _sim.World.ZoneForEntity(player);
-			if (obj.LockedTo is { } owner && owner != characterId)
-			{
-				if (zone.PlayersInRange(obj.Position, Reach).Any(p => p.Client?.Session.Character?.Id == owner))
-					return false;
-
-				obj.LockedTo = null;
-				obj.Health = obj.MaxHealth;
-			}
 
 			var distance = Vector3.Distance(player.Position, obj.Position);
 			if (distance <= Reach)
@@ -116,10 +101,11 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     One landed swing of <paramref name="damage" /> on <paramref name="obj" />, after its ack has gone out: locks
-		///     it on the first hit, breaks it when its health runs out, and credits the player's destroy goal.
+		///     One landed swing of <paramref name="damage" /> on <paramref name="obj" />, after its ack has gone out: states
+		///     the new health, locks the object on the first hit, breaks it when its health runs out, and credits the
+		///     player's destroy goal - in retail's order (see the class remarks).
 		/// </summary>
-		public async Task Hit(INetworkClient client, LiveWorldObject obj, uint damage, DamageSchool school)
+		public async Task Hit(INetworkClient client, LiveWorldObject obj, uint damage)
 		{
 			var player = _sim.PlayerWorldEntity(client);
 			var characterId = client.Session.Character?.Id ?? 0;
@@ -127,6 +113,12 @@ namespace Faolan.GameServer.World
 				return;
 
 			var zone = _sim.World.ZoneForEntity(player);
+			var health = obj.Health ?? obj.MaxHealth ?? 0;
+			obj.Health = health > damage ? health - damage : 0;
+			await _objects.BroadcastNodeHealth(client, obj, obj.Health.Value);
+			_logger.LogDebug("Destructible: {Player} hit '{Object}' 0x{Handle:X8} for {Damage}; {Health}/{Max} left.", client.Session.Character?.Name, obj.Row.Name,
+				obj.Handle, damage, obj.Health, obj.MaxHealth);
+
 			if (obj.LockedTo == null)
 			{
 				obj.LockedTo = characterId;
@@ -136,30 +128,27 @@ namespace Faolan.GameServer.World
 				await _objects.PlayDestructiblePhase(zone, obj, DestructiblePhase.Hit);
 			}
 
-			await _objects.BroadcastDestructibleDamage(zone, obj, characterId, damage, school);
-
-			var health = obj.Health ?? obj.MaxHealth ?? 0;
-			obj.Health = health > damage ? health - damage : 0;
-			// The health bar: retail sends a melee attacker nothing past the ack, but the object's HealthCurrent stat is
-			// what the client reads the bar from (the harvest nodes' shape), so without it the bar stays full.
-			await _objects.BroadcastNodeHealth(client, obj, obj.Health.Value);
-			_logger.LogDebug("Destructible: {Player} hit '{Object}' 0x{Handle:X8} for {Damage}; {Health}/{Max} left.", client.Session.Character?.Name, obj.Row.Name,
-				obj.Handle, damage, obj.Health, obj.MaxHealth);
 			if (obj.Health > 0)
 				return;
 
 			obj.IsBroken = true;
 			await _objects.BroadcastDestructibleLock(zone, obj, 0);
 			obj.LockedTo = null;
-			await _objects.PlayDestructiblePhase(zone, obj, DestructiblePhase.Break);
-			var seconds = obj.Breakable?.RespawnSeconds ?? FallbackRespawnSeconds;
-			zone.ScheduleDestructibleRestore(obj, seconds);
-
-			_logger.LogInformation("Destructible: {Player} broke '{Object}' 0x{Handle:X8}; it stands again in {Seconds:F1}s.", client.Session.Character?.Name, obj.Row.Name,
-				obj.Handle, seconds);
-
 			if (obj.Row.DisplayId is { } displayId)
 				await _quests.AdvanceDestroyGoals(client, displayId);
+			await _objects.PlayDestructiblePhase(zone, obj, DestructiblePhase.Break);
+
+			if (obj.Breakable?.RespawnSeconds is { } seconds)
+			{
+				zone.ScheduleDestructibleRestore(obj, seconds);
+				_logger.LogInformation("Destructible: {Player} broke '{Object}' 0x{Handle:X8}; it stands again in {Seconds:F1}s.", client.Session.Character?.Name,
+					obj.Row.Name, obj.Handle, seconds);
+			}
+			else
+			{
+				_logger.LogInformation("Destructible: {Player} broke '{Object}' 0x{Handle:X8}; its kind was never captured standing again, so it stays down.",
+					client.Session.Character?.Name, obj.Row.Name, obj.Handle);
+			}
 		}
 	}
 }

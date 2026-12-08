@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using Faolan.Core.Database.Interfaces;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
 
@@ -67,8 +68,36 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public uint? MaxHealth => TrailerWord(WorldObjectGeometryColumns.HealthMaxWord);
 
-		/// <summary>The health its spawn was captured at - the trailer's current word.</summary>
-		public uint? SpawnHealth => TrailerWord(WorldObjectGeometryColumns.HealthCurrentWord);
+		/// <summary>
+		///     How a spawn draws the object now: a broken one as its kind's Break steps left it, null (the row's own
+		///     look) otherwise.
+		/// </summary>
+		/// <remarks>
+		///     A spawn is the whole of what a late viewer learns - retail sends no visual change after a broken object's
+		///     spawn - so the Break steps are folded into it: <c>SetBaseAnim</c> sets the resting animation,
+		///     <c>SetKdTree</c> the collision mesh and <c>ChangeMesh</c> the mesh pair. The weak gate confirms the first
+		///     two (see <see cref="WorldObjectLook" />); no broken spawn of a mesh-swapping kind (the Pict Hut) was
+		///     captured, so its folded <c>ChangeMesh</c> rests on the kind's meaning - the spawn's geometry pair is the
+		///     pair <c>ChangeMesh</c> replaces.
+		/// </remarks>
+		public WorldObjectLook? Look => IsBroken && Breakable != null ? Fold(DestructiblePhase.Break) : null;
+
+		private WorldObjectLook Fold(DestructiblePhase phase)
+		{
+			var look = WorldObjectLook.Of(Row);
+			foreach (var step in Breakable!.Steps.Where(st => st.Phase == phase).OrderBy(st => st.Sequence))
+			{
+				look = (DynelVisualChange)step.Kind switch
+				{
+					DynelVisualChange.SetBaseAnim => look with { BaseAnim = step.Name },
+					DynelVisualChange.SetKdTree => look with { Kdtree = step.Word0 },
+					DynelVisualChange.ChangeMesh => look with { GeometryAssetId = step.Word0, GeometryAssetType = step.Word1 },
+					_ => look
+				};
+			}
+
+			return look;
+		}
 
 		/// <summary>
 		///     Whether the segment from <paramref name="from" /> to <paramref name="to" /> (world space) passes through

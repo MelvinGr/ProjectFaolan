@@ -194,13 +194,14 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		private static readonly TimeSpan QuestEffectSettleTime = TimeSpan.FromSeconds(1.5);
 
-		// Records the quest-gated and broken objects just streamed to this player, so the next settled move sends their
-		// effects: a spawn states the intact object, and only the visual changes after it say it is down.
+		// Records the quest-gated objects just streamed to this player, so the next settled move sends their effects. A
+		// broken destructible is not one of them: its spawn already states it broken (LiveWorldObject.Look), and retail
+		// sends nothing after it.
 		private static void MarkQuestObjectEffectsPending(WorldEntity player, IEnumerable<LiveWorldObject> streamed)
 		{
 			foreach (var obj in streamed)
 			{
-				if (obj.Row.EffectQuestId == null && !obj.IsBroken)
+				if (obj.Row.EffectQuestId == null)
 					continue;
 
 				if (player.Knowledge.PendingQuestObjectEffects.Count == 0)
@@ -211,7 +212,7 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     Sends the after-quest effects of the quest-gated objects streamed to this player since the last flush,
-		///     once they have had time to build - a broken Pict Hut, or the beach chain-wall dropping its collision for a player on or past the
+		///     once they have had time to build - the beach chain-wall dropping its collision for a player on or past the
 		///     Casilda escort. Called on the player's moves; a no-op until something is pending and settled.
 		/// </summary>
 		/// <remarks>
@@ -231,15 +232,6 @@ namespace Faolan.GameServer.World
 			{
 				if (!zone.TryGetWorldObject(handle, out var obj))
 					continue;
-
-				// A broken hut or wall streamed in while it is down: its kind's Break steps, so it is drawn as the rubble
-				// everyone else sees until its restore.
-				if (obj.IsBroken)
-				{
-					foreach (var change in WorldObjectService.DestructibleVisuals(obj, DestructiblePhase.Break))
-						await WorldIir.Send(client, SimpleDynelVisualChangeCodec.Build(change));
-					continue;
-				}
 
 				if (obj.Row.EffectQuestId is not { } quest)
 					continue;
@@ -286,23 +278,6 @@ namespace Faolan.GameServer.World
 			}
 		}
 
-		/// <summary>
-		///     Draws a world object afresh for everyone who can see it: a quit, then its FullUpdate from the live state.
-		///     For a destructible whose restore was never captured - the spawn is the one record known to draw it intact.
-		/// </summary>
-		public async Task RestreamWorldObject(Zone zone, LiveWorldObject obj)
-		{
-			var classWord = WorldObjectColumns.TypeTagForClass(obj.SubOpcode);
-			foreach (var viewer in zone.PlayersInRange(obj.Position, WorldSimulation.PlayerInterestRange))
-			{
-				if (viewer.Client?.Session.WorldEntered != true)
-					continue;
-
-				await SendWorldDespawn(viewer.Client, zone.PlayfieldToken, obj.Handle, classWord);
-				await viewer.Client.SendAsync(WorldObjectRpc(viewer.Client, obj, zone.PlayfieldToken));
-			}
-		}
-
 		// One static world object's FullUpdate, built from its columns and stamped with the live playfield token. The
 		// carrier's [u32 len] belongs to the sender, so it is written here rather than by the codec.
 		private static Rpc WorldObjectRpc(INetworkClient client, LiveWorldObject obj, uint playfieldToken)
@@ -311,7 +286,8 @@ namespace Faolan.GameServer.World
 				// The door state comes from the live object, not the row, so a door this zone has open streams open. So
 				// does a destructible's health: 142 of the 193 shipped harvest nodes were captured mid-harvest, so
 				// replaying the captured word would render most of a zone's nodes empty while the server holds them full.
-				s => s.WriteArrayUInt32Length(WorldObjectCodec.Build(obj.Row, obj.Handle, playfieldToken, obj.IsClosed, obj.Health)));
+				// And a broken destructible spawns as its break left it (LiveWorldObject.Look).
+				s => s.WriteArrayUInt32Length(WorldObjectCodec.Build(obj.Row, obj.Handle, playfieldToken, obj.IsClosed, obj.Health, obj.Look)));
 		}
 
 		/// <summary>

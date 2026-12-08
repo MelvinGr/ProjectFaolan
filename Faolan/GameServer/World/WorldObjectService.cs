@@ -533,17 +533,14 @@ namespace Faolan.GameServer.World
 
 				case DynelVisualStep.DestructibleRestore:
 				{
+					// Only a kind captured standing again is scheduled here (DestructibleService.Hit). Retail sends its
+					// Restore steps and then the full health (18-20 barbarian fr77920, 103402; 10-13 fr9095).
 					node.IsBroken = false;
 					node.LockedTo = null;
 					node.Health = node.MaxHealth;
+					await PlayDestructiblePhase(zone, node, DestructiblePhase.Restore);
 					if (node.MaxHealth is { } full)
 						await BroadcastToViewers(zone, node, StatCodec.Build(StatIirs.ForWorldObject(typeTag, node.Handle, CharacterStatId.HealthCurrent, full)));
-					// A kind seen rebuilt (the Pict Hut) plays retail's own restore; one never seen restored is spawned
-					// again, which draws it intact from its own row.
-					if (node.Breakable?.Steps.Any(st => st.Phase == DestructiblePhase.Restore) == true)
-						await PlayDestructiblePhase(zone, node, DestructiblePhase.Restore);
-					else
-						await _broadcaster.RestreamWorldObject(zone, node);
 					_logger.LogInformation("Destructible: '{Node}' 0x{Handle:X8} stands again.", row.Name, node.Handle);
 					break;
 				}
@@ -591,20 +588,6 @@ namespace Faolan.GameServer.World
 			}
 
 			return told;
-		}
-
-		/// <summary>
-		///     A hit on a breakable object, as the other players watching it see it. The attacker is left out: its own
-		///     swing's ack already states the damage, and retail sends it nothing more (18-20 barbarian, ten hut swings).
-		/// </summary>
-		public async Task BroadcastDestructibleDamage(Zone zone, LiveWorldObject node, uint attacker, uint damage, DamageSchool school)
-		{
-			var body = StatDamageCodec.Build(StatDamages.OnDestructible(node.Handle, damage, school, attacker));
-			foreach (var viewer in zone.PlayersInRange(node.Position, WorldSimulation.PlayerInterestRange))
-			{
-				if (viewer.Client?.Session.WorldEntered == true && viewer.Client.Session.Character?.Id != attacker)
-					await WorldIir.Send(viewer.Client, body);
-			}
 		}
 
 		private static Task BroadcastDynelVisual(Zone zone, LiveWorldObject node, SimpleDynelVisualChangeIIR change)

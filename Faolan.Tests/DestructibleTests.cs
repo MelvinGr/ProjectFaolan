@@ -5,14 +5,17 @@ using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
-using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
+using Faolan.Core.Extensions;
+using Faolan.Core.Network.Codecs.Spawn;
 using Faolan.GameServer.World;
 using Faolan.Importer.Extractors;
+using Faolan.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Faolan.Tests
@@ -165,6 +168,177 @@ namespace Faolan.Tests
 
 			Assert.False(zone.BreakableBlocksSight(new Vector3(230f, 11.3f, 222f), new Vector3(230f, 11.3f, 212f))); // past its end
 			Assert.False(zone.BreakableBlocksSight(new Vector3(215f, 11.3f, 212f), new Vector3(228f, 11.3f, 212f))); // in front of it
+		}
+		// The Pict Hut's harvested steps, as shipped (mesh 221312).
+		private static DestructibleType Hut() => new()
+		{
+			GeometryAssetId = 221312, RespawnSeconds = 60.2f,
+			Steps =
+			[
+				Step(DestructiblePhase.Hit, 0, DynelVisualChange.ChangeMesh, null, 221161, 1010030),
+				Step(DestructiblePhase.Hit, 1, DynelVisualChange.StartParticleEffect, null, 199613, 35),
+				Step(DestructiblePhase.Break, 0, DynelVisualChange.StopParticleEffect, null, 0),
+				Step(DestructiblePhase.Break, 1, DynelVisualChange.ChangeMesh, null, 221164, 1010030),
+				Step(DestructiblePhase.Break, 2, DynelVisualChange.StartParticleEffect, null, 199613, 35),
+				Step(DestructiblePhase.Restore, 0, DynelVisualChange.StopParticleEffect, null, 0),
+				Step(DestructiblePhase.Restore, 1, DynelVisualChange.ChangeMesh, null, 221312, 1010030),
+				Step(DestructiblePhase.Restore, 2, DynelVisualChange.SetKdTree, null, 221319)
+			]
+		};
+
+		// The weak gate's (mesh 213956): no restore was ever captured.
+		private static DestructibleType WeakGate() => new()
+		{
+			GeometryAssetId = 213956,
+			Steps =
+			[
+				Step(DestructiblePhase.Break, 0, DynelVisualChange.SetBaseAnim, "object_get_hit"),
+				Step(DestructiblePhase.Break, 1, DynelVisualChange.SetBaseAnim, "object_breakingdown"),
+				Step(DestructiblePhase.Break, 2, DynelVisualChange.SetKdTree, null, 0)
+			]
+		};
+
+		private static DestructibleVisualStep Step(DestructiblePhase phase, int sequence, DynelVisualChange kind, string? name, uint word0 = 0, uint word1 = 0) =>
+			new() { Phase = phase, Sequence = sequence, Kind = (uint)kind, Name = name, Word0 = word0, Word1 = word1 };
+
+		// A broken weak gate re-spawns as its Break steps left it - base animation object_breakingdown, collision 0,
+		// health 0 - and nothing else changes: built from the intact spawn's row, it is the broken spawn to the byte
+		// (10-13 barbarian, handle 0x76DE, fr4543 intact, fr14073 broken).
+		[Fact]
+		public void BrokenWeakGate_SpawnsAsItsBreakLeftIt()
+		{
+			var intact = Golden.Bytes("WorldObjWeakGateIntact");
+			var broken = Golden.Bytes("WorldObjWeakGateBroken");
+			var row = WorldObjectFromColumnsTests.RowFromCapturedBody(intact);
+			var gate = new LiveWorldObject(intact.ReadU32Be(SpawnPacketBuilder.HandleOffset), row) { Breakable = WeakGate(), IsBroken = true, Health = 0 };
+
+			var body = WorldObjectCodec.Build(row, gate.Handle, WorldObjectFromColumnsTests.ReadToken(intact), gate.IsClosed, gate.Health, gate.Look);
+
+			Assert.Equal(Convert.ToHexStringLower(broken[4..]), Convert.ToHexStringLower(body));
+		}
+
+		[Fact]
+		public void StandingObject_SpawnsWithItsRowsLook()
+		{
+			var gate = new LiveWorldObject(1, new WorldObject { GeometryAssetId = 213956, Kdtree = 213712 }) { Breakable = WeakGate() };
+
+			Assert.Null(gate.Look);
+		}
+
+		// Retail's order on a hut, everyone watching (18-20 barbarian fr75678-75716, fr77920): each hit states the new
+		// health; the first then locks and plays the Hit steps; the break releases the lock and plays the Break steps;
+		// the restore plays its steps and then the full health. No StatDamageIIR on a melee hit.
+		[Fact]
+		public async Task HutHits_FollowRetailsOrder_AndItStandsAgain()
+		{
+			var (sim, objects, service, attacker, watcher, hut) = HutScene(Hut());
+
+			await service.Hit(attacker, hut, 6721);
+			Assert.Equal(["Stat 3279", "Lock 0x0131B54F", "Visual ChangeMesh", "Visual StartParticleEffect"], Messages(watcher));
+			Assert.Equal(Messages(watcher), Messages(attacker));
+
+			watcher.Sent.Clear();
+			await service.Hit(attacker, hut, 6721);
+			Assert.Equal(["Stat 0", "Lock 0x00000000", "Visual StopParticleEffect", "Visual ChangeMesh", "Visual StartParticleEffect"], Messages(watcher));
+			Assert.True(hut.IsBroken);
+
+			watcher.Sent.Clear();
+			var zone = sim.World.ZoneForEntity(sim.PlayerWorldEntity(attacker)!);
+			foreach (var due in zone.TickVisualSequences(61).ToList())
+				await objects.PlayDynelVisualStep(due);
+			Assert.Equal(["Visual StopParticleEffect", "Visual ChangeMesh", "Visual SetKdTree", "Stat 10000"], Messages(watcher));
+			Assert.False(hut.IsBroken);
+		}
+
+		// A kind never captured standing again stays down: the weak gate re-spawns broken 16 minutes on (10-13 barbarian
+		// fr14073-32119).
+		[Fact]
+		public async Task AKindWithNoCapturedRestore_StaysBroken()
+		{
+			var (sim, objects, service, attacker, watcher, gate) = HutScene(WeakGate());
+
+			await service.Hit(attacker, gate, 20000);
+			Assert.True(gate.IsBroken);
+
+			watcher.Sent.Clear();
+			var zone = sim.World.ZoneForEntity(sim.PlayerWorldEntity(attacker)!);
+			foreach (var due in zone.TickVisualSequences(3600).ToList())
+				await objects.PlayDynelVisualStep(due);
+			Assert.Empty(watcher.Sent);
+			Assert.True(gate.IsBroken);
+		}
+
+		// The lock holds until the break, whoever else swings.
+		[Fact]
+		public async Task ALockedObject_RefusesAnotherPlayer()
+		{
+			var (_, _, service, attacker, watcher, hut) = HutScene(Hut());
+
+			await service.Hit(attacker, hut, 100);
+			Assert.False(service.CanHit(watcher, hut));
+			Assert.True(service.CanHit(attacker, hut));
+		}
+
+		private static (WorldSimulation, WorldObjectService, DestructibleService, RecordingNetworkClient, RecordingNetworkClient, LiveWorldObject) HutScene(DestructibleType kind)
+		{
+			const uint mapId = 4025;
+			var sim = TestWorld.Simulation();
+			var objects = new WorldObjectService(sim, null!, TestWorld.Broadcaster(sim), NullLogger.Instance);
+			var service = new DestructibleService(sim, objects, null!, NullLogger.Instance);
+
+			var row = new WorldObject
+			{
+				MapId = mapId, PositionX = 100, PositionY = 10, PositionZ = 100, RotationW = 1, Name = "Pict Hut",
+				SubOpcode = (uint)IirTypes.DestructibleFullUpdateIIR, GeometryAssetId = kind.GeometryAssetId,
+				Words =
+				[
+					new WorldObjectWord { Kind = WorldObjectWordKind.Trailer, Ordinal = WorldObjectGeometryColumns.HealthCurrentWord, Value = 10000 },
+					new WorldObjectWord { Kind = WorldObjectWordKind.Trailer, Ordinal = WorldObjectGeometryColumns.HealthMaxWord, Value = 10000 }
+				]
+			};
+			var obj = new LiveWorldObject(0x44E3, row) { Breakable = kind, Health = 10000 };
+
+			var attacker = Place(sim, 0x0131B54F, mapId, new Vector3(103, 10, 100));
+			var watcher = Place(sim, 0x0131B5D4, mapId, new Vector3(100, 10, 110));
+			sim.World.ZoneForEntity(sim.PlayerWorldEntity(attacker)!).WorldObjects = [obj];
+			return (sim, objects, service, attacker, watcher, obj);
+		}
+
+		private static RecordingNetworkClient Place(WorldSimulation sim, uint handle, uint mapId, Vector3 position)
+		{
+			var client = new RecordingNetworkClient(handle);
+			client.Session.WorldEntered = true;
+			var entity = new WorldEntity(handle, mapId, true, $"P{handle:x8}", client);
+			sim.Players[client] = entity;
+			sim.World.Place(entity, mapId, position, Quaternion.Identity);
+			return client;
+		}
+
+		// Each packet sent, named by its IIR and the field the order is about.
+		private static string[] Messages(RecordingNetworkClient client)
+		{
+			return [.. client.Sent.Select(Describe)];
+
+			static string Describe(byte[] packet)
+			{
+				foreach (var type in new[] { IirTypes.StatIIR, IirTypes.LockedToChangedIIR, IirTypes.SimpleDynelVisualChangeIIR, IirTypes.StatDamageIIR })
+				{
+					var at = packet.AsSpan().IndexOf(Convert.FromHexString(((uint)type).ToString("X8")));
+					if (at < 0)
+						continue;
+
+					var body = packet.AsSpan(at);
+					return type switch
+					{
+						IirTypes.StatIIR => $"Stat {body.ReadU32Be(17)}",
+						IirTypes.LockedToChangedIIR => $"Lock 0x{body.ReadU32Be(17):X8}",
+						IirTypes.SimpleDynelVisualChangeIIR => $"Visual {(DynelVisualChange)body.ReadU32Be(13)}",
+						_ => type.ToString()
+					};
+				}
+
+				return "?";
+			}
 		}
 	}
 }

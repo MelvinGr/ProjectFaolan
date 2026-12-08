@@ -234,11 +234,6 @@ namespace Faolan.GameServer.World
 			}
 		}
 
-		/// <summary>The object a client-supplied wire handle refers to.</summary>
-		/// <remarks>
-		///     The only way back from a handle to a row: the handle is minted by this zone, so nothing else can
-		///     resolve it.
-		/// </remarks>
 		/// <summary>
 		///     Whether a standing breakable object - the Mausoleum wall, a Pict Hut, a weak gate - hides
 		///     <paramref name="to" /> from <paramref name="from" />. A broken one does not: it is rubble, open, or gone.
@@ -271,6 +266,11 @@ namespace Faolan.GameServer.World
 			return false;
 		}
 
+		/// <summary>The object a client-supplied wire handle refers to.</summary>
+		/// <remarks>
+		///     The only way back from a handle to a row: the handle is minted by this zone, so nothing else can
+		///     resolve it.
+		/// </remarks>
 		public bool TryGetWorldObject(uint handle, [MaybeNullWhen(false)] out LiveWorldObject obj)
 		{
 			obj = null;
