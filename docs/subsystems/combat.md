@@ -371,8 +371,12 @@ A broken object reaches a late viewer through its spawn alone; nothing follows i
 Break steps left it (`LiveWorldObject.Look`, `WorldObjectLook`): `SetBaseAnim` sets the geometry record's resting
 animation, `SetKdTree` the identity's collision mesh (field 1), `ChangeMesh` the mesh pair, and the health word is 0.
 Built from the intact weak gate's row, that is the captured broken spawn to the byte (10-13 fr4543 intact, fr14073
-broken; `DestructibleTests`). No broken spawn of a mesh-swapping kind was captured, so the hut's folded `ChangeMesh`
-is unverified. Open work tracked in #62.
+broken; `DestructibleTests`). No broken spawn of a mesh-swapping kind was captured; the hut's folded `ChangeMesh` is
+confirmed in-client instead: a player who leaves range and comes back while a hut is down sees it as rubble.
+
+A Pict Hut can be hovered, selected and hit only while the player holds its quest, "Getting a Shaman's Attention"
+(12879): without it the client shows no name and takes no target (confirmed in-client). The spawn carries the link
+itself (identity field 8, `TemplateItemId` 3487993); retail's hut swings all come from a player holding the quest.
 
 The first hit's lock holds until the object breaks, and nobody else can hit it meanwhile. No capture shows a lock
 released any other way. Open work tracked in #61.

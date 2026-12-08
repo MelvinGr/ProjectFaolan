@@ -76,9 +76,8 @@ namespace Faolan.GameServer.World
 		///     A spawn is the whole of what a late viewer learns - retail sends no visual change after a broken object's
 		///     spawn - so the Break steps are folded into it: <c>SetBaseAnim</c> sets the resting animation,
 		///     <c>SetKdTree</c> the collision mesh and <c>ChangeMesh</c> the mesh pair. The weak gate confirms the first
-		///     two (see <see cref="WorldObjectLook" />); no broken spawn of a mesh-swapping kind (the Pict Hut) was
-		///     captured, so its folded <c>ChangeMesh</c> rests on the kind's meaning - the spawn's geometry pair is the
-		///     pair <c>ChangeMesh</c> replaces.
+		///     two to the byte (see <see cref="WorldObjectLook" />); no broken spawn of a mesh-swapping kind was captured,
+		///     and the Pict Hut's folded <c>ChangeMesh</c> is confirmed in-client: a late viewer sees it as rubble.
 		/// </remarks>
 		public WorldObjectLook? Look => IsBroken && Breakable != null ? Fold(DestructiblePhase.Break) : null;
 
