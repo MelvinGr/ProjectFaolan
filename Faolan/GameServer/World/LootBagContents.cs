@@ -25,15 +25,13 @@ namespace Faolan.GameServer.World
 	/// </remarks>
 	public sealed class LootBagContents
 	{
-		private readonly ICatalogRepository _catalog;
 		private readonly IWorldRepository _world;
 		private readonly ILogger _logger;
 		private readonly WorldSimulation _sim;
 
-		public LootBagContents(WorldSimulation sim, ICatalogRepository catalog, IWorldRepository world, ILogger logger)
+		public LootBagContents(WorldSimulation sim, IWorldRepository world, ILogger logger)
 		{
 			_sim = sim;
-			_catalog = catalog;
 			_world = world;
 			_logger = logger;
 		}

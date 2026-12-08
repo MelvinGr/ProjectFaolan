@@ -78,7 +78,7 @@ namespace Faolan.GameServer.World
 			_questMarkers = questMarkers;
 			_handles = handles;
 			_logger = logger;
-			Bags = new LootBagContents(sim, catalog, world, logger);
+			Bags = new LootBagContents(sim, world, logger);
 		}
 
 		/// <summary>

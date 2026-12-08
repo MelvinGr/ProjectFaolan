@@ -414,7 +414,6 @@ namespace Faolan.Core.Database.Repositories
 			return await ctx.MorphTargets.AsNoTracking().ToDictionaryAsync(t => t.Name);
 		}
 
-
 		public async Task<Recipe[]> GetRecipes()
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
