@@ -127,7 +127,7 @@ namespace Faolan.Importer.Captures
 		// Ensures each item a recipe references (ingredient or result) exists as an Items template so the
 		// RecipeItem.ItemId -> Items FK resolves. The recipe element carries the full identity (id + 128-bit TEA key
 		// quad + hash), so it is read straight off the elements (RecipeItem stores neither key nor hash; both live once
-		// in Items). Name="" keeps these bare templates out of random loot (GetRandomBuildableItems filters
+		// in Items). Name="" keeps these bare templates out of random loot (GetMapLootSample filters
 		// Name != ""). A missing item is seeded; an existing item keeps its (richer) row but has its Hash backfilled
 		// from the recipe when it was 0 - the recipe carries the real per-template hash that AH-listing-harvested
 		// items lack. The backfill only ever fills a 0, never overwrites a real hash.

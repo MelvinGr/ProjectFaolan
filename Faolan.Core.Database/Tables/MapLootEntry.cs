@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Faolan.Core.Database.Tables
 {
 	// One item observed in a map's captured loot bags. The per-map loot pool: a kill on this map rolls its
-	// random drops from the set of items that retail bags on the same map actually carried, instead of the all-items
-	// random sample (GetRandomBuildableItems). Seeded by the importer's map-loot module from the captured
+	// random drops from the set of items that retail bags on the same map actually carried; a map with no pool drops
+	// no random items. Seeded by the importer's map-loot module from the captured
 	// LootBagFullUpdateIIR (0xF096251E) contents, tracked against the MapChange that preceded them.
 	//
 	// The captured bags read as static map bags (world-entry burst objects), not per-NPC death drops, so this is a

@@ -38,7 +38,6 @@ namespace Faolan.Core.Database.Repositories
 		Task<Item[]> GetItems(params IReadOnlyList<uint> ids);
 		Task<IReadOnlyDictionary<string, MorphTarget>> GetMorphTargetRegistry();
 		Task<Mount?> GetMount(uint id);
-		Task<Item[]> GetRandomBuildableItems(int count);
 		Task<Recipe?> GetRecipe(uint id);
 		Task<Recipe[]> GetRecipes();
 		Task<Spell?> GetSpell(uint id);
@@ -415,19 +414,6 @@ namespace Faolan.Core.Database.Repositories
 			return await ctx.MorphTargets.AsNoTracking().ToDictionaryAsync(t => t.Name);
 		}
 
-		/// <summary>
-		///     Random item templates that can be built into a wire item.
-		/// </summary>
-		/// <remarks>
-		///     Every item has a wire token, harvested or minted (<c>AcgHash.ForWire</c>), so a <c>Hash != 0</c> filter
-		///     would only exclude the 232 templates no capture happened to show entering an inventory - a gap in the
-		///     harvest, not a property of the item. A name is still required: a nameless row has no identity to render.
-		/// </remarks>
-		public async Task<Item[]> GetRandomBuildableItems(int count)
-		{
-			await using var ctx = await _contextFactory.CreateDbContextAsync();
-			return await ctx.Items.Where(i => i.Name != "" && i.Type == ItemType.Normal && !i.ExcludeFromRandomLoot).OrderBy(_ => EF.Functions.Random()).Take(count).ToArrayAsync();
-		}
 
 		public async Task<Recipe[]> GetRecipes()
 		{
