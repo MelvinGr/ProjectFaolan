@@ -644,6 +644,11 @@ namespace Faolan.Importer.Cli
 				NpcFirstSwing(ctx.Captures);
 				return 0;
 			}),
+			new("melee-splash", "What a swing's secondary victims take against its selected target, by secondary count and direction - the evidence behind CombatResolver.SplashDamageFactor.", Needs.Captures, async ctx =>
+			{
+				MeleeSplash(ctx.Captures);
+				return 0;
+			}),
 			new("equip", "", Needs.Captures, async ctx =>
 			{
 				Equip(ctx.Captures, ctx.Arg ?? "Casilda");

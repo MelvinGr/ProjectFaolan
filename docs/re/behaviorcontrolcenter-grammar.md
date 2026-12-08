@@ -210,18 +210,27 @@ Two results fall straight out of that table:
 The reader takes a base read, seven u32, then a count and a per-record loop. Decoded against the corpus:
 
 ```
-[u32 targetCount][targetCount x (u32 class, u32 handle)]   the entities the swing reached
-[8 x u32]                                                  the middle block - decoded below
-[u32 resultCount][resultCount x 41-byte result]            one per entity actually affected
+[u32 targetCount][targetCount x (u32 class, u32 handle)]   the swing's secondary victims
+[8 or 9 x u32]                                             the middle block - decoded below
+[u32 resultCount][resultCount x 41-byte result]            the selected target first, then each secondary
 [Combat:Ranged only: u8 0x00]
 ```
 
 so `len = 40 + 8*targets + 41*results` (+1 for Ranged). That accounts for **every** captured s2c attack tail.
-The middle is **8 words usually and 9 sometimes**, selected by its own second word — `1` → eight, `2` or `3` →
-nine (28 tails when measured). Without that selector a mis-sized middle puts the result count one word out and the
-length fits nothing. The 41-byte result is
-`[u32 class][u32 handle][u32 0][u8 0x06][u32 resultType][u32 0][u32 k1][u32 damage][u32 k2][u32 0][u32 0]` —
-exactly what `BehaviorAcks.HitResultBlock` builds, which is 81 bytes (a 40-byte head plus one result).
+The middle is **8 words usually and 9 sometimes**, selected by its own second word — `1` → eight, `2`, `3` or `4` →
+nine. Without that selector a mis-sized middle puts the result count one word out and the length fits nothing. The
+41-byte result is
+`[u32 class][u32 handle][u32 lead][u8 marker][u32 resultType][u32 outcome][u32 k1][u32 damage][u32 k2][u32 trailer0][u32 trailer1]`.
+The marker is `0x06` on most results and `0x08` on some; `trailer0` is zero on most and a small value on some (`0x258`
+the common one); both are undecoded. `AttackResultBlockCodec` reads and builds the block, and parses all 39,466 attack
+tails in the corpus and the local captures exactly [V1: Faolan.Importer/Cli/ReportCli.MeleeSplash.cs]. The single-hit
+form we send is 81 bytes (a 40-byte head plus one result).
+
+**A swing that hits several entities lists them all.** The selected target (the args' field 10) is the first result on
+every multi-victim player swing but two; the target list names exactly the secondaries, in their results' order, and
+never the selected target. Each secondary carries the swing's own direction code and its own damage, which is the
+splash's reduced share (`CombatResolver.SplashDamageFactor`, docs/subsystems/combat.md)
+[V3: BehaviorAcksTests.HitResultBlock_WithSecondaries_MatchesRetailsCleave].
 
 **The two counts move together in most captures** — one extra target produces one extra result — so the
 lengths look like a single 49-byte stride. **49 is 8 + 41, not one record.** The arithmetic closes without
