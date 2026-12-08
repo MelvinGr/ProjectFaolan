@@ -2584,21 +2584,36 @@ whichever edge happens to be listed first.
 envelope of the tilemap group: a per-playfield surface with the playfield's *trees and buildings baked in* reads
 **43% of the walkable positions on map 4010 at 10–60 m above the player** — a phantom canopy standing between an
 NPC and its target, suppressing aggro on open beach. On the envelope bake
-(`--report terrain-los --report-arg 4010`, 95 NPC spawns × 8 directions):
+(`--report terrain-los --report-arg 4010`, 104 NPC spawns × 8 directions; "vertical" is the tier-1 band, culled
+before line-of-sight is asked):
 
-| range | clear | terrain | collision |
-|---|---|---|---|
-| 6 u | 97.9% | 0.1% | 2.0% |
-| 12 u | 92.4% | 1.1% | 6.6% |
-| 15 u | 85.9% | 3.0% | 11.1% |
-| **20 u** (the widest common `SightSkill`) | **73.0%** | **9.7%** | **17.2%** |
+| range | clear | terrain | collision | vertical |
+|---|---|---|---|---|
+| 6 u | 90.3% | 0.0% | 9.4% | 0.4% |
+| 10 u | 78.7% | 0.1% | 17.2% | 4.0% |
+| 15 u | 61.4% | 2.0% | 21.8% | 14.8% |
+| **20 u** (the widest common `SightSkill`) | **48.0%** | **6.6%** | **21.0%** | **24.4%** |
 
 The spawn-to-ground deltas run min −0.17 / median 0 / max **1.46 u**, and of the 42 spawns sitting below ground
 none is more than the 1.5 u eye height below.
 Terrain contributes ~1% of blocked rays out to 12 u and is not the dominant blocker at any range.
 
-**What climbs with range is collision, not terrain** — 17.2% against 9.7% at the aggro boundary. So short aggro on
-4010 is real geometry (huts, rocks) plus whatever the range and vertical gates do, not terrain.
+**What climbs with range is collision, not terrain**: 21.0% against 6.6% at the aggro boundary. So short aggro on
+4010 is real geometry (huts, rocks) plus whatever the range and vertical gates do, not terrain. City of Tortage
+(4020, all 197 spawns) is denser: collision 17.0% at 6 u and 22.3% at 20 u. The report stands each target on the
+heightmap, which under a building is below its floor, so these columns read somewhat high for the city.
+
+### Where the collision geometry sits
+
+The collision stream is a PhysX scene, not a flat list of world triangles: every mesh is in its own local frame,
+and actors and shapes place it, with one mesh instanced by many shapes (`RdbCollisionMesh` has the chunk layout).
+Placing it is what puts a dungeon's walls in the dungeon. The Mausoleum (4565) is one shape at
+(251.4, 4.5, 213.8); read without its pose the room sat 250 u away around the origin, so NPCs there saw through
+every wall, and 14 interior maps had no collision under their spawns. Placed, all 33 maps whose spawns we hold are
+covered, and all 13 Mausoleum spawns stand on its floor. Instancing also multiplies the geometry: Tortage beach
+grows from 116,178 to 292,158 triangles, and the largest map (6400) parses in about 1.5 s on first touch, which
+`TerrainService.Warm` pays off the game tick. Bounded-area blockers and river surfaces are left out: you can
+see through both.
 
 This is not an in-client observation. It measures the grid the gate reads, over real spawn positions; it does not
 watch a mob acquire.
@@ -2633,24 +2648,9 @@ margin already lenient. Two things inflate a naive terrain column: rays whose ta
 terrain-blocked rays at 20 u on 4010, 89 of 142 on 4020 — and the under-surface spawns. The report tabulates the
 vertical gate as its own column so the terrain/collision columns only count rays the game would actually LOS-test.
 
-Measured on the same bake, single-ray gate → the gate above (`--report terrain-los`, ground-to-ground rays;
-"vertical" is the tier-1 band, not line-of-sight):
-
-| map | range | clear | terrain | collision | vertical |
-|---|---|---|---|---|---|
-| 4010 (95 spawns) | 10 u | 92.9% → **93.4%** | 0.0% → 0.0% | 3.3% → **2.8%** | 3.8% |
-| 4010 | 15 u | 78.0% → **78.6%** | 1.8% → 1.8% | 5.0% → **4.5%** | 15.1% |
-| 4010 | 20 u | 62.4% → **63.2%** | 6.7% → 6.7% | 6.2% → **5.4%** | 24.7% |
-| 4020 on-datum (77 of 122) | 10 u | 79.7% → **80.0%** | 1.9% → 1.9% | 4.4% → **4.1%** | 14.0% |
-| 4020 on-datum | 15 u | 66.6% → **66.9%** | 5.2% → 5.2% | 5.0% → **4.7%** | 23.2% |
-| 4020 on-datum | 20 u | 55.0% → **55.7%** | 8.6% → 8.6% | 3.6% → **2.9%** | 32.8% |
-| 4020 all spawns | 20 u | 41.5% → **44.3%** | 9.5% → **7.2%** | 2.3% → 1.8% | 46.7% |
-
-Of the rays inside the vertical band, the gate clears 97% at 10 u and 84% at 20 u on 4010. The three-ray test
-removes 13% of the collision blocks at 0.5 u (24% at 1.0 u, measured and not taken — past a half-shoulder the
-outer rays look *around* something wider than the target); the rest is huts and rock faces. The under-surface rule
-shows only in the all-spawns 4020 row (terrain 9.5% → 7.2%): a spawn a few units under the grid whose targets are
-still inside the band. The dominant column on both maps is the vertical band, and on this report that is mostly
-the sampling — a 20 u circle around a beach spawn reaches sea-stack tops and cliff faces no player can stand on.
+The shoulder half-width was chosen at 0.5 u because at 1.0 u the outer rays start to look *around* something wider
+than the target. The under-surface rule is what keeps a spawn a few units under the grid from losing every target
+inside the band. On this report the vertical band is mostly sampling: a 20 u circle around a beach spawn reaches
+sea-stack tops and cliff faces no player can stand on.
 
 This is not an in-client observation either.
