@@ -164,6 +164,12 @@ sources, in a strict precedence, and which one a row has decides what happens on
 
 Each pass runs only over doors the pass above it left inert, so the order *is* the precedence.
 
+Tier 1 pairs a use with a teleport only when both name the same character, and a later use of another object by
+that character ends the pairing. The client hears other players' teleports too, and a dump can hold several
+clients: without both checks the City of Tortage West Gate, which opens and moves nobody, was harvested with the
+arrival of a player leaving the Thirsty Dog Inn nearby (4020), and with the inn door its user clicked next
+(4022). The same checks took the false destinations off Barachan Lilac, White Sands Peak and the Dusty Wine Bottle.
+
 ### Tier 2 — the client's own table
 
 One plain-text XML record (`1000087:0`, ~140 KB) stating 675 teleports over 298 source playfields, reaching
