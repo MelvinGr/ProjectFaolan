@@ -1098,6 +1098,15 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
   its goal stays within `SegmentReaimDistance` of where it was planned for. A route that cannot reach its goal is
   walked to its end, and then the NPC walks straight at the goal, which is the behaviour without a planner. It does
   not plan again for `NavShortfallReplanMs`.
+- **A straight walk never goes over a drop.** The straight walk is the fallback for a goal too close to plan for
+  (`NavMinDistance`), one with no route, and the rest of a route that ends short. Before it goes out,
+  `NavGrid.FallsOff` walks the line over the ground as it is (`IWalkSurface.Land`, no step limits), and a drop deeper
+  than `MaxStepDrop` holds the NPC where it stands until the next tick. A line refused only for a wall still walks:
+  the client stops the walker at the wall, but it would follow it over an edge, while the model's ground snap,
+  borrowing the deck's height, kept it on top.
+- **A patroller rejoins its beat by the planner.** Its beat goes to the client as one path from where it stands,
+  which the client walks straight, so a patroller that dropped its target where the line back to its beat crosses a
+  drop first walks to the waypoint streamed, as a chase is, and the beat goes out once that line is clear.
 - Each segment is still a two-point path, ending at a corner rather than carrying the corners in one path as retail's
   bent records do. The client walks it the same way, and it keeps the stream and the server's model in step
   segment by segment.

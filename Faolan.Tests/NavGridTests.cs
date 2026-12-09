@@ -161,6 +161,41 @@ namespace Faolan.Tests
 			Assert.All(mobs, m => Assert.True(Horizontal(m.Position, Vector3.Zero) <= WorldState.NpcMeleeRange + 0.5f, $"mob {m.Handle:X} left the fight at {m.Position}"));
 		}
 
+		// A chaser on a deck whose target stands below it, beside the deck, with no way down inside the search: the
+		// fallback straight walk would step off the edge, so it holds on the deck instead.
+		[Fact]
+		public void AChaserWithNoWayDown_HoldsOnTheDeck_RatherThanSteppingOff()
+		{
+			var surface = new SyntheticSurface { Height = (_, z) => MathF.Abs(z) <= 2f ? 0f : -5f };
+			var world = new WorldState(walkSurface: surface);
+			var zone = world.ZoneFor(Map);
+			var npc = WorldEntity.ForNpc(1, Map, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			zone.Add(npc);
+			zone.Add(new WorldEntity(2, Map, true, "P2", null!) { Position = new Vector3(0, -5, 6) });
+
+			for (var i = 0; i < 40; i++)
+			{
+				world.Tick(0.1);
+				Assert.True(MathF.Abs(npc.Position.Z) <= 2f, $"tick {i}: the chaser stepped off the deck to {npc.Position}");
+				if (npc.SegmentEnd is { } end)
+					Assert.True(MathF.Abs(end.Z) <= 2f, $"tick {i}: the chaser is heading off the deck to {end}");
+			}
+		}
+
+		[Fact]
+		public void FallsOff_IsADrop_NotAWall()
+		{
+			var surface = new SyntheticSurface { Height = (_, z) => z <= 2f ? 0f : -5f }.Wall(-1, -4, 1, -3);
+			var nav = new NavGrid(surface);
+
+			Assert.True(nav.FallsOff(Map, Vector3.Zero, new Vector3(0, 0, 4)));
+			Assert.False(nav.FallsOff(Map, Vector3.Zero, new Vector3(0, 0, -6))); // through the wall: blocked, not a fall
+			Assert.False(nav.CanWalk(Map, Vector3.Zero, new Vector3(0, 0, -6)));
+			// Already down in the drop with the model holding it at deck height: climbing back is no fall.
+			Assert.False(nav.FallsOff(Map, new Vector3(0, 0, 4), new Vector3(0, 0, 0)));
+		}
+
 		private static void AssertWalkable(NavGrid nav, Vector3 from, IReadOnlyList<Vector3> corners)
 		{
 			var at = from;
@@ -198,6 +233,11 @@ namespace Faolan.Tests
 			public bool Covers(uint mapId)
 			{
 				return true;
+			}
+
+			public float? Land(uint mapId, Vector3 from, float x, float z)
+			{
+				return Height(x, z);
 			}
 
 			public float? Step(uint mapId, Vector3 from, float x, float z)

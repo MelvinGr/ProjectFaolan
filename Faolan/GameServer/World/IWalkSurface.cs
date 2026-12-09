@@ -24,5 +24,12 @@ namespace Faolan.GameServer.World
 		///     climb, a drop too deep to step down, or collision geometry in the way of its body.
 		/// </summary>
 		float? Step(uint mapId, Vector3 from, float x, float z);
+
+		/// <summary>
+		///     The height a walker standing at <paramref name="from" /> comes down at, at (<paramref name="x" />,
+		///     <paramref name="z" />), whatever the step limits and collision say: where it would end up if it walked
+		///     there anyway. Null off the grid.
+		/// </summary>
+		float? Land(uint mapId, Vector3 from, float x, float z);
 	}
 }

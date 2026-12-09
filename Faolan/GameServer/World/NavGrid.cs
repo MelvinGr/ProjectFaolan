@@ -109,6 +109,42 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     Whether walking the straight line from <paramref name="from" /> to <paramref name="to" /> anyway would go
+		///     over a drop deeper than <see cref="TerrainService.MaxStepDrop" />: off a bridge, a wall top or a ledge.
+		/// </summary>
+		/// <remarks>
+		///     A line <see cref="CanWalk" /> refuses for a wall or a steep climb is not a fall: walked anyway, the
+		///     client stops the walker at the wall. One over a drop puts it at the bottom. The walk starts from the
+		///     ground under <paramref name="from" />, so a walker the model already holds over a drop is not frozen
+		///     there: every step from it would otherwise count as the fall it has already taken.
+		/// </remarks>
+		public bool FallsOff(uint mapId, Vector3 from, Vector3 to)
+		{
+			if (!surface.Covers(mapId))
+				return false;
+
+			var dx = to.X - from.X;
+			var dz = to.Z - from.Z;
+			var steps = (int)MathF.Ceiling(MathF.Sqrt(dx * dx + dz * dz) / CellSize);
+			var at = surface.Land(mapId, from, from.X, from.Z) is { } ground ? new Vector3(from.X, MathF.Min(from.Y, ground), from.Z) : from;
+			for (var i = 1; i <= steps; i++)
+			{
+				var t = (float)i / steps;
+				var x = from.X + dx * t;
+				var z = from.Z + dz * t;
+				if (surface.Land(mapId, at, x, z) is not { } y)
+					continue;
+
+				if (at.Y - y > TerrainService.MaxStepDrop)
+					return true;
+
+				at = new Vector3(x, y, z);
+			}
+
+			return false;
+		}
+
+		/// <summary>
 		///     The corners of a route from <paramref name="from" /> to within <paramref name="arriveWithin" /> of
 		///     <paramref name="to" /> (horizontally), the last one where the route ends.
 		/// </summary>

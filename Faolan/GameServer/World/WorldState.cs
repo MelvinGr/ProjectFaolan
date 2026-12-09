@@ -1278,6 +1278,15 @@ namespace Faolan.GameServer.World
 					: y;
 				var end = Grounded(e.MapId, new Vector3(e.Position.X + dx / dist * length, y, e.Position.Z + dz / dist * length), nearY);
 				e.SegmentGoal = goal;
+
+				// The straight walk is the fallback for a goal too close to plan for, one the planner found no route
+				// to, and the end of a route that stops short. None of those may walk off an edge: on the City of
+				// Tortage (4020) trench bridge each of them put pirates in the trench, where the client drops them
+				// while the model, its snap borrowing the deck's height, still had them on top. It holds instead, and
+				// tries again next tick as the target moves.
+				if (_nav != null && _nav.FallsOff(e.MapId, e.Position, end))
+					return;
+
 				EmitSegment(e, end, moveType, target, timed: true);
 			}
 
@@ -1424,6 +1433,20 @@ namespace Faolan.GameServer.World
 				if (e.Route.RouteInterrupted)
 				{
 					e.Route.RejoinRouteAtNearest(e.Position); // chased or leashed off the beat: pick it up where it now stands
+
+					// The beat goes to the client as a path from where the NPC stands, and the client walks it straight.
+					// Off the beat where that line cannot be walked - a pirate that dropped its target on the trench
+					// bridge's corner, with its beat on the far side of the drop - it first walks to the waypoint by the
+					// planner, streamed the way a chase is, and the beat goes out once the line is clear. When the
+					// streamed walk can make no move at all, the beat goes out anyway rather than leave it standing.
+					var rejoin = e.Route.RouteWaypoint;
+					var rejoinDistance = HorizontalDistance(e.Position, rejoin);
+					if (_nav != null && rejoinDistance > NavArriveWithin && !_nav.CanWalk(e.MapId, e.Position, rejoin))
+					{
+						StepAndStream(e, rejoin.X - e.Position.X, rejoin.Z - e.Position.Z, rejoinDistance, 0f, WorldTickEffectType.NpcMove, null!, rejoin.Y);
+						if (e.SegmentEnd != null)
+							return;
+					}
 					e.Route.RouteReissueDue = true; // ...and the client's copy of the walk is now wrong, so re-issue it
 
 					// The beat replaces the chase or return segment the client may still be walking, so that move is

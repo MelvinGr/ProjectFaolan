@@ -323,6 +323,15 @@ namespace Faolan.GameServer.World
 			return landing;
 		}
 
+		/// <inheritdoc />
+		/// <remarks>The ground under the point, as <see cref="Step" /> takes it, without the step limits or the body test.</remarks>
+		public float? Land(uint mapId, Vector3 from, float x, float z)
+		{
+			return Covers(mapId)
+				? StandingHeight(mapId, x, z, from.Y, StepSnapTolerance, 0f)
+				: from.Y;
+		}
+
 		/// <summary>
 		///     Pre-load a map's terrain into the cache. Called fire-and-forget from world entry, so the first aggro or
 		///     loot drop on a map does not pay the file read, parse and grid build inside the game tick.
