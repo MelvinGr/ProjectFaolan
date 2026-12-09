@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core;
 using Faolan.Core.Database.Repositories;
@@ -83,6 +84,43 @@ namespace Faolan.GameServer.World
 		private static Task RefuseForFullBackpack(INetworkClient client)
 		{
 			return WorldIir.Send(client, FeedbackCodec.Build(Feedbacks.InventoryFull(client.Session.Character.Id)));
+		}
+
+		/// <summary>
+		///     A player used a loot bag: take out the quest items they no longer need, then open the window.
+		/// </summary>
+		/// <remarks>
+		///     A quest item is shown only to a looter who still needs it. A bag that dropped while the goal was open keeps
+		///     its quest item until it is opened, and if the goal was met in the meantime - the seventh Sparkling Blue
+		///     Stone came out of another bag - retail removes the item from the window just before it opens, in the same
+		///     frame as the UseDynel ack: LootRemoveItems naming its slot, then NewCurrentLooter and DispatchOpenLootBag.
+		///     A bag that held nothing else opens empty, and the loot-all that follows is answered with an empty
+		///     LootRemoveItems and the usual close-and-fade (<see cref="LootBroadcaster.AfterLootTake" />). Measured on a
+		///     15-17 barbarian capture: bag 0x2800 (frames 33925-33957, opened after quest 13029 "Sparkling Blue Stones"
+		///     was satisfied at 33793) and bag 0x283b (63532-63542).
+		/// </remarks>
+		/// <returns>False for a non-loot or unknown object, so the caller can surface the gap.</returns>
+		public async Task<bool> OpenLootBag(INetworkClient client, uint objectHandle)
+		{
+			if (client.Session.Character is { } character)
+			{
+				var unneeded = new List<uint>();
+				foreach (var (position, itemTemplateId) in await _loot.Bags.QuestItemsInBag(client, objectHandle))
+				{
+					if (!await _questProgression.NeedsQuestItem(character.Id, itemTemplateId))
+						unneeded.Add((uint)position);
+				}
+
+				if (unneeded.Count > 0)
+				{
+					_loot.Bags.DiscardBagItems(client, objectHandle, unneeded.Select(p => (int)p));
+					await LootBroadcaster.RemoveFromWindow(client, objectHandle, [.. unneeded]);
+					_logger.LogInformation("Loot: {Player} no longer needs the quest item(s) at slot(s) {Slots} of bag 0x{Bag:X8}; removed before the window opens.", character.Name,
+						string.Join(",", unneeded), objectHandle);
+				}
+			}
+
+			return await _loot.OpenLootBag(client, objectHandle);
 		}
 
 		/// <summary>The client closed the loot window without taking everything.</summary>

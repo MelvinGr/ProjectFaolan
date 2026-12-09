@@ -322,6 +322,33 @@ namespace Faolan.GameServer.Quest
 		}
 
 		/// <summary>
+		///     Whether the player still needs <paramref name="itemTemplateId" /> for a quest: an active quest has an unfinished
+		///     goal that is satisfied by receiving it - a LootFromNpc goal naming it as its QuestItemId, or a CollectItem goal
+		///     naming it in its TrailingRefId.
+		/// </summary>
+		/// <remarks>
+		///     The loot window asks this when it opens: a quest item the looter no longer needs is taken out of the bag
+		///     first (<c>LootService.OpenLootBag</c>). A query with no side effects.
+		/// </remarks>
+		public async Task<bool> NeedsQuestItem(uint characterId, uint itemTemplateId)
+		{
+			if (itemTemplateId == 0)
+				return false;
+
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+			{
+				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.LootFromNpc && g.QuestItemId == itemTemplateId
+				                                          || g.GoalType == QuestGoalType.CollectItem && g.TrailingRefId == itemTemplateId))
+				{
+					if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal))
+						return true;
+				}
+			}
+
+			return false;
+		}
+
+		/// <summary>
 		///     Whether a quest keeps this world object shut for the player: an active, unfinished goal is about using it
 		///     and wants an item in hand that the player is not holding - the Acheronian Gate without its key.
 		/// </summary>

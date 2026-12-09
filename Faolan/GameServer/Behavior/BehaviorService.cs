@@ -45,7 +45,7 @@ namespace Faolan.GameServer.Behavior
 		private readonly EconomyOutbound _economyOutbound;
 		private readonly EquipmentService _equipment;
 		private readonly ItemUseService _itemUse;
-		private readonly LootBroadcaster _lootBroadcaster;
+		private readonly LootService _loot;
 		private readonly MountService _mounts;
 		private readonly QuestProgressionService _questProgression;
 		private readonly ShopService _shop;
@@ -67,7 +67,7 @@ namespace Faolan.GameServer.Behavior
 
 		public BehaviorService(IChatServerDispatcher agentServerDispatcher, WorldBroadcaster broadcaster, BuffService buffs, CastService cast, CombatService combat,
 			ComboFinisher comboFinisher, ComboService combos, ConversationService conversation, EconomyOutbound economyOutbound,
-			EquipmentService equipment, ItemUseService itemUse, LootBroadcaster lootBroadcaster, MountService mounts,
+			EquipmentService equipment, ItemUseService itemUse, LootService loot, MountService mounts,
 			QuestProgressionService questProgression, ShopService shop, WorldSimulation simulation, TeleportService teleport, TradeService trade,
 			TradepostService tradepost, TradeskillService tradeskill, TravelOutbound travelOutbound, VistaService vista, WorldObjectService worldObjects,
 			ILogger logger, IDatabaseRepository database)
@@ -83,7 +83,7 @@ namespace Faolan.GameServer.Behavior
 			_economyOutbound = economyOutbound;
 			_equipment = equipment;
 			_itemUse = itemUse;
-			_lootBroadcaster = lootBroadcaster;
+			_loot = loot;
 			_mounts = mounts;
 			_questProgression = questProgression;
 			_shop = shop;
@@ -618,7 +618,7 @@ namespace Faolan.GameServer.Behavior
 					// object either, and must not report it as an un-imported one.
 					if (behaviorType != 0x0003)
 						break;
-					if (await _lootBroadcaster.OpenLootBag(client, target))
+					if (await _loot.OpenLootBag(client, target))
 						break;
 
 					// Unknown object: no bench/door/loot behavior. Surface the gap the same way as an

@@ -110,7 +110,9 @@ Capture- and DB-sourced, in the default set:
 
 Opt-in (run only when named via `--only`): `class-spells-known` (class↔spell membership derived from the captured
 spellbooks — DB-sourced; `characters` is deliberately not a dependency, which would drag its destructive rebuild
-into an `--only` run), `mounts`, `pets`, `claims`, `recipes`. `mounts` harvests the mount CREATURE models and
+into an `--only` run), `mounts`, `pets`, `claims`, `recipes`, `npc-quest-drops` (which NPC types drop which quest
+items and how often, from captured kills paired with their bags; insert or upsert, and upsert only ever raises the
+counts - see [quests.md](../subsystems/quests.md)). `mounts` harvests the mount CREATURE models and
 selects them against the mount CATALOG, which `rdb-spells` imports — so run that first on an empty database, or
 the module fails with that instruction rather than silently finding nothing ([mounts.md](../subsystems/mounts.md)).
 
@@ -638,6 +640,8 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
 - **`quest-reward-lists`** — what the four reward lists MEAN, checked against what retail handed out: `obj1`/`obj2` are
   the quest's OWN granted/choose-one set, `obj3`/`obj4` the LINE's catalog reward previewed on every non-last step —
   1,553 of 1,553 equal the catalog, 0 differ. Prints the residue by quest.
+- **`quest-drops`** — which NPC templates retail saw drop which quest-typed items, measured over the kills made while
+  the goal was open: the evidence `npc-quest-drops` stores and `LootResolver.RollQuestDrops` rolls from.
 - **`quest-xp`** — what retail PAYS for a quest: every completion in the corpus with the experience readings either
   side of it, kill-completed ones held apart. Its real finding is a CONTROL: Exp never appears in a stat block at all
   (0 of 20,213 records over 33 stat ids, from 10,016 parsed blocks), so its only live carrier is the level-up ding and

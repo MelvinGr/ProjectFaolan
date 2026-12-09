@@ -223301,6 +223301,9 @@ INSERT INTO "NpcEquipment" ("NpcTemplateId", "Pos", "Level", "Template") VALUES
 (22982, 14, 1, 190406),
 (22982, 16, 1, 324168),
 (22982, 18, 1, 3199186);
+INSERT INTO "NpcQuestDrops" ("NpcTemplateId", "ItemTemplateId", "Drops", "Kills", "MaxPerBag") VALUES
+(9500, 193186, 4, 4, 1),
+(11561, 319224, 5, 5, 1);
 INSERT INTO "NpcSpawnAreaPoints" ("NpcSpawnAreaId", "PointIndex", "PositionX", "PositionY", "PositionZ") VALUES
 (2325144, 0, 382.9261169433594, 44.75632858276367, 569.3187255859375),
 (2325144, 1, 384.06707763671875, 42.756187438964844, 558.8229370117188),

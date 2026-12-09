@@ -67,18 +67,22 @@ namespace Faolan.GameServer.World
 		private readonly RuntimeHandleAllocator _handles;
 		private readonly ILogger _logger;
 		private readonly QuestMarkerResolver _questMarkers;
+		private readonly QuestProgressionService _questProgression;
 		private readonly WorldSimulation _sim;
+		private readonly IWorldRepository _world;
 
 		public LootBroadcaster(WorldSimulation sim, ICatalogRepository catalog, IWorldRepository world, WorldBroadcaster broadcaster, QuestMarkerResolver questMarkers,
-			RuntimeHandleAllocator handles, ILogger logger)
+			QuestProgressionService questProgression, RuntimeHandleAllocator handles, ILogger logger)
 		{
+			_world = world;
+			_questProgression = questProgression;
 			_sim = sim;
 			_catalog = catalog;
 			_broadcaster = broadcaster;
 			_questMarkers = questMarkers;
 			_handles = handles;
 			_logger = logger;
-			Bags = new LootBagContents(sim, world, logger);
+			Bags = new LootBagContents(sim, catalog, world, logger);
 		}
 
 		/// <summary>
@@ -144,10 +148,9 @@ namespace Faolan.GameServer.World
 		///     </list>
 		///     <para>
 		///         Nothing is consumed here, not even a bag that reads as empty. A no-drop kill leaves no bag at all -
-		///         <see cref="DropCorpseLoot" /> only spawns one for a quest drop, items or cash - so the only bag that
-		///         can be open and empty is the quest one: a LootFromNpc mob whose goal names no quest item drops an
-		///         empty bag deliberately, because looting it is what completes the goal, which matches on the bag's
-		///         source NPC rather than its contents. Consuming that on close would make the quest uncompletable.
+		///         <see cref="DropCorpseLoot" /> only spawns one for a quest drop, items or cash - so a bag opens empty
+		///         only when its quest item was taken out because the looter no longer needs it
+		///         (<c>LootService.OpenLootBag</c>), and the client's loot-all on it is what tears it down.
 		///     </para>
 		///     <para>
 		///         Whether retail keeps a part-looted bag is not something the captures can settle: all 95 closes in
@@ -212,6 +215,12 @@ namespace Faolan.GameServer.World
 				cash = dropsContents && items.Count > 0
 					? LootResolver.RollCash(Random.Shared.NextDouble(), deadNpc.Level)
 					: 0u;
+
+				// A creature that carries a quest item the killer still collects puts it in the bag on top of the roll
+				// above, as retail does: the Panther Picts' Sparkling Blue Stones, the crocodiles' skins. The roll's
+				// coins are left as they are - they ride with the random items, not with the quest ones.
+				if (deadNpc.LastAttackerHandle is { } killer)
+					items.AddRange(await RollQuestDrops(killer, deadNpc.NpcTemplateId));
 			}
 
 			// The bag is a separate loot entity with its own handle at the death spot, never the NPC's handle reused:
@@ -270,6 +279,16 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     The quest items <paramref name="npcTemplateId" /> drops for <paramref name="characterId" />: its captured
+		///     quest drops the character still needs, each rolled at its measured rate (<see cref="LootResolver.RollQuestDrops" />).
+		/// </summary>
+		private async Task<List<uint>> RollQuestDrops(uint characterId, uint npcTemplateId)
+		{
+			return await LootResolver.RollQuestDrops(await _world.GetNpcQuestDrops(npcTemplateId), item => _questProgression.NeedsQuestItem(characterId, item),
+				Random.Shared.NextDouble);
+		}
+
+		/// <summary>
 		///     The corpse's own teardown, about 30.8 s after the kill: fade the body out for everyone who can see it.
 		/// </summary>
 		/// <remarks>
@@ -323,6 +342,15 @@ namespace Faolan.GameServer.World
 
 			_logger.LogInformation("Loot: {Name} opened the loot window on {Bag} 0x{Handle:X8}.", player.Name, bag.Name, bag.Handle);
 			return true;
+		}
+
+		/// <summary>
+		///     Takes item rows out of the looter's window without a take and without the empty-bag teardown: the quest items
+		///     the looter no longer needs, sent just before the window opens (<c>LootService.OpenLootBag</c>).
+		/// </summary>
+		public static Task RemoveFromWindow(INetworkClient client, uint bagHandle, params uint[] positions)
+		{
+			return WorldIir.Send(client, LootRemoveItemsCodec.Build(bagHandle, positions));
 		}
 
 		/// <summary>The bag-window side of a cash take: the money row leaving the open window.</summary>

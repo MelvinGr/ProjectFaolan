@@ -457,6 +457,39 @@ market stalls give a Rolling Pin, a Roll of Leather and a Meat Cleaver (a level 
 pickup no capture used and no identical object explains gives the one item an open goal wants when exactly one is
 wanted, and nothing when several are (`QuestProgressionService.PickupItemFor`).
 
+## Which creatures drop a quest item, and how often
+
+A `CollectItem` goal's item comes out of the bags of particular creature types: the *Sparkling Blue Stones* of
+13029 (goal 4815, collect 7) from the White Sands Panther Pict Hunters, Maulers, Scouts and Shamans; the Crocodile
+Skins of 14789 from the Young Saltwater Crocodiles. `NpcQuestDrops` holds each (NPC template, quest item) pair the
+captures show, with its evidence, harvested by the `npc-quest-drops` importer module (`NpcKillLootExtractor` pairs each
+captured LimboDeath with the bag spawned in the same burst, 0.8 units along +Z from the corpse). `--report quest-drops`
+prints the table and, with `--report-arg <template>`, one template's kills in order.
+
+Retail drops a quest item only while the looter needs it, and then on nearly every kill: over the kills between each
+capture's first and last drop of an item off a creature type, 177 of 187 left a bag holding it. The one low pair is the
+crocodiles' second item (3534758, 8 of 16); a bag can hold more than one copy, a slot each (two Crocodile Skins in
+9 of 20 crocodile bags). Measured with `--report quest-drops` over nine retail captures covering levels 1-18.
+
+`LootBroadcaster.DropCorpseLoot` adds them on top of the random roll: for each of the dead NPC type's pairs the killer
+still needs (`QuestProgressionService.NeedsQuestItem`), the item drops with chance `Drops / Kills` as one to
+`MaxPerBag` copies (`LootResolver.RollQuestDrops`, gated by `QuestDropRuleTests`). The roll's coins ride only with its
+random items. A `LootFromNpc` target is the separate forced drop above it (`QuestMarkerResolver.ActiveLootGoalItemFor`),
+whose bag holds the goal's item alone.
+
+## A loot bag shows a quest item only to a looter who needs it
+
+A bag can drop while a goal still wants its quest item and be opened after the goal is met elsewhere. Retail then
+takes the item out of the window just before it opens: `LootRemoveItems` naming its slot rides in the frame of the
+UseDynel ack, ahead of `NewCurrentLooter` and `DispatchOpenLootBag`. A bag that held nothing else opens empty, and
+the client's loot-all on it is answered with an empty `LootRemoveItems` and the usual close and fade. Seen on a
+15-17 barbarian capture: bag 0x2800 was opened (frame 33925) after *Sparkling Blue Stones* (13029, collect 7) was
+satisfied out of another bag (frame 33793); bag 0x283b (frame 63532) is the same shape.
+
+`LootService.OpenLootBag` does the same: every quest-typed item in the bag that `QuestProgressionService.NeedsQuestItem`
+says the looter no longer needs (no open `LootFromNpc` goal naming it as its `QuestItemId`, no open `CollectItem` goal
+naming it in its `TrailingRefId`) is discarded and removed from the window before it opens.
+
 The three seconds are a gather. Retail answers the use with an `ObjectInteraction` record: the player kneels into
 `social_item_accept_2` for 3.2 s under the `GenericSimpleDynelPickup` progress bar, and the item, the goal update and
 the prop's fade follow when it ends. All 59 captured pickups send the same record, slot 24 with the same localized keys

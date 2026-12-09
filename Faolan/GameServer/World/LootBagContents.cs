@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
+using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Microsoft.Extensions.Logging;
 
@@ -25,13 +26,15 @@ namespace Faolan.GameServer.World
 	/// </remarks>
 	public sealed class LootBagContents
 	{
+		private readonly ICatalogRepository _catalog;
 		private readonly IWorldRepository _world;
 		private readonly ILogger _logger;
 		private readonly WorldSimulation _sim;
 
-		public LootBagContents(WorldSimulation sim, IWorldRepository world, ILogger logger)
+		public LootBagContents(WorldSimulation sim, ICatalogRepository catalog, IWorldRepository world, ILogger logger)
 		{
 			_sim = sim;
+			_catalog = catalog;
 			_world = world;
 			_logger = logger;
 		}
@@ -85,6 +88,38 @@ namespace Faolan.GameServer.World
 				bag.LootItems[position] = 0;
 			_logger.LogInformation("Loot: {Player} loots {Count} item(s) from bag 0x{Handle:X8}.", player.Name, taken.Length, bagHandle);
 			return taken;
+		}
+
+		/// <summary>The quest-typed items still in the bag, each with its display position in the loot window.</summary>
+		public async Task<IReadOnlyList<(int Position, uint Item)>> QuestItemsInBag(INetworkClient client, uint bagHandle)
+		{
+			var player = _sim.PlayerWorldEntity(client);
+			if (player == null || !_sim.World.ZoneForEntity(player).TryGet(bagHandle, out var bag) || !bag.IsLootable || bag.LootItems.All(i => i == 0))
+				return [];
+
+			var present = bag.LootItems.Select((item, position) => (Position: position, Item: item)).Where(e => e.Item != 0).ToArray();
+			var questIds = (await _catalog.GetItems(present.Select(e => e.Item).Distinct().ToArray()))
+				.Where(i => i.Type == ItemType.Quest)
+				.Select(i => i.Id)
+				.ToHashSet();
+			return present.Where(e => questIds.Contains(e.Item)).ToArray();
+		}
+
+		/// <summary>
+		///     Removes items from the bag without granting them to anyone, leaving the looted-slot sentinel in each
+		///     position as a take does.
+		/// </summary>
+		public void DiscardBagItems(INetworkClient client, uint bagHandle, IEnumerable<int> positions)
+		{
+			var player = _sim.PlayerWorldEntity(client);
+			if (player == null || !_sim.World.ZoneForEntity(player).TryGet(bagHandle, out var bag) || !bag.IsLootable)
+				return;
+
+			foreach (var position in positions)
+			{
+				if (position >= 0 && position < bag.LootItems.Count)
+					bag.LootItems[position] = 0;
+			}
 		}
 
 		public void ReturnBagItem(INetworkClient client, uint bagHandle, uint itemTemplateId, int? position = null)

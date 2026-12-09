@@ -85,9 +85,6 @@ namespace Faolan.GameServer
 			services.AddSingleton<AmbientPoolService>();
 			services.AddSingleton<WorldBroadcaster>();
 			services.AddSingleton<NpcBroadcaster>();
-			services.AddSingleton<LootBroadcaster>();
-			// Breaking a hut or a wall credits a destroy goal, so it follows the quest services; combat swings into it.
-			services.AddSingleton<DestructibleService>();
 			services.AddSingleton<QuestOutbound>();
 			services.AddSingleton<IQuestOutbound>(sp => sp.GetRequiredService<QuestOutbound>());
 			services.AddSingleton<WorldObjectService>();
@@ -141,6 +138,10 @@ namespace Faolan.GameServer
 				sp.GetRequiredService<EconomyOutbound>().BindCollectGoals(progression.AdvanceCollectGoals);
 				return progression;
 			});
+			// What dropped: after the quest services, because a kill's bag carries the quest items its killer still needs.
+			services.AddSingleton<LootBroadcaster>();
+			// Breaking a hut or a wall credits a destroy goal, so it follows the quest services; combat swings into it.
+			services.AddSingleton<DestructibleService>();
 
 			// --- spells, buffs, combat --------------------------------------------------------------------------
 			services.AddSingleton<SpellModifierService>();

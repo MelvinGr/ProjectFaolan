@@ -431,6 +431,16 @@ namespace Faolan.Importer.Cli
 				CorpseTiming(ctx.Captures);
 				return 0;
 			}),
+			new("quest-drops", "Which NPC templates retail saw drop which quest-typed items, and the drop rate while the goal was open - the evidence behind npc-quest-drops.", Needs.Captures, async ctx =>
+			{
+				await using (var db = OpenDb())
+				{
+					var quest = await db.Items.Where(i => i.Type == ItemType.Quest).Select(i => new { i.Id, i.Name }).ToListAsync();
+					QuestDrops(ctx.Captures, quest.Select(i => i.Id).ToHashSet(), quest.ToDictionary(i => i.Id, i => i.Name), ctx.Arg);
+				}
+
+				return 0;
+			}),
 			new("quest-xp", "what retail actually PAYS for a quest - every completion in the corpus with its Exp/cash delta, with the kill-completed ones held apart, since their delta is the kill's.", Needs.Captures, async ctx =>
 			{
 				QuestXp(ctx.Captures);
