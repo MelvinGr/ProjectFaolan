@@ -229,6 +229,16 @@ do split cleanly by destination. `world-teleports` harvests it into `Map.TravelC
 destination; an empty key means the door teleports straight through. Full grammar in
 [`scry-message-box.md`](scry-message-box.md).
 
+## A door that moves nobody opens, then closes itself
+
+A door with no destination, the City of Tortage West Gate among them, opens on use and moves no one. Retail drops
+its collision (`SetKdTree 0`) and plays `object_open` to everyone who can see it, then closes it 15.4-15.7 s later on
+60 of the 63 open/close pairs in the corpus (median 15.48 s): `object_closed` and the collision restored to the
+object's own `Kdtree`, in one frame. `WorldObjectService.OpenWorldObject` does the first half and starts the door's
+countdown (`Zone.DoorOpenSeconds`, 15.5 s); the simulation tick runs `WorldObjectService.CloseDoor` when it ends.
+A second use while the door stands open restarts the countdown, and a spawn sent while it is open says so
+(`LiveWorldObject.IsClosed`).
+
 ## Decode coverage
 
 Both bodies are built by `TeleportCodec`, reader-structural — the `begin` / PlayfieldProxy / `dest` readers are

@@ -130,7 +130,10 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     A player used a static world object that is not a loot bag - a door or gate. The reply drops the door's
-		///     collision and plays its open animation, matching the conans-castle capture at records 1697 and 1698.
+		///     collision and plays its open animation, matching the conans-castle capture at records 1697 and 1698, to
+		///     everyone who can see it: the client is told when the doors other players open. It closes itself
+		///     <see cref="Zone.DoorOpenSeconds" /> later (<see cref="CloseDoor" />), and a spawn sent while it stands
+		///     open says so (<see cref="LiveWorldObject.IsClosed" />).
 		/// </summary>
 		/// <remarks>
 		///     Setting the kd-tree to 0 is what removes the collision, and <c>object_open</c> is a base animation name
@@ -149,8 +152,11 @@ namespace Faolan.GameServer.World
 			var obj = live.Row;
 			var typeTag = WorldObjectColumns.TypeTagForClass(live.SubOpcode);
 
-			await WorldIir.Send(client, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, handle, 0)));
-			await WorldIir.Send(client, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_open")));
+			var zone = _sim.World.ZoneForEntity(player);
+			live.IsClosed = false;
+			zone.MarkOpen(live);
+			await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, handle, 0)));
+			await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_open")));
 			_logger.LogInformation("Object: {Player} opened '{Obj}' 0x{Handle:X8}.", player.Name, obj.Name ?? WorldObjectDisplay.ToWire(obj) ?? "object", handle);
 			return true;
 		}
@@ -448,6 +454,21 @@ namespace Faolan.GameServer.World
 				return;
 
 			await BroadcastWaypointType(zone, node, WaypointType.ResourceGatheringActive);
+		}
+
+		/// <summary>
+		///     A door's open time ran out, which the tick calls: it closes for everyone who can see it.
+		/// </summary>
+		/// <remarks>
+		///     Retail's close, in one frame: <c>object_closed</c>, then the collision restored to the object's own
+		///     kd-tree (the City of Tortage West Gate's 0x2EEB6 is its <c>Kdtree</c> column).
+		/// </remarks>
+		public static async Task CloseDoor(Zone zone, LiveWorldObject door)
+		{
+			door.IsClosed = true;
+			var typeTag = WorldObjectColumns.TypeTagForClass(door.SubOpcode);
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, door.Handle, "object_closed")));
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, door.Handle, door.Row.Kdtree)));
 		}
 
 		/// <summary>

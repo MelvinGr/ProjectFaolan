@@ -161,6 +161,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		Task RestoreNodeWaypointType(Zone zone, LiveWorldObject node);
 
+		/// <summary>A door's open time ran out: close it for everyone who can see it.</summary>
+		Task CloseDoor(Zone zone, LiveWorldObject door);
+
 		/// <summary>Push a 0x96B8DC59 vitals update for the player - the regen tick, or NPC-attack damage.</summary>
 		Task PushVitals(INetworkClient client, EntityVitals vitals);
 

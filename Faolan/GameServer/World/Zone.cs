@@ -182,6 +182,44 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public const double GatheringPinSeconds = 10.0;
 
+		/// <summary>How long a door opened by use stands open before it closes itself.</summary>
+		/// <remarks>
+		///     Retail closes it 15.4-15.7 s after the open on 60 of the 63 open/close pairs in the corpus, across doors
+		///     and gates (median 15.48 s; three at about 10 s); the City of Tortage (4020) West Gate closes 15.4-15.5 s
+		///     after each of its opens.
+		/// </remarks>
+		public const double DoorOpenSeconds = 15.5;
+
+		// The doors standing open, each with the seconds left before it closes. Keyed by handle, so opening an open door
+		// restarts its countdown rather than queueing a second close.
+		private readonly ConcurrentDictionary<uint, (LiveWorldObject Door, double SecondsLeft)> _openDoors = new ConcurrentDictionary<uint, (LiveWorldObject, double)>();
+
+		/// <summary>A door was opened: start, or restart, its countdown to closing.</summary>
+		public void MarkOpen(LiveWorldObject door)
+		{
+			_openDoors[door.Handle] = (door, DoorOpenSeconds);
+		}
+
+		/// <summary>
+		///     Counts every open door down by <paramref name="deltaSeconds" /> and yields the ones due to close, removing
+		///     them.
+		/// </summary>
+		public IEnumerable<LiveWorldObject> TickOpenDoors(double deltaSeconds)
+		{
+			foreach (var (handle, (door, left)) in _openDoors)
+			{
+				var remaining = left - deltaSeconds;
+				if (remaining > 0)
+				{
+					_openDoors[handle] = (door, remaining);
+					continue;
+				}
+
+				if (_openDoors.TryRemove(handle, out _))
+					yield return door;
+			}
+		}
+
 		// The harvest nodes currently showing the gathering pin, each with the seconds left before its own kind comes
 		// back. Keyed by handle, like the visual sequences, so every swing resets the countdown rather than queueing a
 		// second one.
