@@ -760,6 +760,16 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
 - **`npc-debuff`** — when a MOB lands a spell on the PLAYER, retail **applies once and closes it**: 87 distinct
   (player, mob, spell) pairings, a median of one apply each and never more than four, with the end twin arriving on
   86 of the 87.
+- **`melee-facing`** — a player's melee swing lands on its selected target only **within about 4 u and ±50° of the
+  player's facing**. It pairs each captured player swing with its ack by `commandqueue_client_id`, reads the player's
+  facing off its uploaded `CharDCMove` and the target's position off spawns, `CharDCMove` and `MoveTask`, and tables
+  the share of acks that damaged the target by angle and by distance. In-arc swings land 96–99% from 1 to 3 u, 85% at
+  3–3.5 u, 82% at 3.5–4 u and 36% at 4–4.5 u (REACH); by the angle when the ack arrives, 94–98% in every 5° bin out to
+  45°, 88% at 45–50° and 29% at 50–55° (1–5 u). Inside 1 u the arc does not apply: 86% (44 of 51) of the swings more
+  than 50° off facing land there, against 26% (25 of 97) at 1–2 u, and the drop falls inside the one 0.25 u bin at
+  1 u, both when sent and at ack time (CONTACT-EDGE; the samples are small). An out-of-arc swing that misses its target
+  lists no victim or only other mobs, never the target at zero. Every figure here is in the report's default output.
+  See [combat.md](../subsystems/combat.md).
 - **`melee-crowd`** — several mobs on one player take slots on a RING of about 1–1.5u around the target: dividing each
   crowd's closest walking pair by the ring factor `2*R*sin(pi/N)` gives an implied radius FLAT across crowd sizes
   (1.05, 1.03, 1.06, 0.96, 1.08 for four to eight mobs), where opportunistic packing would fall away with N. It does

@@ -679,6 +679,11 @@ namespace Faolan.Importer.Cli
 				NpcDebuff(ctx.Captures);
 				return 0;
 			}),
+			new("melee-facing", "The angle between a player's facing and its swing's target, and the distance to it, against whether the swing landed - the evidence behind CombatTargeting.SwingReach and SwingHalfAngleDegrees.", Needs.Captures, async ctx =>
+			{
+				MeleeFacing(ctx.Captures);
+				return 0;
+			}),
 			new("melee-crowd", "", Needs.Captures, async ctx =>
 			{
 				MeleeCrowd(ctx.Captures);
