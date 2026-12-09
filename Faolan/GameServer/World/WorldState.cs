@@ -192,6 +192,19 @@ namespace Faolan.GameServer.World
 		// How close (horizontal) an aggroed NPC must be to its target to swing; beyond this it chases.
 		public const float NpcMeleeRange = 3f;
 
+		/// <summary>
+		///     How far above or below its target a melee NPC can be and still swing at it; beyond it, it is not in reach
+		///     however close on the flat, and it chases instead.
+		/// </summary>
+		/// <remarks>
+		///     Measured (`--report npc-reach-height`): of 10,207 physical hits retail's mobs landed on players within 5u on
+		///     the flat, 10,205 had under 2u of height between them, and the other two, 2.7u and 2.9u, were 4.4u and 4.7u
+		///     apart on the flat, outside melee range, so their positions were stale. Nothing lands in 2-2.5u, and this
+		///     bound sits in that gap. Without it, pirates under the City of Tortage (4020) market walkway swung at a
+		///     player on the walkway 4.5u above them.
+		/// </remarks>
+		public const float NpcMeleeVerticalReach = 2.5f;
+
 		// The client's own `TWK_RangeCheckSlack` (1.25, from the tuning table via `--report rdb-tweaks`): how far
 		// inside its weapon's range an archer stands, so a shot is not sitting exactly on the boundary where one step
 		// of player movement would break it and restart the approach.
@@ -954,6 +967,11 @@ namespace Faolan.GameServer.World
 					? MathF.Max(NpcContactRange, holdRange - RangeCheckSlack)
 					: NpcContactRange;
 
+				// A melee mob with too much height between it and its target is not in reach of it, however close on the
+				// flat (NpcMeleeVerticalReach): it chases on, and the chase aims at the target's height (StepAndStream).
+				if (!entity.RangedAttacker && !standOff && MathF.Abs(target.Position.Y - entity.Position.Y) > NpcMeleeVerticalReach)
+					targetDistance = float.PositiveInfinity;
+
 				// Already in attack range it holds its ground and lets the face bind below turn it, rather than shuffling
 				// to its ring slot every time the target moves. Those shuffles are short walks that reverse the last one
 				// (28 of the 36 reversals in one ape fight were under 3u), and a reversal made in combat starts the
@@ -963,7 +981,7 @@ namespace Faolan.GameServer.World
 				if (entity.SegmentEnd == null)
 					entity.FanningOut = false; // the sidestep has landed
 
-				var chasing = horizontal > walkTo && targetDistance > attackRange;
+				var chasing = (horizontal > walkTo || float.IsPositiveInfinity(targetDistance)) && targetDistance > attackRange;
 				if (!chasing)
 				{
 					entity.ChaseStuckSeconds = 0;
@@ -1117,7 +1135,7 @@ namespace Faolan.GameServer.World
 				if (TickCasts(z, e, target, distance) || e.Kit.StandOff)
 					return;
 
-				if (distance > NpcMeleeRange)
+				if (distance > NpcMeleeRange || MathF.Abs(target.Position.Y - e.Position.Y) > NpcMeleeVerticalReach)
 				{
 					e.WindUpAttack(deltaSeconds); // out of reach: the wait winds the swing up, as the mobile path does
 					return;
@@ -1258,11 +1276,21 @@ namespace Faolan.GameServer.World
 				e.Moving = true;
 				e.StopPending = false;
 
-				var reach = dist - stopShort;
-				if (reach <= 1e-3f)
+				// A chase aims at its target's height, not its own: aimed at its own, the walk to a player on the City of
+				// Tortage (4020) market walkway went to the ground beneath them, which the straight line reaches, so the
+				// planner was never asked and the ramp never taken. A chaser already under its target, close on the flat,
+				// still has the height to go, so it is not there yet, and it aims at its target's spot itself rather than
+				// stopping short of it: short of it is its own spot raised to the walkway, which is in the air.
+				var chase = targetY == null && target is not null;
+				var goalY = targetY ?? (chase ? target!.Position.Y : e.Position.Y);
+				var climb = chase && MathF.Abs(goalY - e.Position.Y) > NavGrid.ArriveHeight;
+				var reach = climb ? dist : MathF.Max(0f, dist - stopShort);
+				if (reach <= 1e-3f && !climb)
 					return;
 
-				var goal = new Vector3(e.Position.X + dx / dist * reach, targetY ?? e.Position.Y, e.Position.Z + dz / dist * reach);
+				var goal = dist > 1e-3f
+					? new Vector3(e.Position.X + dx / dist * reach, goalY, e.Position.Z + dz / dist * reach)
+					: new Vector3(e.Position.X, goalY, e.Position.Z);
 
 				// A segment in flight is replaced only when it is worth a packet: a fresh move (a chase cutting a wander
 				// hop short), or a goal that has moved well off the one it was aimed at, and not more often than
@@ -1274,7 +1302,7 @@ namespace Faolan.GameServer.World
 				// Something in the way: head for the next corner of a route round it instead, as retail's chasers do. The
 				// segment ends at the corner (or MoveBroadcastSegment short of it), and the next one heads for the corner
 				// after.
-				if (SteerAround(e, goal))
+				if (SteerAround(e, goal, chase))
 				{
 					var corner = e.NavCorners![0];
 					var cx = corner.X - e.Position.X;
@@ -1287,6 +1315,9 @@ namespace Faolan.GameServer.World
 						moveType, target, timed: true);
 					return;
 				}
+
+				if (reach <= 1e-3f)
+					return; // under its target with no route up: nowhere on the flat to walk to
 
 				var length = MathF.Min(MoveBroadcastSegment, reach);
 				var y = targetY is { } destY
@@ -1596,7 +1627,7 @@ namespace Faolan.GameServer.World
 				var dx = target.Position.X - pet.Position.X;
 				var dz = target.Position.Z - pet.Position.Z;
 				var dist = MathF.Sqrt(dx * dx + dz * dz);
-				if (dist > NpcMeleeRange)
+				if (dist > NpcMeleeRange || MathF.Abs(target.Position.Y - pet.Position.Y) > NpcMeleeVerticalReach)
 				{
 					StepAndStream(pet, dx, dz, dist, NpcContactRange, WorldTickEffectType.NpcMove, target);
 					pet.FacingTargetHandle = null;
@@ -2148,15 +2179,19 @@ namespace Faolan.GameServer.World
 		// surface also blocks a few lines retail walked: over the corpus, 6 of 5,953 straight retail chase segments
 		// get a route that ends short (--report chase-paths), and a chaser frozen there is worse than one that presses
 		// on. In a trench, the route's end is already under the target, so the straight walk after it goes nowhere.
-		private bool SteerAround(WorldEntity e, Vector3 goal)
+		private bool SteerAround(WorldEntity e, Vector3 goal, bool matchHeight = false)
 		{
-			if (_nav == null || HorizontalDistance(e.Position, goal) < NavMinDistance)
+			// With matchHeight the goal's height is part of it: a walk that ends more than NavGrid.ArriveHeight above or
+			// below it has not got there, however close on the flat.
+			var heightToGo = matchHeight && MathF.Abs(goal.Y - e.Position.Y) > NavGrid.ArriveHeight;
+			if (_nav == null || (HorizontalDistance(e.Position, goal) < NavMinDistance && !heightToGo))
 			{
 				e.ClearNavRoute();
 				return false;
 			}
 
-			if (e.NavCorners != null && HorizontalDistance(goal, e.NavGoal) <= SegmentReaimDistance)
+			if (e.NavCorners != null && HorizontalDistance(goal, e.NavGoal) <= SegmentReaimDistance
+			    && (!matchHeight || MathF.Abs(goal.Y - e.NavGoal.Y) <= NavGrid.ArriveHeight))
 			{
 				while (e.NavCorners.Count > 0 && HorizontalDistance(e.Position, e.NavCorners[0]) <= NavCornerReached)
 					e.NavCorners.RemoveAt(0);
@@ -2170,7 +2205,7 @@ namespace Faolan.GameServer.World
 				return false;
 
 			e.ClearNavRoute();
-			if (_nav.CanWalk(e.MapId, e.Position, goal))
+			if (_nav.WalkEnd(e.MapId, e.Position, goal) is { } endY && (!matchHeight || MathF.Abs(endY - goal.Y) <= NavGrid.ArriveHeight))
 				return false;
 
 			// Null when nowhere is even a unit closer, as for an NPC that spawned inside a prop: it walks straight.

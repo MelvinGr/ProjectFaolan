@@ -293,6 +293,54 @@ namespace Faolan.Tests
 			Assert.Contains(route, c => c.Z >= 19f); // by the ramp
 		}
 
+		// A mob at the foot of a raised walkway, a player on the walkway right above it: close on the flat, but 4.5u of
+		// height between them, more than a melee mob reaches (NpcMeleeVerticalReach). It does not swing from beneath
+		// (the pirates under the City of Tortage market walkway); it goes round by the ramp, up, and swings there.
+		[Fact]
+		public void AChaserBeneathAPlayerOnAWalkway_TakesTheRampUp_AndSwingsOnlyThere()
+		{
+			const float deck = 4.5f;
+			var surface = new SyntheticSurface
+			{
+				// The ramp 4u along the walkway's side, as the market walkway's is a few strides from its stalls. An overhead
+				// goal gives the planner no lead to the ramp, so it searches the floor beneath first, and a ramp 15u off
+				// across open ground is past its search budget.
+				Height = (x, z) => x >= 10f ? deck : z >= 9f && z <= 13f && x >= 2f ? (x - 2f) * deck / 8f : 0f,
+			};
+			var world = new WorldState(walkSurface: surface);
+			var zone = world.ZoneFor(Map);
+			var npc = WorldEntity.ForNpc(1, Map, new Vector3(9, 0, 5), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			npc.Aggressive = true;
+			zone.Add(npc);
+			zone.Add(new WorldEntity(2, Map, true, "P2", null!) { Position = new Vector3(10.5f, deck, 5) });
+
+			var swungFromBelow = false;
+			var swung = false;
+			for (var i = 0; i < 600 && !swung; i++)
+			{
+				foreach (var effect in world.Tick(0.1))
+				{
+					if (effect.Type != WorldTickEffectType.NpcAttack || effect.Entity != npc)
+						continue;
+					swung = true;
+					swungFromBelow |= deck - npc.Position.Y > WorldState.NpcMeleeVerticalReach;
+				}
+			}
+
+			Assert.False(swungFromBelow, "it swung at the player from beneath the walkway");
+			Assert.True(swung, $"it never reached the player: at {npc.Position}");
+			Assert.Equal(deck, npc.Position.Y, 0.5f);
+		}
+
+		[Fact]
+		public void WalkEnd_IsWhereTheLineEnds_NotWhereItAims()
+		{
+			var nav = new NavGrid(new SyntheticSurface { Height = (_, _) => 0f });
+
+			Assert.Equal(0f, nav.WalkEnd(Map, Vector3.Zero, new Vector3(5, 4.5f, 0)));
+		}
+
 		[Fact]
 		public void FallsOff_IsADrop_NotAWall()
 		{

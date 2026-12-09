@@ -87,8 +87,22 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public bool CanWalk(uint mapId, Vector3 from, Vector3 to)
 		{
+			return WalkEnd(mapId, from, to) != null;
+		}
+
+		/// <summary>
+		///     The height a walker at <paramref name="from" /> ends the straight line to <paramref name="to" /> at, taken
+		///     as <see cref="CanWalk" /> takes it; null when the line is refused. <paramref name="from" />'s own height on a
+		///     map the surface does not cover.
+		/// </summary>
+		/// <remarks>
+		///     Where the line ends is not where it aims: under a deck, the line to a player standing on it walks to the
+		///     ground beneath them.
+		/// </remarks>
+		public float? WalkEnd(uint mapId, Vector3 from, Vector3 to)
+		{
 			if (!surface.Covers(mapId))
-				return true;
+				return from.Y;
 
 			var dx = to.X - from.X;
 			var dz = to.Z - from.Z;
@@ -100,12 +114,12 @@ namespace Faolan.GameServer.World
 				var x = from.X + dx * t;
 				var z = from.Z + dz * t;
 				if (surface.Step(mapId, at, x, z) is not { } y)
-					return false;
+					return null;
 
 				at = new Vector3(x, y, z);
 			}
 
-			return true;
+			return at.Y;
 		}
 
 		/// <summary>
@@ -337,10 +351,10 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     The height a node may stand off the goal and still be at it: the rise of a slope across the arrival
-		///     radius, well under the 4.5u between that walkway and the ground beneath it. Ours.
+		///     The height a node may stand off the goal and still be at it: a melee mob's vertical reach
+		///     (<see cref="WorldState.NpcMeleeVerticalReach" />), so a route ends where its walker can swing.
 		/// </summary>
-		private const float ArriveHeight = 2.5f;
+		public const float ArriveHeight = WorldState.NpcMeleeVerticalReach;
 
 		private static int Layer(float y)
 		{

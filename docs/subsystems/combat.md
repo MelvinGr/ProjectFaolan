@@ -1094,8 +1094,18 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
   when the ground is nearer its height: at the foot of a ramp the ground always is, and on nearness alone the
   raised walkway over the City of Tortage market stalls could be walked down but never up.
 - **A route arrives at the target's height.** The planner's goal test and its closest-point fallback count the
-  height between a node and the target beyond 2.5u, so the ground beneath a player on a deck is not the player:
-  chasers stood under a player on that walkway until it did.
+  height between a node and the target beyond `NavGrid.ArriveHeight` (2.5u, a melee mob's vertical reach), so the
+  ground beneath a player on a deck is not the player. A chase aims at its target's height, not its own, and a
+  straight line that ends more than that above or below its goal (`NavGrid.WalkEnd`) counts as not getting there, so
+  the planner is asked: aimed at the chaser's own height, the line to a player on the City of Tortage (4020) market
+  walkway went to the ground beneath them, the planner was never asked, and the pirates stood under the walkway. A
+  chaser close on the flat but with that height still to go aims at its target's spot itself, not a contact distance
+  short of it, which would be its own spot raised into the air.
+- **A melee mob reaches 2.5u up or down** (`WorldState.NpcMeleeVerticalReach`). Beyond it, it is not in reach however
+  close on the flat, so it chases on instead of swinging from beneath a walkway; the same holds for a pet and a rooted
+  creature. Measured (`--report npc-reach-height`): of 10,207 physical hits retail's mobs landed on players within 5u
+  on the flat, 10,205 had under 2u of height between them; the other two were 4.4u and 4.7u apart on the flat, outside
+  melee range, so their positions were stale. The bound sits in the empty 2-2.5u band.
 - **The planner** checks the straight line first (`NavGrid.CanWalk`), and only when it is blocked runs A* over grid
   points: eight-connected, a diagonal only with both its sides open, nodes keyed by height band so a bridge and the
   trench beneath it are different places. The grid route is pulled taut, so a corner survives only where the straight
