@@ -37,13 +37,28 @@ namespace Faolan.Core.Network
 
 		private readonly Queue<uint> _order = new();
 
-		private uint _last = 2;
+		/// <summary>
+		///     The last number issued. Retail's first number in a session is 1: the first field-3 value of the player's own
+		///     records is 1 in 218 of 228 captured sessions, 2 in the other 8.
+		/// </summary>
+		private uint _last;
 
 		/// <summary>The next number, for a record the server starts on the actor.</summary>
 		public uint Next()
 		{
 			lock (_lock)
 				return ++_last;
+		}
+
+		/// <summary>
+		///     Whether the client's command <paramref name="clientCommandId" /> still has its number here, so that
+		///     <see cref="ForClientCommand" /> returns that number rather than a fresh one. A command that has fallen out of
+		///     the <see cref="Remembered" /> most recent ones has not.
+		/// </summary>
+		public bool Remembers(uint clientCommandId)
+		{
+			lock (_lock)
+				return _byClientCommand.ContainsKey(clientCommandId);
 		}
 
 		/// <summary>

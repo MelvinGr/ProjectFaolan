@@ -124,7 +124,9 @@ namespace Faolan.GameServer.CreateFlow
 				return;
 
 			// Retail's order: the equip behaviour, which moves the item on the client, then the Equipped-slot entry.
-			var commandId = _simulation.PlayerWorldEntity(client)?.NextBehaviorCommandId() ?? 1;
+			// A record the server starts on the player: it takes the player's next command number (field 3), off the
+			// counter the acks of the client's own commands share, so the two never collide.
+			var commandId = client.Session.Commands.Next();
 			await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.ServerEquip(characterId, commandId, (uint)held.Slot, (uint)slot, template,
 				AcgHash.ForWire(template, held.Template.Hash), held.Template.Key)));
 

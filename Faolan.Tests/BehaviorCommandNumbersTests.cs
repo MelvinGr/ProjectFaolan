@@ -40,6 +40,27 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void TheFirstNumberIsOne_AsRetailsIs()
+		{
+			Assert.Equal(1u, new BehaviorCommandNumbers().ForClientCommand(0x68));
+			Assert.Equal(1u, new BehaviorCommandNumbers().Next());
+		}
+
+		[Fact]
+		public void ACommandPastTheRememberedOnes_IsNoLongerRemembered()
+		{
+			var numbers = new BehaviorCommandNumbers();
+			numbers.ForClientCommand(1);
+			Assert.True(numbers.Remembers(1));
+
+			for (var id = 2u; id <= 65; id++)
+				numbers.ForClientCommand(id);
+
+			Assert.False(numbers.Remembers(1));
+			Assert.True(numbers.Remembers(2));
+		}
+
+		[Fact]
 		public void ARequestWithNoClientId_TakesAFreshNumberEachTime()
 		{
 			var numbers = new BehaviorCommandNumbers();

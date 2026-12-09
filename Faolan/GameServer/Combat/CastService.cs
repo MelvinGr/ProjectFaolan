@@ -319,6 +319,12 @@ namespace Faolan.GameServer.Combat
 			}
 			else if (beginArgs != null)
 			{
+				// The abort repeats the begin's number. A begin that has fallen out of the remembered commands would
+				// quietly get a fresh one, which closes nothing on the viewers' clients: log it rather than hide it.
+				if (!client.Session.Commands.Remembers(client.Session.PendingCastMode))
+					_logger.LogWarning("Cast abort: begin command {Command} is no longer remembered, so its abort relay takes a fresh number.",
+						client.Session.PendingCastMode);
+
 				await CombatService.SendCastInterruptAbort(client, beginArgs, rawPayload, client.Session.PendingCastMode);
 				// Same reason as the complete relay: a cancelled cast must end the pose on the observers' clients too.
 				await _broadcaster.BroadcastBehaviorToViewers(client,
