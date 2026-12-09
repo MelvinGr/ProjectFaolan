@@ -129,7 +129,9 @@ plaintext names; see [quest-catalog-1000104.md](../rdb/quest-catalog-1000104.md)
 answers' tags; re-run after any `conversations` import),
 `rdb-regions` (the bounded-area trigger volumes a subsystem consumes — discovery pads, quest goal regions, area
 banners and the lava hazards; depends on `rdb-respawns`), `class-attributes` (the per-class/level attribute +
-health BASE, see below), `rdb-combo-scaling`.
+health BASE, see below), `rdb-combo-scaling`, `rdb-fatalities` (the fatality groups, RDB 1010219, with each
+finisher's execution length for the male and female body from the animation catalog, RDB 1010511:1; see
+[combat.md](../subsystems/combat.md)).
 
 There are no web-scrape modules: the client carries both facts they would stand in for — a spell's class
 MEMBERSHIP is its class-encoded `GuiStackingLine` (`rdb-spells`, all twelve classes) and a combo's REUSE TIME is

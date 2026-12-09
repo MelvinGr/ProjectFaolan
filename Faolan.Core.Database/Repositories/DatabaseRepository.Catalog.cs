@@ -32,6 +32,9 @@ namespace Faolan.Core.Database.Repositories
 		Task<uint[]> GetClassAutotrainFeatsAt(ConanClass @class, uint level);
 		Task<Combo[]> GetCombos();
 		Task<ClassComboScaling[]> GetClassComboScalings();
+
+		/// <summary>The client's fatality groups (RDB 1010219), each with its finishers.</summary>
+		Task<FatalityGroup[]> GetFatalityGroups();
 		Task<uint[]> GetClassSpellsUnlockedBetween(ConanClass @class, uint fromLevelExclusive, uint toLevelInclusive);
 		Task<Item?> GetItem(uint id);
 		Task<uint?> GetItemSearchCategory(uint template);
@@ -150,6 +153,16 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.ClassComboScalings.ToArrayAsync();
+		}
+
+		/// <summary>
+		///     The fatality groups and their finishers (RDB 1010219, about 60 groups). Read once and cached by
+		///     <c>FatalityService</c>, since every killing combo finisher consults them.
+		/// </summary>
+		public async Task<FatalityGroup[]> GetFatalityGroups()
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.FatalityGroups.Include(g => g.Finishers).AsNoTracking().ToArrayAsync();
 		}
 
 		/// <summary>

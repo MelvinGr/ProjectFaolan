@@ -1,10 +1,12 @@
 using System;
 using System.Linq;
+using Faolan.Core.Database;
 using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.GameServer.Combat;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Faolan.Tests
@@ -87,7 +89,7 @@ namespace Faolan.Tests
 		[InlineData(3964228u, 80u, 15)]
 		public void EligibleFinishers_AreTheLevelPrefix(uint group, uint level, int expected)
 		{
-			Assert.Equal(expected, FatalityGroups.All.Single(g => g.Id == group).EligibleCount(level));
+			Assert.Equal(expected, FatalityGroups.EligibleCount(Groups.Generic.Single(g => g.Id == group), level));
 		}
 
 		[Fact]
@@ -96,17 +98,56 @@ namespace Faolan.Tests
 			var random = new Random(7);
 			for (var i = 0; i < 500; i++)
 			{
-				var pick = FatalityGroups.Choose(NpcWeapon.OneHandEdge, NpcWeapon.OneHandEdge, 13, random)!.Value;
-				var group = FatalityGroups.All.Single(g => g.Id == pick.GroupId);
+				var pick = Groups.Choose(NpcWeapon.OneHandEdge, NpcWeapon.OneHandEdge, 13, Sex.Female, random)!.Value;
+				var group = Groups.Generic.Single(g => g.Id == pick.GroupId);
 
 				Assert.Contains(pick.GroupId, new[] { 3964223u, 3964228u });
-				Assert.InRange(pick.Index, 1u, (uint)group.EligibleCount(13));
+				Assert.InRange(pick.Index, 1u, (uint)FatalityGroups.EligibleCount(group, 13));
 			}
 		}
 
+		// Only the weapon groups are drawn: the stealth, class-exclusive, Khitai and scripted ones need a trigger the
+		// server does not model. The importer's classification leaves 23 groups and 164 finishers.
+		[Fact]
+		public void OnlyTheWeaponGroups_AreDrawn()
+		{
+			Assert.Equal(23, Groups.Generic.Count);
+			Assert.Equal(164, Groups.Generic.Sum(g => g.Finishers.Count));
+			Assert.DoesNotContain(Groups.Generic, g => g.Name.Contains("Khitai") || g.Name.Contains("stealth") || g.Name.Contains("Exclusive"));
+		}
+
+		// A killer with no player skeleton gets no execution, rather than one played at the other body's length.
+		[Fact]
+		public void Choose_RefusesAKillerWithNoPlayerBody()
+		{
+			Assert.Null(Groups.Choose(NpcWeapon.OneHandEdge, null, 15, Sex.None, new Random(1)));
+		}
+
+		// Each finisher's length is its attacker clip on the killer's body, duration / speedscale (RDB 1010511:1), and
+		// the female lengths are bit-for-bit the attach durations of the barbarian captures: all 65 attach records carry
+		// one of these, 2.109091 (2.32 / 1.1) and 4.166667 (5.0 / 1.2) included.
+		[Theory]
+		[InlineData(3964217u, 1u, 0x40E3D70Au)] // 7.12
+		[InlineData(3964217u, 2u, 0x4030A3D7u)] // 2.76
+		[InlineData(3964223u, 1u, 0x4083D70Au)] // 4.12
+		[InlineData(3964223u, 2u, 0x4006FB58u)] // 2.109091
+		[InlineData(3964223u, 3u, 0x40855555u)] // 4.166667
+		[InlineData(3964228u, 1u, 0x40B851ECu)] // 5.76
+		[InlineData(3964229u, 1u, 0x40C8F5C3u)] // 6.28
+		[InlineData(3964229u, 2u, 0x40ACCCCDu)] // 5.4
+		[InlineData(3964230u, 1u, 0x406E147Bu)] // 3.72
+		[InlineData(3964230u, 3u, 0x408147AEu)] // 4.04
+		[InlineData(3964232u, 3u, 0x402E147Bu)] // 2.72
+		public void FemaleLengths_AreTheCapturedAttachDurations(uint group, uint position, uint wireBits)
+		{
+			var finisher = Groups.Generic.Single(g => g.Id == group).Finishers.Single(f => f.Position == position);
+
+			Assert.Equal(wireBits, BitConverter.SingleToUInt32Bits(finisher.FemaleSeconds!.Value));
+		}
+
 		// 1-10 barbarian fr6544: the MoveTask retail sends the victim (0x00046A2C) in the finisher's ack frame, pinning it
-		// to the killer (0x0131B54F) for the 3.72 s of 3964230's first finisher. Byte-exact, including the mode-9 attach
-		// child the codec reads and writes.
+		// to the killer (0x0131B54F) for the 3.72 s of 3964230's first finisher on the female body. Byte-exact, including
+		// the mode-9 attach child the codec reads and writes.
 		private const string CapturedExecutionAttach =
 			"96c467400000c35000046a2c000043bf4aef4319ac2a443573de040100030900406e147b406e147b0000c3500131b54f060b00";
 
@@ -115,7 +156,7 @@ namespace Faolan.Tests
 		{
 			var captured = Convert.FromHexString(CapturedExecutionAttach);
 			var parsed = MoveTaskCodec.Parse(captured);
-			var seconds = FatalityGroups.ExecutionLength(new FatalityGroups.Pick(3964230, 1));
+			var seconds = Groups.Generic.Single(g => g.Id == 3964230).Finishers.Single(f => f.Position == 1).FemaleSeconds!.Value;
 
 			var built = MoveTaskCodec.Build(new MoveTaskIIR(0x00046A2C, parsed.FromX, parsed.FromY, parsed.FromZ, MoveTaskNodes.ExecutionAttach(0x0131B54F, seconds)));
 
@@ -123,9 +164,18 @@ namespace Faolan.Tests
 			Assert.Equal(captured, MoveTaskCodec.Build(parsed));
 		}
 
+		// The shipped groups, read once from the seeded game database.
+		private static FatalityGroups Groups => LoadedGroups.Value;
+
+		private static readonly Lazy<FatalityGroups> LoadedGroups = new Lazy<FatalityGroups>(() =>
+		{
+			using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			return new FatalityGroups(db.FatalityGroups.Include(g => g.Finishers).AsNoTracking().ToList());
+		});
+
 		private static uint[] Ids(uint? main, uint? off)
 		{
-			return FatalityGroups.For(main, off).Select(g => g.Id).Order().ToArray();
+			return Groups.For(main, off).Select(g => g.Id).Order().ToArray();
 		}
 	}
 }

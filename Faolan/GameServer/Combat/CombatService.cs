@@ -477,20 +477,20 @@ namespace Faolan.GameServer.Combat
 
 			// A killing combo finisher may be a fatality, and the client has to hear it here, in the finisher's ack,
 			// to play the execution: see AnnounceFatality.
-			var fatality = await AnnounceFatality(client, combo, defenderEntity, damage);
+			var execution = await AnnounceFatality(client, combo, attackerEntity, defenderEntity, damage);
 
 			// 1) BehaviorControlCenterIIR ack - releases the swing. The record (header, echoed args, the result block
 			// naming the victim and then each cleave secondary) is BehaviorAcks.HitResultAck's. Its damage is on the wire
 			// scale, like the DamageResult's: retail's captured acks state the hit x100 (0x16B0, BehaviorAcksTests).
 			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, swingDirection,
 				comboStep: combo is { StepCount: > 1 }, splash: [.. splash.Select(s => new BehaviorAcks.SplashHit(s.Victim.Handle, s.Damage * VitalsWireScale))],
-				fatality: fatality is { } pick ? new BehaviorAcks.FatalityMark(pick.GroupId, pick.Index) : null));
+				fatality: execution is { } fatal ? new BehaviorAcks.FatalityMark(fatal.Pick.GroupId, fatal.Pick.Index) : null));
 
-			if (fatality != null)
+			if (execution is { } started)
 			{
 				// The execution's killing blow waits for the animation; the cleave around it does not, as in retail
 				// (13-15 barbarian fr14388: the fatal ack's own hits on the second guard land at once).
-				ScheduleFatalityKill(client, defenderEntity!, damage, school);
+				ScheduleFatalityKill(client, defenderEntity!, damage, school, started.Spot);
 				await ApplySplash(client, instance, splash);
 				return true;
 			}
@@ -515,15 +515,20 @@ namespace Faolan.GameServer.Combat
 		///     Decides whether this swing executes its victim and, when it does, opens the execution on the killer's
 		///     screen: the <see cref="FatalityService.ExecutionBuff" /> and a cleared selection, which retail sends ahead
 		///     of the finisher's ack in the same frame (1-10 barbarian fr6544, 13-15 barbarian fr14388). Returns the
-		///     finisher for the ack, or null for an ordinary swing.
+		///     finisher for the ack and the spot the corpse will lie at, or null for an ordinary swing.
 		/// </summary>
 		/// <remarks>
 		///     Only a combo finisher that will kill an NPC qualifies: all 41 melee fatalities in the three local barbarian
 		///     captures are on a finisher (the ack carries <c>combo_attack_num</c>), and every one is the victim's last
 		///     swing. A plain swing that kills never is one, so the melee kill path does not roll the old burst-only
 		///     fatality either (<see cref="ApplyNpcDamage" />'s <c>fatality</c>).
+		///     <para>
+		///         An execution needs the killer's world entity, because the corpse lies at the killer's position at the
+		///         ack (<see cref="ScheduleFatalityKill" />). A killer without one gets an ordinary kill rather than an
+		///         execution posed at a stand-in spot.
+		///     </para>
 		/// </remarks>
-		private async Task<FatalityGroups.Pick?> AnnounceFatality(INetworkClient client, ComboSwing? combo, WorldEntity? victim, uint damage)
+		private async Task<MeleeExecution?> AnnounceFatality(INetworkClient client, ComboSwing? combo, WorldEntity? killer, WorldEntity? victim, uint damage)
 		{
 			if (combo is not { IsFinisher: true } || _fatality == null)
 				return null;
@@ -533,8 +538,15 @@ namespace Faolan.GameServer.Combat
 
 			var character = client.Session.Character;
 			var (mainHand, offHand) = await _stats.GetEquippedWeaponCategories(character.Id);
-			if (FatalityService.ChooseMelee(character.Level, mainHand, offHand, Random.Shared) is not { } pick)
+			if (await _fatality.ChooseMelee(character.Level, character.Sex, mainHand, offHand, Random.Shared) is not { } pick)
 				return null;
+
+			if (killer == null)
+			{
+				_logger.LogWarning("Fatality dropped: '{Killer}' has no world entity to pose {Victim} 0x{Handle:X8} at; the kill lands as an ordinary one.",
+					character.Name, victim.Name, victim.Handle);
+				return null;
+			}
 
 			victim.BeingExecuted = true;
 			await _fatality.AnnounceExecution(client);
@@ -544,13 +556,19 @@ namespace Faolan.GameServer.Combat
 			// The victim is pinned to its executioner for the finisher's length, ahead of the ack as in retail's frame
 			// (buff, deselect, this, ack). Broadcast: everyone watching sees the pair line up.
 			await _outbound.BroadcastEntityRecords(victim,
-				MoveTaskCodec.Build(new MoveTaskIIR(victim.Handle, victim.Position, MoveTaskNodes.ExecutionAttach(character.Id, FatalityGroups.ExecutionLength(pick)))));
+				MoveTaskCodec.Build(new MoveTaskIIR(victim.Handle, victim.Position, MoveTaskNodes.ExecutionAttach(character.Id, pick.Seconds))));
 
 			_logger.LogInformation("Fatality: '{Killer}' executes {Victim} 0x{Handle:X8} with finisher {Index} of group {Group}.", character.Name, victim.Name, victim.Handle,
 				pick.Index, pick.GroupId);
 
-			return pick;
+			return new MeleeExecution(pick, killer.Position);
 		}
+
+		/// <summary>
+		///     An execution announced in a finisher's ack: the finisher it plays and the killer's position at the ack,
+		///     where the victim's corpse is laid.
+		/// </summary>
+		private readonly record struct MeleeExecution(FatalityGroups.Pick Pick, Vector3 Spot);
 
 		/// <summary>
 		///     Lands an execution's killing blow once the animation has played: the victim's damage number, the fatality
@@ -562,13 +580,13 @@ namespace Faolan.GameServer.Combat
 		///     kept everything else off it since. Run on the victim's zone rather than the killer's, so a killer who
 		///     disconnects mid-execution still releases the victim (alive) instead of leaving it frozen.
 		/// </remarks>
-		private void ScheduleFatalityKill(INetworkClient client, WorldEntity victim, uint damage, DamageSchool school)
+		/// <param name="executionSpot">
+		///     The killer's position at the ack. The corpse lies where the executioner stood when the execution began:
+		///     across the 37 captured executions retail's death pose sits at distance 0.00 from the killer's position at
+		///     the ack on 33, even where the killer had shuffled 0.2-0.4 units by the kill.
+		/// </param>
+		private void ScheduleFatalityKill(INetworkClient client, WorldEntity victim, uint damage, DamageSchool school, Vector3 executionSpot)
 		{
-			// The corpse lies where the executioner stood when the execution began: across the 37 captured executions
-			// retail's death pose sits at distance 0.00 from the killer's position at the ack on 33, even where the
-			// killer had shuffled 0.2-0.4 units by the kill.
-			var executionSpot = _sim.PlayerWorldEntity(client)?.Position ?? victim.Position;
-
 			Task.RunAfter(FatalityService.MeleeKillDelay, () => _sim.RunInZoneOf(victim, async () =>
 			{
 				if (!victim.BeingExecuted)

@@ -1478,19 +1478,37 @@ fr6561  s LookAtIIR  victim deselects
   (`BehaviorAcks.ExecutedResult`) on all 17; cleave bystanders in the same ack and all 6,215 ordinary results carry
   lead 0. Without the mark the client starts the victim's half and returns it to idle alive when the attach ends.
 - **The victim is pinned to the killer.** `MoveTaskNodes.ExecutionAttach` is retail's attach record byte for byte;
-  its duration is the finisher's fixed length (`FatalityGroups.ExecutionSeconds`). Nothing else reaches the victim
+  its duration is the finisher's length on the killer's body (`FatalityFinisher.FemaleSeconds` /
+  `FatalityFinisher.MaleSeconds`, below). Nothing else reaches the victim
   until its death (37 of 37 executions): a knockback or the finisher's spell landing on it replaces the attach, so
   `ComboFinisher.Deliver` skips a victim under execution.
 - **Only a killing combo finisher qualifies.** All 41 acks carry `combo_attack_num`; no plain swing is ever one.
 - **The group is the wielded weapons'.** A group is keyed by `criteria` (main hand) and optional `offhandcriteria`,
   in the numbering `Combos.Criteria` uses; one character draws the single 1H-Sword group and the dual-sword groups in
-  one session, and the 2H-Sword and 2H-Axe groups (both criteria 28) in another. `FatalityGroups` is the table.
+  one session, and the 2H-Sword and 2H-Axe groups (both criteria 28) in another. `FatalityGroups` makes the choice
+  from the imported `FatalityGroup` rows.
 - **The position counts only the finishers the level qualifies for.** Entries are listed by ascending `minlevel`,
   and every captured position is inside that prefix (`3964223`, minlevels 1, 1, 5, 30…, is drawn at 1–3 by a level
   10–15 character and never higher).
 - **The kill lands mid-animation:** 0.1–4.3 s after the ack, median 0.9 s, unrelated to the finisher's length
   (`FatalityService.MeleeKillDelay`). It is posed dead first: target drop, death pose, LimboDeath, then the burst and
   the DamageResult. The pose sits at the killer's position as of the ack (33 of 37 at distance 0.00).
+
+**The execution's length is the client's.** It is the killer's `selftargetanimation` clip on the killer's skeleton,
+its `duration` divided by its `speedscale`, from the animation catalog RDB 1010511:1
+(`AnimationCatalog.PlayingSeconds`). The skeleton's `tree` maps the gameplay name to a body's clip
+(`fighting_fatality_weapon_1he_decap_attacker` -> `female_fighting_fatality_weapon_1he_decap_attacker`, duration 2.32,
+speedscale 1.1), and its playing time is what retail sends. Every one of the 65 attach records in the three barbarian
+captures carries exactly that value for the female human skeleton (30677), including 2.109091 = 2.32 / 1.1 and
+4.166667 = 5.0 / 1.2. It is not the victim's clip: that one differs on 12 of the 17 captured (group, position) pairs.
+The male human skeleton (9612) resolves every generic finisher by the same rule, with no male capture to check it
+against yet. `FatalityExecutionTests` holds eleven captured attach durations to the seeded lengths bit for bit.
+
+The `rdb-fatalities` import writes both lengths onto each `FatalityFinisher`, and it fails if a generic finisher has
+no clip on either body. It also classifies each group (`FatalityGroupKind`): only the 23 weapon groups (164
+finishers) are drawn. The stealth, class-exclusive, Khitai and scripted groups need a trigger the server does not
+model. A killer with no world entity gets an ordinary kill rather than an execution, because the corpse has to be
+posed at the killer's position.
 
 `CombatService.AnnounceFatality` rolls it on a lethal finisher (`FatalityService.ChooseMelee`: the level's chance,
 then a group and entry), sends the first frame, and marks the victim `WorldEntity.BeingExecuted`, which keeps the

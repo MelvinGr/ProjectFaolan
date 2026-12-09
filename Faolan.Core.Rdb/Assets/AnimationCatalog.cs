@@ -118,6 +118,79 @@ namespace Faolan.Core.Rdb.Assets
 		}
 
 		/// <summary>
+		///     How long a skeleton plays one of its named animations, in seconds: the clip the skeleton's <c>tree</c>
+		///     maps <paramref name="animationName" /> to, its <c>duration</c> divided by its <c>speedscale</c>.
+		/// </summary>
+		/// <remarks>
+		///     A gameplay name such as <c>fighting_fatality_weapon_1he_decap_attacker</c> is not a clip. Each skeleton's
+		///     <c>animsys</c> maps it, under <c>tree</c>, to a resource such as
+		///     <c>female_fighting_fatality_weapon_1he_decap_attacker</c>, and that resource under <c>resources</c>
+		///     states the clip's <c>duration</c> and an optional <c>speedscale</c> (1.1 on that female clip). The clip
+		///     plays at that speed, so 2.32 s of keyframes take 2.109 s, which is the length retail puts on the wire
+		///     for that execution (<c>FatalityFinisher</c>). Names compare case-insensitively, since the fatality
+		///     records spell some with capitals (<c>..._victim_noGore</c>).
+		/// </remarks>
+		/// <returns>
+		///     The length and the resource's own name (so a caller can check which body it resolved on), or null when the
+		///     skeleton has no such animation or its clip states no duration.
+		/// </returns>
+		public static (float Seconds, string Resource)? PlayingSeconds(RdbReader rdb, uint skeletonId, string animationName)
+		{
+			var animations = _playingBySkeleton.GetOrAdd(skeletonId, sk => LoadPlaying(rdb, sk));
+			return animations.TryGetValue(animationName, out var playing) ? playing : null;
+		}
+
+		private static readonly ConcurrentDictionary<uint, IReadOnlyDictionary<string, (float Seconds, string Resource)>> _playingBySkeleton =
+			new ConcurrentDictionary<uint, IReadOnlyDictionary<string, (float Seconds, string Resource)>>();
+
+		private static IReadOnlyDictionary<string, (float Seconds, string Resource)> LoadPlaying(RdbReader rdb, uint skeletonId)
+		{
+			var playing = new Dictionary<string, (float, string)>(StringComparer.OrdinalIgnoreCase);
+			if (!rdb.TryGet(AnimSysType, MasterId, out var e) || !rdb.CanRead(e))
+				return playing;
+
+			var lmxb = new Lmxb(rdb.ReadDecompressed(e));
+			var skText = skeletonId.ToString(CultureInfo.InvariantCulture);
+			var tree = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+			var resources = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+
+			// The master lists some skeletons more than once; the first statement of a name wins, as in ListClips.
+			foreach (var animsys in lmxb.Children(lmxb.Root()))
+			{
+				if (lmxb.Attrs(animsys).GetValueOrDefault("skeleton") != skText)
+					continue;
+
+				foreach (var group in lmxb.Children(animsys))
+				{
+					var groupName = lmxb.Name(group);
+					foreach (var node in lmxb.Children(group))
+					{
+						var a = lmxb.Attrs(node);
+						if (!a.TryGetValue("name", out var name))
+							continue;
+
+						if (groupName == "tree" && a.TryGetValue("animation", out var resource))
+							tree.TryAdd(name, resource);
+						else if (groupName == "resources" && lmxb.Name(node) == "animation" &&
+						         float.TryParse(a.GetValueOrDefault("duration"), NumberStyles.Float, CultureInfo.InvariantCulture, out var duration))
+						{
+							var speed = float.TryParse(a.GetValueOrDefault("speedscale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 1f;
+							resources.TryAdd(name, duration / speed);
+						}
+					}
+				}
+			}
+
+			foreach (var (name, resource) in tree)
+			{
+				if (resources.TryGetValue(resource, out var seconds))
+					playing[name] = (seconds, resource);
+			}
+
+			return playing;
+		}
+
+		/// <summary>
 		///     Reads a [u32 count][count f32 time][count × width f32 value] channel into a flat time array and a flat
 		///     value array of count × width entries.
 		/// </summary>

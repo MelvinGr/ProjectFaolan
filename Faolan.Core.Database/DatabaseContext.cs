@@ -56,6 +56,8 @@ namespace Faolan.Core.Database
 		DbSet<ClassAbility> ClassAbilities { get; }
 		DbSet<ClassCombo> ClassCombos { get; }
 		DbSet<ClassComboScaling> ClassComboScalings { get; }
+		DbSet<FatalityFinisher> FatalityFinishers { get; }
+		DbSet<FatalityGroup> FatalityGroups { get; }
 		DbSet<ClassSpell> ClassSpells { get; }
 		DbSet<Combo> Combos { get; }
 		DbSet<MovementSet> MovementSets { get; }
@@ -183,6 +185,8 @@ namespace Faolan.Core.Database
 		public DbSet<ClassAbility> ClassAbilities { get; set; }
 		public DbSet<ClassCombo> ClassCombos { get; set; }
 		public DbSet<ClassComboScaling> ClassComboScalings { get; set; }
+		public DbSet<FatalityFinisher> FatalityFinishers { get; set; }
+		public DbSet<FatalityGroup> FatalityGroups { get; set; }
 		public DbSet<ClassSpell> ClassSpells { get; set; }
 		public DbSet<Combo> Combos { get; set; }
 		public DbSet<MovementSet> MovementSets { get; set; }
@@ -352,6 +356,7 @@ namespace Faolan.Core.Database
 			modelBuilder.Entity<Recipe>().Property(r => r.Id).ValueGeneratedNever();
 			modelBuilder.Entity<RecipeItem>().HasOne(ri => ri.Recipe).WithMany(r => r.Items).OnDelete(DeleteBehavior.Cascade);
 			modelBuilder.Entity<DestructibleVisualStep>().HasOne(st => st.DestructibleType).WithMany(t => t.Steps).OnDelete(DeleteBehavior.Cascade);
+			modelBuilder.Entity<FatalityFinisher>().HasOne(f => f.Group).WithMany(g => g.Finishers).OnDelete(DeleteBehavior.Cascade);
 
 			modelBuilder.Entity<Item>().OwnsOne(i => i.Key, OwnKey);
 

@@ -1,5 +1,8 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
+using Faolan.Core.Database.Repositories;
+using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
@@ -66,12 +69,19 @@ namespace Faolan.GameServer.Combat
 		private readonly ILogger _logger;
 		private readonly ISpellEffectOutbound _outbound;
 		private readonly SpellEffectService _spellEffects;
+		private readonly Lazy<Task<FatalityGroups>>? _groups;
 
-		public FatalityService(ILogger logger, ISpellEffectOutbound outbound, SpellEffectService spellEffects)
+		/// <param name="catalog">
+		///     Where the fatality groups are read from, once, on the first killing finisher. Null leaves melee
+		///     executions off (<see cref="ChooseMelee" /> always answers null), which the burst-only tests rely on.
+		/// </param>
+		public FatalityService(ILogger logger, ISpellEffectOutbound outbound, SpellEffectService spellEffects, ICatalogRepository? catalog = null)
 		{
 			_logger = logger;
 			_outbound = outbound;
 			_spellEffects = spellEffects;
+			if (catalog != null)
+				_groups = new Lazy<Task<FatalityGroups>>(async () => new FatalityGroups(await catalog.GetFatalityGroups()), LazyThreadSafetyMode.ExecutionAndPublication);
 		}
 
 		/// <summary>
@@ -128,11 +138,12 @@ namespace Faolan.GameServer.Combat
 		///     finisher the wielded weapons and the level qualify for (<see cref="FatalityGroups.Choose" />). Null for an
 		///     ordinary kill, and always for a wielder no group covers.
 		/// </summary>
-		public static FatalityGroups.Pick? ChooseMelee(uint level, uint? mainHandCategory, uint? offHandCategory, Random random)
+		public async Task<FatalityGroups.Pick?> ChooseMelee(uint level, Sex sex, uint? mainHandCategory, uint? offHandCategory, Random random)
 		{
-			return random.Next(100) < FatalityChancePercent(level)
-				? FatalityGroups.Choose(mainHandCategory, offHandCategory, level, random)
-				: null;
+			if (_groups == null || random.Next(100) >= FatalityChancePercent(level))
+				return null;
+
+			return (await _groups.Value).Choose(mainHandCategory, offHandCategory, level, sex, random);
 		}
 
 		/// <summary>
