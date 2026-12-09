@@ -204,6 +204,89 @@ namespace Faolan.Tests
 				BehaviorAcks.HitResultBlock(0x2001, 77));
 		}
 
+		// A swing that cleaves: retail's result block for a combo step that hit three mobs (1-10 barbarian fr48666, an
+		// Upper Right swing). The selected target's result is first; the target list names only the two secondaries,
+		// in their results' order; every result carries the swing's direction code. Building the same values must
+		// give the captured bytes, which pins the target list's class word and the order.
+		private const string CleaveResultBlock =
+			"000000020000c350000218b10000c350000218c1" + // the target list: the two secondaries
+			"0000000000000001000000000000000000000000000000000000000000000000" + // the middle words
+			"00000003" +
+			"0000c350000218af0000000006000000ca0000000000000001000006da000000030000000000000000" + // the selected target
+			"0000c350000218b10000000006000000ca0000000000000001000001d6000000030000000000000000" +
+			"0000c350000218c10000000006000000ca000000000000000100000275000000030000000000000000";
+
+		[Fact]
+		public void HitResultBlock_WithSecondaries_MatchesRetailsCleave()
+		{
+			var block = BehaviorAcks.HitResultBlock([0x000218B1, 0x000218C1], [
+				new BehaviorAcks.HitResult(0x000218AF, 0x6DA, 0xCA, K1: 1, K2: 3),
+				new BehaviorAcks.HitResult(0x000218B1, 0x1D6, 0xCA, K1: 1, K2: 3),
+				new BehaviorAcks.HitResult(0x000218C1, 0x275, 0xCA, K1: 1, K2: 3)
+			]);
+
+			Assert.Equal(CleaveResultBlock, Convert.ToHexStringLower(block));
+		}
+
+		[Fact]
+		public void AttackResultBlockCodec_ReadsRetailsCleave_AndRebuildsIt()
+		{
+			var bytes = Convert.FromHexString(CleaveResultBlock);
+
+			var block = AttackResultBlockCodec.Parse(bytes);
+
+			Assert.Equal([0x000218B1u, 0x000218C1u], block.Targets.Select(t => t.Handle));
+			Assert.Equal([0x000218AFu, 0x000218B1u, 0x000218C1u], block.Results.Select(r => r.VictimHandle));
+			Assert.Equal([0x6DAu, 0x1D6u, 0x275u], block.Results.Select(r => r.Damage));
+			Assert.False(block.Ranged);
+			Assert.Equal(bytes, AttackResultBlockCodec.Build(block));
+		}
+
+		// The fields a result carries that we never send ourselves: a 0x08 marker and a non-zero first trailer
+		// (13-15 barbarian fr4644 has the marker; 0x258 is the common trailer). A strict reader must keep them, not
+		// assert the 0x06 / zero forms we build.
+		[Fact]
+		public void AttackResultBlockCodec_KeepsTheResultFieldsWeDoNotSend()
+		{
+			var built = AttackResultBlockCodec.Build(new AttackResultBlock([], [0, 2, 0, 0, 0, 0, 0, 0, 0],
+				[new BehaviorAcks.HitResult(0x0001F92B, 0x468, 0xC9, K1: 2, K2: 3, Marker: 0x08, Trailer0: 0x258)], Ranged: true));
+
+			var block = AttackResultBlockCodec.Parse(built);
+
+			Assert.Equal(9, block.Middle.Count); // selector 2 carries the ninth word
+			Assert.Equal(0x08, block.Results[0].Marker);
+			Assert.Equal(0x258u, block.Results[0].Trailer0);
+			Assert.True(block.Ranged);
+			Assert.Equal(built, AttackResultBlockCodec.Build(block));
+		}
+
+		[Fact]
+		public void HitResultAck_WithSplash_ListsThePrimaryFirstAndNamesTheSecondaries()
+		{
+			var request = Convert.FromHexString("0000002a642cd3d60000c350021663dd00030000000f00000004089bc80200000000");
+
+			var tail = BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(BehaviorAcks.HitResultAck(request, Instance, 1, 0x2001, 1000,
+				SwingDirection.UpperRight, splash: [new BehaviorAcks.SplashHit(0x2002, 500), new BehaviorAcks.SplashHit(0x2003, 400)]))).Tail;
+
+			Assert.Equal(
+				BehaviorAcks.HitResultBlock([0x2002, 0x2003], [
+					new BehaviorAcks.HitResult(0x2001, 1000, 0xCA),
+					new BehaviorAcks.HitResult(0x2002, 500, 0xCA),
+					new BehaviorAcks.HitResult(0x2003, 400, 0xCA)
+				]),
+				tail);
+		}
+
+		[Fact]
+		public void HitResultAck_WithNoSplash_IsTheSingleHitForm()
+		{
+			var request = Convert.FromHexString("0000002a642cd3d60000c350021663dd00030000000f00000004089bc80200000000");
+
+			Assert.Equal(
+				BehaviorControlCenterCodec.Build(BehaviorAcks.HitResultAck(request, Instance, 1, 0x2001, 77, SwingDirection.Overhead)),
+				BehaviorControlCenterCodec.Build(BehaviorAcks.HitResultAck(request, Instance, 1, 0x2001, 77, SwingDirection.Overhead, splash: [])));
+		}
+
 		// The player half: a swing is always directed, so the player's own hit ack has to state the zone they swung
 		// from rather than the `0xCB` default - otherwise the client is told "Overhead" while the mitigation is charged
 		// for whatever the request's direction ability said. The result type is the u32 at +13 of the 41-byte result,

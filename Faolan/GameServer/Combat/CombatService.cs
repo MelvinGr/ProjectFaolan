@@ -389,12 +389,8 @@ namespace Faolan.GameServer.Combat
 			var requestTimestamp = Stopwatch.GetTimestamp();
 			var instance = client.Session.Character.Id;
 
-			// Retail's ack echoes the request args with a field3 "phase" inserted, and the phase value is the request's
-			// own Mode (field 2; the 2026-06-12 armed+unarmed capture). Echo the Mode when the caller has it; fall back
-			// to the session counter for callers that do not parse the args.
-			var phase = mode != 0
-				? mode
-				: (uint)(++client.Session.NormalAttackAckPhase);
+			// Retail's ack echoes the request args with field 3, the player's command number, inserted.
+			var phase = CommandNumber(client, rawPayload);
 
 			// Only hit a real enemy: an attack with no target selected (or one that resolves to the player's own
 			// handle) must not hit the player. An air swing gets the plain echo-ack (no result block) so the client
@@ -433,6 +429,9 @@ namespace Faolan.GameServer.Combat
 			// type 3), the two trailing fields are always 0, and there is no crit indicator. Retail conveys a crit
 			// purely by the larger number, so the player's melee type (3) is sent either way.
 			var criticalRating = (uint)Math.Max(0, (attackerEntity?.CriticalRating ?? 0) + comboBonus.CriticalRating(combo?.IsOpener == true, combo?.IsFinisher == true));
+			// The swing's damage before the crit and the defender's guard: what a cleave's secondaries take their share
+			// of, each rolling its own crit and meeting its own guard (CombatResolver.SplashDamageFactor).
+			var swingDamage = damage;
 			var crit = CombatResolver.IsCriticalHit(criticalRating, Random.Shared.Next(100));
 			if (crit)
 				damage = (uint)CombatResolver.ApplyCritDamage((int)damage, attackerEntity?.CriticalDamageRating ?? 0);
@@ -473,13 +472,14 @@ namespace Faolan.GameServer.Combat
 				defenderEntity = defender;
 
 			damage = CombatShieldRose.ApplyArcMitigation(damage, defenderEntity?.ShieldDistribution ?? 0, swingArc, defenderEntity?.IsPlayer == true);
+			var splash = ResolveSplash(client, targetHandle, swingDamage, swingArc, criticalRating, attackerEntity?.CriticalDamageRating ?? 0);
 			const DamageSchool school = DamageSchool.Crushing; // the player's physical-melee damage school (capture-derived)
 
-			// 1) BehaviorControlCenterIIR ack - releases the swing. The record (header, echoed args, 81-byte result
-			// block naming the victim) is BehaviorAcks.HitResultAck's. Its damage is on the wire scale, like the
-			// DamageResult's: retail's captured acks state the hit x100 (0x16B0, BehaviorAcksTests).
+			// 1) BehaviorControlCenterIIR ack - releases the swing. The record (header, echoed args, the result block
+			// naming the victim and then each cleave secondary) is BehaviorAcks.HitResultAck's. Its damage is on the wire
+			// scale, like the DamageResult's: retail's captured acks state the hit x100 (0x16B0, BehaviorAcksTests).
 			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, swingDirection,
-				comboStep: combo is { StepCount: > 1 }));
+				comboStep: combo is { StepCount: > 1 }, splash: [.. splash.Select(s => new BehaviorAcks.SplashHit(s.Victim.Handle, s.Damage * VitalsWireScale))]));
 
 			// 2) DamageResultIIR - the hit / floating number (crits are just a bigger number, same school).
 			await SendDamageNumber(client, targetHandle, instance, damage, school);
@@ -488,8 +488,8 @@ namespace Faolan.GameServer.Combat
 			// lifecycle (despawn + scheduled respawn) on death.
 			await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}");
 
-			// Cleave: the swing also hits the hostile NPCs clustered around the target.
-			await ApplyMeleeCleave(client, instance, targetHandle, damage);
+			// Cleave: the swing also hits the hostile NPCs in front of the attacker, for their reduced share.
+			await ApplySplash(client, instance, splash);
 
 			// No EnergyIIR follows: it carries the sprint pool, not stamina (EnergyCodec), and no retail hit carries one
 			// after a hit.
@@ -515,7 +515,7 @@ namespace Faolan.GameServer.Combat
 				return;
 
 			var instance = client.Session.Character.Id;
-			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, mode)));
+			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, CommandNumber(client, rawPayload))));
 
 			// An unarmed swing reaches no further than an armed one. Unlike the armed path the echo-ack has already
 			// gone out above (retail's whole reply to an unarmed air swing is that ack), so an out-of-reach swing needs
@@ -819,32 +819,57 @@ namespace Faolan.GameServer.Combat
 
 		/// <summary>
 		///     Melee cleave: an AoC swing damages "a small area in front of you" (Funcom's own quickstart), not just the
-		///     selected target and not a ball around it. After the primary hit, the same damage splashes onto the
-		///     hostile, living NPCs inside the attacker's frontal cone (<see cref="CombatTargeting.CleaveTargets" />).
-		///     The direction picks which of the defender's guards you meet; the cone picks who you meet. Each secondary
-		///     gets its own DamageResultIIR floating number and runs the full damage/kill lifecycle.
+		///     selected target and not a ball around it. Picks the hostile, living NPCs inside the attacker's frontal
+		///     cone (<see cref="CombatTargeting.CleaveTargets" />) and resolves what each takes: its share of the
+		///     swing's <paramref name="swingDamage" /> (<see cref="CombatResolver.ApplySplash" />), then its own critical
+		///     roll and its own guard against the swing's <paramref name="arc" />.
 		/// </summary>
 		/// <remarks>
-		///     Same damage as the primary, deliberately: the quickstart says the primary takes more, but the only shipped
-		///     number for it is `Combat_{PvE,PvP}DamageReductionMainOnSplash` = 1 - which the client registers and never
-		///     reads (TweakGlobals: reads=0), and whose value under any non-absurd reading is a no-op. Inventing a
-		///     fraction the balance sheet does not carry would be worse than matching it.
+		///     "You'll always do more damage to your primary target" (the same quickstart), and retail's acks measure how
+		///     much more: see <see cref="CombatResolver.SplashDamageFactor" />. The direction picks which of each
+		///     defender's guards you meet; the cone picks who you meet. Nothing is sent here: the caller lists the
+		///     victims in the swing's ack and then lands them with <see cref="ApplySplash" />.
 		/// </remarks>
-		private async Task ApplyMeleeCleave(INetworkClient client, uint instance, uint primaryHandle, uint damage)
+		/// <param name="arc">The swing's arc, which each secondary's own guard meets.</param>
+		/// <param name="criticalRating">The attacker's Critical Rating for this swing, or null for a swing that cannot crit.</param>
+		private IReadOnlyList<(WorldEntity Victim, uint Damage)> ResolveSplash(INetworkClient client, uint primaryHandle, uint swingDamage, ShieldArc arc,
+			uint? criticalRating, uint criticalDamageRating)
 		{
 			// ZoneForEntity, not TryGetZone(MapId): the latter resolves the default instance only and cleave would do
 			// nothing in an instanced playfield.
 			var player = _sim.PlayerWorldEntity(client);
 			if (player == null)
-				return;
+				return [];
 
 			var zone = _sim.World.ZoneForEntity(player);
 			zone.TryGet(primaryHandle, out var primary);
-			foreach (var secondary in CombatTargeting.CleaveTargets(zone, player, primary, CombatTargeting.DefaultCleaveReach,
-				         CombatTargeting.DefaultCleaveHalfAngleDegrees, CombatTargeting.DefaultMaxCleaveTargets))
+			var victims = CombatTargeting.CleaveTargets(zone, player, primary, CombatTargeting.DefaultCleaveReach,
+				CombatTargeting.DefaultCleaveHalfAngleDegrees, CombatTargeting.DefaultMaxCleaveTargets);
+
+			var hits = new List<(WorldEntity, uint)>(victims.Count);
+			foreach (var victim in victims)
 			{
-				await SendDamageNumber(client, secondary.Handle, instance, damage, DamageSchool.Crushing);
-				await ApplyNpcDamage(client, secondary.Handle, (int)damage, $"melee cleave from 0x{instance:X8}");
+				var share = CombatResolver.ApplySplash((int)swingDamage, victims.Count);
+				if (criticalRating is { } rating && CombatResolver.IsCriticalHit(rating, Random.Shared.Next(100)))
+					share = CombatResolver.ApplyCritDamage(share, criticalDamageRating);
+
+				hits.Add((victim, CombatShieldRose.ApplyArcMitigation((uint)share, victim.ShieldDistribution, arc)));
+			}
+
+			return hits;
+		}
+
+		/// <summary>
+		///     Lands a cleave's secondaries, resolved by <see cref="ResolveSplash" />: each gets its own DamageResultIIR
+		///     floating number (retail sends one per secondary, as well as listing it in the ack) and runs the full
+		///     damage/kill lifecycle.
+		/// </summary>
+		private async Task ApplySplash(INetworkClient client, uint instance, IReadOnlyList<(WorldEntity Victim, uint Damage)> splash)
+		{
+			foreach (var (victim, damage) in splash)
+			{
+				await SendDamageNumber(client, victim.Handle, instance, damage, DamageSchool.Crushing);
+				await ApplyNpcDamage(client, victim.Handle, (int)damage, $"melee cleave from 0x{instance:X8}");
 			}
 		}
 
@@ -1147,59 +1172,76 @@ namespace Faolan.GameServer.Combat
 				: SendStatDamage(client, npcHandle, vitals.Health, -damage, SpellDamageStatId, casterHandle, spellId); // already a base id - see the remarks
 		}
 
-		// The hit side of a swing: DamageResultIIR + the target's live-vitals application (the retail post-ack pair of
-		// the armed swing path).
+		// The hit side of a punch: DamageResultIIR + the target's live-vitals application (the retail post-ack pair of
+		// the armed swing path). No cleave: a retail punch hits its target alone.
 		private async Task SendSwingDamage(INetworkClient client, uint instance, uint targetHandle, uint damage)
 		{
 			await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
 
-			await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}");
-
-			// Cleave: the swing also hits the hostile NPCs clustered around the target.
-			await ApplyMeleeCleave(client, instance, targetHandle, damage);
+			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}");
 		}
+
+		/// <summary>
+		///     The number a record answering the client's request <paramref name="rawPayload" /> carries in field 3: the
+		///     number of the command it belongs to (<see cref="BehaviorCommandNumbers" />). A follow-up report (seq 0x0002)
+		///     hands back the number its command was given, and is answered under that number; a new request takes the
+		///     player's next number, once, so its ack, its relay to viewers and anything that later closes it all agree.
+		/// </summary>
+		public static uint CommandNumber(INetworkClient client, byte[] rawPayload)
+		{
+			var request = BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
+			var args = request.Args.FromProtobuf<CommandMessage>();
+			if (request.Seq == FollowUpReportSeq && args.ShouldSerializeCommandqueueServerId())
+				return args.CommandqueueServerId;
+
+			return client.Session.Commands.ForClientCommand(args.CommandqueueClientId);
+		}
+
+		/// <summary>The request form of a follow-up report on an open command (a completion report, a cancel).</summary>
+		private const ushort FollowUpReportSeq = 0x0002;
 
 		/// <summary>
 		///     The generic "every behavior gets an echo-ack" reply (docs/subsystems/combat.md rule 1) for an Interact
 		///     request with no special result block - the air-swing path uses it, and so does a plain item-use
-		///     (RightClickItem, e.g. the Totem of Origin). Phase = the request's Mode, or the session counter when the
-		///     caller did not parse the args. No-op for a malformed (too-short) payload.
+		///     (RightClickItem, e.g. the Totem of Origin). Field 3 is the command's number (<see cref="CommandNumber" />).
+		///     No-op for a malformed (too-short) payload.
 		/// </summary>
-		public static Task SendBehaviorEchoAck(INetworkClient client, byte[] rawPayload, uint mode)
+		public static Task SendBehaviorEchoAck(INetworkClient client, byte[] rawPayload)
 		{
 			if (rawPayload.Length < 26)
 				return Task.CompletedTask;
 
 			var instance = client.Session.Character.Id;
-			var phase = mode != 0
-				? mode
-				: (uint)(++client.Session.NormalAttackAckPhase);
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, phase)));
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, CommandNumber(client, rawPayload))));
 		}
 
 		/// <summary>
 		///     The channel-complete twin of <see cref="SendBehaviorEchoAck" />: the record that closes the cast bar when
 		///     a server-timed channel ends (a spell cast, both directions of the mount toggle). Same request echo,
 		///     emitted as form 0x000A - see <c>BehaviorAcks.ChannelCompleteAck</c> for why callers must not reach that
-		///     form by patching the request's bytes.
+		///     form by patching the request's bytes. It closes the command the begin opened, so it carries the begin's
+		///     number (retail: the same number as the actor's previous record on 258 of 275 channel ends).
 		/// </summary>
-		public static Task SendBehaviorChannelCompleteAck(INetworkClient client, byte[] rawPayload, uint phase)
+		public static Task SendBehaviorChannelCompleteAck(INetworkClient client, byte[] rawPayload)
 		{
 			if (rawPayload.Length < 26)
 				return Task.CompletedTask;
 
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.ChannelCompleteAck(rawPayload, client.Session.Character.Id, phase)));
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.ChannelCompleteAck(rawPayload, client.Session.Character.Id,
+				CommandNumber(client, rawPayload))));
 		}
 
 		/// <summary>
 		///     Sends the cast-interrupt abort BccAck: the state=0x0007 reply to the client's cast-cancel that drops the
 		///     cast bar, cancels the animation and pops the "Interrupted" text client-side. Built from the stored cast
-		///     begin args + the incoming cancel payload (behaviorId + tail). Phase = the begin's Mode.
+		///     begin args + the incoming cancel payload (behaviorId + tail). It closes the cast, so it carries the number
+		///     the cast's begin was given (<paramref name="beginCommandId" /> is the begin's client command id).
 		/// </summary>
-		public static Task SendCastInterruptAbort(INetworkClient client, byte[] beginArgs, byte[] cancelPayload, uint phase)
+		public static Task SendCastInterruptAbort(INetworkClient client, byte[] beginArgs, byte[] cancelPayload, uint beginCommandId)
 		{
 			var instance = client.Session.Character.Id;
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.CastInterruptAbort(beginArgs, cancelPayload, instance, phase)));
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.CastInterruptAbort(beginArgs, cancelPayload, instance,
+				client.Session.Commands.ForClientCommand(beginCommandId))));
 		}
 
 		/// <summary>
@@ -1245,12 +1287,13 @@ namespace Faolan.GameServer.Combat
 		///     prefix 0x65 + state = the destination equip slot for a move into a slot, prefix 0x68 + state 0 for a move
 		///     out of one (combat capture frames 289-290/320-321/375-376).
 		/// </summary>
-		public static async Task SendEquipMoveAck(INetworkClient client, byte[] rawPayload, uint mode, Item movedItem)
+		public static async Task SendEquipMoveAck(INetworkClient client, byte[] rawPayload, Item movedItem)
 		{
 			if (rawPayload.Length < 26)
 				return;
 
-			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EquipMoveAck(rawPayload, client.Session.Character.Id, mode, movedItem)));
+			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EquipMoveAck(rawPayload, client.Session.Character.Id, CommandNumber(client, rawPayload),
+				movedItem)));
 		}
 
 		/// <summary>

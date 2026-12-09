@@ -64,8 +64,9 @@ to `CombatResolver.NpcMaxHealthForLevel`), so a damaged mob's bar matches the HP
 ### Melee auto-attack — a BehaviorControlCenter FSM
 `Combat:Melee` = `0x642CD3D6` behaviorId **0xf**, not a one-shot: the client sends one swing per press (args
 field2 = swing counter; the attack direction ability 769094/95/99 cycles in the request tail; the target is
-`args.SpellTarget.field2`). The server's BccAck (`0x642CD3D6` download) echoes the request args **with field3 (a
-monotonic "phase" counter) inserted after field2**, plus a result block (constant `0x06 000000CB`).
+`args.SpellTarget.field2`). The server's BccAck (`0x642CD3D6` download) echoes the request args **with field3 (the
+player's command number, a per-actor server counter - docs/subsystems/combat.md rule 1) inserted after field2**, plus a
+result block.
 `SendNormalAttackResponse` builds this; the field3 splice (`InsertBehaviorPhaseField`) reproduces the captured
 swing-1 ack args byte-for-byte (`BehaviorPhaseFieldTests`).
 

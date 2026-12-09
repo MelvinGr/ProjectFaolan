@@ -22,10 +22,19 @@ See also `docs/re/quests-and-combat.md`.
 
 ## The ack rules (capture-proven)
 
-1. **Every behavior request gets an echo-ack**: the request echoed with `seq+1` and **field3 spliced into
-   the args, value = the request's own Mode** (not a server counter: the apparent monotonic phase counter is
-   Mode itself incrementing), tail echoed + 12 zero bytes appended
-   (`BehaviorAcks.EchoAck`).
+1. **Every behavior request gets an echo-ack**: the request echoed with `seq+1` and **field 3
+   (`commandqueue_server_id`) spliced into the args**, tail echoed + 12 zero bytes appended (`BehaviorAcks.EchoAck`).
+   Field 3 is the **player's command number**, one server-owned counter per actor (`BehaviorCommandNumbers`), not
+   the client's own id (field 2), which it matches on only 228 of 6,708 captured acks. Each new request's ack takes
+   the next number (+1 on the actor's previous record on 8,730 of 9,214 acks), and so does a record the server starts
+   on the player (a stance, the rest cast, a pickup gather, a vista; retail's seq `0x0010`/`0x0005`). A record that
+   closes a command repeats that command's number: the abort (`0x0007`), the completion (`0x000F`) and the channel
+   end (`0x000A`) carry the same number as the actor's previous record on 597, 396 and 258 of retail's, and a
+   follow-up report (seq `0x0002`) hands the number back (1,024 of 1,069). `CombatService.CommandNumber` applies
+   this: a report is answered under the number it carries, any other request under its command's number, assigned
+   once so the ack, its relay to viewers and its closer agree. One counter for both kinds keeps a server-started
+   record from taking the number of a client command still open.
+   [V3: BehaviorCommandNumbersTests.AClientCommandKeepsItsNumber_AndServerRecordsShareTheCounter]
 2. **Air swings (no target) get exactly that and nothing else** - armed and unarmed alike.
 3. **Targeted armed hits** additionally get the result-block ack variant (the 81-byte block with the
    damage slot - on the wire scale, display x100, like `DamageResultIIR`'s - and the `0x06 000000CB` constant -
@@ -305,11 +314,13 @@ Funcom's own quickstart: *"Your attacks deal damage in a small area **in front o
 damage to your primary target, but you should be mindful of other nearby enemies!"*, and the wiki's *"if you
 can get two or more enemies in front of you, your attacks can hit multiple enemies"*.
 
-`CombatService.ApplyMeleeCleave` (called after the primary hit on both the armed and unarmed paths) splashes
-to the hostile, living NPCs inside that cone — `CombatTargeting.CleaveTargets` selects them: within
-`DefaultCleaveReach` of the **attacker** and inside `DefaultCleaveHalfAngleDegrees` of their facing,
-excluding the primary/players/non-hostile/dead, nearest first, capped at `DefaultMaxCleaveTargets`. Each
-secondary gets its own `DamageResultIIR` + the full damage/kill lifecycle.
+`CombatService.ResolveSplash` (on the armed path; a punch does not cleave) picks the hostile, living NPCs inside that cone
+— `CombatTargeting.CleaveTargets` selects them: within `DefaultCleaveReach` of the **attacker** and inside
+`DefaultCleaveHalfAngleDegrees` of their facing, excluding the primary/players/non-hostile/dead, nearest first, capped
+at `DefaultMaxCleaveTargets`. The armed swing lists them in its ack after the primary, as retail does (the block's target
+list names the secondaries, see [`../re/behaviorcontrolcenter-grammar.md`](../re/behaviorcontrolcenter-grammar.md)),
+and `CombatService.ApplySplash` then gives each its own `DamageResultIIR` and the full damage/kill lifecycle. Retail
+sends a `DamageResultIIR` per secondary too, beside listing it in the ack.
 
 The cone is centred on the **attacker**, not on the target. A sphere around the selected enemy is the wrong
 shape in a way a player feels: it cleaves into a mob standing behind the target and away from you, and misses
@@ -317,11 +328,27 @@ the one beside you the target happens to be far from. The facing comes from `2·
 ([`../re/chardcmove-grammar.md`](../re/chardcmove-grammar.md)).
 [V3: CombatTargetingTests.TheConeIsAroundTheATTACKER_NotAroundTheTarget]
 
-**Same damage to the secondaries, deliberately.** The quickstart says the primary takes more, and the only
-shipped number for it is `Combat_{PvE,PvP}DamageReductionMainOnSplash` = **1** — which the client registers and
-never reads (`TweakGlobals`: reads=0 on both, against reads=1 on a control tweak, so they are the server's
-numbers), and whose value is a no-op under any non-absurd reading. Inventing a fraction the balance sheet does
-not carry would be worse than matching it.
+**The secondaries take a reduced share.** Retail's ack states every victim's damage, the selected target first, so
+the split reads straight off the wire. Over every multi-victim swing in the corpus and the local captures
+(`--report melee-splash`):
+
+| secondaries | swings | median per secondary (× primary) | middle half | `CombatResolver.SplashDamageFactor` |
+|---|---|---|---|---|
+| 1 | 1,475 | 0.52 | 0.38–0.68 | 0.50 |
+| 2 | 331 | 0.37 | 0.27–0.54 | 0.35 |
+| 3 | 61 | 0.29 | 0.17–0.41 | 0.29 |
+| 4 | 11 | 0.17 | 0.13–0.32 | 0.25 |
+
+[V1: Faolan.Importer/Cli/ReportCli.MeleeSplash.cs]
+
+So each secondary takes **0.5 / √(secondaries)** of the swing (`CombatResolver.ApplySplash`), applied to the swing's
+damage before the crit and the guard; each secondary then rolls its own crit and meets its own shield rose against the
+swing's arc, which is why the spread around each median is wide and a secondary sometimes out-hits the primary. The
+ratio does not move with the direction (0.45–0.55 across all five codes), and the primary does not take less on a
+swing that also hits others (per attacker, its median against its single-victim swings scatters around 1.0).
+The four-secondary row rests on 11 swings. The shipped tweak `Combat_{PvE,PvP}DamageReductionMainOnSplash` = 1 is not
+this number: the client registers it and never reads it (`TweakGlobals`: reads=0 on both).
+[V3: CombatResolverTests.Splash_TakesAShrinkingShareOfTheSwing]
 
 Reach and half-angle are **provisional**: no shipped number states either (the tweak table carries no melee
 arc/reach entry — `TWK_Selection_Radius` 10 is targeting, not damage). 8 u and ±60° are sized off

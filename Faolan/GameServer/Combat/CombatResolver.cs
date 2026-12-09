@@ -170,6 +170,54 @@ namespace Faolan.GameServer.Combat
 		// NpcSpawn.Health mixes the two and means nothing.
 		private static readonly (uint Level, uint Hp)[] NpcHpAnchors = [(1, 63), (5, 150), (10, 318), (15, 658), (20, 933), (30, 1688), (40, 2217), (50, 2746), (60, 3276)];
 
+		/// <summary>
+		///     The share of a swing's damage each secondary victim of a cleave takes: half the swing for a lone secondary,
+		///     falling with the square root of how many share the splash. Measured.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Retail's swing ack lists every victim, the selected target first (all 1,941 multi-victim player swings
+		///         across the corpus and the local captures), so each secondary's damage reads directly against the
+		///         primary's in the same swing. The median ratio by secondary count (<c>--report melee-splash</c>):
+		///     </para>
+		///     <code>
+		///     secondaries  swings  median per secondary   0.5/sqrt(n)
+		///          1        1,529        0.52                0.50
+		///          2          338        0.37                0.35
+		///          3           61        0.29                0.29
+		///          4           11        0.18                0.25
+		///     </code>
+		///     <para>
+		///         The spread around each median is wide (the middle half of the one-secondary swings runs 0.38..0.67)
+		///         because every victim takes its own critical roll and its own shield mitigation, so the factor applies
+		///         to the swing's damage before either, and each secondary rolls the rest for itself. The ratio does not
+		///         move with the swing's direction (0.45..0.55 across all five) or between captures (0.37..0.53).
+		///     </para>
+		///     <para>
+		///         The shipped tweak <c>Combat_{PvE,PvP}DamageReductionMainOnSplash</c> = 1 is not this: the client
+		///         registers it and never reads it, and its value is a no-op under any reading.
+		///     </para>
+		/// </remarks>
+		/// <param name="secondaryCount">How many secondaries the swing hits; zero or less is treated as one.</param>
+		public static double SplashDamageFactor(int secondaryCount)
+		{
+			return SplashLoneSecondaryFactor / Math.Sqrt(Math.Max(1, secondaryCount));
+		}
+
+		/// <summary>What a lone secondary takes of the swing (the one-secondary median, 0.52 over 1,529 swings).</summary>
+		public const double SplashLoneSecondaryFactor = 0.5;
+
+		/// <summary>
+		///     A secondary victim's share of a swing's <paramref name="swingDamage" /> (before its crit and mitigation),
+		///     floored at 1 so a landed splash always shows a number.
+		/// </summary>
+		public static int ApplySplash(int swingDamage, int secondaryCount)
+		{
+			return swingDamage <= 0
+				? 0
+				: Math.Max(1, (int)Math.Round(swingDamage * SplashDamageFactor(secondaryCount), MidpointRounding.AwayFromZero));
+		}
+
 		// The critical-hit damage: the normal hit scaled by (base 1.5x + the attacker's Critical Damage Rating, each
 		// point ~ +1%). So more Critical Damage Rating -> harder crits. Floored at 1.
 		public static int ApplyCritDamage(int damage, uint criticalDamageRating)

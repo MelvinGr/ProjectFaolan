@@ -20,6 +20,29 @@ namespace Faolan.Tests
 			Assert.True(CombatResolver.ApplyPhysicalMitigation(100, 4000) < CombatResolver.ApplyPhysicalMitigation(100, 1000)); // more armor = less damage
 		}
 
+		// A cleave's secondaries take a measured share of the swing: about half for a lone secondary, shrinking with the
+		// square root of how many share it (the per-count medians of retail's multi-victim acks, 0.52 / 0.37 / 0.29).
+		[Theory]
+		[InlineData(1, 0.50)]
+		[InlineData(2, 0.354)]
+		[InlineData(3, 0.289)]
+		[InlineData(4, 0.25)]
+		public void Splash_TakesAShrinkingShareOfTheSwing(int secondaries, double expected)
+		{
+			Assert.Equal(expected, CombatResolver.SplashDamageFactor(secondaries), 3);
+		}
+
+		[Fact]
+		public void Splash_IsLessThanTheSwing_AndNeverZeroOnALandedHit()
+		{
+			Assert.Equal(500, CombatResolver.ApplySplash(1000, 1));
+			Assert.Equal(354, CombatResolver.ApplySplash(1000, 2));
+			Assert.True(CombatResolver.ApplySplash(1000, 1) < 1000); // the primary always takes more
+			Assert.Equal(1, CombatResolver.ApplySplash(1, 4)); // a landed splash always shows a number
+			Assert.Equal(0, CombatResolver.ApplySplash(0, 1));
+			Assert.Equal(CombatResolver.SplashDamageFactor(1), CombatResolver.SplashDamageFactor(0)); // no count reads as one
+		}
+
 		[Fact]
 		public void CombatRating_AddsAFlatMeleeBonus()
 		{

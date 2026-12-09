@@ -136,10 +136,10 @@ namespace Faolan.GameServer.Behavior
 				// cross-player render channel is the BCC command replication, Ghidra FUN_005e1c70 - the same path the
 				// combat swing/cast relay below uses; the SetItemStat retail also sends is owner-only inventory
 				// bookkeeping, so it is not broadcast).
-				await CombatService.SendBehaviorEchoAck(client, rawPayload, args.CommandqueueClientId);
+				await CombatService.SendBehaviorEchoAck(client, rawPayload);
 				var activeSet = await _broadcaster.TogglePlayerWeaponSet(client);
 
-				var swapRelay = BehaviorAcks.Relay(client.Session.Account!.ClientInstance, rawPayload, args.CommandqueueClientId);
+				var swapRelay = BehaviorAcks.Relay(client.Session.Account!.ClientInstance, rawPayload, CombatService.CommandNumber(client, rawPayload));
 				if (swapRelay != null)
 					await _broadcaster.BroadcastBehaviorToViewers(client, BehaviorControlCenterCodec.Build(swapRelay));
 
@@ -167,7 +167,7 @@ namespace Faolan.GameServer.Behavior
 					_logger.LogInformation("Tradeskill: unreadable tail ({Message}). {Args}", e.Message, args);
 				}
 
-				await CombatService.SendBehaviorEchoAck(client, rawPayload, args.CommandqueueClientId);
+				await CombatService.SendBehaviorEchoAck(client, rawPayload);
 
 				// The ack is all retail sends. A tradeskill is a timed command-queue command - the client runs a ~5 s
 				// progress bar off its own recipe data - and retail holds the grant for exactly that long, measured
@@ -220,7 +220,7 @@ namespace Faolan.GameServer.Behavior
 						// lives in ItemUseService.UseInventoryItem. The used item is identified by its inventory location
 						// - from = container (0x68 = backpack), target = slot - per the use_totem_of_origin capture (a
 						// Totem of Origins recalls to the racial home city; that capture pins Stygian -> Khemi).
-						await CombatService.SendBehaviorEchoAck(client, rawPayload, args.CommandqueueClientId);
+						await CombatService.SendBehaviorEchoAck(client, rawPayload);
 						await _itemUse.UseInventoryItem(client, (ContainerKind)from, (int)target);
 
 						break;
@@ -290,7 +290,7 @@ namespace Faolan.GameServer.Behavior
 
 					case BehaviorId.UseDynel:
 					{
-						await HandleBccUseDynel(client, behaviorType, target, rawPayload, args.CommandqueueClientId);
+						await HandleBccUseDynel(client, behaviorType, target, rawPayload);
 
 						break;
 					}
@@ -324,7 +324,7 @@ namespace Faolan.GameServer.Behavior
 							var requestSeq = rawPayload.Length >= 18
 								? (ushort)((rawPayload[16] << 8) | rawPayload[17])
 								: 0;
-							await CombatService.SendBehaviorEchoAck(client, rawPayload, args.CommandqueueClientId);
+							await CombatService.SendBehaviorEchoAck(client, rawPayload);
 
 							// The phase-2 confirm is what commits it; the standup animation follows the ack.
 							if (requestSeq == 0x0002)
@@ -369,7 +369,7 @@ namespace Faolan.GameServer.Behavior
 						// rule 1), or the client stays stuck in the action's start state forever (cast bar never
 						// finishes, dodge never lands back to idle) and the player soft-locks until relog. Acking with
 						// the request's Mode returns control even where the action's effect is not modelled.
-						await CombatService.SendBehaviorEchoAck(client, rawPayload, args.CommandqueueClientId);
+						await CombatService.SendBehaviorEchoAck(client, rawPayload);
 
 						break;
 					}
@@ -393,7 +393,7 @@ namespace Faolan.GameServer.Behavior
 				// weapon-set switch, which relays itself.)
 				if (!absorbed && actionType is not BehaviorId.Mount)
 				{
-					var behaviorRelay = BehaviorAcks.Relay(client.Session.Character.Id, rawPayload, args.CommandqueueClientId);
+					var behaviorRelay = BehaviorAcks.Relay(client.Session.Character.Id, rawPayload, CombatService.CommandNumber(client, rawPayload));
 					if (behaviorRelay != null)
 						await _broadcaster.BroadcastBehaviorToViewers(client, BehaviorControlCenterCodec.Build(behaviorRelay));
 				}
@@ -426,11 +426,11 @@ namespace Faolan.GameServer.Behavior
 				: "mount", args);
 
 			var self = client.Session.Character.Id;
-			await CombatService.SendBehaviorEchoAck(client, rawPayload, args.CommandqueueClientId); // cast begin: bar + animation
+			await CombatService.SendBehaviorEchoAck(client, rawPayload); // cast begin: bar + animation
 
 			if (dismounting)
 			{
-				await CombatService.SendBehaviorChannelCompleteAck(client, rawPayload, 3);
+				await CombatService.SendBehaviorChannelCompleteAck(client, rawPayload);
 				// The horse runs away during the channel, then the unseat runs on the rider's zone loop (end-twin +
 				// StatUpd(Mount=0), frame 1449) - not at all if they logged out meanwhile.
 				Task.RunAfter(MountCatalog.DismountChannelMs, () => _simulation.RunInZoneOf(client, () => _mounts.Dismount(client)), _logger);
@@ -440,7 +440,7 @@ namespace Faolan.GameServer.Behavior
 			var mountCastPayload = (byte[])rawPayload.Clone();
 			Task.RunAfter(MountCatalog.SummonChannelMs, () => _simulation.RunInZoneOf(client, async () => // horse runs up during the channel, then mount
 			{
-				await CombatService.SendBehaviorChannelCompleteAck(client, mountCastPayload, 3); // cast complete: mounts (form 0x0a closes the bar)
+				await CombatService.SendBehaviorChannelCompleteAck(client, mountCastPayload); // cast complete: mounts (form 0x0a closes the bar)
 
 				// The seat itself: the Ride buff + the Mount/MountSpeed pair, broadcast to viewers because the horse
 				// renders from those stats, then persisted so it survives a relog or a no-mount trip. Cleared only on a
@@ -449,7 +449,7 @@ namespace Faolan.GameServer.Behavior
 			}), _logger);
 		}
 
-		private async Task HandleBccUseDynel(INetworkClient client, ushort behaviorType, uint target, byte[] rawPayload, uint mode)
+		private async Task HandleBccUseDynel(INetworkClient client, ushort behaviorType, uint target, byte[] rawPayload)
 		{
 			// Using a world object - `target` is the object handle (its typetag, 0xC87A for loot bags,
 			// rides in `from`). Dispatch on what the object does (its InteractAction, data-driven from
@@ -608,7 +608,7 @@ namespace Faolan.GameServer.Behavior
 					// (a 1-10 barbarian capture, 4419 -> 4422). Unacked, the use stays pending in the client: it sends
 					// the release (0x0002), re-sends it every 10 s, and starts no new use - the bag will not open again
 					// - until it gives up. The release, should one come, gets its commit from the same echo (0x0F).
-					await CombatService.SendBehaviorEchoAck(client, rawPayload, mode);
+					await CombatService.SendBehaviorEchoAck(client, rawPayload);
 
 					// A loot window opens on the begin phase only, as a teleport does: opening on a release raises the
 					// window again after the player closed it, or after a take refused for a full backpack closed it
@@ -655,8 +655,7 @@ namespace Faolan.GameServer.Behavior
 				return;
 
 			client.Session.GatheringPickupHandle = target;
-			var commandId = _simulation.PlayerWorldEntity(client)?.NextBehaviorCommandId() ?? 1;
-			await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.PlayerGatherPickup(client.Session.Character.Id, target, commandId)));
+			await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.PlayerGatherPickup(client.Session.Character.Id, target, client.Session.Commands.Next())));
 
 			Task.RunAfter(TimeSpan.FromSeconds(BehaviorAnimations.PickupGatherSeconds), () => _simulation.RunInZoneOf(client, async () =>
 			{
@@ -690,7 +689,7 @@ namespace Faolan.GameServer.Behavior
 			// character id, which is what makes the distinction this cheap.
 			if (npcHandle != client.Session.Character.Id && await _database.GetCharacter(npcHandle) is { })
 			{
-				await CombatService.SendBehaviorEchoAck(client, rawPayload, args.CommandqueueClientId);
+				await CombatService.SendBehaviorEchoAck(client, rawPayload);
 				await _trade.Request(client.Session.Character.Id, npcHandle);
 				return;
 			}
@@ -708,7 +707,7 @@ namespace Faolan.GameServer.Behavior
 			if (npcHandle != 0 && args.CommandqueueServerId == 0 && client.Session.SpawnedNpcTemplatesByHandle.TryGetValue(npcHandle, out var vendorTemplate) &&
 			    await _database.GetShopByTemplate(vendorTemplate) is { } vendorShop)
 			{
-				await _shop.HandleVendorTradeOpen(client, rawPayload, args.CommandqueueClientId, vendorShop, npcHandle);
+				await _shop.HandleVendorTradeOpen(client, rawPayload, vendorShop, npcHandle);
 				return;
 			}
 
@@ -796,7 +795,7 @@ namespace Faolan.GameServer.Behavior
 
 					// Retail's reply: the behavior ack carrying the item's identity quad + a 0x201C
 					// entry (prefix 0x65, state = the destination slot). Capture frames 289-290.
-					await CombatService.SendEquipMoveAck(client, rawPayload, args.CommandqueueClientId, movedItem!);
+					await CombatService.SendEquipMoveAck(client, rawPayload, movedItem!);
 					await WorldEntryService.Send0X201CEntry(client, GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), 0x00000065, target,
 						0x00160000u + ((uint)Environment.TickCount & 0xFFFF));
 
@@ -826,7 +825,7 @@ namespace Faolan.GameServer.Behavior
 
 					// Retail's reply: the behavior ack with null identity + a 0x201C entry
 					// (prefix 0x68, state 0). Capture frames 320-321.
-					await CombatService.SendEquipMoveAck(client, rawPayload, args.CommandqueueClientId, null!);
+					await CombatService.SendEquipMoveAck(client, rawPayload, null!);
 					await WorldEntryService.Send0X201CEntry(client, GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), 0x00000068, 0,
 						0x00160000u + ((uint)Environment.TickCount & 0xFFFF));
 

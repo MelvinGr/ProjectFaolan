@@ -256,8 +256,12 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     The victim is a breakable world object rather than a character: its result names class
 		///     <see cref="EntityClass.Destructible" /> and carries <see cref="DestructibleResult" />'s words.
 		/// </param>
+		/// <param name="splash">
+		///     The swing's secondary victims, each with its own damage on the wire scale, nearest first. They follow the
+		///     primary's result in the same order, and the block's target list names them; see <see cref="SplashHit" />.
+		/// </param>
 		public static BehaviorControlCenterIIR HitResultAck(byte[] rawPayload, uint instance, uint phase, uint victimHandle, uint damage, SwingDirection direction,
-			bool comboStep = false, bool destructible = false)
+			bool comboStep = false, bool destructible = false, IReadOnlyList<SplashHit>? splash = null)
 		{
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
@@ -265,11 +269,26 @@ namespace Faolan.Core.Network.Codecs.Combat
 			if (comboStep)
 				args.ComboAttackHits = 1;
 
+			var primary = destructible
+				? DestructibleResult(victimHandle, damage, direction)
+				: new HitResult(victimHandle, damage, SwingDirectionCode(direction));
+			splash ??= [];
+			List<HitResult> results = [primary, .. splash.Select(s => new HitResult(s.VictimHandle, s.Damage, SwingDirectionCode(direction)))];
+
 			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)BehaviorId.CombatMelee, args.ToProtobuf(),
-				HitResultBlock([], [destructible
-					? DestructibleResult(victimHandle, damage, direction)
-					: new HitResult(victimHandle, damage, SwingDirectionCode(direction))]));
+				HitResultBlock([.. splash.Select(s => s.VictimHandle)], results));
 		}
+
+		/// <summary>
+		///     One secondary victim of a swing: the entity the cleave reached and what it took, on the wire scale.
+		/// </summary>
+		/// <remarks>
+		///     Retail's multi-victim ack puts the selected target's result first and each secondary's after it, and the
+		///     block's target list names exactly the secondaries, in the same order (1,624 of the 1,770 player swings that
+		///     carry a target list; the selected target is never in it). A secondary's result states the swing's own
+		///     direction code (1-10 barbarian fr48666: three results, all 0xCA).
+		/// </remarks>
+		public readonly record struct SplashHit(uint VictimHandle, uint Damage);
 
 		/// <summary>
 		///     The result block that closes a targeted-hit ack - 81 bytes in the one-target, one-result form:
@@ -349,35 +368,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 			ArgumentNullException.ThrowIfNull(targets);
 			ArgumentNullException.ThrowIfNull(results);
 
-			using var s = new FaolanStream();
-			s.WriteUInt32(targets.Count);
-			foreach (var target in targets)
-				s.WriteUInt32(EntityClass.Character).WriteUInt32(target);
-
-			foreach (var word in MiddleWords)
-				s.WriteUInt32(word);
-
-			s.WriteUInt32(results.Count);
-			foreach (var r in results)
-			{
-				s
-					.WriteUInt32(r.VictimClass)
-					.WriteUInt32(r.VictimHandle)
-					.WriteUInt32(0)
-					.WriteByte(0x06)
-					.WriteUInt32(r.ResultType)
-					.WriteUInt32(0)
-					.WriteUInt32(r.K1)
-					.WriteUInt32(r.Damage)
-					.WriteUInt32(r.K2)
-					.WriteUInt32(0)
-					.WriteUInt32(0);
-			}
-
-			if (ranged)
-				s.WriteByte(0x00);
-
-			return s.ToArray();
+			return AttackResultBlockCodec.Build(new AttackResultBlock([.. targets.Select(t => new AttackTarget(EntityClass.Character, t))], [.. MiddleWords], results, ranged));
 		}
 
 		/// <summary>
@@ -396,8 +387,25 @@ namespace Faolan.Core.Network.Codecs.Combat
 		private const byte FirstDirectionCode = 0xC9;
 
 		/// <summary>One 41-byte result record: who was hit, for how much, and the still-undecoded result codes.</summary>
-		internal readonly record struct HitResult(uint VictimHandle, uint Damage, byte ResultType = 0xCB, uint K1 = 1, uint K2 = 2,
-			uint VictimClass = EntityClass.Character);
+		/// <param name="Lead">
+		///     The word ahead of the marker byte: zero on every ordinary swing's result (0x01000000 marks a fatality's
+		///     executed victim). Undecoded beyond that; every result we build sends zero.
+		/// </param>
+		/// <param name="Outcome">
+		///     The word after the direction: how the hit met the defence (retail carries 0, 3, 6, 7, 8, 9, 10, 21 or 22
+		///     there). Undecoded; every result we build sends zero.
+		/// </param>
+		/// <param name="Marker">
+		///     The byte ahead of the direction word: 0x06 on most captured results and 0x08 on some (242 results across
+		///     two local barbarian captures, 13-15 fr4644 among them). Undecoded; every result we build sends 0x06.
+		/// </param>
+		/// <param name="Trailer0">
+		///     The first of the result's two closing words: zero on most results, a small value on some (0x258 is the
+		///     common one, on melee, ranged and unarmed alike). Undecoded; every result we build sends zero.
+		/// </param>
+		/// <param name="Trailer1">The second closing word. Undecoded; every result we build sends zero.</param>
+		public readonly record struct HitResult(uint VictimHandle, uint Damage, uint ResultType = 0xCB, uint K1 = 1, uint K2 = 2, uint Lead = 0, uint Outcome = 0,
+			uint VictimClass = EntityClass.Character, byte Marker = 0x06, uint Trailer0 = 0, uint Trailer1 = 0);
 
 		/// <summary>
 		///     A swing's result on a breakable world object: the object's own class, and <c>(0, 1)</c> where a
@@ -459,18 +467,17 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
-		///     Decoupled relay: acks the raw behaviour request for <paramref name="instance" />, with the request's own mode
-		///     as the phase (or 1). Returns null when the payload is too short to be a request at all - the guard lives here
-		///     because the relaying call sites do not length-check the packet themselves.
+		///     Decoupled relay: acks the raw behaviour request for <paramref name="instance" /> under the command number its
+		///     own ack carries, so the viewers see the same command the actor does. Returns null when the payload is too
+		///     short to be a request at all - the guard lives here because the relaying call sites do not length-check the
+		///     packet themselves.
 		/// </summary>
-		public static BehaviorControlCenterIIR? Relay(uint instance, byte[] rawPayload, uint mode)
+		public static BehaviorControlCenterIIR? Relay(uint instance, byte[] rawPayload, uint commandNumber)
 		{
 			if (rawPayload.Length < MinimumRequestLength)
 				return null;
 
-			return EchoAck(rawPayload, instance, mode != 0
-				? mode
-				: 1u);
+			return EchoAck(rawPayload, instance, commandNumber);
 		}
 
 		/// <summary>The wire seq of the cast-interrupt abort.</summary>

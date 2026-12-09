@@ -644,6 +644,21 @@ namespace Faolan.Importer.Cli
 				NpcFirstSwing(ctx.Captures);
 				return 0;
 			}),
+			new("melee-splash", "What a swing's secondary victims take against its selected target, by secondary count and direction - the evidence behind CombatResolver.SplashDamageFactor.", Needs.Captures, async ctx =>
+			{
+				MeleeSplash(ctx.Captures);
+				return 0;
+			}),
+			new("unarmed-damage", "Every landed player punch, by the puncher's level and the victim's, with the rose-neutral value per group - the evidence behind CombatResolver.ResolveUnarmedDamage.", Needs.Captures, async ctx =>
+			{
+				UnarmedDamage(ctx.Captures);
+				return 0;
+			}),
+			new("shield-rose-arcs", "Which digit of the victim's shield rose each swing direction meets, scored from retail punches - the evidence behind CombatShieldRose.ArcOf.", Needs.Captures, async ctx =>
+			{
+				ShieldRoseArcs(ctx.Captures);
+				return 0;
+			}),
 			new("equip", "", Needs.Captures, async ctx =>
 			{
 				Equip(ctx.Captures, ctx.Arg ?? "Casilda");

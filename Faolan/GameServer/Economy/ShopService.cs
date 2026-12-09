@@ -15,6 +15,7 @@ using Faolan.Core.Network.Codecs.Economy;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Faolan.Core.Progression;
+using Faolan.GameServer.Combat;
 using Faolan.GameServer.Wire;
 using Microsoft.Extensions.Logging;
 
@@ -232,7 +233,7 @@ namespace Faolan.GameServer.Economy
 		///     Retail's reply sequence (sell_items_to_trader frames 1189/1193) is the 0x0D155695 trade-select echo, the
 		///     bare unpadded BCC echo-ack, then the shop content.
 		/// </remarks>
-		public async Task HandleVendorTradeOpen(INetworkClient client, byte[] rawPayload, uint mode, Shop shop, uint npcHandle)
+		public async Task HandleVendorTradeOpen(INetworkClient client, byte[] rawPayload, Shop shop, uint npcHandle)
 		{
 			// A criminal is refused by normal vendors, as the capture's annotations record. It is retail's rule, not
 			// this server's: the captured "Criminal" spell's own description says "normal vendors will not trade with
@@ -252,7 +253,7 @@ namespace Faolan.GameServer.Economy
 
 			var instance = client.Session.Character.Id;
 			await SendWorldPacket(client, LookAtCodec.Build(LookAts.Select(instance, npcHandle)));
-			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, mode)));
+			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, CombatService.CommandNumber(client, rawPayload))));
 			await SendShopData(client, shop, npcHandle);
 
 			_logger.LogInformation("Shop: vendor trade-open for \"{Vendor}\" (npc 0x{Handle:X8}) by {Character}.", shop.VendorName, npcHandle, client.Session.Character?.Name);
