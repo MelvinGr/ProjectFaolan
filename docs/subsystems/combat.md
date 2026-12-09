@@ -1112,12 +1112,17 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
   the client stops the walker at the wall, but it would follow it over an edge, while the model's ground snap,
   borrowing the deck's height, kept it on top.
 - **A chaser that gets nowhere gives up.** One that moves less than `ChaseStuckDistance` (1u) in
-  `NpcChaseDeaggroDelaySeconds` (retail's chase de-aggro delay, 5s) while chasing turns for home, and does not pick
-  the same player up by sight for `NpcGaveUpSightIgnoreSeconds` (10s, ours); a hit still engages it. A mob keeps its
+  `NpcChaseDeaggroDelaySeconds` (retail's chase de-aggro delay, 5s) while chasing turns for home. A mob keeps its
   target until the leash, which measures how far it has come, so without this one boxed in short of its target
-  stood engaged for as long as the player stayed out of reach.
-  One that then makes no way home either, by the same measure, is put back at its spawn (ours: no capture shows a
-  retail mob with no way home).
+  stood engaged for as long as the player stayed out of reach. Giving up holds no grudge: back home with the player
+  still in view, it picks them up again by sight, as retail's do. After a living release (`--report aggro-drops`)
+  a retail mob drew on the same player again unprovoked 27 times, the soonest 1.6s, 1.9s and 3.3s later at 9-10u,
+  one of them (Crow Roofhugger) standing on its spawn with the player where they had been. Ours re-draws on the next
+  tick, so a mob boxed in at its spawn sheathes and draws again every 5s.
+- **A mob on its way home with no step left walks off the drop.** The straight walk's edge hold (above) is lifted
+  for a returning mob for which `NavGrid.Boxed` finds every half-unit step refused: stranded on a strip of the City of
+  Tortage (4020) market ramp's collision top, a drop on every side, it found no route home and the hold kept it there
+  for good. The client is sent an ordinary walk home, which carries the spawn's height down with it.
 - **A patroller rejoins its beat by the planner.** Its beat goes to the client as one path from where it stands,
   which the client walks straight, so a patroller that dropped its target where the line back to its beat crosses a
   drop first walks to the waypoint streamed, as a chase is, and the beat goes out once that line is clear.

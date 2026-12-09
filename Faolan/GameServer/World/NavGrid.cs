@@ -109,6 +109,26 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     Whether every step of <see cref="CellSize" /> from <paramref name="from" />, in all eight directions, is
+		///     refused: a walker standing in a gap of the collision mesh, on a spot with a drop on every side, or inside a
+		///     solid whose faces its own body test hits on the way out. False on a map the surface does not cover.
+		/// </summary>
+		public bool Boxed(uint mapId, Vector3 from)
+		{
+			if (!surface.Covers(mapId))
+				return false;
+
+			for (var dx = -1; dx <= 1; dx++)
+			for (var dz = -1; dz <= 1; dz++)
+			{
+				if ((dx != 0 || dz != 0) && surface.Step(mapId, from, from.X + dx * CellSize, from.Z + dz * CellSize) != null)
+					return false;
+			}
+
+			return true;
+		}
+
+		/// <summary>
 		///     Whether walking the straight line from <paramref name="from" /> to <paramref name="to" /> anyway would go
 		///     over a drop deeper than <see cref="TerrainService.MaxStepDrop" />: off a bridge, a wall top or a ledge.
 		/// </summary>

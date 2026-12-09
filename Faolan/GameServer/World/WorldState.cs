@@ -180,13 +180,6 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		internal const float ChaseStuckDistance = 1f;
 
-		/// <summary>
-		///     How long a mob that gave up a chase it could not make (<see cref="ChaseStuckDistance" />) does not pick the
-		///     same player up again by sight. Without it a mob back at its spawn with the player still in view gave up
-		///     and re-engaged on alternate ticks. A hit still engages it. Ours: no capture shows the case.
-		/// </summary>
-		internal const double NpcGaveUpSightIgnoreSeconds = 10;
-
 		// How long after the last hit the fight counts as still on for the anti-whittle full heal - below this a
 		// damaged mob does not reset its health, above it the fight is over and it heals to full.
 		//
@@ -805,18 +798,7 @@ namespace Faolan.GameServer.World
 						// wrong here - the stray Y is whatever height it was led/wandered to, so the NPC would walk
 						// the whole way home at that altitude and arrive floating above its spawn.
 						StepAndStream(entity, homeDx, homeDz, homeDist, 0f, WorldTickEffectType.NpcMove, null!, entity.Route.SpawnPosition.Y);
-
-						// The last resort: a mob that can make no way home either - one that gave up a chase in a hole
-						// of the collision mesh it walked into, where every step reads as a drop - is put back at its
-						// spawn after the same delay, or it would stand there out of combat for good. Ours: no capture
-						// shows a retail mob with no way home.
-						if (!WentSomewhere(entity, deltaSeconds))
-							continue;
-
-						entity.Position = entity.Route.SpawnPosition;
-						entity.SegmentEnd = null;
-						entity.NavCorners = null;
-						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcStopped));
+						continue;
 					}
 
 					entity.Route.Returning = false;
@@ -999,12 +981,8 @@ namespace Faolan.GameServer.World
 					// allows, and the leash measures how far it has come, so without this a mob boxed in short of its
 					// target stood there for as long as the player stayed out of reach. Progress is its own movement
 					// (ChaseStuckDistance), not its target's distance: a mob keeping pace with a running player is moving.
-					if (WentSomewhere(entity, deltaSeconds))
-					{
+					if (GotNowhere(entity, deltaSeconds))
 						entity.Route.Returning = true;
-						entity.GaveUpOn = target.Handle;
-						entity.GaveUpUntil = DateTimeOffset.UtcNow.AddSeconds(NpcGaveUpSightIgnoreSeconds);
-					}
 				}
 				// In swing range but standing inside another mob: one sidestep to the nearest free spot on the rings
 				// around the target, then it holds again. Only once the step it is on has landed, so the spots the
@@ -1327,7 +1305,12 @@ namespace Faolan.GameServer.World
 				// Tortage (4020) trench bridge each of them put pirates in the trench, where the client drops them
 				// while the model, its snap borrowing the deck's height, still had them on top. It holds instead, and
 				// tries again next tick as the target moves.
-				if (_nav != null && _nav.FallsOff(e.MapId, e.Position, end))
+				//
+				// Except a mob on its way home that can take no step at all (NavGrid.Boxed): stranded on a strip of the
+				// City of Tortage (4020) market ramp's collision top, a drop on every side, the planner finds no route
+				// and the hold kept it there for good. Walking off the drop is the way out, and the client is sent an
+				// ordinary walk home; the walk carries the spawn's height, so the model lands at the bottom with it.
+				if (_nav != null && _nav.FallsOff(e.MapId, e.Position, end) && !(e.Route.Returning && _nav.Boxed(e.MapId, e.Position)))
 					return;
 
 				EmitSegment(e, end, moveType, target, timed: true);
@@ -1642,12 +1625,9 @@ namespace Faolan.GameServer.World
 				}
 			}
 
-			// Ends `e`'s move (it reached its target / home / leader). The segment in flight is walked to its end - the
-			// client is walking it too - and, when `stop`, a single StopIIR follows it (FlushEndedMove). No-op if `e` was
-			// not moving, so an idle entity never re-emits a stop.
 			// True once a mob has stayed within ChaseStuckDistance of where it last got somewhere for
 			// NpcChaseDeaggroDelaySeconds: it has given up getting anywhere. The clock restarts either way.
-			static bool WentSomewhere(WorldEntity e, double deltaSeconds)
+			static bool GotNowhere(WorldEntity e, double deltaSeconds)
 			{
 				if (HorizontalDistance(e.Position, e.ChaseAnchor) > ChaseStuckDistance)
 				{
@@ -1663,6 +1643,9 @@ namespace Faolan.GameServer.World
 				return true;
 			}
 
+			// Ends `e`'s move (it reached its target / home / leader). The segment in flight is walked to its end - the
+			// client is walking it too - and, when `stop`, a single StopIIR follows it (FlushEndedMove). No-op if `e` was
+			// not moving, so an idle entity never re-emits a stop.
 			void EndMove(WorldEntity e, bool stop)
 			{
 				if (!e.Moving)
@@ -1852,8 +1835,6 @@ namespace Faolan.GameServer.World
 				if (player.Invisible) // .invisible: a hidden player draws no aggro
 					continue;
 				if (sight && IgnoresByLevel(npc, player)) // grey: the mob lets a player far above it walk by
-					continue;
-				if (sight && npc.GaveUpOn == player.Handle && DateTimeOffset.UtcNow < npc.GaveUpUntil) // could not reach them
 					continue;
 				if (player.Vitals is { IsDead: true }) // a corpse is not a target
 					continue;

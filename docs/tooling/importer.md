@@ -778,7 +778,8 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   mob's combat-mode draw (`StatUpdate` of `CombatMode` 4) to its sheathe, against the player whose hate list it last
   joined. It splits the ends into player deaths and living releases, and measures each living release: the distance
   to the player, the mob's distance from its spawn, the height between them, and the time since each side last hit
-  the other. Mob deaths do not sheathe and stay "still drawn". The numbers are in
+  the other. Mob deaths do not sheathe and stay "still drawn". For each living release it also finds the mob's next
+  draw: against which player, how long after, how far apart, and whether that player hit it first. The numbers are in
   [combat.md](../subsystems/combat.md#npc-chase--aggro-movement).
 - **`chase-paths`** — replays every retail chase segment (an NPC `MoveTask` with one waypoint path under 25u that
   ends within 8u of a player) on the maps with baked terrain through `NavGrid`, and reports how often the planner walks

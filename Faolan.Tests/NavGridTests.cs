@@ -198,32 +198,78 @@ namespace Faolan.Tests
 
 			world.Tick(0.1);
 			Assert.True(npc.InCombat);
-			for (var i = 0; i < (int)(WorldState.NpcChaseDeaggroDelaySeconds / 0.1) + 5; i++)
+			var gaveUpAt = -1.0;
+			for (var i = 1; i <= (int)(WorldState.NpcChaseDeaggroDelaySeconds / 0.1) + 10 && gaveUpAt < 0; i++)
+			{
 				world.Tick(0.1);
+				if (!npc.InCombat)
+					gaveUpAt = i * 0.1;
+			}
 
-			Assert.False(npc.InCombat, $"a chaser boxed in short of its target should give up: at {npc.Position} seg {npc.SegmentEnd} stuck {npc.ChaseStuckSeconds} returning {npc.Route.Returning} corners {npc.NavCorners?.Count}");
+			Assert.True(gaveUpAt >= WorldState.NpcChaseDeaggroDelaySeconds,
+				$"a chaser boxed in short of its target should give up after the delay: at {npc.Position} stuck {npc.ChaseStuckSeconds} returning {npc.Route.Returning} corners {npc.NavCorners?.Count}");
 			Assert.True(MathF.Abs(npc.Position.Z) <= 2f, $"and not step off the deck doing it: {npc.Position}");
 		}
 
-		// A mob on its way home with no way there either - stranded on a raised spot every step off which is a drop - is
-		// put back at its spawn after the same delay, rather than standing out of combat where it is for good.
+		// Giving up is not a grudge: retail's mobs pick the player they let go up again by sight, unprovoked, as soon as
+		// 1.6 s, 1.9 s and 3.3 s after letting go (`--report aggro-drops`, 27 such re-draws), so a mob home again with
+		// the player still in view engages them again.
 		[Fact]
-		public void AMobWithNoWayHome_IsPutBackAtItsSpawn()
+		public void AMobThatGaveUp_PicksTheSamePlayerUpAgainBySight()
 		{
-			var surface = new SyntheticSurface { Height = (x, z) => MathF.Abs(z) <= 2f || (MathF.Abs(x) <= 1f && MathF.Abs(z - 10f) <= 1f) ? 0f : -5f };
+			var surface = new SyntheticSurface { Height = (_, z) => MathF.Abs(z) <= 2f ? 0f : -5f };
 			var world = new WorldState(walkSurface: surface);
 			var zone = world.ZoneFor(Map);
 			var npc = WorldEntity.ForNpc(1, Map, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
 			npc.Hostile = true;
 			zone.Add(npc);
+			zone.Add(new WorldEntity(2, Map, true, "P2", null!) { Position = new Vector3(0, -5, 6) });
+
+			var gaveUp = false;
+			var again = false;
+			for (var i = 0; i < (int)(3 * WorldState.NpcChaseDeaggroDelaySeconds / 0.1) && !again; i++)
+			{
+				world.Tick(0.1);
+				gaveUp |= i > 0 && !npc.InCombat;
+				again = gaveUp && npc.InCombat;
+			}
+
+			Assert.True(again);
+		}
+
+		// A mob on its way home stranded on a raised spot, every step off which is a drop (the City of Tortage market
+		// ramp's collision top), walks off it and home rather than standing there out of combat for good.
+		[Fact]
+		public void AMobStrandedOnARaisedSpot_WalksOffItAndHome()
+		{
+			const float ground = -2f;
+			var surface = new SyntheticSurface { Height = (x, z) => MathF.Abs(x) <= 0.2f && MathF.Abs(z - 10f) <= 0.2f ? 0f : ground };
+			var world = new WorldState(walkSurface: surface);
+			var zone = world.ZoneFor(Map);
+			var npc = WorldEntity.ForNpc(1, Map, new Vector3(0, ground, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			zone.Add(npc);
 			npc.Position = new Vector3(0, 0, 10);
 			npc.Route.Returning = true;
+			Assert.True(new NavGrid(surface).Boxed(Map, npc.Position));
 
-			for (var i = 0; i < (int)(WorldState.NpcChaseDeaggroDelaySeconds / 0.1) + 5; i++)
+			for (var i = 0; i < 300 && npc.Route.Returning; i++)
 				world.Tick(0.1);
 
-			Assert.Equal(new Vector3(0, 0, 0), npc.Position);
 			Assert.False(npc.Route.Returning);
+			Assert.True(npc.Position.Z <= WorldState.NpcMeleeRange + 0.01f, $"it walked home: {npc.Position}");
+			Assert.Equal(ground, npc.Position.Y, 0.01f);
+		}
+
+		// A chaser at the end of a bridge deck still holds rather than walking off: only a mob on its way home with no
+		// step left walks off a drop.
+		[Fact]
+		public void Boxed_IsEveryStepRefused_NotOneDrop()
+		{
+			var nav = new NavGrid(new SyntheticSurface { Height = (_, z) => z <= 2f ? 0f : -5f });
+
+			Assert.False(nav.Boxed(Map, new Vector3(0, 0, 2)));
+			Assert.True(new NavGrid(new SyntheticSurface { Height = (x, z) => MathF.Abs(x) <= 0.2f && MathF.Abs(z) <= 0.2f ? 0f : -5f }).Boxed(Map, Vector3.Zero));
 		}
 
 		// A player on a raised walkway, the chaser on the ground at the foot of its side: being under the player is not
