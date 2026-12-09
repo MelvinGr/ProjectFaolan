@@ -63,6 +63,28 @@ namespace Faolan.Tests
 			Assert.Equal(0u, built.ReadU32Be(Word7));
 		}
 
+		// A fatal ack that also cleaves marks only the executed victim: in retail's 21 eight-word fatal acks the four
+		// results without the executed lead are the second and third results of cleaving acks, the bystanders. They
+		// follow the victim's result and the target list names them, as on any cleave.
+		[Fact]
+		public void FatalAck_WithACleave_MarksOnlyTheExecutedVictim()
+		{
+			var request = Convert.FromHexString("0000002a642cd3d60000c350021663dd00030000000f00000004089bc80200000000");
+
+			var tail = BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(BehaviorAcks.HitResultAck(request, 0x0131B54F, 1, 0x2001, 1000,
+				SwingDirection.Overhead, splash: [new BehaviorAcks.SplashHit(0x2002, 500)], fatality: new BehaviorAcks.FatalityMark(3964223, 1)))).Tail;
+			var block = AttackResultBlockCodec.Parse(tail);
+
+			Assert.Equal([0x2002u], block.Targets.Select(t => t.Handle));
+			Assert.Equal(3964223u, block.Middle[6]);
+			Assert.Equal(1u, block.Middle[7]);
+			Assert.Equal([0x2001u, 0x2002u], block.Results.Select(r => r.VictimHandle));
+			Assert.Equal(0x01000000u, block.Results[0].Lead);
+			Assert.Equal(6u, block.Results[0].Outcome);
+			Assert.Equal(0u, block.Results[1].Lead);
+			Assert.Equal(0u, block.Results[1].Outcome);
+		}
+
 		// The groups a wielder can draw, keyed by Items.SearchCategory: main hand alone, or main hand with the off hand
 		// it names. A shield in the off hand is not a weapon, so it leaves the main-hand group alone.
 		[Fact]
