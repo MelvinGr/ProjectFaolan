@@ -36,11 +36,11 @@ namespace Faolan.GameServer.World
 	public sealed class DestructibleService
 	{
 		/// <summary>
-		///     How far from an object's origin a swing still reaches it. Provisional: the swing's own reach
-		///     (<see cref="CombatTargeting.SwingReach" />) plus room for the object's footprint, since a hut's origin is
-		///     its centre and the player stands at its wall. Open work tracked in #59.
+		///     How far from an object's origin a swing still reaches it. Provisional: room for the object's footprint
+		///     on top of a swing's reach (<see cref="CombatTargeting.SwingReach" />), since a hut's origin is its centre
+		///     and the player stands at its wall. Not measured against the captured hut swings. Open work tracked in #59.
 		/// </summary>
-		public const float Reach = CombatTargeting.SwingReach + 4f;
+		public const float Reach = 12f;
 
 		/// <summary>
 		///     A swing's damage on the scale a destructible's health is on. The combat model works in display units

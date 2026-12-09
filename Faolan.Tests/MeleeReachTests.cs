@@ -64,11 +64,10 @@ namespace Faolan.Tests
 			Assert.Equal(MeleeReach.InReach, CombatTargeting.ResolveSwingReach(world, attacker, 2, out _));
 		}
 
-		// The reach is measured in three dimensions, so a mob on the ledge directly above you is as unreachable as one
-		// the same distance away on the flat. (The cleave cone ignores height on purpose - that is a compass arc - but
-		// the distance a blade travels is not a compass question.)
+		// The reach is a ground distance, but height is bounded on its own by the same reach, so a mob on the ledge
+		// directly above you is out of reach even though it stands at zero ground distance.
 		[Fact]
-		public void HeightCountsTowardTheDistance()
+		public void ATargetOnALedgeAbove_IsTooFar()
 		{
 			var world = new WorldState();
 			var attacker = Place(world, 1, true, 0, 0);
@@ -76,6 +75,20 @@ namespace Faolan.Tests
 			target.Position = new Vector3(0, CombatTargeting.SwingReach + 5f, 0);
 
 			Assert.Equal(MeleeReach.TooFar, CombatTargeting.ResolveSwingReach(world, attacker, 2, out _));
+		}
+
+		// Retail's reach was measured on the ground plane, so a target down a slope is reached at the same ground
+		// distance as on the flat: 3.9u out and 2u lower is 4.4u in 3-D, but still in reach.
+		[Fact]
+		public void ATargetDownASlope_IsReachedAtTheFlatDistance()
+		{
+			var world = new WorldState();
+			var attacker = Place(world, 1, true, 0, 0);
+			var target = Place(world, 2, false, 0, 3.9f);
+			target.Position = target.Position with { Y = -2f };
+
+			Assert.Equal(MeleeReach.InReach, CombatTargeting.ResolveSwingReach(world, attacker, 2, out var distance));
+			Assert.Equal(3.9f, distance, 3);
 		}
 
 		// A target in another copy of the same map is not reachable - the instancing split is what stops one player's
@@ -98,6 +111,60 @@ namespace Faolan.Tests
 			var attacker = Place(world, 1, true, 0, 0);
 
 			Assert.Equal(MeleeReach.TargetNotInZone, CombatTargeting.ResolveSwingReach(world, attacker, 0xDEAD, out _));
+		}
+
+		// Selecting a target does not aim the swing: retail's acks stop damaging the selected target past 50 degrees off
+		// the attacker's facing (`--report melee-facing`). The attacker faces +Z.
+		[Theory]
+		[InlineData(0f, 3f, MeleeReach.InReach)] // dead ahead
+		[InlineData(2f, 2.5f, MeleeReach.InReach)] // ~39 degrees
+		[InlineData(2.5f, 1.5f, MeleeReach.NotFacing)] // ~59 degrees
+		[InlineData(3f, 0f, MeleeReach.NotFacing)] // straight out to the side
+		[InlineData(0f, -3f, MeleeReach.NotFacing)] // behind
+		public void ATargetOffTheFacing_IsNotHit(float x, float z, MeleeReach expected)
+		{
+			var world = new WorldState();
+			var attacker = Place(world, 1, true, 0, 0);
+			Place(world, 2, false, x, z);
+
+			Assert.Equal(expected, CombatTargeting.ResolveSwingReach(world, attacker, 2, out _));
+		}
+
+		// Turning toward the target is what makes it hittable: the facing is the attacker's live rotation.
+		[Fact]
+		public void TurningToFaceTheTarget_LetsTheSwingLand()
+		{
+			var world = new WorldState();
+			var attacker = Place(world, 1, true, 0, 0);
+			Place(world, 2, false, 0, -3f);
+			Assert.Equal(MeleeReach.NotFacing, CombatTargeting.ResolveSwingReach(world, attacker, 2, out _));
+
+			attacker.Rotation = new Quaternion(0f, 1f, 0f, 0f); // yaw 180: facing -Z
+			Assert.Equal(MeleeReach.InReach, CombatTargeting.ResolveSwingReach(world, attacker, 2, out _));
+		}
+
+		// A target in contact is hit whatever the angle: retail lands 86% (44 of 51) of swings more than 50 degrees off
+		// facing at targets under 1u, against 26% at 1-2u, behind the attacker included (`--report melee-facing`,
+		// CONTACT-EDGE and CONTACT).
+		[Fact]
+		public void ATargetInContact_IsHitFromAnyAngle()
+		{
+			var world = new WorldState();
+			var attacker = Place(world, 1, true, 0, 0);
+			Place(world, 2, false, 0, -(CombatTargeting.ContactDistance - 0.1f));
+
+			Assert.Equal(MeleeReach.InReach, CombatTargeting.ResolveSwingReach(world, attacker, 2, out _));
+		}
+
+		// Retail's reach ends around 4u: 82% of in-arc swings land at 3.5-4u, 36% at 4-4.5u.
+		[Fact]
+		public void PastFourUnits_IsTooFar()
+		{
+			var world = new WorldState();
+			var attacker = Place(world, 1, true, 0, 0);
+			Place(world, 2, false, 0, 4.5f);
+
+			Assert.Equal(MeleeReach.TooFar, CombatTargeting.ResolveSwingReach(world, attacker, 2, out _));
 		}
 
 		// The swing and its cleave splash are the same physical reach, so they must stay one number: two would let a

@@ -921,9 +921,8 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Whether the swing can reach its named target. The target handle is the client's and nothing else bounds
-		///     it: `CombatTargeting` exempts the primary from the cleave cone on purpose (you face what you selected, so
-		///     cone-testing it would reject a legitimate swing), so the distance is checked here.
+		///     Whether the swing can reach its named target: within reach, and inside the swing's frontal arc unless in
+		///     contact. The target handle is the client's and nothing else bounds it, so both are checked here.
 		/// </summary>
 		/// <remarks>
 		///     <para>
@@ -932,13 +931,13 @@ namespace Faolan.GameServer.Combat
 		///         sent), so a server-side spell gate would guard a door the client already holds shut.
 		///     </para>
 		///     <para>
-		///         An out-of-reach swing is answered as an air swing - the same plain echo-ack a swing with no target
-		///         gets - rather than dropped: that shape is captured and the client handles it, whereas silently
+		///         An out-of-reach or out-of-arc swing is answered as an air swing - the same plain echo-ack a swing
+		///         with no target gets - rather than dropped: that shape is captured and the client handles it, whereas silently
 		///         refusing an action the client thinks it made leaves it waiting on a reply.
 		///     </para>
 		///     <para>
-		///         The reach is <see cref="CombatTargeting.SwingReach" />, which is provisional - see it for why there
-		///         is no shipped number to use instead. The geometry and the zone resolution live in
+		///         The reach (<see cref="CombatTargeting.SwingReach" />) and the arc
+		///         (<see cref="CombatTargeting.SwingHalfAngleDegrees" />) are measured off retail's acks. The geometry and the zone resolution live in
 		///         <see cref="CombatTargeting.ResolveSwingReach" />, which is pure and tested; this is only the session
 		///         half. The refusal is logged at Information on purpose: the file log of a play session is where the
 		///         evidence for a non-biting gate has to appear.
@@ -968,6 +967,14 @@ namespace Faolan.GameServer.Combat
 				{
 					_logger.LogInformation("Combat: {Player}'s swing at 0x{Target:X8} misses - {Distance:F1}u away, reach is {Reach}u.",
 						name, targetHandle, distance, CombatTargeting.SwingReach);
+
+					return false;
+				}
+
+				case MeleeReach.NotFacing:
+				{
+					_logger.LogInformation("Combat: {Player}'s swing at 0x{Target:X8} misses - not facing it ({Distance:F1}u away, arc is +/-{Arc} degrees).",
+						name, targetHandle, distance, CombatTargeting.SwingHalfAngleDegrees);
 
 					return false;
 				}
