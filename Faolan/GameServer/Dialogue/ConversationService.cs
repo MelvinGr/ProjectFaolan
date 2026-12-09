@@ -18,6 +18,7 @@ using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Faolan.Core.Network.Server.ChatServer;
 using Faolan.GameServer.Quest;
+using Faolan.GameServer.Wire;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
 
@@ -888,6 +889,16 @@ namespace Faolan.GameServer.Dialogue
 			// successor's detail, which the completion grants. Retail sends them after the NPC's line and before the
 			// answers, where a grant goes - Turach's "This river won't dam itself..." then goal 436 and 12371, a 1-10
 			// barbarian capture, frame 22562.
+			// A hand-in screen opens the trade window, and the quest its answer grants waits for the goods: retail grants
+			// it only after KnubotFinishTrade hands them over (14 of 14 grants around a captured hand-in, the Red Hand
+			// Sergeant's 13031 and its Jack of Ale among them), and not at all when the player presses Keep.
+			var handIn = resumeAfterSequence == null && node.TradeLineId != null
+				? await _questProgression.HandInItems(client, node.NpcName, node.NpcTemplateId)
+				: null;
+			var heldGrant = handIn is { Count: > 0 } ? grantQuestId : null;
+			if (heldGrant != null)
+				grantQuestId = null;
+
 			var finishing = grantQuestId is > 0 and { } successor && character != null &&
 			                (await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active)).Any(q => q.Item2.NextQuestId == successor)
 				? grantQuestId
@@ -955,13 +966,9 @@ namespace Faolan.GameServer.Dialogue
 
 				// A hand-in pauses the screen at the NPC's "hand it over" line: the trade window opens, and the rest of
 				// the screen waits for the client's KnubotFinishTrade. With nothing to hand over the line just plays on.
-				if (resumeAfterSequence == null && subOp == ConversationSubOpcode.KnubotAppendText && node.TradeLineId is { } tradeLine &&
-				    p.Screens.Any(s => s.Category == TradeLineCategory && s.ScreenId == tradeLine) &&
-				    await _questProgression.HandInItems(client, node.NpcName, node.NpcTemplateId) is { Count: > 0 } handIn)
+				if (handIn is { Count: > 0 } && subOp == ConversationSubOpcode.KnubotAppendText && node.TradeLineId is { } tradeLine &&
+				    p.Screens.Any(s => s.Category == TradeLineCategory && s.ScreenId == tradeLine))
 				{
-					if ((grantDef != null || finishing != null) && !grantSent)
-						await SendGrant();
-
 					await SendConstructedKnubot(client, senderInstance, liveInstance,
 						BuildTradeWindow(p, liveInstance, clickedNpcHandle, handIn, playerName, guildName, npcGuildName, playerSex));
 					client.Session.ConversationNpcName = node.NpcName;
@@ -970,6 +977,7 @@ namespace Faolan.GameServer.Dialogue
 					client.Session.ConversationServedAt = DateTimeOffset.UtcNow;
 					client.Session.ConversationOptions = [];
 					client.Session.ConversationTradeAfterSequence = p.Sequence;
+					client.Session.ConversationTradeGrantQuestId = heldGrant;
 					_logger.LogInformation("Conversation: {Name} opened the trade window for {Count} hand-in item(s) after line {Line} (screen 0x{Node:X8}).", node.NpcName,
 						handIn.Count, tradeLine, node.Id);
 					return;
@@ -1238,6 +1246,7 @@ namespace Faolan.GameServer.Dialogue
 			client.Session.ConversationNpcHandle = null;
 			client.Session.ConversationAgentInstance = null;
 			client.Session.ConversationTradeAfterSequence = null;
+			client.Session.ConversationTradeGrantQuestId = null;
 
 			// Whatever was held for the window to shut runs now, once. It schedules its own work rather than doing it
 			// here, so ending a conversation stays synchronous and cheap.
@@ -1279,15 +1288,17 @@ namespace Faolan.GameServer.Dialogue
 		}
 
 		/// <summary>
-		///     The client closed a hand-in's trade window with the goods (<c>KnubotFinishTrade</c>): takes the items,
-		///     satisfies their goals and completes the quest, then serves the rest of the paused screen.
+		///     The client closed a hand-in's trade window (<c>KnubotFinishTrade</c>). Handed over, it takes the items,
+		///     satisfies their goals and completes the quest, then serves the rest of the paused screen with the quest
+		///     its answer grants. Kept, it takes nothing and the NPC refuses (<see cref="RefuseTrade" />).
 		/// </summary>
 		/// <remarks>
-		///     That is retail's order on the Blacksmith's stall items: each DispatchRemoveItem with its goal's Satisfied,
-		///     then the quest's completion, then "This is a fine haul, my friend." and its Goodbye. A level 1-10 barbarian
-		///     capture, frames 46697 to 46723. A FinishTrade with no window open is ignored.
+		///     The hand-over is retail's order on the Blacksmith's stall items: each DispatchRemoveItem with its goal's
+		///     Satisfied, then the quest's completion, then "This is a fine haul, my friend." and its Goodbye. A level 1-10
+		///     barbarian capture, frames 46697 to 46723. A FinishTrade with no window open is ignored.
 		/// </remarks>
-		public async Task FinishTrade(INetworkClient client)
+		/// <param name="kept">The player pressed Keep (<see cref="KnubotFinishTradeIIR.Kept" />).</param>
+		public async Task FinishTrade(INetworkClient client, bool kept)
 		{
 			if (client.Session.ConversationTradeAfterSequence is not { } after || client.Session.ConversationNodeId is not { } nodeId)
 			{
@@ -1295,14 +1306,75 @@ namespace Faolan.GameServer.Dialogue
 				return;
 			}
 
+			var heldGrant = client.Session.ConversationTradeGrantQuestId;
 			client.Session.ConversationTradeAfterSequence = null;
+			client.Session.ConversationTradeGrantQuestId = null;
 			var node = await _database.GetConversationNode(nodeId);
 			if (node == null)
 				return;
 
 			var npcHandle = client.Session.ConversationNpcHandle ?? 0;
+			if (kept)
+			{
+				await RefuseTrade(client, node, npcHandle);
+				return;
+			}
+
 			await _questProgression.AdvanceTalkGoals(client, node.NpcName, node.NpcTemplateId, grantedHere: await GrantedBy(node.NpcTemplateId));
-			await ServeScreen(client, node, npcHandle, resumeAfterSequence: after);
+			await ServeScreen(client, node, npcHandle, heldGrant, resumeAfterSequence: after);
+		}
+
+		/// <summary>
+		///     The player pressed Keep in a hand-in's trade window: nothing changes hands, the quest stays open, and the NPC
+		///     says it got nothing and offers its menu again.
+		/// </summary>
+		/// <remarks>
+		///     Retail's answer, the same on all ten captured Keeps: <c>DispatchAbortTrade</c>, the
+		///     <c>TradeWasAborted</c> feedback line, then the NPC's own refusal ("You didn't give me anything.") and the menu
+		///     the hand-in was picked from (17-18 barbarian capture, frames 19281-19284). The refusal is that NPC's line, so
+		///     it is served from the node the importer stored for a captured Keep: the one that opens with the same
+		///     hand-in line (<see cref="RefusalNodeFor" />), from just after it. An NPC with no captured Keep re-serves the
+		///     screen the hand-in was picked from instead, or closes the dialogue when that is not one screen.
+		/// </remarks>
+		private async Task RefuseTrade(INetworkClient client, ConversationNode tradeNode, uint npcHandle)
+		{
+			await GameWire.SendTradeAbort(client);
+			await GameWire.SendFeedback(client, new FeedbackLiteral(FeedbackXml.TradeWasAborted));
+
+			var tradeLine = tradeNode.TradeLineId ?? 0;
+			if (RefusalNodeFor(tradeNode.Id, tradeLine, await _database.GetConversationNodeKeys(tradeNode.NpcTemplateId)) is { } refusalId &&
+			    await _database.GetConversationNode(refusalId) is { } refusal &&
+			    refusal.Packets.FirstOrDefault(p => p.Screens.Any(s => s.Category == TradeLineCategory && s.ScreenId == tradeLine)) is { } prompt)
+			{
+				_logger.LogInformation("Conversation: {Name}'s hand-in was kept; serving the captured refusal (screen 0x{Node:X8}).", tradeNode.NpcName, refusalId);
+				await ServeScreen(client, refusal, npcHandle, resumeAfterSequence: prompt.Sequence);
+				return;
+			}
+
+			var (_, edges) = await _database.GetConversationGraph(tradeNode.NpcTemplateId);
+			var parents = edges.Where(e => e.ToNodeId == tradeNode.Id).Select(e => e.FromNodeId).Distinct().ToArray();
+			if (parents.Length == 1 && await _database.GetConversationNode(parents[0]) is { } menu)
+			{
+				_logger.LogInformation("Conversation: {Name}'s hand-in was kept and no refusal is captured; re-serving screen 0x{Node:X8}.", tradeNode.NpcName, menu.Id);
+				await ServeScreen(client, menu, npcHandle);
+				return;
+			}
+
+			_logger.LogInformation("Conversation: {Name}'s hand-in was kept and no refusal is captured; closing.", tradeNode.NpcName);
+			await SendConversationClose(client, npcHandle);
+			EndConversation(client);
+		}
+
+		/// <summary>
+		///     The node holding an NPC's refusal of a kept hand-in: the one non-trade node that opens with the same hand-in
+		///     line as the trade node, which is how the importer stores a captured Keep (the Red Hand Sergeant's
+		///     <c>16827, 16833</c> beside its hand-over <c>16827, 16835</c>). Null when there is none, or more than one.
+		/// </summary>
+		internal static uint? RefusalNodeFor(uint tradeNodeId, uint tradeLineId, IEnumerable<(uint Id, string ContentKey, uint? TradeLineId)> nodes)
+		{
+			var opening = $"{TradeLineCategory}:{tradeLineId},";
+			var matches = nodes.Where(n => n.Id != tradeNodeId && n.TradeLineId == null && n.ContentKey.StartsWith(opening, StringComparison.Ordinal)).Select(n => n.Id).ToArray();
+			return matches.Length == 1 ? matches[0] : null;
 		}
 
 		/// <summary>The quests an NPC's own dialogue grants, on any of its branches.</summary>

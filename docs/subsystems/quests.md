@@ -555,6 +555,19 @@ slot that holds the item. After the entries comes the line's own parameter block
 screen keeps its delivery goals out of the greeting's talk advance, and `ConversationService.FinishTrade`
 satisfies them. Retail also sends a `DispatchUpdateCash` (+0) first on FinishTrade; this server does not.
 
+A quest the hand-in answer grants waits for the goods. The Red Hand Sergeant grants 13031 "Report back to Alyssa"
+and its Jack of Ale only after `KnubotFinishTrade` takes the Sparkling Blue Stones, and so does every grant
+around a captured hand-in (14 of 14). So `ConversationService` holds the answer's grant while the window is open
+(`ConversationTradeGrantQuestId`) and serves it with the rest of the screen.
+
+**Keep hands nothing over.** `KnubotFinishTrade`'s flag word is 1 when the player pressed Keep
+(`KnubotFinishTradeIIR.Kept`). Retail answers all ten captured Keeps the same way: `DispatchAbortTrade`, the
+`TradeWasAborted` feedback line, then the NPC's own refusal ("You didn't give me anything.") and the menu the
+hand-in was picked from. The quest stays open and nothing is granted (a 17-18 barbarian capture, frames
+19281-19284). The refusal is that NPC's own line. The importer stores a captured Keep as a node that opens with
+the same hand-in line as the trade node, and `ConversationService.RefusalNodeFor` finds it. An NPC with no captured
+Keep re-serves the screen the hand-in was picked from instead.
+
 **A `QuestIIR` means the quest changed state, so it appears only on the third shape.** The fourteen captured
 `Progress`/`Advanced` frames carry none — an active-refresh after every objective tick is a packet retail does
 not send.

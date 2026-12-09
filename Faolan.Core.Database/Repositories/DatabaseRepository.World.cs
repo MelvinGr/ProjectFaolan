@@ -223,8 +223,11 @@ namespace Faolan.Core.Database.Repositories
 			if (harvested.Length > 0)
 				return harvested.Where(o => o.Optional).ToArray();
 
-			var quest = await ctx.QuestDefinitions.AsNoTracking().FirstOrDefaultAsync(q => q.QuestId == questId);
-			if (quest == null || quest.NextQuestId != null)
+			// The line's own last quest, not "a quest with no chain successor": a step whose successor the dialogue grants
+			// (13030 "Stones for Ale", followed by 13031) has no NextQuestId and is still mid-line. Of the 40 quests the
+			// captures watch open a reward window, 39 are their line's LastQuestId and the 40th has harvested rows.
+			var quest = await ctx.QuestDefinitions.AsNoTracking().Include(q => q.Line).FirstOrDefaultAsync(q => q.QuestId == questId);
+			if (quest == null || quest.Line.LastQuestId != questId)
 				return [];
 
 			// Projected onto the same row type so the caller has one shape to build from. Pos is re-numbered densely

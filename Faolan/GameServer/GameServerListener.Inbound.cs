@@ -162,8 +162,8 @@ namespace Faolan.GameServer
 				{
 					// The player handed the goods over in a quest hand-in's trade window. Parsed whole so a malformed
 					// record throws here rather than completing a quest.
-					KnubotFinishTradeCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
-					await _conversation.FinishTrade(client);
+					var trade = KnubotFinishTradeCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
+					await _conversation.FinishTrade(client, trade.Kept);
 					break;
 				}
 
