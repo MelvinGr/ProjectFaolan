@@ -21,16 +21,22 @@ namespace Faolan.Importer.Cli
 	// server acked it at all, with what `execution_status`, and whether the selected target took damage. It also reads
 	// the player's facing on its next uploaded move, to see whether the client turned the player toward the target.
 	//
-	// The angle tables score targets 1u-5u away (change the window constants to look inside 1u): inside 1u the
-	// bearing is noise in the two positions, and beyond 5u the target's tracked position is usually a stale MoveTask
-	// destination rather than where it stood. The REACH table takes every swing at a target within 45 degrees of
-	// facing, at any distance, and bins it by the distance when the swing was sent.
+	// The main angle tables score targets 1u-5u away: beyond 5u the target's tracked position is usually a stale
+	// MoveTask destination rather than where it stood. The angle at ack time is binned at 5 degrees, fine enough to
+	// place the arc's edge. Targets inside 1u get their own angle tables (CONTACT), and the CONTACT-EDGE table bins
+	// the swings more than 50 degrees off facing by distance (0.25u bins, 0-2u), which is where the contact exemption
+	// ends. The REACH table takes every swing at a target within 45 degrees of facing, at any distance, and bins it by
+	// the distance when the swing was sent. Every figure CombatTargeting and the docs cite is printed here, so none
+	// needs a source edit to reproduce.
 	public static partial class ReportCli
 	{
 		private static void MeleeFacing(IReadOnlyList<NamedCapture> captures)
 		{
-			const int binDegrees = 15;
+			const int binDegrees = 15, ackBinDegrees = 5;
 			const float minDistance = 1f, maxDistance = 5f;
+			// The contact-edge table: swings this far off facing, out to this distance.
+			const double wideAngle = 50;
+			const float edgeMaxDistance = 2f, edgeBin = 0.25f;
 			var bins = new SortedDictionary<int, (int Sent, int Replied, int Damaged, int NoReply, int TurnedToward)>();
 			var statuses = new SortedDictionary<int, Dictionary<string, int>>();
 			// Swings at a target that issued no MoveTask in the 3s before, so its tracked position is where it stands.
@@ -44,6 +50,14 @@ namespace Faolan.Importer.Cli
 			var reach = new SortedDictionary<float, (int Sent, int Damaged, int StillSent, int StillDamaged)>();
 			var farLanded = new List<string>();
 			var victimDistances = new List<float>();
+			// CONTACT: targets under minDistance, by angle when sent and when the ack arrived.
+			var contactSent = new SortedDictionary<int, (int Acks, int Damaged)>();
+			var contactAck = new SortedDictionary<int, (int Acks, int Damaged)>();
+			// CONTACT-EDGE: swings more than wideAngle off facing, by distance, when sent and when the ack arrived.
+			var edgeSent = new SortedDictionary<float, (int Acks, int Damaged, int StillAcks, int StillDamaged)>();
+			var edgeAck = new SortedDictionary<float, (int Acks, int Damaged, int StillAcks, int StillDamaged)>();
+			// Melee acks whose result block does not parse: counted, never folded silently into "no victims".
+			var parseFailures = 0;
 
 			foreach (var c in captures)
 			{
@@ -142,36 +156,75 @@ namespace Faolan.Importer.Cli
 							continue;
 
 						req.Answered = true;
-						if (bcc.BehaviorId is (uint)BehaviorId.CombatMelee or (uint)BehaviorId.CombatUnarmed && req.Angle <= 45)
+						var isMelee = bcc.BehaviorId is (uint)BehaviorId.CombatMelee or (uint)BehaviorId.CombatUnarmed;
+						IReadOnlyList<BehaviorAcks.HitResult>? results = null;
+						if (isMelee)
 						{
-							IReadOnlyList<BehaviorAcks.HitResult> landed;
 							try
 							{
-								landed = AttackResultBlockCodec.Parse(bcc.Tail).Results;
+								results = AttackResultBlockCodec.Parse(bcc.Tail).Results;
 							}
 							catch
 							{
-								landed = [];
+								parseFailures++;
 							}
+						}
 
-							var hitTarget = landed.Any(r => r.VictimHandle == req.Target && r.Damage > 0);
+						var damaged = results?.Any(r => r.VictimHandle == req.Target && r.Damage > 0) ?? false;
+						if (isMelee && req.Angle <= 45)
+						{
 							var reachBin = (int)(req.Distance * 2) / 2f;
 							var rb = reach.GetValueOrDefault(reachBin);
-							reach[reachBin] = (rb.Sent + 1, rb.Damaged + (hitTarget ? 1 : 0), rb.StillSent + (req.TargetStill ? 1 : 0),
-								rb.StillDamaged + (req.TargetStill && hitTarget ? 1 : 0));
-							if (hitTarget && req.TargetStill && req.Distance > 4f && farLanded.Count < 30)
+							reach[reachBin] = (rb.Sent + 1, rb.Damaged + (damaged ? 1 : 0), rb.StillSent + (req.TargetStill ? 1 : 0),
+								rb.StillDamaged + (req.TargetStill && damaged ? 1 : 0));
+							if (damaged && req.TargetStill && req.Distance > 4f && farLanded.Count < 30)
 								farLanded.Add($"  {c.Name} fr{req.Frame}->fr{p.Frame}: {req.Distance:0.00}u at {req.Angle:0}deg");
 
 							// Every damaged victim's distance from the attacker when the ack arrived: the swing's real reach,
 							// cleave secondaries included.
-							if (position.TryGetValue(req.Actor, out var attackerNow))
-								foreach (var v in landed.Where(v => v.Damage > 0 && position.ContainsKey(v.VictimHandle)))
+							if (results != null && position.TryGetValue(req.Actor, out var attackerNow))
+								foreach (var v in results.Where(v => v.Damage > 0 && position.ContainsKey(v.VictimHandle)))
 								{
 									var vAt = position[v.VictimHandle];
 									var victimStill = !lastMoveTask.TryGetValue(v.VictimHandle, out var vt) || p.Ticks - vt > 3 * TimeSpan.TicksPerSecond;
 									if (victimStill)
 										victimDistances.Add(MathF.Sqrt((vAt.X - attackerNow.X) * (vAt.X - attackerNow.X) + (vAt.Z - attackerNow.Z) * (vAt.Z - attackerNow.Z)));
 								}
+						}
+
+						if (isMelee)
+						{
+							if (req.Distance < minDistance)
+							{
+								var cb = Math.Min((int)req.Angle / binDegrees, 180 / binDegrees - 1) * binDegrees;
+								var cs = contactSent.GetValueOrDefault(cb);
+								contactSent[cb] = (cs.Acks + 1, cs.Damaged + (damaged ? 1 : 0));
+							}
+
+							if (req.Angle > wideAngle && req.Distance < edgeMaxDistance)
+								Tally(edgeSent, req.Distance, damaged, req.TargetStill);
+
+							// The same geometry read when the ack arrives, which is when the server resolved the swing.
+							if (position.TryGetValue(req.Actor, out var nowFrom) && position.TryGetValue(req.Target, out var nowAt) && rotation.TryGetValue(req.Actor, out var nowRot))
+							{
+								var nowDistance = MathF.Sqrt((nowAt.X - nowFrom.X) * (nowAt.X - nowFrom.X) + (nowAt.Z - nowFrom.Z) * (nowAt.Z - nowFrom.Z));
+								var nowAngle = Relative(nowRot, nowFrom, nowAt);
+								if (nowDistance is >= minDistance and <= maxDistance)
+								{
+									var nowBin = Math.Min((int)nowAngle / ackBinDegrees, 180 / ackBinDegrees - 1) * ackBinDegrees;
+									var r = atReply.GetValueOrDefault(nowBin);
+									atReply[nowBin] = (r.Acks + 1, r.Damaged + (damaged ? 1 : 0));
+								}
+								else if (nowDistance < minDistance)
+								{
+									var nowBin = Math.Min((int)nowAngle / binDegrees, 180 / binDegrees - 1) * binDegrees;
+									var r = contactAck.GetValueOrDefault(nowBin);
+									contactAck[nowBin] = (r.Acks + 1, r.Damaged + (damaged ? 1 : 0));
+								}
+
+								if (nowAngle > wideAngle && nowDistance < edgeMaxDistance)
+									Tally(edgeAck, nowDistance, damaged, req.TargetStill);
+							}
 						}
 
 						if (req.Bin < 0)
@@ -182,45 +235,24 @@ namespace Faolan.Importer.Cli
 						var perBin = statuses.TryGetValue(req.Bin, out var s) ? s : statuses[req.Bin] = new Dictionary<string, int>();
 						perBin[label] = perBin.GetValueOrDefault(label) + 1;
 
-						var damaged = false;
-						if (bcc.BehaviorId is (uint)BehaviorId.CombatMelee or (uint)BehaviorId.CombatUnarmed)
+						if (results != null)
 						{
-							try
+							var empty = results.Count == 0;
+							var listedZero = !damaged && results.Any(r => r.VictimHandle == req.Target);
+							if (!damaged)
 							{
-								var results = AttackResultBlockCodec.Parse(bcc.Tail).Results;
-								damaged = results.Any(r => r.VictimHandle == req.Target && r.Damage > 0);
-								var empty = results.Count == 0;
-								var listedZero = !damaged && results.Any(r => r.VictimHandle == req.Target);
-								if (!damaged)
-								{
-									var m = misses.GetValueOrDefault(req.Bin);
-									misses[req.Bin] = (m.Empty + (empty ? 1 : 0), m.ListedZero + (listedZero ? 1 : 0), m.OtherOnly + (!empty && !listedZero ? 1 : 0));
-								}
-
-								if (req.TargetStill)
-								{
-									var f = still[req.Bin];
-									still[req.Bin] = f with { Damaged = f.Damaged + (damaged ? 1 : 0), Empty = f.Empty + (empty ? 1 : 0), ListedZero = f.ListedZero + (listedZero ? 1 : 0) };
-								}
+								var m = misses.GetValueOrDefault(req.Bin);
+								misses[req.Bin] = (m.Empty + (empty ? 1 : 0), m.ListedZero + (listedZero ? 1 : 0), m.OtherOnly + (!empty && !listedZero ? 1 : 0));
 							}
-							catch
+
+							if (req.TargetStill)
 							{
-								// An ack whose result block does not parse counts as replied but not damaged.
+								var f = still[req.Bin];
+								still[req.Bin] = f with { Damaged = f.Damaged + (damaged ? 1 : 0), Empty = f.Empty + (empty ? 1 : 0), ListedZero = f.ListedZero + (listedZero ? 1 : 0) };
 							}
 						}
 
 						bins[req.Bin] = b with { Replied = b.Replied + 1, Damaged = b.Damaged + (damaged ? 1 : 0) };
-						if (bcc.BehaviorId is (uint)BehaviorId.CombatMelee or (uint)BehaviorId.CombatUnarmed
-						    && position.TryGetValue(req.Actor, out var nowFrom) && position.TryGetValue(req.Target, out var nowAt) && rotation.TryGetValue(req.Actor, out var nowRot))
-						{
-							var nowDistance = Vector3.Distance(new Vector3(nowFrom.X, 0, nowFrom.Z), new Vector3(nowAt.X, 0, nowAt.Z));
-							if (nowDistance is >= minDistance and <= maxDistance)
-							{
-								var nowBin = Math.Min((int)Relative(nowRot, nowFrom, nowAt) / binDegrees, 180 / binDegrees - 1) * binDegrees;
-								var r = atReply.GetValueOrDefault(nowBin);
-								atReply[nowBin] = (r.Acks + 1, r.Damaged + (damaged ? 1 : 0));
-							}
-						}
 						if (damaged && req.Angle > 60 && wideLanded.Count < 30)
 							wideLanded.Add($"  {c.Name} fr{req.Frame}->fr{p.Frame}: {req.Angle:0}deg, {req.Distance:0.0}u");
 						continue;
@@ -238,8 +270,8 @@ namespace Faolan.Importer.Cli
 					var angle = Relative(rot, from, at);
 					if (distance is < minDistance or > maxDistance)
 					{
-						// Outside the angle sample, but still a reach sample when the target is in front.
-						if (distance > maxDistance && angle <= 45)
+						// Outside the main angle sample, but a contact sample when close and a reach sample when in front.
+						if (distance < minDistance || angle <= 45)
 							open[key] = new Pending(bcc.Actor, target, -1, angle, distance, from, at, p.Ticks, p.Frame)
 								{ TargetStill = !lastMoveTask.TryGetValue(target, out var lt) || p.Ticks - lt > 3 * TimeSpan.TicksPerSecond };
 						continue;
@@ -282,15 +314,44 @@ namespace Faolan.Importer.Cli
 			foreach (var (bin, f) in still)
 				Console.WriteLine($"  {bin,3}-{bin + binDegrees,-3} {f.Sent,6} {f.Damaged,16} {f.Empty,12} {f.ListedZero,20}");
 
-			Console.WriteLine("\nangle read when the ack arrives (when the server resolved the swing):");
+			Console.WriteLine($"\nangle read when the ack arrives (when the server resolved the swing; {minDistance:0}-{maxDistance:0}u, {ackBinDegrees}deg bins):");
 			Console.WriteLine("  angle     acks   target damaged");
 			foreach (var (bin, r) in atReply)
-				Console.WriteLine($"  {bin,3}-{bin + binDegrees,-3} {r.Acks,6} {r.Damaged,16}   {100.0 * r.Damaged / r.Acks,5:0}%");
+				Console.WriteLine($"  {bin,3}-{bin + ackBinDegrees,-3} {r.Acks,6} {r.Damaged,16}   {Pct(r.Damaged, r.Acks)}");
+
+			Console.WriteLine($"\nCONTACT: targets under {minDistance:0}u, by angle when sent and when the ack arrived:");
+			Console.WriteLine("  angle     sent: acks  damaged          ack: acks  damaged");
+			foreach (var bin in contactSent.Keys.Union(contactAck.Keys).Order())
+			{
+				var a = contactSent.GetValueOrDefault(bin);
+				var r = contactAck.GetValueOrDefault(bin);
+				Console.WriteLine($"  {bin,3}-{bin + binDegrees,-3} {a.Acks,10} {a.Damaged,8} {Pct(a.Damaged, a.Acks)}   {r.Acks,10} {r.Damaged,8} {Pct(r.Damaged, r.Acks)}");
+			}
+
+			Console.WriteLine($"\nCONTACT-EDGE: swings more than {wideAngle:0}deg off facing, by horizontal distance ({edgeBin:0.00}u bins; still = target issued no MoveTask in 3s):");
+			Console.WriteLine("  distance     sent: acks  damaged       still  damaged  |   ack: acks  damaged       still  damaged");
+			foreach (var d in edgeSent.Keys.Union(edgeAck.Keys).Order())
+			{
+				var a = edgeSent.GetValueOrDefault(d);
+				var r = edgeAck.GetValueOrDefault(d);
+				Console.WriteLine($"  {d,4:0.00}-{d + edgeBin,-4:0.00} {a.Acks,10} {a.Damaged,8} {Pct(a.Damaged, a.Acks)} {a.StillAcks,6} {a.StillDamaged,8} {Pct(a.StillDamaged, a.StillAcks)}  |"
+				                  + $" {r.Acks,10} {r.Damaged,8} {Pct(r.Damaged, r.Acks)} {r.StillAcks,6} {r.StillDamaged,8} {Pct(r.StillDamaged, r.StillAcks)}");
+			}
+
+			foreach (var (label, table) in new[] { ("sent", edgeSent), ("ack", edgeAck) })
+			{
+				var inside = table.Where(x => x.Key < minDistance).Select(x => x.Value).ToList();
+				var outside = table.Where(x => x.Key >= minDistance).Select(x => x.Value).ToList();
+				Console.WriteLine($"  at {label}: under {minDistance:0}u {inside.Sum(x => x.Damaged)}/{inside.Sum(x => x.Acks)} {Pct(inside.Sum(x => x.Damaged), inside.Sum(x => x.Acks))},"
+				                  + $" {minDistance:0}-{edgeMaxDistance:0}u {outside.Sum(x => x.Damaged)}/{outside.Sum(x => x.Acks)} {Pct(outside.Sum(x => x.Damaged), outside.Sum(x => x.Acks))}");
+			}
 
 			Console.WriteLine("\nREACH: swings at a target within 45deg of facing, by horizontal distance when sent (still = target issued no MoveTask in 3s):");
 			Console.WriteLine("  distance   acks   damaged        still acks   still damaged");
 			foreach (var (d, r) in reach)
-				Console.WriteLine($"  {d,4:0.0}-{d + 0.5f,-4:0.0} {r.Sent,6} {r.Damaged,8} {100.0 * r.Damaged / r.Sent,5:0}%   {r.StillSent,8} {r.StillDamaged,8} {(r.StillSent > 0 ? 100.0 * r.StillDamaged / r.StillSent : 0),5:0}%");
+				Console.WriteLine($"  {d,4:0.0}-{d + 0.5f,-4:0.0} {r.Sent,6} {r.Damaged,8} {Pct(r.Damaged, r.Sent)}   {r.StillSent,8} {r.StillDamaged,8} {Pct(r.StillDamaged, r.StillSent)}");
+
+			Console.WriteLine($"\nmelee acks whose result block did not parse (counted as not damaging the target): {parseFailures}");
 
 			Console.WriteLine($"\nstill targets damaged beyond 4u (first {farLanded.Count}):");
 			farLanded.ForEach(Console.WriteLine);
@@ -307,6 +368,15 @@ namespace Faolan.Importer.Cli
 
 			Console.WriteLine($"\nswings beyond 60deg that damaged the target (first {wideLanded.Count}):");
 			wideLanded.ForEach(Console.WriteLine);
+
+			static string Pct(int part, int whole) => whole > 0 ? $"{100.0 * part / whole,5:0}%" : "     -";
+
+			static void Tally(SortedDictionary<float, (int Acks, int Damaged, int StillAcks, int StillDamaged)> table, float distance, bool damaged, bool still)
+			{
+				var bin = (int)(distance / edgeBin) * edgeBin;
+				var t = table.GetValueOrDefault(bin);
+				table[bin] = (t.Acks + 1, t.Damaged + (damaged ? 1 : 0), t.StillAcks + (still ? 1 : 0), t.StillDamaged + (still && damaged ? 1 : 0));
+			}
 
 			static double Relative(Quaternion rotation, Vector3 from, Vector3 at)
 			{
