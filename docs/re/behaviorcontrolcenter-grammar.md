@@ -253,7 +253,7 @@ the Command object, and `--report bcc-attack-tail` prints what 3,313 captured s2
 | 3 | `+0x19C` | zero on 3,312 of 3,313; one sighting of `0x6BE` |
 | 4 | `+0x44` | `0xC9`/`0xCA`/`0xCB` on 292 tails — the alphabet below, but **independent** of both word 5 and the result type (all nine combinations occur) |
 | 5 | `+0xD0` | the swing's **direction**, as an `Abilities` id |
-| 6 / 7 | `+0x188` / `+0x18C` | read back together by one accessor (`FUN_011457f0`), so **one pair**; four sightings of `(0x003C7D4B, 2)` |
+| 6 / 7 | `+0x188` / `+0x18C` | read back together by one accessor (`FUN_011457f0`), so **one pair**: a **fatality's finisher** — the `<fatalitygroup>` record id in RDB 1010219 and the entry's 1-based position. Zero on every ordinary swing; set on all 41 melee fatalities of the local barbarian captures (`0x003C7D39`–`0x003C7D48`, positions 1–3), with word 2 = `0x30`. See `docs/subsystems/combat.md`, *Melee fatalities* |
 
 The bit split is not inferred from the values: the c2s writer (`FUN_01151030`) builds the same word as
 `+0x198 ? 0x40 : 0`, and `FUN_011516a0` (the copy) moves `+0x1A0`/`+0x1A1`/`+0x198` as three **bytes**.
@@ -464,22 +464,23 @@ slot 0xA0  FUN_011457f0:  out[0] = this->0x188;  out[1] = this->0x18c;     // th
 `DumpVirtualSlotAcrossClasses.java SLOT=0xa0` says what that slot IS across the Command hierarchy: `Command_c`
 and 34 sibling command classes inherit `FUN_007de050`, which writes `(0, 0)` — *"I have no such reference"* — and
 only the five Attack commands override it to return the field. So it is an **optional two-word reference that
-only an attack carries**, which corroborates the `(class, handle)` shape the corpus's four `(0x003C7D4B, 2)`
-sightings suggested, from the client's own structure rather than from the value.
+only an attack carries**. The captures say what it references: a fatality's finisher, `(fatalitygroup record id,
+entry position)` — `0x003C7D4B` is 3964235, `Fatalitygroup_Ranged-Bow` — set on every melee fatality and on no
+other swing (*Melee fatalities* in `docs/subsystems/combat.md`).
 
-**And nothing calls it.** There are **eight** `CALL dword ptr [reg + 0xa0]` sites in the whole image and not
-one is in the combat module. So the pair is written, exposed and never consumed either.
+There are **eight** `CALL dword ptr [reg + 0xa0]` sites in the whole image and not one is in the combat module, so
+whatever plays the finisher reads the pair from outside it; those eight sites are where to look.
 
 ### The block, split by whether the client uses it
 
 | words | |
 |---|---|
 | 0, 1, 2, 5 | **consumed** — the charge float, the selector, the three bit flags, the direction ability |
-| 3, 4, 6, 7 | **stored, transported both ways, copied, exposed through accessors, and never read** |
+| 6, 7 | **the fatality's finisher**, read through slot 0xA0 from outside the combat module |
+| 3, 4 | **stored, transported both ways, copied, and never read** |
 
-That is as far as the client can take these four. A meaning for them is a server-side fact, and the only evidence
-that could carry it is a capture where one of them varies against something observable — the corpus has 1, 292
-and 4 sightings respectively.
+That is as far as the client can take words 3 and 4. A meaning for them is a server-side fact, and the only
+evidence that could carry it is a capture where one of them varies against something observable.
 
 Three of the client's branches have no captured example, so nothing here is claimed about them beyond what
 `ReadSubClass` shows: types 6, 8, 9, 0xD and 0x11 read nothing after the type byte, and 0xB/0xC read one u32 into

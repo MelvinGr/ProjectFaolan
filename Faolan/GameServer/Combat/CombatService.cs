@@ -283,11 +283,29 @@ namespace Faolan.GameServer.Combat
 		///     whole-combo damage its feats grant, which is a property of the combo rather than of the spell and so
 		///     cannot be read off the caster here.
 		/// </param>
+		/// <param name="rolledDamage">
+		///     The damage, already rolled by <see cref="RollOffensiveSpellDamage" />; null rolls it here. A combo finisher
+		///     rolls its spell ahead of the swing's ack, because whether the finisher kills decides whether it is a
+		///     fatality, and the same number then lands.
+		/// </param>
 		public async Task ResolveOffensiveCast(INetworkClient client, uint casterHandle, uint targetHandle, uint spellId, int extraPercentHundredths = 0,
-			SpellModifiers? modifiers = null)
+			SpellModifiers? modifiers = null, int? rolledDamage = null)
 		{
 			var caster = _sim.PlayerWorldEntity(client);
 			caster?.LastCombatAt = DateTimeOffset.UtcNow; // casting at a target -> in combat
+			var damage = rolledDamage ?? await RollOffensiveSpellDamage(client, spellId, extraPercentHundredths, modifiers);
+
+			await ApplyDamage(client, targetHandle, damage, $"spell {spellId} from 0x{casterHandle:X8}",
+				() => SendSpellDamageNumber(client, targetHandle, casterHandle, damage, spellId));
+		}
+
+		/// <summary>
+		///     Rolls an offensive spell's damage for this caster: the spell's stated hit scaled by the caster's magic
+		///     damage and boosts, then the spell's crit.
+		/// </summary>
+		public async Task<int> RollOffensiveSpellDamage(INetworkClient client, uint spellId, int extraPercentHundredths = 0, SpellModifiers? modifiers = null)
+		{
+			var caster = _sim.PlayerWorldEntity(client);
 			var casterLevel = client.Session.Character.Level;
 			var damage = CombatResolver.ResolveSpellDamage(spellId, casterLevel, caster?.MagicDamageFor(spellId) ?? 0, (caster?.SpellBoost(spellId) ?? 0) + extraPercentHundredths,
 				await SpellStatedHit(spellId, casterLevel, Random.Shared.Next(101)));
@@ -310,8 +328,7 @@ namespace Faolan.GameServer.Combat
 			if (critChanceHundredths > 0 && Random.Shared.Next(SpellCritRollScale) < critChanceHundredths)
 				damage = CombatResolver.ApplySpellCritDamage(damage, spellCritDamage, caster?.CriticalDamageRating ?? 0);
 
-			await ApplyDamage(client, targetHandle, damage, $"spell {spellId} from 0x{casterHandle:X8}",
-				() => SendSpellDamageNumber(client, targetHandle, casterHandle, damage, spellId));
+			return damage;
 		}
 
 		/// <summary>
@@ -380,7 +397,12 @@ namespace Faolan.GameServer.Combat
 		///     Whether the swing landed, so the caller can gate what rides on it - the combo finisher in particular,
 		///     which is a separate op in the inbound handler and must not deliver the combo's spell on a refused swing.
 		/// </returns>
-		public async Task<bool> SendNormalAttackResponse(INetworkClient client, byte[] rawPayload, uint targetHandle, uint mode = 0, ComboSwing? combo = null)
+		/// <param name="finisherSpellDamage">
+		///     A combo finisher's spell damage, rolled ahead (<see cref="ComboFinisher.RollDamage" />), which lands right
+		///     after this swing. It counts towards whether the finisher kills, and so whether it is a fatality.
+		/// </param>
+		public async Task<bool> SendNormalAttackResponse(INetworkClient client, byte[] rawPayload, uint targetHandle, uint mode = 0, ComboSwing? combo = null,
+			int finisherSpellDamage = 0)
 		{
 			// rawPayload = [bodyLen u32][subop u32][c350 u32][instance u32][seq u16][behaviorId u32][argsLen u32][args][reqTail]
 			if (rawPayload.Length < 26)
@@ -475,18 +497,33 @@ namespace Faolan.GameServer.Combat
 			var splash = ResolveSplash(client, targetHandle, swingDamage, swingArc, criticalRating, attackerEntity?.CriticalDamageRating ?? 0);
 			const DamageSchool school = DamageSchool.Crushing; // the player's physical-melee damage school (capture-derived)
 
+			// A killing combo finisher may be a fatality, and the client has to hear it here, in the finisher's ack,
+			// to play the execution: see AnnounceFatality.
+			var execution = await AnnounceFatality(client, combo, attackerEntity, defenderEntity, damage + (uint)Math.Max(0, finisherSpellDamage));
+
 			// 1) BehaviorControlCenterIIR ack - releases the swing. The record (header, echoed args, the result block
 			// naming the victim and then each cleave secondary) is BehaviorAcks.HitResultAck's. Its damage is on the wire
 			// scale, like the DamageResult's: retail's captured acks state the hit x100 (0x16B0, BehaviorAcksTests).
 			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, swingDirection,
-				comboStep: combo is { StepCount: > 1 }, splash: [.. splash.Select(s => new BehaviorAcks.SplashHit(s.Victim.Handle, s.Damage * VitalsWireScale))]));
+				comboStep: combo is { StepCount: > 1 }, splash: [.. splash.Select(s => new BehaviorAcks.SplashHit(s.Victim.Handle, s.Damage * VitalsWireScale))],
+				fatality: execution is { } fatal ? new BehaviorAcks.FatalityMark(fatal.Pick.GroupId, fatal.Pick.Index) : null));
+
+			if (execution is { } started)
+			{
+				// The execution's killing blow waits for the animation; the cleave around it does not, as in retail
+				// (13-15 barbarian fr14388: the fatal ack's own hits on the second guard land at once).
+				ScheduleFatalityKill(client, defenderEntity!, damage, school, started.Spot);
+				await ApplySplash(client, instance, splash);
+				return true;
+			}
 
 			// 2) DamageResultIIR - the hit / floating number (crits are just a bigger number, same school).
 			await SendDamageNumber(client, targetHandle, instance, damage, school);
 
 			// Apply to the target's live vitals (world-authoritative), push its health bar, and run the kill
-			// lifecycle (despawn + scheduled respawn) on death.
-			await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}");
+			// lifecycle (despawn + scheduled respawn) on death. A melee fatality is decided at the ack above, so a kill
+			// reaching here is an ordinary one.
+			await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}", fatality: false);
 
 			// Cleave: the swing also hits the hostile NPCs in front of the attacker, for their reduced share.
 			await ApplySplash(client, instance, splash);
@@ -494,6 +531,107 @@ namespace Faolan.GameServer.Combat
 			// No EnergyIIR follows: it carries the sprint pool, not stamina (EnergyCodec), and no retail hit carries one
 			// after a hit.
 			return true;
+		}
+
+		/// <summary>
+		///     Decides whether this swing executes its victim and, when it does, opens the execution on the killer's
+		///     screen: the <see cref="FatalityService.ExecutionBuff" /> and a cleared selection, which retail sends ahead
+		///     of the finisher's ack in the same frame (1-10 barbarian fr6544, 13-15 barbarian fr14388). Returns the
+		///     finisher for the ack and the spot the corpse will lie at, or null for an ordinary swing.
+		/// </summary>
+		/// <remarks>
+		///     Only a combo finisher that will kill an NPC qualifies: all 41 melee fatalities in the three local barbarian
+		///     captures are on a finisher (the ack carries <c>combo_attack_num</c>), and every one is the victim's last
+		///     swing. A plain swing that kills never is one, so the melee kill path does not roll the old burst-only
+		///     fatality either (<see cref="ApplyNpcDamage" />'s <c>fatality</c>).
+		///     <para>
+		///         An execution needs the killer's world entity, because the corpse lies at the killer's position at the
+		///         ack (<see cref="ScheduleFatalityKill" />). A killer without one gets an ordinary kill rather than an
+		///         execution posed at a stand-in spot.
+		///     </para>
+		/// </remarks>
+		/// <param name="damage">The finisher's whole damage: the swing's and its combo spell's.</param>
+		private async Task<MeleeExecution?> AnnounceFatality(INetworkClient client, ComboSwing? combo, WorldEntity? killer, WorldEntity? victim, uint damage)
+		{
+			if (combo is not { IsFinisher: true } || _fatality == null)
+				return null;
+
+			if (victim is not { IsPlayer: false, BeingExecuted: false, Vitals: { IsDead: false } vitals } || vitals.Health > damage)
+				return null;
+
+			var character = client.Session.Character;
+			var (mainHand, offHand) = await _stats.GetEquippedWeaponCategories(character.Id);
+			if (await _fatality.ChooseMelee(character.Level, character.Sex, mainHand, offHand, Random.Shared) is not { } pick)
+				return null;
+
+			if (killer == null)
+			{
+				_logger.LogWarning("Fatality dropped: '{Killer}' has no world entity to pose {Victim} 0x{Handle:X8} at; the kill lands as an ordinary one.",
+					character.Name, victim.Name, victim.Handle);
+				return null;
+			}
+
+			victim.BeingExecuted = true;
+			await _fatality.AnnounceExecution(client);
+			client.Session.SelectedTargetHandle = null;
+			await SendWorldPacket(client, LookAtCodec.Build(LookAts.Select(character.Id, 0)));
+
+			// The victim is pinned to its executioner for the finisher's length, ahead of the ack as in retail's frame
+			// (buff, deselect, this, ack). Broadcast: everyone watching sees the pair line up.
+			await _outbound.BroadcastEntityRecords(victim,
+				MoveTaskCodec.Build(new MoveTaskIIR(victim.Handle, victim.Position, MoveTaskNodes.ExecutionAttach(character.Id, pick.Seconds))));
+
+			_logger.LogInformation("Fatality: '{Killer}' executes {Victim} 0x{Handle:X8} with finisher {Index} of group {Group}.", character.Name, victim.Name, victim.Handle,
+				pick.Index, pick.GroupId);
+
+			return new MeleeExecution(pick, killer.Position);
+		}
+
+		/// <summary>
+		///     An execution announced in a finisher's ack: the finisher it plays and the killer's position at the ack,
+		///     where the victim's corpse is laid.
+		/// </summary>
+		private readonly record struct MeleeExecution(FatalityGroups.Pick Pick, Vector3 Spot);
+
+		/// <summary>
+		///     Lands an execution's killing blow once the animation has played: the victim's damage number, the fatality
+		///     burst and its death, in retail's order (the two Fatality buffs ahead of the killing DamageResult, 1-10
+		///     barbarian fr6561).
+		/// </summary>
+		/// <remarks>
+		///     The blow always kills: the victim was lethal when the ack was sent, and <see cref="WorldEntity.BeingExecuted" />
+		///     kept everything else off it since. Run on the victim's zone rather than the killer's, so a killer who
+		///     disconnects mid-execution still releases the victim (alive) instead of leaving it frozen.
+		/// </remarks>
+		/// <param name="executionSpot">
+		///     The killer's position at the ack. The corpse lies where the executioner stood when the execution began:
+		///     across the 37 captured executions retail's death pose sits at distance 0.00 from the killer's position at
+		///     the ack on 33, even where the killer had shuffled 0.2-0.4 units by the kill.
+		/// </param>
+		private void ScheduleFatalityKill(INetworkClient client, WorldEntity victim, uint damage, DamageSchool school, Vector3 executionSpot)
+		{
+			Task.RunAfter(FatalityService.MeleeKillDelay, () => _sim.RunInZoneOf(victim, async () =>
+			{
+				if (!victim.BeingExecuted)
+					return;
+
+				if (client.IsStopped || victim.Vitals is not { IsDead: false } vitals)
+				{
+					victim.BeingExecuted = false;
+					return;
+				}
+
+				var instance = client.Session.Character.Id;
+				var blow = Math.Max(damage, vitals.Health);
+				victim.BeingExecuted = false;
+
+				// The execution put the victim on the executioner's attractor, so its corpse lies at the executioner's
+				// spot, not the victim's own (see executionSpot).
+				victim.Position = executionSpot;
+
+				await ApplyNpcDamage(client, victim.Handle, (int)blow, $"fatality from 0x{instance:X8}",
+					() => SendDamageNumber(client, victim.Handle, instance, damage, school), fatality: true);
+			}), _logger);
 		}
 
 		// A spell crit rolls in hundredths of a percent, not whole percents like a swing: the modal per-spell chance
@@ -896,7 +1034,7 @@ namespace Faolan.GameServer.Combat
 			foreach (var (victim, damage) in splash)
 			{
 				await SendDamageNumber(client, victim.Handle, instance, damage, DamageSchool.Crushing);
-				await ApplyNpcDamage(client, victim.Handle, (int)damage, $"melee cleave from 0x{instance:X8}");
+				await ApplyNpcDamage(client, victim.Handle, (int)damage, $"melee cleave from 0x{instance:X8}", fatality: false);
 			}
 		}
 
@@ -916,11 +1054,12 @@ namespace Faolan.GameServer.Combat
 		///     ice-strike fatality the victim's StatDamage is idx 542, after the burst (535-538) and before the death
 		///     pose (546) and BccIIR (549).
 		/// </param>
-		private async Task ApplyDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null)
+		/// <param name="fatality">Passed through to <see cref="ApplyNpcDamage" />.</param>
+		private async Task ApplyDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null)
 		{
 			if (PlayerTarget(client, targetHandle) is not { } victim)
 			{
-				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged);
+				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality);
 				return;
 			}
 
@@ -1008,7 +1147,12 @@ namespace Faolan.GameServer.Combat
 			await _csPlayerAgent.CreditPvpMatchKill(attackerCharacter.Id, victimCharacter.Id);
 		}
 
-		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null)
+		/// <param name="fatality">
+		///     Whether a kill by this hit is a fatality: null rolls for it (a spell kill, which retail announces with the
+		///     burst alone), true is an execution landing (<see cref="ScheduleFatalityKill" />), false is an ordinary
+		///     melee kill.
+		/// </param>
+		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null)
 		{
 			var target = ResolveNpcVitals(client, targetHandle, out var npcEntity);
 			if (target == null)
@@ -1026,6 +1170,11 @@ namespace Faolan.GameServer.Combat
 				npcEntity.LastCombatAt = DateTimeOffset.UtcNow;
 			}
 
+			// A victim mid-execution dies to the execution's own blow and nothing else: a finisher's combo spell, a DoT
+			// tick or another player's hit may still hurt it, but finishing it would cut the paired animation short.
+			if (npcEntity is { BeingExecuted: true } && damage >= target.Health)
+				damage = (int)target.Health - 1;
+
 			target.ApplyHealthDelta(-damage);
 
 			// A lethal blow's fatality burst goes out before the client is told the target is dead - not merely before
@@ -1033,8 +1182,25 @@ namespace Faolan.GameServer.Combat
 			// Stickienecro's ice-strike fatality the victim's only damage record is the StatDamage at idx 542, after
 			// the three ApplySpells at 535-538, and the death pose (546) and death BccIIR (549) follow that. A client
 			// told the mob is dead first has already chosen how it dies before it learns the kill was a fatality.
-			if (target.IsDead && _fatality != null && npcEntity != null)
+			// An execution's victim is posed dead before anything says it took damage. Retail's kill frame after an
+			// execution is the target drop, the death pose, the death BCC, then the burst and the killing DamageResult
+			// last (1-10 barbarian fr80348, and the 37 captured executions); a client told the victim is at zero health
+			// first kills it out of the execution and leaves the corpse standing.
+			if (fatality == true && target.IsDead && npcEntity != null)
+			{
+				await OnNpcKilled(client, targetHandle, npcEntity, cause);
+				if (_fatality != null)
+					await _fatality.EmitBurst(client, _sim.PlayerWorldEntity(client), npcEntity);
+				if (onDamaged != null)
+					await onDamaged();
+				await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
+				return;
+			}
+
+			if (target.IsDead && _fatality != null && npcEntity != null && fatality == null)
+			{
 				await _fatality.OnKill(client, _sim.PlayerWorldEntity(client), npcEntity);
+			}
 
 			if (onDamaged != null)
 				await onDamaged();
@@ -1090,7 +1256,8 @@ namespace Faolan.GameServer.Combat
 				// The fatality burst is not sent here. It goes out in ApplyNpcDamage, ahead of the killing blow's own
 				// vitals push: retail's ordering is burst -> the victim's damage -> death pose -> death BccIIR, in 37 of
 				// 37 captured fatalities, and the client cannot pick a finisher for a corpse it was already told is
-				// dead.
+				// dead. A melee execution is the exception: its finisher was named in the ack, and its burst follows
+				// these death records (ApplyNpcDamage's fatality == true branch).
 
 				// The health=0 StatUpdate alone does not play the death animation. Retail drives an NPC death with a
 				// death-pose MoveTask (type 0x06, freezes the corpse in place) + a death-behavior BccIIR (behaviorId
@@ -1205,7 +1372,7 @@ namespace Faolan.GameServer.Combat
 		{
 			await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
 
-			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}");
+			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}", fatality: false);
 		}
 
 		/// <summary>

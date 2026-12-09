@@ -73,6 +73,11 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public async Task ApplyNpcAttack(WorldEntity npc, WorldEntity target)
 		{
+			// A swing the tick queued before the mob's execution began must not land: its ack would play an attack on
+			// the passive half of the paired animation (the tick itself skips a mob under execution).
+			if (npc.BeingExecuted || npc.Vitals is { IsDead: true })
+				return;
+
 			var client = target.Client;
 			var character = client.Session.Character;
 			if (character == null)

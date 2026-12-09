@@ -1447,6 +1447,66 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.ToTable("FactionKillAwards");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityFinisher", b =>
+                {
+                    b.Property<uint>("GroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<float?>("FemaleSeconds")
+                        .HasColumnType("REAL");
+
+                    b.Property<float?>("MaleSeconds")
+                        .HasColumnType("REAL");
+
+                    b.Property<uint>("MinLevel")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SelfTargetAnimation")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TargetAnimation")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GroupId", "Position");
+
+                    b.ToTable("FatalityFinishers");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityGroup", b =>
+                {
+                    b.Property<uint>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("Criteria")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<uint?>("OffhandCriteria")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("FatalityGroups", t =>
+                        {
+                            t.HasCheckConstraint("CK_FatalityGroup_Kind", "Kind IN (0, 1, 2, 3, 4)");
+                        });
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.Feat", b =>
                 {
                     b.Property<uint>("Id")
@@ -5071,6 +5131,17 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Navigation("VictimFaction");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityFinisher", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.FatalityGroup", "Group")
+                        .WithMany("Finishers")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.FeatComboAttackModifier", b =>
                 {
                     b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
@@ -6443,6 +6514,11 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
             modelBuilder.Entity("Faolan.Core.Database.Tables.Faction", b =>
                 {
                     b.Navigation("KillAwards");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityGroup", b =>
+                {
+                    b.Navigation("Finishers");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.Guild", b =>

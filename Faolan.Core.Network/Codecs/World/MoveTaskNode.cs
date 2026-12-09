@@ -29,7 +29,7 @@ namespace Faolan.Core.Network.Codecs.World
 		public byte[] ApproachTail { get; set; } = new byte[10]; // [u8 1][9 zero bytes]
 		public uint ApproachTarget { get; set; }
 
-		// mode 8 approach
+		// mode 8 approach, and mode 9 attach's target: [u32 entity class][u32 handle]
 		public uint ApproachType { get; set; }
 		public uint HeaderDuration { get; set; }
 		public uint HeaderRemaining { get; set; }
@@ -146,6 +146,14 @@ namespace Faolan.Core.Network.Codecs.World
 					break;
 				}
 
+				case 9:
+				{
+					ReadHeader(ref r, n);
+					n.ApproachType = r.ReadU32Be();
+					n.ApproachTarget = r.ReadU32Be();
+					break;
+				}
+
 				case 10:
 				{
 					ReadWords(ref r, n.Vec7);
@@ -229,6 +237,13 @@ namespace Faolan.Core.Network.Codecs.World
 				case 8:
 				{
 					s.WriteUInt32(n.ApproachType).WriteUInt32(n.ApproachTarget).WriteArray(n.ApproachTail);
+					break;
+				}
+
+				case 9:
+				{
+					WriteHeader(s, n);
+					s.WriteUInt32(n.ApproachType).WriteUInt32(n.ApproachTarget);
 					break;
 				}
 

@@ -1450,8 +1450,8 @@ The body is `ChainKillCodec`, read byte-exact off the client's own reader (`FUN_
 ## Fatalities
 
 A killing blow makes the server apply a **fatality burst** to the killer — two self-buffs, plus anything that keys
-off them. No capture shows a **melee** finisher, but the corpus carries the server side of a **caster's** fatality
-in seven captures.
+off them. A **caster's** fatality is that burst alone; a **melee** fatality is announced earlier, in the killing
+combo finisher's ack, which is what makes the client play the execution (see *Melee fatalities* below).
 
 Worked example, `xxx_mage-necromancer_login_play1_beach-to-enter-tortage_city` fr1267 — one frame, right after the
 killing cast completes (`BccIIR seq=0x000A action=4`):
@@ -1467,6 +1467,72 @@ ApplySpell 3666099 "Frozen Hatred"   self, 6s   - only when that buff is up
 ordinary 54-byte self-buff form (`MagicBuffDataCodec`) with magnitude **1** — a fatality needs no new
 wire shape, which is why `FatalityService` is three ApplySpell sends and not a bespoke record
 (`FatalityBurstTests` locks all three against the captured bytes).
+
+### Melee fatalities
+
+The three local barbarian captures (levels 1–15) carry **41 melee fatalities**, and every one has the same two-part
+shape. Worked example, `1-10 barbarian` fr6544 → fr6561:
+
+```
+fr6544  s ApplySpell 3385319 "Fatality"      killer, self   - the execution starts
+        s LookAtIIR  killer deselects
+        s MoveTaskIIR victim: attach to the killer for the finisher's length (mode 9, then 6, then 11)
+        s BCC Combat:Melee ack of the combo finisher        - middle words 6/7 = 3964230, 1
+  ... 1.5 s: the execution plays; nothing at all is sent to the victim ...
+fr6561  s LookAtIIR  victim deselects
+        s MoveTaskIIR victim: death pose (mode 6) at the killer's position
+        s BCC LimboDeath (41877) on the victim
+        s ApplySpell 5070797 / 791221 "Fatality"   killer, self   - the ordinary burst
+        s DamageResult  victim <- killer, 2512                    - the finisher's own hit, deferred
+```
+
+- **The finisher's ack names the execution.** Words 6/7 of its hit-result middle block
+  (`BehaviorAcks.FatalityMark`) are the record id of a `<fatalitygroup>` in RDB 1010219 and the 1-based position of
+  a `<fatality>` entry in it; the client plays that entry's `selftargetanimation` / `targetanimation`. 41 of 41
+  fatal acks carry both, word 2 = `0x30` on all 41, and no other player swing has a non-zero word 6. Word 5 names
+  the swing's direction ability on every fatal ack (`BehaviorAcks.DirectionAbility`, 17 of 17 eight-word acks).
+- **The victim's result is marked executed.** Its lead word is `0x01000000` and its outcome word 6
+  (`BehaviorAcks.ExecutedResult`) on all 17; cleave bystanders in the same ack and all 6,215 ordinary results carry
+  lead 0. Without the mark the client starts the victim's half and returns it to idle alive when the attach ends.
+- **The victim is pinned to the killer.** `MoveTaskNodes.ExecutionAttach` is retail's attach record byte for byte;
+  its duration is the finisher's length on the killer's body (`FatalityFinisher.FemaleSeconds` /
+  `FatalityFinisher.MaleSeconds`, below). Nothing else reaches the victim
+  until its death (37 of 37 executions): a knockback or the finisher's spell landing on it replaces the attach, so
+  `ComboFinisher.Deliver` skips a victim under execution.
+- **Only a killing combo finisher qualifies.** All 41 acks carry `combo_attack_num`; no plain swing is ever one.
+- **The group is the wielded weapons'.** A group is keyed by `criteria` (main hand) and optional `offhandcriteria`,
+  in the numbering `Combos.Criteria` uses; one character draws the single 1H-Sword group and the dual-sword groups in
+  one session, and the 2H-Sword and 2H-Axe groups (both criteria 28) in another. `FatalityGroups` makes the choice
+  from the imported `FatalityGroup` rows.
+- **The position counts only the finishers the level qualifies for.** Entries are listed by ascending `minlevel`,
+  and every captured position is inside that prefix (`3964223`, minlevels 1, 1, 5, 30…, is drawn at 1–3 by a level
+  10–15 character and never higher).
+- **The kill lands mid-animation:** 0.1–4.3 s after the ack, median 0.9 s, unrelated to the finisher's length
+  (`FatalityService.MeleeKillDelay`). It is posed dead first: target drop, death pose, LimboDeath, then the burst and
+  the DamageResult. The pose sits at the killer's position as of the ack (33 of 37 at distance 0.00).
+
+**The execution's length is the client's.** It is the killer's `selftargetanimation` clip on the killer's skeleton,
+its `duration` divided by its `speedscale`, from the animation catalog RDB 1010511:1
+(`AnimationCatalog.PlayingSeconds`). The skeleton's `tree` maps the gameplay name to a body's clip
+(`fighting_fatality_weapon_1he_decap_attacker` -> `female_fighting_fatality_weapon_1he_decap_attacker`, duration 2.32,
+speedscale 1.1), and its playing time is what retail sends. Every one of the 65 attach records in the three barbarian
+captures carries exactly that value for the female human skeleton (30677), including 2.109091 = 2.32 / 1.1 and
+4.166667 = 5.0 / 1.2. It is not the victim's clip: that one differs on 12 of the 17 captured (group, position) pairs.
+The male human skeleton (9612) resolves every generic finisher by the same rule, with no male capture to check it
+against yet. `FatalityExecutionTests` holds eleven captured attach durations to the seeded lengths bit for bit.
+
+The `rdb-fatalities` import writes both lengths onto each `FatalityFinisher`, and it fails if a generic finisher has
+no clip on either body. It also classifies each group (`FatalityGroupKind`): only the 23 weapon groups (164
+finishers) are drawn. The stealth, class-exclusive, Khitai and scripted groups need a trigger the server does not
+model. A killer with no world entity gets an ordinary kill rather than an execution, because the corpse has to be
+posed at the killer's position.
+
+`CombatService.AnnounceFatality` rolls it on a lethal finisher (`FatalityService.ChooseMelee`: the level's chance,
+then a group and entry). Lethal counts the finisher's whole damage: its swing and its combo spell, which
+`ComboFinisher.RollDamage` rolls before the ack and `ComboFinisher.Deliver` then lands, since on this server the spell
+carries most of a finisher's damage. It then sends the first frame and marks the victim `WorldEntity.BeingExecuted`,
+which keeps the world tick and every other hit off it; `ScheduleFatalityKill` lands the blow and the burst after the delay. A melee
+kill that was not announced is an ordinary death: the burst-only roll is for spell kills.
 
 **Frozen Hatred's pet.** The necro spell `4377207` applies buff `4377209`, and its tooltip reads: *"When you
 or your group perform a fatality and this buff is active, the Frozen Hatred pet appears and is under your control
@@ -1488,7 +1554,7 @@ so a character rolls the best tier its level qualifies for — `FatalityService.
 
 **The animation is client-side — the server's only lever is order.** Three things the corpus establishes:
 
-1. *No packet type is unique to a fatality.* Comparing the s2c packet types in a window around **37 fatal** kills
+1. *No packet type is unique to a caster's fatality.* Comparing the s2c packet types in a window around **37 fatal** kills
    against **98 normal** ones: the only difference is the `ApplySpell` (`0x6B87E316`) carrying the Fatality buffs.
    The victim's death record is the ordinary kind — `field1` is always the creature's own death behaviour (41877
    humanoid / 215333 quadruped / 17036 demon) and `field3`/`field12` spread identically on fatal and non-fatal
@@ -1539,8 +1605,8 @@ so a character rolls the best tier its level qualifies for — `FatalityService.
    So the shape is: BCC action → two self-buffs (state) → an effectset named
    `fighting_fatality_<class-family>_<school>` → the effectset's resources started on attractors. `AnimSys` naming
    no `*fatality*` animation is not evidence of absence; the base-animation layer is simply not where it lives.
-   Unresolved: the mapping from the effectset name to those resource ids, and whether a melee fatality instead
-   uses 1010219's paired `selftargetanimation`/`targetanimation`.
+   Unresolved: the mapping from the effectset name to those resource ids. A melee fatality does use 1010219's
+   paired animations, named in the finisher's ack (*Melee fatalities* above).
 
    (The client's rig also carries a bone named `rig_bone_decapitationhelp`.)
 

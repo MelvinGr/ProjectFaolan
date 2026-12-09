@@ -72,6 +72,12 @@ namespace Faolan.Core.Database.Repositories
 		// level outside 1..80 or an unimported database - and the caller must treat empty as unknown, not as zero.
 		Task<IReadOnlyDictionary<CharacterStatId, int>> GetClassAttributeBase(ConanClass characterClass, uint level);
 		Task<(int Min, int Max)?> GetEquippedWeaponDamage(uint characterId);
+
+		/// <summary>
+		///     The <c>Items.SearchCategory</c> of what the character holds in each melee hand, or null for an empty
+		///     hand. A fatality's animation group is keyed by these (see <c>FatalityGroups</c>).
+		/// </summary>
+		Task<(uint? MainHand, uint? OffHand)> GetEquippedWeaponCategories(uint characterId);
 		Task SaveCharacterBuffs(uint characterId, IReadOnlyCollection<CharacterBuff> buffs);
 
 		/// <summary>
@@ -343,6 +349,28 @@ namespace Faolan.Core.Database.Repositories
 			return dmg is { MinDamage: { } min, MaxDamage: { } max }
 				? (min, max)
 				: null;
+		}
+
+		public async Task<(uint? MainHand, uint? OffHand)> GetEquippedWeaponCategories(uint characterId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			const int mainWeapon = (int)CharacterEquipmentSlot.MainWeapon;
+			const int offHandWeapon = (int)CharacterEquipmentSlot.OffHandWeapon;
+			var hands = await ctx.ItemInstances
+				.Where(i => i.OwnerCharacterId == characterId && i.Container == ContainerKind.Equipped && (i.Slot == mainWeapon || i.Slot == offHandWeapon))
+				.Join(ctx.Items, i => i.TemplateId, i => i.Id, (instance, item) => new
+				{
+					instance.Slot,
+					item.SearchCategory
+				})
+				.ToListAsync();
+
+			uint? In(int slot)
+			{
+				return hands.FirstOrDefault(h => h.Slot == slot)?.SearchCategory;
+			}
+
+			return (In(mainWeapon), In(offHandWeapon));
 		}
 
 		public async Task SaveCharacterBuffs(uint characterId, IReadOnlyCollection<CharacterBuff> buffs)

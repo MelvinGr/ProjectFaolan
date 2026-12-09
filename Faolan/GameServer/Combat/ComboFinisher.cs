@@ -68,7 +68,8 @@ namespace Faolan.GameServer.Combat
 		///         which is what a per-combo spell produces and a uniform step multiplier could not.
 		///     </para>
 		/// </remarks>
-		public async Task Deliver(INetworkClient client, ComboSwing swing, uint targetHandle)
+		/// <param name="spellDamage">The finisher spell's damage as <see cref="RollDamage" /> rolled it before the swing.</param>
+		public async Task Deliver(INetworkClient client, ComboSwing swing, uint targetHandle, int spellDamage)
 		{
 			var casterHandle = client.Session.Character.Id;
 			var spellId = swing.SpellId;
@@ -83,19 +84,19 @@ namespace Faolan.GameServer.Combat
 			if (targetHandle == 0 || targetHandle == casterHandle)
 				return;
 
+			// A finisher that opened a fatality has already decided the victim's fate: the execution plays both
+			// bodies out from the attach MoveTask, and retail sends that victim nothing more until its death pose
+			// (1-10 barbarian, every captured execution). A knockback MoveTask here replaces the victim's attach task,
+			// so it never plays its half and stands out of line with the executioner.
+			if (_sim.PlayerWorldEntity(client) is { } executioner
+				&& _sim.World.ZoneForEntity(executioner).TryGet(targetHandle, out var executed) && executed.BeingExecuted)
+				return;
+
 			// ApplySpell takes the wire buff id ((base << 8) | rank); the catalog carries the bare base, same as the
 			// cast path.
 			await _buffs.ApplySpell(client, targetHandle, casterHandle, spellId << 8);
 
-			// The whole-combo damage the player's feats grant (GameAction 53209 `UpgradeCombo` - "improves the damage
-			// inflicted by the Blood for Aid combos"). It lands here rather than on a step's swing because this is
-			// where this model puts a combo's damage: in the finisher's spell. The per-attack bonuses of kind 53250
-			// are the other half and ride the swings themselves, in SendNormalAttackResponse.
-			var comboDamageBonus = _sim.PlayerWorldEntity(client)?.ComboBonus(swing.Combo.Id).SpellDamagePercentHundredths ?? 0;
-			// The finisher is an ordinary cast as far as the spell-scoped modifiers go - a feat or buff aimed at this
-			// spell moves its crit numbers here exactly as it does on a manual cast.
-			var finisherModifiers = await _spellModifiers.For(client.Session.Character.Id, _sim.PlayerWorldEntity(client), spellId);
-			await _combat.ResolveOffensiveCast(client, casterHandle, targetHandle, spellId, comboDamageBonus, finisherModifiers);
+			await _combat.ResolveOffensiveCast(client, casterHandle, targetHandle, spellId, rolledDamage: spellDamage);
 
 			// The procs the player's feats hang off this combo - "Touch of Death: empowers their next combo with
 			// additional unholy damage" - fire on the landing, the hit and the damage being one event here.
@@ -106,6 +107,23 @@ namespace Faolan.GameServer.Combat
 			// `Stagger`, `Volley Backwards`. The name is the only place that is stated, since every one of those
 			// combos resolves to a spell with a zero duration and no stat effects.
 			await ApplyKnockback(client, swing, targetHandle);
+		}
+
+		/// <summary>
+		///     Rolls the finisher spell's damage. It is rolled before the swing's ack, because a finisher that kills may
+		///     be a fatality and the ack is where the client learns that; <see cref="Deliver" /> then lands this number.
+		/// </summary>
+		public async Task<int> RollDamage(INetworkClient client, ComboSwing swing)
+		{
+			// The whole-combo damage the player's feats grant (GameAction 53209 `UpgradeCombo` - "improves the damage
+			// inflicted by the Blood for Aid combos"). It lands in the finisher's spell rather than on a step's swing
+			// because that is where this model puts a combo's damage. The per-attack bonuses of kind 53250 are the
+			// other half and ride the swings themselves, in SendNormalAttackResponse.
+			var comboDamageBonus = _sim.PlayerWorldEntity(client)?.ComboBonus(swing.Combo.Id).SpellDamagePercentHundredths ?? 0;
+			// The finisher is an ordinary cast as far as the spell-scoped modifiers go - a feat or buff aimed at this
+			// spell moves its crit numbers here exactly as it does on a manual cast.
+			var finisherModifiers = await _spellModifiers.For(client.Session.Character.Id, _sim.PlayerWorldEntity(client), swing.SpellId);
+			return await _combat.RollOffensiveSpellDamage(client, swing.SpellId, comboDamageBonus, finisherModifiers);
 		}
 
 		/// <summary>

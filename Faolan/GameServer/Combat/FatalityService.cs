@@ -1,5 +1,8 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
+using Faolan.Core.Database.Repositories;
+using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
@@ -33,10 +36,15 @@ namespace Faolan.GameServer.Combat
 	///     </para>
 	///     <para>
 	///         The roll is the client's own: RDB 1010219 gives <c>fatalitychance</c> as a percent, tiered by
-	///         <c>minlevel</c> - see <see cref="FatalityChancePercent" />. The fatality animation is deliberately not
-	///         here: the finisher anims live in the client's combo and 1010219 tables keyed by weapon and level, and
-	///         the server does not drive them. This is the state and buff half, which is what the wire shows and what
-	///         gameplay reads.
+	///         <c>minlevel</c> - see <see cref="FatalityChancePercent" />.
+	///     </para>
+	///     <para>
+	///         A melee fatality starts earlier, at the killing combo finisher's ack, because that is where the client
+	///         learns which execution to play. In all 41 melee fatalities of the three local barbarian captures retail
+	///         sends, in the finisher's ack frame, the killer's <see cref="ExecutionBuff" />, a LookAtIIR clearing the
+	///         killer's selection and the ack naming the finisher (<c>BehaviorAcks.FatalityMark</c>). The victim's
+	///         damage, death and this burst follow once the execution has played (<see cref="MeleeKillDelay" />).
+	///         <see cref="ChooseMelee" /> is that first half's decision; <see cref="EmitBurst" /> is the second.
 	///     </para>
 	/// </remarks>
 	public sealed class FatalityService
@@ -45,15 +53,35 @@ namespace Faolan.GameServer.Combat
 		public const uint FatalityBuffA = 5070797; // 0.1s - the instantaneous "a fatality happened" marker
 		public const uint FatalityBuffB = 791221; // 10s
 
+		/// <summary>
+		///     The killer's self-buff that opens a melee fatality, sent with the finisher's ack and ended by the client
+		///     about 1.5 s later. 41 of 41 captured melee fatalities carry it; no caster fatality does.
+		/// </summary>
+		public const uint ExecutionBuff = 3385319;
+
+		/// <summary>
+		///     How long the execution plays before its killing blow lands: retail's gap from the finisher's ack to the
+		///     victim's death and the burst is 0.5-4.3 s over the 41 captured melee fatalities, median 0.9 s (25 of
+		///     them within 0.5-0.9 s). The animation's real length is the client's; this is the measured typical one.
+		/// </summary>
+		public static readonly TimeSpan MeleeKillDelay = TimeSpan.FromMilliseconds(900);
+
 		private readonly ILogger _logger;
 		private readonly ISpellEffectOutbound _outbound;
 		private readonly SpellEffectService _spellEffects;
+		private readonly Lazy<Task<FatalityGroups>>? _groups;
 
-		public FatalityService(ILogger logger, ISpellEffectOutbound outbound, SpellEffectService spellEffects)
+		/// <param name="catalog">
+		///     Where the fatality groups are read from, once, on the first killing finisher. Null leaves melee
+		///     executions off (<see cref="ChooseMelee" /> always answers null), which the burst-only tests rely on.
+		/// </param>
+		public FatalityService(ILogger logger, ISpellEffectOutbound outbound, SpellEffectService spellEffects, ICatalogRepository? catalog = null)
 		{
 			_logger = logger;
 			_outbound = outbound;
 			_spellEffects = spellEffects;
+			if (catalog != null)
+				_groups = new Lazy<Task<FatalityGroups>>(async () => new FatalityGroups(await catalog.GetFatalityGroups()), LazyThreadSafetyMode.ExecutionAndPublication);
 		}
 
 		/// <summary>
@@ -98,10 +126,41 @@ namespace Faolan.GameServer.Combat
 		/// </param>
 		public async Task OnKill(INetworkClient killer, WorldEntity? killerEntity, WorldEntity victim)
 		{
-			var level = killer.Session.Character.Level;
-			var chance = FatalityChancePercent(level);
+			var chance = FatalityChancePercent(killer.Session.Character.Level);
 			if (Random.Shared.Next(100) >= chance)
 				return;
+
+			await EmitBurst(killer, killerEntity, victim);
+		}
+
+		/// <summary>
+		///     Whether a killing combo finisher is a fatality, and which execution it plays: the level's chance, then a
+		///     finisher the wielded weapons and the level qualify for (<see cref="FatalityGroups.Choose" />). Null for an
+		///     ordinary kill, and always for a wielder no group covers.
+		/// </summary>
+		public async Task<FatalityGroups.Pick?> ChooseMelee(uint level, Sex sex, uint? mainHandCategory, uint? offHandCategory, Random random)
+		{
+			if (_groups == null || random.Next(100) >= FatalityChancePercent(level))
+				return null;
+
+			return (await _groups.Value).Choose(mainHandCategory, offHandCategory, level, sex, random);
+		}
+
+		/// <summary>
+		///     Opens a melee fatality on the killer: the <see cref="ExecutionBuff" /> that rides the finisher's ack.
+		/// </summary>
+		public Task AnnounceExecution(INetworkClient killer)
+		{
+			return _outbound.ApplySelfBuff(killer, ExecutionBuff << 8, walkChain: false);
+		}
+
+		/// <summary>
+		///     The burst itself, unrolled - for a kill already known to be a fatality (a melee execution landing), and
+		///     the tail of <see cref="OnKill" />.
+		/// </summary>
+		public async Task EmitBurst(INetworkClient killer, WorldEntity? killerEntity, WorldEntity victim)
+		{
+			var level = killer.Session.Character.Level;
 
 			// `walkChain: false`, because a Fatality row's 53051 elements are a candidate registry rather than "when
 			// this lands, also run X". 791221's five edges are `Frozen Hatred`, `Companion Spirit`, `Furious
@@ -121,7 +180,7 @@ namespace Faolan.GameServer.Combat
 				: [];
 			await _spellEffects.RunAll(killer, procs);
 
-			_logger.LogInformation("Fatality on {Victim} by '{Killer}' (level {Level}, {Chance}% chance){Procs}.", victim.Name, killer.Session.Character?.Name, level, chance, procs.Count > 0
+			_logger.LogInformation("Fatality on {Victim} by '{Killer}' (level {Level}){Procs}.", victim.Name, killer.Session.Character?.Name, level, procs.Count > 0
 				? $", {procs.Count} triggered effect(s)"
 				: "");
 		}

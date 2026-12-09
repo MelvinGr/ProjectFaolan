@@ -154,7 +154,8 @@ namespace Faolan.GameServer
 			services.AddSingleton<ISpellEffectOutbound>(sp => sp.GetRequiredService<SpellEffectOutbound>());
 			services.AddSingleton<KnockbackService>();
 			services.AddSingleton<SpellEffectService>();
-			services.AddSingleton<FatalityService>();
+			services.AddSingleton(sp => new FatalityService(sp.GetRequiredService<ILogger>(), sp.GetRequiredService<ISpellEffectOutbound>(),
+				sp.GetRequiredService<SpellEffectService>(), sp.GetRequiredService<IDatabaseRepository>()));
 			// The faction standing push is a static send, so the seam names it directly rather than an instance.
 			services.AddSingleton(sp => new FactionService(sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<ILogger>(),
 				GameWire.SendFactionStanding));
