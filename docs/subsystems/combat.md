@@ -545,7 +545,7 @@ and `0xCD` → `0xCA`, folding each lower zone onto the upper one **on its own s
 Right → `Left` (the hundreds digit) and Overhead → `Mid`. Retail's punches measure it: at one puncher level each lands
 one rose step (x1.2 / x1.0 / x0.67 / x0.34 for 0-3 shields) of a single value, so each states how many shields
 covered the arc it struck. Against the victim's last `CombatShieldIIR` the crossed mapping predicts that count for
-423 of 426 punches and the uncrossed one for 343. Over the whole corpus it is also the best mapping for player
+423 of 426 punches and the uncrossed one for 260. Over the whole corpus it is also the best mapping for player
 swings (757 of 965, armed rolls blurring the step) and for NPC swings on a player in the three upper and overhead
 zones.
 [V2: multiclass_login_unarmed-punches_level1-80.tshark.json frame 161801]

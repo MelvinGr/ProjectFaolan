@@ -131,7 +131,7 @@ namespace Faolan.GameServer.Combat
 		///         left arc (the hundreds digit), and an overhead swing the middle. Retail's punches measure it: each lands
 		///         one rose step of the puncher's rose-neutral value, so each states how many shields covered the arc it
 		///         struck, and this mapping predicts that count for 423 of 426 against the victim's last CombatShieldIIR,
-		///         where the uncrossed one predicts 343 (multiclass_login_unarmed-punches_level1-80). Over the whole corpus the same
+		///         where the uncrossed one predicts 260 (multiclass_login_unarmed-punches_level1-80). Over the whole corpus the same
 		///         crossing is the best mapping for player swings (757 of 965, armed rolls blurring the step) and for NPC
 		///         swings on a player (the three upper and overhead zones; too few lower-zone swings to place those).
 		///     </para>
