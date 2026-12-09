@@ -170,15 +170,21 @@ namespace Faolan.GameServer.World
 		///     under a tree stays on the ground. A floor in the collision mesh near <paramref name="nearY" /> wins the
 		///     same way. Without either this is <see cref="GroundHeightNear" />.
 		/// </remarks>
-		public float? StandingHeight(uint mapId, float x, float z, float nearY, float tolerance)
+		/// <param name="groundRadius">
+		///     How far <see cref="GroundHeightNear" /> may look for a ground cell nearer <paramref name="nearY" />; 0 takes
+		///     the cell under the point. A walk step passes 0 (see <see cref="Step" />).
+		/// </param>
+		public float? StandingHeight(uint mapId, float x, float z, float nearY, float tolerance, float groundRadius = GroundSampleRadius)
 		{
-			var ground = GroundHeightNear(mapId, x, z, nearY, tolerance);
+			var ground = GroundHeightNear(mapId, x, z, nearY, tolerance, groundRadius);
 			if (ground is not { } g)
 				return null;
 
+			_collision.TryGetValue(mapId, out var col);
 			var standing = g;
 			if (_surfaces.TryGetValue(mapId, out var surface) && surface.HeightAt(x, z) is { } top
-			    && top > g + SurfaceMinimumRise && MathF.Abs(top - nearY) < MathF.Abs(g - nearY))
+			    && top > g + SurfaceMinimumRise && MathF.Abs(top - nearY) < MathF.Abs(g - nearY)
+			    && SurfaceIsBacked(col, x, z, top))
 				standing = top;
 
 			// A floor in the collision mesh at about the height already stood on: a bridge deck, a jetty, a floor. The
@@ -186,13 +192,37 @@ namespace Faolan.GameServer.World
 			// (4020) trench it reads the trench floor, 4.5u under the deck, at one point in four - so without this a
 			// chaser crossing the bridge was put down in the trench. Searched only from FloorReachAbove over nearY
 			// down, so a walker in the trench never takes the deck above it.
-			if (_collision.TryGetValue(mapId, out var col)
-			    && col.FloorAt(x, z, nearY - tolerance, nearY + FloorReachAbove) is { } floor
+			if (col?.FloorAt(x, z, nearY - tolerance, nearY + FloorReachAbove) is { } floor
 			    && MathF.Abs(floor - nearY) < MathF.Abs(standing - nearY))
 				standing = floor;
 
 			return standing;
 		}
+
+		/// <summary>
+		///     Whether the collision mesh confirms a prop top the surface layer reads at (<paramref name="x" />,
+		///     <paramref name="z" />): something solid within <see cref="SurfaceBackingBand" /> of it.
+		/// </summary>
+		/// <remarks>
+		///     The surface layer is a coarse nearest-sample grid, so it runs past a prop's real edge: at the corner of
+		///     the wall top beside the City of Tortage (4020) trench bridge it reads a top about 1u out over the
+		///     trench, where the collision mesh has nothing, and chasers cut the corner there and fell in. A map without
+		///     a collision mesh takes the surface as it is.
+		/// </remarks>
+		private static bool SurfaceIsBacked(RdbCollisionMesh? col, float x, float z, float top)
+		{
+			return col == null
+			       || col.FloorAt(x, z, top - SurfaceBackingBand, top + SurfaceBackingBand, SurfaceBackingMinNormalY) != null;
+		}
+
+		/// <summary>How far from a surface-layer top a collision triangle may be and still confirm it.</summary>
+		private const float SurfaceBackingBand = 1.5f;
+
+		/// <summary>
+		///     The least vertical normal component of a triangle that confirms a surface top: a rock's flank counts,
+		///     only a wall does not.
+		/// </summary>
+		private const float SurfaceBackingMinNormalY = 0.2f;
 
 		/// <summary>
 		///     How far over the height it is looking near <see cref="StandingHeight" /> takes a collision floor: about a
@@ -262,13 +292,19 @@ namespace Faolan.GameServer.World
 		///     deck or a rock stays on it and one beneath a canopy stays on the ground. The body test runs the walker's
 		///     knee and chest along the step against the collision mesh. A map with no heightmap answers every step as
 		///     level and open.
+		///     <para>
+		///         The ground is the cell under the step, never a neighbour borrowed by <see cref="GroundHeightNear" />:
+		///         that search puts a cell beside a wall at the wall's height, which is right for dropping loot and wrong
+		///         for a footstep. At the corner of the wall top beside the City of Tortage (4020) trench bridge it read
+		///         a ledge 1u out over the trench, and chasers cut the corner along it and fell in.
+		///     </para>
 		/// </remarks>
 		public float? Step(uint mapId, Vector3 from, float x, float z)
 		{
 			if (!Covers(mapId))
 				return from.Y;
 
-			if (StandingHeight(mapId, x, z, from.Y, StepSnapTolerance) is not { } landing)
+			if (StandingHeight(mapId, x, z, from.Y, StepSnapTolerance, 0f) is not { } landing)
 				return null; // off the grid: nothing to stand on
 
 			var rise = landing - from.Y;

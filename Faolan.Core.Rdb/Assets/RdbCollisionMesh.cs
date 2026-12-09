@@ -161,9 +161,10 @@ namespace Faolan.Core.Rdb.Assets
 		/// </summary>
 		/// <remarks>
 		///     A triangle counts as a floor when its normal is within about 53 degrees of vertical
-		///     (<see cref="FloorMinNormalY" />), so a wall under the point never does.
+		///     (<see cref="FloorMinNormalY" />), so a wall under the point never does. A caller asking only whether
+		///     anything solid is there passes a smaller <paramref name="minNormalY" />.
 		/// </remarks>
-		public float? FloorAt(float x, float z, float minY, float maxY)
+		public float? FloorAt(float x, float z, float minY, float maxY, float minNormalY = FloorMinNormalY)
 		{
 			if (!_grid.TryGetValue(Key(Cell(x), Cell(z)), out var list))
 				return null;
@@ -181,7 +182,7 @@ namespace Faolan.Core.Rdb.Assets
 				var (cX, cY, cZ) = V(_verts, _tris[t * 3 + 2]);
 				var normal = Vector3.Cross(new Vector3(bX - aX, bY - aY, bZ - aZ), new Vector3(cX - aX, cY - aY, cZ - aZ));
 				var length = normal.Length();
-				if (length < 1e-6f || MathF.Abs(normal.Y) / length < FloorMinNormalY)
+				if (length < 1e-6f || MathF.Abs(normal.Y) / length < minNormalY)
 					continue;
 
 				// The point's barycentric coordinates in the X/Z projection, then the plane's height there.

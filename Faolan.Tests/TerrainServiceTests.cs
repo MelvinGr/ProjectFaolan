@@ -255,6 +255,19 @@ namespace Faolan.Tests
 			Assert.True(npc.Position.X > 25f, $"the NPC should have crossed the deck, but is at x={npc.Position.X}");
 		}
 
+		// The edge of a raised block in the heightmap: the cell past it is the drop, even though the ground-snap
+		// neighbour search would borrow the block's height for it (the Tortage trench-bridge corner chasers fell off).
+		[Fact]
+		public void A_Step_Off_A_Ledge_Takes_The_Cell_Under_It_Not_The_Ledge_Beside_It()
+		{
+			const float top = Ground + 6; // past the 5u snap tolerance, so the snap searches the neighbours
+			var terrain = Bake(Flat((gx, _) => gx >= 20 ? top : Ground), []);
+
+			Assert.Equal(top, terrain.StandingHeight(MapId, 19, 32, top, 5f) ?? float.NaN); // the snap borrows the ledge
+			Assert.Null(terrain.Step(MapId, new Vector3(20, top, 32), 19, 32));
+			Assert.Equal(top, terrain.Step(MapId, new Vector3(20, top, 32), 21, 32) ?? float.NaN);
+		}
+
 		private TerrainService Bake(byte[] heightmap, byte[] collision, byte[]? surface = null)
 		{
 			using (var fs = File.Create(Path.Combine(_dir, $"{MapId}{TerrainFile.Extension}")))
