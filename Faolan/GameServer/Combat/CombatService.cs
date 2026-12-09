@@ -506,8 +506,11 @@ namespace Faolan.GameServer.Combat
 		///     2026-06-12).
 		/// </summary>
 		/// <remarks>
-		///     No capture holds a targeted unarmed swing (the captured swings hit air), so the damage resolution reuses
-		///     the armed path; that half is unverified against retail.
+		///     The damage is the measured rose-neutral punch (<see cref="CombatResolver.ResolveUnarmedDamage" />), met by
+		///     the defender's shield rose against the swing's arc as an armed swing's is: retail's punches step through the
+		///     same x1.2 / x1.0 / x0.67 / x0.34 table. A punch hits its target alone: of 703 landed retail punches none
+		///     lists a second victim (multiclass_login_unarmed-punches_level1-80), where the same corpus's armed swings
+		///     list one on 31% of swings.
 		/// </remarks>
 		public async Task SendUnarmedAttackResponse(INetworkClient client, byte[] rawPayload, uint mode, uint targetHandle)
 		{
@@ -526,8 +529,7 @@ namespace Faolan.GameServer.Combat
 			if (breakable != null)
 			{
 				if (_destructibles.CanHit(client, breakable))
-					await _destructibles.Hit(client, breakable, DestructibleService.WireDamage((uint)CombatResolver.ResolveSpellDamage(
-						BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail), client.Session.Character.Level)));
+					await _destructibles.Hit(client, breakable, DestructibleService.WireDamage((uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level)));
 				return;
 			}
 
@@ -537,7 +539,17 @@ namespace Faolan.GameServer.Combat
 			// The unarmed swing's ability id is the last word of the request's behaviour tail - an opaque region at the
 			// codec, read by name through BehaviorTailScan rather than by offset here.
 			var abilityId = BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail);
-			var damage = (uint)CombatResolver.ResolveSpellDamage(abilityId, client.Session.Character.Level);
+
+			// The swing's arc is the direction ability the request names; a request naming none is an Overhead swing,
+			// the zone the captured unarmed swings all came from.
+			var arc = CombatShieldRose.ArcOf(CombatShieldRose.DirectionFor(abilityId) ?? SwingDirection.Overhead);
+			var attackerEntity = _sim.PlayerWorldEntity(client);
+			WorldEntity? defenderEntity = null;
+			if (attackerEntity != null && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
+				defenderEntity = defender;
+
+			var damage = CombatShieldRose.ApplyArcMitigation((uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level),
+				defenderEntity?.ShieldDistribution ?? 0, arc, defenderEntity?.IsPlayer == true);
 			await SendSwingDamage(client, instance, targetHandle, damage);
 		}
 
