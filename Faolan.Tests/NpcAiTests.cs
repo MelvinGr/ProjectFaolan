@@ -212,6 +212,34 @@ namespace Faolan.Tests
 
 		}
 
+		// Grey gates starting a fight, not keeping one: hit once, a grey mob fights on past the irritation memory
+		// (NpcIrritationForgetSeconds), which only the player's hits refresh, the way a mob of any level does.
+		[Fact]
+		public void AGreyMob_KeepsFightingAfterItsLastHitIsForgotten()
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			npc.Level = 5;
+			zone.Add(npc);
+			var player = Player(2, 2, 0);
+			player.Level = 13;
+			player.Vitals = EntityVitals.FromMax(100000, 0, 100000);
+			zone.Add(player);
+
+			npc.LastAttackerHandle = player.Handle;
+			npc.LastCombatAt = DateTimeOffset.UtcNow;
+			world.Tick(0.5);
+			Assert.True(npc.InCombat);
+
+			npc.LastCombatAt = DateTimeOffset.UtcNow.AddSeconds(-2 * WorldState.NpcIrritationForgetSeconds); // the hit is long forgotten
+			for (var i = 0; i < 10; i++)
+				world.Tick(0.5);
+
+			Assert.True(npc.InCombat, "a grey mob in a fight keeps its target once it forgets the last hit");
+			Assert.Same(player, npc.AggroTarget);
+		}
+
 		[Fact]
 		public void AGreyPackmate_StillAnswersACallForHelp()
 		{

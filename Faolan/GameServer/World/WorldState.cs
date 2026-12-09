@@ -119,6 +119,7 @@ namespace Faolan.GameServer.World
 		///     same cut as the kill-reward grey rule (<c>AlternateAdvancementRules</c>: player level minus eight pays
 		///     nothing). Only sight is gated: a grey mob still fights back when hit and still answers a packmate's call
 		///     for help - the same captures show 7-11-below mobs joining the moment the player struck one of their pack.
+		///     Once in a fight with a player, a grey mob keeps them as a target the way any other mob does.
 		/// </remarks>
 		public const uint NpcGreyLevelGap = 8;
 
@@ -1725,7 +1726,10 @@ namespace Faolan.GameServer.World
 			{
 				if (player.Invisible) // .invisible: a hidden player draws no aggro
 					continue;
-				if (sight && IgnoresByLevel(npc, player)) // grey: the mob lets a player far above it walk by
+				// Grey: the mob lets a player far above it walk by. The gate is for starting a fight, not keeping one:
+				// a grey mob already fighting this player keeps them, or it remembered them only as long as its last
+				// hit (NpcIrritationForgetSeconds - its own swings do not refresh that) and walked off mid-fight.
+				if (sight && IgnoresByLevel(npc, player) && !ReferenceEquals(player, npc.AggroTarget))
 					continue;
 				if (player.Vitals is { IsDead: true }) // a corpse is not a target
 					continue;
