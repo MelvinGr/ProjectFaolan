@@ -1015,6 +1015,16 @@ on Tortage Island and the City of Tortage, whose mobs all carry `SightSkill` 15,
 from the mob, 59 of them inside 15u. The entries beyond 20u (20 of 98) are packs and scripted fights joining an
 engagement already under way.
 
+**A mob 8 or more levels below the player does not notice them** (`WorldState.IgnoresByLevel`,
+`NpcGreyLevelGap` 8, the grey-name gap). `--report aggro-levels` walks every retail capture for close passes: a
+player inside an aggressive mob's sight range and vertical band before any fight between the two. At 8 or more
+levels below, 0 of 211 such passes drew aggro; at 7 below, 3 of 38 did, and closer gaps engaged 4-17% of passes.
+Every first engagement at 8+ below was the player's own doing: a swing or a spell at that mob, or at a packmate it
+then joined. So the gap gates sight only. A grey mob still fights back when hit (`RecentAttackerOf`) and still
+answers a call for help, because the captures show mobs 7-11 below the player joining the moment the player struck
+one of their pack. It is the same cut as the kill-reward grey rule (`AlternateAdvancementRules`). An unknown level
+(0) on either side never gates.
+
 **Social aggro** (`WorldState.CallForHelp`): when a mob engages a player, each idle, aggressive ally that can see it
 joins against the same player. An ally is a hostile NPC of the same side (`WorldState.SameSide`: the type's
 `Community`, else the same type where neither states one) within its own sight range of the engaging mob, inside the

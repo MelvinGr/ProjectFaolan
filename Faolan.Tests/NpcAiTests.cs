@@ -165,6 +165,78 @@ namespace Faolan.Tests
 			Assert.Equal(engages, entered);
 		}
 
+		// The grey-name gap: retail's mobs never started a fight with a player 8+ levels above them (0 of 211 passes
+		// inside sight range, `--report aggro-levels`), and still did at 7 below. An unknown level never gates.
+		[Theory]
+		[InlineData(5u, 13u, false)] // the level-5 Young Saltwater Crocodile beside a level-13 player: grey
+		[InlineData(6u, 13u, true)] // 7 below still aggroes
+		[InlineData(13u, 13u, true)]
+		[InlineData(0u, 40u, true)]
+		[InlineData(5u, 0u, true)]
+		public void ProximityAggro_SkipsAPlayerFarAboveTheMob(uint npcLevel, uint playerLevel, bool engages)
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			npc.Level = npcLevel;
+			zone.Add(npc);
+			var player = Player(2, 5, 0);
+			player.Level = playerLevel;
+			zone.Add(player);
+
+			var entered = world.Tick(WorldState.NpcAttackInterval).Any(e => e.Type == WorldTickEffectType.NpcEnterCombat);
+			Assert.Equal(engages, entered);
+		}
+
+		// Grey is about noticing, not fighting: hit it, or pull its packmate, and it fights like any other mob.
+		[Fact]
+		public void AGreyMob_StillFightsBackWhenHit_AndAnswersACallForHelp()
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var hit = NpcTemplate(1, 0, 0);
+			hit.Level = 3;
+			zone.Add(hit);
+			var player = Player(2, 3, 0);
+			player.Level = 20;
+			player.Vitals = EntityVitals.FromMax(100, 0, 100);
+			zone.Add(player);
+
+			world.Tick(WorldState.NpcAttackInterval);
+			Assert.False(hit.InCombat);
+
+			hit.LastAttackerHandle = player.Handle; // what a hit records (CombatService.ApplyNpcDamage)
+			hit.LastCombatAt = DateTimeOffset.UtcNow;
+			world.Tick(0.5);
+			Assert.True(hit.InCombat);
+
+		}
+
+		[Fact]
+		public void AGreyPackmate_StillAnswersACallForHelp()
+		{
+			// A level-18 caller sees the level-20 player and engages; its level-3 packmate, too low to notice the
+			// player itself and beyond its sight anyway, is pulled in by the call.
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var caller = NpcTemplate(1, 0, 0);
+			caller.Community = 60;
+			caller.Level = 18;
+			zone.Add(caller);
+			var ally = Ally(3, -10);
+			ally.Level = 3;
+			zone.Add(ally);
+			var player = Player(9, 10, 0);
+			player.Level = 20;
+			zone.Add(player);
+
+			world.Tick(WorldState.NpcAttackInterval);
+			world.Tick(0.1);
+
+			Assert.True(caller.InCombat);
+			Assert.True(ally.InCombat, "a grey packmate still answers the call");
+		}
+
 		[Fact]
 		public void SightRange_IsTheSpawnsSightSkill_ElseTheTypes_ElseTheDefault()
 		{
