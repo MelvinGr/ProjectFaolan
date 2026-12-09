@@ -67,11 +67,15 @@ namespace Faolan.GameServer.World
 		private readonly RuntimeHandleAllocator _handles;
 		private readonly ILogger _logger;
 		private readonly QuestMarkerResolver _questMarkers;
+		private readonly QuestProgressionService _questProgression;
 		private readonly WorldSimulation _sim;
+		private readonly IWorldRepository _world;
 
 		public LootBroadcaster(WorldSimulation sim, ICatalogRepository catalog, IWorldRepository world, WorldBroadcaster broadcaster, QuestMarkerResolver questMarkers,
-			RuntimeHandleAllocator handles, ILogger logger)
+			QuestProgressionService questProgression, RuntimeHandleAllocator handles, ILogger logger)
 		{
+			_world = world;
+			_questProgression = questProgression;
 			_sim = sim;
 			_catalog = catalog;
 			_broadcaster = broadcaster;
@@ -211,6 +215,12 @@ namespace Faolan.GameServer.World
 				cash = dropsContents && items.Count > 0
 					? LootResolver.RollCash(Random.Shared.NextDouble(), deadNpc.Level)
 					: 0u;
+
+				// A creature that carries a quest item the killer still collects puts it in the bag on top of the roll
+				// above, as retail does: the Panther Picts' Sparkling Blue Stones, the crocodiles' skins. The roll's
+				// coins are left as they are - they ride with the random items, not with the quest ones.
+				if (deadNpc.LastAttackerHandle is { } killer)
+					items.AddRange(await RollQuestDrops(killer, deadNpc.NpcTemplateId));
 			}
 
 			// The bag is a separate loot entity with its own handle at the death spot, never the NPC's handle reused:
@@ -266,6 +276,16 @@ namespace Faolan.GameServer.World
 					"Loot: {Name} 0x{Handle:X8} dropped bag 0x{Bag:X8} ({Items} items, {Cash} tin, looter 0x{Looter:X8}, quest={Quest}) on map {Map} at {Drop} (death spot {Death}).", deadNpc.Name,
 					deadNpc.Handle, bag?.Handle ?? 0, items.Count, cash, deadNpc.LastAttackerHandle, questDrop, deadNpc.MapId, dropPos, deadNpc.Position);
 			}
+		}
+
+		/// <summary>
+		///     The quest items <paramref name="npcTemplateId" /> drops for <paramref name="characterId" />: its captured
+		///     quest drops the character still needs, each rolled at its measured rate (<see cref="LootResolver.RollQuestDrops" />).
+		/// </summary>
+		private async Task<List<uint>> RollQuestDrops(uint characterId, uint npcTemplateId)
+		{
+			return await LootResolver.RollQuestDrops(await _world.GetNpcQuestDrops(npcTemplateId), item => _questProgression.NeedsQuestItem(characterId, item),
+				Random.Shared.NextDouble);
 		}
 
 		/// <summary>

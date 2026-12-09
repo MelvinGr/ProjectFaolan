@@ -2624,6 +2624,30 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.ToTable("NpcMorphs");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcQuestDrop", b =>
+                {
+                    b.Property<uint>("NpcTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("ItemTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Drops")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Kills")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("MaxPerBag")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("NpcTemplateId", "ItemTemplateId");
+
+                    b.HasIndex("ItemTemplateId");
+
+                    b.ToTable("NpcQuestDrops");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.NpcScriptEvent", b =>
                 {
                     b.Property<uint>("NpcTemplateId")
@@ -5703,6 +5727,25 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .HasForeignKey("NpcTemplateId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("NpcTemplate");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcQuestDrop", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                        .WithMany()
+                        .HasForeignKey("NpcTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
 
                     b.Navigation("NpcTemplate");
                 });

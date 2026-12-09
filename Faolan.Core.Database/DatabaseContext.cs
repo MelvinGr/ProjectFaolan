@@ -87,6 +87,7 @@ namespace Faolan.Core.Database
 		DbSet<MapRegionVertex> MapRegionVertices { get; }
 		DbSet<TravelDestination> TravelDestinations { get; }
 		DbSet<MapLootEntry> MapLootEntries { get; }
+		DbSet<NpcQuestDrop> NpcQuestDrops { get; }
 		DbSet<MorphTarget> MorphTargets { get; }
 		DbSet<Mount> Mounts { get; }
 		DbSet<NameFilterTerm> NameFilterTerms { get; }
@@ -216,6 +217,7 @@ namespace Faolan.Core.Database
 		public DbSet<MapRegionVertex> MapRegionVertices { get; set; }
 		public DbSet<TravelDestination> TravelDestinations { get; set; }
 		public DbSet<MapLootEntry> MapLootEntries { get; set; }
+		public DbSet<NpcQuestDrop> NpcQuestDrops { get; set; }
 		public DbSet<MorphTarget> MorphTargets { get; set; }
 		public DbSet<Mount> Mounts { get; set; }
 		public DbSet<NameFilterTerm> NameFilterTerms { get; set; }

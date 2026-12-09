@@ -19,6 +19,9 @@ namespace Faolan.Core.Database.Repositories
 		Task<TravelDestination?> GetTravelDestination(uint fromNodeId, uint optionId);
 		Task<TravelDestination[]> GetTravelDestinationsByNpcName(string npcName);
 		Task<Item[]> GetMapLootSample(uint mapId, int count);
+
+		/// <summary>The quest items an NPC type is captured dropping, with the drop evidence (<see cref="NpcQuestDrop" />).</summary>
+		Task<NpcQuestDrop[]> GetNpcQuestDrops(uint npcTemplateId);
 		Task<Map[]> GetMaps();
 		Task<QuestLine[]> GetQuestLines();
 		Task<QuestDefinition?> GetQuestDefinition(uint questId);
@@ -180,6 +183,15 @@ namespace Faolan.Core.Database.Repositories
 				.OrderBy(_ => EF.Functions.Random())
 				.Take(count)
 				.ToArrayAsync();
+		}
+
+		public async Task<NpcQuestDrop[]> GetNpcQuestDrops(uint npcTemplateId)
+		{
+			if (npcTemplateId == 0)
+				return [];
+
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.NpcQuestDrops.Where(d => d.NpcTemplateId == npcTemplateId).OrderBy(d => d.ItemTemplateId).ToArrayAsync();
 		}
 
 		public async Task<Map[]> GetMaps()

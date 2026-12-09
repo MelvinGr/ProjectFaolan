@@ -9,8 +9,8 @@ namespace Faolan.Core.Database.Tables
 	// LootBagFullUpdateIIR (0xF096251E) contents, tracked against the MapChange that preceded them.
 	//
 	// The captured bags read as static map bags (world-entry burst objects), not per-NPC death drops, so this is a
-	// map pool, not a per-NPC table - a per-NPC association needs a kill<->bag correlation that isn't in the current
-	// captures (see the issue). Dedup key is (MapId, ItemTemplateId); the row carries no quantity/weight yet.
+	// map pool, not a per-NPC table. The per-NPC kill<->bag pairing exists for quest items (NpcQuestDrop, from
+	// NpcKillLootExtractor); random gear still rolls from this pool. Dedup key is (MapId, ItemTemplateId); the row carries no quantity/weight yet.
 	// The dedup key is the row: (MapId, ItemTemplateId) carries everything, so it is the primary key - there was
 	// never anything for a surrogate id to identify.
 	[PrimaryKey(nameof(MapId), nameof(ItemTemplateId))]

@@ -6,6 +6,7 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Server.ChatServer;
+using Faolan.GameServer.Combat;
 using Faolan.GameServer.Progression;
 using Faolan.GameServer.Quest;
 using Faolan.Tests.Support;
@@ -64,6 +65,22 @@ namespace Faolan.Tests
 
 			Assert.True(await service.NeedsQuestItem(CharacterId, KeyItemId));
 			Assert.False(await service.NeedsQuestItem(CharacterId, StoneItemId));
+		}
+
+		[Fact]
+		public async Task APantherKill_DropsTheStoneWhileTheGoalIsShort_AndNotOnceItIsFull()
+		{
+			// The drop rule end to end over the real need question: a Panther Pict Hunter's captured stone drop goes in
+			// the bag at six stones of seven, and stays out at seven.
+			var (service, client) = await Harness();
+			await service.Grant(client, CollectQuestId, nameof(QuestItemNeedTests));
+			NpcQuestDrop[] drops = [new() { NpcTemplateId = 8378, ItemTemplateId = StoneItemId, Kills = 9, Drops = 9, MaxPerBag = 1 }];
+
+			await service.AdvanceCollectGoals(client, StoneItemId, 6);
+			Assert.Equal([StoneItemId], await LootResolver.RollQuestDrops(drops, item => service.NeedsQuestItem(CharacterId, item), () => 0.0));
+
+			await service.AdvanceCollectGoals(client, StoneItemId, 7);
+			Assert.Empty(await LootResolver.RollQuestDrops(drops, item => service.NeedsQuestItem(CharacterId, item), () => 0.0));
 		}
 
 		[Fact]
