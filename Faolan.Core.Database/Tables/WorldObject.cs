@@ -175,10 +175,13 @@ namespace Faolan.Core.Database.Tables
 		public float? DestinationRotationZ { get; set; }
 		public float? DestinationRotationW { get; set; }
 
+		// A missing X, Y or Z beside a stated W is a zero: every captured facing is a yaw, (0, y, 0, w), and the two West
+		// Gates (maps 4020 and 4022) were stored with X and Z null. Reading them with
+		// .Value threw inside the use handler and dropped the player's connection at the gate.
 		[NotMapped]
 		public Quaternion? DestinationRotation => DestinationRotationW == null
 			? null
-			: new Quaternion(DestinationRotationX!.Value, DestinationRotationY!.Value, DestinationRotationZ!.Value, DestinationRotationW.Value);
+			: new Quaternion(DestinationRotationX ?? 0f, DestinationRotationY ?? 0f, DestinationRotationZ ?? 0f, DestinationRotationW.Value);
 
 		// --- the display element, columnized (see InnerElement) ---------------------------------------------------
 		// Proto field 3 is a string, and every captured value is a serialized remoteformat inner element: an LDB

@@ -64,6 +64,30 @@ namespace Faolan.Tests
 			Assert.Equal([], placeless);
 		}
 
+		// A door's arrival facing is stored whole: the West Gates were seeded with W and Y but X and Z null, and the use
+		// handler that read them dropped the player's connection at the gate.
+		[Fact]
+		public async Task EveryDoorFacing_IsStoredWhole()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var partial = await db.WorldObjects.AsNoTracking()
+				.Where(o => o.DestinationRotationW != null
+				            && (o.DestinationRotationX == null || o.DestinationRotationY == null || o.DestinationRotationZ == null))
+				.Select(o => o.Id)
+				.ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Empty(partial);
+		}
+
+		// ...and one stored with gaps reads them as zero rather than throwing.
+		[Fact]
+		public void ADoorFacing_WithMissingComponents_ReadsThemAsZero()
+		{
+			var row = new WorldObject { DestinationRotationY = 0.766f, DestinationRotationW = 0.643f };
+
+			Assert.Equal(new Quaternion(0, 0.766f, 0, 0.643f), row.DestinationRotation);
+		}
+
 		[Fact]
 		public async Task EveryEssentialTable_CarriesItsContent()
 		{
