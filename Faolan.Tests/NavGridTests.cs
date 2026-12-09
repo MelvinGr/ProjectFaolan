@@ -205,6 +205,27 @@ namespace Faolan.Tests
 			Assert.True(MathF.Abs(npc.Position.Z) <= 2f, $"and not step off the deck doing it: {npc.Position}");
 		}
 
+		// A mob on its way home with no way there either - stranded on a raised spot every step off which is a drop - is
+		// put back at its spawn after the same delay, rather than standing out of combat where it is for good.
+		[Fact]
+		public void AMobWithNoWayHome_IsPutBackAtItsSpawn()
+		{
+			var surface = new SyntheticSurface { Height = (x, z) => MathF.Abs(z) <= 2f || (MathF.Abs(x) <= 1f && MathF.Abs(z - 10f) <= 1f) ? 0f : -5f };
+			var world = new WorldState(walkSurface: surface);
+			var zone = world.ZoneFor(Map);
+			var npc = WorldEntity.ForNpc(1, Map, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			zone.Add(npc);
+			npc.Position = new Vector3(0, 0, 10);
+			npc.Route.Returning = true;
+
+			for (var i = 0; i < (int)(WorldState.NpcChaseDeaggroDelaySeconds / 0.1) + 5; i++)
+				world.Tick(0.1);
+
+			Assert.Equal(new Vector3(0, 0, 0), npc.Position);
+			Assert.False(npc.Route.Returning);
+		}
+
 		[Fact]
 		public void FallsOff_IsADrop_NotAWall()
 		{

@@ -805,7 +805,18 @@ namespace Faolan.GameServer.World
 						// wrong here - the stray Y is whatever height it was led/wandered to, so the NPC would walk
 						// the whole way home at that altitude and arrive floating above its spawn.
 						StepAndStream(entity, homeDx, homeDz, homeDist, 0f, WorldTickEffectType.NpcMove, null!, entity.Route.SpawnPosition.Y);
-						continue;
+
+						// The last resort: a mob that can make no way home either - one that gave up a chase in a hole
+						// of the collision mesh it walked into, where every step reads as a drop - is put back at its
+						// spawn after the same delay, or it would stand there out of combat for good. Ours: no capture
+						// shows a retail mob with no way home.
+						if (!WentSomewhere(entity, deltaSeconds))
+							continue;
+
+						entity.Position = entity.Route.SpawnPosition;
+						entity.SegmentEnd = null;
+						entity.NavCorners = null;
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcStopped));
 					}
 
 					entity.Route.Returning = false;
@@ -988,14 +999,8 @@ namespace Faolan.GameServer.World
 					// allows, and the leash measures how far it has come, so without this a mob boxed in short of its
 					// target stood there for as long as the player stayed out of reach. Progress is its own movement
 					// (ChaseStuckDistance), not its target's distance: a mob keeping pace with a running player is moving.
-					if (HorizontalDistance(entity.Position, entity.ChaseAnchor) > ChaseStuckDistance)
+					if (WentSomewhere(entity, deltaSeconds))
 					{
-						entity.ChaseAnchor = entity.Position;
-						entity.ChaseStuckSeconds = 0;
-					}
-					else if ((entity.ChaseStuckSeconds += deltaSeconds) >= NpcChaseDeaggroDelaySeconds)
-					{
-						entity.ChaseStuckSeconds = 0;
 						entity.Route.Returning = true;
 						entity.GaveUpOn = target.Handle;
 						entity.GaveUpUntil = DateTimeOffset.UtcNow.AddSeconds(NpcGaveUpSightIgnoreSeconds);
@@ -1640,6 +1645,24 @@ namespace Faolan.GameServer.World
 			// Ends `e`'s move (it reached its target / home / leader). The segment in flight is walked to its end - the
 			// client is walking it too - and, when `stop`, a single StopIIR follows it (FlushEndedMove). No-op if `e` was
 			// not moving, so an idle entity never re-emits a stop.
+			// True once a mob has stayed within ChaseStuckDistance of where it last got somewhere for
+			// NpcChaseDeaggroDelaySeconds: it has given up getting anywhere. The clock restarts either way.
+			static bool WentSomewhere(WorldEntity e, double deltaSeconds)
+			{
+				if (HorizontalDistance(e.Position, e.ChaseAnchor) > ChaseStuckDistance)
+				{
+					e.ChaseAnchor = e.Position;
+					e.ChaseStuckSeconds = 0;
+					return false;
+				}
+
+				if ((e.ChaseStuckSeconds += deltaSeconds) < NpcChaseDeaggroDelaySeconds)
+					return false;
+
+				e.ChaseStuckSeconds = 0;
+				return true;
+			}
+
 			void EndMove(WorldEntity e, bool stop)
 			{
 				if (!e.Moving)

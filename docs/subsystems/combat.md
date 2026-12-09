@@ -1111,6 +1111,8 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
   the same player up by sight for `NpcGaveUpSightIgnoreSeconds` (10s, ours); a hit still engages it. A mob keeps its
   target until the leash, which measures how far it has come, so without this one boxed in short of its target
   stood engaged for as long as the player stayed out of reach.
+  One that then makes no way home either, by the same measure, is put back at its spawn (ours: no capture shows a
+  retail mob with no way home).
 - **A patroller rejoins its beat by the planner.** Its beat goes to the client as one path from where it stands,
   which the client walks straight, so a patroller that dropped its target where the line back to its beat crosses a
   drop first walks to the waypoint streamed, as a chase is, and the beat goes out once that line is clear.
