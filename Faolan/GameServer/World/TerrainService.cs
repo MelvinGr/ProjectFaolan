@@ -192,8 +192,15 @@ namespace Faolan.GameServer.World
 			// (4020) trench it reads the trench floor, 4.5u under the deck, at one point in four - so without this a
 			// chaser crossing the bridge was put down in the trench. Searched only from FloorReachAbove over nearY
 			// down, so a walker in the trench never takes the deck above it.
+			//
+			// A floor over the ground and within a step's rise of nearY wins even when the ground is nearer: it is a
+			// solid the walker steps up onto, not a layer it can stand under. At the foot of a ramp the ramp's first
+			// step is always a little farther from the ground's height than the ground is, so on nearness alone a
+			// walker coming from the ground never got onto it - the raised walkway over the City of Tortage market
+			// stalls could be walked down but never up, and chasers stood beneath a player on it.
 			if (col?.FloorAt(x, z, nearY - tolerance, nearY + FloorReachAbove) is { } floor
-			    && MathF.Abs(floor - nearY) < MathF.Abs(standing - nearY))
+			    && (MathF.Abs(floor - nearY) < MathF.Abs(standing - nearY)
+			        || (floor > standing && floor - nearY <= MaxStepRise)))
 				standing = floor;
 
 			return standing;

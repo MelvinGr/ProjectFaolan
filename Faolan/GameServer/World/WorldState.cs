@@ -2164,7 +2164,7 @@ namespace Faolan.GameServer.World
 		//
 		// A route that cannot reach its goal is walked to its end, and then the NPC walks straight at the goal - the
 		// behaviour without a planner - rather than standing. Standing would be right for a real dead end, but our walk
-		// surface also blocks a few lines retail walked: over the corpus, 14 of 5,953 straight retail chase segments
+		// surface also blocks a few lines retail walked: over the corpus, 6 of 5,953 straight retail chase segments
 		// get a route that ends short (--report chase-paths), and a chaser frozen there is worse than one that presses
 		// on. In a trench, the route's end is already under the target, so the straight walk after it goes nowhere.
 		private bool SteerAround(WorldEntity e, Vector3 goal)

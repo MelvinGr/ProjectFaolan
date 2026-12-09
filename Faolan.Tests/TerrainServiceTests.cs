@@ -232,6 +232,23 @@ namespace Faolan.Tests
 			Assert.Equal(Ground, terrain.StandingHeight(MapId, 25, 32, Ground + 3f, 5f));
 		}
 
+		// A ramp in the collision mesh rising off the ground (the east end of the raised walkway over the City of Tortage
+		// market stalls): a walker coming from the ground steps up onto it and climbs it, rather than staying on the
+		// ground that is nearer its own height at every step and passing under it.
+		[Fact]
+		public void A_Walker_From_The_Ground_Climbs_A_Ramp()
+		{
+			const float top = Ground + 5;
+			Vector3[] verts = [new(20, Ground + 0.2f, 30), new(30, top, 30), new(20, Ground + 0.2f, 34), new(30, top, 34)];
+			var terrain = Bake(Flat(), RdbCollisionMeshTests.Actor(verts, [(0, 1, 2), (1, 3, 2)]));
+
+			var at = new Vector3(19, Ground, 32);
+			for (var x = 19.5f; x <= 29.5f; x += 0.5f)
+				at = new Vector3(x, terrain.Step(MapId, at, x, 32) ?? float.NaN, 32);
+
+			Assert.Equal(Ground + 0.2f + (29.5f - 20) / 10 * 4.8f, at.Y, 0.05f);
+		}
+
 		// The chase the in-client bug was: an NPC on the deck chasing a player along it stays on the deck.
 		[Fact]
 		public void A_Chasing_Npc_Crosses_A_Deck_Without_Dropping_Off_It()

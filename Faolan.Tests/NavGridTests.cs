@@ -226,6 +226,27 @@ namespace Faolan.Tests
 			Assert.False(npc.Route.Returning);
 		}
 
+		// A player on a raised walkway, the chaser on the ground at the foot of its side: being under the player is not
+		// being at them. The route goes round by the ramp and up, instead of stopping at the foot of the drop (the
+		// pirates that stood beneath a player on the City of Tortage market walkway).
+		[Fact]
+		public void Plan_ArrivesAtTheTargetsHeight_NotBeneathIt()
+		{
+			const float deck = 4.5f;
+			var surface = new SyntheticSurface
+			{
+				Height = (x, z) => x >= 10f ? deck : z >= 20f && z <= 24f && x >= 2f ? (x - 2f) * deck / 8f : 0f,
+			};
+			var nav = new NavGrid(surface);
+
+			var route = nav.Plan(Map, new Vector3(9, 0, 5), new Vector3(10.5f, deck, 5), 1.5f, out var reached);
+
+			Assert.True(reached);
+			Assert.NotNull(route);
+			Assert.Equal(deck, route[^1].Y, 0.01f);
+			Assert.Contains(route, c => c.Z >= 19f); // by the ramp
+		}
+
 		[Fact]
 		public void FallsOff_IsADrop_NotAWall()
 		{

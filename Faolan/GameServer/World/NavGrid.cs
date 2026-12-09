@@ -153,7 +153,7 @@ namespace Faolan.GameServer.World
 		///     closest to it, with <paramref name="reached" /> false; null when not even that gets
 		///     <see cref="PartialGain" /> closer, or the map is not covered.
 		/// </returns>
-		public List<Vector3>? Plan(uint mapId, Vector3 from, Vector3 to, float arriveWithin, out bool reached)
+		public List<Vector3>? Plan(uint mapId, Vector3 from, Vector3 to, float arriveWithin, out bool reached, int maxExpansions = MaxExpansions)
 		{
 			reached = false;
 			if (!surface.Covers(mapId))
@@ -178,18 +178,18 @@ namespace Faolan.GameServer.World
 			open.Enqueue(0, Heuristic(sx, sz, to));
 
 			var best = 0;
-			var bestH = HorizontalTo(nodes[0], to);
+			var bestH = Miss(nodes[0], to);
 			var goal = -1;
 			var expanded = 0;
 			Span<bool> sideOpen = stackalloc bool[4];
 
-			while (open.TryDequeue(out var current, out var priority) && expanded < MaxExpansions)
+			while (open.TryDequeue(out var current, out var priority) && expanded < maxExpansions)
 			{
 				var node = nodes[current];
 				if (priority > node.G + Heuristic(node.X, node.Z, to) + 1e-3f)
 					continue; // a stale entry: this node was reached more cheaply since
 
-				var h = HorizontalTo(node, to);
+				var h = Miss(node, to);
 				if (h <= arrive)
 				{
 					goal = current;
@@ -247,7 +247,7 @@ namespace Faolan.GameServer.World
 
 			if (goal < 0)
 			{
-				if (HorizontalTo(nodes[0], to) - bestH < PartialGain)
+				if (Miss(nodes[0], to) - bestH < PartialGain)
 					return null;
 
 				goal = best;
@@ -304,6 +304,23 @@ namespace Faolan.GameServer.World
 			corners.Add(route[^1]);
 			return corners;
 		}
+
+		/// <summary>
+		///     How far a node is from the goal: its horizontal distance, plus the height between them beyond
+		///     <see cref="ArriveHeight" />. On horizontal distance alone the ground under a deck was the deck: a chaser
+		///     after a player on the raised walkway over the City of Tortage (4020) market stalls arrived beneath them
+		///     and stood there.
+		/// </summary>
+		private static float Miss(Node n, Vector3 to)
+		{
+			return HorizontalTo(n, to) + MathF.Max(0f, MathF.Abs(n.Y - to.Y) - ArriveHeight);
+		}
+
+		/// <summary>
+		///     The height a node may stand off the goal and still be at it: the rise of a slope across the arrival
+		///     radius, well under the 4.5u between that walkway and the ground beneath it. Ours.
+		/// </summary>
+		private const float ArriveHeight = 2.5f;
 
 		private static int Layer(float y)
 		{

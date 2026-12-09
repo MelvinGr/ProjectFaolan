@@ -1090,7 +1090,12 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
   corner along it and fell in. `Step` therefore takes the cell under the step (`TerrainService.StepGround`), searching
   beside it only when that cell is far above the walker, a prop's footprint stored at the prop's height, never when
   it is far below. `StandingHeight` takes a surface-layer top only where the collision mesh has something solid
-  within 1.5u of it.
+  within 1.5u of it. A collision floor over the ground and within a step's rise of the walker is stepped onto even
+  when the ground is nearer its height: at the foot of a ramp the ground always is, and on nearness alone the
+  raised walkway over the City of Tortage market stalls could be walked down but never up.
+- **A route arrives at the target's height.** The planner's goal test and its closest-point fallback count the
+  height between a node and the target beyond 2.5u, so the ground beneath a player on a deck is not the player:
+  chasers stood under a player on that walkway until it did.
 - **The planner** checks the straight line first (`NavGrid.CanWalk`), and only when it is blocked runs A* over grid
   points: eight-connected, a diagonal only with both its sides open, nodes keyed by height band so a bridge and the
   trench beneath it are different places. The grid route is pulled taut, so a corner survives only where the straight
@@ -1124,16 +1129,16 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
 
 | | |
 |---|---|
-| straight retail segments the planner also walks straight | 5,664 of 5,953 (95.1%) |
-| ...of the other 289: routed round and reaching the end / ending short / no route | 269 / 14 / 6 |
-| bent retail segments whose straight line the planner also finds blocked | 873 of 1,282 (68.1%); line of sight alone: 27% |
-| ...of those, routes reaching the end | 836 (95.8%) |
+| straight retail segments the planner also walks straight | 5,768 of 5,953 (96.9%) |
+| ...of the other 185: routed round and reaching the end / ending short / no route | 173 / 6 / 6 |
+| bent retail segments whose straight line the planner also finds blocked | 835 of 1,282 (65.1%); line of sight alone: 27% |
+| ...of those, routes reaching the end | 827 (99.0%) |
 | our route length against retail's, reached routes | median 0.89, p90 0.97 |
-| a retail corner's distance from our route | median 1.29u, p90 3.67u |
-| straight-line check | median 0.04 ms, max 11 ms |
-| plan | median 2.3 ms, p99 53 ms, max 168 ms |
+| a retail corner's distance from our route | median 1.25u, p90 3.04u |
+| straight-line check | median 0.04 ms, max 5.9 ms |
+| plan | median 2.5 ms, p99 41 ms, max 139 ms |
 
-The 14 "ending short" are why a short route ends in a straight walk rather than a stand: our surface still blocks a
+The 6 "ending short" are why a short route ends in a straight walk rather than a stand: our surface still blocks a
 few lines retail walked, and a chaser frozen there would be worse than one pressing on. The remaining gap - retail bends
 round things the walk surface does not see, and walks lines it thinks blocked - is the baked surface, not the planner.
 Its collision grid (`RdbCollisionMesh`) is 4u cells with per-triangle bounding boxes, which is what makes a half-unit
