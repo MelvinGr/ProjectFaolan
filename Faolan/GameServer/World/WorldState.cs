@@ -119,6 +119,7 @@ namespace Faolan.GameServer.World
 		///     same cut as the kill-reward grey rule (<c>AlternateAdvancementRules</c>: player level minus eight pays
 		///     nothing). Only sight is gated: a grey mob still fights back when hit and still answers a packmate's call
 		///     for help - the same captures show 7-11-below mobs joining the moment the player struck one of their pack.
+		///     Once in a fight with a player, a grey mob keeps them as a target the way any other mob does.
 		/// </remarks>
 		public const uint NpcGreyLevelGap = 8;
 
@@ -709,6 +710,17 @@ namespace Faolan.GameServer.World
 					TickRooted(zone, entity, target);
 					continue;
 				}
+
+				// Once in a fight it keeps the player it is fighting. The pick above is the rule for starting one - sight
+				// range, the vertical band, line of sight, the grey-level gap - and re-run every tick it dropped a player
+				// on the first tick any of those failed: a step down off a bridge, a pillar between them, a grey mob
+				// unhit for NpcIrritationForgetSeconds. Retail's mobs do not let go like that (`--report aggro-drops`): in
+				// every release of a living player across the corpus, the player had not hit the mob for at least 12 s,
+				// and the mob was typically at its chase radius. A fight ends on the leash below, the player's death or
+				// vanishing, or the player leaving the zone.
+				if (target == null && entity.InCombat && entity.AggroTarget is { Invisible: false, Vitals.IsDead: false } held
+				    && zone.TryGet(held.Handle, out _))
+					target = held;
 
 				var homeDx = entity.Route.SpawnPosition.X - entity.Position.X;
 				var homeDz = entity.Route.SpawnPosition.Z - entity.Position.Z;

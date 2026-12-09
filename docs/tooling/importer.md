@@ -774,6 +774,12 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   1 u, both when sent and at ack time (CONTACT-EDGE; the samples are small). An out-of-arc swing that misses its target
   lists no victim or only other mobs, never the target at zero. Every figure here is in the report's default output.
   See [combat.md](../subsystems/combat.md).
+- **`aggro-drops`** — how retail fights end. Retail never takes a mob off the hate list, so a fight is read as the
+  mob's combat-mode draw (`StatUpdate` of `CombatMode` 4) to its sheathe, against the player whose hate list it last
+  joined. It splits the ends into player deaths and living releases, and measures each living release: the distance
+  to the player, the mob's distance from its spawn, the height between them, and the time since each side last hit
+  the other. Mob deaths do not sheathe and stay "still drawn". The numbers are in
+  [combat.md](../subsystems/combat.md#npc-chase--aggro-movement).
 - **`melee-crowd`** — several mobs on one player take slots on a RING of about 1–1.5u around the target: dividing each
   crowd's closest walking pair by the ring factor `2*R*sin(pi/N)` gives an implied radius FLAT across crowd sizes
   (1.05, 1.03, 1.06, 0.96, 1.08 for four to eight mobs), where opportunistic packing would fall away with N. It does

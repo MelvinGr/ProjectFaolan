@@ -1025,6 +1025,16 @@ answers a call for help, because the captures show mobs 7-11 below the player jo
 one of their pack. It is the same cut as the kill-reward grey rule (`AlternateAdvancementRules`). An unknown level
 (0) on either side never gates.
 
+**A mob in a fight keeps the player it is fighting.** The checks above decide whether a fight starts; they are not
+re-run to end one. Once engaged, a mob whose pick comes back empty falls back on its `AggroTarget`, so a player who
+steps down off a bridge out of the vertical band, behind a pillar, past its sight range, or (for a grey mob) goes
+`NpcIrritationForgetSeconds` without hitting it stays its target. The fight ends on the leash, the player's death or
+invisibility, or the player leaving the zone. `--report aggro-drops` reads how retail fights end off the mob's
+combat-mode sheathe (retail never sends a count-0 hate-list record). Of 90 releases of a living player, the player had
+hit the mob in only 8, the most recent of those hits 12s before the release. Half the mobs were 45u or more from
+their spawn, which is the chase radius. The short ones near their spawn are draws of under a few seconds with no hit
+from the player, which reads as mobs fighting other NPCs.
+
 **Social aggro** (`WorldState.CallForHelp`): when a mob engages a player, each idle, aggressive ally that can see it
 joins against the same player. An ally is a hostile NPC of the same side (`WorldState.SameSide`: the type's
 `Community`, else the same type where neither states one) within its own sight range of the engaging mob, inside the
