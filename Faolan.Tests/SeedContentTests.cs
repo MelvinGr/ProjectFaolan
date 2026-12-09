@@ -64,6 +64,37 @@ namespace Faolan.Tests
 			Assert.Equal([], placeless);
 		}
 
+		// A door's arrival facing is stored whole: the West Gates were seeded with W and Y but X and Z null, and the use
+		// handler that read them dropped the player's connection at the gate.
+		[Fact]
+		public async Task EveryDoorFacing_IsStoredWhole()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var partial = await db.WorldObjects.AsNoTracking()
+				.Where(o => o.DestinationRotationW != null
+				            && (o.DestinationRotationX == null || o.DestinationRotationY == null || o.DestinationRotationZ == null))
+				.Select(o => o.Id)
+				.ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Empty(partial);
+		}
+
+		// The City of Tortage West Gate, day (4020) and night (4022), opens and moves nobody: across the corpus every use
+		// of it is answered with object_open. The teleports once harvested for it were other players' - one leaving the
+		// Thirsty Dog Inn, one the same player using the inn door next.
+		[Fact]
+		public async Task TheTortageWestGate_MovesNobody()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var gates = await db.WorldObjects.AsNoTracking()
+				.Where(o => o.Name == "West Gate" && (o.MapId == 4020 || o.MapId == 4022))
+				.Select(o => new { o.MapId, o.InteractAction, o.DestinationMapId })
+				.ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Equal(2, gates.Count);
+			Assert.All(gates, g => Assert.True(g.InteractAction == InteractAction.None && g.DestinationMapId == null, $"map {g.MapId}: {g.InteractAction} -> {g.DestinationMapId}"));
+		}
+
 		[Fact]
 		public async Task EveryEssentialTable_CarriesItsContent()
 		{
