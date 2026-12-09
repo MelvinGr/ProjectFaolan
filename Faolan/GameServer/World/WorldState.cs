@@ -711,6 +711,17 @@ namespace Faolan.GameServer.World
 					continue;
 				}
 
+				// Once in a fight it keeps the player it is fighting. The pick above is the rule for starting one - sight
+				// range, the vertical band, line of sight, the grey-level gap - and re-run every tick it dropped a player
+				// on the first tick any of those failed: a step down off a bridge, a pillar between them, a grey mob
+				// unhit for NpcIrritationForgetSeconds. Retail's mobs do not let go like that (`--report aggro-drops`): in
+				// every release of a living player across the corpus, the player had not hit the mob for at least 12 s,
+				// and the mob was typically at its chase radius. A fight ends on the leash below, the player's death or
+				// vanishing, or the player leaving the zone.
+				if (target == null && entity.InCombat && entity.AggroTarget is { Invisible: false, Vitals.IsDead: false } held
+				    && zone.TryGet(held.Handle, out _))
+					target = held;
+
 				var homeDx = entity.Route.SpawnPosition.X - entity.Position.X;
 				var homeDz = entity.Route.SpawnPosition.Z - entity.Position.Z;
 				var homeDist = MathF.Sqrt(homeDx * homeDx + homeDz * homeDz);
@@ -1726,10 +1737,7 @@ namespace Faolan.GameServer.World
 			{
 				if (player.Invisible) // .invisible: a hidden player draws no aggro
 					continue;
-				// Grey: the mob lets a player far above it walk by. The gate is for starting a fight, not keeping one:
-				// a grey mob already fighting this player keeps them, or it remembered them only as long as its last
-				// hit (NpcIrritationForgetSeconds - its own swings do not refresh that) and walked off mid-fight.
-				if (sight && IgnoresByLevel(npc, player) && !ReferenceEquals(player, npc.AggroTarget))
+				if (sight && IgnoresByLevel(npc, player)) // grey: the mob lets a player far above it walk by
 					continue;
 				if (player.Vitals is { IsDead: true }) // a corpse is not a target
 					continue;
