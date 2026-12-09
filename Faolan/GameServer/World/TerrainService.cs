@@ -167,18 +167,39 @@ namespace Faolan.GameServer.World
 		///     Y 199.8 on a rock whose ground reads 192.5. The surface layer is the map's own grid, props included, and
 		///     it also holds canopies and roofs nothing stands on, so it is taken only when it is the nearer of the two
 		///     to <paramref name="nearY" />: a chase toward a player on the rock aims at the top, one toward a player
-		///     under a tree stays on the ground. Without a surface layer this is <see cref="GroundHeightNear" />.
+		///     under a tree stays on the ground. A floor in the collision mesh near <paramref name="nearY" /> wins the
+		///     same way. Without either this is <see cref="GroundHeightNear" />.
 		/// </remarks>
 		public float? StandingHeight(uint mapId, float x, float z, float nearY, float tolerance)
 		{
 			var ground = GroundHeightNear(mapId, x, z, nearY, tolerance);
-			if (ground is not { } g || !_surfaces.TryGetValue(mapId, out var surface) || surface.HeightAt(x, z) is not { } top)
-				return ground;
+			if (ground is not { } g)
+				return null;
 
-			return top > g + SurfaceMinimumRise && MathF.Abs(top - nearY) < MathF.Abs(g - nearY)
-				? top
-				: g;
+			var standing = g;
+			if (_surfaces.TryGetValue(mapId, out var surface) && surface.HeightAt(x, z) is { } top
+			    && top > g + SurfaceMinimumRise && MathF.Abs(top - nearY) < MathF.Abs(g - nearY))
+				standing = top;
+
+			// A floor in the collision mesh at about the height already stood on: a bridge deck, a jetty, a floor. The
+			// surface layer is a coarse grid and has holes over such props - over the bridge across the City of Tortage
+			// (4020) trench it reads the trench floor, 4.5u under the deck, at one point in four - so without this a
+			// chaser crossing the bridge was put down in the trench. Searched only from FloorReachAbove over nearY
+			// down, so a walker in the trench never takes the deck above it.
+			if (_collision.TryGetValue(mapId, out var col)
+			    && col.FloorAt(x, z, nearY - tolerance, nearY + FloorReachAbove) is { } floor
+			    && MathF.Abs(floor - nearY) < MathF.Abs(standing - nearY))
+				standing = floor;
+
+			return standing;
 		}
+
+		/// <summary>
+		///     How far over the height it is looking near <see cref="StandingHeight" /> takes a collision floor: about a
+		///     step, so a walker whose height trails a rising deck still lands on it, while a deck overhead is out of
+		///     reach.
+		/// </summary>
+		public const float FloorReachAbove = 1f;
 
 		/// <summary>
 		///     How far the surface layer must stand above the ground to count as a prop rather than a resampling of the

@@ -155,6 +155,58 @@ namespace Faolan.Core.Rdb.Assets
 		}
 
 		/// <summary>
+		///     The highest floor at (<paramref name="x" />, <paramref name="z" />) between <paramref name="minY" /> and
+		///     <paramref name="maxY" />: the top of a collision triangle under the point that is flat enough to stand on,
+		///     such as a bridge deck, a jetty or a floor. Null when there is none in that band.
+		/// </summary>
+		/// <remarks>
+		///     A triangle counts as a floor when its normal is within about 53 degrees of vertical
+		///     (<see cref="FloorMinNormalY" />), so a wall under the point never does.
+		/// </remarks>
+		public float? FloorAt(float x, float z, float minY, float maxY)
+		{
+			if (!_grid.TryGetValue(Key(Cell(x), Cell(z)), out var list))
+				return null;
+
+			float? best = null;
+			foreach (var t in list)
+			{
+				var box = t * 6;
+				if (_bounds[box] > x || _bounds[box + 3] < x || _bounds[box + 2] > z || _bounds[box + 5] < z
+				    || _bounds[box + 1] > maxY || _bounds[box + 4] < minY)
+					continue;
+
+				var (aX, aY, aZ) = V(_verts, _tris[t * 3]);
+				var (bX, bY, bZ) = V(_verts, _tris[t * 3 + 1]);
+				var (cX, cY, cZ) = V(_verts, _tris[t * 3 + 2]);
+				var normal = Vector3.Cross(new Vector3(bX - aX, bY - aY, bZ - aZ), new Vector3(cX - aX, cY - aY, cZ - aZ));
+				var length = normal.Length();
+				if (length < 1e-6f || MathF.Abs(normal.Y) / length < FloorMinNormalY)
+					continue;
+
+				// The point's barycentric coordinates in the X/Z projection, then the plane's height there.
+				var det = (bZ - cZ) * (aX - cX) + (cX - bX) * (aZ - cZ);
+				if (MathF.Abs(det) < 1e-9f)
+					continue;
+
+				var l1 = ((bZ - cZ) * (x - cX) + (cX - bX) * (z - cZ)) / det;
+				var l2 = ((cZ - aZ) * (x - cX) + (aX - cX) * (z - cZ)) / det;
+				var l3 = 1f - l1 - l2;
+				if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f)
+					continue;
+
+				var y = l1 * aY + l2 * bY + l3 * cY;
+				if (y >= minY && y <= maxY && (best == null || y > best))
+					best = y;
+			}
+
+			return best;
+		}
+
+		/// <summary>The least vertical component of a unit normal for a triangle to be a floor: about 53 degrees of slope.</summary>
+		public const float FloorMinNormalY = 0.6f;
+
+		/// <summary>
 		///     Parses an NXUSTREAM (type 1000012) body into world triangles plus a 2D X/Z grid index.
 		/// </summary>
 		/// <returns>False only on an empty or unreadable stream, which is a map with no collision.</returns>

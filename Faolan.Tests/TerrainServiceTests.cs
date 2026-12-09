@@ -211,6 +211,50 @@ namespace Faolan.Tests
 			Assert.Equal(rock, npc.Position.Y, 0.01f);
 		}
 
+		// A bridge deck the surface layer misses (the City of Tortage trench bridge reads the trench floor at a quarter
+		// of its points): the collision mesh's floor holds whoever stands at its height, and only them.
+		[Fact]
+		public void Standing_Height_Takes_A_Collision_Floor_At_The_Height_Stood_On()
+		{
+			const float deck = Ground + 4;
+			var terrain = Bake(Flat(), Deck(20, 30, 28, 36, deck));
+
+			Assert.Equal(deck, terrain.StandingHeight(MapId, 25, 32, deck, 5f) ?? float.NaN, 0.01f);
+			Assert.Equal(deck, terrain.StandingHeight(MapId, 25, 32, deck - 0.8f, 5f) ?? float.NaN, 0.01f); // a step below still lands on it
+			Assert.Equal(Ground, terrain.StandingHeight(MapId, 25, 32, Ground, 5f)); // underneath: out of reach
+			Assert.Equal(Ground, terrain.StandingHeight(MapId, 10, 32, deck, 5f)); // off the deck: the ground
+		}
+
+		[Fact]
+		public void A_Wall_In_The_Collision_Mesh_Is_Not_A_Floor()
+		{
+			var terrain = Bake(Flat(), Wall(25, 28, 36));
+			Assert.Equal(Ground, terrain.StandingHeight(MapId, 25, 32, Ground + 3f, 5f));
+		}
+
+		// The chase the in-client bug was: an NPC on the deck chasing a player along it stays on the deck.
+		[Fact]
+		public void A_Chasing_Npc_Crosses_A_Deck_Without_Dropping_Off_It()
+		{
+			const float deck = Ground + 4;
+			var terrain = Bake(Flat(), Deck(10, 40, 30, 34, deck));
+			var world = new WorldState(terrain);
+			var npc = WorldEntity.ForNpc(10, MapId, new Vector3(12, deck, 32), Quaternion.Identity, "Mob", Faolan.GameServer.Combat.EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			npc.SightRange = 25f;
+			var player = new WorldEntity(0x02000001, MapId, true, "Target", null!) { Position = new Vector3(32, deck, 32) };
+			world.Place(npc, MapId, npc.Position, Quaternion.Identity);
+			world.Place(player, MapId, player.Position, Quaternion.Identity);
+
+			for (var i = 0; i < 60; i++)
+			{
+				world.Tick(0.1);
+				Assert.Equal(deck, npc.Position.Y, 0.05f);
+			}
+
+			Assert.True(npc.Position.X > 25f, $"the NPC should have crossed the deck, but is at x={npc.Position.X}");
+		}
+
 		private TerrainService Bake(byte[] heightmap, byte[] collision, byte[]? surface = null)
 		{
 			using (var fs = File.Create(Path.Combine(_dir, $"{MapId}{TerrainFile.Extension}")))
@@ -230,6 +274,13 @@ namespace Faolan.Tests
 		private static byte[] Flat(Func<int, int, float>? height = null)
 		{
 			return RdbHeightmapTests.Build(Extent, Extent, height ?? ((_, _) => Ground));
+		}
+
+		// A horizontal quad at height y over X[x0,x1] and Z[z0,z1], as one two-triangle collision actor.
+		private static byte[] Deck(float x0, float x1, float z0, float z1, float y)
+		{
+			Vector3[] verts = [new(x0, y, z0), new(x1, y, z0), new(x0, y, z1), new(x1, y, z1)];
+			return RdbCollisionMeshTests.Actor(verts, [(0, 1, 2), (1, 3, 2)]);
 		}
 
 		// A vertical quad in the X=x plane spanning Z[z0,z1] and Y[y0,y1] (default: from below the ground to well above
