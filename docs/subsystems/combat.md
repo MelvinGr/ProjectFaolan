@@ -1050,7 +1050,7 @@ already marks. Joins later in a fight came 15–40u from the first mob after the
 seeing the player itself.
 
 Once engaged, `WorldState.Tick` steps the NPC toward
-the target (horizontal, at `WorldEntity.ClientSpeed` - its movement set at its current mode, which switches a walker to run once engaged (`WorldEntity.CurrentMovementMode`, sent with the combat-mode stat) - 7u/s for a humanoid in combat - keeping terrain Y). `NpcBroadcaster.BroadcastNpcMove`
+the target, round anything in the way (see below) (horizontal, at `WorldEntity.ClientSpeed` - its movement set at its current mode, which switches a walker to run once engaged (`WorldEntity.CurrentMovementMode`, sent with the combat-mode stat) - 7u/s for a humanoid in combat - keeping terrain Y). `NpcBroadcaster.BroadcastNpcMove`
 sends it as a stream of walk segments of up to `MoveBroadcastSegment`, each sent as it starts and re-aimed when the
 target moves off it, so nearby viewers watch it move. In melee range
 (`NpcMeleeRange` 3u) it swings (the attack-animation ack above). **Leash:** past `NpcLeashRange` (45u) from
@@ -1066,6 +1066,50 @@ a new ring slot as the target moves: such a shuffle reverses its last walk, and 
 walk-back, which a beast has no animation for (the client logs `HACK_WalkBackStart but animation is empty` and the
 ape stalls until the next segment snaps it).
 Verified in-client (it moves + leashes + stops on de-aggro).
+
+### Chasers route round what is in their way
+
+Retail routes its chasers, and the routes run through fixed points. Over the corpus, 14,099 short NPC paths end
+within 8u of a player. 82% are straight two-point walks; the rest carry 3-10 points that bend up to 9.6u off the
+straight line. 68% of those corners sit exactly on a half-unit grid (no endpoint does), and 458 of the 2,029 distinct
+corners recur across separate chases: a server-side nav graph. The client does not ship it (RDB 1000069, once a
+candidate, is an image set), so `NavGrid` plans its own on the same half-unit grid over the baked terrain.
+
+- **The walk surface** is `TerrainService.Step`: one short step lands at the standing height (`StandingHeight`, so a
+  bridge deck or a rock keeps the walker on top), is refused for a rise over `MaxStepRise` or a drop over
+  `MaxStepDrop`, and is refused when the collision mesh crosses the walker's knee or chest along it. These limits are
+  ours; no capture pins them.
+- **The planner** checks the straight line first (`NavGrid.CanWalk`), and only when it is blocked runs A* over grid
+  points: eight-connected, a diagonal only with both its sides open, nodes keyed by height band so a bridge and the
+  trench beneath it are different places. The grid route is pulled taut, so a corner survives only where the straight
+  walk from the last one is blocked.
+- **The chase** (`WorldState.SteerAround`, inside `StepAndStream`, which the chase, the walk home, the escort follow and
+  a pet's approach all use) aims each segment at the route's next corner instead of the goal. A route is kept while
+  its goal stays within `SegmentReaimDistance` of where it was planned for. A route that cannot reach its goal is
+  walked to its end, and then the NPC walks straight at the goal, which is the behaviour without a planner. It does
+  not plan again for `NavShortfallReplanMs`.
+- Each segment is still a two-point path, ending at a corner rather than carrying the corners in one path as retail's
+  bent records do. The client walks it the same way, and it keeps the stream and the server's model in step
+  segment by segment.
+
+`--report chase-paths` replays the retail chase segments on the 12 maps with baked terrain through the planner:
+
+| | |
+|---|---|
+| straight retail segments the planner also walks straight | 5,258 of 5,953 (88.3%) |
+| ...of the other 695: routed round and reaching the end / ending short / no route | 409 / 125 / 161 |
+| bent retail segments whose straight line the planner also finds blocked | 942 of 1,282 (73.5%); line of sight alone: 27% |
+| ...of those, routes reaching the end | 728 |
+| our route length against retail's, reached routes | median 0.90, p90 0.98 |
+| a retail corner's distance from our route | median 1.35u, p90 4.34u |
+| straight-line check | median 0.02 ms, max 2.1 ms |
+| plan | median 1.0 ms, p99 57 ms, max 95 ms |
+
+The 125 "ending short" are why a short route ends in a straight walk rather than a stand: our surface blocks some
+lines retail walked, and a chaser frozen there would be worse than one pressing on. The remaining gap - retail bends
+round things the walk surface does not see, and walks lines it thinks blocked - is the baked surface, not the planner.
+Its collision grid (`RdbCollisionMesh`) is 4u cells with per-triangle bounding boxes, which is what makes a half-unit
+step cheap enough for the tick.
 
 ### Each attacker chases its own slot, and the ring is retail's
 

@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Faolan.Core.Database.Tables;
+using Faolan.GameServer.Combat;
+using Faolan.GameServer.World;
+using Xunit;
+
+namespace Faolan.Tests
+{
+	// The chase path planner (NavGrid) over a synthetic walk surface, and the chase that steers by it (WorldState).
+	public class NavGridTests
+	{
+		private const uint Map = 4010;
+
+		[Fact]
+		public void OpenGround_WalksStraight()
+		{
+			var nav = new NavGrid(new SyntheticSurface());
+
+			Assert.True(nav.CanWalk(Map, new Vector3(0, 0, 0), new Vector3(20, 0, 3)));
+		}
+
+		[Fact]
+		public void AWall_IsRoutedRoundAtItsEnd()
+		{
+			var surface = new SyntheticSurface().Wall(4, -6, 5, 6);
+			var nav = new NavGrid(surface);
+			var from = new Vector3(0, 0, 0);
+			var to = new Vector3(10, 0, 0);
+
+			Assert.False(nav.CanWalk(Map, from, to));
+			var route = nav.Plan(Map, from, to, 0.75f, out var reached);
+
+			Assert.True(reached);
+			Assert.NotNull(route);
+			AssertWalkable(nav, from, route);
+			Assert.True(Horizontal(route[^1], to) <= 0.75f);
+			// The way round is past an end of the wall, not through it.
+			Assert.Contains(route, c => MathF.Abs(c.Z) >= 6f);
+		}
+
+		[Fact]
+		public void AGapInAWall_IsTheWayThrough()
+		{
+			// A wall from z=-20 to z=20 with a gap at z in (2, 4): going round an end is a 40u detour, the gap a small one.
+			var surface = new SyntheticSurface().Wall(4, -20, 5, 2).Wall(4, 4, 5, 20);
+			var nav = new NavGrid(surface);
+			var from = new Vector3(0, 0, 0);
+			var route = nav.Plan(Map, from, new Vector3(10, 0, 0), 0.75f, out var reached)!;
+
+			Assert.True(reached);
+			AssertWalkable(nav, from, route);
+			Assert.All(route, c => Assert.InRange(c.Z, -1f, 5f));
+		}
+
+		[Fact]
+		public void ATrench_IsLeftByItsRamp_NotClimbedOutOfAtTheNearestWall()
+		{
+			// Ground at 0, a trench 3u deep along x in [0, 30] and z in [-2, 2], whose floor rises back to the ground
+			// over x in [24, 30]: the one way out.
+			var surface = new SyntheticSurface { Height = (x, z) => MathF.Abs(z) <= 2f && x is >= 0f and <= 30f
+				? x < 24f ? -3f : -3f + (x - 24f) / 2f
+				: 0f };
+			var nav = new NavGrid(surface);
+			var from = new Vector3(5, -3, 0);
+			var to = new Vector3(5, 0, 6); // straight up the trench side, 6u away
+
+			Assert.False(nav.CanWalk(Map, from, to));
+			var route = nav.Plan(Map, from, to, 0.75f, out var reached)!;
+
+			Assert.True(reached);
+			AssertWalkable(nav, from, route);
+			Assert.Contains(route, c => c.X >= 24f);
+		}
+
+		[Fact]
+		public void AnEnclosedGoal_EndsAtTheClosestReachablePoint()
+		{
+			var surface = new SyntheticSurface().Wall(8, -4, 9, 4).Wall(11, -4, 12, 4).Wall(8, -4, 12, -3).Wall(8, 3, 12, 4);
+			var nav = new NavGrid(surface);
+			var from = new Vector3(0, 0, 0);
+			var to = new Vector3(10, 0, 0);
+
+			var route = nav.Plan(Map, from, to, 0.75f, out var reached);
+
+			Assert.False(reached);
+			Assert.NotNull(route);
+			Assert.True(Horizontal(route![^1], to) < Horizontal(from, to) - 1f);
+		}
+
+		[Fact]
+		public void AChaser_NeverWalksThroughTheWall_AndStillReachesItsTarget()
+		{
+			var surface = new SyntheticSurface().Wall(4, -6, 5, 6);
+			var world = new WorldState(walkSurface: surface);
+			var zone = world.ZoneFor(Map);
+			var npc = WorldEntity.ForNpc(1, Map, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			zone.Add(npc);
+			zone.Add(new WorldEntity(2, Map, true, "P2", null!) { Position = new Vector3(10, 0, 0) });
+
+			var swung = false;
+			for (var i = 0; i < 200 && !swung; i++)
+			{
+				swung = world.Tick(0.1).Any(e => e.Type == WorldTickEffectType.NpcAttack);
+				Assert.False(surface.Blocked(npc.Position.X, npc.Position.Z), $"tick {i}: the chaser stands inside the wall at {npc.Position}");
+				if (npc.SegmentEnd is { } end)
+					Assert.True(new NavGrid(surface).CanWalk(Map, npc.Position, end), $"tick {i}: a segment from {npc.Position} to {end} crosses the wall");
+			}
+
+			Assert.True(swung, "the chaser should round the wall and reach swing range");
+		}
+
+		[Fact]
+		public void AChaser_OnOpenGround_PlansNoRoute()
+		{
+			var world = new WorldState(walkSurface: new SyntheticSurface());
+			var zone = world.ZoneFor(Map);
+			var npc = WorldEntity.ForNpc(1, Map, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			zone.Add(npc);
+			zone.Add(new WorldEntity(2, Map, true, "P2", null!) { Position = new Vector3(10, 0, 0) });
+
+			world.Tick(0.1);
+
+			Assert.NotNull(npc.SegmentEnd);
+			Assert.Null(npc.NavCorners);
+		}
+
+		private static void AssertWalkable(NavGrid nav, Vector3 from, IReadOnlyList<Vector3> corners)
+		{
+			var at = from;
+			foreach (var c in corners)
+			{
+				Assert.True(nav.CanWalk(Map, at, c), $"the leg {at} -> {c} is not walkable");
+				at = c;
+			}
+		}
+
+		private static float Horizontal(Vector3 a, Vector3 b)
+		{
+			return MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
+		}
+
+		// Flat ground (or the given height field) with axis-aligned walls, stepped under the same limits as the baked
+		// terrain (TerrainService.MaxStepRise / MaxStepDrop).
+		private sealed class SyntheticSurface : IWalkSurface
+		{
+			private readonly List<(float X0, float Z0, float X1, float Z1)> _walls = [];
+
+			public Func<float, float, float> Height { get; init; } = (_, _) => 0f;
+
+			public SyntheticSurface Wall(float x0, float z0, float x1, float z1)
+			{
+				_walls.Add((x0, z0, x1, z1));
+				return this;
+			}
+
+			public bool Blocked(float x, float z)
+			{
+				return _walls.Any(w => x >= w.X0 && x <= w.X1 && z >= w.Z0 && z <= w.Z1);
+			}
+
+			public bool Covers(uint mapId)
+			{
+				return true;
+			}
+
+			public float? Step(uint mapId, Vector3 from, float x, float z)
+			{
+				// Steps are at most a half-unit diagonal and every wall is a unit thick, so testing the landing point and
+				// the step's midpoint finds every wall a step meets.
+				if (Blocked(x, z) || Blocked((from.X + x) / 2f, (from.Z + z) / 2f))
+					return null;
+
+				var y = Height(x, z);
+				var rise = y - from.Y;
+				return rise > TerrainService.MaxStepRise || -rise > TerrainService.MaxStepDrop
+					? null
+					: y;
+			}
+		}
+	}
+}

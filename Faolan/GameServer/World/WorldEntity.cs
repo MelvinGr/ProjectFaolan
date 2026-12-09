@@ -724,6 +724,31 @@ namespace Faolan.GameServer.World
 		public double SegmentAge { get; set; }
 
 		/// <summary>
+		///     The corners still ahead on the route <see cref="NavGrid" /> planned round something between this NPC and
+		///     <see cref="NavGoal" />; null when it is walking straight. Each segment heads for the first corner.
+		/// </summary>
+		public List<Vector3>? NavCorners { get; set; }
+
+		/// <summary>The goal <see cref="NavCorners" /> was planned for: a goal that moves far from it re-plans.</summary>
+		public Vector3 NavGoal { get; set; }
+
+		/// <summary>
+		///     True when the planned route ends short of <see cref="NavGoal" /> because nothing reaches it. Once its last
+		///     corner is walked the NPC walks straight, and does not plan again until a while after this one.
+		/// </summary>
+		public bool NavGoalUnreachable { get; set; }
+
+		/// <summary>When the route was planned (<see cref="Environment.TickCount64" />), which paces re-planning after a route that ended short.</summary>
+		public long NavPlannedAtMs { get; set; }
+
+		/// <summary>Forgets the planned route, so the next segment checks the straight line again.</summary>
+		public void ClearNavRoute()
+		{
+			NavCorners = null;
+			NavGoalUnreachable = false;
+		}
+
+		/// <summary>
 		///     True while the segment in flight is a fan-out sidestep (<see cref="WorldState.FanOutSpot" />): a mob already
 		///     in swing range moving off another mob's body. It holds the swing until the step lands, so the client is not
 		///     asked to attack mid-walk.
@@ -754,6 +779,7 @@ namespace Faolan.GameServer.World
 			MoveTo = null;
 			FormationBoundTo = null;
 			EscortFacing = false;
+			ClearNavRoute();
 		}
 
 		// An escort's two modes (see WorldState's escort follow): walking in formation behind a moving player, or, once

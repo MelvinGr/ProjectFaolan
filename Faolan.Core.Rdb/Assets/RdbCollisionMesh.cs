@@ -64,7 +64,9 @@ namespace Faolan.Core.Rdb.Assets
 		private const uint ChunkMagic2 = 0x01234567;
 		private const int ChunkHeader = 16;
 		private const int PoseBytes = 16 * sizeof(float);
-		private const float CellSize = 16f; // World units per spatial-grid cell in X/Z: a few triangles per segment.
+		// World units per spatial-grid cell in X/Z. Fine enough that the path planner's half-unit steps (NavGrid) each test
+		// a town cell's handful of triangles rather than a 16u cell's thousands; a long sightline pays more lookups instead.
+		private const float CellSize = 4f;
 
 		/// <summary>Actor groups whose geometry does not hide what is behind it.</summary>
 		private static readonly HashSet<string> SeeThroughGroups = ["BoundedAreas", "Rivers"];
@@ -77,11 +79,27 @@ namespace Faolan.Core.Rdb.Assets
 
 		public int TriangleCount => _tris.Length / 3;
 
+		// Per triangle its bounding box, min x/y/z then max x/y/z: a segment that misses the box skips the exact test.
+		private readonly float[] _bounds;
+
 		private RdbCollisionMesh(float[] verts, int[] tris, Dictionary<long, List<int>> grid)
 		{
 			_verts = verts;
 			_tris = tris;
 			_grid = grid;
+			_bounds = new float[tris.Length / 3 * 6];
+			for (var t = 0; t < tris.Length / 3; t++)
+			{
+				var (aX, aY, aZ) = V(verts, tris[t * 3]);
+				var (bX, bY, bZ) = V(verts, tris[t * 3 + 1]);
+				var (cX, cY, cZ) = V(verts, tris[t * 3 + 2]);
+				_bounds[t * 6] = MathF.Min(aX, MathF.Min(bX, cX));
+				_bounds[t * 6 + 1] = MathF.Min(aY, MathF.Min(bY, cY));
+				_bounds[t * 6 + 2] = MathF.Min(aZ, MathF.Min(bZ, cZ));
+				_bounds[t * 6 + 3] = MathF.Max(aX, MathF.Max(bX, cX));
+				_bounds[t * 6 + 4] = MathF.Max(aY, MathF.Max(bY, cY));
+				_bounds[t * 6 + 5] = MathF.Max(aZ, MathF.Max(bZ, cZ));
+			}
 		}
 
 		/// <summary>
@@ -96,8 +114,18 @@ namespace Faolan.Core.Rdb.Assets
 			var minGz = Cell(MathF.Min(a.Z, b.Z));
 			var maxGz = Cell(MathF.Max(a.Z, b.Z));
 
+			var minX = MathF.Min(a.X, b.X);
+			var maxX = MathF.Max(a.X, b.X);
+			var minY = MathF.Min(a.Y, b.Y);
+			var maxY = MathF.Max(a.Y, b.Y);
+			var minZ = MathF.Min(a.Z, b.Z);
+			var maxZ = MathF.Max(a.Z, b.Z);
 			var dir = b - a;
-			var seen = new HashSet<int>();
+			// A triangle overlapping several cells is listed in each, so only a segment spanning cells can meet one twice;
+			// the path planner's half-unit steps almost never do, and skip the set it would otherwise allocate per call.
+			var seen = minGx == maxGx && minGz == maxGz
+				? null
+				: new HashSet<int>();
 			for (var gx = minGx; gx <= maxGx; gx++)
 			for (var gz = minGz; gz <= maxGz; gz++)
 			{
@@ -106,7 +134,13 @@ namespace Faolan.Core.Rdb.Assets
 
 				foreach (var t in list)
 				{
-					if (!seen.Add(t))
+					// The box test first: a town cell holds thousands of triangles, and a short step overlaps few of them.
+					var box = t * 6;
+					if (_bounds[box] > maxX || _bounds[box + 3] < minX || _bounds[box + 1] > maxY || _bounds[box + 4] < minY
+					    || _bounds[box + 2] > maxZ || _bounds[box + 5] < minZ)
+						continue;
+
+					if (seen != null && !seen.Add(t))
 						continue;
 
 					var (aX, aY, aZ) = V(_verts, _tris[t * 3]);

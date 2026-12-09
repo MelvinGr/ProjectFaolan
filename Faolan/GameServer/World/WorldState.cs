@@ -261,10 +261,22 @@ namespace Faolan.GameServer.World
 		// is recognisably ours in a capture.
 		private uint _nextPlayfieldToken = 0x00A00000;
 
-		public WorldState(TerrainService? terrain = null, ILogger? logger = null)
+		// Routes a chase, a return home or a follow round what is in its way (NavGrid). Null without a walk surface,
+		// which leaves every move a straight line.
+		private readonly NavGrid? _nav;
+
+		/// <param name="terrain">The baked terrain: ground snapping, line of sight and, through it, path planning.</param>
+		/// <param name="logger">For work that fails on a zone's loop with nobody awaiting it.</param>
+		/// <param name="walkSurface">
+		///     The surface the path planner walks, when it is not <paramref name="terrain" />: a test's synthetic map.
+		/// </param>
+		public WorldState(TerrainService? terrain = null, ILogger? logger = null, IWalkSurface? walkSurface = null)
 		{
 			_terrain = terrain;
 			_logger = logger;
+			_nav = (walkSurface ?? terrain) is { } surface
+				? new NavGrid(surface)
+				: null;
 		}
 
 		/// <summary>Every live zone (every instance of every map).</summary>
@@ -1237,6 +1249,23 @@ namespace Faolan.GameServer.World
 				    && (e.SegmentAge < SegmentReaimSeconds || HorizontalDistance(goal, e.SegmentGoal) <= SegmentReaimDistance))
 					return;
 
+				// Something in the way: head for the next corner of a route round it instead, as retail's chasers do. The
+				// segment ends at the corner (or MoveBroadcastSegment short of it), and the next one heads for the corner
+				// after.
+				if (SteerAround(e, goal))
+				{
+					var corner = e.NavCorners![0];
+					var cx = corner.X - e.Position.X;
+					var cz = corner.Z - e.Position.Z;
+					var toCorner = MathF.Sqrt(cx * cx + cz * cz);
+					var leg = MathF.Min(MoveBroadcastSegment, toCorner);
+					var legY = e.Position.Y + (corner.Y - e.Position.Y) * leg / toCorner;
+					e.SegmentGoal = goal;
+					EmitSegment(e, Grounded(e.MapId, new Vector3(e.Position.X + cx / toCorner * leg, legY, e.Position.Z + cz / toCorner * leg), legY),
+						moveType, target, timed: true);
+					return;
+				}
+
 				var length = MathF.Min(MoveBroadcastSegment, reach);
 				var y = targetY is { } destY
 					? e.Position.Y + (destY - e.Position.Y) * length / reach
@@ -2015,6 +2044,65 @@ namespace Faolan.GameServer.World
 			return _terrain?.StandingHeight(mapId, p.X, p.Z, hint, NpcGroundSnapTolerance) is { } ground && MathF.Abs(ground - hint) <= NpcGroundSnapTolerance
 				? p with { Y = ground }
 				: p;
+		}
+
+		// Below this, a move is a step into contact or a sidestep, never worth a route. Ours.
+		private const float NavMinDistance = 1f;
+
+		// How long after a plan that could not reach its goal the NPC walks straight before planning again. A plan into
+		// a dead end expands its whole budget, and a target walking about on a bridge above a trench would otherwise cost
+		// one every half second. Ours.
+		private const long NavShortfallReplanMs = 2000;
+
+		// A corner counts as walked once the NPC is this close to it.
+		private const float NavCornerReached = 0.25f;
+
+		// How close to its goal a route has to end. The goal is already the stopping point (the chase's contact range
+		// is taken off before it), so this only absorbs the half-unit grid.
+		private const float NavArriveWithin = 0.75f;
+
+		// Whether `e` must head for the first of WorldEntity.NavCorners rather than walk straight at `goal`. A route is
+		// planned once and kept while its goal stays within SegmentReaimDistance of where it was planned for, so a chase
+		// across open ground pays one straight-line check per segment and a detour pays one plan.
+		//
+		// A route that cannot reach its goal is walked to its end, and then the NPC walks straight at the goal - the
+		// behaviour without a planner - rather than standing. Standing would be right for a real dead end, but our walk
+		// surface also blocks some lines retail walked: over the corpus, 125 of 5,953 straight retail chase segments
+		// get a route that ends short (--report chase-paths), and a chaser frozen there is worse than one that presses
+		// on. In a trench, the route's end is already under the target, so the straight walk after it goes nowhere.
+		private bool SteerAround(WorldEntity e, Vector3 goal)
+		{
+			if (_nav == null || HorizontalDistance(e.Position, goal) < NavMinDistance)
+			{
+				e.ClearNavRoute();
+				return false;
+			}
+
+			if (e.NavCorners != null && HorizontalDistance(goal, e.NavGoal) <= SegmentReaimDistance)
+			{
+				while (e.NavCorners.Count > 0 && HorizontalDistance(e.Position, e.NavCorners[0]) <= NavCornerReached)
+					e.NavCorners.RemoveAt(0);
+				if (e.NavCorners.Count > 0)
+					return true;
+			}
+
+			// A plan that ended short spent much of its budget doing so: walk straight for a while, even toward a goal
+			// that has moved, rather than paying it again every segment.
+			if (e is { NavCorners.Count: 0, NavGoalUnreachable: true } && Environment.TickCount64 - e.NavPlannedAtMs < NavShortfallReplanMs)
+				return false;
+
+			e.ClearNavRoute();
+			if (_nav.CanWalk(e.MapId, e.Position, goal))
+				return false;
+
+			// Null when nowhere is even a unit closer, as for an NPC that spawned inside a prop: it walks straight.
+			var route = _nav.Plan(e.MapId, e.Position, goal, NavArriveWithin, out var reached) ?? [];
+			route.RemoveAll(c => HorizontalDistance(e.Position, c) <= NavCornerReached);
+			e.NavCorners = route;
+			e.NavGoal = goal;
+			e.NavGoalUnreachable = !reached;
+			e.NavPlannedAtMs = Environment.TickCount64;
+			return route.Count > 0;
 		}
 
 		private static float HorizontalDistance(Vector3 a, Vector3 b)

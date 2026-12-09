@@ -35,9 +35,37 @@ namespace Faolan.GameServer.World
 	///         matches the players' Y to within 0.5 units.
 	///     </para>
 	/// </remarks>
-	public sealed class TerrainService
+	public sealed class TerrainService : IWalkSurface
 	{
 		public const float EyeHeight = 1.5f; // lift both endpoints off the ground so you can see over small bumps
+
+		/// <summary>The most a walker climbs in one <see cref="Step" />.</summary>
+		/// <remarks>
+		///     Ours: no capture pins it. A step is the planner's half-unit cell (0.71 on a diagonal), so 0.75 is a slope
+		///     of about 55 degrees - a stair or a steep bank passes, a wall's footprint in the heightmap or a trench side
+		///     does not.
+		/// </remarks>
+		public const float MaxStepRise = 0.75f;
+
+		/// <summary>The most a walker drops in one <see cref="Step" />.</summary>
+		/// <remarks>
+		///     Ours, like <see cref="MaxStepRise" />, and deeper than it, because stepping down a bank is easier than
+		///     climbing it. A ledge deeper than this is a place a chaser routes around rather than walks off.
+		/// </remarks>
+		public const float MaxStepDrop = 1.25f;
+
+		/// <summary>
+		///     How far a step looks for the surface it lands on. Wide on purpose: the plain nearest cell is the answer, so
+		///     that a step off a ledge lands at the foot of it (and is refused as too deep) rather than being matched to
+		///     the rim a cell away (<c>RdbHeightmap.HeightNear</c>).
+		/// </summary>
+		private const float StepSnapTolerance = 5f;
+
+		/// <summary>
+		///     The heights above its feet at which a walker's body meets collision geometry: a knee, clear of a kerb or
+		///     a door sill, and a chest, which a railing, a fence or a cart reaches.
+		/// </summary>
+		private static readonly float[] BodyHeights = [0.5f, 1.4f];
 
 		/// <summary>
 		///     How far around a point <see cref="GroundHeightNear" /> may look for the surface the entity was standing
@@ -197,6 +225,45 @@ namespace Faolan.GameServer.World
 			return HasCollisionLineOfSight(mapId, from, to)
 				? LineOfSightBlocker.None
 				: LineOfSightBlocker.Collision;
+		}
+
+		/// <inheritdoc />
+		/// <remarks>True once the map's heightmap is loaded: the collision mesh alone cannot say where the ground is.</remarks>
+		public bool Covers(uint mapId)
+		{
+			EnsureLoaded(mapId);
+			return _heightmaps.ContainsKey(mapId);
+		}
+
+		/// <inheritdoc />
+		/// <remarks>
+		///     The landing height is <see cref="StandingHeight" /> at the walker's own height, so a walker on a bridge
+		///     deck or a rock stays on it and one beneath a canopy stays on the ground. The body test runs the walker's
+		///     knee and chest along the step against the collision mesh. A map with no heightmap answers every step as
+		///     level and open.
+		/// </remarks>
+		public float? Step(uint mapId, Vector3 from, float x, float z)
+		{
+			if (!Covers(mapId))
+				return from.Y;
+
+			if (StandingHeight(mapId, x, z, from.Y, StepSnapTolerance) is not { } landing)
+				return null; // off the grid: nothing to stand on
+
+			var rise = landing - from.Y;
+			if (rise > MaxStepRise || -rise > MaxStepDrop)
+				return null;
+
+			if (_collision.TryGetValue(mapId, out var col))
+			{
+				foreach (var lift in BodyHeights)
+				{
+					if (col.SegmentBlocked(new Vector3(from.X, from.Y + lift, from.Z), new Vector3(x, landing + lift, z)))
+						return null;
+				}
+			}
+
+			return landing;
 		}
 
 		/// <summary>

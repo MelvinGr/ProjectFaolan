@@ -780,6 +780,11 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   to the player, the mob's distance from its spawn, the height between them, and the time since each side last hit
   the other. Mob deaths do not sheathe and stay "still drawn". The numbers are in
   [combat.md](../subsystems/combat.md#npc-chase--aggro-movement).
+- **`chase-paths`** — replays every retail chase segment (an NPC `MoveTask` with one waypoint path under 25u that
+  ends within 8u of a player) on the maps with baked terrain through `NavGrid`, and reports how often the planner walks
+  straight where retail did, finds the line blocked where retail bent round something, how its routes compare in
+  length and corner placement, and what a straight-line check and a plan cost. Needs `Content:TerrainDir`. The numbers
+  are in [combat.md](../subsystems/combat.md#chasers-route-round-what-is-in-their-way).
 - **`melee-crowd`** — several mobs on one player take slots on a RING of about 1–1.5u around the target: dividing each
   crowd's closest walking pair by the ring factor `2*R*sin(pi/N)` gives an implied radius FLAT across crowd sizes
   (1.05, 1.03, 1.06, 0.96, 1.08 for four to eight mobs), where opportunistic packing would fall away with N. It does
