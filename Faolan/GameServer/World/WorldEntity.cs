@@ -755,6 +755,24 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public bool FanningOut { get; set; }
 
+		/// <summary>
+		///     How long a chaser has been within <see cref="WorldState.ChaseStuckDistance" /> of <see cref="ChaseAnchor" />;
+		///     at <see cref="WorldState.NpcChaseDeaggroDelaySeconds" /> it gives up and walks home.
+		/// </summary>
+		public double ChaseStuckSeconds { get; set; }
+
+		/// <summary>Where a chaser last stood when it last got somewhere (see <see cref="ChaseStuckSeconds" />).</summary>
+		public Vector3 ChaseAnchor { get; set; }
+
+		/// <summary>
+		///     The player this mob last gave a chase up on, and until when it does not pick them up again by sight
+		///     (<see cref="WorldState.NpcGaveUpSightIgnoreSeconds" />).
+		/// </summary>
+		public uint? GaveUpOn { get; set; }
+
+		/// <inheritdoc cref="GaveUpOn" />
+		public DateTimeOffset GaveUpUntil { get; set; }
+
 		// A move that has ended on the server with its StopIIR still to send, held until the segment in flight ends.
 		public bool StopPending { get; set; }
 

@@ -174,6 +174,19 @@ namespace Faolan.GameServer.World
 		// edge keep re-aggroing.
 		public const double NpcChaseDeaggroDelaySeconds = 5.0;
 
+		/// <summary>
+		///     How far a chaser has to move for it to count as getting somewhere; one that moves less than this in
+		///     <see cref="NpcChaseDeaggroDelaySeconds" /> while chasing gives up.
+		/// </summary>
+		internal const float ChaseStuckDistance = 1f;
+
+		/// <summary>
+		///     How long a mob that gave up a chase it could not make (<see cref="ChaseStuckDistance" />) does not pick the
+		///     same player up again by sight. Without it a mob back at its spawn with the player still in view gave up
+		///     and re-engaged on alternate ticks. A hit still engages it. Ours: no capture shows the case.
+		/// </summary>
+		internal const double NpcGaveUpSightIgnoreSeconds = 10;
+
 		// How long after the last hit the fight counts as still on for the anti-whittle full heal - below this a
 		// damaged mob does not reset its health, above it the fight is over and it heals to full.
 		//
@@ -957,11 +970,36 @@ namespace Faolan.GameServer.World
 				if (entity.SegmentEnd == null)
 					entity.FanningOut = false; // the sidestep has landed
 
-				if (horizontal > walkTo && targetDistance > attackRange)
+				var chasing = horizontal > walkTo && targetDistance > attackRange;
+				if (!chasing)
+				{
+					entity.ChaseStuckSeconds = 0;
+					entity.ChaseAnchor = entity.Position;
+				}
+
+				if (chasing)
 				{
 					entity.FanningOut = false;
 					StepAndStream(entity, dx, dz, horizontal, walkTo, WorldTickEffectType.NpcMove, target);
 					entity.FacingTargetHandle = null; // the walk replaced the bind on the client: bind again on arrival
+
+					// A chaser that gets nowhere - no route, the straight walk held at an edge, shuffling in place - gives
+					// up after retail's chase de-aggro delay and walks home. It keeps its target for as long as the leash
+					// allows, and the leash measures how far it has come, so without this a mob boxed in short of its
+					// target stood there for as long as the player stayed out of reach. Progress is its own movement
+					// (ChaseStuckDistance), not its target's distance: a mob keeping pace with a running player is moving.
+					if (HorizontalDistance(entity.Position, entity.ChaseAnchor) > ChaseStuckDistance)
+					{
+						entity.ChaseAnchor = entity.Position;
+						entity.ChaseStuckSeconds = 0;
+					}
+					else if ((entity.ChaseStuckSeconds += deltaSeconds) >= NpcChaseDeaggroDelaySeconds)
+					{
+						entity.ChaseStuckSeconds = 0;
+						entity.Route.Returning = true;
+						entity.GaveUpOn = target.Handle;
+						entity.GaveUpUntil = DateTimeOffset.UtcNow.AddSeconds(NpcGaveUpSightIgnoreSeconds);
+					}
 				}
 				// In swing range but standing inside another mob: one sidestep to the nearest free spot on the rings
 				// around the target, then it holds again. Only once the step it is on has landed, so the spots the
@@ -1792,6 +1830,8 @@ namespace Faolan.GameServer.World
 					continue;
 				if (sight && IgnoresByLevel(npc, player)) // grey: the mob lets a player far above it walk by
 					continue;
+				if (sight && npc.GaveUpOn == player.Handle && DateTimeOffset.UtcNow < npc.GaveUpUntil) // could not reach them
+					continue;
 				if (player.Vitals is { IsDead: true }) // a corpse is not a target
 					continue;
 				if (!npc.IsVisibleTo(player)) // a quest-gated NPC (e.g. Scavenger Tuut) must not aggro/attack a player it
@@ -2101,7 +2141,7 @@ namespace Faolan.GameServer.World
 		//
 		// A route that cannot reach its goal is walked to its end, and then the NPC walks straight at the goal - the
 		// behaviour without a planner - rather than standing. Standing would be right for a real dead end, but our walk
-		// surface also blocks a few lines retail walked: over the corpus, 24 of 5,953 straight retail chase segments
+		// surface also blocks a few lines retail walked: over the corpus, 14 of 5,953 straight retail chase segments
 		// get a route that ends short (--report chase-paths), and a chaser frozen there is worse than one that presses
 		// on. In a trench, the route's end is already under the target, so the straight walk after it goes nowhere.
 		private bool SteerAround(WorldEntity e, Vector3 goal)

@@ -1087,8 +1087,10 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
 - **A step judges the ground under it, and only a confirmed prop top.** The surface layer runs about 1u past a prop's
   real edge, and the ground snap's neighbour search (`RdbHeightmap.HeightNear`) gives a cell beside a wall the wall's
   height. Both made a ledge out over the trench at the corner of the wall top beside that bridge, and chasers cut the
-  corner along it and fell in. `Step` therefore takes the cell under the step, and `StandingHeight` takes a
-  surface-layer top only where the collision mesh has something solid within 1.5u of it.
+  corner along it and fell in. `Step` therefore takes the cell under the step (`TerrainService.StepGround`), searching
+  beside it only when that cell is far above the walker, a prop's footprint stored at the prop's height, never when
+  it is far below. `StandingHeight` takes a surface-layer top only where the collision mesh has something solid
+  within 1.5u of it.
 - **The planner** checks the straight line first (`NavGrid.CanWalk`), and only when it is blocked runs A* over grid
   points: eight-connected, a diagonal only with both its sides open, nodes keyed by height band so a bridge and the
   trench beneath it are different places. The grid route is pulled taut, so a corner survives only where the straight
@@ -1104,6 +1106,11 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
   than `MaxStepDrop` holds the NPC where it stands until the next tick. A line refused only for a wall still walks:
   the client stops the walker at the wall, but it would follow it over an edge, while the model's ground snap,
   borrowing the deck's height, kept it on top.
+- **A chaser that gets nowhere gives up.** One that moves less than `ChaseStuckDistance` (1u) in
+  `NpcChaseDeaggroDelaySeconds` (retail's chase de-aggro delay, 5s) while chasing turns for home, and does not pick
+  the same player up by sight for `NpcGaveUpSightIgnoreSeconds` (10s, ours); a hit still engages it. A mob keeps its
+  target until the leash, which measures how far it has come, so without this one boxed in short of its target
+  stood engaged for as long as the player stayed out of reach.
 - **A patroller rejoins its beat by the planner.** Its beat goes to the client as one path from where it stands,
   which the client walks straight, so a patroller that dropped its target where the line back to its beat crosses a
   drop first walks to the waypoint streamed, as a chase is, and the beat goes out once that line is clear.
@@ -1115,16 +1122,16 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
 
 | | |
 |---|---|
-| straight retail segments the planner also walks straight | 5,625 of 5,953 (94.5%) |
-| ...of the other 328: routed round and reaching the end / ending short / no route | 287 / 24 / 17 |
-| bent retail segments whose straight line the planner also finds blocked | 885 of 1,282 (69.0%); line of sight alone: 27% |
-| ...of those, routes reaching the end | 826 (93.3%) |
+| straight retail segments the planner also walks straight | 5,664 of 5,953 (95.1%) |
+| ...of the other 289: routed round and reaching the end / ending short / no route | 269 / 14 / 6 |
+| bent retail segments whose straight line the planner also finds blocked | 873 of 1,282 (68.1%); line of sight alone: 27% |
+| ...of those, routes reaching the end | 836 (95.8%) |
 | our route length against retail's, reached routes | median 0.89, p90 0.97 |
-| a retail corner's distance from our route | median 1.33u, p90 3.67u |
-| straight-line check | median 0.03 ms, max 4.8 ms |
-| plan | median 2.3 ms, p99 63 ms, max 152 ms |
+| a retail corner's distance from our route | median 1.29u, p90 3.67u |
+| straight-line check | median 0.04 ms, max 11 ms |
+| plan | median 2.3 ms, p99 53 ms, max 168 ms |
 
-The 24 "ending short" are why a short route ends in a straight walk rather than a stand: our surface still blocks a
+The 14 "ending short" are why a short route ends in a straight walk rather than a stand: our surface still blocks a
 few lines retail walked, and a chaser frozen there would be worse than one pressing on. The remaining gap - retail bends
 round things the walk surface does not see, and walks lines it thinks blocked - is the baked surface, not the planner.
 Its collision grid (`RdbCollisionMesh`) is 4u cells with per-triangle bounding boxes, which is what makes a half-unit

@@ -170,13 +170,13 @@ namespace Faolan.GameServer.World
 		///     under a tree stays on the ground. A floor in the collision mesh near <paramref name="nearY" /> wins the
 		///     same way. Without either this is <see cref="GroundHeightNear" />.
 		/// </remarks>
-		/// <param name="groundRadius">
-		///     How far <see cref="GroundHeightNear" /> may look for a ground cell nearer <paramref name="nearY" />; 0 takes
-		///     the cell under the point. A walk step passes 0 (see <see cref="Step" />).
+		/// <param name="step">
+		///     A footstep (<see cref="Step" />): the neighbour search of <see cref="GroundHeightNear" /> runs only when
+		///     the cell under the point is far above <paramref name="nearY" />, never when it is far below.
 		/// </param>
-		public float? StandingHeight(uint mapId, float x, float z, float nearY, float tolerance, float groundRadius = GroundSampleRadius)
+		public float? StandingHeight(uint mapId, float x, float z, float nearY, float tolerance, bool step = false)
 		{
-			var ground = GroundHeightNear(mapId, x, z, nearY, tolerance, groundRadius);
+			var ground = step ? StepGround(mapId, x, z, nearY, tolerance) : GroundHeightNear(mapId, x, z, nearY, tolerance);
 			if (ground is not { } g)
 				return null;
 
@@ -223,6 +223,25 @@ namespace Faolan.GameServer.World
 		///     only a wall does not.
 		/// </summary>
 		private const float SurfaceBackingMinNormalY = 0.2f;
+
+		/// <summary>
+		///     The ground under a footstep: the cell under it, unless that cell stands far above the walker.
+		/// </summary>
+		/// <remarks>
+		///     The heightmap gives a prop's footprint its own height, and the search beside it
+		///     (<see cref="GroundHeightNear" />) corrects that in both directions. Only one is right for a footstep. A
+		///     cell far above the walker is a prop standing in it, a building's corner or a trunk, and the walker is on
+		///     the ground beside it: without the search a pirate beside one on City of Tortage (4020) read 174 under a
+		///     153.9 foot on every side, was boxed in, and stood there until the player came back. A cell far below is a
+		///     drop, and the search would lend it the wall's height beside it: the ledge 1u out over the trench at the
+		///     corner of the wall top by the trench bridge, which chasers cut along and fell off.
+		/// </remarks>
+		private float? StepGround(uint mapId, float x, float z, float nearY, float tolerance)
+		{
+			return GroundHeight(mapId, x, z) is { } cell && cell > nearY + tolerance
+				? GroundHeightNear(mapId, x, z, nearY, tolerance)
+				: GroundHeight(mapId, x, z);
+		}
 
 		/// <summary>
 		///     How far over the height it is looking near <see cref="StandingHeight" /> takes a collision floor: about a
@@ -292,19 +311,14 @@ namespace Faolan.GameServer.World
 		///     deck or a rock stays on it and one beneath a canopy stays on the ground. The body test runs the walker's
 		///     knee and chest along the step against the collision mesh. A map with no heightmap answers every step as
 		///     level and open.
-		///     <para>
-		///         The ground is the cell under the step, never a neighbour borrowed by <see cref="GroundHeightNear" />:
-		///         that search puts a cell beside a wall at the wall's height, which is right for dropping loot and wrong
-		///         for a footstep. At the corner of the wall top beside the City of Tortage (4020) trench bridge it read
-		///         a ledge 1u out over the trench, and chasers cut the corner along it and fell in.
-		///     </para>
+		///     <para>The ground under the step is <see cref="StepGround" />: a prop's footprint is looked past, a drop is not.</para>
 		/// </remarks>
 		public float? Step(uint mapId, Vector3 from, float x, float z)
 		{
 			if (!Covers(mapId))
 				return from.Y;
 
-			if (StandingHeight(mapId, x, z, from.Y, StepSnapTolerance, 0f) is not { } landing)
+			if (StandingHeight(mapId, x, z, from.Y, StepSnapTolerance, step: true) is not { } landing)
 				return null; // off the grid: nothing to stand on
 
 			var rise = landing - from.Y;
@@ -328,7 +342,7 @@ namespace Faolan.GameServer.World
 		public float? Land(uint mapId, Vector3 from, float x, float z)
 		{
 			return Covers(mapId)
-				? StandingHeight(mapId, x, z, from.Y, StepSnapTolerance, 0f)
+				? StandingHeight(mapId, x, z, from.Y, StepSnapTolerance, step: true)
 				: from.Y;
 		}
 

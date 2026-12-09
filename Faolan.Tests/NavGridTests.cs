@@ -183,6 +183,28 @@ namespace Faolan.Tests
 			}
 		}
 
+		// The same chaser, left there: with no move it can make it gives up after retail's chase de-aggro delay and turns
+		// for home rather than standing engaged for as long as the player stays out of reach.
+		[Fact]
+		public void AChaserThatCannotMove_GivesUpAfterTheDeaggroDelay()
+		{
+			var surface = new SyntheticSurface { Height = (_, z) => MathF.Abs(z) <= 2f ? 0f : -5f };
+			var world = new WorldState(walkSurface: surface);
+			var zone = world.ZoneFor(Map);
+			var npc = WorldEntity.ForNpc(1, Map, new Vector3(0, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			zone.Add(npc);
+			zone.Add(new WorldEntity(2, Map, true, "P2", null!) { Position = new Vector3(0, -5, 6) });
+
+			world.Tick(0.1);
+			Assert.True(npc.InCombat);
+			for (var i = 0; i < (int)(WorldState.NpcChaseDeaggroDelaySeconds / 0.1) + 5; i++)
+				world.Tick(0.1);
+
+			Assert.False(npc.InCombat, $"a chaser boxed in short of its target should give up: at {npc.Position} seg {npc.SegmentEnd} stuck {npc.ChaseStuckSeconds} returning {npc.Route.Returning} corners {npc.NavCorners?.Count}");
+			Assert.True(MathF.Abs(npc.Position.Z) <= 2f, $"and not step off the deck doing it: {npc.Position}");
+		}
+
 		[Fact]
 		public void FallsOff_IsADrop_NotAWall()
 		{

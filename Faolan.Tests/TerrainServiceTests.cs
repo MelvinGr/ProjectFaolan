@@ -268,6 +268,19 @@ namespace Faolan.Tests
 			Assert.Equal(top, terrain.Step(MapId, new Vector3(20, top, 32), 21, 32) ?? float.NaN);
 		}
 
+		// A prop's footprint in the heightmap (a building corner or a trunk, stored at its own height): a walker standing
+		// in it is on the ground beside the prop, and its steps find that ground rather than a wall on every side (the
+		// City of Tortage pirate that read 174 under a 153.9 foot and stood boxed in until the player came back).
+		[Fact]
+		public void A_Step_Inside_A_Props_Footprint_Finds_The_Ground_Beside_It()
+		{
+			const float prop = Ground + 20;
+			var terrain = Bake(Flat((gx, gz) => gx == 20 && gz == 32 ? prop : Ground), []);
+
+			Assert.Equal(Ground, terrain.Step(MapId, new Vector3(19.6f, Ground, 32), 20f, 32) ?? float.NaN);
+			Assert.Equal(Ground, terrain.Step(MapId, new Vector3(20f, Ground, 32), 20.4f, 32) ?? float.NaN);
+		}
+
 		private TerrainService Bake(byte[] heightmap, byte[] collision, byte[]? surface = null)
 		{
 			using (var fs = File.Create(Path.Combine(_dir, $"{MapId}{TerrainFile.Extension}")))
