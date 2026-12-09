@@ -511,8 +511,18 @@ this even though it names no direction *ability*:
 **Five zones, three guards.** The wire alphabet is `SwingDirection` — Upper Left, Upper Right, Overhead, Lower
 Left, Lower Right → `0xC9`..`0xCD` — and the rose that *guards* them is three arcs wide. That is not a modelling
 compromise; it is retail's shape, and the collapse is the client's own: `FUN_005edd90` rewrites `0xCC` → `0xC9`
-and `0xCD` → `0xCA`, folding each lower zone onto the upper one **on its own side**. So `CombatShieldRose.ArcOf`
-maps Lower Left → `Left`, Lower Right → `Right`, Overhead → `Mid`.
+and `0xCD` → `0xCA`, folding each lower zone onto the upper one **on its own side**.
+
+**The sides cross.** A zone is named from the attacker's side and an arc from the defender's, so
+`CombatShieldRose.ArcOf` maps Upper/Lower Left → the defender's `Right` arc (the rose's units digit), Upper/Lower
+Right → `Left` (the hundreds digit) and Overhead → `Mid`. Retail's punches measure it: at one puncher level each lands
+one rose step (x1.2 / x1.0 / x0.67 / x0.34 for 0-3 shields) of a single value, so each states how many shields
+covered the arc it struck. Against the victim's last `CombatShieldIIR` the crossed mapping predicts that count for
+423 of 426 punches and the uncrossed one for 343. Over the whole corpus it is also the best mapping for player
+swings (757 of 965, armed rolls blurring the step) and for NPC swings on a player in the three upper and overhead
+zones.
+[V2: multiclass_login_unarmed-punches_level1-80.tshark.json frame 161801]
+[V3: CombatShieldRoseTests.ArcOf_FoldsEachLowerZoneOntoItsOwnSide]
 
 That same fold is retail's progression rule — a character swings in three directions and unlocks the two lower
 zones at level 40 (`0x28`, the threshold the fold is gated on) — which is why every captured *player* swing
