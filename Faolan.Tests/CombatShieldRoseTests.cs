@@ -104,8 +104,8 @@ namespace Faolan.Tests
 			}
 		}
 
-		[Theory, InlineData(769094u, ShieldArc.Left), InlineData(769096u, ShieldArc.Left), InlineData(769095u, ShieldArc.Right),
-		 InlineData(769097u, ShieldArc.Right), InlineData(769099u, ShieldArc.Mid)]
+		[Theory, InlineData(769094u, ShieldArc.Right), InlineData(769096u, ShieldArc.Right), InlineData(769095u, ShieldArc.Left),
+		 InlineData(769097u, ShieldArc.Left), InlineData(769099u, ShieldArc.Mid)]
 		public void ArcFor_MapsTheDirectionAbilitiesToTheirArc(uint abilityId, ShieldArc expected)
 		{
 			Assert.Equal(expected, CombatShieldRose.ArcFor(abilityId));
@@ -236,13 +236,13 @@ namespace Faolan.Tests
 			Assert.InRange(upper / (double)(upper + lower), 0.57, 0.595);
 		}
 
-		// The client's own collapse (`FUN_005edd90` folds Lower Left -> Upper Left and Lower Right -> Upper Right):
-		// a lower zone is guarded by the arc on its own side, which is what lets three shields cover five zones.
+		// The client's own collapse (`FUN_005edd90` folds Lower Left -> Upper Left and Lower Right -> Upper Right), on the
+		// defender's crossed side: a swing from the attacker's left meets the defender's right arc.
 		[Theory]
-		[InlineData(SwingDirection.UpperLeft, ShieldArc.Left)]
-		[InlineData(SwingDirection.LowerLeft, ShieldArc.Left)]
-		[InlineData(SwingDirection.UpperRight, ShieldArc.Right)]
-		[InlineData(SwingDirection.LowerRight, ShieldArc.Right)]
+		[InlineData(SwingDirection.UpperLeft, ShieldArc.Right)]
+		[InlineData(SwingDirection.LowerLeft, ShieldArc.Right)]
+		[InlineData(SwingDirection.UpperRight, ShieldArc.Left)]
+		[InlineData(SwingDirection.LowerRight, ShieldArc.Left)]
 		[InlineData(SwingDirection.Overhead, ShieldArc.Mid)]
 		public void ArcOf_FoldsEachLowerZoneOntoItsOwnSide(SwingDirection direction, ShieldArc expected)
 		{
