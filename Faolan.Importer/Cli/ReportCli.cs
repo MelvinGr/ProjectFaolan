@@ -679,6 +679,11 @@ namespace Faolan.Importer.Cli
 				NpcDebuff(ctx.Captures);
 				return 0;
 			}),
+			new("aggro-levels", "Retail's first engagements and close passes of aggressive mobs, by mob level minus player level - does a mob far below the player start a fight? The evidence behind WorldState.IgnoresByLevel.", Needs.Captures, async ctx =>
+			{
+				AggroLevels(ctx.Captures);
+				return 0;
+			}),
 			new("melee-crowd", "", Needs.Captures, async ctx =>
 			{
 				MeleeCrowd(ctx.Captures);

@@ -108,6 +108,29 @@ namespace Faolan.GameServer.World
 		// higher tier, applied in NearestPlayerInRange when the assets are available. ~6u is one storey.
 		public const float NpcAggroVerticalRange = 6f;
 
+		/// <summary>
+		///     How many levels below a player a mob has to be before it no longer starts a fight with them on sight: the
+		///     grey-name gap.
+		/// </summary>
+		/// <remarks>
+		///     Measured with <c>--report aggro-levels</c> over every retail capture: of 211 times a player walked inside an
+		///     aggressive mob's sight range with the mob 8 or more levels below, none drew aggro, while at 7 below
+		///     retail still engaged (4 engagements, 3 of 38 passes) and closer gaps engaged 4-17% of passes. It is the
+		///     same cut as the kill-reward grey rule (<c>AlternateAdvancementRules</c>: player level minus eight pays
+		///     nothing). Only sight is gated: a grey mob still fights back when hit and still answers a packmate's call
+		///     for help - the same captures show 7-11-below mobs joining the moment the player struck one of their pack.
+		/// </remarks>
+		public const uint NpcGreyLevelGap = 8;
+
+		/// <summary>
+		///     Whether <paramref name="npc" /> is too far below <paramref name="player" /> to aggro them on sight
+		///     (<see cref="NpcGreyLevelGap" />). An unknown level (0) on either side never gates.
+		/// </summary>
+		internal static bool IgnoresByLevel(WorldEntity npc, WorldEntity player)
+		{
+			return npc.Level > 0 && player.Level > 0 && npc.Level + NpcGreyLevelGap <= player.Level;
+		}
+
 		// How close a chasing NPC actually walks up to its target (well inside NpcMeleeRange so it reaches contact and
 		// stays comfortably in swing range, not hovering exactly on the swing boundary where a drifting target leaves
 		// it perpetually a step away and never swinging). Must be < NpcMeleeRange.
@@ -633,7 +656,7 @@ namespace Faolan.GameServer.World
 				// because a lure is not hostile and would otherwise never look at players at all.
 				if (entity.Presentation.EncounterBossTemplateId != null)
 				{
-					var approaching = NearestPlayerInRange(zone, entity, MathF.Max(entity.Presentation.EncounterBarkRadius, entity.Presentation.EncounterTriggerRadius));
+					var approaching = NearestPlayerInRange(zone, entity, MathF.Max(entity.Presentation.EncounterBarkRadius, entity.Presentation.EncounterTriggerRadius), sight: false);
 					if (approaching != null)
 					{
 						var edx = approaching.Position.X - entity.Position.X;
@@ -1691,14 +1714,18 @@ namespace Faolan.GameServer.World
 			return (_terrain == null || _terrain.HasLineOfSight(zone.MapId, from, to)) && !zone.BreakableBlocksSight(from, to);
 		}
 
-		// The closest player within `range` of the NPC (its aggro target), or null if none.
-		private WorldEntity? NearestPlayerInRange(Zone zone, WorldEntity npc, float range)
+		// The closest player within `range` of the NPC (its aggro target), or null if none. `sight` is the aggro question
+		// and skips a player the NPC is too far below to notice (IgnoresByLevel); an encounter's trigger radius is not
+		// aggro and passes false.
+		private WorldEntity? NearestPlayerInRange(Zone zone, WorldEntity npc, float range, bool sight = true)
 		{
 			WorldEntity? nearest = null;
 			var nearestDist = float.MaxValue;
 			foreach (var player in zone.PlayersInRange(npc.Position, range))
 			{
 				if (player.Invisible) // .invisible: a hidden player draws no aggro
+					continue;
+				if (sight && IgnoresByLevel(npc, player)) // grey: the mob lets a player far above it walk by
 					continue;
 				if (player.Vitals is { IsDead: true }) // a corpse is not a target
 					continue;
