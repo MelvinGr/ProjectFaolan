@@ -259,9 +259,12 @@ namespace Faolan.GameServer.Behavior
 						// The finisher only lands if the swing carrying it did, so a swing the reach gate refuses cannot
 						// deliver the combo's spell. The step tracking above is deliberately still advanced on a miss:
 						// the client counts the step it pressed either way, and desyncing the two ends would be worse.
-						var landed = await _combat.SendNormalAttackResponse(client, rawPayload, targetHandle, args.CommandqueueClientId, combo);
+						// A finisher's spell is rolled first: whether swing and spell together kill decides whether the
+						// finisher is a fatality, which its ack has to announce.
+						var finisherDamage = combo is { IsFinisher: true } ? await _comboFinisher.RollDamage(client, combo) : 0;
+						var landed = await _combat.SendNormalAttackResponse(client, rawPayload, targetHandle, args.CommandqueueClientId, combo, finisherDamage);
 						if (landed && combo is { IsFinisher: true })
-							await _comboFinisher.Deliver(client, combo, targetHandle);
+							await _comboFinisher.Deliver(client, combo, targetHandle, finisherDamage);
 
 						break;
 					}

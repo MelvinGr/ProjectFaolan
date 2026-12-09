@@ -1511,8 +1511,10 @@ model. A killer with no world entity gets an ordinary kill rather than an execut
 posed at the killer's position.
 
 `CombatService.AnnounceFatality` rolls it on a lethal finisher (`FatalityService.ChooseMelee`: the level's chance,
-then a group and entry), sends the first frame, and marks the victim `WorldEntity.BeingExecuted`, which keeps the
-world tick and every other hit off it; `ScheduleFatalityKill` lands the blow and the burst after the delay. A melee
+then a group and entry). Lethal counts the finisher's whole damage: its swing and its combo spell, which
+`ComboFinisher.RollDamage` rolls before the ack and `ComboFinisher.Deliver` then lands, since on this server the spell
+carries most of a finisher's damage. It then sends the first frame and marks the victim `WorldEntity.BeingExecuted`,
+which keeps the world tick and every other hit off it; `ScheduleFatalityKill` lands the blow and the burst after the delay. A melee
 kill that was not announced is an ordinary death: the burst-only roll is for spell kills.
 
 **Frozen Hatred's pet.** The necro spell `4377207` applies buff `4377209`, and its tooltip reads: *"When you

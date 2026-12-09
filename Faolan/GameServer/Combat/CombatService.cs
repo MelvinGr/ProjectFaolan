@@ -283,11 +283,29 @@ namespace Faolan.GameServer.Combat
 		///     whole-combo damage its feats grant, which is a property of the combo rather than of the spell and so
 		///     cannot be read off the caster here.
 		/// </param>
+		/// <param name="rolledDamage">
+		///     The damage, already rolled by <see cref="RollOffensiveSpellDamage" />; null rolls it here. A combo finisher
+		///     rolls its spell ahead of the swing's ack, because whether the finisher kills decides whether it is a
+		///     fatality, and the same number then lands.
+		/// </param>
 		public async Task ResolveOffensiveCast(INetworkClient client, uint casterHandle, uint targetHandle, uint spellId, int extraPercentHundredths = 0,
-			SpellModifiers? modifiers = null)
+			SpellModifiers? modifiers = null, int? rolledDamage = null)
 		{
 			var caster = _sim.PlayerWorldEntity(client);
 			caster?.LastCombatAt = DateTimeOffset.UtcNow; // casting at a target -> in combat
+			var damage = rolledDamage ?? await RollOffensiveSpellDamage(client, spellId, extraPercentHundredths, modifiers);
+
+			await ApplyDamage(client, targetHandle, damage, $"spell {spellId} from 0x{casterHandle:X8}",
+				() => SendSpellDamageNumber(client, targetHandle, casterHandle, damage, spellId));
+		}
+
+		/// <summary>
+		///     Rolls an offensive spell's damage for this caster: the spell's stated hit scaled by the caster's magic
+		///     damage and boosts, then the spell's crit.
+		/// </summary>
+		public async Task<int> RollOffensiveSpellDamage(INetworkClient client, uint spellId, int extraPercentHundredths = 0, SpellModifiers? modifiers = null)
+		{
+			var caster = _sim.PlayerWorldEntity(client);
 			var casterLevel = client.Session.Character.Level;
 			var damage = CombatResolver.ResolveSpellDamage(spellId, casterLevel, caster?.MagicDamageFor(spellId) ?? 0, (caster?.SpellBoost(spellId) ?? 0) + extraPercentHundredths,
 				await SpellStatedHit(spellId, casterLevel, Random.Shared.Next(101)));
@@ -310,8 +328,7 @@ namespace Faolan.GameServer.Combat
 			if (critChanceHundredths > 0 && Random.Shared.Next(SpellCritRollScale) < critChanceHundredths)
 				damage = CombatResolver.ApplySpellCritDamage(damage, spellCritDamage, caster?.CriticalDamageRating ?? 0);
 
-			await ApplyDamage(client, targetHandle, damage, $"spell {spellId} from 0x{casterHandle:X8}",
-				() => SendSpellDamageNumber(client, targetHandle, casterHandle, damage, spellId));
+			return damage;
 		}
 
 		/// <summary>
@@ -380,7 +397,12 @@ namespace Faolan.GameServer.Combat
 		///     Whether the swing landed, so the caller can gate what rides on it - the combo finisher in particular,
 		///     which is a separate op in the inbound handler and must not deliver the combo's spell on a refused swing.
 		/// </returns>
-		public async Task<bool> SendNormalAttackResponse(INetworkClient client, byte[] rawPayload, uint targetHandle, uint mode = 0, ComboSwing? combo = null)
+		/// <param name="finisherSpellDamage">
+		///     A combo finisher's spell damage, rolled ahead (<see cref="ComboFinisher.RollDamage" />), which lands right
+		///     after this swing. It counts towards whether the finisher kills, and so whether it is a fatality.
+		/// </param>
+		public async Task<bool> SendNormalAttackResponse(INetworkClient client, byte[] rawPayload, uint targetHandle, uint mode = 0, ComboSwing? combo = null,
+			int finisherSpellDamage = 0)
 		{
 			// rawPayload = [bodyLen u32][subop u32][c350 u32][instance u32][seq u16][behaviorId u32][argsLen u32][args][reqTail]
 			if (rawPayload.Length < 26)
@@ -477,7 +499,7 @@ namespace Faolan.GameServer.Combat
 
 			// A killing combo finisher may be a fatality, and the client has to hear it here, in the finisher's ack,
 			// to play the execution: see AnnounceFatality.
-			var execution = await AnnounceFatality(client, combo, attackerEntity, defenderEntity, damage);
+			var execution = await AnnounceFatality(client, combo, attackerEntity, defenderEntity, damage + (uint)Math.Max(0, finisherSpellDamage));
 
 			// 1) BehaviorControlCenterIIR ack - releases the swing. The record (header, echoed args, the result block
 			// naming the victim and then each cleave secondary) is BehaviorAcks.HitResultAck's. Its damage is on the wire
@@ -528,6 +550,7 @@ namespace Faolan.GameServer.Combat
 		///         execution posed at a stand-in spot.
 		///     </para>
 		/// </remarks>
+		/// <param name="damage">The finisher's whole damage: the swing's and its combo spell's.</param>
 		private async Task<MeleeExecution?> AnnounceFatality(INetworkClient client, ComboSwing? combo, WorldEntity? killer, WorldEntity? victim, uint damage)
 		{
 			if (combo is not { IsFinisher: true } || _fatality == null)
