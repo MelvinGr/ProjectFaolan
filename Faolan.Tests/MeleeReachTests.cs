@@ -64,11 +64,10 @@ namespace Faolan.Tests
 			Assert.Equal(MeleeReach.InReach, CombatTargeting.ResolveSwingReach(world, attacker, 2, out _));
 		}
 
-		// The reach is measured in three dimensions, so a mob on the ledge directly above you is as unreachable as one
-		// the same distance away on the flat. (The cleave cone ignores height on purpose - that is a compass arc - but
-		// the distance a blade travels is not a compass question.)
+		// The reach is a ground distance, but height is bounded on its own by the same reach, so a mob on the ledge
+		// directly above you is out of reach even though it stands at zero ground distance.
 		[Fact]
-		public void HeightCountsTowardTheDistance()
+		public void ATargetOnALedgeAbove_IsTooFar()
 		{
 			var world = new WorldState();
 			var attacker = Place(world, 1, true, 0, 0);
@@ -76,6 +75,20 @@ namespace Faolan.Tests
 			target.Position = new Vector3(0, CombatTargeting.SwingReach + 5f, 0);
 
 			Assert.Equal(MeleeReach.TooFar, CombatTargeting.ResolveSwingReach(world, attacker, 2, out _));
+		}
+
+		// Retail's reach was measured on the ground plane, so a target down a slope is reached at the same ground
+		// distance as on the flat: 3.9u out and 2u lower is 4.4u in 3-D, but still in reach.
+		[Fact]
+		public void ATargetDownASlope_IsReachedAtTheFlatDistance()
+		{
+			var world = new WorldState();
+			var attacker = Place(world, 1, true, 0, 0);
+			var target = Place(world, 2, false, 0, 3.9f);
+			target.Position = target.Position with { Y = -2f };
+
+			Assert.Equal(MeleeReach.InReach, CombatTargeting.ResolveSwingReach(world, attacker, 2, out var distance));
+			Assert.Equal(3.9f, distance, 3);
 		}
 
 		// A target in another copy of the same map is not reachable - the instancing split is what stops one player's
@@ -130,8 +143,9 @@ namespace Faolan.Tests
 			Assert.Equal(MeleeReach.InReach, CombatTargeting.ResolveSwingReach(world, attacker, 2, out _));
 		}
 
-		// A target in contact is hit whatever the angle: retail lands 89-100% of swings at targets under 1u in every
-		// 15-degree bin, behind included.
+		// A target in contact is hit whatever the angle: retail lands 86% (44 of 51) of swings more than 50 degrees off
+		// facing at targets under 1u, against 26% at 1-2u, behind the attacker included (`--report melee-facing`,
+		// CONTACT-EDGE and CONTACT).
 		[Fact]
 		public void ATargetInContact_IsHitFromAnyAngle()
 		{

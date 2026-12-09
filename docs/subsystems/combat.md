@@ -475,7 +475,7 @@ player's facing off its uploaded `CharDCMove` and the distance and bearing to th
 
 | distance to a target within 45° of facing | swings | damaged |
 |---|---|---|
-| 1.0–3.0 u | 5,608 | 97–99% |
+| 1.0–3.0 u | 5,608 | 96–99% |
 | 3.0–3.5 u | 150 | 85% |
 | 3.5–4.0 u | 71 | 82% |
 | 4.0–4.5 u | 33 | 36% |
@@ -491,13 +491,32 @@ player's facing off its uploaded `CharDCMove` and the distance and bearing to th
 So `SwingReach` is **4 u** and `SwingHalfAngleDegrees` is **±50°**. A target in reach but outside the arc is
 `MeleeReach.NotFacing`, answered as an air swing like the other refusals. Selecting a target does not aim the swing:
 when retail's swing misses an out-of-arc target, its ack lists no victim or only other mobs in front of the player,
-never the target at zero damage, so this is geometry and not a miss roll. Inside `ContactDistance` (1 u) the arc does
-not apply: retail lands 89–100% of swings at a target under 1 u in every 15° bin, behind the player included. The hits
-that remain past 4 u and past 50° are mostly chasing mobs, whose tracked position is the destination of their walk
-rather than where they stood. Retail resolves an out-of-arc swing into the mobs in front instead; ours answers it as
-an air swing. Nothing shipped states a weapon-dependent reach, and the corpus is too thin per weapon type to measure one.
+never the target at zero damage, so this is geometry and not a miss roll. The hits that remain past 4 u and past 50°
+are mostly chasing mobs, whose tracked position is the destination of their walk rather than where they stood. Retail
+resolves an out-of-arc swing into the mobs in front instead; ours answers it as an air swing. Nothing shipped states a
+weapon-dependent reach, and the corpus is too thin per weapon type to measure one.
+
+**Contact.** Inside `ContactDistance` (1 u) the arc does not apply. The report's CONTACT-EDGE table takes the swings
+more than 50° off facing and bins them by distance:
+
+| distance (when sent) | swings | damaged |
+|---|---|---|
+| 0–1 u (four 0.25 u bins) | 51 | 44 (86%; 67–100% per bin) |
+| 1.00–1.25 u | 25 | 7 (28%) |
+| 1–2 u | 97 | 25 (26%) |
+
+The drop falls inside the one 0.25 u bin at 1 u, and read at ack time it is the same (82% under 1 u, 28% at 1–2 u).
+Position noise in the two tracked points would make the hit rate fade out over distance rather than step down at one
+bin, so 1 u is an edge in the data, not the report's noise cutoff. By angle, targets under 1 u are hit behind the player
+as well (the CONTACT table, by the angle when sent: 83–100% in every bin from 90° to 180°). The samples are small.
+
+**Distances are on the ground plane.** Retail's reach and contact were measured in X/Z, so `ResolveSwingReach` and the
+cleave measure them the same way (`CombatTargeting.IsWithinReach`): on a slope a 3-D distance would make our reach
+shorter than retail's. Height is bounded on its own by the same 4 u, so a mob on a ledge above stays out of reach.
 [V1: Faolan.Importer/Cli/ReportCli.MeleeFacing.cs]
 [V3: MeleeReachTests.ATargetOffTheFacing_IsNotHit]
+[V3: MeleeReachTests.ATargetInContact_IsHitFromAnyAngle]
+[V3: MeleeReachTests.ATargetDownASlope_IsReachedAtTheFlatDistance]
 
 ## Directional combat: the shield rose
 

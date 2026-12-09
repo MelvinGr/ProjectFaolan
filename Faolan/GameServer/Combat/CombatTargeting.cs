@@ -41,6 +41,11 @@ namespace Faolan.GameServer.Combat
 		///         rather than where they stood.
 		///     </para>
 		///     <para>
+		///         It is a distance on the ground plane, because that is how it was measured, and on a slope a 3-D
+		///         distance would make it shorter than retail's. Height is bounded on its own by the same number
+		///         (<see cref="IsWithinReach" />), so a mob on a ledge above you stays out of reach.
+		///     </para>
+		///     <para>
 		///         One number, deliberately: it bounds the swing itself - whether the selected target is reachable at all
 		///         - as well as the cleave splash, because they are the same physical reach. Two constants would let a
 		///         swing land on a primary the splash could not have touched.
@@ -69,8 +74,11 @@ namespace Faolan.GameServer.Combat
 		///     Inside this distance the target is in contact with the attacker and the facing test does not apply.
 		/// </summary>
 		/// <remarks>
-		///     Measured: retail's swings at a target under 1u away land 89-100% of the time in every 15-degree bin,
-		///     behind the attacker included (<c>--report melee-facing</c> with its distance window set to 0-1u).
+		///     Measured on the ground plane: of retail's swings more than 50 degrees off the attacker's facing, 86% (44 of
+		///     51) damage the selected target under 1u, against 26% (25 of 97) at 1-2u. The drop falls inside the one
+		///     0.25u bin at 1u, both by the distance when the swing was sent and when the ack arrived, so the edge is a
+		///     step in the data rather than position noise fading out (<c>--report melee-facing</c>, CONTACT-EDGE). The
+		///     samples are small; the 15-degree CONTACT table shows the exemption covers behind the attacker too.
 		/// </remarks>
 		public const float ContactDistance = 1f;
 
@@ -95,12 +103,15 @@ namespace Faolan.GameServer.Combat
 				return [];
 
 			var facing = Facing(attacker);
+			// The zone query is a sphere; the reach is a cylinder (ground distance and height each up to reach), whose
+			// farthest corner is reach * sqrt(2) away.
 			return zone
-				.EntitiesInRange(attacker.Position, reach, attacker.Handle)
+				.EntitiesInRange(attacker.Position, reach * MathF.Sqrt(2f), attacker.Handle)
 				.Where(e => e.Handle != primary?.Handle)
 				.Where(e => e is { IsPlayer: false, Hostile: true, IsDead: false })
+				.Where(e => IsWithinReach(attacker.Position, e.Position, reach))
 				.Where(e => IsInFrontOf(attacker.Position, facing, e.Position, halfAngleDegrees))
-				.OrderBy(e => Vector3.Distance(e.Position, attacker.Position))
+				.OrderBy(e => GroundDistance(e.Position, attacker.Position))
 				.Take(max)
 				.ToList();
 		}
@@ -139,13 +150,31 @@ namespace Faolan.GameServer.Combat
 			if (world == null || attacker == null || !world.ZoneForEntity(attacker).TryGet(targetHandle, out var target))
 				return MeleeReach.TargetNotInZone;
 
-			distance = Vector3.Distance(attacker.Position, target.Position);
-			if (distance > SwingReach)
+			distance = GroundDistance(attacker.Position, target.Position);
+			if (!IsWithinReach(attacker.Position, target.Position, SwingReach))
 				return MeleeReach.TooFar;
 
 			return distance <= ContactDistance || IsInFrontOf(attacker.Position, Facing(attacker), target.Position, SwingHalfAngleDegrees)
 				? MeleeReach.InReach
 				: MeleeReach.NotFacing;
+		}
+
+		/// <summary>
+		///     Whether <paramref name="point" /> is within a swing's <paramref name="reach" /> of
+		///     <paramref name="from" />: on the ground plane, the way retail's reach was measured, and in height on its
+		///     own, so a target on a ledge above or below is not reached.
+		/// </summary>
+		public static bool IsWithinReach(Vector3 from, Vector3 point, float reach)
+		{
+			return GroundDistance(from, point) <= reach && MathF.Abs(point.Y - from.Y) <= reach;
+		}
+
+		/// <summary>The distance between two points on the ground plane (X/Z), height ignored.</summary>
+		public static float GroundDistance(Vector3 a, Vector3 b)
+		{
+			var dx = b.X - a.X;
+			var dz = b.Z - a.Z;
+			return MathF.Sqrt(dx * dx + dz * dz);
 		}
 
 		/// <summary>
