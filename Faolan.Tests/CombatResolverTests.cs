@@ -1,5 +1,6 @@
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.GameServer.Combat;
 using Xunit;
 
@@ -76,6 +77,38 @@ namespace Faolan.Tests
 			Assert.Equal(100, CombatResolver.ApplyMagicMitigation(100, 0)); // no Protection = no reduction
 			Assert.Equal(50, CombatResolver.ApplyMagicMitigation(100, k)); // Protection == K halves the hit
 			Assert.True(CombatResolver.ApplyMagicMitigation(100, k * 9) >= 1); // never fully negates
+		}
+
+		[Fact]
+		public void Unarmed_IsTheMeasuredPunch()
+		{
+			// The measured anchors, rose-neutral, rounded to display units (1.98, 6.53, 8.46, 10.31, 49.15, 85.09).
+			Assert.Equal(2, CombatResolver.ResolveUnarmedDamage(1));
+			Assert.Equal(7, CombatResolver.ResolveUnarmedDamage(2));
+			Assert.Equal(8, CombatResolver.ResolveUnarmedDamage(3));
+			Assert.Equal(10, CombatResolver.ResolveUnarmedDamage(5));
+			Assert.Equal(49, CombatResolver.ResolveUnarmedDamage(52));
+			Assert.Equal(85, CombatResolver.ResolveUnarmedDamage(80));
+			Assert.Equal(2, CombatResolver.ResolveUnarmedDamage(0)); // level 0 reads as 1
+			Assert.Equal(85, CombatResolver.ResolveUnarmedDamage(90)); // past the last anchor holds it
+		}
+
+		[Fact]
+		public void Unarmed_InterpolatesBetweenAnchors()
+		{
+			// Level 4 is halfway between 8.46 and 10.31; level 30 is 25/47 of the way from 10.31 to 49.15 (30.97).
+			Assert.Equal(9, CombatResolver.ResolveUnarmedDamage(4));
+			Assert.Equal(31, CombatResolver.ResolveUnarmedDamage(30));
+			for (ushort level = 2; level <= 80; level++)
+				Assert.True(CombatResolver.ResolveUnarmedDamage(level) >= CombatResolver.ResolveUnarmedDamage((ushort)(level - 1)));
+		}
+
+		[Fact]
+		public void Unarmed_UnguardedArcIsRetailsUnguardedPunch()
+		{
+			// Retail's level-80 punch into an unguarded arc landed 102.11 (outcome 0x16): the anchor times the rose's +20%.
+			var unguarded = CombatShieldRose.ApplyArcMitigation((uint)CombatResolver.ResolveUnarmedDamage(80), CombatShieldDistribution.Pack(3, 0, 0), ShieldArc.Mid);
+			Assert.Equal(102u, unguarded);
 		}
 
 		[Fact]

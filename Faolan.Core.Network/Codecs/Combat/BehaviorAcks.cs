@@ -149,6 +149,12 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///         Retail's answer tail is the ack's, except that above selector 1 (middle word 1) the extra word carries
 		///         the selector itself. This server's acks are always selector 1, so the ack's tail is re-sent as is.
 		///     </para>
+		///     <para>
+		///         A landed unarmed swing reports the same way (<c>Combat:Unarmed</c>, 1-5 ranger fr6966 -> fr6971), and its
+		///         answer is the same completion under its own behaviour id, except that the unarmed report carries no
+		///         <c>anim_random</c> and neither does retail's answer. So <c>anim_random</c> is refreshed only on a report
+		///         that carries one.
+		///     </para>
 		/// </remarks>
 		/// <param name="ackTail">The tail of the ack this server sent for the finisher.</param>
 		public static BehaviorControlCenterIIR ComboCompletionAck(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail)
@@ -180,7 +186,8 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
-			args.AnimRandom = animRandom;
+			if (args.ShouldSerializeAnimRandom())
+				args.AnimRandom = animRandom;
 			args.Flags |= addFlags;
 
 			return new BehaviorControlCenterIIR(instance, seq, request.BehaviorId, args.ToProtobuf(), ackTail);
@@ -260,8 +267,15 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     The swing's secondary victims, each with its own damage on the wire scale, nearest first. They follow the
 		///     primary's result in the same order, and the block's target list names them; see <see cref="SplashHit" />.
 		/// </param>
+		/// <param name="behavior">
+		///     The attack command being answered: <see cref="BehaviorId.CombatMelee" />, or
+		///     <see cref="BehaviorId.CombatUnarmed" />, whose landed swing retail answers with the same block under its own
+		///     id (1-5 ranger fr6949).
+		/// </param>
+		/// <param name="directionAbility">Middle word 5, the direction ability the request named, echoed; zero leaves it unnamed.</param>
 		public static BehaviorControlCenterIIR HitResultAck(byte[] rawPayload, uint instance, uint phase, uint victimHandle, uint damage, SwingDirection direction,
-			bool comboStep = false, bool destructible = false, IReadOnlyList<SplashHit>? splash = null)
+			bool comboStep = false, bool destructible = false, IReadOnlyList<SplashHit>? splash = null, BehaviorId behavior = BehaviorId.CombatMelee,
+			uint directionAbility = 0)
 		{
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
@@ -271,13 +285,23 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 			var primary = destructible
 				? DestructibleResult(victimHandle, damage, direction)
-				: new HitResult(victimHandle, damage, SwingDirectionCode(direction));
+				: behavior == BehaviorId.CombatUnarmed
+					? new HitResult(victimHandle, damage, SwingDirectionCode(direction), K2: UnarmedResultK2)
+					: new HitResult(victimHandle, damage, SwingDirectionCode(direction));
 			splash ??= [];
 			List<HitResult> results = [primary, .. splash.Select(s => new HitResult(s.VictimHandle, s.Damage, SwingDirectionCode(direction)))];
 
-			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)BehaviorId.CombatMelee, args.ToProtobuf(),
-				HitResultBlock([.. splash.Select(s => s.VictimHandle)], results));
+			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)behavior, args.ToProtobuf(),
+				HitResultBlock([.. splash.Select(s => s.VictimHandle)], results, directionAbility: directionAbility));
 		}
+
+		/// <summary>
+		///     The K2 word of an unarmed swing's result. Every one of the 5,678 results in the corpus's
+		///     <c>Combat:Unarmed</c> acks carries 3 there, player and NPC alike, and none carries the melee default of 2
+		///     (1-5 ranger fr6949: K1 = 3, K2 = 3). K1 is left at its default: K1 = 1 with K2 = 3 is a captured pairing
+		///     (1,346 results).
+		/// </summary>
+		private const uint UnarmedResultK2 = 3;
 
 		/// <summary>
 		///     One secondary victim of a swing: the entity the cleave reached and what it took, on the wire scale.
@@ -359,16 +383,23 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// </remarks>
 		private static readonly uint[] MiddleWords = [0, 1, 0, 0, 0, 0, 0, 0];
 
+		// The middle word that names the swing's direction ability (Command+0xD0).
+		private const int DirectionAbilityWord = 5;
+
 		/// <summary>
 		///     Builds the block. Combat:Ranged closes it with one extra 0x00 - not a field, but the only difference between a
 		///     ranged and a melee tail of the same shape: 82 bytes against 81 with one result, 41 against 40 with none.
 		/// </summary>
-		internal static byte[] HitResultBlock(IReadOnlyList<uint> targets, IReadOnlyList<HitResult> results, bool ranged = false)
+		/// <param name="directionAbility">Middle word 5: the direction ability the request named, or zero.</param>
+		internal static byte[] HitResultBlock(IReadOnlyList<uint> targets, IReadOnlyList<HitResult> results, bool ranged = false, uint directionAbility = 0)
 		{
 			ArgumentNullException.ThrowIfNull(targets);
 			ArgumentNullException.ThrowIfNull(results);
 
-			return AttackResultBlockCodec.Build(new AttackResultBlock([.. targets.Select(t => new AttackTarget(EntityClass.Character, t))], [.. MiddleWords], results, ranged));
+			uint[] middle = [.. MiddleWords];
+			middle[DirectionAbilityWord] = directionAbility;
+
+			return AttackResultBlockCodec.Build(new AttackResultBlock([.. targets.Select(t => new AttackTarget(EntityClass.Character, t))], middle, results, ranged));
 		}
 
 		/// <summary>

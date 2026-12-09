@@ -41,8 +41,25 @@ See also `docs/re/quests-and-combat.md`.
    `SendNormalAttackResponse`), then `DamageResultIIR
    (0xFEC4158A)` + the target's vitals application. No `EnergyIIR (0x40749B8A)` follows: it carries the sprint
    pool, not stamina, and loading a stamina value into the client's pool empties the sprint bar (`EnergyCodec`).
-4. **Targeted unarmed damage is not captured** (the capture's unarmed swings hit air); the server reuses
-   the armed damage path as an extension.
+4. **Targeted unarmed hits** get the same result-block ack under their own behaviour id, `0x11`, in place of the
+   echo-ack, with the request's direction ability echoed in middle word 5 (`SendUnarmedAttackResponse`; 1-5 ranger
+   fr6947 -> fr6949: Overhead 769099, result type `0xCB`), then the `DamageResultIIR` and the vitals application.
+   The result's K2 word (after the damage) is 3, not the melee 2: all 5,678 results in the corpus's `0x11` acks
+   carry 3, player and NPC alike. Every captured unarmed request (744) names a direction ability; one that names
+   none gets the air-swing echo-ack and a logged warning rather than an invented hit.
+   A completion report (seq `0x0002`) that follows is answered with the seq-`0x000F` completion, re-sending the
+   ack's tail, as for a combo finisher (fr6966 -> fr6971; `BehaviorAcks.ComboCompletionAck`).
+   [V3: BehaviorAcksTests.UnarmedHitAck_MatchesRetail]
+   A punch's damage is a per-level table of measured anchors, interpolated between
+   them (`CombatResolver.ResolveUnarmedDamage`), and then meets the defender's shield rose like an armed swing.
+   Retail's punches at one level are one number times a rose step - x1.2 unguarded (outcome `0x16`), x1.0, x0.67,
+   x0.34 - so each anchor is the rose-neutral one-shield value: 1.98 at level 1, 6.53 at 2, 8.46 at 3, 10.31 at 5,
+   49.15 at 52 and 85.09 at 80. Outcome `0x8` (x0.25 on top of the rose step) and `0x1` (+3) are separate effects,
+   not modelled. Levels 1-5 are melee classes and 52/80 casters; the 1-5 ranger's level-3 punch is 6.38
+   rose-neutral (an unguarded 7.65), 25% under the barbarian's. A punch does not cleave: none of the 703 landed
+   retail punches lists a second victim, where the corpus's armed swings list one on 31% of swings.
+   [V2: multiclass_login_unarmed-punches_level1-80.tshark.json frame 161801]
+   [V2: Character20035170_rogue-ranger_create_level1-5.tshark.json frame 6939]
 5. Equip moves (0x09) ack with the identity-block variant + a 0x201C record - `docs/subsystems/inventory.md`.
 
 The `B2 90 80 5C 29 E6 27 CA` 8-byte sequence is the standard null-identity filler wherever an item

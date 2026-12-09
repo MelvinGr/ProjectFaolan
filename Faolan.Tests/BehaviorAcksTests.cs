@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Protobuf;
@@ -382,6 +383,61 @@ namespace Faolan.Tests
 				BehaviorAcks.HitResultAck(request, 0x0131B54F, 0x5C, 0x000218AF, 0x16B0, SwingDirection.Overhead)));
 
 			Assert.False(ack.Args.FromProtobuf<CommandMessage>().ShouldSerializeComboAttackHits());
+		}
+
+		// Retail's landed unarmed swing (1-5 ranger: request fr6947, ack fr6949, completion report fr6966, completion
+		// fr6971). The ack is the armed hit ack under behaviour 0x11, with the request's direction ability (Overhead,
+		// 769099) echoed in middle word 5. The request's tail is the head of that same block.
+		private const string UnarmedSwingRequest =
+			"0000004a642cd3d60000c3500131b6620003000000110000001808c0c7021068280a3000520808d0860310a19b0b58406040" +
+			"000000000000000000000001000000000000000000000000000bbc4b";
+
+		private const string UnarmedHitAck =
+			"642cd3d60000c3500131b6620004000000110000001b08c0c7021068188701280a3000520808d0860310a19b0b58406040" +
+			"000000000000000000000001000000000000000000000000000bbc4b0000000000000000000000010000c3500002cda10000000006000000cb" +
+			"0000001600000003000002fd000000030000000000000000";
+
+		private const string UnarmedCompletionReport =
+			"0000004d642cd3d60000c3500131b6620002000000110000001b08c0c7021068188701280a3000520808d0860310a19b0b58406040" +
+			"000000000000000000000001000000000000000000000000000bbc4b";
+
+		private const string UnarmedCompletion =
+			"642cd3d60000c3500131b662000f000000110000001b08c0c7021068188701280e3000520808d0860310a19b0b58406040" +
+			"000000000000000000000001000000000000000000000000000bbc4b0000000000000000000000010000c3500002cda10000000006000000cb" +
+			"0000001600000003000002fd000000030000000000000000";
+
+		// The two result words a punch's ack does not model, as offsets into the 41-byte record that closes a one-result
+		// tail: the outcome after the direction (retail 0x16, unguarded) and K1 before the damage (retail 3). We send zero
+		// and 1 there. K2 after the damage (offset 29) is pinned: retail's unarmed results all carry 3.
+		private static readonly int[] UnmodelledResultWords = [17, 21];
+
+		[Fact]
+		public void UnarmedHitAck_MatchesRetail()
+		{
+			var built = BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(BehaviorAcks.HitResultAck(Convert.FromHexString(UnarmedSwingRequest),
+				0x0131B662, 0x87, 0x0002CDA1, 0x2FD, SwingDirection.Overhead, behavior: BehaviorId.CombatUnarmed, directionAbility: 769099)));
+			var retail = BehaviorControlCenterCodec.Parse(Convert.FromHexString(UnarmedHitAck));
+
+			Assert.Equal(retail.Seq, built.Seq);
+			Assert.Equal(retail.BehaviorId, built.BehaviorId);
+			Assert.Equal(Convert.ToHexStringLower(retail.Args), Convert.ToHexStringLower(built.Args));
+
+			// Byte-exact except the result's outcome and K1, which we do not model for a punch.
+			var tail = built.Tail.ToArray();
+			var record = tail.Length - 41;
+			foreach (var offset in UnmodelledResultWords)
+				retail.Tail.AsSpan(record + offset, 4).CopyTo(tail.AsSpan(record + offset));
+			Assert.Equal(Convert.ToHexStringLower(retail.Tail), Convert.ToHexStringLower(tail));
+		}
+
+		[Fact]
+		public void UnarmedCompletion_MatchesRetail()
+		{
+			var ackTail = BehaviorControlCenterCodec.Parse(Convert.FromHexString(UnarmedHitAck)).Tail;
+
+			// The unarmed report carries no anim_random, and neither does retail's answer, so the random is unused.
+			Assert.Equal(UnarmedCompletion, Convert.ToHexStringLower(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.ComboCompletionAck(Convert.FromHexString(UnarmedCompletionReport), 0x0131B662, 0x12345678, ackTail))));
 		}
 	}
 }

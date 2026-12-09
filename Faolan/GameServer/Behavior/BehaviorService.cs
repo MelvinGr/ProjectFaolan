@@ -233,11 +233,11 @@ namespace Faolan.GameServer.Behavior
 						break;
 					}
 
-					case BehaviorId.CombatMelee when behaviorType == CompletionReportForm:
+					case BehaviorId.CombatMelee or BehaviorId.CombatUnarmed when behaviorType == CompletionReportForm:
 					{
-						// A combo finisher's report, not a swing: the client hands back the finisher's ack and waits for
-						// the answer (completion or abort) to close the command. Resolving it as a swing would land the
-						// finisher twice and answer with a seq the client does not know, and its command queue fills
+						// A combo finisher's (or a landed unarmed swing's) report, not a swing: the client hands back the
+						// swing's ack and waits for the answer (completion or abort) to close the command. Resolving it as a
+						// swing would land the hit twice and answer with a seq the client does not know, and its command queue fills
 						// (BehaviorAcks.ComboCompletionAck). Not relayed either: viewers already saw the finisher.
 						await _combat.SendComboReportAnswer(client, rawPayload, args.CommandqueueClientId);
 						absorbed = true;
@@ -268,10 +268,9 @@ namespace Faolan.GameServer.Behavior
 
 					case BehaviorId.CombatUnarmed:
 					{
-						// Unarmed swing (empty main hand; behavior TypeIds 1089xx, ability id in the tail).
-						// Retail's reply is the plain behavior echo-ack - no result block (combat capture
-						// 2026-06-12); targeted damage reuses the armed path (the capture's unarmed swings hit air, so
-						// the damage part is an extension of it).
+						// Unarmed swing (empty main hand; behavior TypeIds 1089xx, ability id in the tail). An air
+						// swing is answered with the plain echo-ack, a landed one with the hit ack an armed swing gets
+						// (see SendUnarmedAttackResponse).
 						await _buffs.BreakShieldOnAggression(client); // an unarmed swing is aggressive - drops the shield
 						await _combat.SendUnarmedAttackResponse(client, rawPayload, args.CommandqueueClientId, args.Target?.Instance ?? 0);
 

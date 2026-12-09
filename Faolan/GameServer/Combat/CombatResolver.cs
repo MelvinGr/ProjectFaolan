@@ -443,6 +443,59 @@ namespace Faolan.GameServer.Combat
 			return ResolveSpellDamage(0, level) + combatBonus;
 		}
 
+		/// <summary>
+		///     A player's bare-handed punch (behaviour 0x11, empty main hand), in display units, before the defender's
+		///     shield rose (<see cref="CombatShieldRose.ApplyArcMitigation" />).
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Read off <see cref="UnarmedAnchors" /> and interpolated linearly between them; level 0 reads as 1 and a
+		///         level past the last anchor takes the last anchor's value.
+		///     </para>
+		///     <para>
+		///         Each anchor is the punch with the rose taken out. At one puncher level every captured punch is one
+		///         number times a rose step: x1.2 into an unguarded arc (result outcome 0x16), x1.0 into one shield, x0.67
+		///         into two and x0.34 into three - the client's PvE shield table, so the anchor is the one-shield hit,
+		///         which the unguarded hit / 1.2 reproduces to within 0.02 and the two lower steps confirm. The most common value
+		///         is not the anchor: at level 80 that is the two-shield step. Outcome 0x8 hits (x0.25 on top of the
+		///         rose step) and 0x1 hits (+3) are separate effects and are excluded too.
+		///     </para>
+		///     <para>
+		///         Each anchor is the puncher's hit on the nearest-level victim captured: a victim a level higher takes
+		///         about 2% less at levels 2-3. Levels between anchors are interpolated, not measured, and class and
+		///         level are confounded: levels 1-5 are melee classes, 52 and 80 casters, and at level 3 the ranger's
+		///         6.38 sits 25% under the barbarian's 8.46.
+		///     </para>
+		/// </remarks>
+		public static int ResolveUnarmedDamage(ushort level)
+		{
+			var lvl = Math.Max((ushort)1, level);
+			var hundredths = UnarmedAnchors[^1].Hundredths;
+			if (lvl <= UnarmedAnchors[0].Level)
+				hundredths = UnarmedAnchors[0].Hundredths;
+			else
+				for (var i = 1; i < UnarmedAnchors.Length; i++)
+				{
+					if (lvl > UnarmedAnchors[i].Level)
+						continue;
+
+					var (l0, h0) = UnarmedAnchors[i - 1];
+					var (l1, h1) = UnarmedAnchors[i];
+					hundredths = h0 + (h1 - h0) * (lvl - l0) / (double)(l1 - l0);
+					break;
+				}
+
+			return Math.Max(1, (int)Math.Round(hundredths / 100.0, MidpointRounding.AwayFromZero));
+		}
+
+		/// <summary>
+		///     The rose-neutral punch by puncher level, in hundredths (the wire's x100). Captured in
+		///     multiclass_login_unarmed-punches_level1-80: level 1-3 barbarian on Scavenger Lackey (1), Ehtuu-Agh (2) and the Poachers (2);
+		///     level 5 Dark Templar on a Panther (6); level 52 Tempest of Set on Bandits (20-21); level 80 Herald of Xotli
+		///     on a Dune Scorpion (72).
+		/// </summary>
+		internal static readonly (int Level, double Hundredths)[] UnarmedAnchors = [(1, 198), (2, 653), (3, 846), (5, 1031), (52, 4915), (80, 8509)];
+
 		// Damage an NPC's swing deals to a player, measured from retail. Every captured floating number is a
 		// DamageResultIIR, and joining it to the attacker's spawn level gives the curve directly (`--report
 		// npc-damage`). The physical-school medians, which is what NPC melee is - no captured NPC swing uses a
