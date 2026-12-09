@@ -1174,7 +1174,9 @@ swing on the other. Gated by `AttackerSlotTests`, which compares each crowd size
 side still meet on that side. **The fan-out** (`WorldState.FanOutSpot`) separates them: a melee attacker in swing
 range whose centre is within `NpcBodySpacing` (0.9u) of another living NPC takes one sidestep to the nearest
 free spot on two rings around the target (10 spots at 1.5u, 18 at 2.7u, both inside `NpcMeleeRange`), no further
-than `FanOutMaxStep` (4u), and holds its swing until the step lands (`WorldEntity.FanningOut`). Another mob counts
+than `FanOutMaxStep` (4u) and walkable in a straight line (`NavGrid.CanWalk`), and holds its swing until the step
+lands (`WorldEntity.FanningOut`). The walk check matters on a bridge or a wall top, where most of the ring hangs over
+the drop: a sidestep is too short for the route planner, so an unchecked one walks straight off the edge. Another mob counts
 where it is walking to, so in tick order the first of two overlapping mobs steps off and the second finds room. When
 no spot in reach is free, the extras hold where they are and overlap: a crowd bigger than the rings packs in rather
 than leaving the fight. Ranged attackers and stand-off casters do not fan out.

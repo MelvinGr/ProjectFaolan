@@ -129,6 +129,38 @@ namespace Faolan.Tests
 			Assert.Null(npc.NavCorners);
 		}
 
+		// A crowd piled up on a player standing on a narrow deck (the City of Tortage trench bridge): the fan-out sidesteps
+		// go along the deck, never off its edge into the drop, and every mob still ends in swing range.
+		[Fact]
+		public void ACrowdOnANarrowDeck_FansOutAlongIt_NotOffIt()
+		{
+			const float halfWidth = 0.75f; // narrow enough that the ring spots nearest the pile hang over the edge
+			var surface = new SyntheticSurface { Height = (_, z) => MathF.Abs(z) <= halfWidth ? 0f : -5f };
+			var world = new WorldState(walkSurface: surface);
+			var zone = world.ZoneFor(Map);
+			var mobs = Enumerable.Range(1, 4).Select(i =>
+			{
+				var npc = WorldEntity.ForNpc((uint)i, Map, new Vector3(1.4f, 0, 0.05f * i), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+				npc.Hostile = true;
+				zone.Add(npc);
+				return npc;
+			}).ToList();
+			zone.Add(new WorldEntity(100, Map, true, "P", null!) { Position = new Vector3(0, 0, 0) });
+
+			for (var i = 0; i < 60; i++)
+			{
+				world.Tick(0.1);
+				foreach (var mob in mobs)
+				{
+					Assert.True(MathF.Abs(mob.Position.Z) <= halfWidth, $"tick {i}: mob {mob.Handle:X} stepped off the deck to {mob.Position}");
+					if (mob.SegmentEnd is { } end)
+						Assert.True(MathF.Abs(end.Z) <= halfWidth, $"tick {i}: mob {mob.Handle:X} is heading off the deck to {end}");
+				}
+			}
+
+			Assert.All(mobs, m => Assert.True(Horizontal(m.Position, Vector3.Zero) <= WorldState.NpcMeleeRange + 0.5f, $"mob {m.Handle:X} left the fight at {m.Position}"));
+		}
+
 		private static void AssertWalkable(NavGrid nav, Vector3 from, IReadOnlyList<Vector3> corners)
 		{
 			var at = from;

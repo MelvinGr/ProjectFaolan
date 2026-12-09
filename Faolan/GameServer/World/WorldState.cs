@@ -968,7 +968,8 @@ namespace Faolan.GameServer.World
 				// others are walking to count as taken. With every spot in reach taken it stays where it is and
 				// overlaps - a crowd bigger than the rings hold packs in rather than wandering off the fight.
 				else if (!entity.RangedAttacker && !standOff && entity.SegmentEnd == null
-				         && FanOutSpot(zone.Entities, entity, target) is { } spot)
+				         && FanOutSpot(zone.Entities, entity, target,
+					         to => _nav == null || _nav.CanWalk(entity.MapId, entity.Position, to)) is { } spot)
 				{
 					var sx = spot.X - entity.Position.X;
 					var sz = spot.Z - entity.Position.Z;
@@ -1889,8 +1890,16 @@ namespace Faolan.GameServer.World
 		///         after another, so the first of two overlapping mobs steps away and the second, seeing the first's
 		///         destination, finds it has room. Players are not bodies here; only living NPCs within a storey of it.
 		///     </para>
+		///     <para>
+		///         A spot is taken only when <paramref name="walkable" /> says the sidestep to it can be walked: on a
+		///         bridge or a wall top most of the ring hangs over the drop, and a sidestep is too short for the
+		///         route planner, so without the check the City of Tortage (4020) trench-bridge pirates stepped off the
+		///         deck into the trench.
+		///     </para>
 		/// </remarks>
-		internal static Vector3? FanOutSpot(IEnumerable<WorldEntity> entities, WorldEntity self, WorldEntity target)
+		/// <param name="walkable">Whether the straight sidestep from where it stands to a spot can be walked; null takes every spot.</param>
+		internal static Vector3? FanOutSpot(IEnumerable<WorldEntity> entities, WorldEntity self, WorldEntity target,
+			Func<Vector3, bool>? walkable = null)
 		{
 			List<Vector3> others = [];
 			foreach (var other in entities)
@@ -1908,8 +1917,7 @@ namespace Faolan.GameServer.World
 			if (!others.Exists(o => HorizontalDistance(o, self.Position) < NpcBodySpacing))
 				return null;
 
-			Vector3? best = null;
-			var bestStep = FanOutMaxStep;
+			List<(float Step, Vector3 Spot)> free = [];
 			foreach (var (radius, spots) in FanOutRings)
 			{
 				for (var i = 0; i < spots; i++)
@@ -1918,15 +1926,18 @@ namespace Faolan.GameServer.World
 					var spot = new Vector3(target.Position.X + radius * MathF.Cos(angle), self.Position.Y,
 						target.Position.Z + radius * MathF.Sin(angle));
 					var step = HorizontalDistance(spot, self.Position);
-					if (step > bestStep || others.Exists(o => HorizontalDistance(o, spot) < NpcBodySpacing))
-						continue;
-
-					best = spot;
-					bestStep = step;
+					if (step <= FanOutMaxStep && !others.Exists(o => HorizontalDistance(o, spot) < NpcBodySpacing))
+						free.Add((step, spot));
 				}
 			}
 
-			return best;
+			// The nearest free spot first; the walk check, the dear one, only until one passes.
+			free.Sort((a, b) => a.Step.CompareTo(b.Step));
+			foreach (var (_, spot) in free)
+				if (walkable == null || walkable(spot))
+					return spot;
+
+			return null;
 		}
 
 		// A deterministic per-pet formation slot offset (X, Z) on a small ring around the leader, so multiple pets
