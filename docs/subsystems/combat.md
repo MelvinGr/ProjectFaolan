@@ -44,6 +44,9 @@ See also `docs/re/quests-and-combat.md`.
 4. **Targeted unarmed hits** get the same result-block ack under their own behaviour id, `0x11`, in place of the
    echo-ack, with the request's direction ability echoed in middle word 5 (`SendUnarmedAttackResponse`; 1-5 ranger
    fr6947 -> fr6949: Overhead 769099, result type `0xCB`), then the `DamageResultIIR` and the vitals application.
+   The result's K2 word (after the damage) is 3, not the melee 2: all 5,678 results in the corpus's `0x11` acks
+   carry 3, player and NPC alike. Every captured unarmed request (744) names a direction ability; one that names
+   none gets the air-swing echo-ack and a logged warning rather than an invented hit.
    A completion report (seq `0x0002`) that follows is answered with the seq-`0x000F` completion, re-sending the
    ack's tail, as for a combo finisher (fr6966 -> fr6971; `BehaviorAcks.ComboCompletionAck`).
    [V3: BehaviorAcksTests.UnarmedHitAck_MatchesRetail]

@@ -285,13 +285,23 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 			var primary = destructible
 				? DestructibleResult(victimHandle, damage, direction)
-				: new HitResult(victimHandle, damage, SwingDirectionCode(direction));
+				: behavior == BehaviorId.CombatUnarmed
+					? new HitResult(victimHandle, damage, SwingDirectionCode(direction), K2: UnarmedResultK2)
+					: new HitResult(victimHandle, damage, SwingDirectionCode(direction));
 			splash ??= [];
 			List<HitResult> results = [primary, .. splash.Select(s => new HitResult(s.VictimHandle, s.Damage, SwingDirectionCode(direction)))];
 
 			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)behavior, args.ToProtobuf(),
 				HitResultBlock([.. splash.Select(s => s.VictimHandle)], results, directionAbility: directionAbility));
 		}
+
+		/// <summary>
+		///     The K2 word of an unarmed swing's result. Every one of the 5,678 results in the corpus's
+		///     <c>Combat:Unarmed</c> acks carries 3 there, player and NPC alike, and none carries the melee default of 2
+		///     (1-5 ranger fr6949: K1 = 3, K2 = 3). K1 is left at its default: K1 = 1 with K2 = 3 is a captured pairing
+		///     (1,346 results).
+		/// </summary>
+		private const uint UnarmedResultK2 = 3;
 
 		/// <summary>
 		///     One secondary victim of a swing: the entity the cleave reached and what it took, on the wire scale.

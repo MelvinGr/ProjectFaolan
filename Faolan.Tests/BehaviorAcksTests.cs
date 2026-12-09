@@ -406,9 +406,10 @@ namespace Faolan.Tests
 			"000000000000000000000001000000000000000000000000000bbc4b0000000000000000000000010000c3500002cda10000000006000000cb" +
 			"0000001600000003000002fd000000030000000000000000";
 
-		// The result record's three undecoded words (the outcome after the direction, and the two either side of the
-		// damage), as offsets into the 41-byte record that closes a one-result tail. We send fixed values there.
-		private static readonly int[] UndecodedResultWords = [17, 21, 29];
+		// The two result words a punch's ack does not model, as offsets into the 41-byte record that closes a one-result
+		// tail: the outcome after the direction (retail 0x16, unguarded) and K1 before the damage (retail 3). We send zero
+		// and 1 there. K2 after the damage (offset 29) is pinned: retail's unarmed results all carry 3.
+		private static readonly int[] UnmodelledResultWords = [17, 21];
 
 		[Fact]
 		public void UnarmedHitAck_MatchesRetail()
@@ -421,10 +422,10 @@ namespace Faolan.Tests
 			Assert.Equal(retail.BehaviorId, built.BehaviorId);
 			Assert.Equal(Convert.ToHexStringLower(retail.Args), Convert.ToHexStringLower(built.Args));
 
-			// Byte-exact except the result's three undecoded words, which we do not model.
+			// Byte-exact except the result's outcome and K1, which we do not model for a punch.
 			var tail = built.Tail.ToArray();
 			var record = tail.Length - 41;
-			foreach (var offset in UndecodedResultWords)
+			foreach (var offset in UnmodelledResultWords)
 				retail.Tail.AsSpan(record + offset, 4).CopyTo(tail.AsSpan(record + offset));
 			Assert.Equal(Convert.ToHexStringLower(retail.Tail), Convert.ToHexStringLower(tail));
 		}

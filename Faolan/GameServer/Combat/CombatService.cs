@@ -502,8 +502,8 @@ namespace Faolan.GameServer.Combat
 
 		/// <summary>
 		///     The unarmed swing (behaviour 0x11, empty main hand; behavior TypeIds 1089xx, ability id in the tail). An
-		///     air swing - no target, out of reach - is answered with the plain echo-ack and nothing more (combat capture
-		///     2026-06-12). A landed swing is answered with the same hit ack an armed swing gets, under the unarmed
+		///     air swing - no target, out of reach, or a request naming no direction ability - is answered with the plain
+		///     echo-ack and nothing more (combat capture 2026-06-12). A landed swing is answered with the same hit ack an armed swing gets, under the unarmed
 		///     behaviour id: the result block naming the victim, with the request's direction ability echoed in middle
 		///     word 5 (1-5 ranger fr6947 -> fr6949, Overhead 769099 and result type 0xCB).
 		/// </summary>
@@ -545,10 +545,16 @@ namespace Faolan.GameServer.Combat
 				return;
 			}
 
-			// The swing's direction is the ability the request names; a request naming none is an Overhead swing, the
-			// zone the captured unarmed swings all came from.
-			var namedDirection = CombatShieldRose.DirectionFor(abilityId);
-			var direction = namedDirection ?? SwingDirection.Overhead;
+			// The swing's direction is the ability the request names. Every captured unarmed request names one (744:
+			// Overhead 308, Upper Left 238, Upper Right 198), so one that names none has no captured hit form to answer
+			// with: it gets the captured air-swing reply, which keeps the client's command queue moving.
+			if (CombatShieldRose.DirectionFor(abilityId) is not { } direction)
+			{
+				_logger.LogWarning("Unarmed swing names no direction ability (ability {AbilityId}); answered as an air swing.", abilityId);
+				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.EchoAck(rawPayload, instance, phase));
+				return;
+			}
+
 			var attackerEntity = _sim.PlayerWorldEntity(client);
 			WorldEntity? defenderEntity = null;
 			if (attackerEntity != null && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
@@ -558,7 +564,7 @@ namespace Faolan.GameServer.Combat
 				defenderEntity?.ShieldDistribution ?? 0, CombatShieldRose.ArcOf(direction), defenderEntity?.IsPlayer == true);
 
 			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, direction,
-				behavior: BehaviorId.CombatUnarmed, directionAbility: namedDirection is null ? 0 : abilityId));
+				behavior: BehaviorId.CombatUnarmed, directionAbility: abilityId));
 			await SendSwingDamage(client, instance, targetHandle, damage);
 		}
 
