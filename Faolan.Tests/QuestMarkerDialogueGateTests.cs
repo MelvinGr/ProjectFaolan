@@ -67,6 +67,27 @@ namespace Faolan.Tests
 			Assert.Equal([Stalkers, BrutalPirates], gated.Order().ToArray());
 		}
 
+		// Sancha, as harvested: her Tortage greeting displays "Time to Pay" (14702) but no capture clicked it there, only on
+		// her other greeting, where it leads to the "Bloodlust" (14012) pitch. The dialogue borrows that branch for the
+		// unclicked option, so the grant is in reach and the marker must not grey it.
+		[Fact]
+		public void AnOptionOnlyWalkedFromAnotherGreeting_IsBorrowedAsTheDialogueDoes()
+		{
+			const uint Bloodlust = 14012;
+			var tortageGreeting = new ConversationNode { Id = 10, ContentKey = "50002:16900,50001:14702,50001:10370,50001:0" };
+			var otherGreeting = new ConversationNode { Id = 20, ContentKey = "50002:16899,50001:14702,50001:10370,50001:0" };
+			var pitch = new ConversationNode { Id = 30, ContentKey = "50002:23898,50001:14705,50001:0" };
+			var granted = new ConversationNode { Id = 40, ContentKey = "50002:1" };
+			ConversationEntry[] roots = [new ConversationEntry { NodeId = tortageGreeting.Id, Node = tortageGreeting, MapId = Tortage }];
+			ConversationEdge[] edges =
+			[
+				new ConversationEdge { FromNodeId = otherGreeting.Id, From = otherGreeting, OptionId = 14702, ToNodeId = pitch.Id, To = pitch },
+				new ConversationEdge { FromNodeId = pitch.Id, From = pitch, OptionId = 14705, ToNodeId = granted.Id, To = granted, GrantQuestId = Bloodlust }
+			];
+
+			Assert.Empty(QuestMarkerResolver.DialogueGatedGrants(roots, edges, [], Tortage));
+		}
+
 		// A grant no root reaches at all is a harvest gap, never reported.
 		[Fact]
 		public void AnOrphanGrant_IsNeverReported()

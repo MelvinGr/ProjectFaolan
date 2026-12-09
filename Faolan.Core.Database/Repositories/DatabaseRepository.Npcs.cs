@@ -18,8 +18,9 @@ namespace Faolan.Core.Database.Repositories
 
 		// The branches out of one screen, each with its destination screen loaded.
 		Task<ConversationEdge[]> GetConversationEdges(uint fromNodeId);
-		// One NPC's whole talk graph, bare: its talk roots and every branch out of its screens, with no screen content
-		// loaded. What the quest marker walks to find which of the NPC's grants a player can reach.
+		// One NPC's whole talk graph, bare: its talk roots and every branch out of its screens, with each screen's node
+		// row (its ContentKey, the menu) but no screen content loaded. What the quest marker walks to find which of the
+		// NPC's grants a player can reach.
 		Task<(ConversationEntry[] Entries, ConversationEdge[] Edges)> GetConversationGraph(uint npcTemplateId);
 
 		// The branches that option `optionId` takes out of the OTHER screens of the NPC who says `fromNodeId`, each with
@@ -147,10 +148,15 @@ namespace Faolan.Core.Database.Repositories
 		public async Task<(ConversationEntry[] Entries, ConversationEdge[] Edges)> GetConversationGraph(uint npcTemplateId)
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			// The nodes ride along (no packets) for their ContentKey: the menu a screen displays is what lets a walk borrow
+			// an option the captures never clicked on that screen, as the dialogue itself does.
 			var entries = await ctx.ConversationEntries.AsNoTracking()
+				.Include(e => e.Node)
 				.Where(e => e.NpcTemplateId == npcTemplateId && e.Trigger == ConversationTrigger.Talk)
 				.ToArrayAsync();
 			var edges = await ctx.ConversationEdges.AsNoTracking()
+				.Include(e => e.From)
+				.Include(e => e.To)
 				.Where(e => e.From.NpcTemplateId == npcTemplateId)
 				.ToArrayAsync();
 			return (entries, edges);

@@ -933,7 +933,9 @@ capture, frames 32204 and 106208). The lower cutoff is not applied to grants: it
 (14795), then silver from the moment it is taken while "Evil Deeds of Evil Men" (14792) is still untaken, and gold again
 just before granting it (a 5-10 bear shaman capture, frames 73686, 74305, 107542). His 14792 hangs off a branch gated
 on holding "Traces of the Past" (10607). `QuestMarkerResolver.DialogueGatedGrants` walks the NPC's talk graph with the
-runtime's own picks (the map's roots, the latest-quest gate, the unconditional fallback) and any grant it cannot reach
+runtime's own picks (the map's roots, the latest-quest gate, the unconditional fallback, and the borrowed branch for an
+option a screen displays but no capture clicked there - Sancha's Tortage greeting reaches "Bloodlust" (14012) only that
+way) and any grant it cannot reach
 counts as outstanding but not offerable. Laranga is the same case: once "Stalkers in the Wild" (12938) is held, his
 Tortage greeting offers nothing, so "Brutal Pirates" (14013) keeps him silver. A grant no root reaches under any quest
 state is a harvest gap and is not counted.
