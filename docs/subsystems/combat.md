@@ -367,9 +367,9 @@ The four-secondary row rests on 11 swings. The shipped tweak `Combat_{PvE,PvP}Da
 this number: the client registers it and never reads it (`TweakGlobals`: reads=0 on both).
 [V3: CombatResolverTests.Splash_TakesAShrinkingShareOfTheSwing]
 
-Reach and half-angle are **provisional**: no shipped number states either (the tweak table carries no melee
-arc/reach entry — `TWK_Selection_Radius` 10 is targeting, not damage). 8 u and ±60° are sized off
-`WorldState.NpcMeleeRange`.
+The cone's reach and half-angle are the swing's own: `SwingReach` (4 u) and `SwingHalfAngleDegrees` (±50°), both
+measured off retail's acks (see the swing's reach and arc below). No shipped number states either (the tweak table
+carries no melee arc/reach entry — `TWK_Selection_Radius` 10 is targeting, not damage).
 
 This is the flat "everyone in front takes the swing" half; the directional arc + per-direction shield
 mitigation is the section below. The two are independent — the direction picks which of the *defender's*
@@ -444,8 +444,8 @@ does not.
 
 `CombatTargeting.ResolveSwingReach(world, attacker, targetHandle, out distance)` is that bound, and it is the
 one number the cleave uses (`SwingReach` **is** `DefaultCleaveReach`): two constants would let a swing land on
-a primary the splash could not have touched. It returns `InReach`, `TooFar`, or `TargetNotInZone`; the caller
-answers both refusals as an **air swing** — the plain echo-ack a targetless swing already gets — rather than
+a primary the splash could not have touched. It returns `InReach`, `TooFar`, `NotFacing` or `TargetNotInZone`; the
+caller answers every refusal as an **air swing** — the plain echo-ack a targetless swing already gets — rather than
 dropping the request, because a silently refused action leaves the client waiting.
 
 `TargetNotInZone` refuses too. You cannot hit what the attacker's zone cannot place, and passing it would only buy
@@ -469,9 +469,35 @@ unresolvable branch that falls open lets every swing pass. The symptom is a swin
 untouched at its own spawn 21.3 u away, with its first move broadcast arriving only afterwards (the hit is what
 aggroes it). `MeleeReachTests` pins the instanced case directly, including that map 4010 really is Solo.
 
-Reach remains **provisional** for the reason above; it is also where a weapon-dependent reach would go if one
-is ever recovered — a polearm and a dagger plainly do not share it, and nothing shipped tells us what either
-should be. [V3: MeleeReachTests.OutOfReach_InAPrivateInstance_IsRefused]
+**Reach and arc are measured.** Retail's ack says whether each player swing damaged the target the client named, so
+`--report melee-facing` pairs every captured player swing (by its `commandqueue_client_id`) with its ack and reads the
+player's facing off its uploaded `CharDCMove` and the distance and bearing to the target. Over the 151-dump corpus:
+
+| distance to a target within 45° of facing | swings | damaged |
+|---|---|---|
+| 1.0–3.0 u | 5,608 | 97–99% |
+| 3.0–3.5 u | 150 | 85% |
+| 3.5–4.0 u | 71 | 82% |
+| 4.0–4.5 u | 33 | 36% |
+| 4.5–5.0 u | 15 | 40% |
+
+| angle off facing, target 1–5 u away (read when the ack arrives) | swings | damaged |
+|---|---|---|
+| 0–45° (each 5° bin) | 5,839 | 94–98% |
+| 45–50° | 33 | 88% |
+| 50–55° | 31 | 29% |
+| 55–90° | 103 | 20–44% |
+
+So `SwingReach` is **4 u** and `SwingHalfAngleDegrees` is **±50°**. A target in reach but outside the arc is
+`MeleeReach.NotFacing`, answered as an air swing like the other refusals. Selecting a target does not aim the swing:
+when retail's swing misses an out-of-arc target, its ack lists no victim or only other mobs in front of the player,
+never the target at zero damage, so this is geometry and not a miss roll. Inside `ContactDistance` (1 u) the arc does
+not apply: retail lands 89–100% of swings at a target under 1 u in every 15° bin, behind the player included. The hits
+that remain past 4 u and past 50° are mostly chasing mobs, whose tracked position is the destination of their walk
+rather than where they stood. Retail resolves an out-of-arc swing into the mobs in front instead; ours answers it as
+an air swing. Nothing shipped states a weapon-dependent reach, and the corpus is too thin per weapon type to measure one.
+[V1: Faolan.Importer/Cli/ReportCli.MeleeFacing.cs]
+[V3: MeleeReachTests.ATargetOffTheFacing_IsNotHit]
 
 ## Directional combat: the shield rose
 

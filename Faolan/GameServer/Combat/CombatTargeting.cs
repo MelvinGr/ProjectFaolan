@@ -29,25 +29,52 @@ namespace Faolan.GameServer.Combat
 	/// </remarks>
 	public static class CombatTargeting
 	{
-		// How far in front of the attacker a swing reaches. Provisional - no shipped number states it (the client's
-		// tweak table carries no melee arc or reach entry; `TWK_Selection_Radius` 10 is targeting, not damage). Sized
-		// as the NPC melee range (3u, WorldState.NpcMeleeRange) plus slack, so a swing at a target in contact still
-		// catches the pack immediately around it.
-		//
-		// One number, deliberately: it bounds the swing itself - whether the selected target is reachable at all - as
-		// well as the cleave splash, because they are the same physical reach. Two constants would let a swing land on
-		// a primary the splash could not have touched, which is not a thing a sword does. It is also where a
-		// weapon-dependent reach would go if one is ever recovered; nothing shipped states one.
-		public const float SwingReach = 8f;
+		/// <summary>How far from the attacker a swing reaches, in world units.</summary>
+		/// <remarks>
+		///     <para>
+		///         No shipped number states it (the client's tweak table carries no melee reach entry;
+		///         <c>TWK_Selection_Radius</c> 10 is targeting, not damage), so it is measured: retail's acks say whether
+		///         each player swing damaged its selected target, and the distance to that target falls off at 4u. Swings
+		///         at a target within 45 degrees of the attacker's facing land 96-99% of the time out to 3u, 85% at
+		///         3-3.5u, 82% at 3.5-4u and 36% at 4-4.5u (<c>--report melee-facing</c>, the 151-dump corpus). The
+		///         residual hits past 4u are mostly chasing mobs whose tracked position is the destination of their walk
+		///         rather than where they stood.
+		///     </para>
+		///     <para>
+		///         One number, deliberately: it bounds the swing itself - whether the selected target is reachable at all
+		///         - as well as the cleave splash, because they are the same physical reach. Two constants would let a
+		///         swing land on a primary the splash could not have touched.
+		///     </para>
+		/// </remarks>
+		public const float SwingReach = 4f;
 
 		// The cleave's reach is the swing's reach - see SwingReach. Its own name because the cleave call site reads
 		// better for it, not because the two can differ.
 		public const float DefaultCleaveReach = SwingReach;
 
-		// The half-angle of the swing's cone, in degrees. Provisional for the same reason: 60 each side is a
-		// 120-degree frontal arc - "a small area in front of you" that takes in the enemies flanking your target
-		// without reaching the ones beside or behind you.
-		public const float DefaultCleaveHalfAngleDegrees = 60f;
+		/// <summary>
+		///     The half-angle of the swing's frontal arc, in degrees: a target more than this far off the attacker's
+		///     facing is not hit.
+		/// </summary>
+		/// <remarks>
+		///     Measured off retail's acks with the angle read when the ack arrives (when the server resolved the
+		///     swing), targets 1-5u away: 94-98% of swings damage the selected target in every 5-degree bin out to 45,
+		///     88% at 45-50, then 29% at 50-55 and 20-44% beyond (<c>--report melee-facing</c>). When such a swing does
+		///     not damage the selected target, the ack lists no victim or only other mobs in front, never the target at
+		///     zero, so it is not a miss roll: the swing simply did not meet it. The cleave cone uses the same arc.
+		/// </remarks>
+		public const float SwingHalfAngleDegrees = 50f;
+
+		/// <summary>
+		///     Inside this distance the target is in contact with the attacker and the facing test does not apply.
+		/// </summary>
+		/// <remarks>
+		///     Measured: retail's swings at a target under 1u away land 89-100% of the time in every 15-degree bin,
+		///     behind the attacker included (<c>--report melee-facing</c> with its distance window set to 0-1u).
+		/// </remarks>
+		public const float ContactDistance = 1f;
+
+		public const float DefaultCleaveHalfAngleDegrees = SwingHalfAngleDegrees;
 
 		// Default cap on secondary (cleave) targets per swing, so a swing into a big pack doesn't nuke the whole zone.
 		public const int DefaultMaxCleaveTargets = 4;
@@ -58,8 +85,8 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		/// <remarks>
 		///     Players, dead entities and non-hostile NPCs are excluded - quest-givers and vendors standing nearby must
-		///     never take splash. The primary target is excluded rather than cone-tested: it takes the swing by being
-		///     selected, whatever angle it is at, and only the extras are earned geometrically.
+		///     never take splash. The primary target is excluded here because it is the ack's first result; whether the
+		///     swing meets it at all is <see cref="ResolveSwingReach" />, which holds it to the same arc.
 		/// </remarks>
 		public static IReadOnlyList<WorldEntity> CleaveTargets(Zone zone, WorldEntity attacker, WorldEntity? primary, float reach,
 			float halfAngleDegrees, int max)
@@ -100,6 +127,11 @@ namespace Faolan.GameServer.Combat
 		///         distinguishes the two because the causes differ - too far is the player's doing, not-in-zone is a
 		///         targeting or interest bug on the server's side.
 		///     </para>
+		///     <para>
+		///         Selecting a target does not aim the swing: a target in reach but more than
+		///         <see cref="SwingHalfAngleDegrees" /> off the attacker's facing is <see cref="MeleeReach.NotFacing" />,
+		///         unless it is inside <see cref="ContactDistance" />. Retail's acks show both rules (see the constants).
+		///     </para>
 		/// </remarks>
 		public static MeleeReach ResolveSwingReach(WorldState world, WorldEntity attacker, uint targetHandle, out float distance)
 		{
@@ -108,9 +140,12 @@ namespace Faolan.GameServer.Combat
 				return MeleeReach.TargetNotInZone;
 
 			distance = Vector3.Distance(attacker.Position, target.Position);
-			return distance <= SwingReach
+			if (distance > SwingReach)
+				return MeleeReach.TooFar;
+
+			return distance <= ContactDistance || IsInFrontOf(attacker.Position, Facing(attacker), target.Position, SwingHalfAngleDegrees)
 				? MeleeReach.InReach
-				: MeleeReach.TooFar;
+				: MeleeReach.NotFacing;
 		}
 
 		/// <summary>
@@ -159,6 +194,9 @@ namespace Faolan.GameServer.Combat
 	{
 		InReach,
 		TooFar,
+
+		/// <summary>In reach but outside the swing's frontal arc (<see cref="CombatTargeting.SwingHalfAngleDegrees" />).</summary>
+		NotFacing,
 		TargetNotInZone
 	}
 }
