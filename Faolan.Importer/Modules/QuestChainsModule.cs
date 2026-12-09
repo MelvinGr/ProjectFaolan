@@ -12,13 +12,18 @@ namespace Faolan.Importer.Modules
 	/// <summary>
 	///     A quest's chain successor (<see cref="QuestDefinition.NextQuestId" />), read off the captures where retail
 	///     supersedes one step of a quest line with the next: the step's <c>QuestIIR</c> completed and the next step's
-	///     <c>QuestFullUpdateIIR</c> in the same server frame.
+	///     <c>QuestFullUpdateIIR</c> in the same server frame or the one directly after it.
 	/// </summary>
 	/// <remarks>
 	///     <para>
 	///         Treading Lightly is the shape: the third Spool of Thread satisfies 14014 "Sassan's Hut", and the frame that
 	///         completes it grants 14024 "Return to Sassan" (a level 5-10 bear shaman capture). Without the link the
 	///         server takes 14014 for the chain end and finishes the line on the pickup.
+	///     </para>
+	///     <para>
+	///         Some successors arrive one frame later: the seventh Sparkling Blue Stone completes 13029 and the next
+	///         frame grants 13030 "Stones for Ale" (both captures that finish it, a level 15-17 barbarian and a 5-10 bear
+	///         shaman), so a completion is matched in its own frame and the one directly after.
 	///     </para>
 	///     <para>
 	///         Both quests must belong to the same quest line, which keeps out a new quest an NPC hands over in the burst
@@ -51,6 +56,7 @@ namespace Faolan.Importer.Modules
 			{
 				var frame = -1;
 				var completed = new List<uint>();
+				var previous = new List<uint>();
 				foreach (var p in capture.Packets)
 				{
 					if (!p.IsDownload || !p.IsIirCarrier)
@@ -58,14 +64,19 @@ namespace Faolan.Importer.Modules
 
 					if (p.Frame != frame)
 					{
-						frame = p.Frame;
+						// Only the frame directly before stays matchable: retail grants some successors one frame after
+						// the completion, never later.
+						previous.Clear();
+						if (p.Frame == frame + 1)
+							previous.AddRange(completed);
 						completed.Clear();
+						frame = p.Frame;
 					}
 
 					if (p.SubOpcode == QuestCodec.Opcode && p.TryParse(QuestCodec.Parse, out var state) && state.State == QuestCodec.StateCompleted)
 						completed.Add(state.QuestId);
 					else if (p.SubOpcode == QuestFullUpdateCodec.Opcode && QuestFullUpdates.TryReadQuestId(p.Record, out var granted) && quests.TryGetValue(granted, out var next))
-						foreach (var from in completed)
+						foreach (var from in completed.Concat(previous))
 							if (from != granted && quests.TryGetValue(from, out var prev) && prev.QuestLineId == next.QuestLineId)
 								seen[(from, granted)] = seen.GetValueOrDefault((from, granted)) + 1;
 				}
@@ -96,7 +107,7 @@ namespace Faolan.Importer.Modules
 			}
 
 			await ctx.Db.SaveChangesAsync();
-			return new ImportResult($"{seen.Count} same-frame supersession(s) in the captures: {linked} newly linked, {kept} already linked.");
+			return new ImportResult($"{seen.Count} supersession(s) in the captures: {linked} newly linked, {kept} already linked.");
 		}
 	}
 }
