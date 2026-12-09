@@ -501,55 +501,64 @@ namespace Faolan.GameServer.Combat
 		private const int SpellCritRollScale = 10000;
 
 		/// <summary>
-		///     The unarmed swing (Interact action 0x11, empty main hand; behavior TypeIds 1089xx, ability id in the
-		///     tail). Retail's complete reply to an air swing is the plain echo-ack with no result block (combat capture
-		///     2026-06-12).
+		///     The unarmed swing (behaviour 0x11, empty main hand; behavior TypeIds 1089xx, ability id in the tail). An
+		///     air swing - no target, out of reach - is answered with the plain echo-ack and nothing more (combat capture
+		///     2026-06-12). A landed swing is answered with the same hit ack an armed swing gets, under the unarmed
+		///     behaviour id: the result block naming the victim, with the request's direction ability echoed in middle
+		///     word 5 (1-5 ranger fr6947 -> fr6949, Overhead 769099 and result type 0xCB).
 		/// </summary>
 		/// <remarks>
 		///     The damage is the measured rose-neutral punch (<see cref="CombatResolver.ResolveUnarmedDamage" />), met by
 		///     the defender's shield rose against the swing's arc as an armed swing's is: retail's punches step through the
 		///     same x1.2 / x1.0 / x0.67 / x0.34 table. A punch hits its target alone: of 703 landed retail punches none
 		///     lists a second victim (multiclass_login_unarmed-punches_level1-80), where the same corpus's armed swings
-		///     list one on 31% of swings.
+		///     list one on 31% of swings. A completion report the client sends after the ack is answered by
+		///     <see cref="SendComboReportAnswer" />, which re-sends this ack's tail.
 		/// </remarks>
 		public async Task SendUnarmedAttackResponse(INetworkClient client, byte[] rawPayload, uint mode, uint targetHandle)
 		{
 			if (rawPayload.Length < 26)
 				return;
 
+			var requestTimestamp = Stopwatch.GetTimestamp();
 			var instance = client.Session.Character.Id;
-			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, CommandNumber(client, rawPayload))));
+			var phase = CommandNumber(client, rawPayload);
 
-			// An unarmed swing reaches no further than an armed one. Unlike the armed path the echo-ack has already
-			// gone out above (retail's whole reply to an unarmed air swing is that ack), so an out-of-reach swing needs
-			// nothing further sent - it is already indistinguishable from an air swing.
+			// An unarmed swing reaches no further than an armed one; out of reach it is indistinguishable from an air
+			// swing.
 			targetHandle = SwingTarget(client, targetHandle);
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
 			var breakable = hasEnemyTarget ? _destructibles.Resolve(client, targetHandle) : null;
+			var abilityId = BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail);
 			if (breakable != null)
 			{
+				// No capture holds an unarmed swing at a destructible, so it keeps the echo-ack and hits the object.
+				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.EchoAck(rawPayload, instance, phase));
 				if (_destructibles.CanHit(client, breakable))
 					await _destructibles.Hit(client, breakable, DestructibleService.WireDamage((uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level)));
 				return;
 			}
 
 			if (!hasEnemyTarget || !WithinMeleeReach(client, targetHandle))
+			{
+				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.EchoAck(rawPayload, instance, phase));
 				return;
+			}
 
-			// The unarmed swing's ability id is the last word of the request's behaviour tail - an opaque region at the
-			// codec, read by name through BehaviorTailScan rather than by offset here.
-			var abilityId = BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail);
-
-			// The swing's arc is the direction ability the request names; a request naming none is an Overhead swing,
-			// the zone the captured unarmed swings all came from.
-			var arc = CombatShieldRose.ArcOf(CombatShieldRose.DirectionFor(abilityId) ?? SwingDirection.Overhead);
+			// The swing's direction is the ability the request names; a request naming none is an Overhead swing, the
+			// zone the captured unarmed swings all came from.
+			var namedDirection = CombatShieldRose.DirectionFor(abilityId);
+			var direction = namedDirection ?? SwingDirection.Overhead;
 			var attackerEntity = _sim.PlayerWorldEntity(client);
 			WorldEntity? defenderEntity = null;
 			if (attackerEntity != null && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
 				defenderEntity = defender;
 
 			var damage = CombatShieldRose.ApplyArcMitigation((uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level),
-				defenderEntity?.ShieldDistribution ?? 0, arc, defenderEntity?.IsPlayer == true);
+				defenderEntity?.ShieldDistribution ?? 0, CombatShieldRose.ArcOf(direction), defenderEntity?.IsPlayer == true);
+
+			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, direction,
+				behavior: BehaviorId.CombatUnarmed, directionAbility: namedDirection is null ? 0 : abilityId));
 			await SendSwingDamage(client, instance, targetHandle, damage);
 		}
 

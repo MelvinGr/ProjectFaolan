@@ -41,8 +41,13 @@ See also `docs/re/quests-and-combat.md`.
    `SendNormalAttackResponse`), then `DamageResultIIR
    (0xFEC4158A)` + the target's vitals application. No `EnergyIIR (0x40749B8A)` follows: it carries the sprint
    pool, not stamina, and loading a stamina value into the client's pool empties the sprint bar (`EnergyCodec`).
-4. **Targeted unarmed hits** get the echo-ack, then the `DamageResultIIR` and the vitals application
-   (`SendUnarmedAttackResponse`). A punch's damage is a per-level table of measured anchors, interpolated between
+4. **Targeted unarmed hits** get the same result-block ack under their own behaviour id, `0x11`, in place of the
+   echo-ack, with the request's direction ability echoed in middle word 5 (`SendUnarmedAttackResponse`; 1-5 ranger
+   fr6947 -> fr6949: Overhead 769099, result type `0xCB`), then the `DamageResultIIR` and the vitals application.
+   A completion report (seq `0x0002`) that follows is answered with the seq-`0x000F` completion, re-sending the
+   ack's tail, as for a combo finisher (fr6966 -> fr6971; `BehaviorAcks.ComboCompletionAck`).
+   [V3: BehaviorAcksTests.UnarmedHitAck_MatchesRetail]
+   A punch's damage is a per-level table of measured anchors, interpolated between
    them (`CombatResolver.ResolveUnarmedDamage`), and then meets the defender's shield rose like an armed swing.
    Retail's punches at one level are one number times a rose step - x1.2 unguarded (outcome `0x16`), x1.0, x0.67,
    x0.34 - so each anchor is the rose-neutral one-shield value: 1.98 at level 1, 6.53 at 2, 8.46 at 3, 10.31 at 5,
