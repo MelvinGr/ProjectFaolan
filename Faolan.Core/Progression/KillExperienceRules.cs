@@ -15,10 +15,12 @@ namespace Faolan.Core.Progression
 	///     Over the solo levelling captures (player levels 1-19, 435 kills) it reproduces 332 grants exactly and 49
 	///     more at exactly twice the amount. The doubling is unexplained and is not modelled: it lands on about one kill
 	///     in twelve, at random positions in a session (no rested pool drains), with no stat push beside it. Open work
-	///     tracked in Gitea (kill XP: the doubled grants, group sharing).
+	///     tracked in #93.
 	///     <para />
-	///     A grouped kill pays less (0.55-0.7 of this) and is not modelled either: the captures that hold group
-	///     join/leave events are exactly the ones whose kills miss.
+	///     A grouped kill pays less (0.55-0.8 of this) and is not modelled either: the captures that hold group
+	///     join/leave events are exactly the ones whose kills miss. Open work tracked in #94; the x1.25 stretches,
+	///     the NpcType 2 elites and the extrapolated ranges (levels above 19, gaps above +2, chains above 4) in #95,
+	///     #96 and #97.
 	/// </remarks>
 	public static class KillExperienceRules
 	{

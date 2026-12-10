@@ -43,6 +43,7 @@ namespace Faolan.Importer.Cli
 
 			var kills = new List<(string Capture, uint PlayerLevel, uint MobLevel, string Mob, long Amount, int Distance, bool ByPlayer)>();
 			var unpaired = new List<(string Capture, uint PlayerLevel, long Amount)>();
+			var unreadable = 0;
 			var csv = new List<string> { "capture	index	player	mob	amount	chain	name	type	flags	byPlayer	nearStats" };
 
 			foreach (var capture in captures)
@@ -114,9 +115,9 @@ namespace Faolan.Importer.Cli
 							if (playerHandles.Contains(swing.Attacker))
 								damagedByPlayer.Add(swing.Target);
 						}
-						catch
+						catch (CodecParseException)
 						{
-							// a truncated record
+							unreadable++;
 						}
 					}
 					else if (p is { IsDownload: true } && p.SubOpcode == StatDamageCodec.Opcode && p.Body.Length > 4)
@@ -127,9 +128,9 @@ namespace Faolan.Importer.Cli
 							if (playerHandles.Contains(hit.Caster))
 								damagedByPlayer.Add(hit.Handle);
 						}
-						catch
+						catch (CodecParseException)
 						{
-							// as above
+							unreadable++;
 						}
 					}
 				}
@@ -159,7 +160,9 @@ namespace Faolan.Importer.Cli
 			var csvPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kill-xp.tsv");
 			System.IO.File.WriteAllLines(csvPath, csv);
 			Console.WriteLine($"  per-kill rows: {csvPath}");
-			Console.WriteLine($"  {kills.Count} kill grant(s), {unpaired.Count} push(es) with no death within +/-{KillXpWindow} packets.\n");
+			Console.WriteLine($"  {kills.Count} kill grant(s), {unpaired.Count} push(es) with no death within +/-{KillXpWindow} packets.");
+			// A damage record that fails to parse drops out of the damaged-by-player column; the count shows whether any did.
+			Console.WriteLine($"  {unreadable} damage record(s) the codecs could not read.\n");
 			if (kills.Count == 0)
 				return;
 

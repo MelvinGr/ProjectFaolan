@@ -1422,7 +1422,8 @@ push in its death burst, sent after the kill's `ChainKillIIR` and before the dyi
 
 Each step truncates. Over the solo levelling captures (player levels 1-19) this is exact on 332 of 435 kills, and 49
 more pay exactly twice the amount. That doubling, a x1.25 seen on a few stretches of kills, and the reduced pay of a
-grouped kill are not modelled. Open work tracked in Gitea.
+grouped kill are not modelled. Open work tracked in #93 (the doubling), #94 (grouped kills), #95 (the x1.25),
+#96 (NpcType 2 elites, Saddur and the Ape King) and #97 (levels above 19, gaps above +2, chains above 4).
 
 ## Level-up feedback
 On a ding (XP-driven or the GM `.level` set) retail sends, in order: a burst of **`AttributeChanged`/`Increased`**
