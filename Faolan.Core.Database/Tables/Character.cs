@@ -159,31 +159,56 @@ namespace Faolan.Core.Database.Tables
 
 		/// <summary>
 		///     The vanity ("costume") armour filter (client method ToggleVanityArmorFilter, GameCharAgentProject
-		///     0x200B). The per-slot toggles are stored as one bitmask: bit N set = slot N's vanity piece is shown. The
-		///     bit index is the toggle's wire <c>slot</c> arg = the base equip slot id, so any slot round-trips by
-		///     construction (incl. the still-unidentified 29/30 and the 31 master). Emitted verbatim to the client on
-		///     world entry - the FA015807 self-spawn's PlayerSpawnScaffold PreFrame carries it as 4 bytes big-endian -
-		///     so the setting survives relog (the client renders the show/hide off it).
+		///     0x200B), retail's <c>VanityArmorFilter</c> stat word stored verbatim. The bit index is the toggle's wire
+		///     <c>slot</c> arg. Emitted verbatim to the client on world entry - the FA015807 self-spawn's
+		///     PlayerSpawnScaffold PreFrame carries it as 4 bytes big-endian - so the setting survives relog and zoning
+		///     (the client renders the show/hide off it and sends nothing on world entry to restore it).
 		/// </summary>
 		/// <remarks>
-		///     It lives on the character because it is not a property of any item. Polarity: 1 = enabled = shown
-		///     (the wire's toggleState 1 = enabled sets the bit). NecroL80's captured mask 0x000450A4 is bits
-		///     2/5/7/12/14/18 = her Head/Belt/Boots/Wrist vanity shown, which is what the client renders.
-		///     Capture-confirmed slot mapping: the vanity-head login dump carries bit 2 (Head), vanity-chest carries
-		///     bit 5 (Chest); the "global" master toggle is slot 31 -&gt; bit 31. See <c>PlayerSpawnScaffoldRows</c>.
+		///     The word has two halves with opposite polarity, which is why <see cref="SetVanityFilter" /> is not a plain
+		///     bit write:
+		///     <list type="bullet">
+		///         <item>
+		///             Slots 0-28 are the per-piece vanity checkboxes, keyed by base equip slot id: a set bit means that
+		///             slot's vanity piece is shown, and the toggle's <c>toggleState</c> 1 sets it. NecroL80's captured
+		///             mask 0x000450A4 is bits 2/5/7/12/14/18 = her Head/Belt/Boots/Wrist vanity shown; the vanity-head
+		///             login dump carries bit 2 (Head), vanity-chest bit 5 (Chest).
+		///         </item>
+		///         <item>
+		///             Slots 29-31 are the hide switches (<see cref="VanityFilterHideHelmetSlot" />,
+		///             <see cref="VanityFilterHideCloakSlot" />, <see cref="VanityFilterMainSlot" />): a set bit means
+		///             hidden / vanity off, and retail sets it on <c>toggleState</c> 0. A fresh barbarian spawns with mask 0,
+		///             sends toggle(29, 0) to hide its helmet, and every later self-spawn carries 0x20000000
+		///             (Captchabarb_rogue-barbarian_create_level1-10); AssassinL23 ends toggle(31, 0) and respawns with 0x80000000, and demol80's
+		///             toggle(31, 0) then toggle(31, 1) spawns 0x800048A4 then 0x000048A4.
+		///         </item>
+		///     </list>
+		///     It lives on the character because it is not a property of any item.
 		/// </remarks>
 		public uint VanityShownMask { get; set; }
 
 		/// <summary>
-		///     The ToggleVanityArmorFilter 'slot' arg / bitmask bit that means the main ("global" hide-all) toggle -
-		///     slot 31, capture-confirmed (the "toggle vanity global" toggle carries slot 31).
+		///     The ToggleVanityArmorFilter 'slot' arg / bitmask bit of the helmet hide switch (the client's
+		///     <c>HidePowerHelmet</c> checkbox). A set bit hides the worn helmet.
+		/// </summary>
+		public const int VanityFilterHideHelmetSlot = 29;
+
+		/// <summary>
+		///     The ToggleVanityArmorFilter 'slot' arg / bitmask bit of the cloak hide switch (the client's
+		///     <c>HidePowerCloak</c> checkbox). A set bit hides the worn cloak.
+		/// </summary>
+		public const int VanityFilterHideCloakSlot = 30;
+
+		/// <summary>
+		///     The ToggleVanityArmorFilter 'slot' arg / bitmask bit that means the main ("global") vanity toggle -
+		///     slot 31, capture-confirmed (the "toggle vanity global" toggle carries slot 31). A set bit turns vanity off.
 		/// </summary>
 		public const int VanityFilterMainSlot = 31;
 
 		/// <summary>
-		///     Apply one ToggleVanityArmorFilter(slot, toggleState): set/clear the slot's bit. toggleState 1 = enabled =
-		///     shown, so it sets the bit. The wire <c>slot</c> is the bit index directly (0..31) - no per-slot mapping
-		///     needed.
+		///     Apply one ToggleVanityArmorFilter(slot, toggleState) the way retail stores it: a vanity slot (0-28) takes
+		///     the bit as <paramref name="toggleState" />, a hide switch (29-31) takes its inverse. See
+		///     <see cref="VanityShownMask" />.
 		/// </summary>
 		/// <returns>False for an out-of-range slot.</returns>
 		public bool SetVanityFilter(uint slot, bool toggleState)
@@ -191,8 +216,11 @@ namespace Faolan.Core.Database.Tables
 			if (slot > 31)
 				return false;
 
+			var set = slot >= VanityFilterHideHelmetSlot
+				? !toggleState
+				: toggleState;
 			var bit = 1u << (int)slot;
-			if (toggleState)
+			if (set)
 				VanityShownMask |= bit;
 			else
 				VanityShownMask &= ~bit;

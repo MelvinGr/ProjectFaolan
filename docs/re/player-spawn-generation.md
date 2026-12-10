@@ -98,7 +98,11 @@ Workbench: `tools/capture/parse_spawn_scaffold.py` (`template` / `players` / `al
   list counts: `0x07E2` = `ForCount(1)` (one spec), `0x03F1` = `ForCount(0)` (that spec has no feats). A feat id
   such as `0x0001adb4` reads as a `[00][01][adb4]` table entry if you look for a table.
 
-  Named fields inside the 53 words: **4** = the vanity shown-slots mask (frame offset 18), **17** = the category
+  Named fields inside the 53 words: **4** = the vanity filter mask (frame offset 18; bits 0-28 set = that
+  slot's vanity piece shown, bits 29/30/31 set = helmet hidden / cloak hidden / vanity off, see
+  `Character.VanityShownMask`) [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json - toggle(29, 0),
+  then every self-spawn carries `0x20000000`] [V2: demol80-demonologist_login_gameplay_annotated_1.tshark.json -
+  toggle(31, 0) respawns `0x800048A4`], **17** = the category
   enum, carrying its modal `0x6f` on all 259 captured frames, **19** = a constant `0x41700000` (float 15.0) on all
   259, **21** = a per-session value (6..44, plus round outliers 1005/1586/9000/11185/14000) that nothing predicts.
   The 6 u8 fields carry the archetype (Soldier 1 / Priest 2 / Rogue 3 / Mage 4) and the class byte at flags 1 and
