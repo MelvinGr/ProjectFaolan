@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Faolan.Core.Database.Tables;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Protobuf;
@@ -23,6 +24,10 @@ namespace Faolan.Importer.Extractors
 		// during play, so it is the one Merge cannot resolve by taking whichever capture sorted first. Carried
 		// here rather than re-read from `Data` at merge time so there is a single place the field is parsed.
 		public bool? IsClosed { get; init; }
+
+		// The geometry record's base animation ("object_closed", "object_open", ...) as this capture saw it - null when
+		// the spawn states none. Read once here, like IsClosed, so Merge can rank on it.
+		public string? BaseAnim { get; init; }
 	}
 
 	// Extracts the static world objects per map from a capture: tracks the current map (MapChange 5D85BFC7), then
@@ -78,6 +83,13 @@ namespace Faolan.Importer.Extractors
 				if (p.SubOpcode == LootContainerTemplate.ContainerClass && IsTransientLootContainer(name))
 					continue;
 
+				// The base animation lives in the geometry record after the identity message; lift it through the same
+				// column mapping the import uses, so Merge ranks on exactly what the row will store.
+				var look = new WorldObject();
+				var baseAnim = WorldObjectColumns.TryLiftColumns(look, WorldObjectColumns.RecordOf(WorldObjectColumns.ExtractBody(p.Bytes)))
+					? look.GeometryName
+					: null;
+
 				entries.Add(new WorldObjectEntry(currentMap, p.SubOpcode, handle, position.X, position.Y, position.Z, p.Bytes)
 				{
 					RotX = rotation.X,
@@ -89,7 +101,8 @@ namespace Faolan.Importer.Extractors
 					DisplayName = displayName,
 					IsClosed = identity.ShouldSerializeIsClosed()
 						? identity.IsClosed
-						: null
+						: null,
+					BaseAnim = baseAnim
 				});
 			}
 
@@ -112,6 +125,13 @@ namespace Faolan.Importer.Extractors
 		// order the capture files happened to sort in. Candidates are ranked closed-present > present > absent, a
 		// property of the entry. Falling back to first-seen would put file-name order in charge of which capture's
 		// bytes every other field is lifted from.
+		//
+		// Within one state, a spawn that states the object's collision (a non-zero kd-tree, identity field 1) and its
+		// resting animation (the geometry record's name) beats one that does not. A door's spawn does not always carry
+		// them: the night City of Tortage (4022) West Gate and Wharf Door are spawned closed with kd 0 and no base
+		// animation in the world-entry burst of several login captures, and closed with kd 192182 / 196786 and
+		// `object_closed` in every other sighting. The bare spawn leaves the door with no collision at all, since a
+		// kd-0 door is opened and closed by animation alone.
 		public static List<WorldObjectEntry> Merge(IEnumerable<WorldObjectEntry> all)
 		{
 			return Merge(all, out _);
@@ -135,10 +155,9 @@ namespace Faolan.Importer.Extractors
 					continue;
 				}
 
-				if (kept.IsClosed == e.IsClosed)
-					continue;
+				if (kept.IsClosed != e.IsClosed)
+					stateConflicts++;
 
-				stateConflicts++;
 				if (Rank(e) > Rank(kept))
 					seen[key] = e;
 			}
@@ -146,17 +165,20 @@ namespace Faolan.Importer.Extractors
 			return seen.Values.ToList();
 		}
 
-		// Closed-and-explicit beats explicit beats absent. Deliberately not a tie-break that falls through to
-		// "whichever came first": every candidate is ranked by what it says, so the winner is the same whatever
-		// order the captures are read in.
+		// The open/closed state first - closed-and-explicit beats explicit beats absent - then, within a state, a stated
+		// kd-tree, then a stated base animation. Deliberately not a tie-break that falls through to "whichever came
+		// first" on any of these: every candidate is ranked by what it says, so the winner is the same whatever order
+		// the captures are read in.
 		private static int Rank(WorldObjectEntry e)
 		{
-			return e.IsClosed switch
+			var state = e.IsClosed switch
 			{
 				true => 2,
 				false => 1,
 				null => 0
 			};
+
+			return state * 4 + (e.ObjectId != 0 ? 2 : 0) + (string.IsNullOrEmpty(e.BaseAnim) ? 0 : 1);
 		}
 
 		// A LootBagFullUpdateIIR object is a TRANSIENT loot-container drop (skip it) unless it was PLACED by the world
