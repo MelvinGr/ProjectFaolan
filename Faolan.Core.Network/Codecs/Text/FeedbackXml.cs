@@ -32,5 +32,9 @@ namespace Faolan.Core.Network.Codecs.Text
 		// The "trade completed" toast both parties get the instant a player trade commits, immediately after the empty
 		// partner-cash update. Verbatim from login_2-clients_group-trade-friend f1335/f1337.
 		public const string TradeCompletedSuccessfully = "<remoteformat token=\"TradeCompletedSuccessfully\" category=\"100\" key=\"O?&#36;+s,!?Ry4)b+&#39;?h(_n\" knubot=\"0\"  ></remoteformat>";
+
+		// The "trade was aborted" line retail shows when the player presses Keep in an NPC hand-in's trade window, right
+		// after the DispatchAbortTrade and before the NPC's refusal. Verbatim from a 17-18 barbarian capture, frame 19282.
+		public const string TradeWasAborted = "<remoteformat token=\"TradeWasAborted\" category=\"100\" key=\"KngZ?EG@QnyplaSHeo&#36;&#36;\" knubot=\"0\"  ></remoteformat>";
 	}
 }

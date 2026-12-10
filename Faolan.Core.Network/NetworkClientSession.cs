@@ -257,6 +257,10 @@ namespace Faolan.Core.Network
 		// screen (ConversationNodeId) is served once the client answers KnubotFinishTrade. Null when no window is open.
 		int? ConversationTradeAfterSequence { get; set; }
 
+		// The quest the answer that opened a hand-in's trade window grants, held until the player hands the goods over:
+		// retail grants it after KnubotFinishTrade, and not at all when the player presses Keep. Null when none is held.
+		uint? ConversationTradeGrantQuestId { get; set; }
+
 		// The world object that opened the active dialogue - a door or gate whose use triggered it - or null when the
 		// player opened it themselves. Kept because a script event fired at the end of the conversation may need the
 		// place it was opened at: Casilda's `RunToTortage` sends her to the city gate the player just used, by which
@@ -442,6 +446,7 @@ namespace Faolan.Core.Network
 		public Action? ConversationEndAction { get; set; }
 		public uint? ConversationNpcHandle { get; set; }
 		public int? ConversationTradeAfterSequence { get; set; }
+		public uint? ConversationTradeGrantQuestId { get; set; }
 		public uint? ConversationTriggerObjectId { get; set; }
 		public HashSet<uint> ApproachedConversationNpcs { get; } = [];
 		public HashSet<uint> GreetedConversationNpcs { get; } = [];

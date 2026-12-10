@@ -33,6 +33,9 @@ namespace Faolan.Core.Database.Repositories
 		// One screen with its content loaded, or null when it is not stored.
 		Task<ConversationNode?> GetConversationNode(uint nodeId);
 
+		/// <summary>Every conversation node of an NPC type, as its id, content key and trade line, without packets.</summary>
+		Task<(uint Id, string ContentKey, uint? TradeLineId)[]> GetConversationNodeKeys(uint npcTemplateId);
+
 		// Whether any of the NPC's screens opens a hand-in's trade window (ConversationNode.TradeLineId).
 		Task<bool> TakesHandInsByTrade(uint npcTemplateId);
 		Task<Dictionary<uint, uint>> GetEscortHiddenNpcMap();
@@ -183,6 +186,16 @@ namespace Faolan.Core.Database.Repositories
 				.ThenInclude(s => s.Parameters)
 				.AsSplitQuery()
 				.SingleOrDefaultAsync(n => n.Id == nodeId);
+		}
+
+		public async Task<(uint Id, string ContentKey, uint? TradeLineId)[]> GetConversationNodeKeys(uint npcTemplateId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var rows = await ctx.ConversationNodes.AsNoTracking()
+				.Where(n => n.NpcTemplateId == npcTemplateId)
+				.Select(n => new { n.Id, n.ContentKey, n.TradeLineId })
+				.ToArrayAsync();
+			return rows.Select(n => (n.Id, n.ContentKey, n.TradeLineId)).ToArray();
 		}
 
 		public async Task<bool> TakesHandInsByTrade(uint npcTemplateId)
