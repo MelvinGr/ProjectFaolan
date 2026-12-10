@@ -76,13 +76,13 @@ namespace Faolan.GameServer.Combat
 
 			var character = client.Session.Character;
 			var (mainHand, offHand) = await stats.GetEquippedWeaponCategories(character.Id);
-			if (CombatStances.For(mainHand, offHand) is not { } pair)
+			if (CombatStances.For(mainHand, offHand, character.Sex) is not { } pair)
 			{
 				// Still track the stance: the client draws for itself in a fight, and a later known loadout must not
 				// sheathe a weapon the server believes is away.
 				player.WeaponDrawn = draw;
-				logger.LogInformation("Combat stance: no captured {Direction} animation for weapons {Main}/{Off} - not sent.", draw ? "draw" : "sheathe",
-					mainHand?.ToString() ?? "none", offHand?.ToString() ?? "none");
+				logger.LogInformation("Combat stance: no captured {Direction} animation for weapons {Main}/{Off} on a {Sex} character - not sent.", draw ? "draw" : "sheathe",
+					mainHand?.ToString() ?? "none", offHand?.ToString() ?? "none", character.Sex);
 				return;
 			}
 

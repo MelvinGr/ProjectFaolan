@@ -603,7 +603,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 		/// <summary>
 		///     The player drawing or sheathing their weapon: a <c>Transition</c> on slot 1, form 4, flags 8, carrying the
-		///     weapon's own action and timing words (<see cref="CombatStances" />) and a 20-byte tail that opens with the
+		///     weapon loadout's action and the character's timing words (<see cref="CombatStances" />) and a 20-byte tail that opens with the
 		///     stance pair - (4, 1) to draw, (1, 4) to sheathe - and is zero after it. Retail sends the draw when a mob
 		///     engages the player and the sheathe when the player's last fight ends. [Captchabarb_rogue-barbarian_create_level1-10 f4043 draw, f4378
 		///     sheathe]

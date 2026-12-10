@@ -785,9 +785,11 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   draw: against which player, how long after, how far apart, and whether that player hit it first. The numbers are in
   [combat.md](../subsystems/combat.md#npc-chase--aggro-movement).
 - **`weapon-stance`** — which draw (tail `4 → 1`) and sheathe (`1 → 4`) `Transition` retail plays on the player for
-  which weapons: each record is joined to the main and off hand equipped at that moment (`Items.SearchCategory`),
-  resolved from the login snapshot, `DispatchAddItem` and `DispatchSetItemStat`. It is what `CombatStances` rests on;
-  the table is in [player-actions.md](../subsystems/player-actions.md).
+  which weapons: each record is joined to the main and off hand held at that moment, printed as
+  `<Items.SearchCategory>:<template>`. The hands are followed through the session: the login snapshot, `DispatchAddItem`,
+  `DispatchRemoveItem`, the `Equip` behaviour's moves between an equip slot and a bag cell, and the new record id
+  `DispatchSetItemStat` hands a moved item. It is what `CombatStances` rests on; the table is in
+  [player-actions.md](../subsystems/player-actions.md).
 - **`chase-paths`** — replays every retail chase segment (an NPC `MoveTask` with one waypoint path under 25u that
   ends within 8u of a player) on the maps with baked terrain through `NavGrid`, and reports how often the planner walks
   straight where retail did, finds the line blocked where retail bent round something, how its routes compare in
