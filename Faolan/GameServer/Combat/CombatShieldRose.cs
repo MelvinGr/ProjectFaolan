@@ -123,6 +123,21 @@ namespace Faolan.GameServer.Combat
 			return index < 0 ? null : (SwingDirection)index;
 		}
 
+		/// <summary>
+		///     The zone a player's swing came from: the direction ability on its request tail, else the key of the combo
+		///     step it is, else Overhead.
+		/// </summary>
+		/// <remarks>
+		///     A plain swing names its zone on the tail; a combo step names no ability, and its zone is the key the
+		///     player pressed to reach it (<see cref="ComboSwing.Direction" />, off <c>Combo.Actions</c>). Overhead is
+		///     the fallback for a combo with no directional grammar at all. The swing's ack, its mitigation and a
+		///     finisher's spell damage all take the zone from here, so the wire and every number agree.
+		/// </remarks>
+		public static SwingDirection SwingDirectionOf(uint tailAbility, ComboSwing? combo)
+		{
+			return DirectionFor(tailAbility) ?? combo?.Direction ?? SwingDirection.Overhead;
+		}
+
 		/// <summary>The defender's guard arc a zone is covered by.</summary>
 		/// <remarks>
 		///     <para>

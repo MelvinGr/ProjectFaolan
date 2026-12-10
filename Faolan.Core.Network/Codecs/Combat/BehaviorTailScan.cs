@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Economy;
 
@@ -25,6 +26,30 @@ namespace Faolan.Core.Network.Codecs.Combat
 			return tail.Length >= sizeof(uint)
 				? tail.ReadU32Be(tail.Length - sizeof(uint))
 				: 0;
+		}
+
+		/// <summary>
+		///     The entities a melee swing request names in its tail's leading target list
+		///     (<c>[u32 count][count x (u32 class, u32 handle)]</c>): the secondaries the client's own swing met. Empty when
+		///     the tail names none or is too short to hold the list it states.
+		/// </summary>
+		/// <remarks>
+		///     Retail's ack lists exactly the request's targets on 1,290 of 1,540 player swings that name any, a subset of
+		///     them on 185 more, and adds one the request did not name on 65 (32 of those to a request naming none).
+		/// </remarks>
+		public static IReadOnlyList<uint> SwingTargets(ReadOnlySpan<byte> tail)
+		{
+			if (tail.Length < sizeof(uint))
+				return [];
+
+			var count = tail.ReadU32Be(0);
+			if (count == 0 || count > 64 || tail.Length < sizeof(uint) + (long)count * 8)
+				return [];
+
+			var handles = new uint[count];
+			for (var i = 0; i < handles.Length; i++)
+				handles[i] = tail.ReadU32Be(sizeof(uint) + i * 8 + sizeof(uint));
+			return handles;
 		}
 
 		/// <summary>

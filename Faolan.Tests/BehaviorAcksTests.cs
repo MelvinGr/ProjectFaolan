@@ -439,5 +439,56 @@ namespace Faolan.Tests
 			Assert.Equal(UnarmedCompletion, Convert.ToHexStringLower(BehaviorControlCenterCodec.Build(
 				BehaviorAcks.ComboCompletionAck(Convert.FromHexString(UnarmedCompletionReport), 0x0131B662, 0x12345678, ackTail))));
 		}
+
+		// A finisher's result is outcome 7, retail's commonest finisher outcome; the client shows the player's own hit
+		// number from this word, not from the DamageResult, so a finisher left at 0 shows its name and no number.
+		[Fact]
+		public void HitResultAck_OnAFinisher_CarriesTheFinisherOutcome()
+		{
+			var request = Convert.FromHexString(CunningStrikeFinisherRequest);
+
+			var finisher = AttackResultBlockCodec.Parse(BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.HitResultAck(request, 0x0131B54F, 0x5C, 0x000218AF, 0xFCB, SwingDirection.Overhead, comboStep: true, finisher: true))).Tail);
+			var step = AttackResultBlockCodec.Parse(BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.HitResultAck(request, 0x0131B54F, 0x5C, 0x000218AF, 0xFCB, SwingDirection.Overhead, comboStep: true))).Tail);
+
+			Assert.Equal(7u, finisher.Results[0].Outcome);
+			Assert.Equal(0xFCBu, finisher.Results[0].Damage);
+			Assert.Equal(0u, step.Results[0].Outcome);
+		}
+
+		// Retail's Slave_1_AOE_2hb_Sweep_2 finisher request and ack (1-10 barbarian fr5187 / fr5193): the ack echoes the
+		// request's middle words - the charge float, word 4 (0xCA) and the direction ability (769094) - and sets bit 5 of
+		// word 2; each result names the school (3) the DamageResult states.
+		private const string SweepFinisherRequest =
+			"00000059642cd3d60000c3500131b54f00030000000f0000001f08eefd021018280a300038e1efd7014001520808d0860310bdd411581d6050" +
+			"000000010000c35000046a3e3e991687000000010000000000000000000000ca000bbc46";
+
+		[Fact]
+		public void HitResultAck_OnAComboStep_EchoesTheRequestsMiddleAsRetailDoes()
+		{
+			var ack = AttackResultBlockCodec.Parse(BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.HitResultAck(Convert.FromHexString(SweepFinisherRequest), 0x0131B54F, 0x1E, 0x46A3D, 3423, SwingDirection.UpperLeft,
+					comboStep: true, finisher: true, school: 3))).Tail);
+
+			Assert.Equal(new uint[] { 0x3E991687, 1, 0x20, 0, 0xCA, 769094, 0, 0 }, ack.Middle);
+			Assert.Equal(3u, ack.Results[0].K2);
+			Assert.Equal(7u, ack.Results[0].Outcome);
+		}
+
+		// A finisher's cleave secondaries carry the finisher outcome and the school too: both results of retail's Sweep
+		// finisher are outcome 7, school 3.
+		[Fact]
+		public void HitResultAck_OnAFinisherThatCleaves_MarksEverySecondaryAsTheFinisher()
+		{
+			var ack = AttackResultBlockCodec.Parse(BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.HitResultAck(Convert.FromHexString(SweepFinisherRequest), 0x0131B54F, 0x1E, 0x46A3D, 3423, SwingDirection.UpperLeft,
+					comboStep: true, finisher: true, school: 3, splash: [new BehaviorAcks.SplashHit(0x46A3E, 1426)]))).Tail);
+
+			Assert.Equal(2, ack.Results.Count);
+			Assert.All(ack.Results, r => Assert.Equal(7u, r.Outcome));
+			Assert.All(ack.Results, r => Assert.Equal(3u, r.K2));
+			Assert.Equal(0x46A3Eu, ack.Targets.Single().Handle);
+		}
 	}
 }

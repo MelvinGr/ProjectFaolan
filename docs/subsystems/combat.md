@@ -339,6 +339,13 @@ list names the secondaries, see [`../re/behaviorcontrolcenter-grammar.md`](../re
 and `CombatService.ApplySplash` then gives each its own `DamageResultIIR` and the full damage/kill lifecycle. Retail
 sends a `DamageResultIIR` per secondary too, beside listing it in the ack.
 
+**Only the secondaries the client named are cleaved.** A swing request's tail opens with the targets the client's own
+swing met (`BehaviorTailScan.SwingTargets`), and the cone is intersected with that list. The client keeps a pending
+entry per target it named and shows a hit number only for those (`AttackCommandBaseArmed_c::ReadStream`, 0x1151170):
+a victim the server adds on its own takes the damage with no number over it. Retail's ack lists exactly the request's
+targets on 1,290 of the 1,540 player swings that name or receive any, a subset on 185, and adds an unnamed one on 65
+(32 of them to a request naming none) [V3: CombatTargetingTests.CleavesOnlyTheSecondariesTheRequestNames].
+
 The cone is centred on the **attacker**, not on the target. A sphere around the selected enemy is the wrong
 shape in a way a player feels: it cleaves into a mob standing behind the target and away from you, and misses
 the one beside you the target happens to be far from. The facing comes from `2·atan2(qy, qw)`
@@ -680,7 +687,10 @@ guards swings.
 on the engage transition and shifts it on each entity's own timer, emitting `NpcShieldRose`, which
 `WorldBroadcaster.BroadcastShieldRose` turns into the `CombatShieldIIR` for every confirmed viewer (the
 heartbeat's gating — the rose is drawn on the dynel; the owner is skipped, having drawn it already).
-`CombatService.SendNormalAttackResponse` reads the swing's arc and scales the damage by the table. An NPC's rose
+`CombatService.SendNormalAttackResponse` reads the swing's arc and scales the damage by the table, and returns the
+arc (`MeleeLanding`). A combo finisher's spell damage rides that swing and meets the rose on the same arc as part of
+one number (`CombatService.LandedMeleeDamage`) - retail scales a finisher by the same steps as a plain swing
+(`--report combo-rose`; see [`combos.md`](combos.md)). A spell cast on its own still takes no arc. An NPC's rose
 closes on disengage and on death, so each fight opens on a fresh one; a player's is theirs for the session.
 
 ## Retail's world-object interest is a grid, not a radius

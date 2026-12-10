@@ -779,6 +779,11 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   `DispatchSetItemStat` on slot 6) and the victim's level, with the rose-neutral value (unguarded ÷ 1.2) per group
   and plain swings split from combo steps. `--out <dir>` writes every hit as `melee-damage.csv`, the rows
   `CombatResolver.ResolveMeleeDamage` is fitted to; see [combat.md](../subsystems/combat.md).
+- **`combo-rose`** — every landed player swing scored against the victim's last `CombatShieldIIR` on the arc its
+  result states, as a ratio to its (player, level, combo, step) group's one-shield hit: plain swings, combo steps and
+  finishers all step through the same rose table. It also tables the finisher's magnitude against the plain swing,
+  and the middle words and result outcomes retail's combo acks carry (finishers: outcome 7 or 6, never 0 or 0x16).
+  See [combos.md](../subsystems/combos.md).
 - **`npc-reach-height`** — the height between a retail mob and the player it lands a physical hit on, measured at
   the hit from the last known positions, for the hits within 5u on the flat (melee). It is what
   `WorldState.NpcMeleeVerticalReach` rests on; the numbers are in [combat.md](../subsystems/combat.md).

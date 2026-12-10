@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.GameServer.World;
 
 namespace Faolan.GameServer.Combat
@@ -96,8 +97,14 @@ namespace Faolan.GameServer.Combat
 		///     never take splash. The primary target is excluded here because it is the ack's first result; whether the
 		///     swing meets it at all is <see cref="ResolveSwingReach" />, which holds it to the same arc.
 		/// </remarks>
+		/// <param name="named">
+		///     The secondaries the client's own swing met, from its request (<see cref="BehaviorTailScan.SwingTargets" />):
+		///     when given, only those can be cleaved. The client keeps a pending entry per target it named and shows a hit
+		///     number only for those, so a victim it did not name takes the damage with no number; retail's ack stays
+		///     inside the request's list on all but 4% of swings. Null keeps the cone alone.
+		/// </param>
 		public static IReadOnlyList<WorldEntity> CleaveTargets(Zone zone, WorldEntity attacker, WorldEntity? primary, float reach,
-			float halfAngleDegrees, int max)
+			float halfAngleDegrees, int max, IReadOnlyCollection<uint>? named = null)
 		{
 			if (zone == null || attacker == null || max <= 0)
 				return [];
@@ -108,6 +115,7 @@ namespace Faolan.GameServer.Combat
 			return zone
 				.EntitiesInRange(attacker.Position, reach * MathF.Sqrt(2f), attacker.Handle)
 				.Where(e => e.Handle != primary?.Handle)
+				.Where(e => named == null || named.Contains(e.Handle))
 				.Where(e => e is { IsPlayer: false, Hostile: true, IsDead: false })
 				.Where(e => IsWithinReach(attacker.Position, e.Position, reach))
 				.Where(e => IsInFrontOf(attacker.Position, facing, e.Position, halfAngleDegrees))

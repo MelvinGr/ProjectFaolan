@@ -1,3 +1,4 @@
+using Faolan.Core.Network.Codecs.Combat;
 using System;
 using System.Linq;
 using System.Numerics;
@@ -48,6 +49,35 @@ namespace Faolan.Tests
 				zone.Add(e);
 
 			Assert.Empty(CombatTargeting.CleaveTargets(zone, attacker, primary, Reach, HalfAngle, 4));
+		}
+
+		// The client names the secondaries its own swing met, and shows a number only for those: a mob in the cone the
+		// request does not name is not cleaved, and a named one outside the cone still is not.
+		[Fact]
+		public void CleavesOnlyTheSecondariesTheRequestNames()
+		{
+			var zone = new Zone(4010);
+			var attacker = Player(100, 0, 0);
+			var primary = NpcTemplate(1, 0, 4);
+			var named = NpcTemplate(2, 1, 2);
+			var unnamed = NpcTemplate(3, 2, 3);
+			var namedBehind = NpcTemplate(4, 0, -3);
+			foreach (var e in new[] { attacker, primary, named, unnamed, namedBehind })
+				zone.Add(e);
+
+			Assert.Equal(new uint[] { 2 }, CombatTargeting.CleaveTargets(zone, attacker, primary, Reach, HalfAngle, 4, [2, 4]).Select(t => t.Handle).ToArray());
+			Assert.Empty(CombatTargeting.CleaveTargets(zone, attacker, primary, Reach, HalfAngle, 4, []));
+		}
+
+		// Retail's Sweep finisher request names its one secondary (1-10 barbarian fr5187).
+		[Fact]
+		public void SwingTargets_ReadsTheRequestsTargetList()
+		{
+			var tail = Convert.FromHexString("000000010000c35000046a3e3e991687000000010000000000000000000000ca000bbc46");
+
+			Assert.Equal(new uint[] { 0x46A3E }, BehaviorTailScan.SwingTargets(tail));
+			Assert.Empty(BehaviorTailScan.SwingTargets(Convert.FromHexString("00000000")));
+			Assert.Empty(BehaviorTailScan.SwingTargets(Convert.FromHexString("00000005")));
 		}
 
 		[Fact]

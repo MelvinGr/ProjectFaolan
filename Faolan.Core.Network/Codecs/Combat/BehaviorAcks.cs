@@ -279,9 +279,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     Middle word 5, the direction ability the request named, echoed; zero leaves it unnamed. A fatal ack names
 		///     its swing's direction ability whatever is passed here (<see cref="DirectionAbility" />).
 		/// </param>
+		/// <param name="finisher">
+		///     The swing is a combo's finisher: every result - the selected victim's and each cleave secondary's - carries
+		///     <see cref="FinisherOutcome" />, as both of retail's Sweep finisher results do (1-10 barbarian fr5193).
+		/// </param>
 		public static BehaviorControlCenterIIR HitResultAck(byte[] rawPayload, uint instance, uint phase, uint victimHandle, uint damage, SwingDirection direction,
 			bool comboStep = false, bool destructible = false, IReadOnlyList<SplashHit>? splash = null, FatalityMark? fatality = null,
-			BehaviorId behavior = BehaviorId.CombatMelee, uint directionAbility = 0)
+			BehaviorId behavior = BehaviorId.CombatMelee, uint directionAbility = 0, bool finisher = false, uint? school = null)
 		{
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
@@ -296,13 +300,42 @@ namespace Faolan.Core.Network.Codecs.Combat
 					? ExecutedResult(victimHandle, damage, direction)
 					: behavior == BehaviorId.CombatUnarmed
 						? new HitResult(victimHandle, damage, SwingDirectionCode(direction), K2: UnarmedResultK2)
-						: new HitResult(victimHandle, damage, SwingDirectionCode(direction));
+						: new HitResult(victimHandle, damage, SwingDirectionCode(direction), Outcome: finisher ? FinisherOutcome : 0);
+			if (school is { } k2 && !destructible)
+				primary = primary with { K2 = k2 };
 			splash ??= [];
-			List<HitResult> results = [primary, .. splash.Select(s => new HitResult(s.VictimHandle, s.Damage, SwingDirectionCode(direction)))];
+			List<HitResult> results =
+			[
+				primary, .. splash.Select(s => new HitResult(s.VictimHandle, s.Damage, SwingDirectionCode(direction), Outcome: finisher ? FinisherOutcome : 0) is var h
+				                               && school is { } sk ? h with { K2 = sk } : h)
+			];
 
-			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)behavior, args.ToProtobuf(),
-				HitResultBlock([.. splash.Select(s => s.VictimHandle)], results, fatality: fatality,
-					directionAbility: fatality is null ? directionAbility : DirectionAbility(direction)));
+			var block = HitResultBlock([.. splash.Select(s => s.VictimHandle)], results, fatality: fatality,
+				directionAbility: fatality is null ? directionAbility : DirectionAbility(direction),
+				comboEcho: comboStep && fatality is null ? RequestMiddle(request.Tail) : null);
+			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)behavior, args.ToProtobuf(), block);
+		}
+
+		/// <summary>
+		///     The middle words of a swing request's tail (<c>[u32 count][count x (class, handle)][words 0..5+]</c>) as the
+		///     ack's eight, zero past what the request states; null when the tail carries none or the nine-word form.
+		/// </summary>
+		internal static uint[]? RequestMiddle(ReadOnlySpan<byte> tail)
+		{
+			if (tail.Length < sizeof(uint))
+				return null;
+
+			var count = tail.ReadU32Be(0);
+			var at = sizeof(uint) + (long)count * 8;
+			if (count > 64 || tail.Length < at + 6 * sizeof(uint))
+				return null;
+
+			// A request states up to word 5 (retail's Sweep finisher request ends on its ability); the ack's 6/7 are the
+			// server's.
+			var words = new uint[8];
+			for (var i = 0; i < words.Length && at + (i + 1) * sizeof(uint) <= tail.Length; i++)
+				words[i] = tail.ReadU32Be((int)at + i * sizeof(uint));
+			return words[1] == 1 ? words : null;
 		}
 
 		/// <summary>
@@ -337,6 +370,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     clearing the killer's selection, ahead of it (1-10 barbarian fr6544, 13-15 barbarian fr14388).
 		/// </remarks>
 		public readonly record struct FatalityMark(uint GroupId, uint Index);
+
+		/// <summary>
+		///     Word 2 on a combo step's ack: bit 5, set on 1,020 of retail's 1,282 landed combo steps and on 517 of its 1,389
+		///     finishers (<c>--report combo-rose</c>), never on a plain swing. The client reads it into
+		///     <c>AttackCommandBase_c</c>+0x1A1 (0x1151170).
+		/// </summary>
+		private const uint ComboStepFlags = 0x20;
 
 		/// <summary>Word 2 on a fatal ack: bits 4 and 5, set on all 41 captured fatal acks.</summary>
 		private const uint FatalityFlags = 0x30;
@@ -420,14 +460,26 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     ranged and a melee tail of the same shape: 82 bytes against 81 with one result, 41 against 40 with none.
 		/// </summary>
 		/// <param name="directionAbility">Middle word 5: the swing's direction as an Abilities id, or zero to leave it unnamed.</param>
+		/// <param name="comboEcho">
+		///     A combo step's request middle words (<see cref="RequestMiddle" />): retail's combo ack echoes the request's
+		///     charge (word 0), word 4 and direction ability (word 5), and sets bit 5 of word 2 (<see cref="ComboStepFlags" />).
+		/// </param>
 		internal static byte[] HitResultBlock(IReadOnlyList<uint> targets, IReadOnlyList<HitResult> results, bool ranged = false, FatalityMark? fatality = null,
-			uint directionAbility = 0)
+			uint directionAbility = 0, uint[]? comboEcho = null)
 		{
 			ArgumentNullException.ThrowIfNull(targets);
 			ArgumentNullException.ThrowIfNull(results);
 
 			uint[] middle = [.. MiddleWords];
 			middle[DirectionAbilityWord] = directionAbility;
+			if (comboEcho is { Length: 8 })
+			{
+				middle[0] = comboEcho[0];
+				middle[2] = comboEcho[2] | ComboStepFlags;
+				middle[4] = comboEcho[4];
+				if (directionAbility == 0)
+					middle[DirectionAbilityWord] = comboEcho[DirectionAbilityWord];
+			}
 			if (fatality is { } mark)
 			{
 				middle[2] = FatalityFlags;
@@ -523,6 +575,18 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     swings carry 0, 3, 6, 7, 8, 9, 10, 21 or 22 there.
 		/// </summary>
 		private const uint ExecutedOutcome = 6;
+
+		/// <summary>
+		///     The outcome word of a combo finisher's result: 7. The word is the client's damage category (the 0..0x16 switch
+		///     its combat feedback runs over the result), and a finisher's number is shown from it: the client applies no
+		///     DamageResultIIR whose source is a live character (<c>DamageResultIIR_c::Apply</c>, 0x148bf20), so the
+		///     player's own hit numbers come from the ack. Sent as 0, a finisher shows its combo name with no number.
+		/// </summary>
+		/// <remarks>
+		///     Retail's 1,389 finisher results (<c>--report combo-rose</c>) carry 7 on 834 and 6 on 401, the rest 3, 8 or 10,
+		///     and never 0 or 22 - the two words a plain swing and a combo's earlier steps carry most.
+		/// </remarks>
+		public const uint FinisherOutcome = 7;
 
 		/// <summary>The executed victim's result on a fatal ack: its direction, plus the lead and outcome marking it.</summary>
 		internal static HitResult ExecutedResult(uint victimHandle, uint damage, SwingDirection direction)

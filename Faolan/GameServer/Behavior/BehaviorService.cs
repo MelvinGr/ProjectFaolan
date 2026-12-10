@@ -254,7 +254,8 @@ namespace Faolan.GameServer.Behavior
 
 						// The swing names its combo and step (CommandMessage.combo_id / combo_attack_num), so the runtime
 						// reads them rather than matching directions. Every step is an ordinary damaging swing; the
-						// finisher adds the combo's own spell (ComboFinisher.Deliver).
+						// finisher adds the combo's own spell, whose damage rides the finisher's swing as one hit
+						// (ComboFinisher.RollDamage) and whose lasting half lands after it (ComboFinisher.Deliver).
 						var combo = await _combos.TrackSwing(client, args);
 						// The finisher only lands if the swing carrying it did, so a swing the reach gate refuses cannot
 						// deliver the combo's spell. The step tracking above is deliberately still advanced on a miss:
@@ -262,9 +263,9 @@ namespace Faolan.GameServer.Behavior
 						// A finisher's spell is rolled first: whether swing and spell together kill decides whether the
 						// finisher is a fatality, which its ack has to announce.
 						var finisherDamage = combo is { IsFinisher: true } ? await _comboFinisher.RollDamage(client, combo) : 0;
-						var landed = await _combat.SendNormalAttackResponse(client, rawPayload, targetHandle, args.CommandqueueClientId, combo, finisherDamage);
-						if (landed && combo is { IsFinisher: true })
-							await _comboFinisher.Deliver(client, combo, targetHandle, finisherDamage);
+						var landing = await _combat.SendNormalAttackResponse(client, rawPayload, targetHandle, args.CommandqueueClientId, combo, finisherDamage);
+						if (landing.Landed && combo is { IsFinisher: true })
+							await _comboFinisher.Deliver(client, combo, targetHandle);
 
 						break;
 					}

@@ -674,6 +674,11 @@ namespace Faolan.Importer.Cli
 				ShieldRoseArcs(ctx.Captures);
 				return 0;
 			}),
+			new("combo-rose", "Whether the victim's shield rose scales a combo step's and a combo finisher's damage the way it scales a plain swing, and the middle words and result outcomes retail's combo acks carry - the evidence for CombatService.LandedMeleeDamage and BehaviorAcks.FinisherOutcome.", Needs.Captures, async ctx =>
+			{
+				await ComboRose(ctx.Captures);
+				return 0;
+			}),
 			new("equip", "", Needs.Captures, async ctx =>
 			{
 				Equip(ctx.Captures, ctx.Arg ?? "Casilda");

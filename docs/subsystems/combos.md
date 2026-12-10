@@ -641,10 +641,66 @@ session (`ActiveComboId` / `ActiveComboStep` / `ActiveComboCentiseconds`):
 **The finisher's payload is a spell.** `Combo.GameActionId` resolves into the `Spells` catalog for **726 of the
 744** shipped combos, under the combo's own display name (`Assassin_20b_…_Grim_Corruption_II` → 149094 *Grim
 Corruption II*) [V3: ComboWireTests.ComboGameActionIds_ResolveIntoTheSpellCatalog]. So a combo's damage, its DoT
-and its debuff are that spell's, and `ComboFinisher.Deliver` runs the same two ops a cast does
-(`ApplySpell` + `CombatService.ResolveOffensiveCast`) instead of a bespoke combo-damage model — which is also what
-the per-combo spread in the measured numbers above says it should be. The steps themselves need nothing special:
-they are ordinary damaging swings already.
+and its debuff are that spell's rather than a bespoke combo-damage model — which is also what the per-combo spread
+in the measured numbers above says it should be. The steps themselves need nothing special: they are ordinary
+damaging swings already.
+
+**Retail states a finisher as one hit.** The finisher swing's ack result and its `DamageResultIIR` carry the whole
+damage, and a direct-damage finisher sends no `StatDamageIIR` of its own: *Cunning Strike I* is the step-1 ack, the stamina `StatUpdateIIR`, then one `DamageResultIIR` of 40.43 against the
+same player's 8.23 plain swing a second earlier
+(1-10 barbarian capture, fr18574-18585). Across every captured `StatDamageIIR` a player deals, no
+direct-damage combo spell appears; a DoT finisher's lines are its ticks, which start about a second after its
+`MagicBuffIIR` (*Vicious Strike I*) (10-13 barbarian capture, fr4079-4114). So the finisher's spell
+damage rides its swing:
+
+- `ComboFinisher.RollDamage` rolls the spell's direct hit before the swing resolves
+  (`CombatService.RollOffensiveSpellDamage`: the spell's stated hit or the level placeholder, the caster's Magic
+  Damage, the spell-line feat boost plus the combo's `UpgradeCombo` bonus, and the spell's crit with its
+  spell-scoped modifiers).
+- `CombatService.SendNormalAttackResponse` adds it to the swing after the swing's own crit and before the guard
+  (`CombatService.LandedMeleeDamage`), so the ack, the `DamageResultIIR`, the health bar and the fatality decision
+  all see one number. A breakable object takes the sum too. The cleave around the swing takes its share of the
+  swing alone.
+- `ComboFinisher.Deliver` then lands the rest once the swing has: the stamina, `ApplySpell` (the DoT and debuff,
+  which tick on their own), the combo procs and the knockback. It sends no damage number.
+
+Measured against retail (`--report combo-rose`, the finisher-magnitude table: one-shield finishers over the same
+player's one-shield plain swing at the same level), a finisher lands x1.7-x7.3 a plain swing, median x3.2 over 26
+combos, and the spread is per-combo (*Cunning Strike I* x2.2, *VI* x7.3). No finisher spell states a direct hit in
+the catalog, so its part is `CombatResolver.ResolveSpellDamage`'s `20 + 5×level` placeholder, which lands x4.0 at
+the median.
+
+**The defender's shield rose scales the finisher, on the arc its swing struck.** The finisher's one hit meets the
+rose exactly like a plain swing. `--report combo-rose` scores every landed player swing against the victim's last
+`CombatShieldIIR`, on the arc `CombatShieldRose.ArcOf` gives the direction code the result itself states, as a
+ratio to the same (player, level, combo, step) group's one-shield hit:
+
+| guards on the struck arc | plain swing | combo step | finisher | rose table |
+|---|---:|---:|---:|---:|
+| 0 | 1.19 (327) | 1.28 (346) | 1.24 (482) | 1.20 |
+| 1 | 1.00 (174) | 1.00 (299) | 1.00 (459) | 1.00 |
+| 2 | 0.70 (55) | 0.69 (176) | 0.67 (250) | 0.67 |
+| 3 | 0.38 (44) | 0.38 (60) | 0.36 (99) | 0.34 |
+
+So the arc is the finisher swing's own (its last key, `ComboSwing.Direction`; a tail direction ability wins, as on
+any swing: `CombatShieldRose.SwingDirectionOf`), the steps are the PvE table's, and the guard meets the swing and
+the spell's damage together [V3: ComboFinisherRoseTests.AFinishersWholeHit_MeetsTheRoseOnTheArcItsSwingStruck].
+A finisher's outcome word is never `0x16`: it carries 0x03/0x06/0x07/0x08/0x0A on all 1,389 finishers whatever the
+arc, so retail does not flag an unguarded finisher the way it flags an unguarded plain swing or step.
+
+**The finisher's number is shown from its outcome word.** The client applies no `DamageResultIIR` whose source is a
+live character (`DamageResultIIR_c::Apply`, 0x148bf20, returns before its feedback record), so the player's own hit
+numbers come from the ack's result record, whose outcome word is the client's 0..0x16 damage category. Retail's
+finisher results carry 7 (834 of 1,389) or 6 (401), never the 0 or 0x16 of a plain swing, and a finisher sent with 0
+shows its combo name and no number. Ours carries `BehaviorAcks.FinisherOutcome` (7) on every result of the
+finisher's ack, its cleave secondaries included [V3: BehaviorAcksTests.HitResultAck_OnAFinisher_CarriesTheFinisherOutcome].
+
+The outcome alone does not bring the number: 0, 7 and 0x16 all take the client's one damage path
+(`AttackCommandBaseArmed_c::ApplyHit`, 0x1150340). What does is the rest of the record agreeing with retail's combo
+ack, which is the request's own tail echoed: its charge (middle word 0), word 4 and direction ability (word 5), word
+2 with bit 5 (0x20) set, and each result's third word stating the damage school the `DamageResultIIR` states (3,
+crushing, for the player's melee) [V3: BehaviorAcksTests.HitResultAck_OnAComboStep_EchoesTheRequestsMiddleAsRetailDoes].
+With all of that in place the finisher shows its number in-client; with outcome 7 alone it did not.
 
 **Stamina** is spent on the finisher by the client's own formula (`FUN_007d7ba0`):
 `MaxStamina(0x1F9) × (Combo.Stamina / 100) × animationSeconds ÷ ClassComboScaling.StaminaDivisor`, with the
