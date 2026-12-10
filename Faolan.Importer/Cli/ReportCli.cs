@@ -714,6 +714,11 @@ namespace Faolan.Importer.Cli
 				AggroDrops(ctx.Captures);
 				return 0;
 			}),
+			new("weapon-stance", "Which draw/sheathe Transition action does retail play on the player for which main/off-hand weapon class?", Needs.Captures, async ctx =>
+			{
+				WeaponStance(ctx.Captures);
+				return 0;
+			}),
 			new("chase-paths", "Corpus + baked terrain: does our chase path planner (NavGrid) route where retail's chasers routed, and walk straight where they did?", Needs.Captures, async ctx =>
 			{
 				ChasePaths(ctx.Captures);

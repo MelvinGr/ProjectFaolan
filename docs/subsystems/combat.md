@@ -1342,6 +1342,10 @@ and is spawned by `EncounterService.SummonMinions` from the type, like a quest a
 
 ## NPC weapon-draw / combat stance
 
+The player's own weapon is drawn and sheathed differently: not by this stat (retail sends stat `0x14` on a player only a handful of times in the whole corpus, never per
+fight) but by a per-weapon `Transition` record the server sends on the engage and once the player is out of combat.
+See the combat toggle in [`player-actions.md`](player-actions.md).
+
 An NPC swing renders **empty-handed** (the swing plays but no weapon is in hand) unless the client has put the
 NPC into **combat stance** - entities sheathe their weapon out of combat and draw it on entering combat. There is
 **no dedicated weapon-draw IIR**: the trigger is a **stat** in the ordinary

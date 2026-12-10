@@ -784,6 +784,10 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   the other. Mob deaths do not sheathe and stay "still drawn". For each living release it also finds the mob's next
   draw: against which player, how long after, how far apart, and whether that player hit it first. The numbers are in
   [combat.md](../subsystems/combat.md#npc-chase--aggro-movement).
+- **`weapon-stance`** — which draw (tail `4 → 1`) and sheathe (`1 → 4`) `Transition` retail plays on the player for
+  which weapons: each record is joined to the main and off hand equipped at that moment (`Items.SearchCategory`),
+  resolved from the login snapshot, `DispatchAddItem` and `DispatchSetItemStat`. It is what `CombatStances` rests on;
+  the table is in [player-actions.md](../subsystems/player-actions.md).
 - **`chase-paths`** — replays every retail chase segment (an NPC `MoveTask` with one waypoint path under 25u that
   ends within 8u of a player) on the maps with baked terrain through `NavGrid`, and reports how often the planner walks
   straight where retail did, finds the line blocked where retail bent round something, how its routes compare in

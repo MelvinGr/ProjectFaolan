@@ -1312,13 +1312,11 @@ namespace Faolan.GameServer
 							break;
 						}
 
-						// The combat toggle. Retail answers with a `Transition` record and the rating quad; only the
-						// quad is sent, because the record's animation action is per weapon and none of the five
-						// captured ids is an RDB record, a spell or an ability - a per-class map would be a borrowed id
-						// playing the wrong sheathe. A subset of retail's answer is preferred to an invented record.
+						// The combat toggle. Retail answers with the weapon's draw or sheathe `Transition` and the
+						// rating quad (CombatStances holds the per-weapon actions).
 						case CombatToggleSpecialAction:
 						{
-							await GameWire.SendCombatRatings(client);
+							await _stances.ToggleWeapon(client);
 							break;
 						}
 					}

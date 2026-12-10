@@ -85,6 +85,35 @@ namespace Faolan.Tests
 			Assert.Equal(Bytes(hex), BehaviorControlCenterCodec.Build(BehaviorAnimations.RestCast(actor, phase)));
 		}
 
+		// The weapon draw and sheathe (`--report weapon-stance`): a Transition whose tail opens with the stance pair, (4, 1)
+		// to draw and (1, 4) to sheathe, and whose action and timing words are the weapon's. The 2H blunt pair is the
+		// draw a mob's engage brings and the sheathe once the last mob is dead; the 2H edge sheathe is the same record
+		// with another weapon's words.
+		[Theory]
+		[InlineData("642CD3D60000C3500131B54F0004000000010000000E0883FE02180528083000582F60260000000400000001000000000000000000000000", 30014u, 5u, true)]
+		[InlineData("642CD3D60000C3500131B54F0004000000010000000E0882FE02181228083000582360350000000100000004000000000000000000000000", 30014u, 0x12u, false)]
+		[InlineData("642CD3D60000C3500131B54F0004000000010000000E08E2C702183128083000581B60400000000100000004000000000000000000000000", 30012u, 0x31u, false)]
+		public void CombatStance_MatchesTheCapturedRecord(string hex, uint mainHand, uint phase, bool draw)
+		{
+			var pair = CombatStances.For(mainHand, null)!.Value;
+
+			Assert.Equal(Bytes(hex), BehaviorControlCenterCodec.Build(BehaviorAnimations.CombatStance(0x0131B54F, draw ? pair.Draw : pair.Sheathe, phase, draw)));
+		}
+
+		// Only the loadouts a capture shows have a pair: a polearm, a shield-and-sword or an empty hand has none, so
+		// nothing is sent rather than another weapon's animation.
+		[Fact]
+		public void CombatStances_HoldOnlyTheCapturedLoadouts()
+		{
+			Assert.Equal(48899u, CombatStances.For(30044, null)!.Value.Draw.Action); // a staff draws like a 2H blunt
+			Assert.Equal(41942u, CombatStances.For(30011, 30013)!.Value.Sheathe.Action); // 1H edge with a 1H off hand
+			Assert.Equal(41941u, CombatStances.For(30011, null)!.Value.Sheathe.Action); // 1H edge alone
+			Assert.Equal(41953u, CombatStances.For(30013, null)!.Value.Sheathe.Action); // 1H blunt alone (Poacher's Gaff)
+			Assert.Null(CombatStances.For(30016, null)); // a polearm: no capture
+			Assert.Null(CombatStances.For(30011, 30005));
+			Assert.Null(CombatStances.For(null, null));
+		}
+
 		private static byte[] Bytes(string hex)
 		{
 			return Convert.FromHexString(hex);

@@ -630,6 +630,13 @@ namespace Faolan.GameServer.World
 		// server has to remember which way the next press goes - exactly like the mount toggle above.
 		public bool IsHidden { get; set; }
 
+		/// <summary>
+		///     Whether the player's weapon is drawn. The server draws it when a mob engages and sheathes it when the
+		///     player's last fight ends (<c>StanceService.DrawWeapon</c> / <c>SheatheWeapon</c>), and the client's own
+		///     draw/sheathe requests and the combat toggle update it, so a sheathe is sent only for a drawn weapon.
+		/// </summary>
+		public bool WeaponDrawn { get; set; }
+
 		// When the `Resting` channel ends. Rest is a 20.5 s self-cast during which the player regains vitals, so it is
 		// a window rather than a flag - and the window's length is the spell row's own cast time, not a number chosen
 		// here. Null = not resting.

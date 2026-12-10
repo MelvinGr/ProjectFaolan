@@ -49,6 +49,7 @@ namespace Faolan.GameServer.Behavior
 		private readonly MountService _mounts;
 		private readonly QuestProgressionService _questProgression;
 		private readonly ShopService _shop;
+		private readonly StanceService _stances;
 		private readonly WorldSimulation _simulation;
 		private readonly TeleportService _teleport;
 		private readonly TradeService _trade;
@@ -68,10 +69,11 @@ namespace Faolan.GameServer.Behavior
 		public BehaviorService(IChatServerDispatcher agentServerDispatcher, WorldBroadcaster broadcaster, BuffService buffs, CastService cast, CombatService combat,
 			ComboFinisher comboFinisher, ComboService combos, ConversationService conversation, EconomyOutbound economyOutbound,
 			EquipmentService equipment, ItemUseService itemUse, LootService loot, MountService mounts,
-			QuestProgressionService questProgression, ShopService shop, WorldSimulation simulation, TeleportService teleport, TradeService trade,
+			QuestProgressionService questProgression, ShopService shop, StanceService stances, WorldSimulation simulation, TeleportService teleport, TradeService trade,
 			TradepostService tradepost, TradeskillService tradeskill, TravelOutbound travelOutbound, VistaService vista, WorldObjectService worldObjects,
 			ILogger logger, IDatabaseRepository database)
 		{
+			_stances = stances;
 			_agentServerDispatcher = agentServerDispatcher;
 			_broadcaster = broadcaster;
 			_buffs = buffs;
@@ -366,6 +368,12 @@ namespace Faolan.GameServer.Behavior
 
 							break;
 						}
+
+						// The client drawing or sheathing for itself: a Transition whose tail opens with the stance pair
+						// (4 -> 1 draws, 1 -> 4 sheathes), read above as from/target. Tracked so the server's own draw and
+						// sheathe follow the weapon's real state; the ack below answers it as before.
+						if (actionType == BehaviorId.Transition)
+							_stances.ClientTransition(client, from, target);
 
 						// An un-decoded behavior must still get the generic behavior echo-ack (docs/subsystems/combat.md
 						// rule 1), or the client stays stuck in the action's start state forever (cast bar never

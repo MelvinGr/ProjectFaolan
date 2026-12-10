@@ -190,10 +190,11 @@ namespace Faolan.GameServer.World
 		///         engage's mirrored, and verified in-client: the player leaves combat once the fight is over.
 		///     </para>
 		/// </remarks>
-		public async Task ReleaseNpcAggro(WorldEntity npc, WorldEntity target)
+		/// <returns>True when this release took the player out of combat (no other live NPC is engaged on them).</returns>
+		public async Task<bool> ReleaseNpcAggro(WorldEntity npc, WorldEntity target)
 		{
 			if (target == null)
-				return;
+				return false;
 
 			var zone = _sim.World.ZoneForEntity(npc);
 			var stillEngaged = zone.Entities.Any(e => !ReferenceEquals(e, npc) && !e.IsPlayer && !e.IsDead && e.InCombat && ReferenceEquals(e.AggroTarget, target));
@@ -218,7 +219,7 @@ namespace Faolan.GameServer.World
 
 			_logger.LogInformation("Combat: {Npc} 0x{Npc:X8} released its aggro on {Player} ({State}).", npc.Name, npc.Handle, target.Name,
 				stillEngaged ? "other NPCs still engaged - threat kept" : "threat 0, out of combat");
-			return;
+			return !stillEngaged;
 
 			async Task Send(INetworkClient client)
 			{
