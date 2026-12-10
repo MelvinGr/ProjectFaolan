@@ -98,6 +98,9 @@ namespace Faolan.GameServer.World
 			entity.Level = bossLevel;
 			entity.SightRange = WorldState.SightRangeFor(null, boss.StatCore?.SightSkill);
 			entity.Community = boss.StatCore?.Community;
+			// The tier words the kill's experience and AA pay read (KillExperienceRules, AlternateAdvancementRules).
+			entity.NpcType = boss.StatCore?.NpcType;
+			entity.NpcFlags = boss.StatCore?.NpcFlags;
 			entity.Disposition = WorldEntity.DispositionHostile; // the trap has sprung - the boss attacks
 			entity.Hostile = true;
 			entity.LootContainer = boss.LootContainerTemplateId;
@@ -140,6 +143,9 @@ namespace Faolan.GameServer.World
 			entity.Level = lureLevel;
 			entity.SightRange = WorldState.SightRangeFor(null, lure.StatCore?.SightSkill);
 			entity.Community = lure.StatCore?.Community;
+			// The tier words the kill's experience and AA pay read (KillExperienceRules, AlternateAdvancementRules).
+			entity.NpcType = lure.StatCore?.NpcType;
+			entity.NpcFlags = lure.StatCore?.NpcFlags;
 			entity.SpawnBody = NpcSpawnBuilder.BuildFromType(lure, handle, boss.Position, boss.Rotation, zone.PlayfieldToken,
 				normalsetOverride: zone.IsEpic ? EpicDecorations.NormalsetFor(lure.StatCore) : null);
 			await StampCombatKit(entity, lure);
@@ -315,6 +321,9 @@ namespace Faolan.GameServer.World
 			entity.Level = level;
 			entity.SightRange = WorldState.SightRangeFor(null, type.StatCore?.SightSkill);
 			entity.Community = type.StatCore?.Community;
+			// The tier words the kill's experience and AA pay read (KillExperienceRules, AlternateAdvancementRules).
+			entity.NpcType = type.StatCore?.NpcType;
+			entity.NpcFlags = type.StatCore?.NpcFlags;
 			entity.Disposition = WorldEntity.DispositionHostile; // it is there to fight - it attacks on arrival
 			entity.Hostile = true;
 			entity.LootContainer = type.LootContainerTemplateId;
