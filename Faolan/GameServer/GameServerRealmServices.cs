@@ -217,14 +217,17 @@ namespace Faolan.GameServer
 			services.AddSingleton<IEnvironmentOutbound>(sp => sp.GetRequiredService<EnvironmentOutbound>());
 			services.AddSingleton<EnvironmentService>();
 
+			// The player stances (search, hide, rest, the weapon draw/sheathe); the tick draws and sheathes through it.
+			services.AddSingleton<StanceService>();
+
 			// --- the tick's whole outbound surface, composed once everything it reaches exists -------------------
 			services.AddSingleton(sp => new WorldOutbound(sp.GetRequiredService<WorldBroadcaster>(), sp.GetRequiredService<NpcBroadcaster>(),
 				sp.GetRequiredService<LootBroadcaster>(), sp.GetRequiredService<WorldObjectService>(), sp.GetRequiredService<BuffService>(),
-				sp.GetRequiredService<CombatService>(), sp.GetRequiredService<TradeskillService>(), sp.GetRequiredService<PlayerRegistry>(), sp.GetRequiredService<MountService>().Dismount));
+				sp.GetRequiredService<CombatService>(), sp.GetRequiredService<TradeskillService>(), sp.GetRequiredService<PlayerRegistry>(), sp.GetRequiredService<StanceService>(),
+				sp.GetRequiredService<MountService>().Dismount));
 			services.AddSingleton<IWorldOutbound>(sp => sp.GetRequiredService<WorldOutbound>());
 
-			// The player stances, the achievement vistas and item use.
-			services.AddSingleton<StanceService>();
+			// The achievement vistas and item use.
 			services.AddSingleton<MovementService>();
 			services.AddSingleton<LoginHandshakeService>();
 			services.AddSingleton<VistaService>();

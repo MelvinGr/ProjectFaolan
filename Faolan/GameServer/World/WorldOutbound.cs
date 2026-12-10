@@ -37,6 +37,7 @@ namespace Faolan.GameServer.World
 		private readonly CombatService _combat;
 		private readonly PlayerRegistry _players;
 		private readonly TradeskillService _tradeskill;
+		private readonly StanceService _stances;
 
 		// The one op that genuinely stays on the listener: dismounting persists the mount and pushes both the stat and
 		// the viewer broadcast, so it spans the listener's own state. A single-op delegate seam, which is the shape
@@ -44,8 +45,9 @@ namespace Faolan.GameServer.World
 		private readonly Func<INetworkClient, Task> _sendDismount;
 
 		public WorldOutbound(WorldBroadcaster broadcaster, NpcBroadcaster npcs, LootBroadcaster loot, WorldObjectService worldObjects, BuffService buffs, CombatService combat, TradeskillService tradeskill, PlayerRegistry players,
-			Func<INetworkClient, Task> sendDismount)
+			StanceService stances, Func<INetworkClient, Task> sendDismount)
 		{
+			_stances = stances;
 			_broadcaster = broadcaster;
 			_players = players;
 			_npcs = npcs;
@@ -101,14 +103,19 @@ namespace Faolan.GameServer.World
 			return _broadcaster.BroadcastEntityFade(entity);
 		}
 
-		public Task BroadcastNpcAggro(WorldEntity npc, WorldEntity target)
+		// A mob engaging a player draws the player's weapon with the aggro, as retail does on the same tick.
+		public async Task BroadcastNpcAggro(WorldEntity npc, WorldEntity target)
 		{
-			return _npcs.BroadcastNpcAggro(npc, target);
+			await _npcs.BroadcastNpcAggro(npc, target);
+			if (target is { IsPlayer: true })
+				await _stances.DrawWeapon(target);
 		}
 
-		public Task ReleaseNpcAggro(WorldEntity npc, WorldEntity target)
+		// The release that takes the player out of combat (no other mob still engaged) also sheathes their weapon.
+		public async Task ReleaseNpcAggro(WorldEntity npc, WorldEntity target)
 		{
-			return _npcs.ReleaseNpcAggro(npc, target);
+			if (await _npcs.ReleaseNpcAggro(npc, target) && target is { IsPlayer: true })
+				await _stances.SheatheWeapon(target);
 		}
 
 		public Task BroadcastNpcFaceTarget(WorldEntity npc, WorldEntity target)

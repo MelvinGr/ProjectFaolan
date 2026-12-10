@@ -602,6 +602,30 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     The player drawing or sheathing their weapon: a <c>Transition</c> on slot 1, form 4, flags 8, carrying the
+		///     weapon loadout's action and the character's timing words (<see cref="CombatStances" />) and a 20-byte tail that opens with the
+		///     stance pair - (4, 1) to draw, (1, 4) to sheathe - and is zero after it. Retail sends the draw when a mob
+		///     engages the player and the sheathe when the player's last fight ends. [Captchabarb_rogue-barbarian_create_level1-10 f4043 draw, f4378
+		///     sheathe]
+		/// </summary>
+		public static BehaviorControlCenterIIR CombatStance(uint actor, StanceTransition transition, uint phase, bool draw)
+		{
+			var message = ArgsPrefix(transition.Action, phase, 0);
+			message.RechargeTime = transition.Recharge;
+			message.ActivationTime = transition.Activation;
+
+			using var tail = new FaolanStream();
+			tail.WriteUInt32(draw ? CombatStanceFighting : CombatStanceIdle).WriteUInt32(draw ? CombatStanceIdle : CombatStanceFighting)
+				.WriteArray(new byte[12]);
+
+			return new BehaviorControlCenterIIR(actor, SeqBegin, (uint)BehaviorId.Transition, message.ToProtobuf(), tail.ToArray());
+		}
+
+		// The stance pair's two values, the same BCC states the NPC combat-mode stat uses: 4 Fighting, 1 Idle.
+		private const uint CombatStanceFighting = 4;
+		private const uint CombatStanceIdle = 1;
+
+		/// <summary>
 		///     Resting, retail's answer to PerformSpecialAction 0x06A. It is not a stance record like search or hide: it is a
 		///     self-cast of the spell the client calls Resting ("Recovering health, mana, energy, and stamina"), which is why
 		///     it rides slot 4 MagicAttack with a spell target and a cast time.

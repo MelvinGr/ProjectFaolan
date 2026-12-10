@@ -55,9 +55,7 @@ namespace Faolan.GameServer
 		private const uint SneakHideSpecialAction = 0x068;
 		private const uint RestSpecialAction = 0x06A;
 
-		// The combat toggle - sheathe / draw. Its `Transition` animation action is per weapon and no imported data maps
-		// a weapon to one, so the animation is deliberately not sent; the derivable half retail pairs with it is the
-		// rating quad (see SendCombatRatings).
+		// The combat toggle - sheathe / draw (StanceService.ToggleWeapon).
 		private const uint CombatToggleSpecialAction = 0x4E2;
 
 		// The spellweave activate/deactivate selector is per class (necromancer 0xFC, demonologist 0x10C), so it lives

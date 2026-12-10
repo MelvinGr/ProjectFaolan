@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Faolan.Core.Constants;
+using Faolan.Core.Database.Repositories;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
@@ -16,8 +17,83 @@ namespace Faolan.GameServer.Combat
 	///     The player stances - search, sneak/hide and the rest cast - which is what retail answers a
 	///     PerformSpecialAction press with.
 	/// </summary>
-	public sealed class StanceService(WorldSimulation simulation, WorldBroadcaster broadcaster, ILogger logger)
+	public sealed class StanceService(WorldSimulation simulation, WorldBroadcaster broadcaster, ICharacterStatRepository stats, ILogger logger)
 	{
+		/// <summary>
+		///     Draws the player's weapon, as retail does on the tick a mob engages them (the draw lands beside the mob's
+		///     hate-list record, 212 of 323 retail draws). Nothing is sent for a weapon already drawn.
+		/// </summary>
+		public Task DrawWeapon(WorldEntity player)
+		{
+			return player.WeaponDrawn
+				? Task.CompletedTask
+				: SendCombatStance(player, true);
+		}
+
+		/// <summary>
+		///     Sheathes the player's weapon once their last fight is over: retail sends it ~0.1 s after dropping the
+		///     player's threat to 0 (Captchabarb_rogue-barbarian_create_level1-10 f4333 threat 0 -> f4378 sheathe). Nothing is sent for a sheathed
+		///     weapon.
+		/// </summary>
+		public Task SheatheWeapon(WorldEntity player)
+		{
+			return player.WeaponDrawn
+				? SendCombatStance(player, false)
+				: Task.CompletedTask;
+		}
+
+		/// <summary>
+		///     The combat toggle (PerformSpecialAction 0x4E2): draws a sheathed weapon and sheathes a drawn one, then
+		///     restates the rating quad retail sends with every press (docs/subsystems/player-actions.md).
+		/// </summary>
+		public async Task ToggleWeapon(INetworkClient client)
+		{
+			if (simulation.PlayerWorldEntity(client) is { } player)
+				await SendCombatStance(player, !player.WeaponDrawn);
+
+			await GameWire.SendCombatRatings(client);
+		}
+
+		/// <summary>
+		///     The client drew or sheathed on its own (a c2s <c>Transition</c> whose tail opens with the stance pair):
+		///     remember which, so the server's own draw and sheathe follow the weapon's real state.
+		/// </summary>
+		public void ClientTransition(INetworkClient client, uint from, uint to)
+		{
+			if (simulation.PlayerWorldEntity(client) is not { } player)
+				return;
+
+			if ((from, to) == (4, 1))
+				player.WeaponDrawn = true;
+			else if ((from, to) == (1, 4))
+				player.WeaponDrawn = false;
+		}
+
+		private async Task SendCombatStance(WorldEntity player, bool draw)
+		{
+			if (player.Client is not { IsStopped: false } client)
+				return;
+
+			var character = client.Session.Character;
+			var (mainHand, offHand) = await stats.GetEquippedWeaponCategories(character.Id);
+			if (CombatStances.For(mainHand, offHand, character.Sex) is not { } pair)
+			{
+				// Still track the stance: the client draws for itself in a fight, and a later known loadout must not
+				// sheathe a weapon the server believes is away.
+				player.WeaponDrawn = draw;
+				logger.LogInformation("Combat stance: no captured {Direction} animation for weapons {Main}/{Off} on a {Sex} character - not sent.", draw ? "draw" : "sheathe",
+					mainHand?.ToString() ?? "none", offHand?.ToString() ?? "none", character.Sex);
+				return;
+			}
+
+			// Relayed like the other stances: a weapon drawn or put away is visible on the actor.
+			var record = BehaviorControlCenterCodec.Build(BehaviorAnimations.CombatStance(character.Id, draw ? pair.Draw : pair.Sheathe, client.Session.Commands.Next(), draw));
+			await WorldIir.Send(client, record);
+			await broadcaster.BroadcastBehaviorToViewers(client, record);
+			player.WeaponDrawn = draw;
+			logger.LogInformation("Combat stance: '{Name}' {Direction} the weapon.", character.Name, draw ? "drew" : "sheathed");
+		}
+
 		// How long the `Resting` channel runs. Not a number chosen here: it is the Spells row for 3164147 `Resting`
 		// ("Recovering health, mana, energy, and stamina"), whose 20,500 ms cast time is exactly the 2050 centiseconds
 		// retail puts in the rest behaviour record.

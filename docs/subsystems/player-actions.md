@@ -157,15 +157,48 @@ So sheathe and draw are two ids of one pair, the tail states which stance is bei
 mounted is a different pair entirely (the mammoth annotation is 18 s earlier in the same capture). The rest of
 the record is stable: form `0x0004`, slot 1 `Transition`, `flags 8`, `status 0`.
 
-**The action id is not per class**, which is what stops this being a copy of the search/hide implementation.
-`Hakotep_hox_login_gameplay0` and `Hoxxling_mage-heraldofxotli_login_gameplay` are both Heralds of Xotli and
-answer with different ids (41954 vs 48898), while 48898 is shared by an assassin, a Herald of Xotli and a
-necromancer. The only thing left that it can key on is the equipped weapon, and nothing we hold maps a weapon to
-an animation action: none of 48898 / 48899 / 41954 / 130458 / 130581 is an RDB record id (`--report rdb-id`
-returns 0 entries for each) or a row in `Spells` / `Abilities` / `Items`. They are internal animation-system ids.
+**The action id is not per class but per weapon.** `Hakotep_hox_login_gameplay0` and
+`Hoxxling_mage-heraldofxotli_login_gameplay` are both Heralds of Xotli and answer with different ids (41954 vs
+48898), while 48898 is shared by an assassin, a Herald of Xotli and a necromancer. None of the ids is an RDB record
+id (`--report rdb-id` returns 0 entries for each) or a row in `Spells` / `Abilities` / `Items`; they are internal
+animation-system ids. `--report weapon-stance` joins every retail draw and sheathe on the player's own handle to the
+weapon templates held at that moment, following every equip and unequip of the session (the `Equip` behaviour's
+42010/42011 and 41842/41843 moves, `DispatchRemoveItem` and the new record id `DispatchSetItemStat` hands a moved
+item). Two things decide the record:
 
-A per-class map like `StartingData.SearchStanceAction` would therefore be a borrowed id playing the wrong
-sheathe animation — the same trap that map's own comment warns about, one key over.
+- **The action id is the loadout's**: the main and off hand's `Items.SearchCategory`. It holds across every template
+  that plays it (three 2H blunts and two staves play `48899` / `48898`, two 1H blunts `42048` / `41953`).
+- **The timing words are the character's sex** (`recharge_time`, `activation_time`). They hold per action and sex
+  across all 19 characters in the corpus, whatever the race or template: Saddur's Scimitar plays (51, 43) / (21, 67)
+  on a female character and (38, 42) / (45, 44) on a male one, and one female character plays the same pair with
+  the Broken Oar and the Alley Crusher. A per-template table fits only while each weapon happens to be carried by
+  one sex.
+
+| main hand | off hand | draw / sheathe | male | female |
+|---|---|---|---|---|
+| 2H blunt (30014), staff (30044) | any | `48899` / `48898` | (56, 40) / (33, 53) | (47, 38) / (35, 53) |
+| 2H edge (30012) | any | `42040` / `41954` | - / (35, 52) | (41, 51) / (27, 64) |
+| 1H edge (30011) | 1H edge / 1H blunt | `42028` / `41942` | - | (58, 34) / (38, 52) |
+| 1H edge (30011) | empty | `42027` / `41941` | (38, 42) / (45, 44) | (51, 43) / (21, 67) |
+| dagger (30015) | empty | `42038` / `41949` | - | (46, 44) / (39, 45) |
+| 1H blunt (30013) | empty | `42048` / `41953` | - | (47, 42) / (24, 69) |
+| empty | empty | `42047` / `41952` | (3, 42) / (19, 58) | - |
+| dagger (30015) | dagger | `49738` / - | (45, 46) / - | - |
+
+About 4% of every action's records carry (100, 100) instead, on both sexes; no trigger for it has been found and the
+server does not send it.
+
+`CombatStances` holds the table. A loadout or sex no capture shows (the dashes above, a polearm, a shield, a bow) has
+no pair and sends nothing, because a borrowed pair would play another weapon's or another body's animation and read
+as working.
+
+**The server draws and sheathes, not only the toggle.** In the corpus the player's draw lands on the tick a mob
+engages them (beside its hate-list record), and the sheathe ~0.1 s after the threat level drops to 0 once the last
+mob is dead or gone; the client sends nothing first. The client never sheathes on its own, so without the server's
+record a weapon drawn in a fight stays drawn. `StanceService.DrawWeapon` runs from the engage and
+`StanceService.SheatheWeapon` from the release that takes the player out of combat; `StanceService.ToggleWeapon`
+answers the toggle with the same record. The player entity's `WeaponDrawn` tracks the state, including the client's
+own `Transition` requests, so neither is sent twice.
 
 **What is class-independent and buildable, and what the server answers: retail re-pushes the rating quad.**
 Every press is followed by four `StatIIR` records on the player's own handle, in this order:
