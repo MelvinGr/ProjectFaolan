@@ -549,6 +549,11 @@ namespace Faolan.Importer.Cli
 				await AaXp(ctx.Captures);
 				return 0;
 			}),
+			new("kill-xp", "what a kill pays into ordinary experience - every Exp (0x034) push's delta, paired with the death it sits beside and tabulated by player level, mob level and template words.", Needs.Captures, async ctx =>
+			{
+				await KillXp(ctx.Captures);
+				return 0;
+			}),
 			new("npc-pose-check", "", Needs.Captures, async ctx =>
 			{
 				return await NpcPoseCheck(ctx.Captures);

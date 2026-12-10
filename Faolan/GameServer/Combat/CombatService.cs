@@ -1245,9 +1245,10 @@ namespace Faolan.GameServer.Combat
 
 		// A kill's share of the killer's advancement: the XP the creature is worth, handed to the progression service
 		// (which owns the level curve, the ding burst and the persistence), plus the PvE kill counter, which is this
-		// path's alone. What a kill decides is the amount - `CombatResolver.ResolveKillXp(npcLevel)`; what that amount
-		// then does to the character is not combat's business.
-		private async Task AwardKillXp(INetworkClient killer, WorldEntity npc)
+		// path's alone. What a kill decides is the amount - `KillExperienceRules.KillXp`, off the killer's level, the
+		// creature's level and tier, and the chain count this kill reached; what that amount then does to the
+		// character is not combat's business.
+		private async Task AwardKillXp(INetworkClient killer, WorldEntity npc, uint chainCount)
 		{
 			var character = killer.Session.Character;
 
@@ -1259,7 +1260,7 @@ namespace Faolan.GameServer.Combat
 			character.NpcKills++;
 			await _characters.SetCharacterNpcKillCounts(character.Id, character.NpcKills, character.NpcDeaths);
 
-			await _levelUp.ApplyXp(killer, CombatResolver.ResolveKillXp(npc.Level));
+			await _levelUp.ApplyXp(killer, KillExperienceRules.KillXp(character.Level, npc.Level, chainCount, npc.NpcType));
 
 			// The alternate-advancement pool is the other thing a kill feeds, and it is the one that keeps filling once
 			// the level bar cannot - retail pays AA xp only at the level cap. The service decides whether this kill
@@ -1321,11 +1322,13 @@ namespace Faolan.GameServer.Combat
 					MoveTaskCodec.Build(DeathSequence.Pose(targetHandle, npcEntity.Position)),
 					BehaviorControlCenterCodec.Build(DeathSequence.Bcc(targetHandle, npcEntity.DeathBehaviorId, ++npcEntity.AttackSwingCounter, npcEntity.DeathActivationTime)));
 
-				await AwardKillXp(killer, npcEntity);
+				// The chain goes out before the experience, as retail sends it: the kill's XP carries the chain bonus of
+				// the count this very kill reached (ChainKillIIR then the Exp push, in one frame).
+				var chainCount = await AnnounceKillChain(killer);
+				await AwardKillXp(killer, npcEntity, chainCount);
 				// Khitai reputation. A no-op for every base-game NPC - the faction ids are Khitai's and a creature with
 				// no `NpcStatCore.FactionId` moves nothing.
 				await _factions.AwardForKill(killer, npcEntity.FactionId);
-				await AnnounceKillChain(killer);
 
 				_logger.LogInformation("Combat: NPC {Name} 0x{Target:X8} killed ({Cause}); loot drops now, corpse fades in {Fade}s, {Fate}.", npcEntity.Name, targetHandle, cause,
 					WorldEntity.CorpseFadeSeconds, npcEntity.Route.NoRespawn
@@ -1659,19 +1662,23 @@ namespace Faolan.GameServer.Combat
 		//
 		// The chain is a live announcement and nothing else: 0 of the 67 arrivals coincide with a move of stats 106 /
 		// 1000069 / 1000070, which are the persisted daily kill counters the client's stat-name table names.
-		private async Task AnnounceKillChain(INetworkClient killer)
+		//
+		// Returns the chain count this kill reached (1 for a kill that starts a chain or when chains are off), which
+		// is what the kill's experience bonus reads.
+		private async Task<uint> AnnounceKillChain(INetworkClient killer)
 		{
 			// Content:KillStreaks off means the chain is never started, which is the whole feature off in one place:
 			// the tick's closing 0 (WorldSimulation.TickKillChains) can only fire for a chain a kill registered here,
 			// so there is nothing left for it to close.
 			if (!_killStreaks)
-				return;
+				return 1;
 
 			var player = _sim.PlayerWorldEntity(killer);
 			if (player?.RegisterKillInChain(DateTimeOffset.UtcNow) is not { } count)
-				return;
+				return 1;
 
 			await SendWorldPacket(killer, ChainKillCodec.Build(player.Handle, count));
+			return count;
 		}
 	}
 }

@@ -430,18 +430,6 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Provisional XP awarded for killing an NPC of the given level. Level-scaled; a real XP curve and
-		///     level-difference scaling are not modelled. Level 0 maps to the level-1 award.
-		/// </summary>
-		public static uint ResolveKillXp(uint npcLevel)
-		{
-			var lvl = npcLevel == 0
-				? 1u
-				: npcLevel;
-			return 10u + lvl * 25u;
-		}
-
-		/// <summary>
 		///     A player's armed swing, in display units, before the crit and the defender's shield rose.
 		/// </summary>
 		/// <remarks>
