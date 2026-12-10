@@ -664,6 +664,11 @@ namespace Faolan.Importer.Cli
 				UnarmedDamage(ctx.Captures);
 				return 0;
 			}),
+			new("melee-damage", "Every landed armed player swing, by the swinger's level, the main-hand weapon it held and the victim's level, with the rose-neutral value per group - the evidence for CombatResolver.ResolveMeleeDamage.", Needs.Captures, async ctx =>
+			{
+				MeleeDamage(ctx.Captures, ctx.Out);
+				return 0;
+			}),
 			new("shield-rose-arcs", "Which digit of the victim's shield rose each swing direction meets, scored from retail punches - the evidence behind CombatShieldRose.ArcOf.", Needs.Captures, async ctx =>
 			{
 				ShieldRoseArcs(ctx.Captures);

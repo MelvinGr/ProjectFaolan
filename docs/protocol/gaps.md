@@ -46,11 +46,12 @@ behaviour without explaining it), so no open ticket tracks it.
 ## Combat
 
 ### Weapon damage scale / the melee damage formula
-The weapon min/max damage FIELDS are decoded (RDB item-template 286/285, `docs/rdb/item-template-stats.md`),
-but the exact SCALE those raw values display/combat at, and the real per-hit melee formula, are not: retail computes
-damage server-side (spell-power × weapon × mitigation × gear, a GDB formula not in the client exe or a plain wire
-field). `CombatResolver` uses a provisional `WeaponDamageScale` of 100 and a weapon-avg-plus-level figure. Close it
-by correlating captured DamageResult numbers against a known equipped weapon, or tune in-client.
+The weapon min/max damage FIELDS are decoded (RDB item-template 286/285, `docs/rdb/item-template-stats.md`), and the
+player swing is fitted to retail (weapon ÷ 100 × a √Strength term × a level-gap slope; `docs/subsystems/combat.md`,
+"A player's swing is weapon × Strength × level gap"). Retail computes the swing server-side and never sends the stats
+the client's own tooltip reads, so the formula is measured rather than decoded. What the fit cannot settle: which
+attribute a Dexterity-class weapon scales with, Strength from worn gear beyond the weapon, a per-weapon-type term,
+and anything above level 19. Open work tracked in #84.
 `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
 
 ### What a quest pays in XP and cash

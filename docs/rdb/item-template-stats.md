@@ -309,8 +309,9 @@ Pinned by Ghidra (tools/ghidra `StrXref.java` found the internal stat names *Mel
 the item property getters were reached via ConstScan on field 972 → the two named GUIGet\*Damage functions). The
 GUI getters ADD character-stat modifiers on top (attribute/rating fields 0x348/0x3cc/0x36b), so 285/286 are the
 weapon BASE; the client layers stats for display. Imported onto `Item.MinDamage`/`Item.MaxDamage` (460 weapons,
-read via the strict property run; min ≤ max). Raw template values — **scale provisional** (`CombatResolver.WeaponDamageScale`
-÷100). `CombatResolver.ResolveMeleeDamage` drives melee off the equipped weapon. `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
+read via the strict property run; min ≤ max). Raw template values, ÷100 to display units (`CombatResolver.WeaponDamageScale`).
+`CombatResolver.ResolveMeleeDamage` drives melee off the equipped weapon, scaled by the wielder's Strength and the
+level gap (fitted to retail, `docs/subsystems/combat.md`); open work tracked in #84. `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
 
 ## Implemented
 

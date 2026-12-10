@@ -44,14 +44,43 @@ namespace Faolan.Tests
 			Assert.Equal(CombatResolver.SplashDamageFactor(1), CombatResolver.SplashDamageFactor(0)); // no count reads as one
 		}
 
-		[Fact]
-		public void CombatRating_AddsAFlatMeleeBonus()
+		[Theory]
+		// Retail, rose-neutral (unguarded / 1.2, `--report melee-damage`), against what the formula gives:
+		//   level-2 Herald of Xotli, Strength 2, Broken Oar (1342..3130) on a level-2 mob                    retail 8.89   -> 8
+		//   level-5 Herald of Xotli, Strength 4, Broken Oar on a level-5 mob                                 retail 10.11  -> 11
+		//   level-8 Barbarian, Strength 21 + the weapon's 3, Alley Crusher (the same 1342..3130) on level 8  retail 20.85  -> 21
+		//   level-19 Barbarian, Strength 53, Malefic Iron Great Scimitar (995..5637) on a level-17 mob       retail 52.26  -> 56
+		[InlineData(1342, 3130, 2, 2u, 2u, 8)]
+		[InlineData(1342, 3130, 5, 4u, 5u, 11)]
+		[InlineData(1342, 3130, 8, 24u, 8u, 21)]
+		[InlineData(995, 5637, 19, 53u, 17u, 56)]
+		public void Weapon_ScalesWithStrength_AndMatchesRetail(int min, int max, int level, uint strength, uint targetLevel, int expected)
 		{
-			var baseDmg = CombatResolver.ResolveMeleeDamage(1000, 5000, 5);
-			var geared = CombatResolver.ResolveMeleeDamage(1000, 5000, 5, 50, 200); // +200 Combat Rating
+			Assert.Equal(expected, CombatResolver.ResolveMeleeDamage(min, max, (ushort)level, 50, strength, targetLevel));
+		}
 
-			Assert.Equal(baseDmg + 200 / CombatResolver.CombatRatingDamageDivisor, geared);
-			Assert.Equal(baseDmg, CombatResolver.ResolveMeleeDamage(1000, 5000, 5)); // no rating = no bonus
+		[Fact]
+		public void Weapon_StrongerCharacterHitsHarder_WithTheSameWeapon()
+		{
+			// The same weapon stores the same damage at every level; the wielder is what moves the hit.
+			Assert.True(CombatResolver.ResolveMeleeDamage(1342, 3130, 8, 50, 24, 8) > CombatResolver.ResolveMeleeDamage(1342, 3130, 8, 50, 7, 8));
+		}
+
+		[Theory]
+		[InlineData(10u, 10u, 1.0)]
+		[InlineData(15u, 10u, 1.65)] // +5: retail 1.67
+		[InlineData(10u, 15u, 0.35)] // -5: retail 0.43, the measured floor
+		[InlineData(30u, 10u, 2.3)] // clamped at +10, the last captured gap
+		[InlineData(10u, 30u, 0.35)] // clamped at -5
+		public void MeleeGapFactor_IsTheMeasuredSlope_ClampedToTheCapturedRange(uint attacker, uint target, double expected)
+		{
+			Assert.Equal(expected, CombatResolver.MeleeGapFactor(attacker, target), 3);
+		}
+
+		[Fact]
+		public void Weapon_UnknownTargetLevel_ReadsAsEvenLevel()
+		{
+			Assert.Equal(CombatResolver.ResolveMeleeDamage(1342, 3130, 6, 50, 10, 6), CombatResolver.ResolveMeleeDamage(1342, 3130, 6, 50, 10));
 		}
 
 		[Fact]
@@ -263,28 +292,24 @@ namespace Faolan.Tests
 		[Fact]
 		public void Weapon_RollInterpolatesMinToMax()
 		{
-			// roll 0 -> min end, 100 -> max end, 50 -> midpoint (the default).
+			// roll 0 -> min end, 100 -> max end, 50 -> midpoint (the default). Strength 0 leaves only the base term.
 			var atMin = CombatResolver.ResolveMeleeDamage(1000, 5000, 1, 0);
 			var atMax = CombatResolver.ResolveMeleeDamage(1000, 5000, 1, 100);
 			var atMid = CombatResolver.ResolveMeleeDamage(1000, 5000, 1);
 
-			Assert.Equal(1000 / CombatResolver.WeaponDamageScale + 1, atMin);
-			Assert.Equal(5000 / CombatResolver.WeaponDamageScale + 1, atMax);
-			Assert.Equal(CombatResolver.ResolveMeleeDamage(1000, 5000, 1), atMid); // default == midpoint
+			Assert.Equal(2, atMin); // 10 x 0.15 = 1.5, rounded away from zero
+			Assert.Equal(8, atMax); // 50 x 0.15 = 7.5
+			Assert.Equal(CombatResolver.ResolveMeleeDamage(1000, 5000, 1, 50), atMid); // default == midpoint
 			Assert.True(atMin < atMax);
 		}
 
 		[Fact]
-		public void Weapon_UsesScaledAveragePlusLevel_SoBetterWeaponsHitHarder()
+		public void Weapon_BetterWeaponHitsHarder_AtTheSameStrength()
 		{
-			// Acolyte's Dagger 257/1802 -> avg 1029 /100 = 10, + level 1 = 11.
-			var dagger = CombatResolver.ResolveMeleeDamage(257, 1802, 1);
-			// Bloodsilver Greatsword 2393/13559 -> avg 7976 /100 = 79, + level 1 = 80.
-			var greatsword = CombatResolver.ResolveMeleeDamage(2393, 13559, 1);
+			var dagger = CombatResolver.ResolveMeleeDamage(257, 1802, 10, 50, 20, 10);
+			var greatsword = CombatResolver.ResolveMeleeDamage(2393, 13559, 10, 50, 20, 10);
 
-			Assert.Equal((257 + 1802) / 2 / CombatResolver.WeaponDamageScale + 1, dagger);
-			Assert.Equal((2393 + 13559) / 2 / CombatResolver.WeaponDamageScale + 1, greatsword);
-			Assert.True(greatsword > dagger); // the whole point: the weapon drives the damage
+			Assert.True(greatsword > dagger);
 		}
 
 		// The client's own mitigation curve, pinned to its GameCode/ArmorMitigation trace (2026-07-26). NecroL80: level 80,

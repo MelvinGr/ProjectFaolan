@@ -774,6 +774,11 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   1 u, both when sent and at ack time (CONTACT-EDGE; the samples are small). An out-of-arc swing that misses its target
   lists no victim or only other mobs, never the target at zero. Every figure here is in the report's default output.
   See [combat.md](../subsystems/combat.md).
+- **`melee-damage`** — every landed armed player swing on its selected NPC, keyed by the swinger's class and level,
+  the main-hand weapon held at that moment (from the snapshot's Equipped container and each later
+  `DispatchSetItemStat` on slot 6) and the victim's level, with the rose-neutral value (unguarded ÷ 1.2) per group
+  and plain swings split from combo steps. `--out <dir>` writes every hit as `melee-damage.csv`, the rows
+  `CombatResolver.ResolveMeleeDamage` is fitted to; see [combat.md](../subsystems/combat.md).
 - **`npc-reach-height`** — the height between a retail mob and the player it lands a physical hit on, measured at
   the hit from the last known positions, for the hits within 5u on the flat (melee). It is what
   `WorldState.NpcMeleeVerticalReach` rests on; the numbers are in [combat.md](../subsystems/combat.md).

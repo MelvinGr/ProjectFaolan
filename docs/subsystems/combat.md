@@ -2667,6 +2667,57 @@ produces a figure that matches no actual fight (and makes weapon damage look 50x
 The rows above level 5 in that table (0.0%, "700,000 hits to kill") are exactly the unkillable population showing
 itself - which is a useful check that the split is real and not an artefact.
 
+### A player's swing is weapon × Strength × level gap
+
+`CombatResolver.ResolveMeleeDamage`, fitted to retail:
+
+```
+hit = roll(weapon min..max) / 100  ×  (0.15 + 0.162 × √Strength)  ×  clamp(1 + 0.13 × (attacker level − target level), 0.35, 2.3)
+```
+
+before the crit and the shield rose. The evidence is `--report melee-damage`: every landed armed player swing on its
+selected NPC, keyed by the swinger's class and level, the main-hand weapon held at that moment and the victim's
+level, with plain swings split from combo steps. `--out <dir>` writes the rows as `melee-damage.csv` for fitting.
+The weapon is read off the wire, never off a capture name: the login snapshot's Equipped container names the main
+hand, and every later `DispatchSetItemStat Equipped slot 6 StaticInstance` names the item now in it by the static
+instance its snapshot entry or `DispatchAddItem` stated.
+
+- **The weapon's stored damage is not the item's power on its own.** The Broken Oar (item level 1) and the Alley
+  Crusher (item level 5) store the same 1342..3130, yet retail's Alley Crusher hits ~2.5× harder: its wielders are
+  higher level and stronger. No weapon in the corpus carries a second template (`template2 == template1` on every
+  swing), so this is not the interpolated-item form.
+- **The client cannot tell us the formula.** Its damage tooltip (`CoreCombatManager::GUIGetMinDamage` 0x743890 /
+  `GUIGetMaxDamage` 0x743a60) combines the weapon's 286/285 with DamageMultiplier `0x348`, the WeaponAttribute
+  `0x3CC` bonus (`GameItem::GetAttributeBonusDamage`) and GenericDamageModifier `0x36B`, but retail sends none of
+  the three: the snapshot's 148-stat sheet lacks them and carries Strength at the baseline 10. The real swing is
+  computed server-side only, so it is measured.
+- **The strength term** is fitted on 375 plain swings into an unguarded arc (outcome 0x16 or 0x6, both
+  1.2× the one-shield hit) on 12 weapons and 8 classes, levels 1-19: median |log error| 0.145. With each weapon left
+  out of the fit in turn, every weapon with more than eight hits is predicted at 0.86..1.30 of retail (Broken Oar
+  0.97 over 131 hits, Alley Crusher 1.13, Saddur's Scimitar 0.94, Innkeeper's Longsword 0.86, Malefic Iron Great
+  Scimitar 0.92, Noxious Bronze Claymore 1.30, Pirate Cutlass 1.24).
+- **It is a square root because the high levels say so.** A term linear in Strength fits levels 1-14 just as well
+  but over-predicts the level 15-19 longsword and great scimitar by ~30% when they are held out (0.65..0.87):
+  Strength keeps climbing and the hit does not. `√Strength` and `ln(1 + Strength)` fit every level band evenly
+  (0.14..0.17 on either side of level 10).
+- **Strength** is the class base (`ClassAttributeBase`, stat 804) plus the weapon's own; the server feeds
+  `WorldEntity.AttributeScore`, which adds every worn piece, so a Strength-geared character lands a little above
+  the fit. What is left per weapon - the two-handers above the line, the longsword below - is consistent with that
+  unseen gear or with a per-weapon-type term, which the corpus cannot yet separate.
+- **The weapon's damage needs the `rdb-items` module.** A capture states an item's identity and decryption key, never
+  its damage; the damage is in the client RDB's encrypted template, which `rdb-items` (opt-in) decrypts with the key.
+  A weapon the module has not reached has no `MinDamage`/`MaxDamage` and falls back to the unmeasured level
+  placeholder, so run it after every import that brings new items.
+- **The level gap** is measured within (player, level, weapon) groups, where the weapon and Strength cancel: against
+  the group's own gap-0/1 hits, +3 levels lands 1.23×, +5 1.67×, +6 1.73×, +10 2.58×, and −5 0.43× (309 hits, 21
+  groups). It is a slope both ways, unlike the mob-on-player penalty above, which is flat and then a cliff. Clamped
+  to −5..+10 because nothing past either end is captured.
+- **Combo steps carry their own damage** (an opener ~0.5-1× and a finisher 2-5× the plain swing in the same
+  report), so they are not in the fit.
+
+Melee takes no Combat Rating term: the fit needs none, and `0x36B`, the id `CharacterStatId.CombatRating` names,
+is GenericDamageModifier to the client, which reads it as a percent. Open work tracked in #84.
+
 ## The rating quad is `400 × level − 300`
 
 `AttackRating` (0x398), `DefenseRating` (0x39A), `MagicRating` (0x39B) and `MagicalResist` (0x39D) are one

@@ -430,13 +430,20 @@ namespace Faolan.GameServer.Combat
 			}
 
 			var level = client.Session.Character.Level;
-			// Melee damage is driven by the equipped main-hand weapon (min/max from the RDB template), not a flat level
-			// value, so a better weapon hits harder. Unarmed / no imported weapon damage falls back to the level curve.
+			// Melee damage is the equipped main-hand weapon's roll scaled by the attacker's Strength and the level gap to
+			// the target (CombatResolver.ResolveMeleeDamage, fitted to retail). No imported weapon damage falls back to
+			// the level curve.
 			var weapon = await _stats.GetEquippedWeaponDamage(client.Session.Character.Id);
 			var attackerEntity = _sim.PlayerWorldEntity(client);
 			attackerEntity?.LastCombatAt = DateTimeOffset.UtcNow; // attacking -> in combat (halts HP/mana regen)
-			// Roll between the weapon's min and max for per-swing variance; Combat Rating adds a flat bonus.
-			var damage = (uint)CombatResolver.ResolveMeleeDamage(weapon?.Min, weapon?.Max, level, Random.Shared.Next(101), attackerEntity?.CombatRating ?? 0);
+			// The attacker's own instance, never TryGetZone(MapId): that resolves the default instance only, so in a
+			// solo-instanced map (Tortage) the defender would never be found - no level gap, and its rose never mitigates.
+			WorldEntity? defenderEntity = null;
+			if (attackerEntity != null && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
+				defenderEntity = defender;
+
+			var damage = (uint)CombatResolver.ResolveMeleeDamage(weapon?.Min, weapon?.Max, level, Random.Shared.Next(101),
+				attackerEntity?.AttributeScore(CharacterStatId.Strength) ?? 0, defenderEntity?.Level ?? 0);
 
 			// What the player's trained feats do to this combo attack. A combo's opening and finishing weapon attacks
 			// each carry their own damage and critical-chance bonus (GameAction 53250 `ChangeInheritedWeaponAttack`) -
@@ -489,10 +496,6 @@ namespace Faolan.GameServer.Combat
 			var swingDirection = CombatShieldRose.DirectionFor(BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail))
 			                     ?? combo?.Direction ?? SwingDirection.Overhead;
 			var swingArc = CombatShieldRose.ArcOf(swingDirection);
-			WorldEntity? defenderEntity = null;
-			if (attackerEntity != null && _sim.World.TryGetZone(attackerEntity.MapId, out var attackerZone) && attackerZone.TryGet(targetHandle, out var defender))
-				defenderEntity = defender;
-
 			damage = CombatShieldRose.ApplyArcMitigation(damage, defenderEntity?.ShieldDistribution ?? 0, swingArc, defenderEntity?.IsPlayer == true);
 			var splash = ResolveSplash(client, targetHandle, swingDamage, swingArc, criticalRating, attackerEntity?.CriticalDamageRating ?? 0);
 			const DamageSchool school = DamageSchool.Crushing; // the player's physical-melee damage school (capture-derived)
