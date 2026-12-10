@@ -129,14 +129,18 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     A player used a static world object that is not a loot bag - a door or gate. The reply drops the door's
-		///     collision and plays its open animation, matching the conans-castle capture at records 1697 and 1698.
+		///     A player used a static world object that is not a loot bag - a door or gate. It plays its open animation
+		///     to everyone who can see it - the client is told when the doors other players open - and drops its collision
+		///     <see cref="Zone.DoorCollisionDropSeconds" /> later (<see cref="DropDoorCollision" />), then closes itself
+		///     <see cref="Zone.DoorOpenSeconds" /> after the open (<see cref="CloseDoor" />). A spawn sent while it stands
+		///     open shows it open (<see cref="LiveWorldObject.Opened" />).
 		/// </summary>
 		/// <remarks>
 		///     Setting the kd-tree to 0 is what removes the collision, and <c>object_open</c> is a base animation name
 		///     rather than a state string. Retail's close is the mirror image - <c>object_closed</c> plus the kd-tree
 		///     restored to the object's own <c>Kdtree</c> - which is why the collision id is the object's and not a
-		///     constant. The object is resolved through the zone, because the handle it was streamed with is the
+		///     constant. A door with no collision of its own (<c>Kdtree</c> 0) gets neither kd-tree record: retail sends
+		///     none for one. The object is resolved through the zone, because the handle it was streamed with is the
 		///     zone's rather than a column.
 		/// </remarks>
 		/// <returns>False when no such object exists, so the caller can fall through to the loot-bag path.</returns>
@@ -149,8 +153,10 @@ namespace Faolan.GameServer.World
 			var obj = live.Row;
 			var typeTag = WorldObjectColumns.TypeTagForClass(live.SubOpcode);
 
-			await WorldIir.Send(client, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, handle, 0)));
-			await WorldIir.Send(client, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_open")));
+			var zone = _sim.World.ZoneForEntity(player);
+			live.Opened = true;
+			zone.MarkOpen(live);
+			await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_open")));
 			_logger.LogInformation("Object: {Player} opened '{Obj}' 0x{Handle:X8}.", player.Name, obj.Name ?? WorldObjectDisplay.ToWire(obj) ?? "object", handle);
 			return true;
 		}
@@ -231,9 +237,21 @@ namespace Faolan.GameServer.World
 			var obj = live.Row;
 
 			var name = obj.Name ?? WorldObjectDisplay.ToWire(obj) ?? "?";
-			var teleport = obj.DestinationMapId is { } destMap
-				? new ZoneLineDestination(destMap, obj.DestinationPosition, name, obj.DestinationPlayfieldClass ?? 0, obj.DestinationRotation)
-				: new ZoneLineDestination(0, null, name);
+			ZoneLineDestination teleport;
+			try
+			{
+				teleport = obj.DestinationMapId is { } destMap
+					? new ZoneLineDestination(destMap, obj.DestinationPosition, name, obj.DestinationPlayfieldClass ?? 0, obj.DestinationRotation)
+					: new ZoneLineDestination(0, null, name);
+			}
+			catch (System.IO.InvalidDataException e)
+			{
+				// A malformed row: report it and treat the door as having no known destination, which the use handler
+				// tells the player, rather than letting the exception close their connection.
+				_logger.LogError(e, "Object: {Player} used '{Obj}', whose destination cannot be read.", player.Name, name);
+				teleport = new ZoneLineDestination(0, null, name);
+			}
+
 			return Task.FromResult(new UsedObjectInteraction(obj.InteractAction, teleport, obj.Id));
 		}
 
@@ -448,6 +466,39 @@ namespace Faolan.GameServer.World
 				return;
 
 			await BroadcastWaypointType(zone, node, WaypointType.ResourceGatheringActive);
+		}
+
+		/// <summary>
+		///     A door's open time ran out, which the tick calls: it closes for everyone who can see it.
+		/// </summary>
+		/// <remarks>
+		///     Retail's close, in one frame: <c>object_closed</c>, then the collision restored to the object's own
+		///     kd-tree (the City of Tortage West Gate's 0x2EEB6 is its <c>Kdtree</c> column).
+		/// </remarks>
+		public static async Task CloseDoor(Zone zone, LiveWorldObject door)
+		{
+			door.Opened = false;
+			var typeTag = WorldObjectColumns.TypeTagForClass(door.SubOpcode);
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, door.Handle, "object_closed")));
+			if (door.CollisionDropped)
+			{
+				door.CollisionDropped = false;
+				await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, door.Handle, door.Row.Kdtree)));
+			}
+		}
+
+		/// <summary>
+		///     An opened door's collision drop came due, which the tick calls: its kd-tree goes to 0 for everyone who can
+		///     see it. Nothing is sent for a door with no collision of its own, or one whose collision is already down.
+		/// </summary>
+		public static async Task DropDoorCollision(Zone zone, LiveWorldObject door)
+		{
+			if (!door.Opened || door.CollisionDropped || door.Row.Kdtree == 0)
+				return;
+
+			door.CollisionDropped = true;
+			var typeTag = WorldObjectColumns.TypeTagForClass(door.SubOpcode);
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, door.Handle, 0)));
 		}
 
 		/// <summary>

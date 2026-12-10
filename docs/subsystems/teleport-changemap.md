@@ -229,6 +229,23 @@ do split cleanly by destination. `world-teleports` harvests it into `Map.TravelC
 destination; an empty key means the door teleports straight through. Full grammar in
 [`scry-message-box.md`](scry-message-box.md).
 
+## A door that moves nobody opens, then closes itself
+
+A door with no destination, the City of Tortage West Gate among them, opens on use and moves no one. Retail plays
+`object_open` to everyone who can see it and drops the collision (`SetKdTree 0`) after it: within 3 s of 78 of the 93
+corpus opens, at a median 0.44 s (p10 0.31 s, p90 0.51 s). The 15 corpus closes of objects with no collision of their own send no `SetKdTree`.
+It closes the door 15.4-15.7 s after the open on 60 of the 63 open/close pairs in the corpus (median 15.48 s):
+`object_closed` and the collision restored to the object's own `Kdtree`, in one frame. The other three are King
+Conan's Throne Room (map 2040), which closes at about 10 s; the open time is per object, and this server closes every
+door at 15.5 s, that one included.
+
+`WorldObjectService.OpenWorldObject` plays the open and starts two countdowns on the zone: the collision drop
+(`Zone.DoorCollisionDropSeconds`, 0.44 s, run by `WorldObjectService.DropDoorCollision`) and the close
+(`Zone.DoorOpenSeconds`, 15.5 s, run by `WorldObjectService.CloseDoor`). A door whose `Kdtree` is 0 opens and closes by
+animation alone. A second use while the door stands open restarts the close countdown. A spawn sent while the door is
+open draws it open (`LiveWorldObject.Look`): `object_open`, with collision 0 once the drop has come, and field 12
+still set, as retail's seven open spawns of the 4020 West Gate show.
+
 ## Decode coverage
 
 Both bodies are built by `TeleportCodec`, reader-structural — the `begin` / PlayfieldProxy / `dest` readers are

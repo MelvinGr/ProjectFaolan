@@ -175,10 +175,26 @@ namespace Faolan.Core.Database.Tables
 		public float? DestinationRotationZ { get; set; }
 		public float? DestinationRotationW { get; set; }
 
+		/// <summary>The facing a player arrives with through this door, or null when it states none.</summary>
+		/// <exception cref="System.IO.InvalidDataException">
+		///     Some of the four components are stored and some are not: a malformed row, named in the message. A partial
+		///     facing is not completed with zeros, because a broken row would then pass for a valid yaw.
+		///     <c>SeedContentTests.EveryDoorFacing_IsStoredWhole</c> keeps such rows out of the shipped data.
+		/// </exception>
 		[NotMapped]
-		public Quaternion? DestinationRotation => DestinationRotationW == null
-			? null
-			: new Quaternion(DestinationRotationX!.Value, DestinationRotationY!.Value, DestinationRotationZ!.Value, DestinationRotationW.Value);
+		public Quaternion? DestinationRotation
+		{
+			get
+			{
+				if (DestinationRotationX == null && DestinationRotationY == null && DestinationRotationZ == null && DestinationRotationW == null)
+					return null;
+				if (DestinationRotationX is not { } x || DestinationRotationY is not { } y || DestinationRotationZ is not { } z || DestinationRotationW is not { } w)
+					throw new System.IO.InvalidDataException(
+						$"World object {Id} ('{Name}', map {MapId}) has a partial destination facing: ({DestinationRotationX?.ToString() ?? "null"}, {DestinationRotationY?.ToString() ?? "null"}, {DestinationRotationZ?.ToString() ?? "null"}, {DestinationRotationW?.ToString() ?? "null"}).");
+
+				return new Quaternion(x, y, z, w);
+			}
+		}
 
 		// --- the display element, columnized (see InnerElement) ---------------------------------------------------
 		// Proto field 3 is a string, and every captured value is a serialized remoteformat inner element: an LDB

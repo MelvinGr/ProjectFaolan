@@ -283,8 +283,8 @@ namespace Faolan.GameServer.World
 		private static Rpc WorldObjectRpc(INetworkClient client, LiveWorldObject obj, uint playfieldToken)
 		{
 			return new Rpc(GameEndpoints.WorldSenderEndpoint, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
-				// The door state comes from the live object, not the row, so a door this zone has open streams open. So
-				// does a destructible's health: 142 of the 193 shipped harvest nodes were captured mid-harvest, so
+				// The door's look comes from the live object, not the row, so a door this zone has open streams open
+				// (LiveWorldObject.Look). So does a destructible's health: 142 of the 193 shipped harvest nodes were captured mid-harvest, so
 				// replaying the captured word would render most of a zone's nodes empty while the server holds them full.
 				// And a broken destructible spawns as its break left it (LiveWorldObject.Look).
 				s => s.WriteArrayUInt32Length(WorldObjectCodec.Build(obj.Row, obj.Handle, playfieldToken, obj.IsClosed, obj.Health, obj.Look)));

@@ -188,6 +188,16 @@ namespace Faolan.GameServer.World
 			return WorldObjectService.RestoreNodeWaypointType(zone, node);
 		}
 
+		public Task CloseDoor(Zone zone, LiveWorldObject door)
+		{
+			return WorldObjectService.CloseDoor(zone, door);
+		}
+
+		public Task DropDoorCollision(Zone zone, LiveWorldObject door)
+		{
+			return WorldObjectService.DropDoorCollision(zone, door);
+		}
+
 		public Task PushVitals(INetworkClient client, EntityVitals vitals)
 		{
 			// Every caller of this - the regen tick, fall damage, lava, drowning - moves a current and nothing else,
