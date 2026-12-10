@@ -8,7 +8,6 @@ using Faolan.Core.Database;
 using Faolan.Core.Enums;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
-using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
@@ -96,13 +95,16 @@ namespace Faolan.Tests
 			Assert.All(gates, g => Assert.True(g.InteractAction == InteractAction.None && g.DestinationMapId == null, $"map {g.MapId}: {g.InteractAction} -> {g.DestinationMapId}"));
 		}
 
-		// ...and one stored with gaps reads them as zero rather than throwing.
+		// ...and one stored with gaps is a malformed row, named in the error, not a yaw with zeros filled in.
 		[Fact]
-		public void ADoorFacing_WithMissingComponents_ReadsThemAsZero()
+		public void ADoorFacing_WithMissingComponents_IsAnErrorNamingTheObject()
 		{
-			var row = new WorldObject { DestinationRotationY = 0.766f, DestinationRotationW = 0.643f };
+			var row = new WorldObject { Id = 1789644242, Name = "West Gate", MapId = 4022, DestinationRotationY = 0.766f, DestinationRotationW = 0.643f };
 
-			Assert.Equal(new Quaternion(0, 0.766f, 0, 0.643f), row.DestinationRotation);
+			var e = Assert.Throws<System.IO.InvalidDataException>(() => row.DestinationRotation);
+			Assert.Contains("1789644242", e.Message);
+			Assert.Contains("West Gate", e.Message);
+			Assert.Null(new WorldObject().DestinationRotation);
 		}
 
 		[Fact]

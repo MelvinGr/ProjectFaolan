@@ -39,16 +39,24 @@ namespace Faolan.GameServer.World
 		public uint? Health { get; set; }
 
 		/// <summary>
-		///     The object's door state (proto field 12).
+		///     The object's proto field 12, streamed as <c>true</c>.
 		/// </summary>
 		/// <remarks>
-		///     Live state for the same reason <see cref="Health" /> is: a capture is evidence of what a door was doing
-		///     when the packet was sent, not of how it was placed - the map 4020 "Wharf Door" is captured closed in one
-		///     session and open in another - which is why it has no column. Closed is the resting state, and what all
-		///     2400 captured objects were streamed in. Nothing mutates it yet, because opening a door is not modelled,
-		///     but the world owns the value, so wiring that up is a one-line change rather than a schema one.
+		///     Using a door does not change it: an open door is told by its look (<see cref="Opened" />). Retail's seven
+		///     spawns of the City of Tortage (4020) West Gate standing open keep field 12 set, with collision 0 and
+		///     <c>object_open</c>, while its ten of the 4020 Wharf Door standing open drop it; which objects drop it is not
+		///     known, so it stays set on all. A spawn with field 12 dropped and a collision still up is in no capture.
 		/// </remarks>
 		public bool IsClosed { get; set; } = true;
+
+		/// <summary>True from a use opening the door until it closes itself (<see cref="Zone.DoorOpenSeconds" />).</summary>
+		public bool Opened { get; set; }
+
+		/// <summary>
+		///     True once an opened door's collision has dropped (<see cref="Zone.DoorCollisionDropSeconds" /> after the
+		///     open) until the close restores it.
+		/// </summary>
+		public bool CollisionDropped { get; set; }
 
 		/// <summary>
 		///     What this object does when it is broken, when a capture showed its kind breaking; null for everything
@@ -69,8 +77,8 @@ namespace Faolan.GameServer.World
 		public uint? MaxHealth => TrailerWord(WorldObjectGeometryColumns.HealthMaxWord);
 
 		/// <summary>
-		///     How a spawn draws the object now: a broken one as its kind's Break steps left it, null (the row's own
-		///     look) otherwise.
+		///     How a spawn draws the object now: a broken one as its kind's Break steps left it, an opened door open,
+		///     null (the row's own look) otherwise.
 		/// </summary>
 		/// <remarks>
 		///     A spawn is the whole of what a late viewer learns - retail sends no visual change after a broken object's
@@ -78,8 +86,18 @@ namespace Faolan.GameServer.World
 		///     <c>SetKdTree</c> the collision mesh and <c>ChangeMesh</c> the mesh pair. The weak gate confirms the first
 		///     two to the byte (see <see cref="WorldObjectLook" />); no broken spawn of a mesh-swapping kind was captured,
 		///     and the Pict Hut's folded <c>ChangeMesh</c> is confirmed in-client: a late viewer sees it as rubble.
+		///     <para>
+		///         An opened door is drawn open: <c>object_open</c>, with collision 0 once its drop has come. Retail's
+		///         open spawns of the 4020 West Gate and Wharf Door state collision 0 with <c>object_open</c>, and one sent
+		///         between the open and the drop still states the gate's own collision (0x2EEB6 with
+		///         <c>object_open</c>).
+		///     </para>
 		/// </remarks>
-		public WorldObjectLook? Look => IsBroken && Breakable != null ? Fold(DestructiblePhase.Break) : null;
+		public WorldObjectLook? Look => IsBroken && Breakable != null
+			? Fold(DestructiblePhase.Break)
+			: Opened
+				? WorldObjectLook.Of(Row) with { BaseAnim = "object_open", Kdtree = CollisionDropped ? 0 : Row.Kdtree }
+				: null;
 
 		private WorldObjectLook Fold(DestructiblePhase phase)
 		{

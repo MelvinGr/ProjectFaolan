@@ -198,6 +198,11 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public Task DropDoorCollision(Zone zone, LiveWorldObject door)
+		{
+			return Task.CompletedTask;
+		}
+
 		public Task PushVitals(INetworkClient client, EntityVitals vitals)
 		{
 			return Task.CompletedTask;

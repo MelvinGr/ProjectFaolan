@@ -984,6 +984,9 @@ namespace Faolan.GameServer.World
 				foreach (var node in zone.TickGatheringPins(dt))
 					await _output.RestoreNodeWaypointType(zone, node);
 
+				foreach (var door in zone.TickDoorCollisionDrops(dt))
+					await _output.DropDoorCollision(zone, door);
+
 				foreach (var door in zone.TickOpenDoors(dt))
 					await _output.CloseDoor(zone, door);
 

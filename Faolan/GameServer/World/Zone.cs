@@ -185,10 +185,23 @@ namespace Faolan.GameServer.World
 		/// <summary>How long a door opened by use stands open before it closes itself.</summary>
 		/// <remarks>
 		///     Retail closes it 15.4-15.7 s after the open on 60 of the 63 open/close pairs in the corpus, across doors
-		///     and gates (median 15.48 s; three at about 10 s); the City of Tortage (4020) West Gate closes 15.4-15.5 s
-		///     after each of its opens.
+		///     and gates (median 15.48 s); the City of Tortage (4020) West Gate closes 15.4-15.5 s after each of its
+		///     opens. It is not universal: the other three, all King Conan's Throne Room (map 2040), close at about
+		///     10 s, and this closes that door at 15.5 s too. The open time is per object, and no per-object value is
+		///     stored.
 		/// </remarks>
 		public const double DoorOpenSeconds = 15.5;
+
+		/// <summary>How long after its open animation an opened door's collision drops.</summary>
+		/// <remarks>
+		///     Retail plays <c>object_open</c> first and sends the kd-tree 0 after it: across the corpus the drop follows
+		///     78 of 93 opens within 3 s, at a median 0.44 s (p10 0.31 s, p90 0.51 s). The 15 corpus closes of objects
+		///     without collision send no kd-tree record at all.
+		/// </remarks>
+		public const double DoorCollisionDropSeconds = 0.44;
+
+		// The opened doors whose collision has yet to drop, each with the seconds left. Keyed by handle, like the doors.
+		private readonly ConcurrentDictionary<uint, (LiveWorldObject Door, double SecondsLeft)> _collisionDrops = new ConcurrentDictionary<uint, (LiveWorldObject, double)>();
 
 		// The doors standing open, each with the seconds left before it closes. Keyed by handle, so opening an open door
 		// restarts its countdown rather than queueing a second close.
@@ -198,6 +211,28 @@ namespace Faolan.GameServer.World
 		public void MarkOpen(LiveWorldObject door)
 		{
 			_openDoors[door.Handle] = (door, DoorOpenSeconds);
+			if (!door.CollisionDropped && door.Row.Kdtree != 0)
+				_collisionDrops.TryAdd(door.Handle, (door, DoorCollisionDropSeconds));
+		}
+
+		/// <summary>
+		///     Counts every pending collision drop down by <paramref name="deltaSeconds" /> and yields the doors whose drop
+		///     is due, removing them.
+		/// </summary>
+		public IEnumerable<LiveWorldObject> TickDoorCollisionDrops(double deltaSeconds)
+		{
+			foreach (var (handle, (door, left)) in _collisionDrops)
+			{
+				var remaining = left - deltaSeconds;
+				if (remaining > 0)
+				{
+					_collisionDrops[handle] = (door, remaining);
+					continue;
+				}
+
+				if (_collisionDrops.TryRemove(handle, out _))
+					yield return door;
+			}
 		}
 
 		/// <summary>
