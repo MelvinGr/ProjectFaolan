@@ -38,6 +38,8 @@ namespace Faolan.Importer.Cli
 			var playerDeaths = 0;
 			var unreleased = 0;
 			var alive = new List<(string Capture, string Npc, float Distance, float FromSpawn, float Height, double SincePlayerHit, double SinceMobHit, double Length)>();
+			var again = new List<(string Npc, double After, bool Same, bool Provoked, float Distance, float FromSpawn, float DistanceAtRelease)>();
+			var notAgain = 0;
 
 			foreach (var c in captures)
 			{
@@ -52,6 +54,11 @@ namespace Faolan.Importer.Cli
 				var hatedBy = new Dictionary<uint, uint>();
 				var fightingSince = new Dictionary<uint, double>();
 				var releases = new List<((uint Player, uint Npc) Pair, double At, Vector3? PlayerAt, Vector3? NpcAt)>();
+				// For the re-aggro measure: every draw, with where the mob and each player stood at it, every hate-list join,
+				// and every player hit on a mob.
+				var draws = new Dictionary<uint, List<(double At, Vector3? NpcAt, Dictionary<uint, Vector3> Players)>>();
+				var joins = new Dictionary<uint, List<(double At, uint Player)>>();
+				var playerHits = new Dictionary<(uint Player, uint Npc), List<double>>();
 
 				var first = c.Packets.Count > 0 ? c.Packets[0].Ticks : 0;
 				foreach (var p in c.Packets)
@@ -107,7 +114,12 @@ namespace Faolan.Importer.Cli
 								continue;
 
 							if (players.Contains(hit.Attacker) && names.ContainsKey(hit.Target))
+							{
 								lastPlayerHit[(hit.Attacker, hit.Target)] = at;
+								if (!playerHits.TryGetValue((hit.Attacker, hit.Target), out var hits))
+									playerHits[(hit.Attacker, hit.Target)] = hits = [];
+								hits.Add(at);
+							}
 							else if (players.Contains(hit.Target) && names.ContainsKey(hit.Attacker))
 								lastMobHit[(hit.Target, hit.Attacker)] = at;
 							continue;
@@ -131,7 +143,12 @@ namespace Faolan.Importer.Cli
 								continue;
 
 							if (hate.Count > 0)
+							{
 								hatedBy[hate.Target] = hate.Handle;
+								if (!joins.TryGetValue(hate.Target, out var list))
+									joins[hate.Target] = list = [];
+								list.Add((at, hate.Handle));
+							}
 							continue;
 						}
 
@@ -145,7 +162,14 @@ namespace Faolan.Importer.Cli
 							var npc = update.EntityHandle;
 							if (update.Stats[CharacterStatId.CombatMode] == CombatModeFighting)
 							{
-								fightingSince.TryAdd(npc, at);
+								if (fightingSince.TryAdd(npc, at))
+								{
+									if (!draws.TryGetValue(npc, out var list))
+										draws[npc] = list = [];
+									list.Add((at, position.TryGetValue(npc, out var drawnAt) ? drawnAt : null,
+										players.Where(position.ContainsKey).ToDictionary(h => h, h => position[h])));
+								}
+
 								continue;
 							}
 
@@ -176,6 +200,21 @@ namespace Faolan.Importer.Cli
 					{
 						playerDeaths++;
 						continue;
+					}
+
+					// Does it fight again, and whom? The next draw after the release, against the player whose hate list it
+					// joins first from just before that draw on; provoked when that player hit it between the two.
+					var next = draws.TryGetValue(pair.Item2, out var npcDraws) ? npcDraws.FirstOrDefault(d => d.At > at) : default;
+					if (next.Players == null)
+						notAgain++;
+					else
+					{
+						var foe = joins.TryGetValue(pair.Item2, out var npcJoins) ? npcJoins.FirstOrDefault(j => j.At >= next.At - 2).Player : 0u;
+						var provoked = playerHits.TryGetValue((foe, pair.Item2), out var foeHits) && foeHits.Any(h => h > at && h <= next.At + 0.5);
+						again.Add((names[pair.Item2], next.At - at, foe == pair.Item1, provoked,
+							next.NpcAt is { } na && next.Players.TryGetValue(foe, out var fp) ? Flat(na, fp) : float.NaN,
+							next.NpcAt is { } nb && spawnAt.TryGetValue(pair.Item2, out var home2) ? Flat(nb, home2) : float.NaN,
+							playerAt is { } ra && npcAt is { } rb ? Flat(ra, rb) : float.NaN));
 					}
 
 					alive.Add((c.Name, names[pair.Item2],
@@ -224,6 +263,17 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine("The closest living releases (the ones a fight-keeping rule must explain):");
 			foreach (var a in alive.Where(a => !float.IsNaN(a.Distance)).OrderBy(a => a.Distance).Take(30))
 				Console.WriteLine($"  {a.Distance,5:0.0}u  from spawn {a.FromSpawn,5:0.0}u  dy {a.Height,4:0.0}  player hit {a.SincePlayerHit,5:0.0}s ago  mob hit {a.SinceMobHit,5:0.0}s ago  fight {a.Length,5:0.0}s  {a.Npc}  [{a.Capture}]");
+
+			Console.WriteLine();
+			Console.WriteLine($"After a living release: the mob fights again in the capture {again.Count}, never {notAgain}.");
+			Console.WriteLine($"  against the same player {again.Count(a => a.Same)}: provoked (that player hit it first) {again.Count(a => a.Same && a.Provoked)}, picked up unprovoked {again.Count(a => a.Same && !a.Provoked)}");
+			Console.WriteLine($"  against another player {again.Count(a => !a.Same)}");
+			Line("same player, unprovoked: release -> draw (s)", again.Where(a => a.Same && !a.Provoked).Select(a => a.After));
+			Line("same player, unprovoked: distance at draw (u)", again.Where(a => a.Same && !a.Provoked).Select(a => (double)a.Distance));
+			Line("same player, provoked: release -> draw (s)", again.Where(a => a.Same && a.Provoked).Select(a => a.After));
+			Console.WriteLine("Same player, unprovoked, soonest first:");
+			foreach (var a in again.Where(a => a.Same && !a.Provoked).OrderBy(a => a.After).Take(25))
+				Console.WriteLine($"  {a.After,6:0.0}s after  {a.Distance,5:0.0}u apart at the draw ({a.DistanceAtRelease,5:0.0}u at the release)  mob {a.FromSpawn,5:0.0}u from spawn  {a.Npc}");
 
 			Console.WriteLine();
 			Console.WriteLine("Living releases under 15u from the mob's spawn (not a chase-radius leash):");

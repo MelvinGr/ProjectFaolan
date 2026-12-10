@@ -704,9 +704,19 @@ namespace Faolan.Importer.Cli
 				MeleeCrowd(ctx.Captures);
 				return 0;
 			}),
+			new("npc-reach-height", "How far above or below a player can a retail mob be and still land a melee hit?", Needs.Captures, async ctx =>
+			{
+				NpcReachHeight(ctx.Captures);
+				return 0;
+			}),
 			new("aggro-drops", "How retail fights end: kills, player deaths, and a mob letting a living player go - at what distance, how far from its spawn, how long after the last hit?", Needs.Captures, async ctx =>
 			{
 				AggroDrops(ctx.Captures);
+				return 0;
+			}),
+			new("chase-paths", "Corpus + baked terrain: does our chase path planner (NavGrid) route where retail's chasers routed, and walk straight where they did?", Needs.Captures, async ctx =>
+			{
+				ChasePaths(ctx.Captures);
 				return 0;
 			}),
 			new("ranged-standoff", "", Needs.Captures, async ctx =>

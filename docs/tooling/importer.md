@@ -774,12 +774,21 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   1 u, both when sent and at ack time (CONTACT-EDGE; the samples are small). An out-of-arc swing that misses its target
   lists no victim or only other mobs, never the target at zero. Every figure here is in the report's default output.
   See [combat.md](../subsystems/combat.md).
+- **`npc-reach-height`** — the height between a retail mob and the player it lands a physical hit on, measured at
+  the hit from the last known positions, for the hits within 5u on the flat (melee). It is what
+  `WorldState.NpcMeleeVerticalReach` rests on; the numbers are in [combat.md](../subsystems/combat.md).
 - **`aggro-drops`** — how retail fights end. Retail never takes a mob off the hate list, so a fight is read as the
   mob's combat-mode draw (`StatUpdate` of `CombatMode` 4) to its sheathe, against the player whose hate list it last
   joined. It splits the ends into player deaths and living releases, and measures each living release: the distance
   to the player, the mob's distance from its spawn, the height between them, and the time since each side last hit
-  the other. Mob deaths do not sheathe and stay "still drawn". The numbers are in
+  the other. Mob deaths do not sheathe and stay "still drawn". For each living release it also finds the mob's next
+  draw: against which player, how long after, how far apart, and whether that player hit it first. The numbers are in
   [combat.md](../subsystems/combat.md#npc-chase--aggro-movement).
+- **`chase-paths`** — replays every retail chase segment (an NPC `MoveTask` with one waypoint path under 25u that
+  ends within 8u of a player) on the maps with baked terrain through `NavGrid`, and reports how often the planner walks
+  straight where retail did, finds the line blocked where retail bent round something, how its routes compare in
+  length and corner placement, and what a straight-line check and a plan cost. Needs `Content:TerrainDir`. The numbers
+  are in [combat.md](../subsystems/combat.md#chasers-route-round-what-is-in-their-way).
 - **`melee-crowd`** — several mobs on one player take slots on a RING of about 1–1.5u around the target: dividing each
   crowd's closest walking pair by the ring factor `2*R*sin(pi/N)` gives an implied radius FLAT across crowd sizes
   (1.05, 1.03, 1.06, 0.96, 1.08 for four to eight mobs), where opportunistic packing would fall away with N. It does

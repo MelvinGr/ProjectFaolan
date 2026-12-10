@@ -1050,7 +1050,7 @@ already marks. Joins later in a fight came 15–40u from the first mob after the
 seeing the player itself.
 
 Once engaged, `WorldState.Tick` steps the NPC toward
-the target (horizontal, at `WorldEntity.ClientSpeed` - its movement set at its current mode, which switches a walker to run once engaged (`WorldEntity.CurrentMovementMode`, sent with the combat-mode stat) - 7u/s for a humanoid in combat - keeping terrain Y). `NpcBroadcaster.BroadcastNpcMove`
+the target, round anything in the way (see below) (horizontal, at `WorldEntity.ClientSpeed` - its movement set at its current mode, which switches a walker to run once engaged (`WorldEntity.CurrentMovementMode`, sent with the combat-mode stat) - 7u/s for a humanoid in combat - keeping terrain Y). `NpcBroadcaster.BroadcastNpcMove`
 sends it as a stream of walk segments of up to `MoveBroadcastSegment`, each sent as it starts and re-aimed when the
 target moves off it, so nearby viewers watch it move. In melee range
 (`NpcMeleeRange` 3u) it swings (the attack-animation ack above). **Leash:** past `NpcLeashRange` (45u) from
@@ -1066,6 +1066,98 @@ a new ring slot as the target moves: such a shuffle reverses its last walk, and 
 walk-back, which a beast has no animation for (the client logs `HACK_WalkBackStart but animation is empty` and the
 ape stalls until the next segment snaps it).
 Verified in-client (it moves + leashes + stops on de-aggro).
+
+### Chasers route round what is in their way
+
+Retail routes its chasers, and the routes run through fixed points. Over the corpus, 14,099 short NPC paths end
+within 8u of a player. 82% are straight two-point walks; the rest carry 3-10 points that bend up to 9.6u off the
+straight line. 68% of those corners sit exactly on a half-unit grid (no endpoint does), and 458 of the 2,029 distinct
+corners recur across separate chases: a server-side nav graph. The client does not ship it (RDB 1000069, once a
+candidate, is an image set), so `NavGrid` plans its own on the same half-unit grid over the baked terrain.
+
+- **The walk surface** is `TerrainService.Step`: one short step lands at the standing height (`StandingHeight`, so a
+  bridge deck or a rock keeps the walker on top), is refused for a rise over `MaxStepRise` or a drop over
+  `MaxStepDrop`, and is refused when the collision mesh crosses the walker's knee or chest along it. These limits are
+  ours; no capture pins them.
+- **The standing height takes collision floors.** The surface layer is a coarse grid with holes over props: across
+  the bridge over the City of Tortage (4020) trench it reads the trench floor, 4.5u under the deck, at about one point
+  in four, and chasers crossing it were put down in the trench. `StandingHeight` therefore also takes the highest
+  flat-enough collision triangle (`RdbCollisionMesh.FloorAt`) from `FloorReachAbove` over the height stood at down,
+  when that is nearer than the ground or the surface. A walker in the trench never reaches the deck above it.
+- **A step judges the ground under it, and only a confirmed prop top.** The surface layer runs about 1u past a prop's
+  real edge, and the ground snap's neighbour search (`RdbHeightmap.HeightNear`) gives a cell beside a wall the wall's
+  height. Both made a ledge out over the trench at the corner of the wall top beside that bridge, and chasers cut the
+  corner along it and fell in. `Step` therefore takes the cell under the step (`TerrainService.StepGround`), searching
+  beside it only when that cell is far above the walker, a prop's footprint stored at the prop's height, never when
+  it is far below. `StandingHeight` takes a surface-layer top only where the collision mesh has something solid
+  within 1.5u of it. A collision floor over the ground and within a step's rise of the walker is stepped onto even
+  when the ground is nearer its height: at the foot of a ramp the ground always is, and on nearness alone the
+  raised walkway over the City of Tortage market stalls could be walked down but never up.
+- **A route arrives at the target's height.** The planner's goal test and its closest-point fallback count the
+  height between a node and the target beyond `NavGrid.ArriveHeight` (2.5u, a melee mob's vertical reach), so the
+  ground beneath a player on a deck is not the player. A chase aims at its target's height, not its own, and a
+  straight line that ends more than that above or below its goal (`NavGrid.WalkEnd`) counts as not getting there, so
+  the planner is asked: aimed at the chaser's own height, the line to a player on the City of Tortage (4020) market
+  walkway went to the ground beneath them, the planner was never asked, and the pirates stood under the walkway. A
+  chaser close on the flat but with that height still to go aims at its target's spot itself, not a contact distance
+  short of it, which would be its own spot raised into the air.
+- **A melee mob reaches 2.5u up or down** (`WorldState.NpcMeleeVerticalReach`). Beyond it, it is not in reach however
+  close on the flat, so it chases on instead of swinging from beneath a walkway; the same holds for a pet and a rooted
+  creature. Measured (`--report npc-reach-height`): of 10,207 physical hits retail's mobs landed on players within 5u
+  on the flat, 10,205 had under 2u of height between them; the other two were 4.4u and 4.7u apart on the flat, outside
+  melee range, so their positions were stale. The bound sits in the empty 2-2.5u band.
+- **The planner** checks the straight line first (`NavGrid.CanWalk`), and only when it is blocked runs A* over grid
+  points: eight-connected, a diagonal only with both its sides open, nodes keyed by height band so a bridge and the
+  trench beneath it are different places. The grid route is pulled taut, so a corner survives only where the straight
+  walk from the last one is blocked.
+- **The chase** (`WorldState.SteerAround`, inside `StepAndStream`, which the chase, the walk home, the escort follow and
+  a pet's approach all use) aims each segment at the route's next corner instead of the goal. A route is kept while
+  its goal stays within `SegmentReaimDistance` of where it was planned for. A route that cannot reach its goal is
+  walked to its end, and then the NPC walks straight at the goal, which is the behaviour without a planner. It does
+  not plan again for `NavShortfallReplanMs`.
+- **A straight walk never goes over a drop.** The straight walk is the fallback for a goal too close to plan for
+  (`NavMinDistance`), one with no route, and the rest of a route that ends short. Before it goes out,
+  `NavGrid.FallsOff` walks the line over the ground as it is (`IWalkSurface.Land`, no step limits), and a drop deeper
+  than `MaxStepDrop` holds the NPC where it stands until the next tick. A line refused only for a wall still walks:
+  the client stops the walker at the wall, but it would follow it over an edge, while the model's ground snap,
+  borrowing the deck's height, kept it on top.
+- **A chaser that gets nowhere gives up.** One that moves less than `ChaseStuckDistance` (1u) in
+  `NpcChaseDeaggroDelaySeconds` (retail's chase de-aggro delay, 5s) while chasing turns for home. A mob keeps its
+  target until the leash, which measures how far it has come, so without this one boxed in short of its target
+  stood engaged for as long as the player stayed out of reach. Giving up holds no grudge: back home with the player
+  still in view, it picks them up again by sight, as retail's do. After a living release (`--report aggro-drops`)
+  a retail mob drew on the same player again unprovoked 27 times, the soonest 1.6s, 1.9s and 3.3s later at 9-10u,
+  one of them (Crow Roofhugger) standing on its spawn with the player where they had been. Ours re-draws on the next
+  tick, so a mob boxed in at its spawn sheathes and draws again every 5s.
+- **A mob on its way home with no step left walks off the drop.** The straight walk's edge hold (above) is lifted
+  for a returning mob for which `NavGrid.Boxed` finds every half-unit step refused: stranded on a strip of the City of
+  Tortage (4020) market ramp's collision top, a drop on every side, it found no route home and the hold kept it there
+  for good. The client is sent an ordinary walk home, which carries the spawn's height down with it.
+- **A patroller rejoins its beat by the planner.** Its beat goes to the client as one path from where it stands,
+  which the client walks straight, so a patroller that dropped its target where the line back to its beat crosses a
+  drop first walks to the waypoint streamed, as a chase is, and the beat goes out once that line is clear.
+- Each segment is still a two-point path, ending at a corner rather than carrying the corners in one path as retail's
+  bent records do. The client walks it the same way, and it keeps the stream and the server's model in step
+  segment by segment.
+
+`--report chase-paths` replays the retail chase segments on the 12 maps with baked terrain through the planner:
+
+| | |
+|---|---|
+| straight retail segments the planner also walks straight | 5,768 of 5,953 (96.9%) |
+| ...of the other 185: routed round and reaching the end / ending short / no route | 173 / 6 / 6 |
+| bent retail segments whose straight line the planner also finds blocked | 835 of 1,282 (65.1%); line of sight alone: 27% |
+| ...of those, routes reaching the end | 827 (99.0%) |
+| our route length against retail's, reached routes | median 0.89, p90 0.97 |
+| a retail corner's distance from our route | median 1.25u, p90 3.04u |
+| straight-line check | median 0.04 ms, max 5.9 ms |
+| plan | median 2.5 ms, p99 41 ms, max 139 ms |
+
+The 6 "ending short" are why a short route ends in a straight walk rather than a stand: our surface still blocks a
+few lines retail walked, and a chaser frozen there would be worse than one pressing on. The remaining gap - retail bends
+round things the walk surface does not see, and walks lines it thinks blocked - is the baked surface, not the planner.
+Its collision grid (`RdbCollisionMesh`) is 4u cells with per-triangle bounding boxes, which is what makes a half-unit
+step cheap enough for the tick.
 
 ### Each attacker chases its own slot, and the ring is retail's
 
@@ -1120,7 +1212,9 @@ swing on the other. Gated by `AttackerSlotTests`, which compares each crowd size
 side still meet on that side. **The fan-out** (`WorldState.FanOutSpot`) separates them: a melee attacker in swing
 range whose centre is within `NpcBodySpacing` (0.9u) of another living NPC takes one sidestep to the nearest
 free spot on two rings around the target (10 spots at 1.5u, 18 at 2.7u, both inside `NpcMeleeRange`), no further
-than `FanOutMaxStep` (4u), and holds its swing until the step lands (`WorldEntity.FanningOut`). Another mob counts
+than `FanOutMaxStep` (4u) and walkable in a straight line (`NavGrid.CanWalk`), and holds its swing until the step
+lands (`WorldEntity.FanningOut`). The walk check matters on a bridge or a wall top, where most of the ring hangs over
+the drop: a sidestep is too short for the route planner, so an unchecked one walks straight off the edge. Another mob counts
 where it is walking to, so in tick order the first of two overlapping mobs steps off and the second finds room. When
 no spot in reach is free, the extras hold where they are and overlap: a crowd bigger than the rings packs in rather
 than leaving the fight. Ranged attackers and stand-off casters do not fan out.

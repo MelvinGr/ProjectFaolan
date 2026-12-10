@@ -211,6 +211,93 @@ namespace Faolan.Tests
 			Assert.Equal(rock, npc.Position.Y, 0.01f);
 		}
 
+		// A bridge deck the surface layer misses (the City of Tortage trench bridge reads the trench floor at a quarter
+		// of its points): the collision mesh's floor holds whoever stands at its height, and only them.
+		[Fact]
+		public void Standing_Height_Takes_A_Collision_Floor_At_The_Height_Stood_On()
+		{
+			const float deck = Ground + 4;
+			var terrain = Bake(Flat(), Deck(20, 30, 28, 36, deck));
+
+			Assert.Equal(deck, terrain.StandingHeight(MapId, 25, 32, deck, 5f) ?? float.NaN, 0.01f);
+			Assert.Equal(deck, terrain.StandingHeight(MapId, 25, 32, deck - 0.8f, 5f) ?? float.NaN, 0.01f); // a step below still lands on it
+			Assert.Equal(Ground, terrain.StandingHeight(MapId, 25, 32, Ground, 5f)); // underneath: out of reach
+			Assert.Equal(Ground, terrain.StandingHeight(MapId, 10, 32, deck, 5f)); // off the deck: the ground
+		}
+
+		[Fact]
+		public void A_Wall_In_The_Collision_Mesh_Is_Not_A_Floor()
+		{
+			var terrain = Bake(Flat(), Wall(25, 28, 36));
+			Assert.Equal(Ground, terrain.StandingHeight(MapId, 25, 32, Ground + 3f, 5f));
+		}
+
+		// A ramp in the collision mesh rising off the ground (the east end of the raised walkway over the City of Tortage
+		// market stalls): a walker coming from the ground steps up onto it and climbs it, rather than staying on the
+		// ground that is nearer its own height at every step and passing under it.
+		[Fact]
+		public void A_Walker_From_The_Ground_Climbs_A_Ramp()
+		{
+			const float top = Ground + 5;
+			Vector3[] verts = [new(20, Ground + 0.2f, 30), new(30, top, 30), new(20, Ground + 0.2f, 34), new(30, top, 34)];
+			var terrain = Bake(Flat(), RdbCollisionMeshTests.Actor(verts, [(0, 1, 2), (1, 3, 2)]));
+
+			var at = new Vector3(19, Ground, 32);
+			for (var x = 19.5f; x <= 29.5f; x += 0.5f)
+				at = new Vector3(x, terrain.Step(MapId, at, x, 32) ?? float.NaN, 32);
+
+			Assert.Equal(Ground + 0.2f + (29.5f - 20) / 10 * 4.8f, at.Y, 0.05f);
+		}
+
+		// The chase the in-client bug was: an NPC on the deck chasing a player along it stays on the deck.
+		[Fact]
+		public void A_Chasing_Npc_Crosses_A_Deck_Without_Dropping_Off_It()
+		{
+			const float deck = Ground + 4;
+			var terrain = Bake(Flat(), Deck(10, 40, 30, 34, deck));
+			var world = new WorldState(terrain);
+			var npc = WorldEntity.ForNpc(10, MapId, new Vector3(12, deck, 32), Quaternion.Identity, "Mob", Faolan.GameServer.Combat.EntityVitals.FromMax(100, 0, 100));
+			npc.Hostile = true;
+			npc.SightRange = 25f;
+			var player = new WorldEntity(0x02000001, MapId, true, "Target", null!) { Position = new Vector3(32, deck, 32) };
+			world.Place(npc, MapId, npc.Position, Quaternion.Identity);
+			world.Place(player, MapId, player.Position, Quaternion.Identity);
+
+			for (var i = 0; i < 60; i++)
+			{
+				world.Tick(0.1);
+				Assert.Equal(deck, npc.Position.Y, 0.05f);
+			}
+
+			Assert.True(npc.Position.X > 25f, $"the NPC should have crossed the deck, but is at x={npc.Position.X}");
+		}
+
+		// The edge of a raised block in the heightmap: the cell past it is the drop, even though the ground-snap
+		// neighbour search would borrow the block's height for it (the Tortage trench-bridge corner chasers fell off).
+		[Fact]
+		public void A_Step_Off_A_Ledge_Takes_The_Cell_Under_It_Not_The_Ledge_Beside_It()
+		{
+			const float top = Ground + 6; // past the 5u snap tolerance, so the snap searches the neighbours
+			var terrain = Bake(Flat((gx, _) => gx >= 20 ? top : Ground), []);
+
+			Assert.Equal(top, terrain.StandingHeight(MapId, 19, 32, top, 5f) ?? float.NaN); // the snap borrows the ledge
+			Assert.Null(terrain.Step(MapId, new Vector3(20, top, 32), 19, 32));
+			Assert.Equal(top, terrain.Step(MapId, new Vector3(20, top, 32), 21, 32) ?? float.NaN);
+		}
+
+		// A prop's footprint in the heightmap (a building corner or a trunk, stored at its own height): a walker standing
+		// in it is on the ground beside the prop, and its steps find that ground rather than a wall on every side (the
+		// City of Tortage pirate that read 174 under a 153.9 foot and stood boxed in until the player came back).
+		[Fact]
+		public void A_Step_Inside_A_Props_Footprint_Finds_The_Ground_Beside_It()
+		{
+			const float prop = Ground + 20;
+			var terrain = Bake(Flat((gx, gz) => gx == 20 && gz == 32 ? prop : Ground), []);
+
+			Assert.Equal(Ground, terrain.Step(MapId, new Vector3(19.6f, Ground, 32), 20f, 32) ?? float.NaN);
+			Assert.Equal(Ground, terrain.Step(MapId, new Vector3(20f, Ground, 32), 20.4f, 32) ?? float.NaN);
+		}
+
 		private TerrainService Bake(byte[] heightmap, byte[] collision, byte[]? surface = null)
 		{
 			using (var fs = File.Create(Path.Combine(_dir, $"{MapId}{TerrainFile.Extension}")))
@@ -230,6 +317,13 @@ namespace Faolan.Tests
 		private static byte[] Flat(Func<int, int, float>? height = null)
 		{
 			return RdbHeightmapTests.Build(Extent, Extent, height ?? ((_, _) => Ground));
+		}
+
+		// A horizontal quad at height y over X[x0,x1] and Z[z0,z1], as one two-triangle collision actor.
+		private static byte[] Deck(float x0, float x1, float z0, float z1, float y)
+		{
+			Vector3[] verts = [new(x0, y, z0), new(x1, y, z0), new(x0, y, z1), new(x1, y, z1)];
+			return RdbCollisionMeshTests.Actor(verts, [(0, 1, 2), (1, 3, 2)]);
 		}
 
 		// A vertical quad in the X=x plane spanning Z[z0,z1] and Y[y0,y1] (default: from below the ground to well above

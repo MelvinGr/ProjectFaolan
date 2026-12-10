@@ -35,9 +35,37 @@ namespace Faolan.GameServer.World
 	///         matches the players' Y to within 0.5 units.
 	///     </para>
 	/// </remarks>
-	public sealed class TerrainService
+	public sealed class TerrainService : IWalkSurface
 	{
 		public const float EyeHeight = 1.5f; // lift both endpoints off the ground so you can see over small bumps
+
+		/// <summary>The most a walker climbs in one <see cref="Step" />.</summary>
+		/// <remarks>
+		///     Ours: no capture pins it. A step is the planner's half-unit cell (0.71 on a diagonal), so 0.75 is a slope
+		///     of about 55 degrees - a stair or a steep bank passes, a wall's footprint in the heightmap or a trench side
+		///     does not.
+		/// </remarks>
+		public const float MaxStepRise = 0.75f;
+
+		/// <summary>The most a walker drops in one <see cref="Step" />.</summary>
+		/// <remarks>
+		///     Ours, like <see cref="MaxStepRise" />, and deeper than it, because stepping down a bank is easier than
+		///     climbing it. A ledge deeper than this is a place a chaser routes around rather than walks off.
+		/// </remarks>
+		public const float MaxStepDrop = 1.25f;
+
+		/// <summary>
+		///     How far a step looks for the surface it lands on. Wide on purpose: the plain nearest cell is the answer, so
+		///     that a step off a ledge lands at the foot of it (and is refused as too deep) rather than being matched to
+		///     the rim a cell away (<c>RdbHeightmap.HeightNear</c>).
+		/// </summary>
+		private const float StepSnapTolerance = 5f;
+
+		/// <summary>
+		///     The heights above its feet at which a walker's body meets collision geometry: a knee, clear of a kerb or
+		///     a door sill, and a chest, which a railing, a fence or a cart reaches.
+		/// </summary>
+		private static readonly float[] BodyHeights = [0.5f, 1.4f];
 
 		/// <summary>
 		///     How far around a point <see cref="GroundHeightNear" /> may look for the surface the entity was standing
@@ -139,18 +167,95 @@ namespace Faolan.GameServer.World
 		///     Y 199.8 on a rock whose ground reads 192.5. The surface layer is the map's own grid, props included, and
 		///     it also holds canopies and roofs nothing stands on, so it is taken only when it is the nearer of the two
 		///     to <paramref name="nearY" />: a chase toward a player on the rock aims at the top, one toward a player
-		///     under a tree stays on the ground. Without a surface layer this is <see cref="GroundHeightNear" />.
+		///     under a tree stays on the ground. A floor in the collision mesh near <paramref name="nearY" /> wins the
+		///     same way. Without either this is <see cref="GroundHeightNear" />.
 		/// </remarks>
-		public float? StandingHeight(uint mapId, float x, float z, float nearY, float tolerance)
+		/// <param name="step">
+		///     A footstep (<see cref="Step" />): the neighbour search of <see cref="GroundHeightNear" /> runs only when
+		///     the cell under the point is far above <paramref name="nearY" />, never when it is far below.
+		/// </param>
+		public float? StandingHeight(uint mapId, float x, float z, float nearY, float tolerance, bool step = false)
 		{
-			var ground = GroundHeightNear(mapId, x, z, nearY, tolerance);
-			if (ground is not { } g || !_surfaces.TryGetValue(mapId, out var surface) || surface.HeightAt(x, z) is not { } top)
-				return ground;
+			var ground = step ? StepGround(mapId, x, z, nearY, tolerance) : GroundHeightNear(mapId, x, z, nearY, tolerance);
+			if (ground is not { } g)
+				return null;
 
-			return top > g + SurfaceMinimumRise && MathF.Abs(top - nearY) < MathF.Abs(g - nearY)
-				? top
-				: g;
+			_collision.TryGetValue(mapId, out var col);
+			var standing = g;
+			if (_surfaces.TryGetValue(mapId, out var surface) && surface.HeightAt(x, z) is { } top
+			    && top > g + SurfaceMinimumRise && MathF.Abs(top - nearY) < MathF.Abs(g - nearY)
+			    && SurfaceIsBacked(col, x, z, top))
+				standing = top;
+
+			// A floor in the collision mesh at about the height already stood on: a bridge deck, a jetty, a floor. The
+			// surface layer is a coarse grid and has holes over such props - over the bridge across the City of Tortage
+			// (4020) trench it reads the trench floor, 4.5u under the deck, at one point in four - so without this a
+			// chaser crossing the bridge was put down in the trench. Searched only from FloorReachAbove over nearY
+			// down, so a walker in the trench never takes the deck above it.
+			//
+			// A floor over the ground and within a step's rise of nearY wins even when the ground is nearer: it is a
+			// solid the walker steps up onto, not a layer it can stand under. At the foot of a ramp the ramp's first
+			// step is always a little farther from the ground's height than the ground is, so on nearness alone a
+			// walker coming from the ground never got onto it - the raised walkway over the City of Tortage market
+			// stalls could be walked down but never up, and chasers stood beneath a player on it.
+			if (col?.FloorAt(x, z, nearY - tolerance, nearY + FloorReachAbove) is { } floor
+			    && (MathF.Abs(floor - nearY) < MathF.Abs(standing - nearY)
+			        || (floor > standing && floor - nearY <= MaxStepRise)))
+				standing = floor;
+
+			return standing;
 		}
+
+		/// <summary>
+		///     Whether the collision mesh confirms a prop top the surface layer reads at (<paramref name="x" />,
+		///     <paramref name="z" />): something solid within <see cref="SurfaceBackingBand" /> of it.
+		/// </summary>
+		/// <remarks>
+		///     The surface layer is a coarse nearest-sample grid, so it runs past a prop's real edge: at the corner of
+		///     the wall top beside the City of Tortage (4020) trench bridge it reads a top about 1u out over the
+		///     trench, where the collision mesh has nothing, and chasers cut the corner there and fell in. A map without
+		///     a collision mesh takes the surface as it is.
+		/// </remarks>
+		private static bool SurfaceIsBacked(RdbCollisionMesh? col, float x, float z, float top)
+		{
+			return col == null
+			       || col.FloorAt(x, z, top - SurfaceBackingBand, top + SurfaceBackingBand, SurfaceBackingMinNormalY) != null;
+		}
+
+		/// <summary>How far from a surface-layer top a collision triangle may be and still confirm it.</summary>
+		private const float SurfaceBackingBand = 1.5f;
+
+		/// <summary>
+		///     The least vertical normal component of a triangle that confirms a surface top: a rock's flank counts,
+		///     only a wall does not.
+		/// </summary>
+		private const float SurfaceBackingMinNormalY = 0.2f;
+
+		/// <summary>
+		///     The ground under a footstep: the cell under it, unless that cell stands far above the walker.
+		/// </summary>
+		/// <remarks>
+		///     The heightmap gives a prop's footprint its own height, and the search beside it
+		///     (<see cref="GroundHeightNear" />) corrects that in both directions. Only one is right for a footstep. A
+		///     cell far above the walker is a prop standing in it, a building's corner or a trunk, and the walker is on
+		///     the ground beside it: without the search a pirate beside one on City of Tortage (4020) read 174 under a
+		///     153.9 foot on every side, was boxed in, and stood there until the player came back. A cell far below is a
+		///     drop, and the search would lend it the wall's height beside it: the ledge 1u out over the trench at the
+		///     corner of the wall top by the trench bridge, which chasers cut along and fell off.
+		/// </remarks>
+		private float? StepGround(uint mapId, float x, float z, float nearY, float tolerance)
+		{
+			return GroundHeight(mapId, x, z) is { } cell && cell > nearY + tolerance
+				? GroundHeightNear(mapId, x, z, nearY, tolerance)
+				: GroundHeight(mapId, x, z);
+		}
+
+		/// <summary>
+		///     How far over the height it is looking near <see cref="StandingHeight" /> takes a collision floor: about a
+		///     step, so a walker whose height trails a rising deck still lands on it, while a deck overhead is out of
+		///     reach.
+		/// </summary>
+		public const float FloorReachAbove = 1f;
 
 		/// <summary>
 		///     How far the surface layer must stand above the ground to count as a prop rather than a resampling of the
@@ -197,6 +302,55 @@ namespace Faolan.GameServer.World
 			return HasCollisionLineOfSight(mapId, from, to)
 				? LineOfSightBlocker.None
 				: LineOfSightBlocker.Collision;
+		}
+
+		/// <inheritdoc />
+		/// <remarks>True once the map's heightmap is loaded: the collision mesh alone cannot say where the ground is.</remarks>
+		public bool Covers(uint mapId)
+		{
+			EnsureLoaded(mapId);
+			return _heightmaps.ContainsKey(mapId);
+		}
+
+		/// <inheritdoc />
+		/// <remarks>
+		///     The landing height is <see cref="StandingHeight" /> at the walker's own height, so a walker on a bridge
+		///     deck or a rock stays on it and one beneath a canopy stays on the ground. The body test runs the walker's
+		///     knee and chest along the step against the collision mesh. A map with no heightmap answers every step as
+		///     level and open.
+		///     <para>The ground under the step is <see cref="StepGround" />: a prop's footprint is looked past, a drop is not.</para>
+		/// </remarks>
+		public float? Step(uint mapId, Vector3 from, float x, float z)
+		{
+			if (!Covers(mapId))
+				return from.Y;
+
+			if (StandingHeight(mapId, x, z, from.Y, StepSnapTolerance, step: true) is not { } landing)
+				return null; // off the grid: nothing to stand on
+
+			var rise = landing - from.Y;
+			if (rise > MaxStepRise || -rise > MaxStepDrop)
+				return null;
+
+			if (_collision.TryGetValue(mapId, out var col))
+			{
+				foreach (var lift in BodyHeights)
+				{
+					if (col.SegmentBlocked(new Vector3(from.X, from.Y + lift, from.Z), new Vector3(x, landing + lift, z)))
+						return null;
+				}
+			}
+
+			return landing;
+		}
+
+		/// <inheritdoc />
+		/// <remarks>The ground under the point, as <see cref="Step" /> takes it, without the step limits or the body test.</remarks>
+		public float? Land(uint mapId, Vector3 from, float x, float z)
+		{
+			return Covers(mapId)
+				? StandingHeight(mapId, x, z, from.Y, StepSnapTolerance, step: true)
+				: from.Y;
 		}
 
 		/// <summary>

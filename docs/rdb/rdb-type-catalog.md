@@ -34,7 +34,7 @@ fields (compressed on-disk bytes).
 | 1000059 | Environment area defs | 1,059 | 242 | 817 | 70.7 KB |
 | 1000060 | Binary point/transform data | 655 | 267 | 388 | 12.9 MB |
 | 1000061 | Binary point/transform data | 802 | 237 | 565 | 211.1 KB |
-| 1000069 | Nav/pathfinding grid? | 595 | 312 | 283 | 284.2 MB |
+| 1000069 | Fixed-size image set, not nav data: every readable entry is 568,103 B (two 256×256 8-bit layers, then DXT-style blocks) | 595 | 312 | 283 | 284.2 MB |
 | 1000070 | CLIMBINGAREASEXPORT | 1,042 | 242 | 800 | 678.2 KB |
 | 1000071 | World-data export (near CLIMBINGAREAS)? | 1 | 1 | 0 | 9.8 KB |
 | 1000075 | RIVERS | 281 | 126 | 155 | 12.9 KB |
