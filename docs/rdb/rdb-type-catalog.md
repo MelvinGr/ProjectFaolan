@@ -32,7 +32,7 @@ fields (compressed on-disk bytes).
 | 1000057 | Armor/asset name index | 1,075 | 245 | 830 | 1.0 MB |
 | 1000058 | Environment FX placement | 1,079 | 242 | 837 | 1.7 MB |
 | 1000059 | Environment area defs | 1,059 | 242 | 817 | 70.7 KB |
-| 1000060 | Binary point/transform data | 655 | 267 | 388 | 12.9 MB |
+| 1000060 | Static prop placements, by playfield - DECODED: `[u32 1000060][u32 playfield][u32 1][u32][u32 count]` then count x 52 B `[u32 1010030][u32 model][f32 x3 position][f32 x4 quaternion xyzw][f32 scale][u32][u32 seq][u32]`; the model is a MESHINDEXFILE id (Kheshatta 3030: 5,619 placements, tiling the record exactly). | 655 | 267 | 388 | 12.9 MB |
 | 1000061 | Binary point/transform data | 802 | 237 | 565 | 211.1 KB |
 | 1000069 | Fixed-size image set, not nav data: every readable entry is 568,103 B (two 256×256 8-bit layers, then DXT-style blocks) | 595 | 312 | 283 | 284.2 MB |
 | 1000070 | CLIMBINGAREASEXPORT | 1,042 | 242 | 800 | 678.2 KB |
@@ -98,7 +98,7 @@ fields (compressed on-disk bytes).
 | 1010028 | SCRIPTGROUP2 | 2,011 | 2,011 | 0 | 19.1 MB |
 | 1010030 | * MESHINDEXFILE (mesh manifest XML) | 29,854 | 29,854 | 0 | 38.5 MB |
 | 1010031 | Attractor defs - DECODED: `[u32 typeId][u32 recordId][u32 1000002][u32 0x00010000][u32 count]` then count x `[u32 nameLen][name][f32 x4 quaternion][f32 x3 offset]` - the chain tiles the record exactly on all 400 sampled. A model's named ATTACHMENT POINTS (`attractor:weaponstart`, `attractor:guiitemcamera`) - WHERE an effect plays, which is what "on attractor 10" indexes. It does NOT say WHICH effect plays there | 2,771 | 2,771 | 0 | 546.0 KB |
-| 1010034 | CollisionMesh (aux, not needed for display) | 9,669 | 6,740 | 2,929 | 67.6 MB |
+| 1010034 | Per-model collision mesh (the `<CollisionMesh2 file>` of a MESHINDEXFILE) - DECODED: `[u32 vertexCount][u32 indexCount][u16 0][vertexCount x f32 xyz][indexCount x u32]`, model space, exact on every Kheshatta model. A speedtree's is the trunk only and a tent's keeps its doorway, unlike the render mesh | 9,669 | 6,740 | 2,929 | 67.6 MB |
 | 1010035 | * TEXTSCRIPT / texscript (tattoos, colours) | 819 | 819 | 0 | 434.9 KB |
 | 1010040 | Texture (primary/gloss; per DataFilter refs) | 100 | 100 | 0 | 19.7 MB |
 | 1010041 | Texture (primary/gloss) | 324 | 0 | 324 | 27.2 MB |
@@ -173,7 +173,7 @@ fields (compressed on-disk bytes).
 | 1066601 | Terrain/streaming data (1066xxx)? | 409 | 158 | 251 | 209.7 KB |
 | 1066602 | Compressed streaming data (terrain?) | 127,843 | 30,729 | 97,114 | 4.1 GB |
 | 1066603 | PNG2 | 33,132 | 22,231 | 10,901 | 2.7 GB |
-| 1066604 | GHM1 terrain/height mesh? | 408 | 78 | 330 | 394.3 MB |
+| 1066604 | GHM1 ground height grid, by tilemap - DECODED: `"GHM1"[u32 nx][u32 nz][f32]` then nx x nz u16 LE samples, row = z, column = x, one sample per tilemap-width/(nx-1) metres from the origin (Kheshatta: 1537x1537 at 1 m). Height is linear in the sample, but the scale and offset are not in the record: measured on 3030 as y = u16 x 0.0115842 + 2.738 (median 0.05 m against 978 packet positions). | 408 | 78 | 330 | 394.3 MB |
 | 1066606 | FCTX4 texture | 6,180 | 1,516 | 4,664 | 1.7 GB |
 | 1066609 | CTM1 collision/terrain mesh? | 372 | 76 | 296 | 27.9 MB |
 | 1066610 | FCTX5 texture | 126 | 65 | 61 | 139.7 MB |
