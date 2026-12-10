@@ -15,7 +15,7 @@ namespace Faolan.Tests
 {
 	// Pressing Keep in an NPC hand-in's trade window hands nothing over. Retail answers it with DispatchAbortTrade, the
 	// TradeWasAborted line and the NPC's own refusal, and the quest stays open (a 17-18 barbarian capture, frames
-	// 19281-19284, and nine more Keeps like it). The pieces that decide it are pinned here; the order of the reply is
+	// 19281-19284, and ten more Keeps like it). The pieces that decide it are pinned here; the order of the reply is
 	// ConversationService.RefuseTrade.
 	public class QuestHandInKeepTests : IDisposable
 	{

@@ -1329,12 +1329,13 @@ namespace Faolan.GameServer.Dialogue
 		///     says it got nothing and offers its menu again.
 		/// </summary>
 		/// <remarks>
-		///     Retail's answer, the same on all ten captured Keeps: <c>DispatchAbortTrade</c>, the
+		///     Retail's answer, the same on all eleven captured Keeps: <c>DispatchAbortTrade</c>, the
 		///     <c>TradeWasAborted</c> feedback line, then the NPC's own refusal ("You didn't give me anything.") and the menu
-		///     the hand-in was picked from (17-18 barbarian capture, frames 19281-19284). The refusal is that NPC's line, so
-		///     it is served from the node the importer stored for a captured Keep: the one that opens with the same
-		///     hand-in line (<see cref="RefusalNodeFor" />), from just after it. An NPC with no captured Keep re-serves the
-		///     screen the hand-in was picked from instead, or closes the dialogue when that is not one screen.
+		///     the hand-in was picked from (17-18 barbarian capture, frames 19281-19284). The refusal is that NPC's line: the
+		///     captured Keeps carry a different text id for each NPC, so no generic line stands in for it. It is served from
+		///     the node the importer stored for a captured Keep, the one that opens with the same hand-in line
+		///     (<see cref="RefusalNodeFor" />), from just after it. An NPC with no captured Keep gets the abort and the
+		///     feedback line, and the dialogue closes, as any uncaptured branch does.
 		/// </remarks>
 		private async Task RefuseTrade(INetworkClient client, ConversationNode tradeNode, uint npcHandle)
 		{
@@ -1351,16 +1352,8 @@ namespace Faolan.GameServer.Dialogue
 				return;
 			}
 
-			var (_, edges) = await _database.GetConversationGraph(tradeNode.NpcTemplateId);
-			var parents = edges.Where(e => e.ToNodeId == tradeNode.Id).Select(e => e.FromNodeId).Distinct().ToArray();
-			if (parents.Length == 1 && await _database.GetConversationNode(parents[0]) is { } menu)
-			{
-				_logger.LogInformation("Conversation: {Name}'s hand-in was kept and no refusal is captured; re-serving screen 0x{Node:X8}.", tradeNode.NpcName, menu.Id);
-				await ServeScreen(client, menu, npcHandle);
-				return;
-			}
-
-			_logger.LogInformation("Conversation: {Name}'s hand-in was kept and no refusal is captured; closing.", tradeNode.NpcName);
+			_logger.LogInformation("Conversation: npc={Name} has no captured refusal for a kept hand-in on trade screen 0x{Node:X8} (line {Line}); closing.",
+				tradeNode.NpcName, tradeNode.Id, tradeLine);
 			await SendConversationClose(client, npcHandle);
 			EndConversation(client);
 		}

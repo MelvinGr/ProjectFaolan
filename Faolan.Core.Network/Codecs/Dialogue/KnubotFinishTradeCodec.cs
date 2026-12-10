@@ -16,8 +16,8 @@ namespace Faolan.Core.Network.Codecs.Dialogue
 	///     </para>
 	///     <para>
 	///         The flag is the player's button: 1 when they pressed Keep, 0 when they handed the goods over. Retail answers
-	///         every flag-1 record with <c>DispatchAbortTrade</c> and the NPC's refusal and every flag-0 record on a quest
-	///         hand-in by taking the items (10 of 10 and 51 of 51 across twelve retail captures).
+	///         all 11 captured flag-1 records with <c>DispatchAbortTrade</c>, <c>TradeWasAborted</c> and the NPC's refusal,
+	///         and all 67 flag-0 records with <c>DispatchUpdateCash</c>, after which a quest hand-in's items are taken.
 	///     </para>
 	/// </remarks>
 	public static class KnubotFinishTradeCodec
@@ -71,7 +71,10 @@ namespace Faolan.Core.Network.Codecs.Dialogue
 
 	/// <summary>The KnubotFinishTradeIIR body.</summary>
 	/// <param name="Flag">1 when the player pressed Keep, 0 when they handed the goods over.</param>
-	/// <param name="Id">0 on every quest hand-in; 10 on the vendor trades of one capture.</param>
+	/// <param name="Id">
+	///     0 on every captured quest hand-in; 10, 7500, 50000 and 70000 on captured vendor trades, each followed by
+	///     <c>DispatchUpdateCash</c>. The values read as an amount rather than an id; the meaning is not confirmed.
+	/// </param>
 	public sealed record KnubotFinishTradeIIR(uint Handle, byte Env, ushort Version, uint TargetClass, uint TargetInstance, uint Flag, ulong Id)
 	{
 		/// <summary>The player pressed Keep: nothing is handed over.</summary>
