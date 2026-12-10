@@ -225,7 +225,7 @@ namespace Faolan.Tests
 
 			// Toggle head + the global master: the mask picks up bits 2 and 31, but the shipped entries are unchanged.
 			Assert.True(character.SetVanityFilter((uint)CharacterEquipmentSlot.Head, true));
-			Assert.True(character.SetVanityFilter(Character.VanityFilterMainSlot, true));
+			Assert.True(character.SetVanityFilter(Character.VanityFilterMainSlot, false));
 			Assert.Equal((1u << 2) | (1u << 31), character.VanityShownMask);
 
 			var after = PlayerSpawnEquipment.BuildInventoryEntries(worn).Select(e => e.Pos).ToHashSet();

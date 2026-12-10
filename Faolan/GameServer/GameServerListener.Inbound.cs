@@ -1641,9 +1641,10 @@ namespace Faolan.GameServer
 		/// </summary>
 		/// <remarks>
 		///     Fire-and-forget like sprint - retail sends no reply and the client renders the show/hide itself. Body is
-		///     [u32 slot][u32 removedItemOccupySlots][u8 toggleState]. The flag is persisted (CharacterEquipment vanity
-		///     flags) so it survives a relog: a withheld vanity item then drops out of the character snapshot equipment
-		///     (PlayerSpawnEquipment), which is how the client restores the toggle on login.
+		///     [u32 slot][u32 removedItemOccupySlots][u8 toggleState]. The toggle lands in
+		///     <see cref="Character.VanityShownMask" />, both in the database and on the session's character, which is
+		///     what every later self-spawn (zoning, relog) is built from; the client restores the toggle from that mask
+		///     alone. Updating only the database row would let the next spawn of this session send the stale mask.
 		/// </remarks>
 		private async Task HandleToggleVanityArmorFilter(INetworkClient client, Rpc packet, FaolanStream body)
 		{
@@ -1653,12 +1654,13 @@ namespace Faolan.GameServer
 
 			var slot = body.ReadUInt32();
 			body.ReadUInt32(); // removedItemOccupySlots (bitmask; 0 across all captures - not needed to persist)
-			// Polarity, confirmed in-client and against the retail vanity-head-selected capture (checkbox on ->
-			// bit 2 set): a checked box means the slot's vanity item is shown, sends toggleState=1 and sets the
-			// slot's mask bit. The mask bit is "this slot's vanity toggle is on"; toggleState maps straight to it.
+			// Polarity differs by slot (vanity pieces vs the helmet/cloak/master hide switches); Character.SetVanityFilter
+			// owns that rule.
 			var toggleState = Convert.ToBoolean(body.ReadByte());
 
 			var applied = await Database.SetVanityFilter(character.Id, slot, toggleState);
+			if (applied)
+				character.SetVanityFilter(slot, toggleState);
 			Logger.LogDebug("ToggleVanityArmorFilter(slot={Slot}, toggleState={toggleState}) {Applied}.", slot, toggleState, applied
 				? "persisted"
 				: "(unmodelled appearance slot, ignored)");
