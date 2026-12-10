@@ -1,7 +1,7 @@
-using Faolan.Core.Network.Codecs.Combat;
 using System;
 using System.Linq;
 using System.Numerics;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Xunit;
