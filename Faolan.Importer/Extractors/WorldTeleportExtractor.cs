@@ -171,10 +171,26 @@ namespace Faolan.Importer.Extractors
 						break;
 					}
 
+					// The player used something else first: what follows answers that use, not this one. Without this a
+					// click on the night Tortage (4022) West Gate, a door that opens and moves nobody, took the Thirsty
+					// Dog Inn door the same player used next as its own.
+					if (q is { IsDownload: false, SubOpcode: BehaviorControlCenterCodec.Opcode }
+					    && q.TryParse(BehaviorControlCenterCodec.Parse, out var next) && next.Actor == interact.Actor
+					    && next.BehaviorId == (uint)BehaviorId.UseDynel
+					    && BehaviorTailScan.InteractTargetHandle(next.Tail) is var nextTarget && nextTarget != BehaviorTailScan.InteractTargetHandle(interact.Tail)
+					    && nextTarget != 0)
+						break;
+
 					if (!q.IsIirCarrier || !q.IsDownload || !TeleportCodec.HandledTypes.Contains((IirTypes)q.SubOpcode))
 						continue;
 
 					if (!q.TryParse(TeleportCodec.Parse, out var teleport))
+						continue;
+
+					// Another character's teleport: retail tells the client about the players it can see moving too. A
+					// player stepping out of the Thirsty Dog Inn 4.5 s after this client opened the City of Tortage
+					// (4020) West Gate was harvested as the gate's destination, and the gate became a teleporter.
+					if (teleport.ClientInstance != interact.Actor)
 						continue;
 
 					if (teleport is IntendedTeleportIIR begin)
