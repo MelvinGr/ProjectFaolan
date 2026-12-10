@@ -207,6 +207,23 @@ namespace Faolan.Tests
 			Assert.Equal(ConanArchetype.Mage, archetype.ConditionArchetype);
 		}
 
+		// Turach answers "Turach, can you break these shackles?" (2142) with the screen offering "[STYGIAN]You mock
+		// Stygian iron?" (17310) to a Stygian only: a Herald of Xotli capture is offered it at frame 5936, and Cimmerian
+		// and Aquilonian players get the screen without it (0xBB9D3F0A).
+		[Fact]
+		public async Task TurachsStygianIronAnswer_IsOnlyOfferedToAStygian()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var branches = await db.ConversationEdges.Where(e => e.FromNodeId == 0xF9CFB67E && e.OptionId == 2142).ToListAsync(ct);
+
+			var stygian = Assert.Single(branches, e => e.ToNodeId == 0x48E9CCF4);
+			var common = Assert.Single(branches, e => e.ToNodeId == 0xBB9D3F0A);
+			Assert.Equal(Race.Stygian, stygian.ConditionRace);
+			Assert.Null(common.ConditionRace);
+		}
+
 		[Fact]
 		public async Task EveryRacialHomeMap_HasADefaultSpawn()
 		{

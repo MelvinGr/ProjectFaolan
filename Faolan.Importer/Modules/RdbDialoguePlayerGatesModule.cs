@@ -36,7 +36,7 @@ namespace Faolan.Importer.Modules
 			var r = await RdbDialoguePlayerGateImporter.ImportAsync(ctx.Db, ctx.RdbDir!, ctx.RdbProxyBase);
 			var lines = new List<string>
 			{
-				$"{r.Screens} screen(s) offer one kind of player's answers only: {r.Gated} branch(es) gated, {r.Ungated} ungated, {r.Wired.Count} wired beside a sibling; " +
+				$"{r.Screens} screen(s) offer answers tagged for one kind of player: {r.Gated} branch(es) gated, {r.Ungated} ungated, {r.Wired.Count} wired beside a sibling; " +
 				$"{r.Unreadable} answer(s) failed to decrypt, {r.Missing} have no text in the client pages."
 			};
 			lines.AddRange(r.Wired.Select(w => $"  wired {w}"));
