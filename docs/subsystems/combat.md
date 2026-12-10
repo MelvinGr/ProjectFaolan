@@ -1437,7 +1437,7 @@ banner in any capture, and the Level number is never pushed as a standalone `0x3
 the snapshot/quest stream). The attribute lines are `FormatFeedbackIIR` payloads — see `docs/subsystems/on-screen-feedback.md`
 and `AttributeChangedCodec` (golden `AttributeChangedCodecTests`).
 Both paths are the same code: `LevelUpService` owns the burst, and combat only decides how much XP a kill is worth
-(`KillExperienceRules.KillXp`, see **Kill experience** below) before handing it to `LevelUpService.ApplyXp`; the GM `.level` set enters at
+(`KillExperienceRules.KillXp`, see **Kill experience** above) before handing it to `LevelUpService.ApplyXp`; the GM `.level` set enters at
 `LevelUpService.SetLevel`. Which attributes rise / by how much is provisional (`Progression.AttributeGrowth`, flat
 +1/primary) — no per-class growth tables exist in captures.
 
