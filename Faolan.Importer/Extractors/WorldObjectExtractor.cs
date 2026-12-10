@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Faolan.Core.Database.Tables;
@@ -132,6 +133,9 @@ namespace Faolan.Importer.Extractors
 		// animation in the world-entry burst of several login captures, and closed with kd 192182 / 196786 and
 		// `object_closed` in every other sighting. The bare spawn leaves the door with no collision at all, since a
 		// kd-0 door is opened and closed by animation alone.
+		//
+		// The identity name (field 2) is not ranked: one object carries different strings in different sessions, often
+		// an item or NPC gear name, so the row keeps whatever the winning sighting carried. Open work tracked in #89.
 		public static List<WorldObjectEntry> Merge(IEnumerable<WorldObjectEntry> all)
 		{
 			return Merge(all, out _);
@@ -158,17 +162,27 @@ namespace Faolan.Importer.Extractors
 				if (kept.IsClosed != e.IsClosed)
 					stateConflicts++;
 
-				if (Rank(e) > Rank(kept))
+				if (Beats(e, kept))
 					seen[key] = e;
 			}
 
 			return seen.Values.ToList();
 		}
 
+		// A total order over sightings: the higher Rank wins, and sightings that rank equal are settled on their record
+		// bytes (ordinal, the smaller wins). Two sightings with identical bytes are interchangeable, so no pair of distinct
+		// candidates is ever left to "whichever was read first" - the capture directory is enumerated unsorted, so
+		// first-seen would let the filesystem pick the row.
+		private static bool Beats(WorldObjectEntry candidate, WorldObjectEntry kept)
+		{
+			var byRank = Rank(candidate).CompareTo(Rank(kept));
+			return byRank != 0
+				? byRank > 0
+				: candidate.Data.AsSpan().SequenceCompareTo(kept.Data) < 0;
+		}
+
 		// The open/closed state first - closed-and-explicit beats explicit beats absent - then, within a state, a stated
-		// kd-tree, then a stated base animation. Deliberately not a tie-break that falls through to "whichever came
-		// first" on any of these: every candidate is ranked by what it says, so the winner is the same whatever order
-		// the captures are read in.
+		// kd-tree, then a stated base animation. Sightings this leaves tied are settled in Beats.
 		private static int Rank(WorldObjectEntry e)
 		{
 			var state = e.IsClosed switch
