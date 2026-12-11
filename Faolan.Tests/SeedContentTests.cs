@@ -985,6 +985,25 @@ namespace Faolan.Tests
 			Assert.Equal("Amun", wired.Single(g => g.GoalId == 4334).Target);
 		}
 
+		// The night City of Tortage (4022) West Gate and Wharf Door carry their collision. Retail spawns each of them
+		// closed with kd 0 and no base animation in the world-entry burst of some login captures, and closed with its
+		// kd-tree and `object_closed` everywhere else; a kd-0 door opens and closes by animation alone, so a harvest
+		// that kept the bare spawn would leave the door with no collision. WorldObjectExtractor.Merge ranks the full
+		// spawn first; this pins the outcome.
+		[Theory]
+		[InlineData(1789644242u, "West Gate", 192182u)]
+		[InlineData(4196408080u, "Wharf Door", 196786u)]
+		public async Task NightTortageDoors_CarryTheirCollision(uint id, string name, uint kdtree)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var door = await db.WorldObjects.SingleAsync(o => o.Id == id, TestContext.Current.CancellationToken);
+
+			Assert.Equal(4022u, door.MapId);
+			Assert.Equal(name, door.Name);
+			Assert.Equal(kdtree, door.Kdtree);
+			Assert.Equal("object_closed", door.GeometryName);
+		}
+
 		[Fact]
 		public async Task EveryShop_HasWares()
 		{

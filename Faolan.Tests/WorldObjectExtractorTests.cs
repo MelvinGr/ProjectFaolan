@@ -72,6 +72,85 @@ namespace Faolan.Tests
 			Assert.Equal(expected, Assert.Single(WorldObjectExtractor.Merge(entries)).IsClosed);
 		}
 
+		// Sightings that tie on every ranked property (state, kd-tree, base animation) are settled on their bytes, so every
+		// permutation of the same sightings merges to the same entry - the name included, since it travels with the bytes
+		// that won. These differ in bytes and name while the rank does not, which is the case first-seen used to decide.
+		[Fact]
+		public void Merge_IsTheSameForEveryOrderOfTiedSightings()
+		{
+			var sightings = new List<WorldObjectEntry>
+			{
+				Tied([3], "Ash Tree"),
+				Tied([1], "Bloodsilver-studded Gloves"),
+				Tied([2], "Ash Tree"),
+				Tied([1, 0], "")
+			};
+
+			foreach (var order in Permutations(sightings))
+			{
+				var merged = Assert.Single(WorldObjectExtractor.Merge(order));
+				Assert.Equal([1], merged.Data);
+				Assert.Equal("Bloodsilver-studded Gloves", merged.Name);
+			}
+		}
+
+		// A closed spawn caught mid-cycle with the open look loses to one whose look agrees with its state, even when its
+		// bytes sort first; a contradicting look still beats none. The day City of Tortage West Gate is the retail case.
+		[Fact]
+		public void Merge_PrefersTheBaseAnimationThatAgreesWithTheState()
+		{
+			var sightings = new List<WorldObjectEntry>
+			{
+				Gate([1], "object_open"),
+				Gate([3], null),
+				Gate([2], "object_closed")
+			};
+
+			foreach (var order in Permutations(sightings))
+				Assert.Equal("object_closed", Assert.Single(WorldObjectExtractor.Merge(order)).BaseAnim);
+
+			Assert.Equal("object_open", Assert.Single(WorldObjectExtractor.Merge([Gate([3], null), Gate([1], "object_open")])).BaseAnim);
+		}
+
+		private static WorldObjectEntry Gate(byte[] data, string? baseAnim)
+		{
+			return new WorldObjectEntry(4020, 0x66AEDD50, 0, 1f, 2f, 3f, data)
+			{
+				DisplayName = "West Gate",
+				IsClosed = true,
+				ObjectId = 192182,
+				BaseAnim = baseAnim
+			};
+		}
+
+		private static WorldObjectEntry Tied(byte[] data, string name)
+		{
+			return new WorldObjectEntry(2070, 0x66AEDD50, 0, 1f, 2f, 3f, data)
+			{
+				DisplayName = "3237645",
+				Name = name,
+				IsClosed = null,
+				ObjectId = 3113734
+			};
+		}
+
+		private static IEnumerable<List<WorldObjectEntry>> Permutations(List<WorldObjectEntry> items)
+		{
+			if (items.Count <= 1)
+			{
+				yield return [..items];
+				yield break;
+			}
+
+			for (var i = 0; i < items.Count; i++)
+			{
+				var rest = new List<WorldObjectEntry>(items);
+				rest.RemoveAt(i);
+				foreach (var tail in Permutations(rest))
+					yield return [items[i], ..tail];
+			}
+		}
+
 		// Two entries that are the same object by the dedup key (map, spawn point, display identity) and differ only
 		// in the state field.
 		private static WorldObjectEntry Door(bool? isClosed)
