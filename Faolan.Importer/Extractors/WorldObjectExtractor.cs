@@ -127,8 +127,9 @@ namespace Faolan.Importer.Extractors
 		// property of the entry. Falling back to first-seen would put file-name order in charge of which capture's
 		// bytes every other field is lifted from.
 		//
-		// Within one state, a spawn that states the object's collision (a non-zero kd-tree, identity field 1) and its
-		// resting animation (the geometry record's name) beats one that does not. A door's spawn does not always carry
+		// Within one state, a spawn that states the object's collision (a non-zero kd-tree, identity field 1) beats one
+		// that does not, and then one whose resting animation (the geometry record's name) agrees with the state beats one
+		// whose animation contradicts it, which beats one with none. A door's spawn does not always carry
 		// them: the night City of Tortage (4022) West Gate and Wharf Door are spawned closed with kd 0 and no base
 		// animation in the world-entry burst of several login captures, and closed with kd 192182 / 196786 and
 		// `object_closed` in every other sighting. The bare spawn leaves the door with no collision at all, since a
@@ -182,7 +183,7 @@ namespace Faolan.Importer.Extractors
 		}
 
 		// The open/closed state first - closed-and-explicit beats explicit beats absent - then, within a state, a stated
-		// kd-tree, then a stated base animation. Sightings this leaves tied are settled in Beats.
+		// kd-tree, then the base animation (AnimRank). Sightings this leaves tied are settled in Beats.
 		private static int Rank(WorldObjectEntry e)
 		{
 			var state = e.IsClosed switch
@@ -192,7 +193,28 @@ namespace Faolan.Importer.Extractors
 				null => 0
 			};
 
-			return state * 4 + (e.ObjectId != 0 ? 2 : 0) + (string.IsNullOrEmpty(e.BaseAnim) ? 0 : 1);
+			return state * 8 + (e.ObjectId != 0 ? 4 : 0) + AnimRank(e);
+		}
+
+		// A base animation that agrees with the stated state (or says nothing about open/closed, as a harvest node's does)
+		// beats one that contradicts it, which beats none. A door is spawned mid-cycle in some sightings: the day City of
+		// Tortage (4020) West Gate carries field 12 set with `object_open` in 8 sightings and `object_closed` in about 95,
+		// and only "has an animation" would let the byte tie-break pick an open one for a closed spawn.
+		private static int AnimRank(WorldObjectEntry e)
+		{
+			if (string.IsNullOrEmpty(e.BaseAnim))
+				return 0;
+
+			var opens = e.BaseAnim.StartsWith("object_open", StringComparison.Ordinal);
+			var closes = e.BaseAnim == "object_closed";
+			var contradicts = e.IsClosed switch
+			{
+				true => opens,
+				false => closes,
+				null => false
+			};
+
+			return contradicts ? 1 : 2;
 		}
 
 		// A LootBagFullUpdateIIR object is a TRANSIENT loot-container drop (skip it) unless it was PLACED by the world

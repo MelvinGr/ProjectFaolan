@@ -94,6 +94,35 @@ namespace Faolan.Tests
 			}
 		}
 
+		// A closed spawn caught mid-cycle with the open look loses to one whose look agrees with its state, even when its
+		// bytes sort first; a contradicting look still beats none. The day City of Tortage West Gate is the retail case.
+		[Fact]
+		public void Merge_PrefersTheBaseAnimationThatAgreesWithTheState()
+		{
+			var sightings = new List<WorldObjectEntry>
+			{
+				Gate([1], "object_open"),
+				Gate([3], null),
+				Gate([2], "object_closed")
+			};
+
+			foreach (var order in Permutations(sightings))
+				Assert.Equal("object_closed", Assert.Single(WorldObjectExtractor.Merge(order)).BaseAnim);
+
+			Assert.Equal("object_open", Assert.Single(WorldObjectExtractor.Merge([Gate([3], null), Gate([1], "object_open")])).BaseAnim);
+		}
+
+		private static WorldObjectEntry Gate(byte[] data, string? baseAnim)
+		{
+			return new WorldObjectEntry(4020, 0x66AEDD50, 0, 1f, 2f, 3f, data)
+			{
+				DisplayName = "West Gate",
+				IsClosed = true,
+				ObjectId = 192182,
+				BaseAnim = baseAnim
+			};
+		}
+
 		private static WorldObjectEntry Tied(byte[] data, string name)
 		{
 			return new WorldObjectEntry(2070, 0x66AEDD50, 0, 1f, 2f, 3f, data)
