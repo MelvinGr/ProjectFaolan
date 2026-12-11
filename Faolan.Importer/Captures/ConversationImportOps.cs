@@ -462,6 +462,7 @@ namespace Faolan.Importer.Captures
 					TriggerWorldObjectId = e.TriggerWorldObjectId,
 					ConditionQuestId = e.ConditionQuestId,
 					ConditionQuestState = e.ConditionQuestState,
+					ConditionGoalId = e.ConditionGoalId,
 					RepeatGreeting = e.RepeatGreeting,
 					MapId = map,
 					NodeId = e.NodeId

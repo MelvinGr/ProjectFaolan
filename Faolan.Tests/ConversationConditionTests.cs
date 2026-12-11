@@ -62,6 +62,50 @@ namespace Faolan.Tests
 			Assert.Equal(roots, ConversationService.AimedAt(roots, active[1..], 2805, "Tina"));
 		}
 
+		// The Barmaid (10287) asks Tina two things: take Laranga's letter (goal 400, phase 1), then tell about Nadini (goal
+		// 7363, phase 2). Its quest-gated root is the letter greeting; the root authored on goal 7363 replaces it once the
+		// letter is handed over, and does not apply before.
+		[Fact]
+		public void AtCurrentGoal_ServesTheGreetingOfTheGoalThePlayerIsOn()
+		{
+			var letter = Root(1, 4020, 10287);
+			var nadini = Root(2, 4020, 10287);
+			nadini.ConditionGoalId = 7363;
+			var unrelated = Root(3, 4020, 13041);
+			ConversationEntry[] roots = [letter, nadini, unrelated];
+			var barmaid = new QuestDefinition
+			{
+				QuestId = 10287,
+				Goals =
+				[
+					new QuestGoalDefinition { GoalId = 400, Phase = 1, Sequence = 1, RequiredCount = 1, TargetName = "Tina" },
+					new QuestGoalDefinition { GoalId = 7363, Phase = 2, Sequence = 2, RequiredCount = 1, TargetName = "Tina" }
+				]
+			};
+			(CharacterQuest, QuestDefinition)[] beforeLetter = [(new CharacterQuest { QuestId = 10287, GoalProgress = 0, GoalRequired = 1 }, barmaid)];
+			(CharacterQuest, QuestDefinition)[] afterLetter = [(new CharacterQuest { QuestId = 10287, GoalProgress = 1, GoalRequired = 1 }, barmaid)];
+			CharacterQuestGoal[] none = [];
+
+			Assert.Equal([1u, 3u], ConversationService.AtCurrentGoal(roots, beforeLetter, none).Select(r => r.Id));
+			Assert.Equal([2u, 3u], ConversationService.AtCurrentGoal(roots, afterLetter, none).Select(r => r.Id));
+
+			// Told about Nadini too: no goal of the quest is current, so the plain quest gate answers again.
+			CharacterQuestGoal[] told = [new CharacterQuestGoal { QuestId = 10287, GoalId = 7363, Progress = 1 }];
+			Assert.Equal([1u, 3u], ConversationService.AtCurrentGoal(roots, afterLetter, told).Select(r => r.Id));
+
+			// Without the quest, a goal-gated root never applies.
+			Assert.Equal([1u, 3u], ConversationService.AtCurrentGoal(roots, [], none).Select(r => r.Id));
+		}
+
+		// The goal joins a root's derived id only when set, so every harvested root keeps its key.
+		[Fact]
+		public void RootId_ChangesOnlyWhenAGoalIsSet()
+		{
+			var quest = ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, 10287, QuestState.Active, null, 4020);
+			Assert.Equal(quest, ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, 10287, QuestState.Active, null, 4020, null));
+			Assert.NotEqual(quest, ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, 10287, QuestState.Active, null, 4020, 7363));
+		}
+
 		private static ConversationEntry Root(uint id, uint? mapId, uint? quest)
 		{
 			return new ConversationEntry

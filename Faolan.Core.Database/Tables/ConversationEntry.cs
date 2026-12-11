@@ -49,6 +49,19 @@ namespace Faolan.Core.Database.Tables
 		[ConstrainToEnumValues]
 		public QuestState? ConditionQuestState { get; set; }
 
+		// The goal of the gating quest this greeting belongs to: the root applies only while that goal is the quest's
+		// current one (unfinished, every goal of an earlier phase finished), and where it applies it replaces the roots
+		// gated on the same quest state without a goal (ConversationService.AtCurrentGoal). Null on every harvested
+		// root, because a capture's quest state says which quests were held, not which goal of one was current. It is
+		// hand-authored where one quest asks the same NPC two things: The Barmaid (10287) has Tina take Laranga's
+		// letter (goal 400, "Are you Tina?") and then tell about Nadini (goal 7363, "I'm looking for a sage called
+		// Nadini."), and both screens open on her "Always ready!" while the quest is active. Joins the derived Id only
+		// when set, so a harvested root keeps its key and a re-harvest cannot collide with the authored one.
+		public uint? ConditionGoalId { get; set; }
+
+		[ForeignKey(nameof(ConditionGoalId))]
+		public virtual QuestGoalDefinition? ConditionGoal { get; set; }
+
 		// The greeting-count gate: retail's NPCs open with a full welcome the first time a player opens their
 		// window and a terse line every time after - Elethia's "Hello.{social greet}" becomes "What now?", Sancha's
 		// "Anything for a paying customer." becomes "Hmm? Yes?". Null is the unconditional root (nearly all of them:
@@ -93,6 +106,14 @@ namespace Faolan.Core.Database.Tables
 		public virtual ConversationNode Node { get; set; } = null!;
 
 		public static uint ComputeId(uint npcTemplateId, ConversationTrigger trigger, uint? triggerWorldObjectId, uint? conditionQuestId, QuestState? conditionQuestState,
+			bool? repeatGreeting, uint? mapId, uint? conditionGoalId)
+		{
+			return conditionGoalId is { } goal
+				? DerivedKey.From(ComputeId(npcTemplateId, trigger, triggerWorldObjectId, conditionQuestId, conditionQuestState, repeatGreeting, mapId), goal)
+				: ComputeId(npcTemplateId, trigger, triggerWorldObjectId, conditionQuestId, conditionQuestState, repeatGreeting, mapId);
+		}
+
+		public static uint ComputeId(uint npcTemplateId, ConversationTrigger trigger, uint? triggerWorldObjectId, uint? conditionQuestId, QuestState? conditionQuestState,
 			bool? repeatGreeting, uint? mapId = null)
 		{
 			// The map joins the identity only when it is known, so a root with no map keeps the id it always had and the
@@ -110,7 +131,7 @@ namespace Faolan.Core.Database.Tables
 
 		public uint ComputeId()
 		{
-			return ComputeId(NpcTemplateId, Trigger, TriggerWorldObjectId, ConditionQuestId, ConditionQuestState, RepeatGreeting, MapId);
+			return ComputeId(NpcTemplateId, Trigger, TriggerWorldObjectId, ConditionQuestId, ConditionQuestState, RepeatGreeting, MapId, ConditionGoalId);
 		}
 
 		public override string ToString()

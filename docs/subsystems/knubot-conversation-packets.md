@@ -199,6 +199,18 @@ no business with the NPC. Tina's Nadini greeting is gated on *Bushwhacking* (103
 player who took Bushwhacking from Laranga before delivering his letter was greeted without *"Are you Tina?"* and
 had no way to hand the letter over; *The Barmaid* (10287), whose goals are all on Tina, now decides.
 
+A quest state cannot tell apart two visits within one quest, so a root can also name a goal of its gating quest
+(`ConversationEntry.ConditionGoalId`). It applies only while that goal is current (unfinished, every goal of an
+earlier phase finished), and where it applies it replaces the roots gated on the same quest state without a goal
+(`ConversationService.AtCurrentGoal`, before `AimedAt`). The Barmaid asks Tina for Laranga's letter (goal 400) and then
+about Nadini (goal 7363). Its quest-gated root is the letter greeting ("Always ready!" / *"Are you Tina?"*), so the
+root authored on goal 7363 opens on the screen retail serves after the letter, "Always ready!" with *"I'm looking for
+a sage called Nadini."*. The harvest had gated that screen on *The Red Hand Guard* (13041), a quest held when it was
+captured. Harvested roots never carry a goal, because a capture's quest state lists the quests held, not the current
+goal of each, and the goal joins the derived Id only when set. A re-harvest therefore cannot collide with an
+authored root, but a conversations rebuild in overwrite mode drops it
+(`SeedContentTests.Tina_AfterTheLetter_AsksAboutNadini` reports that).
+
 A gate keyed on capture file names would be authoritative for every NPC it named and silently drop a screen from
 any capture nobody listed; derived from the data, Casilda's gates are her in-progress greeting plus four further
 chain-stage variants (`12369` / `12373` / `12407`), with the post-freeing beat stated as `12407 Active`.

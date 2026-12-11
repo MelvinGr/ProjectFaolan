@@ -333,9 +333,16 @@ namespace Faolan.GameServer.Dialogue
 
 			// A greeting gated on a quest that has business with this NPC beats one gated on a quest that merely happened to
 			// be active when it was captured (AimedAt).
-			var opening = PickByLatestQuest(character == null
-				? eligible
-				: AimedAt(eligible, await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active), npcTemplateId, roots[0].NpcName), quests);
+			// A greeting gated on a goal of a quest serves only while that goal is current (AtCurrentGoal).
+			ConversationEntry? opening;
+			if (character == null)
+				opening = PickByLatestQuest(eligible, quests);
+			else
+			{
+				var active = await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active);
+				var atGoal = AtCurrentGoal(eligible, active, await _database.GetCharacterQuestGoals(character.Id));
+				opening = PickByLatestQuest(AimedAt(atGoal, active, npcTemplateId, roots[0].NpcName), quests);
+			}
 			if (opening == null)
 			{
 				// No gate matched. For an NPC whose greetings are quest-gated, that means the player is in a state no
@@ -830,6 +837,45 @@ namespace Faolan.GameServer.Dialogue
 			var here = Array.FindAll(roots, r => r.MapId == null || r.MapId == map);
 			return Array.FindAll(here, r => r.MapId != null || !Array.Exists(here,
 				o => o.MapId == map && o.ConditionQuestId == r.ConditionQuestId && o.ConditionQuestState == r.ConditionQuestState && o.RepeatGreeting == r.RepeatGreeting));
+		}
+
+		/// <summary>
+		///     The roots that apply at the player's current goals: a goal-gated root (<c>ConversationEntry.ConditionGoalId</c>)
+		///     only while its goal is current, and where one applies, the roots gated on the same quest state without a goal
+		///     drop out.
+		/// </summary>
+		/// <remarks>
+		///     One quest can ask one NPC two things, and the quest state alone cannot tell the visits apart: The Barmaid
+		///     (10287) has Tina take Laranga's letter and then tell about Nadini. Its quest-gated root is the letter
+		///     greeting, so without the goal gate a player who has handed the letter over is offered it again. A goal is
+		///     current while it is unfinished and every goal of an earlier phase is finished; the primary goal's progress
+		///     is on the CharacterQuest row and the others' on CharacterQuestGoal rows, as the progression engine keeps them.
+		/// </remarks>
+		internal static ConversationEntry[] AtCurrentGoal(ConversationEntry[] roots, IReadOnlyCollection<(CharacterQuest Quest, QuestDefinition Def)> active,
+			IReadOnlyCollection<CharacterQuestGoal> goalRows)
+		{
+			var applying = Array.FindAll(roots, r => r.ConditionGoalId is not { } goal || IsCurrentGoal(r.ConditionQuestId, goal, active, goalRows));
+			var refined = applying.Where(r => r.ConditionGoalId != null).Select(r => (r.ConditionQuestId, r.ConditionQuestState)).ToHashSet();
+			return Array.FindAll(applying, r => r.ConditionGoalId != null || !refined.Contains((r.ConditionQuestId, r.ConditionQuestState)));
+		}
+
+		private static bool IsCurrentGoal(uint? questId, uint goalId, IReadOnlyCollection<(CharacterQuest Quest, QuestDefinition Def)> active,
+			IReadOnlyCollection<CharacterQuestGoal> goalRows)
+		{
+			var (quest, def) = active.FirstOrDefault(q => q.Quest.QuestId == questId);
+			var goal = def?.Goals.FirstOrDefault(g => g.GoalId == goalId);
+			if (quest == null || def == null || goal == null)
+				return false;
+
+			var primary = QuestProgress.InPlayOrder(def.Goals).First();
+			bool Done(QuestGoalDefinition g)
+			{
+				return g.GoalId == primary.GoalId
+					? quest.GoalProgress >= Math.Max(quest.GoalRequired, 1)
+					: (goalRows.FirstOrDefault(r => r.QuestId == quest.QuestId && r.GoalId == g.GoalId)?.Progress ?? 0) >= Math.Max(g.RequiredCount, 1);
+			}
+
+			return !Done(goal) && def.Goals.Where(g => g.Phase < goal.Phase && !g.Partial).All(Done);
 		}
 
 		/// <summary>
