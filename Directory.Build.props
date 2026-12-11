@@ -6,6 +6,10 @@
 		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
 		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
 		<Nullable>enable</Nullable>
+		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+		<!-- NU1900 says only that the audit could not fetch its vulnerability data (the feed unreachable): it stays a
+		warning so an offline build goes on; a vulnerability found (NU1901-NU1904) still fails it. -->
+		<WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900</WarningsNotAsErrors>
 		<!--<CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>-->
 
 		<!--<RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>-->

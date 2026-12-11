@@ -615,13 +615,13 @@ namespace Faolan.GameServer.Quest
 					var branches = quests == null
 						? option.ToArray()
 						: ConversationService.ForPlayer(option, character);
-					IEnumerable<ConversationEdge> taken = quests == null || branches.Length == 1
+					var taken = quests == null || branches.Length == 1
 						? branches
-						: [ConversationService.PickByLatestQuest(branches, quests) ?? Array.Find(branches, e => e.ConditionQuestId == null)];
+						: (ConversationService.PickByLatestQuest(branches, quests) ?? Array.Find(branches, e => e.ConditionQuestId == null)) is { } picked
+							? [picked]
+							: [];
 					foreach (var edge in taken)
 					{
-						if (edge == null)
-							continue;
 						if (edge.GrantQuestId is { } grant)
 							grants.Add(grant);
 						queue.Enqueue(edge.ToNodeId);

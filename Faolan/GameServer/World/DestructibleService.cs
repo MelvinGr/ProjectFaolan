@@ -122,21 +122,21 @@ namespace Faolan.GameServer.World
 			if (obj.LockedTo == null)
 			{
 				obj.LockedTo = characterId;
-				var told = await _objects.BroadcastDestructibleLock(zone, obj, characterId);
+				var told = await WorldObjectService.BroadcastDestructibleLock(zone, obj, characterId);
 				_logger.LogDebug("Destructible: '{Object}' 0x{Handle:X8} locked to {Player}; told {Viewers} viewer(s).", obj.Row.Name, obj.Handle,
 					client.Session.Character?.Name, told);
-				await _objects.PlayDestructiblePhase(zone, obj, DestructiblePhase.Hit);
+				await WorldObjectService.PlayDestructiblePhase(zone, obj, DestructiblePhase.Hit);
 			}
 
 			if (obj.Health > 0)
 				return;
 
 			obj.IsBroken = true;
-			await _objects.BroadcastDestructibleLock(zone, obj, 0);
+			await WorldObjectService.BroadcastDestructibleLock(zone, obj, 0);
 			obj.LockedTo = null;
 			if (obj.Row.DisplayId is { } displayId)
 				await _quests.AdvanceDestroyGoals(client, displayId);
-			await _objects.PlayDestructiblePhase(zone, obj, DestructiblePhase.Break);
+			await WorldObjectService.PlayDestructiblePhase(zone, obj, DestructiblePhase.Break);
 
 			if (obj.Breakable?.RespawnSeconds is { } seconds)
 			{

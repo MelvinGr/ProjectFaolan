@@ -22,16 +22,23 @@ namespace Faolan.Web.Components.Pages
 
 		protected override async Task OnAfterRenderAsync(bool firstRender)
 		{
-			if (firstRender)
+			try
 			{
-				_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
-				await _module.InvokeVoidAsync("initItemTooltips");
-			}
+				if (firstRender)
+				{
+					_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
+					await _module.InvokeVoidAsync("initItemTooltips");
+				}
 
-			if (_refreshThumbs && _module != null)
+				if (_refreshThumbs && _module != null)
+				{
+					_refreshThumbs = false;
+					await _module.InvokeVoidAsync("populateItemThumbs");
+				}
+			}
+			catch (JSDisconnectedException)
 			{
-				_refreshThumbs = false;
-				await _module.InvokeVoidAsync("populateItemThumbs");
+				// The circuit is gone: there is no page left to render into.
 			}
 		}
 

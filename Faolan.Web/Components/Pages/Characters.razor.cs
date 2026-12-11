@@ -75,21 +75,28 @@ namespace Faolan.Web.Components.Pages
 
 		protected override async Task OnAfterRenderAsync(bool firstRender)
 		{
-			if (firstRender)
+			try
 			{
-				_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
-				await _module.InvokeVoidAsync("initItemTooltips");
+				if (firstRender)
+				{
+					_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
+					await _module.InvokeVoidAsync("initItemTooltips");
 
-				// Deep-link: ?char=<id> auto-loads that character once the viewer module is ready.
-				if (CharId is { } id && _characters?.FirstOrDefault(c => c.Id == id) is { } c)
-					await Select(c);
+					// Deep-link: ?char=<id> auto-loads that character once the viewer module is ready.
+					if (CharId is { } id && _characters?.FirstOrDefault(c => c.Id == id) is { } c)
+						await Select(c);
+				}
+
+				// After an inventory page flip the new slots exist in the DOM — (re)render their item thumbnails.
+				if (_refreshThumbs && _module != null)
+				{
+					_refreshThumbs = false;
+					await _module.InvokeVoidAsync("populateItemThumbs");
+				}
 			}
-
-			// After an inventory page flip the new slots exist in the DOM — (re)render their item thumbnails.
-			if (_refreshThumbs && _module != null)
+			catch (JSDisconnectedException)
 			{
-				_refreshThumbs = false;
-				await _module.InvokeVoidAsync("populateItemThumbs");
+				// The circuit is gone: there is no page left to render into.
 			}
 		}
 
@@ -213,8 +220,17 @@ namespace Faolan.Web.Components.Pages
 
 			_editStatus = "building…";
 			StateHasChanged();
-			// keepCamera: true - preserve the user's orbit/zoom across an edit (don't reframe on every tweak).
-			_editError = await _module.InvokeAsync<string?>("show", "char-canvas", BuildPreviewUrl(), true);
+			try
+			{
+				// keepCamera: true - preserve the user's orbit/zoom across an edit (don't reframe on every tweak).
+				_editError = await _module.InvokeAsync<string?>("show", "char-canvas", BuildPreviewUrl(), true);
+			}
+			catch (JSDisconnectedException)
+			{
+				// The circuit is gone: there is no page left to show the preview on.
+				return;
+			}
+
 			_editStatus = _editError == null
 				? "preview"
 				: "";
@@ -237,7 +253,17 @@ namespace Faolan.Web.Components.Pages
 				: "";
 			var url = $"/api/character/{_selected.Id}/model.glb?rig=1{hide}&t={DateTimeOffset.UtcNow.Ticks}";
 			if (_module != null)
-				await _module.InvokeVoidAsync("show", "char-canvas", url, keepCamera);
+			{
+				try
+				{
+					await _module.InvokeVoidAsync("show", "char-canvas", url, keepCamera);
+				}
+				catch (JSDisconnectedException)
+				{
+					// The circuit is gone: there is no page left to show the model on.
+					return;
+				}
+			}
 
 			_status = "loaded";
 			StateHasChanged();
@@ -281,11 +307,18 @@ namespace Faolan.Web.Components.Pages
 			await Render();
 			if (_module != null)
 			{
-				// Build the per-joint pose sliders + the authentic-animation dropdown (in the floating pose Window; the
-				// Window components self-register their own drag), then render a 3D thumbnail into each equipped slot.
-				await _module.InvokeVoidAsync("buildPoseControls", "char-canvas", "pose-controls");
-				await _module.InvokeVoidAsync("buildAnimationControls", "char-canvas", "anim-select");
-				await _module.InvokeVoidAsync("populateItemThumbs");
+				try
+				{
+					// Build the per-joint pose sliders + the authentic-animation dropdown (in the floating pose Window; the
+					// Window components self-register their own drag), then render a 3D thumbnail into each equipped slot.
+					await _module.InvokeVoidAsync("buildPoseControls", "char-canvas", "pose-controls");
+					await _module.InvokeVoidAsync("buildAnimationControls", "char-canvas", "anim-select");
+					await _module.InvokeVoidAsync("populateItemThumbs");
+				}
+				catch (JSDisconnectedException)
+				{
+					// The circuit is gone: there is no page left to build the controls on.
+				}
 			}
 		}
 

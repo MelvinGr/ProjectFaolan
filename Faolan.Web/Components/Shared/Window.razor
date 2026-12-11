@@ -80,8 +80,15 @@
 	{
 		if (firstRender && Floating && !string.IsNullOrEmpty(Id))
 		{
-			_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
-			await _module.InvokeVoidAsync("makeDraggable", Id, BarId);
+			try
+			{
+				_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
+				await _module.InvokeVoidAsync("makeDraggable", Id, BarId);
+			}
+			catch (JSDisconnectedException)
+			{
+				// The circuit is gone: there is no window left to make draggable.
+			}
 		}
 	}
 

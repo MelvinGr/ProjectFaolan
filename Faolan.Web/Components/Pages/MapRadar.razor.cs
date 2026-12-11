@@ -23,9 +23,9 @@ namespace Faolan.Web.Components.Pages
 					await _module.DisposeAsync();
 				}
 			}
-			catch
+			catch (JSDisconnectedException)
 			{
-				/* circuit already gone */
+				// The circuit is already gone, and the browser with it.
 			}
 		}
 
@@ -33,8 +33,15 @@ namespace Faolan.Web.Components.Pages
 		{
 			if (firstRender && Authorized)
 			{
-				_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/radar.js");
-				await _module.InvokeVoidAsync("start", "radar-canvas", MapId);
+				try
+				{
+					_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/radar.js");
+					await _module.InvokeVoidAsync("start", "radar-canvas", MapId);
+				}
+				catch (JSDisconnectedException)
+				{
+					// The circuit is gone: there is no page left to draw the radar on.
+				}
 			}
 		}
 
@@ -65,8 +72,17 @@ namespace Faolan.Web.Components.Pages
 
 		private async Task OnMapChanged()
 		{
-			if (_module != null)
+			if (_module == null)
+				return;
+
+			try
+			{
 				await _module.InvokeVoidAsync("setMap", MapId);
+			}
+			catch (JSDisconnectedException)
+			{
+				// The circuit is gone: there is no radar left to switch.
+			}
 		}
 	}
 }

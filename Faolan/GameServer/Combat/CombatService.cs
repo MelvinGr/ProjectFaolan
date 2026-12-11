@@ -350,7 +350,7 @@ namespace Faolan.GameServer.Combat
 		///     (<see cref="SendComboReportAnswer" />): the command id, the ack's tail, when the request arrived and the
 		///     swing's <c>activation_time</c>.
 		/// </summary>
-		private Task SendMeleeAck(INetworkClient client, uint commandId, long requestTimestamp, BehaviorControlCenterIIR ack)
+		private static Task SendMeleeAck(INetworkClient client, uint commandId, long requestTimestamp, BehaviorControlCenterIIR ack)
 		{
 			var session = client.Session;
 			session.LastMeleeAckCommandId = commandId;

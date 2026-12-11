@@ -602,7 +602,7 @@ namespace Faolan.GameServer.World
 		///     The breakable object's visual changes for one moment of its break, from its kind's harvested steps, to
 		///     everyone who can see it.
 		/// </summary>
-		public async Task PlayDestructiblePhase(Zone zone, LiveWorldObject node, DestructiblePhase phase)
+		public static async Task PlayDestructiblePhase(Zone zone, LiveWorldObject node, DestructiblePhase phase)
 		{
 			foreach (var change in DestructibleVisuals(node, phase))
 				await BroadcastDynelVisual(zone, node, change);
@@ -624,7 +624,7 @@ namespace Faolan.GameServer.World
 		///     it breaks - retail's <c>LockedToChangedIIR</c> on the object itself, to everyone who can see it.
 		/// </summary>
 		/// <returns>How many players were sent the change.</returns>
-		public async Task<int> BroadcastDestructibleLock(Zone zone, LiveWorldObject node, uint characterId)
+		public static async Task<int> BroadcastDestructibleLock(Zone zone, LiveWorldObject node, uint characterId)
 		{
 			var body = LockedToChangedCodec.Build(new LockedToChangedIIR(node.Handle, 0x00, characterId == 0 ? 0 : EntityClass.Character, characterId,
 				WorldObjectColumns.TypeTagForClass(node.SubOpcode)));

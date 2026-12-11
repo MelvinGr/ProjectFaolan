@@ -668,7 +668,7 @@ namespace Faolan.GameServer.Quest
 				// letter (Phase 1) and only then about Nadini (Phase 2), two separate talks.
 				var goals = triggerType == QuestGoalType.TalkToNpc && single != null
 					? await OpenGoalsOfPhase(character.Id, quest, def, single, Talks())
-					: single == null ? [] : new List<QuestGoalDefinition> { single };
+					: single == null ? [] : [single];
 				foreach (var goal in goals)
 				{
 					// A stated precondition must hold before the goal can advance. Enforced here, at the trigger, rather than

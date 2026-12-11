@@ -232,7 +232,7 @@ namespace Faolan.Importer.Cli
 
 						var b = bins[req.Bin];
 						var label = $"{(BehaviorId)bcc.BehaviorId} status={command.ExecutionStatus}";
-						var perBin = statuses.TryGetValue(req.Bin, out var s) ? s : statuses[req.Bin] = new Dictionary<string, int>();
+						var perBin = statuses.TryGetValue(req.Bin, out var s) ? s : statuses[req.Bin] = [];
 						perBin[label] = perBin.GetValueOrDefault(label) + 1;
 
 						if (results != null)
