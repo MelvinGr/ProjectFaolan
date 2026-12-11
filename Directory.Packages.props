@@ -7,39 +7,39 @@
 	<ItemGroup>
 		<PackageVersion Include="JetBrains.Annotations" Version="2026.2.0" />
 		<PackageVersion Include="protobuf-net" Version="3.4.51" />
-		<PackageVersion Include="System.CommandLine" Version="3.0.0" />
+		<PackageVersion Include="System.CommandLine" Version="3.0.1" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
-		<PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+		<PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.1" />
+		<PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.1" />
+		<PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+		<PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" />
-		<PackageVersion Include="Microsoft.EntityFrameworkCore.Proxies" Version="11.0.0" />
-		<PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+		<PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" />
+		<PackageVersion Include="Microsoft.EntityFrameworkCore.Proxies" Version="11.0.1" />
+		<PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
 		<PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
 		<PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageVersion Include="SkiaSharp" Version="4.158.0" />
-		<PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.158.0" />
+		<PackageVersion Include="SkiaSharp" Version="4.159.0" />
+		<PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<!-- Server (Faolan.Mcp) and client (Faolan.Web, the status page's live presence) of the same SDK: keep them in step. -->
-		<PackageVersion Include="ModelContextProtocol" Version="2.4.0" />
-		<PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+		<PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
+		<PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
-		<PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
-		<PackageVersion Include="xunit.v3" Version="4.0.3" />
+		<PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+		<PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+		<PackageVersion Include="xunit.v3" Version="4.0.4" />
 	</ItemGroup>
 
 	<!--<ItemGroup>
