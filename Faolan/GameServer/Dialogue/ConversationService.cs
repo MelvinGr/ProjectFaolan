@@ -359,8 +359,14 @@ namespace Faolan.GameServer.Dialogue
 				//
 				// Scoped to NPCs that have a gate: the 107 NPCs whose only root is unconditional are unaffected, and
 				// their one greeting really is for everyone. 10 NPCs carry both shapes and are the ones this covers.
-				var pastTheGates = Array.Exists(eligible,
-					r => r.ConditionQuestId is { } gate && quests.Any(q => q.QuestId == gate && q.State == QuestState.Completed));
+				//
+				// And only a gate on a quest that concerns this NPC counts, the same test AimedAt applies. A gate can be
+				// a quest that merely happened to be active when the greeting was captured: Alyssa's greetings are gated
+				// on Paranoia (11176) and The Barmaid (10287), neither of which has a goal on her, and a player who has
+				// finished both but never taken her Red Hand Guard (13041) is a player before her chain, whom retail
+				// greets with the "[DRY TIMES]" offer (a level 1-10 barbarian capture, frame 37757).
+				var pastTheGates = character != null && PastTheGates(eligible,
+					await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Completed), npcTemplateId, roots[0].NpcName);
 
 				if (pastTheGates)
 				{
@@ -891,14 +897,30 @@ namespace Faolan.GameServer.Dialogue
 		/// </remarks>
 		internal static ConversationEntry[] AimedAt(ConversationEntry[] roots, IEnumerable<(CharacterQuest Quest, QuestDefinition Def)> active, uint npcTemplateId, string npcName)
 		{
-			var aimed = active.Where(q => q.Def.Goals.Any(g => g.TargetTemplateId == npcTemplateId ||
-			                                                   (g.TargetTemplateId is null or 0 && string.Equals(g.TargetName, npcName, StringComparison.OrdinalIgnoreCase))))
+			var aimed = active.Where(q => Concerns(q.Def, npcTemplateId, npcName))
 				.Select(q => q.Quest.QuestId)
 				.ToHashSet();
 			var forThisNpc = Array.FindAll(roots, r => r.ConditionQuestId is { } gate && r.ConditionQuestState == QuestState.Active && aimed.Contains(gate));
 			return forThisNpc.Length > 0
 				? forThisNpc
 				: roots;
+		}
+
+		/// <summary>
+		///     Whether the player has finished a quest that one of these roots is gated on and that concerns this NPC,
+		///     which puts them past every state captured for it.
+		/// </summary>
+		internal static bool PastTheGates(ConversationEntry[] roots, IEnumerable<(CharacterQuest Quest, QuestDefinition Def)> completed, uint npcTemplateId, string npcName)
+		{
+			var gates = roots.Where(r => r.ConditionQuestId != null).Select(r => r.ConditionQuestId!.Value).ToHashSet();
+			return completed.Any(q => gates.Contains(q.Quest.QuestId) && Concerns(q.Def, npcTemplateId, npcName));
+		}
+
+		/// <summary>Whether a goal of the quest is aimed at this NPC, by its type or, where the goal names no type, by name.</summary>
+		private static bool Concerns(QuestDefinition def, uint npcTemplateId, string npcName)
+		{
+			return def.Goals.Any(g => g.TargetTemplateId == npcTemplateId ||
+			                          (g.TargetTemplateId is null or 0 && string.Equals(g.TargetName, npcName, StringComparison.OrdinalIgnoreCase)));
 		}
 
 		/// <summary>

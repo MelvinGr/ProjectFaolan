@@ -62,6 +62,23 @@ namespace Faolan.Tests
 			Assert.Equal(roots, ConversationService.AimedAt(roots, active[1..], 2805, "Tina"));
 		}
 
+		// Alyssa's greetings are gated on her own quests and on two that only happened to be active when she was captured,
+		// Paranoia (11176, a goal on Arias) and The Barmaid (10287, goals on Tina). Finishing those leaves a player before
+		// her chain, who still gets her default greeting; finishing one of her own (Report back to Alyssa, 13031) puts the
+		// player past everything captured for her.
+		[Fact]
+		public void PastTheGates_CountsOnlyAQuestThatConcernsThisNpc()
+		{
+			ConversationEntry[] roots = [Root(1, 4020, 11176), Root(2, 4020, 10287), Root(3, 4020, 13031), Root(4, 4020, null)];
+			(CharacterQuest, QuestDefinition) Done(uint quest, string target, uint template) =>
+				(new CharacterQuest { QuestId = quest, State = QuestState.Completed },
+				 new QuestDefinition { QuestId = quest, Goals = [new QuestGoalDefinition { GoalId = quest, TargetName = target, TargetTemplateId = template }] });
+
+			Assert.False(ConversationService.PastTheGates(roots, [Done(11176, "Arias", 8289), Done(10287, "Tina", 2805)], 13457, "Alyssa"));
+			Assert.True(ConversationService.PastTheGates(roots, [Done(11176, "Arias", 8289), Done(13031, "Alyssa", 13457)], 13457, "Alyssa"));
+			Assert.True(ConversationService.PastTheGates(roots, [Done(13031, "Alyssa", 0)], 13457, "Alyssa"));
+		}
+
 		// The Barmaid (10287) asks Tina two things: take Laranga's letter (goal 400, phase 1), then tell about Nadini (goal
 		// 7363, phase 2). Its quest-gated root is the letter greeting; the root authored on goal 7363 replaces it once the
 		// letter is handed over, and does not apply before.

@@ -199,6 +199,13 @@ no business with the NPC. Tina's Nadini greeting is gated on *Bushwhacking* (103
 player who took Bushwhacking from Laranga before delivering his letter was greeted without *"Are you Tina?"* and
 had no way to hand the letter over; *The Barmaid* (10287), whose goals are all on Tina, now decides.
 
+When no gate passes, the unconditional variant is served unless the player has finished a gating quest that
+concerns the NPC (`ConversationService.PastTheGates`, the same goal-on-this-NPC test). Then the player is past every
+state captured for it, and the NPC says the gap aloud rather than greet them with the opening of a chain they
+finished. A finished quest that merely gates is not enough: Alyssa's greetings are gated on *Paranoia* (11176) and
+*The Barmaid* (10287), which have no goal on her, and a player who has done both but never taken her *Red Hand
+Guard* (13041) still gets her "[DRY TIMES]" offer, as retail serves it (a level 1-10 barbarian capture, frame 37757).
+
 A quest state cannot tell apart two visits within one quest, so a root can also name a goal of its gating quest
 (`ConversationEntry.ConditionGoalId`). It applies only while that goal is current (unfinished, every goal of an
 earlier phase finished), and where it applies it replaces the roots gated on the same quest state without a goal
