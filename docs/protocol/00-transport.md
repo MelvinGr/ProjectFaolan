@@ -54,6 +54,11 @@ The length `0x80000005` has the **high bit** (`0x80000000`) set to mark a compre
 stream stays plaintext. Retail only ever sends this server→client, to open the GameServer download stream.
 [V2: Barbarian-login.tshark.json]
 
+Once that stream is open, the **inflated** bytes carry further control frames between packets, with flag `01` or
+`02` (never `00`): they neither end nor restart the zlib stream, so a reader steps over them and keeps framing.
+They can share a TCP segment with the next packet, and a 9-byte frame can straddle two segments' inflated output.
+[V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 103]
+
 Two consequences for any reader:
 
 1. **Our server never compresses.** It emits no marker. Our client emits a standalone marker with no compressed

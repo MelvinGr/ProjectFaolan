@@ -65,7 +65,11 @@ static bool framer_push_internal(
     while (offset < len) {
         const size_t available = len - offset;
 
-        if (framer->pkt_buf != NULL) {
+        if (framer->skip_remaining > 0) {
+            const size_t skipped = framer->skip_remaining < available ? framer->skip_remaining : available;
+            offset += skipped;
+            framer->skip_remaining -= skipped;
+        } else if (framer->pkt_buf != NULL) {
             const size_t requested = framer->pkt_len - framer->pkt_read;
             const size_t transferred = requested < available ? requested : available;
 
@@ -105,6 +109,17 @@ static bool framer_push_internal(
                     ((size_t)framer->len_buf[1] << 16) |
                     ((size_t)framer->len_buf[2] << 8) |
                     (size_t)framer->len_buf[3];
+
+                /* The in-band control block 80 00 00 05 <5 bytes>: step over its body, not a
+                   packet. In the plain phase the scan above hands it to the stream instead, since
+                   there it may switch the stream to zlib. Any other oversize length is garbage and
+                   still resets below. */
+                if (hit_marker == NULL &&
+                    memcmp(framer->len_buf, k_transition_marker, sizeof(k_transition_marker)) == 0) {
+                    framer->skip_remaining = packet_len & 0x7FFFFFFFu;
+                    framer->len_buf_count = 0;
+                    continue;
+                }
 
                 if (packet_len > k_max_packet_size) {
                     /* ConanMessageFramer resets and discards the rest of this chunk. */
