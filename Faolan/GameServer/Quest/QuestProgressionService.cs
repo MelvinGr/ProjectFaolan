@@ -524,7 +524,7 @@ namespace Faolan.GameServer.Quest
 			var targets = new List<ReachGoalTarget>();
 			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
 			{
-				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.ReachArea))
+				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.ReachArea || QuestReachSpots.ForGoal(g.GoalId) != null))
 				{
 					// A goal a camera path owns is solved when its path has run, never by walking near its marker.
 					if (QuestCameraPathCatalog.ForGoal(goal.GoalId) != null)
@@ -539,6 +539,16 @@ namespace Faolan.GameServer.Quest
 					// as the player walked up to it.
 					if (QuestCutsceneCatalog.ForGoal(goal.GoalId) is { TriggerWorldObjectId: not null })
 						continue;
+
+					// A spot retail's region script measures and the client data does not ship, in a cylinder
+					// (QuestReachSpots): the goal's row is untyped, so the spot is its whole trigger.
+					if (QuestReachSpots.ForGoal(goal.GoalId) is { } measured)
+					{
+						var spot = measured.Spot;
+						targets.Add(new ReachGoalTarget(quest.QuestId, goal.GoalId, measured.MapId, spot.Center.X, spot.Center.Z, spot.Radius * spot.Radius,
+							Center: spot.Center, HalfHeight: spot.HalfHeight));
+						continue;
+					}
 
 					// A cutscene goal whose spot the server's region script measures asks there, in a sphere: the
 					// marker's circle would ask from the alley below or the roof above (QuestCutsceneCatalog).

@@ -1088,6 +1088,15 @@ it when that NPC's dialogue hands over a quest. While it is open the NPC wears t
 (Laranga is 0x04 until the pick, 0x01 after it, in both captures). Solving it by proximity first leaves the player past the greeting
 retail serves at that moment, gated on the quest still being active, so the NPC has nothing to say.
 
+### A spot the client does not ship
+
+Some goals are reached at a spot no client trigger volume covers, and their catalog row is not even typed
+`ReachArea`, so nothing would ever solve them. The spot is retail's server-side region script, and it is measured from
+the captures into `QuestReachSpots`, a short upright cylinder per goal: the height bound keeps a goal on a roof from
+firing from the street or a ladder under it. `LoadReachGoals` tracks a goal with a spot whatever its type. The Awakening
+I's "Climb to the Rooftops" (11179, goal 1766) is one: retail credited it as the player stepped off the ladder onto the
+roof at (964.8, 178.1, 636.3), and none of the ladder's positions below it (`QuestReachSpotTests`).
+
 ### A reach goal can play a cutscene first
 
 Some reach goals are a scene, not just a place. Reaching Paranoia's "Sneak after Arias" (11176, goal 1763) on night
