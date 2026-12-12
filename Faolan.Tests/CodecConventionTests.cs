@@ -73,19 +73,6 @@ namespace Faolan.Tests
 		// below, for the other id namespace: these are BKDR-31 hashes of the client's class names
 		// (0xA9ECB95D = hash("GameCharAgent")).
 		//
-		// The listener's IIR carrier snapshots the framed record, u32 length first, as `rawPayload`, and every codec
-		// reads the body after that length. A codec handed the framed record whole throws on its first expected word,
-		// and the throw drops the player's connection: SetShadowCoverageIIR, which the client sends whenever its shadow
-		// changes, disconnected players at random until its parse skipped the length.
-		[Fact]
-		public void TheIirCarrierParsesPastTheLength()
-		{
-			var source = File.ReadAllText(TestPaths.Repo("Faolan", "GameServer", "GameServerListener.Inbound.cs"));
-			var whole = Regex.Matches(source, @"Codec\.Parse\(rawPayload\)").Select(m => source[..m.Index].Count(c => c == '\n') + 1).ToList();
-			Assert.True(whole.Count == 0, "parse the body past the u32 length (rawPayload.AsSpan(sizeof(uint))); whole record parsed at line(s) " +
-			                              string.Join(", ", whole));
-		}
-
 		// The registry is `Faolan.Core.Constants.RpcInterfaces` (it also carries each class's name and its `*Methods`
 		// enum) and is the only file allowed to spell an id; `Endpoints` builds the wire ProtoEndpoint from it.
 		// ProtocolDocsTests recomputes every id from its class name through Bkdr31, which is what proves the table
@@ -357,6 +344,19 @@ namespace Faolan.Tests
 		{
 			var one = string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 			return one.Length <= 100 ? one : one[..100] + "…";
+		}
+
+		// (9) The listener's IIR carrier snapshots the framed record, u32 length first, as `rawPayload`, and every
+		// codec reads the body after that length. A codec handed the framed record whole throws on its first expected
+		// word, and the throw drops the player's connection; SetShadowCoverageIIR, which the client sends whenever its
+		// shadow changes, would disconnect players at random.
+		[Fact]
+		public void TheIirCarrierParsesPastTheLength()
+		{
+			var source = File.ReadAllText(TestPaths.Repo("Faolan", "GameServer", "GameServerListener.Inbound.cs"));
+			var whole = Regex.Matches(source, @"Codec\.Parse\(rawPayload\)").Select(m => source[..m.Index].Count(c => c == '\n') + 1).ToList();
+			Assert.True(whole.Count == 0, "parse the body past the u32 length (rawPayload.AsSpan(sizeof(uint))); whole record parsed at line(s) " +
+			                              string.Join(", ", whole));
 		}
 
 		// (2) `SubOpcode` must not appear on a static const. (Instance members named SubOpcode - the WorldObject
