@@ -862,6 +862,19 @@ namespace Faolan.Tests
 				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 956 && r.OptionId == option && r.QuestId == 10286, ct), $"option {option}");
 		}
 
+		// Turach, outside the gate, offers his city quests only once Laranga has let the player in: every capture walks
+		// straight from his stonebrick hand-in to Laranga, and "[LEGENDARY TURACH]That is a fine weapon." and The Wine Cellar
+		// appear only after The Guard (10286).
+		[Fact]
+		public async Task Turach_HoldsHisCityQuests_UntilLarangaLetsThePlayerIn()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			foreach (var option in new uint[] { 8156, 8431 })
+				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 951 && r.OptionId == option && r.QuestId == 10286, ct), $"option {option}");
+		}
+
 		// Laranga draws his greeting line at random (a level 1-10 barbarian capture greets Welcome, Greetings, then Welcome
 		// again in one session), and his greetings carry five distinct lines to draw from.
 		[Fact]
