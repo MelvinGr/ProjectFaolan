@@ -278,6 +278,11 @@ The text is what tips it: `{social greet}` is on the first line and absent from 
 random pick does not. Whether retail's flag is per session or per character for life is likewise undecidable — no
 capture has one character meet these NPCs across two dumps — so the runtime holds it per session.
 
+Laranga is the exception the counter does not cover: he greets with one of five lines on any menu, and a level 1-10
+barbarian capture shows *"Welcome to the city of Tortage!"*, *"Greetings, friend."*, then *"Welcome..."* again in one
+session (`A>B>A`). An NPC listed in `RotatingGreeting` has its greeting's line swapped for one drawn evenly from the
+lines of all its greetings (`ConversationService.RotateGreetingLine`); the menu is untouched.
+
 The two groups this does not explain stay reported: Casilda's `0>0>0>0>0` farewell (three variants —
 *"Farewell, then."* / *"I'll never forget your help."* / *"Gods go with you."*, plainly chain beats the captured
 state cannot separate) and Cavan's greeting, whose two variants differ in their option list too (`6416`

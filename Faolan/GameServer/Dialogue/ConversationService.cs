@@ -409,6 +409,9 @@ namespace Faolan.GameServer.Dialogue
 				_logger.LogInformation("Conversation: npc={Name} ({Template}) opened its {Trigger} root gated on quest {Quest} {State}.", opening.NpcName, npcTemplateId, trigger,
 					opening.ConditionQuestId, opening.ConditionQuestState);
 
+			if (trigger == ConversationTrigger.Talk && await _database.RotatesGreeting(npcTemplateId))
+				RotateGreetingLine(opening.Node, roots.Select(r => r.Node), Random.Shared);
+
 			await ServeScreen(client, opening.Node, npcHandle);
 			return opening;
 		}
@@ -698,6 +701,39 @@ namespace Faolan.GameServer.Dialogue
 
 			return unavailable;
 		}
+
+		/// <summary>
+		///     For an NPC that draws its greeting line at random (<see cref="RotatingGreeting" />), swaps the line of the
+		///     greeting about to be served for one drawn evenly from the distinct lines of its greetings, leaving the menu
+		///     as it is. The line is the first category-50002 screen; its parameters are the session slots, which every
+		///     greeting line carries alike.
+		/// </summary>
+		/// <param name="opening">The greeting to serve, loaded for this conversation only: it is changed in place.</param>
+		internal static void RotateGreetingLine(ConversationNode opening, IEnumerable<ConversationNode> greetings, Random rng)
+		{
+			var target = LineOf(opening);
+			if (target == null)
+				return;
+
+			var lines = greetings.Select(LineOf).OfType<ConversationScreen>().DistinctBy(s => s.ScreenId).OrderBy(s => s.ScreenId).ToArray();
+			if (lines.Length < 2)
+				return;
+
+			var drawn = lines[rng.Next(lines.Length)];
+			target.ScreenId = drawn.ScreenId;
+			target.Key = drawn.Key;
+			target.Knubot = drawn.Knubot;
+			target.Antitag = drawn.Antitag;
+			target.Parameters = drawn.Parameters;
+
+			static ConversationScreen? LineOf(ConversationNode node) => node.Packets
+				.OrderBy(p => p.Sequence)
+				.SelectMany(p => p.Screens.OrderBy(s => s.Sequence))
+				.FirstOrDefault(s => s.Category == NpcLineCategory);
+		}
+
+		/// <summary>The LDB category of an NPC's spoken line in a screen (a ContentKey's <c>50002:N</c>).</summary>
+		private const uint NpcLineCategory = 50002;
 
 		/// <summary>
 		///     The offered options a <see cref="ConversationOptionWithdrawal" /> takes away: the player holds its quest in its

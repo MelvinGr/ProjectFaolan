@@ -26,6 +26,9 @@ namespace Faolan.Core.Database.Repositories
 		// The options the NPC stops offering once the player has a quest in a given state, whatever screen carries them.
 		Task<ConversationOptionWithdrawal[]> GetConversationOptionWithdrawals(uint npcTemplateId);
 
+		// Whether the NPC draws its greeting line at random each time (RotatingGreeting).
+		Task<bool> RotatesGreeting(uint npcTemplateId);
+
 		// The branches that option `optionId` takes out of the OTHER screens of the NPC who says `fromNodeId`, each with
 		// its destination screen and the screen it leaves loaded: what the same answer does elsewhere in that NPC's
 		// dialogue, and from which menu.
@@ -169,6 +172,12 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.ConversationOptionWithdrawals.AsNoTracking().Where(w => w.NpcTemplateId == npcTemplateId).ToArrayAsync();
+		}
+
+		public async Task<bool> RotatesGreeting(uint npcTemplateId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.RotatingGreetings.AnyAsync(r => r.NpcTemplateId == npcTemplateId);
 		}
 
 		public async Task<ConversationEdge[]> GetSameOptionEdgesElsewhere(uint fromNodeId, uint optionId)

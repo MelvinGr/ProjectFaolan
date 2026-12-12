@@ -840,6 +840,20 @@ namespace Faolan.Tests
 				w.NpcTemplateId == 956 && w.OptionId == 1061 && w.QuestId == 10915 && w.QuestState == QuestState.Completed, ct));
 		}
 
+		// Laranga draws his greeting line at random (a level 1-10 barbarian capture greets Welcome, Greetings, then Welcome
+		// again in one session), and his greetings carry five distinct lines to draw from.
+		[Fact]
+		public async Task Laranga_RotatesHisGreetingLine_AmongFive()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			Assert.True(await db.RotatingGreetings.AnyAsync(r => r.NpcTemplateId == 956, ct));
+			var greetings = await db.ConversationEntries.Where(e => e.NpcTemplateId == 956 && e.Trigger == ConversationTrigger.Talk)
+				.Join(db.ConversationNodes, e => e.NodeId, n => n.Id, (e, n) => n.ContentKey).ToListAsync(ct);
+			Assert.Equal(5, greetings.Select(k => k.Split(',')[0]).Distinct().Count());
+		}
+
 		// Idogbe's full menu, both offers on one screen as a level 10-13 capture shows it, is what a greeting chosen by an
 		// unrelated quest is widened to (ConversationService.FullestMenu); both offers start a chain, which is the only kind
 		// it may add.

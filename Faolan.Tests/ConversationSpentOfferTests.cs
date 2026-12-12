@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Faolan.Core.Database.Tables;
 using Faolan.GameServer.Dialogue;
 using Xunit;
@@ -10,6 +11,35 @@ namespace Faolan.Tests
 	// held, the offer goes and "tell me about" stays - the shape a capture shows after the quest is done.
 	public class ConversationSpentOfferTests
 	{
+		// The greeting's line is swapped for one drawn from all its greetings' lines; the menu stays.
+		[Fact]
+		public void ARotatingGreeting_DrawsItsLineFromEveryGreeting()
+		{
+			static ConversationNode Greeting(uint id, uint line) => new ConversationNode
+			{
+				Id = id,
+				Packets =
+				[
+					new ConversationPacket { Sequence = 1, Screens = [new ConversationScreen { Sequence = 0, Category = 50001, ScreenId = 99 }] },
+					new ConversationPacket { Sequence = 2, Screens = [new ConversationScreen { Sequence = 0, Category = 50002, ScreenId = line }] }
+				]
+			};
+
+			ConversationNode[] greetings = [Greeting(1, 2674), Greeting(2, 20141), Greeting(3, 20144)];
+			var seen = new HashSet<uint>();
+			var rng = new System.Random(7);
+			for (var i = 0; i < 60; i++)
+			{
+				var opening = Greeting(1, 2674);
+				ConversationService.RotateGreetingLine(opening, greetings, rng);
+				var screens = opening.Packets.SelectMany(p => p.Screens).ToArray();
+				Assert.Equal(99u, screens.Single(s => s.Category == 50001).ScreenId);
+				seen.Add(screens.Single(s => s.Category == 50002).ScreenId);
+			}
+
+			Assert.Equal([2674u, 20141u, 20144u], seen.Order().ToArray());
+		}
+
 		// A withdrawn option leaves the menu only while the player holds its quest in its state.
 		[Fact]
 		public void AWithdrawnOption_LeavesOnlyAtItsQuestState()
