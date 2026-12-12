@@ -393,6 +393,9 @@ namespace Faolan.GameServer.Dialogue
 			if (opening == null)
 				return null;
 
+			if (character != null)
+				opening = await FullestMenu(opening, eligible, npcTemplateId, roots[0].NpcName);
+
 			if (opening.ConditionQuestId != null)
 				_logger.LogInformation("Conversation: npc={Name} ({Template}) opened its {Trigger} root gated on quest {Quest} {State}.", opening.NpcName, npcTemplateId, trigger,
 					opening.ConditionQuestId, opening.ConditionQuestState);
@@ -661,15 +664,31 @@ namespace Faolan.GameServer.Dialogue
 		private const string OptionCategoryPrefix = "50001:";
 
 		/// <summary>
-		///     The options of a screen the player is not offered now: offers of quests already held
-		///     (<see cref="SpentOffers" />) or too far above the player's level (<see cref="OffersAboveLevel" />).
+		///     The options of a screen that offer only quests the player cannot take now: quests already held
+		///     (<see cref="SpentOffers" />) or quests above the player's level (<see cref="OffersAboveLevel" />).
 		/// </summary>
 		private async Task<IReadOnlySet<uint>> UnavailableOffersFor(Character character, uint nodeId, IReadOnlyList<uint> offered)
 		{
+			var edges = await OfferGraphBelow(nodeId);
 			var held = (await _database.GetCharacterQuests(character.Id)).Select(q => q.QuestId).ToHashSet();
+			var unavailable = new HashSet<uint>(SpentOffers(nodeId, offered, edges, held));
 
-			// The branches below this screen, a breadth-first load bounded well past any captured pitch (the deepest is
-			// four screens) so a cyclic graph cannot run away.
+			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
+			if (granted.Length > 0)
+			{
+				var levels = (await _database.GetQuestDefinitions(granted)).ToDictionary(d => d.QuestId, d => d.Level);
+				unavailable.UnionWith(OffersAboveLevel(nodeId, offered, edges, levels, character.Level));
+			}
+
+			return unavailable;
+		}
+
+		/// <summary>
+		///     The branches below a screen, a breadth-first load bounded well past any captured pitch (the deepest is four
+		///     screens) so a cyclic graph cannot run away.
+		/// </summary>
+		private async Task<Dictionary<uint, ConversationEdge[]>> OfferGraphBelow(uint nodeId)
+		{
 			var edges = new Dictionary<uint, ConversationEdge[]>();
 			var queue = new Queue<uint>([nodeId]);
 			while (queue.Count > 0 && edges.Count < MaxOfferScreens)
@@ -683,38 +702,21 @@ namespace Faolan.GameServer.Dialogue
 					queue.Enqueue(e.ToNodeId);
 			}
 
-			var unavailable = new HashSet<uint>(SpentOffers(nodeId, offered, edges, held));
-
-			// Only the quests QuestOfferBand judges are held back by level: a chain step, a Destiny quest or a quest of an
-			// uncaptured line is offered far above the player.
-			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
-			if (granted.Length > 0)
-				unavailable.UnionWith(OffersAboveLevel(nodeId, offered, edges, await JudgedOfferLevels(granted), character.Level));
-
-			return unavailable;
-		}
-
-		/// <summary>The level of each of <paramref name="questIds" /> that <see cref="QuestOfferBand" /> judges.</summary>
-		private async Task<Dictionary<uint, uint>> JudgedOfferLevels(IReadOnlyCollection<uint> questIds)
-		{
-			var lines = await _database.GetQuestLineMembership(questIds);
-			return QuestOfferBand.JudgedLevels(await _database.GetQuestDefinitions([.. questIds]),
-				lines.ToDictionary(l => l.Key, l => (QuestLineMembership?)l.Value));
+			return edges;
 		}
 
 		/// <summary>
 		///     The options on <paramref name="nodeId" /> to leave off because every quest the branches below them grant is
-		///     further above the player than retail offers.
+		///     above the player's level.
 		/// </summary>
-		/// <param name="levels">
-		///     The <see cref="QuestDefinition.Level" /> of each granted quest <see cref="QuestOfferBand" /> judges; a quest
-		///     absent here, or of level 0, never hides an offer.
-		/// </param>
+		/// <param name="levels">The <see cref="QuestDefinition.Level" /> of each granted quest; 0 or absent is unknown.</param>
 		/// <remarks>
-		///     The cutoff is <see cref="QuestOfferBand.Above" />: retail offers a quest up to three levels above the player.
-		///     The level is the one the quest's own packets carry; the client keeps no requirement of its own. An option that
-		///     also leads to a quest the player can take stays. The measurement, and the quests the band leaves alone, are
-		///     on <see cref="QuestOfferBand" />.
+		///     Retail offers a quest from the level it carries. In a 5-10 Bearshaman capture Idogbe, at level 7, offers
+		///     only "You look thoughtful, merchant." (Gutting the Beasts, 14795, level 7); after the player reaches 8 he
+		///     offers "Hurt by the blockade, friend?" (Evil Deeds of Evil Men, 14792, level 8), and a level 10-13 capture
+		///     shows both together. The client keeps no requirement of its own: the offer is the server's choice, and the
+		///     level is the one the quest's own packets carry. A quest of unknown level never hides an offer, and an option
+		///     that also leads to a quest the player can take stays.
 		/// </remarks>
 		internal static IReadOnlySet<uint> OffersAboveLevel(uint nodeId, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges,
 			IReadOnlyDictionary<uint, uint> levels, uint playerLevel)
@@ -724,7 +726,7 @@ namespace Faolan.GameServer.Dialogue
 			{
 				var grants = OfferGrants(nodeId, option, offered, edges);
 				if (grants is { Count: > 0 } &&
-				    grants.All(q => levels.TryGetValue(q, out var level) && QuestOfferBand.Above(playerLevel, level)))
+				    grants.All(q => levels.TryGetValue(q, out var level) && level > playerLevel))
 					above.Add(option);
 			}
 
@@ -792,39 +794,9 @@ namespace Faolan.GameServer.Dialogue
 		internal static IReadOnlySet<uint> SpentOffers(uint nodeId, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges, IReadOnlySet<uint> held)
 		{
 			var spent = new HashSet<uint>();
-			if (!edges.TryGetValue(nodeId, out var outOfScreen))
-				return spent;
-
 			foreach (var option in offered.Distinct())
 			{
-				if (option == 0)
-					continue;
-
-				var grants = new HashSet<uint>();
-				var detour = false;
-				var seen = new HashSet<uint>();
-				var queue = new Queue<ConversationEdge>(outOfScreen.Where(e => e.OptionId == option));
-				while (queue.Count > 0 && !detour)
-				{
-					var e = queue.Dequeue();
-					if (e.GrantQuestId is { } grant)
-						grants.Add(grant);
-					if (!seen.Add(e.ToNodeId) || !edges.TryGetValue(e.ToNodeId, out var below))
-						continue;
-
-					foreach (var next in below)
-					{
-						if (next.OptionId != 0 && next.OptionId != option && offered.Contains(next.OptionId))
-						{
-							detour = true;
-							break;
-						}
-
-						queue.Enqueue(next);
-					}
-				}
-
-				if (!detour && grants.Count > 0 && grants.All(held.Contains))
+				if (OfferGrants(nodeId, option, offered, edges) is { Count: > 0 } grants && grants.All(held.Contains))
 					spent.Add(option);
 			}
 
@@ -918,6 +890,75 @@ namespace Faolan.GameServer.Dialogue
 			return forThisNpc.Length > 0
 				? forThisNpc
 				: roots;
+		}
+
+		/// <summary>
+		///     The fullest captured variant of a greeting that was chosen by default or by a quest with no business with
+		///     this NPC: another such root whose options include every one of the chosen root's and add only offers of
+		///     quests that start a chain. Its offers are then trimmed per player (<see cref="UnavailableOffersFor" />).
+		/// </summary>
+		/// <remarks>
+		///     Retail builds a quest giver's menu from the quests the player can take, and each capture caught one state of
+		///     it. Idogbe offers "Hurt by the blockade, friend?" (14792), "You look thoughtful, merchant." (14795), both, or
+		///     neither, by level and by what is already taken (a level 10-13 capture shows both). The variants were stored
+		///     under whatever quest happened to be open, so the one a gate picks is an accident of the capture; the fullest
+		///     one, trimmed, is what retail shows. Only chain-start offers may be added, because a follow-up quest's offer
+		///     waits on its predecessor, which the trim does not check. A greeting chosen by a gate on a quest that concerns
+		///     this NPC, or on a goal, is served as chosen.
+		/// </remarks>
+		private async Task<ConversationEntry> FullestMenu(ConversationEntry opening, ConversationEntry[] eligible, uint npcTemplateId, string npcName)
+		{
+			if (eligible.Length < 2 || opening.ConditionGoalId != null)
+				return opening;
+
+			var gates = eligible.Select(r => r.ConditionQuestId).OfType<uint>().Distinct().ToArray();
+			var gateDefs = (await _database.GetQuestDefinitions(gates)).ToDictionary(d => d.QuestId);
+			bool Incidental(ConversationEntry r)
+			{
+				return r.ConditionGoalId == null &&
+				       (r.ConditionQuestId is not { } quest || !gateDefs.TryGetValue(quest, out var def) || !Concerns(def, npcTemplateId, npcName));
+			}
+
+			if (!Incidental(opening))
+				return opening;
+
+			var mine = OptionIdsOf(opening.Node.ContentKey);
+			var best = opening;
+			var bestCount = mine.Count;
+			foreach (var other in eligible)
+			{
+				if (other.NodeId == best.NodeId || !Incidental(other))
+					continue;
+
+				var theirs = OptionIdsOf(other.Node.ContentKey);
+				if (theirs.Count <= bestCount || !mine.All(theirs.Contains))
+					continue;
+
+				var edges = await OfferGraphBelow(other.NodeId);
+				var added = theirs.Except(mine).Select(o => OfferGrants(other.NodeId, o, theirs, edges)).ToArray();
+				if (added.Any(g => g is not { Count: > 0 }))
+					continue;
+
+				var addedQuests = added.SelectMany(g => g!).Distinct().ToArray();
+				var defs = await _database.GetQuestDefinitions(addedQuests);
+				if (defs.Length != addedQuests.Length || defs.Any(d => d.ChainHeadQuestId != d.QuestId))
+					continue;
+
+				best = other;
+				bestCount = theirs.Count;
+			}
+
+			if (best != opening)
+				_logger.LogInformation("Conversation: npc={Name} ({Template}) serves its fuller greeting 0x{Node:X8} in place of 0x{Chosen:X8}.", npcName, npcTemplateId, best.NodeId,
+					opening.NodeId);
+
+			return best;
+		}
+
+		/// <summary>The option ids a screen offers, in order, read off its ContentKey.</summary>
+		private static List<uint> OptionIdsOf(string contentKey)
+		{
+			return [.. OptionsOf(contentKey).Select(o => uint.Parse(o.AsSpan(OptionCategoryPrefix.Length)))];
 		}
 
 		/// <summary>

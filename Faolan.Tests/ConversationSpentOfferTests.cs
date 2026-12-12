@@ -71,10 +71,10 @@ namespace Faolan.Tests
 			Assert.Empty(ConversationService.SpentOffers(1, [7, 0], graph, new HashSet<uint> { 100 }));
 		}
 
-		// An offer is left off when its quest is more than three levels above the player (QuestOfferBand.Above).
-		// Idogbe's level 7 and 8 quests are both offered to a level 5 player.
+		// Idogbe's offers come with the quests' levels: Gutting the Beasts (14795) at 7, Evil Deeds of Evil Men (14792)
+		// at 8. A 5-10 Bearshaman capture shows only the first at level 7 and the second once the player is 8.
 		[Fact]
-		public void AnOfferPastTheOfferBand_IsLeftOff()
+		public void AnOfferAboveThePlayersLevel_IsLeftOff()
 		{
 			const uint blockade = 19655, thoughtful = 19671, tellMe = 19681;
 			var graph = new Dictionary<uint, ConversationEdge[]>
@@ -88,9 +88,9 @@ namespace Faolan.Tests
 			var levels = new Dictionary<uint, uint> { [14792] = 8, [14795] = 7 };
 			uint[] offered = [blockade, thoughtful, tellMe, 0];
 
-			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, levels, 5));
-			Assert.Equal(new HashSet<uint> { blockade }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 4));
-			Assert.Equal(new HashSet<uint> { blockade, thoughtful }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 3));
+			Assert.Equal(new HashSet<uint> { blockade, thoughtful }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 6));
+			Assert.Equal(new HashSet<uint> { blockade }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 7));
+			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, levels, 8));
 			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, new Dictionary<uint, uint>(), 1)); // unknown level never hides
 		}
 

@@ -811,6 +811,38 @@ namespace Faolan.Tests
 
 		// No shipped goal carries kind 0, because the wire never sends one. The tag takes 5/9/10/12/20/22/23/24/25
 		// across all 158 snapshot goals and all 111 full-update ones, and 0 is not among them: a row holding 0 is not a
+		// Proxima's "Coin for your thoughts?" (19635) leads to "Nothing worth spending money on, my friend..." (31026) from
+		// both her greetings, as every capture that picks it shows; "I am Proxima of Aquilonia" (31033) answers "Tell me of
+		// yourself." (19637) only. A capture fold once attached that answer under the wrong option of the "Hello." greeting.
+		[Fact]
+		public async Task Proxima_CoinForYourThoughts_IsAnsweredWithNothingWorthSpending()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var greetings = await db.ConversationEntries.Where(e => e.NpcTemplateId == 14498).Select(e => e.NodeId).Distinct().ToListAsync(ct);
+			var coin = await db.ConversationEdges.Where(e => greetings.Contains(e.FromNodeId) && e.OptionId == 19635)
+				.Join(db.ConversationNodes, e => e.ToNodeId, n => n.Id, (e, n) => n.ContentKey).ToListAsync(ct);
+			Assert.NotEmpty(coin);
+			Assert.All(coin, key => Assert.StartsWith("50002:31026,", key));
+		}
+
+		// Idogbe's full menu, both offers on one screen as a level 10-13 capture shows it, is what a greeting chosen by an
+		// unrelated quest is widened to (ConversationService.FullestMenu); both offers start a chain, which is the only kind
+		// it may add.
+		[Fact]
+		public async Task Idogbe_HasBothOffersOnOneGreeting()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var keys = await db.ConversationEntries.Include(e => e.Node).Where(e => e.NpcTemplateId == 14499).Select(e => e.Node.ContentKey).ToListAsync(ct);
+			Assert.Contains("50002:31047,50001:19655,50001:19671,50001:19681,50001:0", keys);
+			var quests = await db.QuestDefinitions.Where(q => q.QuestId == 14792 || q.QuestId == 14795).ToListAsync(ct);
+			Assert.All(quests, q => Assert.Equal(q.QuestId, q.ChainHeadQuestId));
+			Assert.Equal(new[] { (14792u, 8u), (14795u, 7u) }, quests.OrderBy(q => q.QuestId).Select(q => (q.QuestId, q.Level)));
+		}
+
 		// kind at all but an un-harvested default, which reads as an untargeted verb-less objective.
 		//
 		// A regression gate rather than a decode claim: a re-harvest that stops lifting the tag repopulates that phantom

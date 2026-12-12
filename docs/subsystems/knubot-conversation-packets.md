@@ -79,16 +79,17 @@ through two screens to the grant of *Sassan's Hut* (14014), and "tell me about y
 so it stays. No capture revisits him while the quest is active; the grant refuses a held quest in any state, so the
 offer is dropped then too.
 
-An offer whose quests are all more than three levels above the player is left off the same way
-(`ConversationService.OffersAboveLevel`, using `QuestOfferBand.Above`). The level is the one the quest's own packets
-carry (`QuestDefinition.Level`); the client keeps no requirement of its own. Only a quest `QuestOfferBand.JudgedLevels`
-judges is held back: one that starts its own chain and whose line is captured and is not a Destiny line. Retail grants
-each of the others far above the player: a chain step, the Destiny quest *Blood and Sweat* (13225, level 30, at level
-22) and the Festival of Set quests of the Pragmatic Priest of Set (19431 and 19435, levels 80 and 75, at level 25,
-whose line was never captured). A quest of unknown level never hides an offer. `--report quest-offer-levels` measures
-every menu retail showed and every quest a conversation granted against the player's level at the time: over the
-shared corpus the judged grants reach three levels above the player (Donus's *Staying Alive*, 10346, level 21, at level
-18) and no offer the gate would hide was ever shown.
+An offer whose quests are all above the player's level is left off the same way
+(`ConversationService.OffersAboveLevel`). The level is the one the quest's own packets carry
+(`QuestDefinition.Level`); that retail also gates the offer on it is read off a level 5-10 bear shaman capture, where
+Idogbe at level 7 offers only *Gutting the Beasts* (14795, level 7) and, once the player is 8, *Evil Deeds of Evil Men*
+(14792, level 8). A quest of unknown level never hides an offer.
+
+Because each capture caught one state of a quest giver's menu, a greeting chosen by default or by a quest with no goal
+on the NPC is widened to the fullest captured variant that adds only chain-start quest offers
+(`ConversationService.FullestMenu`), and the two rules above trim it per player. Idogbe's both-offer greeting, captured
+at level 10-13, is the worked example: it was stored under an unrelated quest, so before the widening a player saw one
+offer or the other by accident of which variant a gate picked.
 
 The tree beneath a screen carries no surrogate ids either: each child is keyed by its parent's key plus its own
 `Sequence` — `ConversationPacket` = `(node, Sequence)`, `ConversationScreen` = `(node, PacketSequence, Sequence)`,
