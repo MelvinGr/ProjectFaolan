@@ -62,6 +62,24 @@ namespace Faolan.Tests
 			Assert.Equal(roots, ConversationService.AimedAt(roots, active[1..], 2805, "Tina"));
 		}
 
+		// A finished quest that concerns the NPC counts like an active one: with The Barmaid completed and Alyssa's Red Hand
+		// Guard (13041, goals on a Red Hand Sergeant) active, day Tina greets for The Barmaid, with "[DAY TO NIGHT]", not
+		// with the Nadini screen a capture caught while 13041 was open.
+		[Fact]
+		public void AimedAt_CountsACompletedQuestThatConcernsThisNpc()
+		{
+			var nadini = Root(1, 4020, 13041);
+			var dayToNight = new ConversationEntry { Id = 2, NpcTemplateId = 2805, NpcName = "Tina", MapId = 4020, ConditionQuestId = 10287, ConditionQuestState = QuestState.Completed };
+			ConversationEntry[] roots = [nadini, dayToNight];
+			(CharacterQuest, QuestDefinition)[] held =
+			[
+				(new CharacterQuest { QuestId = 10287, State = QuestState.Completed }, new QuestDefinition { QuestId = 10287, Goals = [new QuestGoalDefinition { GoalId = 7363, TargetName = "Tina", TargetTemplateId = 2805 }] }),
+				(new CharacterQuest { QuestId = 13041 }, new QuestDefinition { QuestId = 13041, Goals = [new QuestGoalDefinition { GoalId = 4833, TargetName = "Red Hand Sergeant", TargetTemplateId = 11771 }] })
+			];
+
+			Assert.Equal([2u], ConversationService.AimedAt(roots, held, 2805, "Tina").Select(r => r.Id));
+		}
+
 		// Alyssa's greetings are gated on her own quests and on two that only happened to be active when she was captured,
 		// Paranoia (11176, a goal on Arias) and The Barmaid (10287, goals on Tina). Finishing those leaves a player before
 		// her chain, who still gets her default greeting; finishing one of her own (Report back to Alyssa, 13031) puts the

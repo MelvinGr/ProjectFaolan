@@ -332,16 +332,17 @@ namespace Faolan.GameServer.Dialogue
 				eligible = roots; // the captures only ever caught this NPC on the other meeting - serve what we have
 
 			// A greeting gated on a quest that has business with this NPC beats one gated on a quest that merely happened to
-			// be active when it was captured (AimedAt).
+			// be open when it was captured (AimedAt).
 			// A greeting gated on a goal of a quest serves only while that goal is current (AtCurrentGoal).
 			ConversationEntry? opening;
 			if (character == null)
 				opening = PickByLatestQuest(eligible, quests);
 			else
 			{
-				var active = await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active);
+				var held = await _database.GetCharacterQuestsWithDefinitions(character.Id);
+				var active = held.Where(q => q.Quest.State == QuestState.Active).ToArray();
 				var atGoal = AtCurrentGoal(eligible, active, await _database.GetCharacterQuestGoals(character.Id));
-				opening = PickByLatestQuest(AimedAt(atGoal, active, npcTemplateId, roots[0].NpcName), quests);
+				opening = PickByLatestQuest(AimedAt(atGoal, held, npcTemplateId, roots[0].NpcName), quests);
 			}
 			if (opening == null)
 			{
@@ -366,7 +367,7 @@ namespace Faolan.GameServer.Dialogue
 				// finished both but never taken her Red Hand Guard (13041) is a player before her chain, whom retail
 				// greets with the "[DRY TIMES]" offer (a level 1-10 barbarian capture, frame 37757).
 				var pastTheGates = character != null && PastTheGates(eligible,
-					await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Completed), npcTemplateId, roots[0].NpcName);
+					(await _database.GetCharacterQuestsWithDefinitions(character.Id)).Where(q => q.Quest.State == QuestState.Completed), npcTemplateId, roots[0].NpcName);
 
 				if (pastTheGates)
 				{
@@ -885,7 +886,8 @@ namespace Faolan.GameServer.Dialogue
 		}
 
 		/// <summary>
-		///     The roots gated on an active quest with a goal aimed at this NPC, when there are any; otherwise all of them.
+		///     The roots gated on a quest with a goal aimed at this NPC, in the state the player holds it in, when there are
+		///     any; otherwise all of them.
 		/// </summary>
 		/// <remarks>
 		///     The importer gates a greeting on the quest state it was captured in, which includes quests that have nothing
@@ -894,13 +896,18 @@ namespace Faolan.GameServer.Dialogue
 		///     Bushwhacking from Laranga before delivering his letter holds it more recently than The Barmaid (10287), and
 		///     the latest-quest rule then served that greeting, which has no "Are you Tina?" and so no way to hand the
 		///     letter over. The Barmaid's goals are all on Tina, so its greeting is the one for this visit.
+		///     <para>
+		///         A finished quest counts the same way. Once The Barmaid is completed, day Tina offers "[DAY TO NIGHT]" on
+		///         every visit (a level 1-10 barbarian capture, frame 63581), and that greeting must beat one gated on
+		///         Alyssa's Red Hand Guard (13041) being active, which a capture caught alongside the Nadini question.
+		///     </para>
 		/// </remarks>
-		internal static ConversationEntry[] AimedAt(ConversationEntry[] roots, IEnumerable<(CharacterQuest Quest, QuestDefinition Def)> active, uint npcTemplateId, string npcName)
+		internal static ConversationEntry[] AimedAt(ConversationEntry[] roots, IEnumerable<(CharacterQuest Quest, QuestDefinition Def)> held, uint npcTemplateId, string npcName)
 		{
-			var aimed = active.Where(q => Concerns(q.Def, npcTemplateId, npcName))
-				.Select(q => q.Quest.QuestId)
+			var aimed = held.Where(q => Concerns(q.Def, npcTemplateId, npcName))
+				.Select(q => (q.Quest.QuestId, q.Quest.State))
 				.ToHashSet();
-			var forThisNpc = Array.FindAll(roots, r => r.ConditionQuestId is { } gate && r.ConditionQuestState == QuestState.Active && aimed.Contains(gate));
+			var forThisNpc = Array.FindAll(roots, r => r.ConditionQuestId is { } gate && r.ConditionQuestState is { } state && aimed.Contains((gate, state)));
 			return forThisNpc.Length > 0
 				? forThisNpc
 				: roots;

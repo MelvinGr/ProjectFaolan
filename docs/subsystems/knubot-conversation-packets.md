@@ -193,11 +193,15 @@ Casilda's escort greeting (`12407` Active) and the two greetings after it all pa
 that by serving the variant gated on the quest the player accepted most recently
 (`ConversationService.PickByLatestQuest` — `CharacterQuest` is insert-ordered, so the highest row id is the beat
 the player is on), falling back to the unconditional variant when no gate passes.
-Before that rule, the variants gated on an active quest with a goal aimed at the NPC win
-(`ConversationService.AimedAt`): a gate is the quest state a screen was captured in, which can be a quest with
+Before that rule, the variants gated on a quest with a goal aimed at the NPC, in the state the player holds it,
+win (`ConversationService.AimedAt`): a gate is the quest state a screen was captured in, which can be a quest with
 no business with the NPC. Tina's Nadini greeting is gated on *Bushwhacking* (10359, "Slay Flesh Eaters"), so a
 player who took Bushwhacking from Laranga before delivering his letter was greeted without *"Are you Tina?"* and
-had no way to hand the letter over; *The Barmaid* (10287), whose goals are all on Tina, now decides.
+had no way to hand the letter over; *The Barmaid* (10287), whose goals are all on Tina, now decides. A completed
+quest counts the same: once *The Barmaid* is done, day Tina offers "[DAY TO NIGHT]" on every visit (a level 1-10
+barbarian capture, frame 63581). The captures held that screen only while *Bushwhacking* was open, so its root on
+*The Barmaid* completed is authored, and it beats the Nadini screen a capture caught under Alyssa's *Red Hand Guard*
+(13041).
 
 When no gate passes, the unconditional variant is served unless the player has finished a gating quest that
 concerns the NPC (`ConversationService.PastTheGates`, the same goal-on-this-NPC test). Then the player is past every

@@ -777,6 +777,21 @@ namespace Faolan.Tests
 				string.Join(", ", placed.Select(p => $"{p.Name} ({p.NpcTemplateId}) on map {p.MapId}")));
 		}
 
+		// Once The Barmaid (10287) is done, day Tina offers the way back to the night on every visit: "[DAY TO NIGHT]I wish
+		// to continue seeking my destiny." with "Tell me about yourself." (a level 1-10 barbarian capture, frame 63581, and
+		// two later sessions). The captures only held that screen while Bushwhacking happened to be open, so the root on
+		// The Barmaid completed is authored; a conversations rebuild in overwrite mode drops it, and this test notices.
+		[Fact]
+		public async Task Tina_AfterTheBarmaid_OffersTheNightEveryDay()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var root = await db.ConversationEntries.Include(e => e.Node)
+				.SingleAsync(e => e.NpcTemplateId == 2805 && e.ConditionQuestId == 10287 && e.ConditionQuestState == QuestState.Completed && e.MapId == 4020, ct);
+			Assert.Equal("50002:4223,50001:18426,50001:2038,50001:0", root.Node.ContentKey);
+		}
+
 		// Once Laranga's letter is handed over, Tina's day greeting carries the Nadini question instead of "Are you Tina?":
 		// a root authored on The Barmaid's (10287) second goal, on the screen retail opened while that goal was current
 		// ("Always ready!" / "I'm looking for a sage called Nadini."). A conversations rebuild in overwrite mode drops
