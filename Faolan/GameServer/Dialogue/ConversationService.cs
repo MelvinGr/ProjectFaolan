@@ -1008,7 +1008,7 @@ namespace Faolan.GameServer.Dialogue
 		/// <summary>
 		///     The fullest captured variant of a greeting that was chosen by default or by a quest with no business with
 		///     this NPC: another such root whose options include every one of the chosen root's that the player can be
-		///     offered, and add only offers of quests that start a chain. Its offers are then trimmed per player
+		///     offered, and add only offers of quests that start a chain or have no recorded chain. Its offers are then trimmed per player
 		///     (<see cref="UnavailableOffersFor" />).
 		/// </summary>
 		/// <remarks>
@@ -1089,7 +1089,9 @@ namespace Faolan.GameServer.Dialogue
 				if (added.Any(g => g is not { Count: > 0 }))
 					continue;
 
-				if (added.SelectMany(g => g!).Distinct().Any(q => !defs.TryGetValue(q, out var d) || d.ChainHeadQuestId != d.QuestId))
+				// A quest with no recorded chain (ChainHeadQuestId 0) is offered like a chain start, as AnyStateGreeting does:
+				// Brutal Pirates (14013) has none and sits on Laranga's fresh menus beside chain starts.
+				if (added.SelectMany(g => g!).Distinct().Any(q => !defs.TryGetValue(q, out var d) || (d.ChainHeadQuestId != 0 && d.ChainHeadQuestId != d.QuestId)))
 					continue;
 
 				best = other;

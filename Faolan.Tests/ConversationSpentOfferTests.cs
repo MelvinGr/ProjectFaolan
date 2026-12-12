@@ -61,7 +61,9 @@ namespace Faolan.Tests
 				// "The Unwritten Law" was never clicked on the Paranoia greeting; its branch is the one off another screen.
 				[6] = [new ConversationEdge { FromNodeId = 6, OptionId = 14659, ToNodeId = 5, GrantQuestId = BrutalPirates }]
 			};
-			var defs = new[] { Bushwhacking, Stalkers, BrutalPirates, 11176u }.ToDictionary(q => q, q => new QuestDefinition { QuestId = q, ChainHeadQuestId = q });
+			// Brutal Pirates has no recorded chain (ChainHeadQuestId 0), as in the seed.
+			var defs = new[] { Bushwhacking, Stalkers, BrutalPirates, 11176u }.ToDictionary(q => q,
+				q => new QuestDefinition { QuestId = q, ChainHeadQuestId = q == BrutalPirates ? 0 : q });
 			ConversationEntry[] eligible = [pictGreeting, paranoiaGreeting];
 
 			Assert.Same(pictGreeting, ConversationService.FullestMenu(pictGreeting, eligible, edges, defs, new HashSet<uint>(), Laranga, "Laranga"));

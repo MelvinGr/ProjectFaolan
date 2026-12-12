@@ -96,7 +96,7 @@ re-import keeps them.
 
 Because each capture caught one state of a quest giver's menu, a greeting chosen by default or by a quest with no goal
 on the NPC is widened to the fullest captured variant that keeps every option the player can be offered on it and adds
-only chain-start quest offers (`ConversationService.FullestMenu`); the rules above then trim it per player. Retail
+only offers of quests that start a chain or have no recorded one (`ConversationService.FullestMenu`); the rules above then trim it per player. Retail
 drops only the offer the player took: a level 1-10 barbarian capture shows Laranga's *Garden of Cursed Mysteries*,
 *The Pict Threat* and *The Unwritten Law* offers together, then the last two after the first is taken, then *The
 Unwritten Law* alone (frames 47444, 47553, 47621). Idogbe's both-offer greeting, captured at level 10-13, was likewise
