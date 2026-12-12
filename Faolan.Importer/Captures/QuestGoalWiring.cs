@@ -62,6 +62,7 @@ namespace Faolan.Importer.Captures
 			await SeedCasildaChain(db);
 			await SeedEmptyStallsChain(db);
 			await SeedMageTrainerChain(db);
+			await SeedTruthRevealedChain(db);
 			await SeedCasildaQuestSnapshot(db);
 			await TypeItemGoalsFromTrailingCategory(db); // first of the rules, and the only one that retypes a row
 			await TypeTalkGoalsFromCatalogName(db);
@@ -293,6 +294,22 @@ namespace Faolan.Importer.Captures
 		private static async Task SeedMageTrainerChain(DatabaseContext db)
 		{
 			await Chain(db, 10928, 10830);
+		}
+
+		/// <summary>
+		///     The rogue's "Awakening I" hands over to "Letter to the King I": Truth Revealed (11180) is followed by The
+		///     Stygian Refugee (12562). Idempotent.
+		/// </summary>
+		/// <remarks>
+		///     Tina's "[LETTER TO THE KING]Do you need anything more of me?" satisfies 11180's "Talk to Tina" (goal 1768),
+		///     offers its reward window, completes it and grants 12562 in one burst, four answers into the conversation
+		///     (a level 1-10 barbarian capture, frames 75036-75040). <c>quest-chains</c> leaves the link out because the
+		///     two quests sit on different quest lines (528 and 1116). Without it the talk goal completes on Tina's
+		///     greeting and the reward window opens before she has heard what the player overheard.
+		/// </remarks>
+		private static async Task SeedTruthRevealedChain(DatabaseContext db)
+		{
+			await Chain(db, 11180, 12562);
 		}
 
 		/// <summary>

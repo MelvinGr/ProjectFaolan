@@ -151,10 +151,13 @@ namespace Faolan.Tests
 		// Both failures are content gaps a row count cannot see, and the map ids are hand-authored constants rather
 		// than imported rows, which is exactly the kind of thing that rots when the seed is re-harvested.
 		// The Trainer of Mages completes, and offers its reward window, on the Cramaleico answer that grants Rescue
-		// Arias, as Tina's last answer does for Trainer of Rogues (QuestGoalWiring.SeedMageTrainerChain).
+		// Arias, as Tina's last answer does for Trainer of Rogues (QuestGoalWiring.SeedMageTrainerChain). Truth Revealed
+		// completes on Tina's "[LETTER TO THE KING]" answer that grants The Stygian Refugee, not on her greeting
+		// (QuestGoalWiring.SeedTruthRevealedChain).
 		[Theory]
 		[InlineData(10928u, 10830u)]
 		[InlineData(11317u, 11176u)]
+		[InlineData(11180u, 12562u)]
 		public async Task TrainerQuests_ChainToTheStepTheirTrainerGrants(uint trainerQuest, uint next)
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
