@@ -888,6 +888,17 @@ namespace Faolan.Tests
 				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 2485 && r.OptionId == option && r.QuestId == 10287, ct), $"option {option}");
 		}
 
+		// Night Tina's "Arias never made it to the harbor." hands in Spirited Away (11177), which Paranoia grants as the
+		// Arias scene completes it: the level 1-10 barbarian capture first offers it after that (frame 69716). It waits on
+		// holding Spirited Away, since her later greetings carrying it are otherwise borrowed while the player still sneaks.
+		[Fact]
+		public async Task NightTina_HoldsTheAriasReport_UntilSpiritedAwayIsHeld()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 2805 && r.OptionId == 3124 && r.QuestId == 11177,
+				TestContext.Current.CancellationToken));
+		}
+
 		// Laranga draws his greeting line at random (a level 1-10 barbarian capture greets Welcome, Greetings, then Welcome
 		// again in one session), and his greetings carry five distinct lines to draw from.
 		[Fact]
