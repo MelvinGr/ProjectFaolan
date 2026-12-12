@@ -187,7 +187,10 @@ namespace Faolan.Core.Progression
 					new(LeaveCue, 3.24f, new SceneEnd())
 				])
 			{
-				Trigger = new SceneTrigger(balcony, 3f),
+				// Retail asked 36 ms after the first position the player sent standing on the thatch at the ladder's foot
+				// (f74141, then the question at f74142); none of the ladder's own positions above it, the last 2.1 units
+				// across at the foot (f74131), and not the step off it 0.8 units up (f74132), was asked.
+				Trigger = new SceneTrigger(balcony, 1.5f, 0.5f),
 				Setup = new SceneSetup(balcony, 12.75f,
 					"<remoteformat token=\"playorskip(52)|setup(2)|UlricAndQuesado\" category=\"50023\" key=\"YcR+y!gP^0/&#36;]valnK!6\" knubot=\"0\"  ></remoteformat>",
 					7068269, 13093209, 3737422)
@@ -232,8 +235,12 @@ namespace Faolan.Core.Progression
 		public SceneSetup? Setup { get; init; }
 	}
 
-	/// <summary>A sphere the player must be inside: the measured spot and how far from it still counts.</summary>
-	public sealed record SceneTrigger(Vector3 Center, float Radius);
+	/// <summary>
+	///     A short upright cylinder the player must be inside: the measured spot, how far across from it still counts
+	///     (<paramref name="Radius" />), and how far above or below (<paramref name="HalfHeight" />). The height bound is
+	///     what keeps a ladder that passes over the spot from asking while the player is still on it.
+	/// </summary>
+	public sealed record SceneTrigger(Vector3 Center, float Radius, float HalfHeight);
 
 	/// <summary>
 	///     A scene's setup: the <c>ScryScriptIIR PreloadAssets</c> with its own remoteformat and id pair, then the client

@@ -1206,5 +1206,5 @@ namespace Faolan.GameServer.World
 	// 1448's marker (416, 701) sits inside `Trappers Haven`, a 96 x 82 region, while the fallback tests a 40-unit
 	// circle centred on the pin - overlapping, but neither contains the other. Only 3 goals carry a region.
 	// QuestId is kept so a solved goal names its quest in logs.
-	public readonly record struct ReachGoalTarget(uint QuestId, uint GoalId, uint MapId, float X, float Z, float RadiusSq, MapRegion? Region = null, Vector3? Center = null);
+	public readonly record struct ReachGoalTarget(uint QuestId, uint GoalId, uint MapId, float X, float Z, float RadiusSq, MapRegion? Region = null, Vector3? Center = null, float HalfHeight = 0f);
 }

@@ -426,7 +426,7 @@ namespace Faolan.GameServer.Quest
 					if (QuestCutsceneCatalog.ForGoal(goal.GoalId) is { Trigger: { } trigger } scene)
 					{
 						targets.Add(new ReachGoalTarget(quest.QuestId, goal.GoalId, scene.MapId, trigger.Center.X, trigger.Center.Z, trigger.Radius * trigger.Radius,
-							Center: trigger.Center));
+							Center: trigger.Center, HalfHeight: trigger.HalfHeight));
 						continue;
 					}
 
@@ -1271,14 +1271,15 @@ namespace Faolan.GameServer.Quest
 		}
 
 		// Inside the goal's client trigger volume where it has one - the full prism test, so a goal region stacked over
-		// another does not fire from the wrong floor - else inside a cutscene's measured sphere, else within the marker
+		// another does not fire from the wrong floor - else inside a cutscene's measured cylinder, else within the marker
 		// radius, a horizontal circle around the goal's map pin.
 		internal static bool ReachedTarget(ReachGoalTarget t, Vector3 position)
 		{
 			if (t.Region != null)
 				return EnvironmentService.Contains(t.Region, position);
 			if (t.Center is { } center)
-				return Vector3.DistanceSquared(position, center) <= t.RadiusSq;
+				return MathF.Abs(position.Y - center.Y) <= t.HalfHeight
+				       && (position.X - center.X) * (position.X - center.X) + (position.Z - center.Z) * (position.Z - center.Z) <= t.RadiusSq;
 			return (position.X - t.X) * (position.X - t.X) + (position.Z - t.Z) * (position.Z - t.Z) <= t.RadiusSq;
 		}
 	}

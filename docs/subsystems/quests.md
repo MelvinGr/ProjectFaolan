@@ -1112,10 +1112,12 @@ The Traitor's "Eavesdrop on Quesado" (11179, goal 1767) is the second scene, fro
 73966-74413; its token is `playorskip(36)|setup(2)|UlricAndQuesado`. It differs from Arias in three ways:
 
 - **It asks on one spot.** No client trigger volume covers it, so the spot is the server's region script, and the
-  goal's 40-unit marker circle would ask from the alley below or the roof above. Retail asked the moment the player
-  stepped off the ladder onto the balcony at (970.9, 163.4, 667.5), and never on the roof 5.9 units above it. The
-  catalog row carries that spot as a 3-unit sphere (`SceneTrigger`), which `LoadReachGoals` uses in place of the
-  marker.
+  goal's 40-unit marker circle would ask from the alley below or the roof above. Retail asked 36 ms after the first
+  position the player sent standing on the thatch at the ladder's foot, (970.9, 163.4, 667.5); it never asked on the
+  roof 4.6 units above, from the ladder on the way down (its foot is 2.1 units across from the spot), or from the step
+  off it 0.8 units up. The catalog row carries that spot as a cylinder 1.5 units across and 0.5 units up or down
+  (`SceneTrigger`), which `LoadReachGoals` uses in place of the marker. A sphere would ask from the ladder, which
+  passes within 3 units of the spot.
 - **It has a setup.** 18 s before the question, as the player crossed from 13.1 to 12.4 units of the balcony on the
   roof, retail sent a `PreloadAssets` with its own token and id pair and started client script group 3737422; the
   client played a 7.5 s cinematic of its own. `SceneSetup` sends both once per session (`TrySetup`, on every move

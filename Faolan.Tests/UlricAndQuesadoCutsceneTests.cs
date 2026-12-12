@@ -76,16 +76,22 @@ namespace Faolan.Tests
 			Assert.Equal(["Ulric", "Quesado"], Scene.Actors.Select(a => a.ScriptParam));
 		}
 
-		// The question asks on the balcony, where retail asked (f74142), and not from the roof above or the alley below,
-		// where the capture's player stood without being asked; the marker's 40-unit circle covers all three.
+		// The question asks on the thatch at the ladder's foot, where retail asked (f74141 then f74142), and not from the
+		// roof above, the ladder on the way down, the step off it, or the alley below - every one a position the
+		// capture's player sent without being asked; the marker's 40-unit circle covers them all.
 		[Fact]
 		public void TheQuestion_AsksOnTheBalconyOnly()
 		{
 			var trigger = Scene.Trigger!;
-			var target = new ReachGoalTarget(11179, 1767, 4022, trigger.Center.X, trigger.Center.Z, trigger.Radius * trigger.Radius, Center: trigger.Center);
+			var target = new ReachGoalTarget(11179, 1767, 4022, trigger.Center.X, trigger.Center.Z, trigger.Radius * trigger.Radius, Center: trigger.Center,
+				HalfHeight: trigger.HalfHeight);
 
 			Assert.True(QuestProgressionService.ReachedTarget(target, new Vector3(970.8961f, 163.37308f, 667.4793f)));
+			Assert.True(QuestProgressionService.ReachedTarget(target, new Vector3(970.92f, 163.52f, 667.40f)), "f74140, settling on the thatch");
 			Assert.False(QuestProgressionService.ReachedTarget(target, new Vector3(973.2f, 168.0f, 664.6f)), "the roof above");
+			Assert.False(QuestProgressionService.ReachedTarget(target, new Vector3(971.84f, 165.17f, 665.57f)), "halfway down the ladder (f74126)");
+			Assert.False(QuestProgressionService.ReachedTarget(target, new Vector3(971.84f, 163.66f, 665.57f)), "the ladder's foot (f74131)");
+			Assert.False(QuestProgressionService.ReachedTarget(target, new Vector3(971.08f, 164.16f, 666.78f)), "the step off the ladder (f74132)");
 			Assert.False(QuestProgressionService.ReachedTarget(target, new Vector3(966.0f, 153.8f, 667.0f)), "the alley below");
 		}
 
