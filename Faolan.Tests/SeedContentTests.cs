@@ -850,6 +850,18 @@ namespace Faolan.Tests
 			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 14499 && r.OptionId == 19655 && r.QuestId == 10607, ct));
 		}
 
+		// Laranga offers his city quests only once he has let the player in: no capture shows Bushwhacking, Stalkers in the
+		// Wild or The Unwritten Law on his menu before The Guard (10286), which is granted and completed at the gate.
+		[Fact]
+		public async Task Laranga_HoldsHisCityQuests_UntilHeLetsThePlayerIn()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			foreach (var option in new uint[] { 17637, 10137, 14659 })
+				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 956 && r.OptionId == option && r.QuestId == 10286, ct), $"option {option}");
+		}
+
 		// Laranga draws his greeting line at random (a level 1-10 barbarian capture greets Welcome, Greetings, then Welcome
 		// again in one session), and his greetings carry five distinct lines to draw from.
 		[Fact]
