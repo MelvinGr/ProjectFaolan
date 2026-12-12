@@ -420,7 +420,7 @@ namespace Faolan.GameServer
 				// Nothing consumes the value yet; stealth detection is where it will.
 				case IirTypes.SetShadowCoverageIIR:
 				{
-					var shadow = SetShadowCoverageCodec.Parse(rawPayload);
+					var shadow = SetShadowCoverageCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
 					Logger.LogDebug("GameServer shadow coverage {Percent}% for handle {Handle}.", shadow.Percent, shadow.Handle);
 					await WorldIir.Send(client, SetShadowCoverageCodec.Build(shadow.Handle, shadow.Percent));
 					// Remembered for the hide stance: retail carries this number in the hide-enter behaviour's
