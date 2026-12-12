@@ -211,6 +211,16 @@ namespace Faolan.GameServer.Dialogue
 				return;
 			}
 
+			// A hand-in the player cannot pay is not served: the NPC's line would play on past the trade window and finish
+			// the quest without the goods. The option leading to it is normally not offered (UnavailableOffersFor); this
+			// holds where it was anyway.
+			if (edge.To.TradeLineId != null && await _questProgression.OwesUnpayableDelivery(client.Session.Character, edge.To.NpcName, edge.To.NpcTemplateId))
+			{
+				_logger.LogInformation("Conversation: npc={Name} hand-in 0x{Node:X8} refused: the player cannot deliver the goods yet; closing.", npcName, edge.ToNodeId);
+				await SendConversationClose(client);
+				return;
+			}
+
 			await ServeScreen(client, edge.To, npcHandle, edge.GrantQuestId);
 
 			// The destination pick: retail closes the chat window and then teleports - the close is the served screen's
@@ -708,6 +718,12 @@ namespace Faolan.GameServer.Dialogue
 				}
 			}
 
+			// An option that leads to a hand-in the player cannot pay - "[HAS WAGON]I've got your stonebricks." while the
+			// stonebricks are still in the quarry - is not offered. Every capture shows it only once the goods are held.
+			var handIns = offered.Where(o => o != 0 && LeadsToHandIn(nodeId, o, edges)).ToArray();
+			if (handIns.Length > 0 && await _questProgression.OwesUnpayableDelivery(character, node.NpcName, node.NpcTemplateId))
+				unavailable.UnionWith(handIns);
+
 			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
 			if (granted.Length > 0)
 			{
@@ -725,6 +741,15 @@ namespace Faolan.GameServer.Dialogue
 			var lines = await _database.GetQuestLineMembership(questIds);
 			return QuestOfferBand.JudgedLevels(await _database.GetQuestDefinitions([.. questIds]),
 				lines.ToDictionary(l => l.Key, l => (QuestLineMembership?)l.Value));
+		}
+
+		/// <summary>
+		///     Whether <paramref name="optionId" /> on <paramref name="nodeId" /> opens a hand-in: a screen with an NPC line
+		///     that asks for the goods (<see cref="ConversationNode.TradeLineId" />).
+		/// </summary>
+		internal static bool LeadsToHandIn(uint nodeId, uint optionId, IReadOnlyDictionary<uint, ConversationEdge[]> edges)
+		{
+			return (edges.GetValueOrDefault(nodeId) ?? []).Any(e => e.OptionId == optionId && e.To?.TradeLineId != null);
 		}
 
 		/// <summary>

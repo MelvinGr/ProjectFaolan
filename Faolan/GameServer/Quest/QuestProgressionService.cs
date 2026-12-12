@@ -250,6 +250,41 @@ namespace Faolan.GameServer.Quest
 		}
 
 		/// <summary>
+		///     Whether the player owes <paramref name="npcName" /> a delivery they cannot make yet: an active quest has an
+		///     open delivery goal aimed at the NPC whose earlier goals are not met, or whose items they do not hold in full.
+		/// </summary>
+		/// <remarks>
+		///     Retail's hand-in is the NPC's "hand them over" line, a trade window, and the goods leaving the bag before the
+		///     goal is met and the quest moves on: Turach's "Oh? Faster than I'd feared, too. Hand them over.", then
+		///     KnubotStartTrade, KnubotFinishTrade, the Quarry Stonebrick removed and The Quarry (12371) goal 3497 met (a
+		///     level 1-10 barbarian capture, frames 30830-30858). Every capture reaches it holding the goods; a hand-in the
+		///     player cannot pay is never served.
+		/// </remarks>
+		public async Task<bool> OwesUnpayableDelivery(Character? character, string npcName, uint? npcTemplateId = null)
+		{
+			if (character == null)
+				return false;
+
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+			{
+				var deliveries = QuestProgress.MatchingGoals(def.Goals, QuestGoalType.TalkToNpc, npcName, npcTemplateId).Where(QuestProgress.IsDelivery).ToList();
+				if (deliveries.Count == 0 || await FirstOpenGoal(character.Id, quest, def, deliveries) is not { } first ||
+				    await GoalProgressOf(character.Id, quest, def, first) >= GoalRequired(quest, def, first))
+					continue; // nothing owed to this NPC on this quest
+
+				foreach (var earlier in def.Goals.Where(g => g.Phase < first.Phase && !g.Partial))
+					if (await GoalProgressOf(character.Id, quest, def, earlier) < GoalRequired(quest, def, earlier))
+						return true;
+
+				foreach (var goal in await OpenGoalsOfPhase(character.Id, quest, def, first, deliveries))
+					if (await HeldCount(character.Id, QuestProgress.DeliveryItemId(goal)) < GoalRequired(quest, def, goal))
+						return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>
 		///     The escort reached its destination: completes any active Escort goal for the escortee template.
 		/// </summary>
 		/// <remarks>

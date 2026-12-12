@@ -593,6 +593,14 @@ and its Jack of Ale only after `KnubotFinishTrade` takes the Sparkling Blue Ston
 around a captured hand-in (14 of 14). So `ConversationService` holds the answer's grant while the window is open
 (`ConversationTradeGrantQuestId`) and serves it with the rest of the screen.
 
+**A hand-in the player cannot pay is not offered.** Every capture reaches a hand-in holding the goods: Turach's
+"[HAS WAGON]I've got your stonebricks." appears only after The Quarry's (12371) three stonebricks are collected,
+and his "Hand them over." opens the trade window that takes them (a level 1-10 barbarian capture, frames
+30809-30858). `QuestProgressionService.OwesUnpayableDelivery` says whether an open delivery goal aimed at the NPC
+still waits on an earlier goal or on goods the player does not hold in full. While it does, the option leading to
+the hand-in screen is left off the menu (`ConversationService.LeadsToHandIn`), and an answer that reaches the
+screen anyway closes the window instead of playing the line on and granting the next quest.
+
 **Keep hands nothing over.** `KnubotFinishTrade`'s flag word is 1 when the player pressed Keep
 (`KnubotFinishTradeIIR.Kept`). Retail answers all 11 captured Keeps the same way: `DispatchAbortTrade`, the
 `TradeWasAborted` feedback line, then the NPC's own refusal ("You didn't give me anything.") and the menu the
