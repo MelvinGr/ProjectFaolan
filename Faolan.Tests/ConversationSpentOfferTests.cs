@@ -94,6 +94,28 @@ namespace Faolan.Tests
 			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, new Dictionary<uint, uint>(), 1)); // unknown level never hides
 		}
 
+		// An option is judged by where it leads anywhere in the NPC's dialogue, not just from the screen it sits on: a
+		// greeting can carry an option the captures only clicked on another screen. "Goodbye" is never followed.
+		[Fact]
+		public void OptionGrants_FollowsTheOptionFromEveryScreen_ButNotGoodbye()
+		{
+			ConversationEdge[] graph =
+			[
+				EdgeFrom(10, 7, 11), EdgeFrom(11, 8, 12, 100),
+				EdgeFrom(20, 7, 21), EdgeFrom(21, 0, 22), EdgeFrom(22, 9, 23, 300),
+				EdgeFrom(30, 5, 31, 200)
+			];
+
+			Assert.Equal(new HashSet<uint> { 100 }, ConversationService.OptionGrants(graph, 7));
+			Assert.Equal(new HashSet<uint> { 200 }, ConversationService.OptionGrants(graph, 5));
+			Assert.Empty(ConversationService.OptionGrants(graph, 4));
+		}
+
+		private static ConversationEdge EdgeFrom(uint from, uint option, uint to, uint? grant = null)
+		{
+			return new ConversationEdge { FromNodeId = from, OptionId = option, ToNodeId = to, GrantQuestId = grant };
+		}
+
 		private static ConversationEdge Edge(uint option, uint to, uint? grant = null)
 		{
 			return new ConversationEdge { OptionId = option, ToNodeId = to, GrantQuestId = grant };

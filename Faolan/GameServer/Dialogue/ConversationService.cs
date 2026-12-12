@@ -376,7 +376,16 @@ namespace Faolan.GameServer.Dialogue
 				var pastTheGates = character != null && PastTheGates(eligible,
 					(await _database.GetCharacterQuestsWithDefinitions(character.Id)).Where(q => q.Quest.State == QuestState.Completed), npcTemplateId, roots[0].NpcName);
 
-				if (pastTheGates)
+				// Retail never leaves a quest giver mute: past every captured state, Laranga still greets and offers what the
+				// player can take. A greeting whose every option is an offer they can take or one already used up serves
+				// that, trimmed like any other (AnyStateGreeting).
+				if (pastTheGates && character != null && await AnyStateGreeting(eligible, npcTemplateId, character) is { } fallback)
+				{
+					_logger.LogInformation("Conversation: npc={Name} ({Template}) is past its captured states; serving greeting 0x{Node:X8} of offers alone.", roots[0].NpcName,
+						npcTemplateId, fallback.NodeId);
+					opening = fallback;
+				}
+				else if (pastTheGates)
 				{
 					_logger.LogInformation("Conversation: npc={Name} ({Template}) has quest-gated greetings but none match this player's state - no capture of it, so nothing is served.",
 						roots[0].NpcName, npcTemplateId);
@@ -386,8 +395,8 @@ namespace Faolan.GameServer.Dialogue
 
 					return null;
 				}
-
-				opening = Array.Find(eligible, r => r.ConditionQuestId == null);
+				else
+					opening = Array.Find(eligible, r => r.ConditionQuestId == null);
 			}
 
 			if (opening == null)
@@ -983,6 +992,97 @@ namespace Faolan.GameServer.Dialogue
 					opening.NodeId);
 
 			return best;
+		}
+
+		/// <summary>
+		///     A greeting fit for a player past every state captured for this NPC: one whose options are all quest offers,
+		///     each either already used up or one the player can take, choosing the one that offers the most they can take.
+		///     Null when no greeting is made only of offers.
+		/// </summary>
+		/// <remarks>
+		///     Retail's quest givers always greet. Laranga opens with one of four lines in every capture, whatever the
+		///     player's progress, followed by the offers their state allows and "Goodbye!" (a level 1-10 barbarian
+		///     capture holds eight different menus of his). A lore or turn-in option is never borrowed this way, since it
+		///     speaks to a state the player may not be in; an offer is safe because the trim in
+		///     <see cref="UnavailableOffersFor" /> removes it once taken, and a greeting whose offers are all taken still
+		///     greets with "Goodbye!". An offer of unknown chain position counts as one the player can take; a known
+		///     chain start must be within the marker's level band.
+		///     <para>
+		///         An option is judged by where it leads anywhere in the NPC's own dialogue (<see cref="OptionGrants" />),
+		///         not only from the greeting it sits on: most of Laranga's greetings carry options the captures clicked
+		///         on another of his screens, and the conversation borrows those branches (<see cref="PickConversationEdge" />).
+		///     </para>
+		/// </remarks>
+		private async Task<ConversationEntry?> AnyStateGreeting(ConversationEntry[] eligible, uint npcTemplateId, Character character)
+		{
+			var held = (await _database.GetCharacterQuests(character.Id)).Select(q => q.QuestId).ToHashSet();
+			var (_, graph) = await _database.GetConversationGraph(npcTemplateId);
+			ConversationEntry? best = null;
+			var bestOpen = -1;
+			foreach (var root in eligible.Where(r => r.ConditionGoalId == null))
+			{
+				var offered = OptionIdsOf(root.Node.ContentKey);
+				var open = 0;
+				var fit = true;
+				foreach (var option in offered.Where(o => o != 0))
+				{
+					if (OptionGrants(graph, option) is not { Count: > 0 } grants)
+					{
+						fit = false;
+						break;
+					}
+
+					var fresh = grants.Where(q => !held.Contains(q)).ToArray();
+					if (fresh.Length == 0)
+						continue;
+
+					var defs = await _database.GetQuestDefinitions(fresh);
+					if (defs.Length != fresh.Length || defs.Any(d => d.ChainHeadQuestId != 0 && d.ChainHeadQuestId != d.QuestId))
+					{
+						fit = false;
+						break;
+					}
+
+					if (defs.Any(d => !(d.ChainHeadQuestId == d.QuestId && QuestMarkerResolver.AboveLitBand(character.Level, d.Level))))
+						open++;
+				}
+
+				if (!fit || open < bestOpen || (open == bestOpen && best?.ConditionQuestId == null))
+					continue;
+
+				best = root;
+				bestOpen = open;
+			}
+
+			return best;
+		}
+
+		/// <summary>
+		///     The quests an option leads to anywhere in one NPC's dialogue: every grant below each branch of that option,
+		///     following the screens it opens through any option but "Goodbye".
+		/// </summary>
+		internal static HashSet<uint> OptionGrants(IReadOnlyCollection<ConversationEdge> graph, uint option)
+		{
+			var byNode = graph.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
+			var grants = new HashSet<uint>();
+			var seen = new HashSet<uint>();
+			var queue = new Queue<ConversationEdge>(graph.Where(e => e.OptionId == option));
+			while (queue.Count > 0)
+			{
+				var e = queue.Dequeue();
+				if (e.GrantQuestId is { } grant)
+					grants.Add(grant);
+				if (!seen.Add(e.ToNodeId) || !byNode.TryGetValue(e.ToNodeId, out var below))
+					continue;
+
+				foreach (var next in below)
+				{
+					if (next.OptionId != 0)
+						queue.Enqueue(next);
+				}
+			}
+
+			return grants;
 		}
 
 		/// <summary>The option ids a screen offers, in order, read off its ContentKey.</summary>

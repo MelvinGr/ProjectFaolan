@@ -211,8 +211,12 @@ barbarian capture, frame 63581). The captures held that screen only while *Bushw
 
 When no gate passes, the unconditional variant is served unless the player has finished a gating quest that
 concerns the NPC (`ConversationService.PastTheGates`, the same goal-on-this-NPC test). Then the player is past every
-state captured for it, and the NPC says the gap aloud rather than greet them with the opening of a chain they
-finished. A finished quest that merely gates is not enough: Alyssa's greetings are gated on *Paranoia* (11176) and
+state captured for it, and the opening of a chain they finished would be wrong. Retail's quest givers still greet:
+Laranga opens with one of four lines in every capture, whatever the player's progress, followed by the offers their
+state allows. So the NPC serves a greeting whose options are all quest offers, each used up or one the player can take
+(`ConversationService.AnyStateGreeting`; an option is judged by every quest it leads to in that NPC's dialogue,
+`ConversationService.OptionGrants`), and the offer trims above remove the used-up ones. Only when no greeting is made of
+offers alone does the NPC say the gap aloud. A finished quest that merely gates is not enough: Alyssa's greetings are gated on *Paranoia* (11176) and
 *The Barmaid* (10287), which have no goal on her, and a player who has done both but never taken her *Red Hand
 Guard* (13041) still gets her "[DRY TIMES]" offer, as retail serves it (a level 1-10 barbarian capture, frame 37757).
 
