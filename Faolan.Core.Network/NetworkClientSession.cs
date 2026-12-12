@@ -139,6 +139,10 @@ namespace Faolan.Core.Network
 		// goes out, so the answer and the script messages that follow route to it rather than to the create flow, and
 		// cleared when the scene ends (or at once on a Skip).
 		QuestCutsceneRun? QuestCutscene { get; set; }
+
+		// The cutscene goals whose setup (asset preload and client script group) has gone out this session, so each is
+		// sent once as the player first draws near.
+		HashSet<uint> QuestCutsceneSetups { get; }
 		uint? GatheringPickupHandle { get; set; }
 
 
@@ -434,6 +438,7 @@ namespace Faolan.Core.Network
 		public uint EditorMaleTemplateQueueId { get; set; }
 		public ActiveVistaScene? ActiveVista { get; set; }
 		public QuestCutsceneRun? QuestCutscene { get; set; }
+		public HashSet<uint> QuestCutsceneSetups { get; } = [];
 
 		// The quest pickup the player is gathering, until its timer pays out. A second use of the same object while it
 		// runs is ignored, and a use of another one replaces it, so only the latest gather can pay.

@@ -33,9 +33,10 @@ namespace Faolan.Core.Progression
 	///     The subtitles are the client's: it asks for each line with <c>PlayStockphraseAsSubtitle</c>, answered from
 	///     <c>StockPhrases</c>.
 	///     <para>
-	///         One scene is captured, and nothing generalises its numbers: the token, the script, the actors and every
-	///         waypoint are per-scene content read off that one window, which is why this is a catalog of measured rows,
-	///         in the shape <see cref="VistaCatalog" /> keeps its one vista. A second row needs a second capture.
+	///         Nothing generalises a scene's numbers: the token, the script, the actors, every waypoint and, where the
+	///         server's own region script decides it, the spot that asks are per-scene content read off one capture
+	///         window, which is why this is a catalog of measured rows, in the shape <see cref="VistaCatalog" /> keeps
+	///         its one vista. A new row needs a capture of its scene.
 	///     </para>
 	/// </remarks>
 	public static class QuestCutsceneCatalog
@@ -49,10 +50,17 @@ namespace Faolan.Core.Progression
 		/// </summary>
 		public const string WalkCue = "Walk";
 
+		/// <summary>
+		///     The client message that ends the Ulric and Quesado scene: its script sends it once Quesado's last line has
+		///     played, about 73.5 s after the Play answer.
+		/// </summary>
+		public const string LeaveCue = "Leave";
+
 		/// <summary>Every scene we hold measured data for, by the goal that triggers it.</summary>
 		public static readonly ImmutableDictionary<uint, QuestCutscene> Scenes = new[]
 		{
-			AriasIsTaken()
+			AriasIsTaken(),
+			UlricAndQuesado()
 		}.ToImmutableDictionary(s => s.GoalId);
 
 		/// <summary>The cutscene goal <paramref name="goalId" /> plays, or null when it plays none.</summary>
@@ -137,6 +145,54 @@ namespace Faolan.Core.Progression
 					new(WalkCue, 18.0f, new SceneEnd())
 				]);
 		}
+
+		/// <summary>
+		///     The Traitor (11179) "Eavesdrop on Quesado", night Tortage (4022): from a balcony above the alley the player
+		///     overhears Ulric and Quesado fall out over Strom's money. Every value below is from a level 1-10 barbarian
+		///     capture, frames 73966-74413, timed from the client's Play answer (frame 74143).
+		/// </summary>
+		/// <remarks>
+		///     The server moves nobody: the two stand on their placements, and the client's camera script and subtitles are
+		///     the whole scene. The server stops the player and turns them toward the alley as the script starts (frame
+		///     74182), and quits Ulric and Quesado 3.24 s after the client's "Leave" (frame 74406; Quesado follows 1.2 s
+		///     later in the capture, both here).
+		///     <para>
+		///         The ask is not the goal's 40-unit marker circle. No client trigger volume covers the spot, so it is the
+		///         server's region script, and the capture bounds it: the question went out the moment the player stepped
+		///         off the ladder onto the balcony at (970.9, 163.4, 667.5), while the roof above, 5.9 units from there,
+		///         and the alley below never asked. The setup, the scene's asset preload and a short client cinematic, went
+		///         out 18 s earlier, as the player crossed from 13.1 to 12.4 units of that spot on the roof.
+		///     </para>
+		/// </remarks>
+		private static QuestCutscene UlricAndQuesado()
+		{
+			const string ulric = "Ulric", quesado = "Quesado";
+			var balcony = new Vector3(970.8961f, 163.37308f, 667.4793f);
+
+			return new QuestCutscene("Ulric and Quesado", 1767, 4022,
+				"<remoteformat token=\"playorskip(36)|setup(2)|UlricAndQuesado\" category=\"50023\" key=\"P?&#36;MLl/6H@Gj8&#39;0dxJWz\" knubot=\"0\"  ></remoteformat>",
+				7068269, 13094238, 144807,
+				[
+					// In the order the script's params name them: "Ulric=…;Quesado=…".
+					new QuestCutsceneActor(ulric, 8068, new Vector3(960.779f, 153.75566f, 670.793f), "Ulric"),
+					new QuestCutsceneActor(quesado, 5642, new Vector3(959.107f, 153.72246f, 670.389f), "Quesado")
+				],
+				[
+					// The script starts, and the player is stopped and turned toward the alley (frames 74177-74182).
+					new(null, 0.1f, new SceneStartScript()),
+					new(null, 0.1f, new ScenePlayerStop()),
+					new(null, 0.1f, new ScenePlayerFace(new Quaternion(0f, -0.62307298f, 0f, 0.78216362f))),
+
+					// The client's "Leave": the two leave the player's view (frame 74406).
+					new(LeaveCue, 3.24f, new SceneEnd())
+				])
+			{
+				Trigger = new SceneTrigger(balcony, 3f),
+				Setup = new SceneSetup(balcony, 12.75f,
+					"<remoteformat token=\"playorskip(52)|setup(2)|UlricAndQuesado\" category=\"50023\" key=\"YcR+y!gP^0/&#36;]valnK!6\" knubot=\"0\"  ></remoteformat>",
+					7068269, 13093209, 3737422)
+			};
+		}
 	}
 
 	/// <summary>One in-world quest cutscene, as the capture states it.</summary>
@@ -165,7 +221,27 @@ namespace Faolan.Core.Progression
 	{
 		/// <summary>The client messages that cue steps, beyond the scene's start.</summary>
 		public ImmutableArray<string> Cues => [.. Steps.Select(s => s.Cue).OfType<string>().Distinct()];
+
+		/// <summary>
+		///     Where the question is asked, when the server's region script measures it rather than the goal's marker
+		///     circle; null for the marker.
+		/// </summary>
+		public SceneTrigger? Trigger { get; init; }
+
+		/// <summary>The scene's setup, sent once as the player draws near the trigger, or null for none.</summary>
+		public SceneSetup? Setup { get; init; }
 	}
+
+	/// <summary>A sphere the player must be inside: the measured spot and how far from it still counts.</summary>
+	public sealed record SceneTrigger(Vector3 Center, float Radius);
+
+	/// <summary>
+	///     A scene's setup: the <c>ScryScriptIIR PreloadAssets</c> with its own remoteformat and id pair, then the client
+	///     script group it starts (<c>StartScriptGroupOnClient</c>), sent once when the player is within
+	///     <paramref name="Radius" /> of <paramref name="Center" /> while the goal is open. <paramref name="ScriptGroupId" /> is
+	///     the group id as the timeline names it; the wire carries it zigzag-encoded.
+	/// </summary>
+	public sealed record SceneSetup(Vector3 Center, float Radius, string PreloadToken, uint PreloadIdType, uint PreloadIdInstance, uint ScriptGroupId);
 
 	/// <summary>One NPC a scene moves.</summary>
 	/// <param name="Key">The scene's own name for it, which every step uses.</param>
@@ -209,6 +285,12 @@ namespace Faolan.Core.Progression
 
 	/// <summary>An actor plays an emote for its own length.</summary>
 	public sealed record SceneEmote(string Actor, uint AnimationId, uint DurationCentiseconds) : SceneAction;
+
+	/// <summary>The player is stopped where they stand, facing as they were.</summary>
+	public sealed record ScenePlayerStop : SceneAction;
+
+	/// <summary>The player is turned where they stand.</summary>
+	public sealed record ScenePlayerFace(Quaternion Facing) : SceneAction;
 
 	/// <summary>An actor runs a behaviour-control action.</summary>
 	public sealed record SceneBehavior(string Actor, uint BehaviorId) : SceneAction;

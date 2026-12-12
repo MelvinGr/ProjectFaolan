@@ -1081,9 +1081,9 @@ confronts Arias on the docks and leads him away. The goal completes on the answe
 to Spirited Away (11177) in the same burst. A level 1-10 barbarian capture, frames 68324-68773; the token names the
 mechanism, `playorskip(44)|cutscenetrigger(2)|RogueAriasRegionScript`.
 
-`QuestCutsceneCatalog` holds the one measured scene: the question's remoteformat and the id pair the answer echoes,
-the client scry script, the four actors (found live by type and the nearest placement), and the server's timeline.
-`QuestCutsceneService` runs it:
+`QuestCutsceneCatalog` holds the measured scenes: the question's remoteformat and the id pair the answer echoes, the
+client scry script, the actors (found live by type and the nearest placement), and the server's timeline.
+`QuestCutsceneService` runs them:
 
 - **The ask replaces the solve.** `QuestProgressionService.CheckReachGoals` hands a goal with a scene to `TryAsk`.
   The listener routes the client's `PlayOrSkipResult*` to the service, solves the goal, then starts the scene.
@@ -1096,7 +1096,7 @@ the client scry script, the four actors (found live by type and the nearest plac
   Then the actors' walks (MoveTask lists of path legs), turns, Arias's emote and the `ScriptMessage`s "Stop" and
   "ApproachArias" follow at the captured offsets. The client answers "Walk" when its camera has played the lines.
   That cues the formation walk away, and 18 s later the scene ends: the actors leave the player's view and go home.
-  A scene whose client never sends "Walk" ends 90 s after it started.
+  A scene whose client never sends its closing cue ends 120 s after it started.
 - **The lines are the client's.** It asks for each subtitle with `PlayStockphraseAsSubtitle`, answered from
   `StockPhrases` as for the create-world intro. The request names its speaker, and the token is numbered within that
   speaker: Arias's `{stock_50}` is "Stay back", Kalanthes's is the beach speech (knubot 245 and 388, frames 68509 and
@@ -1107,6 +1107,23 @@ The escort walking in formation behind its leader is the scene's own binding, wh
 `NpcFollowPairs` row. Stored per type, it walked every Red Hand Sentry on the docks after its neighbour and onto the
 roofs. Likewise the leader's captured walk is the scene's, not a patrol: retail's leader stands on his spot until the
 answer. Every record the scene sends is byte-exact against the capture (`QuestCutsceneTests`).
+
+The Traitor's "Eavesdrop on Quesado" (11179, goal 1767) is the second scene, from the same capture, frames
+73966-74413; its token is `playorskip(36)|setup(2)|UlricAndQuesado`. It differs from Arias in three ways:
+
+- **It asks on one spot.** No client trigger volume covers it, so the spot is the server's region script, and the
+  goal's 40-unit marker circle would ask from the alley below or the roof above. Retail asked the moment the player
+  stepped off the ladder onto the balcony at (970.9, 163.4, 667.5), and never on the roof 5.9 units above it. The
+  catalog row carries that spot as a 3-unit sphere (`SceneTrigger`), which `LoadReachGoals` uses in place of the
+  marker.
+- **It has a setup.** 18 s before the question, as the player crossed from 13.1 to 12.4 units of the balcony on the
+  roof, retail sent a `PreloadAssets` with its own token and id pair and started client script group 3737422; the
+  client played a 7.5 s cinematic of its own. `SceneSetup` sends both once per session (`TrySetup`, on every move
+  for each open reach goal).
+- **The server moves nobody.** Ulric and Quesado stand on their placements; the camera script and the six subtitle
+  lines (`{stock_49}`-`{stock_51}` Ulric's, `{stock_113}`-`{stock_115}` Quesado's) are the scene. As the script
+  starts the server stops the player and turns them toward the alley, and 3.24 s after the client's "Leave" the
+  two leave the player's view (`UlricAndQuesadoCutsceneTests`).
 
 ## Wiring is bootstrap-only
 

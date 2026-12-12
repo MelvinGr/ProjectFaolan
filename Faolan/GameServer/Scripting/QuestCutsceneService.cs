@@ -45,9 +45,9 @@ namespace Faolan.GameServer.Scripting
 
 		/// <summary>
 		///     A scene whose client never sends its cue is closed this long after it started, so its actors are not held
-		///     forever. Retail's scene runs 46 s from the answer to the actors' quit.
+		///     forever. Retail's longest scene, Ulric and Quesado, runs 77 s from the answer to the actors' quit.
 		/// </summary>
-		internal static readonly TimeSpan SceneTimeout = TimeSpan.FromSeconds(90);
+		internal static readonly TimeSpan SceneTimeout = TimeSpan.FromSeconds(120);
 
 		// The scenes that have started and not ended. An end can come from the timeline or the timeout, and only the first
 		// may release the actors; a step of an ended scene does nothing.
@@ -69,6 +69,23 @@ namespace Faolan.GameServer.Scripting
 			await WorldIir.Send(client, BuildQuestion(client.Session.Character.Id, scene));
 			logger.LogInformation("Cutscene: asked {Player} to play '{Scene}' (goal {Goal}).", client.Session.Character.Name, scene.Name, goalId);
 			return true;
+		}
+
+		/// <summary>
+		///     Sends goal <paramref name="goalId" />'s scene setup once, the first time the player is within its radius
+		///     while the goal is open. Called on every move for each open reach goal; a goal without a setup costs one
+		///     lookup.
+		/// </summary>
+		public async Task TrySetup(INetworkClient client, uint goalId, Vector3 position)
+		{
+			if (QuestCutsceneCatalog.ForGoal(goalId) is not { Setup: { } setup } scene ||
+			    Vector3.DistanceSquared(position, setup.Center) > setup.Radius * setup.Radius ||
+			    !client.Session.QuestCutsceneSetups.Add(goalId))
+				return;
+
+			foreach (var record in BuildSetup(client.Session.Character.Id, setup))
+				await WorldIir.Send(client, record);
+			logger.LogInformation("Cutscene: set up '{Scene}' for {Player} (goal {Goal}).", scene.Name, client.Session.Character.Name, goalId);
 		}
 
 		/// <summary>
@@ -241,6 +258,24 @@ namespace Faolan.GameServer.Scripting
 					break;
 				}
 
+				case ScenePlayerStop:
+				{
+					if (sim.PlayerWorldEntity(client) is { } player)
+						await ToPlayerAndWatchers(client, zone, player, StopCodec.Build(player.Handle, player.Position, player.Rotation));
+					break;
+				}
+
+				case ScenePlayerFace face:
+				{
+					if (sim.PlayerWorldEntity(client) is { } player)
+					{
+						player.Rotation = face.Facing;
+						await ToPlayerAndWatchers(client, zone, player, BuildPlayerFace(player.Handle, player.Position, face.Facing));
+					}
+
+					break;
+				}
+
 				case SceneMessage message:
 				{
 					await ToPlayer(client, ScryScriptCodec.Build(client.Session.Character.Id, message.Text));
@@ -302,6 +337,17 @@ namespace Faolan.GameServer.Scripting
 			return client.Session.Character == null ? Task.CompletedTask : WorldIir.Send(client, record);
 		}
 
+		// A record about the scene's player: to them, and to anyone else who has them in view.
+		private static async Task ToPlayerAndWatchers(INetworkClient client, Zone zone, WorldEntity player, byte[] record)
+		{
+			await ToPlayer(client, record);
+			foreach (var viewer in zone.PlayersInRange(player.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer != player && viewer.Client != null && viewer.Knowledge.Known.Contains(player.Handle))
+					await WorldIir.Send(viewer.Client, record);
+			}
+		}
+
 		// To every player who has the actor: the scene's own player, and anyone else on the quest standing by.
 		private static async Task ToViewers(Zone zone, WorldEntity npc, byte[] record)
 		{
@@ -317,6 +363,23 @@ namespace Faolan.GameServer.Scripting
 		{
 			return ScryScriptCodec.Build(player, scene.PlayOrSkipToken, (uint)ProtoScryScriptIIR.Type.PlayOrSkipQuestion, f6Field1: scene.QuestionIdType,
 				f6Field2: scene.QuestionIdInstance);
+		}
+
+		/// <summary>A scene's setup: the asset preload with its remoteformat and id pair, then the script group it starts.</summary>
+		internal static byte[][] BuildSetup(uint player, SceneSetup setup)
+		{
+			return
+			[
+				ScryScriptCodec.Build(player, setup.PreloadToken, (uint)ProtoScryScriptIIR.Type.PreloadAssets, f6Field1: setup.PreloadIdType,
+					f6Field2: setup.PreloadIdInstance),
+				ScryScriptCodec.Build(player, setup.ScriptGroupId * 2) // the builder takes the zigzag wire value
+			];
+		}
+
+		/// <summary>The player turned where they stand: a MoveTask rotate on their own handle.</summary>
+		internal static byte[] BuildPlayerFace(uint player, Vector3 position, Quaternion facing)
+		{
+			return MoveTaskCodec.Build(new MoveTaskIIR(player, position, MoveTaskNodes.Rotate(position, facing)));
 		}
 
 		/// <summary>The camera script's start, naming the actors the script knows by their live handles.</summary>
