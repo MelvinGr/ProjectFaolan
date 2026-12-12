@@ -1017,6 +1017,19 @@ namespace Faolan.GameServer.Dialogue
 		{
 			var held = (await _database.GetCharacterQuests(character.Id)).Select(q => q.QuestId).ToHashSet();
 			var (_, graph) = await _database.GetConversationGraph(npcTemplateId);
+			var granted = graph.Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
+			var defs = (await _database.GetQuestDefinitions(granted)).ToDictionary(d => d.QuestId);
+			return AnyStateGreeting(eligible, graph, held, defs, character.Level);
+		}
+
+		/// <summary>
+		///     The choice <see cref="AnyStateGreeting(ConversationEntry[], uint, Character)" /> makes, over loaded data, so
+		///     the quest marker makes the same one (<c>QuestMarkerResolver</c>).
+		/// </summary>
+		/// <param name="defs">The definition of every quest the NPC's dialogue grants.</param>
+		internal static ConversationEntry? AnyStateGreeting(ConversationEntry[] eligible, IReadOnlyCollection<ConversationEdge> graph, IReadOnlySet<uint> held,
+			IReadOnlyDictionary<uint, QuestDefinition> defs, uint playerLevel)
+		{
 			ConversationEntry? best = null;
 			var bestOpen = -1;
 			foreach (var root in eligible.Where(r => r.ConditionGoalId == null))
@@ -1036,14 +1049,14 @@ namespace Faolan.GameServer.Dialogue
 					if (fresh.Length == 0)
 						continue;
 
-					var defs = await _database.GetQuestDefinitions(fresh);
-					if (defs.Length != fresh.Length || defs.Any(d => d.ChainHeadQuestId != 0 && d.ChainHeadQuestId != d.QuestId))
+					var freshDefs = fresh.Select(q => defs.GetValueOrDefault(q)).ToArray();
+					if (freshDefs.Any(d => d == null || (d.ChainHeadQuestId != 0 && d.ChainHeadQuestId != d.QuestId)))
 					{
 						fit = false;
 						break;
 					}
 
-					if (defs.Any(d => !(d.ChainHeadQuestId == d.QuestId && QuestMarkerResolver.AboveLitBand(character.Level, d.Level))))
+					if (freshDefs.Any(d => !(d!.ChainHeadQuestId == d.QuestId && QuestMarkerResolver.AboveLitBand(playerLevel, d.Level))))
 						open++;
 				}
 

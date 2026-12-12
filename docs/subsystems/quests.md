@@ -938,7 +938,9 @@ option a screen displays but no capture clicked there - Sancha's Tortage greetin
 way) and any grant it cannot reach
 counts as outstanding but not offerable. Laranga is the same case: once "Stalkers in the Wild" (12938) is held, his
 Tortage greeting offers nothing, so "Brutal Pirates" (14013) keeps him silver. A grant no root reaches under any quest
-state is a harvest gap and is not counted.
+state is a harvest gap and is not counted. For a player past every state captured for the NPC, the dialogue serves a
+greeting of offers alone (`ConversationService.AnyStateGreeting`, see `docs/subsystems/knubot-conversation-packets.md`),
+and the walk takes that greeting as an opening too, so a giver greeting with an offer the player can take wears gold.
 
 **Necessary, not sufficient.** Being in an untouched line only lights an NPC 20% of the time, so level is
 the second gate rather than a replacement — and neither cutoff can be narrowed further here, since picking a

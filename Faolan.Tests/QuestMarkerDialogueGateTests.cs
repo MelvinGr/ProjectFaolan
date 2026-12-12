@@ -88,6 +88,24 @@ namespace Faolan.Tests
 			Assert.Empty(QuestMarkerResolver.DialogueGatedGrants(roots, edges, [], Tortage));
 		}
 
+		// Past every captured state the dialogue serves a greeting of offers alone (ConversationService.AnyStateGreeting);
+		// the marker walks that greeting too, so a quest it offers is in reach and the giver wears the gold marker. Laranga
+		// greeted nobody who had finished The Hidden Path, and his marker stayed grey over offers he now makes.
+		[Fact]
+		public void TheGreetingServedPastTheGates_IsWalkedAsAnOpening()
+		{
+			const uint HiddenPath = 10286, Bushwhacking = 10359;
+			ConversationEntry[] roots =
+			[
+				new ConversationEntry { NodeId = 10, ConditionQuestId = HiddenPath, ConditionQuestState = QuestState.Active, MapId = Tortage },
+				new ConversationEntry { NodeId = 20, ConditionQuestId = 11176, ConditionQuestState = QuestState.Active, MapId = Tortage }
+			];
+			ConversationEdge[] edges = [new ConversationEdge { FromNodeId = 20, OptionId = 17637, ToNodeId = 21, GrantQuestId = Bushwhacking }];
+
+			Assert.Equal([Bushwhacking], QuestMarkerResolver.DialogueGatedGrants(roots, edges, [], Tortage).ToArray());
+			Assert.Empty(QuestMarkerResolver.DialogueGatedGrants(roots, edges, [], Tortage, pastTheGates: 20));
+		}
+
 		// A grant no root reaches at all is a harvest gap, never reported.
 		[Fact]
 		public void AnOrphanGrant_IsNeverReported()
