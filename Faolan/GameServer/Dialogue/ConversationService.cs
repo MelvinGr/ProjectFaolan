@@ -417,6 +417,12 @@ namespace Faolan.GameServer.Dialogue
 		}
 
 		/// <summary>
+		///     A greeting slower than this is logged as a warning, so a talk that seems to hang can be told apart from one
+		///     the server never answered.
+		/// </summary>
+		private const int SlowGreetingMs = 250;
+
+		/// <summary>
 		///     Starts an NPC conversation from its greeting: routes by the clicked NPC's stable template id - handles are
 		///     session-volatile and display names are ambiguous - to the NPC's Talk root, and serves the screen it opens on.
 		/// </summary>
@@ -451,24 +457,18 @@ namespace Faolan.GameServer.Dialogue
 				return true;
 			}
 
-			// Absorb the reflexive greeting the client re-fires right after a close: it keeps the NPC targeted and
-			// re-talks with no new SelectDeselect. Suppressed until the player re-selects the NPC, so a deliberate
-			// re-talk still opens. This is what makes an unknown path exit and stay exited rather than instantly
-			// re-triggering.
-			if (clickedNpcHandle != 0 && client.Session.ConversationEndedNpcHandle == clickedNpcHandle)
-			{
-				_logger.LogInformation("Conversation: suppressed the reflexive post-close greeting for NPC 0x{NpcTemplate:X} (re-select to talk again).", clickedNpcHandle);
-				return true;
-			}
-
 			if (!client.Session.SpawnedNpcTemplatesByHandle.TryGetValue(clickedNpcHandle, out var npcTemplateId))
 				return false; // unknown NPC (not spawned this session) -> create-world scripted intro fallback
 
 			// Pick the greeting in the player's current, pre-completion quest state so a talk stage shows its own
 			// dialogue: Casilda's "I'll protect you now" one-off is gated on HasQuest(13480), so it must be picked while
 			// 13480 is still active.
+			var clock = System.Diagnostics.Stopwatch.StartNew();
 			if (await OpenRoot(client, npcTemplateId, ConversationTrigger.Talk, null, clickedNpcHandle) is not { } opened)
 				return false;
+
+			if (clock.ElapsedMilliseconds >= SlowGreetingMs)
+				_logger.LogWarning("Conversation: greeting for NPC 0x{Npc:X} (template {Template}) took {Ms} ms to serve.", clickedNpcHandle, npcTemplateId, clock.ElapsedMilliseconds);
 
 			// Serve first, complete after. Both quest-completion paths run here, once the text is on the wire, because
 			// that is the order retail sends them in. Two independent captures agree, on different characters and
@@ -1713,12 +1713,6 @@ namespace Faolan.GameServer.Dialogue
 		/// <remarks>Leaving the state set lets a stale conversation be re-entered.</remarks>
 		public static void EndConversation(INetworkClient client)
 		{
-			// Remember which NPC was just closed, so the reflexive post-close greeting - which the client re-fires with
-			// no new SelectDeselect - is absorbed rather than re-opening the dialogue. Cleared when the player
-			// re-selects an NPC, which is genuine intent to talk again.
-			if (client.Session.ConversationNpcHandle is not null)
-				client.Session.ConversationEndedNpcHandle = client.Session.ConversationNpcHandle;
-
 			client.Session.ConversationNodeId = null;
 			client.Session.ConversationOptions = [];
 			client.Session.ConversationNpcName = null!;

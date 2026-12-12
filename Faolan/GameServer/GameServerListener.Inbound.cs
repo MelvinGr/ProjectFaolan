@@ -210,9 +210,6 @@ namespace Faolan.GameServer
 
 					var targetHandle = lookAt.Target;
 					client.Session.SelectedTargetHandle = targetHandle;
-					// A (re-)select is genuine intent to interact - lift the post-close greeting suppression so a
-					// deliberate re-talk opens (the reflexive post-close greeting carries no SelectDeselect).
-					client.Session.ConversationEndedNpcHandle = null;
 
 					Logger.LogInformation("SelectDeselect: subject 0x{Subject:X8} -> target 0x{Target:X8} (trailers {A}/{B})", lookAt.Subject, targetHandle, lookAt.TrailerA, lookAt.TrailerB);
 
