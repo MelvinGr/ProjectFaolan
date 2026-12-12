@@ -850,9 +850,9 @@ namespace Faolan.Tests
 			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 14499 && r.OptionId == 19655 && r.QuestId == 10607, ct));
 		}
 
-		// Laranga offers his city quests only once he has let the player in: no capture shows Bushwhacking, Stalkers in the
-		// Wild or The Unwritten Law on his menu before then. The Barmaid (10287) is granted at that moment; The Guard (10286)
-		// is not the marker, since it is held active from Turach's hand-in to the gate.
+		// Laranga offers his city quests only once Tina has his letter: no capture shows Bushwhacking, Stalkers in the Wild
+		// or The Unwritten Law on his menu before The Barmaid's (10287) first goal is met, and the 5-10 bear shaman capture
+		// shows them while its second goal is still open.
 		[Fact]
 		public async Task Laranga_HoldsHisCityQuests_UntilHeLetsThePlayerIn()
 		{
@@ -860,7 +860,7 @@ namespace Faolan.Tests
 			var ct = TestContext.Current.CancellationToken;
 
 			foreach (var option in new uint[] { 17637, 10137, 14659 })
-				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 956 && r.OptionId == option && r.QuestId == 10287, ct), $"option {option}");
+				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 956 && r.OptionId == option && r.QuestId == 10287 && r.AfterFirstGoal, ct), $"option {option}");
 		}
 
 		// Turach, outside the gate, offers his city quests only once Laranga has let the player in: every capture walks
@@ -874,6 +874,18 @@ namespace Faolan.Tests
 
 			foreach (var option in new uint[] { 8156, 8431 })
 				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 951 && r.OptionId == option && r.QuestId == 10287, ct), $"option {option}");
+		}
+
+		// Ninus, like Turach, offers his quests only once Laranga has let the player in: every capture that talks to him is
+		// past the gate, with The Barmaid (10287) already granted.
+		[Fact]
+		public async Task Ninus_HoldsHisQuests_UntilLarangaLetsThePlayerIn()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			foreach (var option in new uint[] { 14643, 14648, 1300, 2129, 8780 })
+				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 2485 && r.OptionId == option && r.QuestId == 10287, ct), $"option {option}");
 		}
 
 		// Laranga draws his greeting line at random (a level 1-10 barbarian capture greets Welcome, Greetings, then Welcome

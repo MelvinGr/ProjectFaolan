@@ -770,14 +770,22 @@ namespace Faolan.GameServer.Dialogue
 		{
 			var offered = options.ToList();
 			var blocked = new HashSet<uint>(WithdrawnOptions(offered, withdrawals, quests));
-			var taken = quests.Select(q => q.QuestId).ToHashSet();
 			foreach (var option in requirements.GroupBy(r => r.OptionId))
 			{
-				if (offered.Contains(option.Key) && !option.Any(r => taken.Contains(r.QuestId)))
+				if (offered.Contains(option.Key) && !option.Any(r => quests.Any(q => q.QuestId == r.QuestId && (!r.AfterFirstGoal || PastFirstGoal(q)))))
 					blocked.Add(option.Key);
 			}
 
 			return blocked;
+		}
+
+		/// <summary>
+		///     Whether a held quest's first goal is met: its progress, which the quest row carries for that goal, has reached
+		///     the count, or the quest is done.
+		/// </summary>
+		private static bool PastFirstGoal(CharacterQuest quest)
+		{
+			return quest.State == QuestState.Completed || quest.GoalProgress >= Math.Max(quest.GoalRequired, 1);
 		}
 
 		internal static IEnumerable<uint> WithdrawnOptions(IReadOnlyList<uint> offered, IEnumerable<ConversationOptionWithdrawal> withdrawals,

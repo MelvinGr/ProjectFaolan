@@ -82,6 +82,19 @@ namespace Faolan.Tests
 			Assert.Empty(ConversationService.BlockedOptions(offered, [], blockade, [new CharacterQuest { QuestId = 10607, State = QuestState.Completed }]));
 		}
 
+		// Laranga's city quests wait for Tina to have his letter, The Barmaid's (10287) first goal: holding the quest is not
+		// enough until that goal is met, and a completed quest has met it.
+		[Fact]
+		public void AnOptionAfterAFirstGoal_IsBlockedUntilThatGoalIsMet()
+		{
+			uint[] offered = [17637, 0];
+			ConversationOptionRequirement[] letter = [new() { NpcTemplateId = 956, OptionId = 17637, QuestId = 10287, AfterFirstGoal = true }];
+
+			Assert.Equal([17637u], ConversationService.BlockedOptions(offered, [], letter, [new CharacterQuest { QuestId = 10287, State = QuestState.Active, GoalRequired = 1 }]).ToArray());
+			Assert.Empty(ConversationService.BlockedOptions(offered, [], letter, [new CharacterQuest { QuestId = 10287, State = QuestState.Active, GoalProgress = 1, GoalRequired = 1 }]));
+			Assert.Empty(ConversationService.BlockedOptions(offered, [], letter, [new CharacterQuest { QuestId = 10287, State = QuestState.Completed }]));
+		}
+
 		// A withdrawn option leaves the menu only while the player holds its quest in its state.
 		[Fact]
 		public void AWithdrawnOption_LeavesOnlyAtItsQuestState()
