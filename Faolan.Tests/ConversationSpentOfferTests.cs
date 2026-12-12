@@ -40,6 +40,45 @@ namespace Faolan.Tests
 			Assert.Equal([2674u, 20141u, 20144u], seen.Order().ToArray());
 		}
 
+		// Laranga, once The Pict Threat (12938) is taken: the greeting stored for that state carries only the withdrawn
+		// Nadini option and Goodbye, and retail still offers the rest (a level 1-10 barbarian capture, frame 47621). The
+		// greeting captured under Paranoia (11176) is the fullest; its offers start chains, so it is served and trimmed.
+		[Fact]
+		public void AGreetingOfOnlyBlockedOptions_IsWidenedToTheFullestMenu()
+		{
+			const uint Laranga = 956, Bushwhacking = 10359, Stalkers = 12938, BrutalPirates = 14013;
+			var pictGreeting = new ConversationEntry { NodeId = 1, ConditionQuestId = Stalkers, ConditionQuestState = QuestState.Active,
+				Node = new ConversationNode { Id = 1, ContentKey = "50002:20141,50001:1061,50001:0" } };
+			var paranoiaGreeting = new ConversationEntry { NodeId = 2, ConditionQuestId = 11176, ConditionQuestState = QuestState.Active,
+				Node = new ConversationNode { Id = 2, ContentKey = "50002:20143,50001:17637,50001:10137,50001:14659,50001:0" } };
+			var edges = new Dictionary<uint, ConversationEdge[]>
+			{
+				[2] =
+				[
+					new ConversationEdge { FromNodeId = 2, OptionId = 17637, ToNodeId = 3, GrantQuestId = Bushwhacking },
+					new ConversationEdge { FromNodeId = 2, OptionId = 10137, ToNodeId = 4, GrantQuestId = Stalkers },
+					new ConversationEdge { FromNodeId = 2, OptionId = 14659, ToNodeId = 5, GrantQuestId = BrutalPirates }
+				]
+			};
+			var defs = new[] { Bushwhacking, Stalkers, BrutalPirates, 11176u }.ToDictionary(q => q, q => new QuestDefinition { QuestId = q, ChainHeadQuestId = q });
+			ConversationEntry[] eligible = [pictGreeting, paranoiaGreeting];
+
+			Assert.Same(pictGreeting, ConversationService.FullestMenu(pictGreeting, eligible, edges, defs, new HashSet<uint>(), Laranga, "Laranga"));
+			Assert.Same(paranoiaGreeting, ConversationService.FullestMenu(pictGreeting, eligible, edges, defs, new HashSet<uint> { 1061 }, Laranga, "Laranga"));
+		}
+
+		// Idogbe's "Hurt by the blockade, friend?" waits on Traces of the Past (10607) having been taken.
+		[Fact]
+		public void AnOptionWithARequirement_IsBlockedUntilItsQuestIsTaken()
+		{
+			ConversationOptionRequirement[] blockade = [new ConversationOptionRequirement { NpcTemplateId = 14499, OptionId = 19655, QuestId = 10607 }];
+			uint[] offered = [19655, 19671, 0];
+
+			Assert.Equal([19655u], ConversationService.BlockedOptions(offered, [], blockade, []).ToArray());
+			Assert.Empty(ConversationService.BlockedOptions(offered, [], blockade, [new CharacterQuest { QuestId = 10607, State = QuestState.Active }]));
+			Assert.Empty(ConversationService.BlockedOptions(offered, [], blockade, [new CharacterQuest { QuestId = 10607, State = QuestState.Completed }]));
+		}
+
 		// A withdrawn option leaves the menu only while the player holds its quest in its state.
 		[Fact]
 		public void AWithdrawnOption_LeavesOnlyAtItsQuestState()

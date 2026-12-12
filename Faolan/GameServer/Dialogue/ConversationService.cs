@@ -678,7 +678,7 @@ namespace Faolan.GameServer.Dialogue
 		/// <summary>
 		///     The options of a screen the player is not offered now: offers of quests already held
 		///     (<see cref="SpentOffers" />) or above the player's level (<see cref="OffersAboveLevel" />), and options the NPC
-		///     withdraws at the player's quest state (<see cref="WithdrawnOptions" />).
+		///     withdraws or holds back at the player's quest state (<see cref="BlockedOptions" />).
 		/// </summary>
 		private async Task<IReadOnlySet<uint>> UnavailableOffersFor(Character character, ConversationNode node, IReadOnlyList<uint> offered)
 		{
@@ -687,7 +687,8 @@ namespace Faolan.GameServer.Dialogue
 			var quests = await _database.GetCharacterQuests(character.Id);
 			var held = quests.Select(q => q.QuestId).ToHashSet();
 			var unavailable = new HashSet<uint>(SpentOffers(nodeId, offered, edges, held));
-			unavailable.UnionWith(WithdrawnOptions(offered, await _database.GetConversationOptionWithdrawals(node.NpcTemplateId), quests));
+			unavailable.UnionWith(BlockedOptions(offered, await _database.GetConversationOptionWithdrawals(node.NpcTemplateId),
+				await _database.GetConversationOptionRequirements(node.NpcTemplateId), quests));
 
 			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
 			if (granted.Length > 0)
@@ -740,6 +741,26 @@ namespace Faolan.GameServer.Dialogue
 		///     state. A greeting is one captured menu, so it carries options the capturing player still had; Laranga's "I'm
 		///     looking for Nadini." rides on greetings captured before the quest Nadini was done.
 		/// </summary>
+		/// <summary>
+		///     The options the player is not offered at their quest state: those a <see cref="ConversationOptionWithdrawal" />
+		///     takes away (<see cref="WithdrawnOptions" />), and those a <see cref="ConversationOptionRequirement" /> holds
+		///     back until a quest they have not taken.
+		/// </summary>
+		internal static IReadOnlySet<uint> BlockedOptions(IEnumerable<uint> options, IEnumerable<ConversationOptionWithdrawal> withdrawals,
+			IEnumerable<ConversationOptionRequirement> requirements, IReadOnlyCollection<CharacterQuest> quests)
+		{
+			var offered = options.ToList();
+			var blocked = new HashSet<uint>(WithdrawnOptions(offered, withdrawals, quests));
+			var taken = quests.Select(q => q.QuestId).ToHashSet();
+			foreach (var option in requirements.GroupBy(r => r.OptionId))
+			{
+				if (offered.Contains(option.Key) && !option.Any(r => taken.Contains(r.QuestId)))
+					blocked.Add(option.Key);
+			}
+
+			return blocked;
+		}
+
 		internal static IEnumerable<uint> WithdrawnOptions(IReadOnlyList<uint> offered, IEnumerable<ConversationOptionWithdrawal> withdrawals,
 			IEnumerable<CharacterQuest> quests)
 		{
@@ -967,26 +988,21 @@ namespace Faolan.GameServer.Dialogue
 
 		/// <summary>
 		///     The fullest captured variant of a greeting that was chosen by default or by a quest with no business with
-		///     this NPC: another such root whose options include every one of the chosen root's and add only offers of
-		///     quests that start a chain and that a greeting the player already qualifies for leads to. Its offers are then
-		///     trimmed per player (<see cref="UnavailableOffersFor" />).
+		///     this NPC: another such root whose options include every one of the chosen root's that the player can be
+		///     offered, and add only offers of quests that start a chain. Its offers are then trimmed per player
+		///     (<see cref="UnavailableOffersFor" />).
 		/// </summary>
 		/// <remarks>
 		///     Retail builds a quest giver's menu from the quests the player can take, and each capture caught one state of
 		///     it. Idogbe offers "Hurt by the blockade, friend?" (14792), "You look thoughtful, merchant." (14795), both, or
-		///     neither, by level and by what is already taken (a level 10-13 capture shows both). The variants were stored
-		///     under whatever quest happened to be open, so the one a gate picks is an accident of the capture; the fullest
-		///     one, trimmed, is what retail shows. Only chain-start offers may be added, because a follow-up quest's offer
-		///     waits on its predecessor, which the trim does not check. A greeting chosen by a gate on a quest that concerns
-		///     this NPC, or on a goal, is served as chosen.
-		///     <para>
-		///         A variant can also hold an offer the player's quest state does not unlock: Idogbe's "Hurt by the blockade,
-		///         friend?" hangs off greetings gated on Traces of the Past (10607) in hand, and retail withholds it until
-		///         then (a 5-10 bear shaman capture: his marker goes silver at the 14795 grant and gold again only just
-		///         before 14792 is granted, as <c>QuestMarkerResolver</c> records). So an added offer must lead to quests
-		///         that some greeting the player qualifies for - ungated, or gated on a quest state they hold - already
-		///         reaches.
-		///     </para>
+		///     neither, by level and by what is already taken (a level 10-13 capture shows both); Laranga, once The Pict
+		///     Threat is taken, still offers The Unwritten Law (a level 1-10 barbarian capture, frame 47621), though the
+		///     greeting stored for that state has only "Goodbye!". The variants were stored under whatever quest happened to
+		///     be open, so the one a gate picks is an accident of the capture; the fullest one, trimmed, is what retail
+		///     shows. Only chain-start offers may be added, because a follow-up quest's offer waits on its predecessor, which
+		///     the trim does not check, and an offer the captures show waiting on another quest says so in a
+		///     <see cref="ConversationOptionRequirement" />. A greeting chosen by a gate on a quest that concerns this NPC,
+		///     or on a goal, is served as chosen.
 		/// </remarks>
 		private async Task<ConversationEntry> FullestMenu(ConversationEntry opening, ConversationEntry[] eligible, IReadOnlyCollection<CharacterQuest> quests,
 			uint npcTemplateId, string npcName)
@@ -994,26 +1010,44 @@ namespace Faolan.GameServer.Dialogue
 			if (eligible.Length < 2 || opening.ConditionGoalId != null)
 				return opening;
 
-			var gates = eligible.Select(r => r.ConditionQuestId).OfType<uint>().Distinct().ToArray();
-			var gateDefs = (await _database.GetQuestDefinitions(gates)).ToDictionary(d => d.QuestId);
+			var (_, graph) = await _database.GetConversationGraph(npcTemplateId);
+			var edges = graph.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
+			var ids = eligible.Select(r => r.ConditionQuestId).OfType<uint>().Concat(graph.Select(e => e.GrantQuestId).OfType<uint>()).Distinct().ToArray();
+			var defs = (await _database.GetQuestDefinitions(ids)).ToDictionary(d => d.QuestId);
+			var blocked = BlockedOptions(eligible.SelectMany(r => OptionIdsOf(r.Node.ContentKey)).Distinct(),
+				await _database.GetConversationOptionWithdrawals(npcTemplateId), await _database.GetConversationOptionRequirements(npcTemplateId), quests);
+
+			var best = FullestMenu(opening, eligible, edges, defs, blocked, npcTemplateId, npcName);
+			if (best != opening)
+				_logger.LogInformation("Conversation: npc={Name} ({Template}) serves its fuller greeting 0x{Node:X8} in place of 0x{Chosen:X8}.", npcName, npcTemplateId, best.NodeId,
+					opening.NodeId);
+
+			return best;
+		}
+
+		/// <summary>
+		///     The choice <see cref="FullestMenu(ConversationEntry, ConversationEntry[], IReadOnlyCollection{CharacterQuest}, uint, string)" />
+		///     makes, over loaded data, so the quest marker makes the same one (<c>QuestMarkerResolver</c>).
+		/// </summary>
+		/// <param name="edges">The NPC's branches by the screen they leave.</param>
+		/// <param name="defs">The definitions of the greetings' gate quests and of every quest the NPC grants.</param>
+		/// <param name="blocked">The options the player is not offered (<see cref="BlockedOptions" />).</param>
+		internal static ConversationEntry FullestMenu(ConversationEntry opening, ConversationEntry[] eligible, IReadOnlyDictionary<uint, ConversationEdge[]> edges,
+			IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlySet<uint> blocked, uint npcTemplateId, string npcName)
+		{
+			if (eligible.Length < 2 || opening.ConditionGoalId != null)
+				return opening;
+
 			bool Incidental(ConversationEntry r)
 			{
 				return r.ConditionGoalId == null &&
-				       (r.ConditionQuestId is not { } quest || !gateDefs.TryGetValue(quest, out var def) || !Concerns(def, npcTemplateId, npcName));
+				       (r.ConditionQuestId is not { } quest || !defs.TryGetValue(quest, out var def) || !Concerns(def, npcTemplateId, npcName));
 			}
 
 			if (!Incidental(opening))
 				return opening;
 
-			// The quests the player's own state can reach: every grant below a greeting they qualify for.
-			var reachable = new HashSet<uint>();
-			foreach (var root in eligible.Where(r => r.ConditionGoalId == null &&
-			                                         (r.ConditionQuestId is not { } gate || quests.Any(q => q.QuestId == gate && q.State == r.ConditionQuestState))))
-			{
-				reachable.UnionWith((await OfferGraphBelow(root.NodeId)).Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>());
-			}
-
-			var mine = OptionIdsOf(opening.Node.ContentKey);
+			var mine = OptionIdsOf(opening.Node.ContentKey).Where(o => !blocked.Contains(o)).ToList();
 			var best = opening;
 			var bestCount = mine.Count;
 			foreach (var other in eligible)
@@ -1021,30 +1055,21 @@ namespace Faolan.GameServer.Dialogue
 				if (other.NodeId == best.NodeId || !Incidental(other))
 					continue;
 
-				var theirs = OptionIdsOf(other.Node.ContentKey);
+				var all = OptionIdsOf(other.Node.ContentKey);
+				var theirs = all.Where(o => !blocked.Contains(o)).ToList();
 				if (theirs.Count <= bestCount || !mine.All(theirs.Contains))
 					continue;
 
-				var edges = await OfferGraphBelow(other.NodeId);
-				var added = theirs.Except(mine).Select(o => OfferGrants(other.NodeId, o, theirs, edges)).ToArray();
+				var added = theirs.Except(mine).Select(o => OfferGrants(other.NodeId, o, all, edges)).ToArray();
 				if (added.Any(g => g is not { Count: > 0 }))
 					continue;
 
-				var addedQuests = added.SelectMany(g => g!).Distinct().ToArray();
-				if (!addedQuests.All(reachable.Contains))
-					continue;
-
-				var defs = await _database.GetQuestDefinitions(addedQuests);
-				if (defs.Length != addedQuests.Length || defs.Any(d => d.ChainHeadQuestId != d.QuestId))
+				if (added.SelectMany(g => g!).Distinct().Any(q => !defs.TryGetValue(q, out var d) || d.ChainHeadQuestId != d.QuestId))
 					continue;
 
 				best = other;
 				bestCount = theirs.Count;
 			}
-
-			if (best != opening)
-				_logger.LogInformation("Conversation: npc={Name} ({Template}) serves its fuller greeting 0x{Node:X8} in place of 0x{Chosen:X8}.", npcName, npcTemplateId, best.NodeId,
-					opening.NodeId);
 
 			return best;
 		}
@@ -1154,7 +1179,7 @@ namespace Faolan.GameServer.Dialogue
 		}
 
 		/// <summary>The option ids a screen offers, in order, read off its ContentKey.</summary>
-		private static List<uint> OptionIdsOf(string contentKey)
+		internal static List<uint> OptionIdsOf(string contentKey)
 		{
 			return [.. OptionsOf(contentKey).Select(o => uint.Parse(o.AsSpan(OptionCategoryPrefix.Length)))];
 		}

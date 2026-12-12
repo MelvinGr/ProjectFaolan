@@ -26,6 +26,9 @@ namespace Faolan.Core.Database.Repositories
 		// The options the NPC stops offering once the player has a quest in a given state, whatever screen carries them.
 		Task<ConversationOptionWithdrawal[]> GetConversationOptionWithdrawals(uint npcTemplateId);
 
+		// The options the NPC offers only to a player who has taken a given quest.
+		Task<ConversationOptionRequirement[]> GetConversationOptionRequirements(uint npcTemplateId);
+
 		// Whether the NPC draws its greeting line at random each time (RotatingGreeting).
 		Task<bool> RotatesGreeting(uint npcTemplateId);
 
@@ -172,6 +175,12 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.ConversationOptionWithdrawals.AsNoTracking().Where(w => w.NpcTemplateId == npcTemplateId).ToArrayAsync();
+		}
+
+		public async Task<ConversationOptionRequirement[]> GetConversationOptionRequirements(uint npcTemplateId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.ConversationOptionRequirements.AsNoTracking().Where(r => r.NpcTemplateId == npcTemplateId).ToArrayAsync();
 		}
 
 		public async Task<bool> RotatesGreeting(uint npcTemplateId)

@@ -95,13 +95,15 @@ later quests were captured from players who had not finished it. The rows are no
 re-import keeps them.
 
 Because each capture caught one state of a quest giver's menu, a greeting chosen by default or by a quest with no goal
-on the NPC is widened to the fullest captured variant that adds only chain-start quest offers, each leading to a quest
-that a greeting the player already qualifies for reaches (`ConversationService.FullestMenu`); the two rules above then
-trim it per player. Idogbe is the worked example. His both-offer greeting, captured at level 10-13, was stored under an
-unrelated quest, so a player saw one offer or the other by accident of which variant a gate picked. "Hurt by the
-blockade, friend?" (*Evil Deeds of Evil Men*, 14792) is reached only from greetings gated on *Traces of the Past* (10607)
-in hand, so it joins "You look thoughtful, merchant." (*Gutting the Beasts*, 14795) only for a player holding it, as his
-marker records in a level 5-10 bear shaman capture.
+on the NPC is widened to the fullest captured variant that keeps every option the player can be offered on it and adds
+only chain-start quest offers (`ConversationService.FullestMenu`); the rules above then trim it per player. Retail
+drops only the offer the player took: a level 1-10 barbarian capture shows Laranga's *Garden of Cursed Mysteries*,
+*The Pict Threat* and *The Unwritten Law* offers together, then the last two after the first is taken, then *The
+Unwritten Law* alone (frames 47444, 47553, 47621). Idogbe's both-offer greeting, captured at level 10-13, was likewise
+stored under an unrelated quest. Which quest a capture's gates name is an accident of what the player held, so an offer
+that waits on another quest is written down instead, in an authored `ConversationOptionRequirement`: "Hurt by the
+blockade, friend?" (*Evil Deeds of Evil Men*, 14792) waits on *Traces of the Past* (10607), as Idogbe's marker records
+in a level 5-10 bear shaman capture. The quest marker walks the widened greeting and skips the same blocked options.
 
 The tree beneath a screen carries no surrogate ids either: each child is keyed by its parent's key plus its own
 `Sequence` — `ConversationPacket` = `(node, Sequence)`, `ConversationScreen` = `(node, PacketSequence, Sequence)`,

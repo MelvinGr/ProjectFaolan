@@ -103,7 +103,7 @@ namespace Faolan.Tests
 			ConversationEdge[] edges = [new ConversationEdge { FromNodeId = 20, OptionId = 17637, ToNodeId = 21, GrantQuestId = Bushwhacking }];
 
 			Assert.Equal([Bushwhacking], QuestMarkerResolver.DialogueGatedGrants(roots, edges, [], Tortage).ToArray());
-			Assert.Empty(QuestMarkerResolver.DialogueGatedGrants(roots, edges, [], Tortage, pastTheGates: 20));
+			Assert.Empty(QuestMarkerResolver.DialogueGatedGrants(roots, edges, [], Tortage, extraOpenings: [20]));
 		}
 
 		// A grant no root reaches at all is a harvest gap, never reported.
