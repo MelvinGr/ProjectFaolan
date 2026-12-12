@@ -56,8 +56,10 @@ stream stays plaintext. Retail only ever sends this server→client, to open the
 
 Once that stream is open, the **inflated** bytes carry further control frames between packets, with flag `01` or
 `02` (never `00`): they neither end nor restart the zlib stream, so a reader steps over them and keeps framing.
-They can share a TCP segment with the next packet, and a 9-byte frame can straddle two segments' inflated output.
 [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 103]
+They can share a TCP segment with the next packet.
+[V2: NecroL80_mage-necromancer_login_conans-castle-enter.pcapng frame 123]
+A 9-byte frame can also straddle two segments' inflated output, so the reader carries the skip across pushes.
 
 Two consequences for any reader:
 
