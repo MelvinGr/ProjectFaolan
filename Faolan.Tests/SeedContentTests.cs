@@ -851,7 +851,8 @@ namespace Faolan.Tests
 		}
 
 		// Laranga offers his city quests only once he has let the player in: no capture shows Bushwhacking, Stalkers in the
-		// Wild or The Unwritten Law on his menu before The Guard (10286), which is granted and completed at the gate.
+		// Wild or The Unwritten Law on his menu before then. The Barmaid (10287) is granted at that moment; The Guard (10286)
+		// is not the marker, since it is held active from Turach's hand-in to the gate.
 		[Fact]
 		public async Task Laranga_HoldsHisCityQuests_UntilHeLetsThePlayerIn()
 		{
@@ -859,12 +860,12 @@ namespace Faolan.Tests
 			var ct = TestContext.Current.CancellationToken;
 
 			foreach (var option in new uint[] { 17637, 10137, 14659 })
-				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 956 && r.OptionId == option && r.QuestId == 10286, ct), $"option {option}");
+				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 956 && r.OptionId == option && r.QuestId == 10287, ct), $"option {option}");
 		}
 
 		// Turach, outside the gate, offers his city quests only once Laranga has let the player in: every capture walks
 		// straight from his stonebrick hand-in to Laranga, and "[LEGENDARY TURACH]That is a fine weapon." and The Wine Cellar
-		// appear only after The Guard (10286).
+		// appear only after The Barmaid (10287) is granted there.
 		[Fact]
 		public async Task Turach_HoldsHisCityQuests_UntilLarangaLetsThePlayerIn()
 		{
@@ -872,7 +873,7 @@ namespace Faolan.Tests
 			var ct = TestContext.Current.CancellationToken;
 
 			foreach (var option in new uint[] { 8156, 8431 })
-				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 951 && r.OptionId == option && r.QuestId == 10286, ct), $"option {option}");
+				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 951 && r.OptionId == option && r.QuestId == 10287, ct), $"option {option}");
 		}
 
 		// Laranga draws his greeting line at random (a level 1-10 barbarian capture greets Welcome, Greetings, then Welcome
