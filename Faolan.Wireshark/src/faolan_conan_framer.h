@@ -27,6 +27,8 @@ typedef struct faolan_conan_framer {
     uint8_t *pkt_buf; /* malloc-owned while a packet body is being collected */
     size_t pkt_len;
     size_t pkt_read;
+
+    size_t skip_remaining; /* bytes left of an in-band control block being stepped over */
 } faolan_conan_framer_t;
 
 void faolan_conan_framer_init(faolan_conan_framer_t *framer);
@@ -35,6 +37,10 @@ void faolan_conan_framer_reset(faolan_conan_framer_t *framer);
 /*
  * Feeds stream bytes into the framer. Packets completed by this push are appended to
  * *packets (a realloc'd array of *packet_count entries, caller-owned).
+ *
+ * The length word 80 00 00 05 at a packet boundary is an in-band control block, not a packet:
+ * its 5 following bytes are skipped (also across pushes). Inside the inflated GameServer stream
+ * retail sends 80 00 00 05 <4 bytes> <flag 01|02> between packets.
  * Returns false only on allocation failure.
  */
 bool faolan_conan_framer_push(

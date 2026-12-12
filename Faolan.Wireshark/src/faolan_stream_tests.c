@@ -290,6 +290,74 @@ static int test_chat_framer(void)
     return ok;
 }
 
+/* Retail GameServer s2c: the INFLATED stream carries its own 9-byte control blocks between packets
+   (80 00 00 05 <4 bytes> <flag 01|02>). Every packet around them must survive, whether a block
+   shares a push with the next packet or straddles two pushes. */
+static int test_inband_control_blocks_in_compressed_stream(void)
+{
+    const uint8_t payload_a[] = {0x11, 0x22, 0x33, 0x44, 0x55};
+    const uint8_t payload_b[] = {0xDE, 0xAD, 0xBE, 0xEF};
+    const uint8_t payload_c[] = {0x01, 0x02, 0x03};
+    const uint8_t control_02[] = {0x80, 0x00, 0x00, 0x05, 0x3C, 0x0C, 0x8E, 0xA1, 0x02};
+    const uint8_t control_01[] = {0x80, 0x00, 0x00, 0x05, 0xA5, 0x05, 0xDF, 0x10, 0x01};
+
+    uint8_t plain[96];
+    size_t plain_len = build_packet(plain, payload_a, sizeof(payload_a));
+    memcpy(plain + plain_len, control_02, sizeof(control_02));
+    plain_len += sizeof(control_02);
+    plain_len += build_packet(plain + plain_len, payload_b, sizeof(payload_b));
+    memcpy(plain + plain_len, control_01, sizeof(control_01));
+    plain_len += sizeof(control_01);
+    plain_len += build_packet(plain + plain_len, payload_c, sizeof(payload_c));
+
+    uLongf compressed_len = compressBound((uLong)plain_len);
+    uint8_t compressed[192];
+    if (compress2(compressed, &compressed_len, plain, (uLong)plain_len, Z_BEST_SPEED) != Z_OK) {
+        return 0;
+    }
+
+    uint8_t stream_bytes[224] = {0x80, 0x00, 0x00, 0x05, 0xD2, 0x02, 0xEF, 0x8D, 0x00};
+    memcpy(stream_bytes + 9, compressed, compressed_len);
+    const size_t stream_len = 9 + compressed_len;
+
+    const size_t one_byte[] = {1};
+    const size_t mixed[] = {2, 1, 3, 2, 4, 5, 7, 9, 13};
+    const size_t whole[] = {sizeof(stream_bytes)};
+    const size_t *patterns[] = {one_byte, mixed, whole};
+    const size_t pattern_lens[] = {1, sizeof(mixed) / sizeof(mixed[0]), 1};
+
+    int ok = 1;
+    for (size_t p = 0; p < 3; p++) {
+        faolan_conan_stream_t state;
+        faolan_conan_stream_init(&state);
+
+        faolan_framed_packet_t *packets = NULL;
+        size_t packet_count = 0;
+        const char *last_error = NULL;
+
+        const int pass = push_chunked(&state, stream_bytes, stream_len, patterns[p], pattern_lens[p], &packets, &packet_count, &last_error) &&
+                         packet_count == 3 &&
+                         packets[0].len == 4 + sizeof(payload_a) &&
+                         memcmp(packets[0].data + 4, payload_a, sizeof(payload_a)) == 0 &&
+                         packets[1].len == 4 + sizeof(payload_b) &&
+                         memcmp(packets[1].data + 4, payload_b, sizeof(payload_b)) == 0 &&
+                         packets[2].len == 4 + sizeof(payload_c) &&
+                         memcmp(packets[2].data + 4, payload_c, sizeof(payload_c)) == 0 &&
+                         state.phase == FAOLAN_PHASE_COMPRESSED;
+
+        if (!pass) {
+            fprintf(stderr, "test_inband_control_blocks_in_compressed_stream failed (pattern=%zu, phase=%s, count=%zu, err=%s)\n",
+                    p, faolan_stream_phase_to_string(state.phase), packet_count, last_error == NULL ? "none" : last_error);
+            ok = 0;
+        }
+
+        faolan_framed_packets_free(packets, packet_count);
+        faolan_conan_stream_destroy(&state);
+    }
+
+    return ok;
+}
+
 int main(void)
 {
     const int ok1 = test_compressed_from_start();
@@ -298,11 +366,12 @@ int main(void)
     const int ok4 = test_framer_chunked_packets();
     const int ok5 = test_framer_oversize_resets();
     const int ok6 = test_chat_framer();
+    const int ok7 = test_inband_control_blocks_in_compressed_stream();
 
-    if (!ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6) {
+    if (!ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || !ok7) {
         return 1;
     }
 
-    printf("OK: compressed-from-start + midstream-plaintext-transition + invalid-data + framer + chat-framer tests passed\n");
+    printf("OK: compressed-from-start + midstream-plaintext-transition + invalid-data + framer + chat-framer + inband-control tests passed\n");
     return 0;
 }

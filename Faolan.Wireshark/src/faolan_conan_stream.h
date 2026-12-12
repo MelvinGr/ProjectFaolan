@@ -20,11 +20,12 @@
  * switches the rest of the stream to one continuous zlib deflate stream (framing continues on
  * the inflated bytes); a non-zero flag (0x01 observed) leaves the stream as plaintext.
  *
+ * After the switch the INFLATED bytes carry their own 9-byte control blocks between packets
+ * (80 00 00 05 <4 bytes> <flag>, flag 01 or 02 - never 00, no zlib restart; see
+ * docs/protocol/00-transport.md); the framer steps over them.
+ *
  * Observed in the Strie login capture: the GameServer s2c stream transitions at offset 0 with
  * flag 00 (compressed), the c2s stream transitions mid-stream with flag 01 (stays plain).
- * NOTE: the C# ConanMessageFramer only detects the marker at receive-chunk starts and drops the
- * remainder of a chunk with a mid-chunk transition; this module handles it at any packet
- * boundary instead.
  */
 
 typedef enum faolan_stream_phase {

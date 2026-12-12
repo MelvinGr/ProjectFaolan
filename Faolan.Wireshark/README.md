@@ -12,9 +12,9 @@ Wireshark without the JSON dump + Python dissector pipeline.
   `[80 00 00 05][4 bytes][flag]`. Flag `00` switches the rest of that direction to one
   continuous zlib deflate stream (framing continues on the inflated bytes); flag `01` leaves
   it plaintext. Observed: GameServer s2c transitions at offset 0 with flag 00; the c2s side
-  transitions mid-stream with flag 01.
-  _(Note: the C# `ConanMessageFramer` only detects the marker at receive-chunk starts; this
-  plugin handles it at any packet boundary.)_
+  transitions mid-stream with flag 01. Inside the inflated s2c stream retail sends more of these
+  headers between packets (flag 01/02); the framer steps over them, also when one shares a TCP
+  segment with the next packet or straddles two segments.
 - **RpcHeader dissection**: the `ProtoEndpoint`s (class id resolved to the 14 recovered client
   class names - BKDR-31 hashes, see `docs/re/aoc-opcode-ids.md` - plus the instance), the
   `method_instance` varint, body. Endpoints are dispatched by their protobuf TAG rather than by
