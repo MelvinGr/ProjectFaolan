@@ -576,7 +576,8 @@ namespace Faolan.GameServer.Quest
 			{
 				var ids = graph.Entries.Select(e => e.ConditionQuestId).OfType<uint>().Concat(graph.Edges.Select(e => e.GrantQuestId).OfType<uint>()).Distinct().ToArray();
 				_dialogueRules[npcTemplateId] = rules = ((await _world.GetQuestDefinitions(ids)).ToDictionary(d => d.QuestId),
-					await _npcs.GetConversationOptionWithdrawals(npcTemplateId), await _npcs.GetConversationOptionRequirements(npcTemplateId));
+					await _npcs.GetConversationOptionWithdrawals(npcTemplateId), await _npcs.GetConversationOptionRequirements(npcTemplateId),
+					(await _world.GetFollowUpQuests(ids)).ToHashSet());
 			}
 
 			var options = graph.Entries.Select(e => e.Node?.ContentKey).Concat(graph.Edges.SelectMany(e => new[] { e.From?.ContentKey, e.To?.ContentKey }))
@@ -584,7 +585,7 @@ namespace Faolan.GameServer.Quest
 			var blocked = ConversationService.BlockedOptions(options, rules.Withdrawals, rules.Requirements, context.Quests);
 
 			var extra = new List<uint>();
-			if (await PastTheGatesGreeting(npcTemplateId, graph.Entries, graph.Edges, rules.Defs, context) is { } pastTheGates)
+			if (await PastTheGatesGreeting(npcTemplateId, graph.Entries, graph.Edges, rules.Defs, rules.FollowUps, context) is { } pastTheGates)
 				extra.Add(pastTheGates);
 
 			// The greeting the dialogue widens the chosen one to (ConversationService.FullestMenu).
@@ -592,7 +593,7 @@ namespace Faolan.GameServer.Quest
 			if (talk.Length > 0 && (ConversationService.PickByLatestQuest(talk, context.Quests) ?? Array.Find(talk, r => r.ConditionQuestId == null)) is { Node: not null } chosen)
 			{
 				var edges = graph.Edges.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
-				var fullest = ConversationService.FullestMenu(chosen, talk, edges, rules.Defs, blocked, npcTemplateId, talk[0].NpcName);
+				var fullest = ConversationService.FullestMenu(chosen, talk, edges, rules.Defs, blocked, npcTemplateId, talk[0].NpcName, rules.FollowUps);
 				if (fullest.NodeId != chosen.NodeId)
 					extra.Add(fullest.NodeId);
 			}
@@ -603,8 +604,8 @@ namespace Faolan.GameServer.Quest
 		// NPC template -> the definitions of its greetings' gate quests and of every quest its dialogue grants, and its
 		// authored option rules. Static data.
 		private readonly ConcurrentDictionary<uint, (IReadOnlyDictionary<uint, QuestDefinition> Defs, ConversationOptionWithdrawal[] Withdrawals,
-			ConversationOptionRequirement[] Requirements)> _dialogueRules =
-			new ConcurrentDictionary<uint, (IReadOnlyDictionary<uint, QuestDefinition>, ConversationOptionWithdrawal[], ConversationOptionRequirement[])>();
+			ConversationOptionRequirement[] Requirements, IReadOnlySet<uint> FollowUps)> _dialogueRules =
+			new ConcurrentDictionary<uint, (IReadOnlyDictionary<uint, QuestDefinition>, ConversationOptionWithdrawal[], ConversationOptionRequirement[], IReadOnlySet<uint>)>();
 
 		/// <summary>
 		///     The greeting the conversation serves a player past every state captured for this NPC
@@ -612,7 +613,7 @@ namespace Faolan.GameServer.Quest
 		///     it too, so a giver that greets with an offer the player can take wears the gold marker.
 		/// </summary>
 		private async Task<uint?> PastTheGatesGreeting(uint npcTemplateId, ConversationEntry[] entries, ConversationEdge[] edges,
-			IReadOnlyDictionary<uint, QuestDefinition> defs, QuestMarkerContext context)
+			IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlySet<uint> followUps, QuestMarkerContext context)
 		{
 			var talk = ConversationService.EligibleRoots(Array.FindAll(entries, e => e.Trigger == ConversationTrigger.Talk), context.Character.MapId);
 			if (talk.Length == 0 || ConversationService.PickByLatestQuest(talk, context.Quests) != null)
@@ -628,7 +629,7 @@ namespace Faolan.GameServer.Quest
 			if (!ConversationService.PastTheGates(talk, completed, npcTemplateId, talk[0].NpcName))
 				return null;
 
-			return ConversationService.AnyStateGreeting(talk, edges, context.Quests.Select(q => q.QuestId).ToHashSet(), defs, context.Character.Level)?.NodeId;
+			return ConversationService.AnyStateGreeting(talk, edges, context.Quests.Select(q => q.QuestId).ToHashSet(), defs, context.Character.Level, followUps)?.NodeId;
 		}
 
 		/// <summary>

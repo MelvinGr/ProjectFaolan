@@ -70,6 +70,25 @@ namespace Faolan.Tests
 			Assert.Same(paranoiaGreeting, ConversationService.FullestMenu(pictGreeting, eligible, edges, defs, new HashSet<uint> { 1061 }, Laranga, "Laranga"));
 		}
 
+		// A quest with no recorded chain that another quest names as its successor is a step, not a start: night Tina's
+		// "Arias never made it to the harbor." leads on to Spirited Away (11177, no chain recorded), which follows Paranoia
+		// (11176), and a widened menu must not hand it to a player still sneaking after Arias.
+		[Fact]
+		public void AFollowUpWithNoRecordedChain_IsNotAddedToAWidenedMenu()
+		{
+			const uint Tina = 2805, Paranoia = 11176, SpiritedAway = 11177;
+			var paranoiaGreeting = new ConversationEntry { NodeId = 1, ConditionQuestId = Paranoia, ConditionQuestState = QuestState.Active,
+				Node = new ConversationNode { Id = 1, ContentKey = "50002:1712,50001:18427,50001:2038,50001:0" } };
+			var later = new ConversationEntry { NodeId = 2, ConditionQuestId = 10359, ConditionQuestState = QuestState.Active,
+				Node = new ConversationNode { Id = 2, ContentKey = "50002:1712,50001:3124,50001:18427,50001:2038,50001:0" } };
+			var edges = new Dictionary<uint, ConversationEdge[]> { [2] = [new ConversationEdge { FromNodeId = 2, OptionId = 3124, ToNodeId = 3, GrantQuestId = SpiritedAway }] };
+			var defs = new[] { Paranoia, SpiritedAway, 10359u }.ToDictionary(q => q, q => new QuestDefinition { QuestId = q, ChainHeadQuestId = q == SpiritedAway ? 0 : q });
+			ConversationEntry[] eligible = [paranoiaGreeting, later];
+
+			Assert.Same(later, ConversationService.FullestMenu(paranoiaGreeting, eligible, edges, defs, new HashSet<uint>(), Tina, "Tina"));
+			Assert.Same(paranoiaGreeting, ConversationService.FullestMenu(paranoiaGreeting, eligible, edges, defs, new HashSet<uint>(), Tina, "Tina", new HashSet<uint> { SpiritedAway }));
+		}
+
 		// Idogbe's "Hurt by the blockade, friend?" waits on Traces of the Past (10607) having been taken.
 		[Fact]
 		public void AnOptionWithARequirement_IsBlockedUntilItsQuestIsTaken()

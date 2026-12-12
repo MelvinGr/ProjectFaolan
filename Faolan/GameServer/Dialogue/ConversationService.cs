@@ -780,6 +780,18 @@ namespace Faolan.GameServer.Dialogue
 		}
 
 		/// <summary>
+		///     Whether a quest's offer can stand on a menu by itself: it starts its own chain, or has no recorded chain and no
+		///     quest names it as its successor. Spirited Away (11177) has no recorded chain but follows Paranoia (11176), and
+		///     night Tina's "Arias never made it to the harbor." that leads to it must not reach a player still sneaking after
+		///     Arias.
+		/// </summary>
+		/// <param name="followUps">The quests another quest names as its successor (<c>GetFollowUpQuests</c>).</param>
+		internal static bool StartsAChain(QuestDefinition def, IReadOnlySet<uint>? followUps)
+		{
+			return def.ChainHeadQuestId == def.QuestId || (def.ChainHeadQuestId == 0 && followUps?.Contains(def.QuestId) != true);
+		}
+
+		/// <summary>
 		///     Whether a held quest's first goal is met: its progress, which the quest row carries for that goal, has reached
 		///     the count, or the quest is done.
 		/// </summary>
@@ -1043,8 +1055,9 @@ namespace Faolan.GameServer.Dialogue
 			var defs = (await _database.GetQuestDefinitions(ids)).ToDictionary(d => d.QuestId);
 			var blocked = BlockedOptions(eligible.SelectMany(r => OptionIdsOf(r.Node.ContentKey)).Distinct(),
 				await _database.GetConversationOptionWithdrawals(npcTemplateId), await _database.GetConversationOptionRequirements(npcTemplateId), quests);
+			var followUps = (await _database.GetFollowUpQuests(ids)).ToHashSet();
 
-			var best = FullestMenu(opening, eligible, edges, defs, blocked, npcTemplateId, npcName);
+			var best = FullestMenu(opening, eligible, edges, defs, blocked, npcTemplateId, npcName, followUps);
 			if (best != opening)
 				_logger.LogInformation("Conversation: npc={Name} ({Template}) serves its fuller greeting 0x{Node:X8} in place of 0x{Chosen:X8}.", npcName, npcTemplateId, best.NodeId,
 					opening.NodeId);
@@ -1060,7 +1073,7 @@ namespace Faolan.GameServer.Dialogue
 		/// <param name="defs">The definitions of the greetings' gate quests and of every quest the NPC grants.</param>
 		/// <param name="blocked">The options the player is not offered (<see cref="BlockedOptions" />).</param>
 		internal static ConversationEntry FullestMenu(ConversationEntry opening, ConversationEntry[] eligible, IReadOnlyDictionary<uint, ConversationEdge[]> edges,
-			IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlySet<uint> blocked, uint npcTemplateId, string npcName)
+			IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlySet<uint> blocked, uint npcTemplateId, string npcName, IReadOnlySet<uint>? followUps = null)
 		{
 			if (eligible.Length < 2 || opening.ConditionGoalId != null)
 				return opening;
@@ -1099,7 +1112,7 @@ namespace Faolan.GameServer.Dialogue
 
 				// A quest with no recorded chain (ChainHeadQuestId 0) is offered like a chain start, as AnyStateGreeting does:
 				// Brutal Pirates (14013) has none and sits on Laranga's fresh menus beside chain starts.
-				if (added.SelectMany(g => g!).Distinct().Any(q => !defs.TryGetValue(q, out var d) || (d.ChainHeadQuestId != 0 && d.ChainHeadQuestId != d.QuestId)))
+				if (added.SelectMany(g => g!).Distinct().Any(q => !defs.TryGetValue(q, out var d) || !StartsAChain(d, followUps)))
 					continue;
 
 				best = other;
@@ -1134,7 +1147,7 @@ namespace Faolan.GameServer.Dialogue
 			var (_, graph) = await _database.GetConversationGraph(npcTemplateId);
 			var granted = graph.Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
 			var defs = (await _database.GetQuestDefinitions(granted)).ToDictionary(d => d.QuestId);
-			return AnyStateGreeting(eligible, graph, held, defs, character.Level);
+			return AnyStateGreeting(eligible, graph, held, defs, character.Level, (await _database.GetFollowUpQuests(granted)).ToHashSet());
 		}
 
 		/// <summary>
@@ -1143,7 +1156,7 @@ namespace Faolan.GameServer.Dialogue
 		/// </summary>
 		/// <param name="defs">The definition of every quest the NPC's dialogue grants.</param>
 		internal static ConversationEntry? AnyStateGreeting(ConversationEntry[] eligible, IReadOnlyCollection<ConversationEdge> graph, IReadOnlySet<uint> held,
-			IReadOnlyDictionary<uint, QuestDefinition> defs, uint playerLevel)
+			IReadOnlyDictionary<uint, QuestDefinition> defs, uint playerLevel, IReadOnlySet<uint>? followUps = null)
 		{
 			ConversationEntry? best = null;
 			var bestOpen = -1;
@@ -1165,7 +1178,7 @@ namespace Faolan.GameServer.Dialogue
 						continue;
 
 					var freshDefs = fresh.Select(q => defs.GetValueOrDefault(q)).ToArray();
-					if (freshDefs.Any(d => d == null || (d.ChainHeadQuestId != 0 && d.ChainHeadQuestId != d.QuestId)))
+					if (freshDefs.Any(d => d == null || !StartsAChain(d, followUps)))
 					{
 						fit = false;
 						break;
