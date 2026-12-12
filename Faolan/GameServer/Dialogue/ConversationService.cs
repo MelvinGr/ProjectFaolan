@@ -394,7 +394,7 @@ namespace Faolan.GameServer.Dialogue
 				return null;
 
 			if (character != null)
-				opening = await FullestMenu(opening, eligible, npcTemplateId, roots[0].NpcName);
+				opening = await FullestMenu(opening, eligible, quests, npcTemplateId, roots[0].NpcName);
 
 			if (opening.ConditionQuestId != null)
 				_logger.LogInformation("Conversation: npc={Name} ({Template}) opened its {Trigger} root gated on quest {Quest} {State}.", opening.NpcName, npcTemplateId, trigger,
@@ -676,7 +676,10 @@ namespace Faolan.GameServer.Dialogue
 			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
 			if (granted.Length > 0)
 			{
-				var levels = (await _database.GetQuestDefinitions(granted)).ToDictionary(d => d.QuestId, d => d.Level);
+				// Only a quest known to start its own chain is held back by level. A chain step can be granted well above the
+				// player - the Destiny step Blood and Sweat (13225, level 30) is granted at 22 in a capture - and its offer is
+				// the story moving on, not a quest giver's menu.
+				var levels = (await _database.GetQuestDefinitions(granted)).Where(d => d.ChainHeadQuestId == d.QuestId).ToDictionary(d => d.QuestId, d => d.Level);
 				unavailable.UnionWith(OffersAboveLevel(nodeId, offered, edges, levels, character.Level));
 			}
 
@@ -707,16 +710,22 @@ namespace Faolan.GameServer.Dialogue
 
 		/// <summary>
 		///     The options on <paramref name="nodeId" /> to leave off because every quest the branches below them grant is
-		///     above the player's level.
+		///     further above the player than retail offers.
 		/// </summary>
 		/// <param name="levels">The <see cref="QuestDefinition.Level" /> of each granted quest; 0 or absent is unknown.</param>
 		/// <remarks>
-		///     Retail offers a quest from the level it carries. In a 5-10 Bearshaman capture Idogbe, at level 7, offers
-		///     only "You look thoughtful, merchant." (Gutting the Beasts, 14795, level 7); after the player reaches 8 he
-		///     offers "Hurt by the blockade, friend?" (Evil Deeds of Evil Men, 14792, level 8), and a level 10-13 capture
-		///     shows both together. The client keeps no requirement of its own: the offer is the server's choice, and the
-		///     level is the one the quest's own packets carry. A quest of unknown level never hides an offer, and an option
-		///     that also leads to a quest the player can take stays.
+		///     The cutoff is the quest marker's (<see cref="QuestMarkerResolver.AboveLitBand" />): retail lights a giver for
+		///     a quest up to two levels above the player and for none further up, so an offer past that is one the marker
+		///     says is not there. The level is the one the quest's own packets carry; the client keeps no requirement of
+		///     its own. A quest of unknown level never hides an offer, and an option that also leads to a quest the
+		///     player can take stays.
+		///     <para>
+		///         Checked against every quest offer in the captures (the menu shown, the quest each option leads to, and the
+		///         player's level from the level-ups): 85 offers are at the player's level, 12 one above and 1 two above
+		///         (Casilda's The Scavenger, level 3, at level 1), and the rest below. The few that read higher are a
+		///         Destiny step and options shared by several of an NPC's quests, which is why only chain-start quests are
+		///         filtered.
+		///     </para>
 		/// </remarks>
 		internal static IReadOnlySet<uint> OffersAboveLevel(uint nodeId, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges,
 			IReadOnlyDictionary<uint, uint> levels, uint playerLevel)
@@ -726,7 +735,7 @@ namespace Faolan.GameServer.Dialogue
 			{
 				var grants = OfferGrants(nodeId, option, offered, edges);
 				if (grants is { Count: > 0 } &&
-				    grants.All(q => levels.TryGetValue(q, out var level) && level > playerLevel))
+				    grants.All(q => levels.TryGetValue(q, out var level) && QuestMarkerResolver.AboveLitBand(playerLevel, level)))
 					above.Add(option);
 			}
 
@@ -895,7 +904,8 @@ namespace Faolan.GameServer.Dialogue
 		/// <summary>
 		///     The fullest captured variant of a greeting that was chosen by default or by a quest with no business with
 		///     this NPC: another such root whose options include every one of the chosen root's and add only offers of
-		///     quests that start a chain. Its offers are then trimmed per player (<see cref="UnavailableOffersFor" />).
+		///     quests that start a chain and that a greeting the player already qualifies for leads to. Its offers are then
+		///     trimmed per player (<see cref="UnavailableOffersFor" />).
 		/// </summary>
 		/// <remarks>
 		///     Retail builds a quest giver's menu from the quests the player can take, and each capture caught one state of
@@ -905,8 +915,17 @@ namespace Faolan.GameServer.Dialogue
 		///     one, trimmed, is what retail shows. Only chain-start offers may be added, because a follow-up quest's offer
 		///     waits on its predecessor, which the trim does not check. A greeting chosen by a gate on a quest that concerns
 		///     this NPC, or on a goal, is served as chosen.
+		///     <para>
+		///         A variant can also hold an offer the player's quest state does not unlock: Idogbe's "Hurt by the blockade,
+		///         friend?" hangs off greetings gated on Traces of the Past (10607) in hand, and retail withholds it until
+		///         then (a 5-10 bear shaman capture: his marker goes silver at the 14795 grant and gold again only just
+		///         before 14792 is granted, as <c>QuestMarkerResolver</c> records). So an added offer must lead to quests
+		///         that some greeting the player qualifies for - ungated, or gated on a quest state they hold - already
+		///         reaches.
+		///     </para>
 		/// </remarks>
-		private async Task<ConversationEntry> FullestMenu(ConversationEntry opening, ConversationEntry[] eligible, uint npcTemplateId, string npcName)
+		private async Task<ConversationEntry> FullestMenu(ConversationEntry opening, ConversationEntry[] eligible, IReadOnlyCollection<CharacterQuest> quests,
+			uint npcTemplateId, string npcName)
 		{
 			if (eligible.Length < 2 || opening.ConditionGoalId != null)
 				return opening;
@@ -921,6 +940,14 @@ namespace Faolan.GameServer.Dialogue
 
 			if (!Incidental(opening))
 				return opening;
+
+			// The quests the player's own state can reach: every grant below a greeting they qualify for.
+			var reachable = new HashSet<uint>();
+			foreach (var root in eligible.Where(r => r.ConditionGoalId == null &&
+			                                         (r.ConditionQuestId is not { } gate || quests.Any(q => q.QuestId == gate && q.State == r.ConditionQuestState))))
+			{
+				reachable.UnionWith((await OfferGraphBelow(root.NodeId)).Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>());
+			}
 
 			var mine = OptionIdsOf(opening.Node.ContentKey);
 			var best = opening;
@@ -940,6 +967,9 @@ namespace Faolan.GameServer.Dialogue
 					continue;
 
 				var addedQuests = added.SelectMany(g => g!).Distinct().ToArray();
+				if (!addedQuests.All(reachable.Contains))
+					continue;
+
 				var defs = await _database.GetQuestDefinitions(addedQuests);
 				if (defs.Length != addedQuests.Length || defs.Any(d => d.ChainHeadQuestId != d.QuestId))
 					continue;

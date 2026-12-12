@@ -79,17 +79,22 @@ through two screens to the grant of *Sassan's Hut* (14014), and "tell me about y
 so it stays. No capture revisits him while the quest is active; the grant refuses a held quest in any state, so the
 offer is dropped then too.
 
-An offer whose quests are all above the player's level is left off the same way
-(`ConversationService.OffersAboveLevel`). The level is the one the quest's own packets carry
-(`QuestDefinition.Level`); that retail also gates the offer on it is read off a level 5-10 bear shaman capture, where
-Idogbe at level 7 offers only *Gutting the Beasts* (14795, level 7) and, once the player is 8, *Evil Deeds of Evil Men*
-(14792, level 8). A quest of unknown level never hides an offer.
+An offer whose quests are all further above the player than the quest marker lights for is left off the same way
+(`ConversationService.OffersAboveLevel`, using `QuestMarkerResolver.AboveLitBand`: up to two levels above the player is
+offered). The level is the one the quest's own packets carry (`QuestDefinition.Level`); the client keeps no requirement
+of its own. A quest of unknown level never hides an offer, and only a quest known to start its own chain is filtered:
+a chain step can be granted far above the player (the Destiny step *Blood and Sweat*, 13225, level 30, at level 22). A
+census of every captured quest offer against the player's level at the time finds 85 at the player's level, 12 one
+above, 1 two above (Casilda's *The Scavenger*, level 3, at level 1) and none of a chain-start quest further up.
 
 Because each capture caught one state of a quest giver's menu, a greeting chosen by default or by a quest with no goal
-on the NPC is widened to the fullest captured variant that adds only chain-start quest offers
-(`ConversationService.FullestMenu`), and the two rules above trim it per player. Idogbe's both-offer greeting, captured
-at level 10-13, is the worked example: it was stored under an unrelated quest, so before the widening a player saw one
-offer or the other by accident of which variant a gate picked.
+on the NPC is widened to the fullest captured variant that adds only chain-start quest offers, each leading to a quest
+that a greeting the player already qualifies for reaches (`ConversationService.FullestMenu`); the two rules above then
+trim it per player. Idogbe is the worked example. His both-offer greeting, captured at level 10-13, was stored under an
+unrelated quest, so a player saw one offer or the other by accident of which variant a gate picked. "Hurt by the
+blockade, friend?" (*Evil Deeds of Evil Men*, 14792) is reached only from greetings gated on *Traces of the Past* (10607)
+in hand, so it joins "You look thoughtful, merchant." (*Gutting the Beasts*, 14795) only for a player holding it, as his
+marker records in a level 5-10 bear shaman capture.
 
 The tree beneath a screen carries no surrogate ids either: each child is keyed by its parent's key plus its own
 `Sequence` — `ConversationPacket` = `(node, Sequence)`, `ConversationScreen` = `(node, PacketSequence, Sequence)`,
