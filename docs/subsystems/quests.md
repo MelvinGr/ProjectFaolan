@@ -600,8 +600,11 @@ hand-in was picked from. The quest stays open and nothing is granted (a 17-18 ba
 19281-19284). One of the 11 sends a `DispatchSetQuestMarker` ahead of the abort. The refusal is that NPC's own line:
 the captured Keeps carry a different text id for each NPC, so no generic line can stand in for it. The importer
 stores a captured Keep as a node that opens with the same hand-in line as the trade node, and
-`ConversationService.RefusalNodeFor` finds it. An NPC with no captured Keep gets the abort and the feedback line,
-and the dialogue closes, as any uncaptured branch does.
+`ConversationService.RefusalNodeFor` finds it. An NPC with no captured Keep re-serves the screen the hand-in was picked
+from instead, inside the window that is still open: the line and the answers only, as retail sends after every Keep.
+That screen's own window-open would make the client close its window, and the answer it sent next would land in no
+conversation. An answer that does arrive with no conversation behind it closes the window it names, so the player is
+never left locked in a dialogue.
 
 **A `QuestIIR` means the quest changed state, so it appears only on the third shape.** The fourteen captured
 `Progress`/`Advanced` frames carry none — an active-refresh after every objective tick is a packet retail does

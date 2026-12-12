@@ -156,20 +156,27 @@ namespace Faolan.GameServer.Dialogue
 		/// <summary>
 		///     The player picked option <paramref name="answerIndex" /> in the active conversation: resolves it to the
 		///     option's own LDB id on the screen last sent, takes the edge that option opens, and serves where it lands. A
-		///     branch the captures never walked closes the window gracefully so the client never hangs. A no-op when no
-		///     conversation is active.
+		///     branch the captures never walked closes the window gracefully so the client never hangs. An answer with no
+		///     conversation behind it closes the window it came from, for the same reason.
 		/// </summary>
 		/// <remarks>
 		///     The index is resolved against the screen actually on the player's display and is never persisted. The same
 		///     screen offers different option lists in different quest states - Casilda's greeting has six - so an index
 		///     means six different things while the option's string id means one.
 		/// </remarks>
-		public async Task AdvanceConversation(INetworkClient client, uint answerIndex)
+		public async Task AdvanceConversation(INetworkClient client, uint answerIndex, uint answeredNpcHandle = 0)
 		{
 			// An active conversation means both slots are set; guarding them here states that invariant once rather than
 			// defaulting each further down, where a 0 handle would silently address the wrong NPC.
 			if (client.Session.ConversationNodeId is not { } fromNodeId || client.Session.ConversationNpcHandle is not { } npcHandle)
+			{
+				// The client still shows a window and waits for the answer's reply; ignoring it leaves the player locked in
+				// the dialogue. Close the window the answer names.
+				_logger.LogInformation("Conversation: answer {Index} to NPC 0x{Npc:X} with no conversation open; closing its window.", answerIndex, answeredNpcHandle);
+				if (answeredNpcHandle != 0)
+					await SendConversationClose(client, answeredNpcHandle);
 				return;
+			}
 
 			var npcName = client.Session.ConversationNpcName;
 			if (client.Session.ConversationOptions.Count <= answerIndex)
@@ -995,7 +1002,14 @@ namespace Faolan.GameServer.Dialogue
 		/// <param name="resumeAfterSequence">
 		///     Serve only the packets after this sequence: the rest of a screen a trade window paused (<see cref="FinishTrade" />).
 		/// </param>
-		private async Task ServeScreen(INetworkClient client, ConversationNode node, uint clickedNpcHandle, uint? grantQuestId = null, int? resumeAfterSequence = null)
+		/// <param name="inOpenWindow">
+		///     The screen continues a window that is already open, so its own window-open and camera shot are not sent.
+		///     Retail re-offers a menu after a Keep as the NPC's line and the answers alone (17-18 barbarian capture, frames
+		///     19283-19284); a second KnubotOpenChatWindow makes the client close the window it has, and the answer it
+		///     sends next then has no conversation to land in.
+		/// </param>
+		private async Task ServeScreen(INetworkClient client, ConversationNode node, uint clickedNpcHandle, uint? grantQuestId = null, int? resumeAfterSequence = null,
+			bool inOpenWindow = false)
 		{
 			var liveInstance = client.Session.Character.Id;
 
@@ -1097,6 +1111,9 @@ namespace Faolan.GameServer.Dialogue
 
 				if (resumeAfterSequence is { } resumeAfter && p.Sequence <= resumeAfter)
 					continue; // already on the client, before the trade window
+
+				if (inOpenWindow && subOp is ConversationSubOpcode.KnubotOpenChatWindow or ConversationSubOpcode.SetDialogueCamera)
+					continue; // the window is already open and framed
 
 				// Deliver the quest packets immediately before the screen's AnswerList, mirroring retail's order.
 				if ((grantDef != null || finishing != null) && !grantSent && subOp == ConversationSubOpcode.KnubotAnswerList)
@@ -1502,8 +1519,16 @@ namespace Faolan.GameServer.Dialogue
 				return;
 			}
 
-			_logger.LogInformation("Conversation: npc={Name} has no captured refusal for a kept hand-in on trade screen 0x{Node:X8} (line {Line}); closing.",
-				tradeNode.NpcName, tradeNode.Id, tradeLine);
+			var (_, edges) = await _database.GetConversationGraph(tradeNode.NpcTemplateId);
+			var parents = edges.Where(e => e.ToNodeId == tradeNode.Id).Select(e => e.FromNodeId).Distinct().ToArray();
+			if (parents.Length == 1 && await _database.GetConversationNode(parents[0]) is { } menu)
+			{
+				_logger.LogInformation("Conversation: {Name}'s hand-in was kept and no refusal is captured; re-serving screen 0x{Node:X8}.", tradeNode.NpcName, menu.Id);
+				await ServeScreen(client, menu, npcHandle, inOpenWindow: true);
+				return;
+			}
+
+			_logger.LogInformation("Conversation: {Name}'s hand-in was kept and no refusal is captured; closing.", tradeNode.NpcName);
 			await SendConversationClose(client, npcHandle);
 			EndConversation(client);
 		}

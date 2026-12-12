@@ -151,9 +151,9 @@ namespace Faolan.GameServer
 				{
 					// The player picked a dialogue option. The pick is an ordinary Knubot record - KnubotBase header then
 					// the chosen option index - and the index selects the branch, so route to the child screen at the
-					// extended answer path (AdvanceConversation). No active conversation means no-op.
+					// extended answer path (AdvanceConversation). An answer with no active conversation closes its window.
 					if (KnubotCodec.Parse(rawPayload.AsSpan(sizeof(uint))) is KnubotAnswerIIR pick)
-						await _conversation.AdvanceConversation(client, pick.Index);
+						await _conversation.AdvanceConversation(client, pick.Index, pick.NpcHandle);
 
 					break;
 				}
