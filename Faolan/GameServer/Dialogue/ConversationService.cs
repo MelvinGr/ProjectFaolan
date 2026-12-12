@@ -690,6 +690,25 @@ namespace Faolan.GameServer.Dialogue
 			unavailable.UnionWith(BlockedOptions(offered, await _database.GetConversationOptionWithdrawals(node.NpcTemplateId),
 				await _database.GetConversationOptionRequirements(node.NpcTemplateId), quests));
 
+			// An option this screen displays but no capture clicked here is answered with its branch from another screen of
+			// the NPC (GetSameOptionEdgesElsewhere), so its offer is judged by that branch's grants.
+			var here = edges.GetValueOrDefault(nodeId) ?? [];
+			var borrowed = offered.Where(o => o != 0 && !Array.Exists(here, e => e.OptionId == o)).ToArray();
+			if (borrowed.Length > 0)
+			{
+				var (_, graph) = await _database.GetConversationGraph(node.NpcTemplateId);
+				var borrowedGrants = borrowed.ToDictionary(o => o, o => OptionGrants(graph, o));
+				var ids = borrowedGrants.Values.SelectMany(g => g).Distinct().ToArray();
+				var defs = (await _database.GetQuestDefinitions(ids)).ToDictionary(d => d.QuestId);
+				foreach (var (option, grants) in borrowedGrants)
+				{
+					if (grants.Count > 0 && grants.All(q => held.Contains(q) ||
+					                                        (defs.TryGetValue(q, out var d) && d.ChainHeadQuestId == d.QuestId &&
+					                                         QuestMarkerResolver.AboveLitBand(character.Level, d.Level))))
+						unavailable.Add(option);
+				}
+			}
+
 			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
 			if (granted.Length > 0)
 			{
@@ -1048,6 +1067,7 @@ namespace Faolan.GameServer.Dialogue
 				return opening;
 
 			var mine = OptionIdsOf(opening.Node.ContentKey).Where(o => !blocked.Contains(o)).ToList();
+			var everyEdge = new Lazy<ConversationEdge[]>(() => edges.Values.SelectMany(es => es).ToArray());
 			var best = opening;
 			var bestCount = mine.Count;
 			foreach (var other in eligible)
@@ -1060,7 +1080,12 @@ namespace Faolan.GameServer.Dialogue
 				if (theirs.Count <= bestCount || !mine.All(theirs.Contains))
 					continue;
 
-				var added = theirs.Except(mine).Select(o => OfferGrants(other.NodeId, o, all, edges)).ToArray();
+				// An option the greeting displays but no capture clicked there is answered with its branch from another of
+				// the NPC's screens, as the dialogue does when it is clicked (GetSameOptionEdgesElsewhere).
+				var below = edges.GetValueOrDefault(other.NodeId) ?? [];
+				var added = theirs.Except(mine)
+					.Select(o => Array.Exists(below, e => e.OptionId == o) ? OfferGrants(other.NodeId, o, all, edges) : OptionGrants(everyEdge.Value, o))
+					.ToArray();
 				if (added.Any(g => g is not { Count: > 0 }))
 					continue;
 

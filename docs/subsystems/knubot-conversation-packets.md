@@ -104,6 +104,9 @@ stored under an unrelated quest. Which quest a capture's gates name is an accide
 that waits on another quest is written down instead, in an authored `ConversationOptionRequirement`: "Hurt by the
 blockade, friend?" (*Evil Deeds of Evil Men*, 14792) waits on *Traces of the Past* (10607), as Idogbe's marker records
 in a level 5-10 bear shaman capture. The quest marker walks the widened greeting and skips the same blocked options.
+An offer a greeting displays but no capture clicked there is judged, for the widening and for the trims, by its branch
+from another of the NPC's screens, the one the dialogue answers it with: Laranga's Paranoia greeting lists *The
+Unwritten Law* (option 14659), which was only ever clicked on his other greetings.
 
 The tree beneath a screen carries no surrogate ids either: each child is keyed by its parent's key plus its own
 `Sequence` — `ConversationPacket` = `(node, Sequence)`, `ConversationScreen` = `(node, PacketSequence, Sequence)`,

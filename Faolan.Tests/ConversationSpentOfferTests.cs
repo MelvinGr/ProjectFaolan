@@ -56,9 +56,10 @@ namespace Faolan.Tests
 				[2] =
 				[
 					new ConversationEdge { FromNodeId = 2, OptionId = 17637, ToNodeId = 3, GrantQuestId = Bushwhacking },
-					new ConversationEdge { FromNodeId = 2, OptionId = 10137, ToNodeId = 4, GrantQuestId = Stalkers },
-					new ConversationEdge { FromNodeId = 2, OptionId = 14659, ToNodeId = 5, GrantQuestId = BrutalPirates }
-				]
+					new ConversationEdge { FromNodeId = 2, OptionId = 10137, ToNodeId = 4, GrantQuestId = Stalkers }
+				],
+				// "The Unwritten Law" was never clicked on the Paranoia greeting; its branch is the one off another screen.
+				[6] = [new ConversationEdge { FromNodeId = 6, OptionId = 14659, ToNodeId = 5, GrantQuestId = BrutalPirates }]
 			};
 			var defs = new[] { Bushwhacking, Stalkers, BrutalPirates, 11176u }.ToDictionary(q => q, q => new QuestDefinition { QuestId = q, ChainHeadQuestId = q });
 			ConversationEntry[] eligible = [pictGreeting, paranoiaGreeting];
