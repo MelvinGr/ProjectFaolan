@@ -10,6 +10,19 @@ namespace Faolan.Tests
 	// held, the offer goes and "tell me about" stays - the shape a capture shows after the quest is done.
 	public class ConversationSpentOfferTests
 	{
+		// A withdrawn option leaves the menu only while the player holds its quest in its state.
+		[Fact]
+		public void AWithdrawnOption_LeavesOnlyAtItsQuestState()
+		{
+			ConversationOptionWithdrawal[] nadini = [new ConversationOptionWithdrawal { NpcTemplateId = 956, OptionId = 1061, QuestId = 10915, QuestState = QuestState.Completed }];
+			uint[] offered = [1061, 0];
+
+			Assert.Empty(ConversationService.WithdrawnOptions(offered, nadini, []));
+			Assert.Empty(ConversationService.WithdrawnOptions(offered, nadini, [new CharacterQuest { QuestId = 10915, State = QuestState.Active }]));
+			Assert.Equal([1061u], ConversationService.WithdrawnOptions(offered, nadini, [new CharacterQuest { QuestId = 10915, State = QuestState.Completed }]));
+			Assert.Empty(ConversationService.WithdrawnOptions([0u], nadini, [new CharacterQuest { QuestId = 10915, State = QuestState.Completed }]));
+		}
+
 		private const uint Greeting = 1, TellMe = 2, Pitch = 3, Accept = 4, Accepted = 5, Farewell = 6, MoreTalk = 7;
 		private const uint QuestOption = 14510, TellMeOption = 14517, PitchOption = 14511, AcceptOption = 14512, AskMoreOption = 14513;
 		private const uint SassansHut = 14014;

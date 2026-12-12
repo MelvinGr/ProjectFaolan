@@ -23,6 +23,9 @@ namespace Faolan.Core.Database.Repositories
 		// NPC's grants a player can reach.
 		Task<(ConversationEntry[] Entries, ConversationEdge[] Edges)> GetConversationGraph(uint npcTemplateId);
 
+		// The options the NPC stops offering once the player has a quest in a given state, whatever screen carries them.
+		Task<ConversationOptionWithdrawal[]> GetConversationOptionWithdrawals(uint npcTemplateId);
+
 		// The branches that option `optionId` takes out of the OTHER screens of the NPC who says `fromNodeId`, each with
 		// its destination screen and the screen it leaves loaded: what the same answer does elsewhere in that NPC's
 		// dialogue, and from which menu.
@@ -160,6 +163,12 @@ namespace Faolan.Core.Database.Repositories
 				.Where(e => e.From.NpcTemplateId == npcTemplateId)
 				.ToArrayAsync();
 			return (entries, edges);
+		}
+
+		public async Task<ConversationOptionWithdrawal[]> GetConversationOptionWithdrawals(uint npcTemplateId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.ConversationOptionWithdrawals.AsNoTracking().Where(w => w.NpcTemplateId == npcTemplateId).ToArrayAsync();
 		}
 
 		public async Task<ConversationEdge[]> GetSameOptionEdgesElsewhere(uint fromNodeId, uint optionId)

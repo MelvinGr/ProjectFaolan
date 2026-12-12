@@ -827,6 +827,19 @@ namespace Faolan.Tests
 			Assert.All(coin, key => Assert.StartsWith("50002:31026,", key));
 		}
 
+		// Laranga offers "I'm looking for Nadini." (1061) until the quest Nadini (10915) is completed and never after (a
+		// level 1-10 barbarian capture). His later greetings were captured before that and carry the option, so a
+		// withdrawal row takes it away; it is authored, not harvested, and a conversations re-import must not lose it.
+		[Fact]
+		public async Task Laranga_WithdrawsTheNadiniOption_OnceNadiniIsDone()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w =>
+				w.NpcTemplateId == 956 && w.OptionId == 1061 && w.QuestId == 10915 && w.QuestState == QuestState.Completed, ct));
+		}
+
 		// Idogbe's full menu, both offers on one screen as a level 10-13 capture shows it, is what a greeting chosen by an
 		// unrelated quest is widened to (ConversationService.FullestMenu); both offers start a chain, which is the only kind
 		// it may add.

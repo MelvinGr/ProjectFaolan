@@ -87,6 +87,13 @@ a chain step can be granted far above the player (the Destiny step *Blood and Sw
 census of every captured quest offer against the player's level at the time finds 85 at the player's level, 12 one
 above, 1 two above (Casilda's *The Scavenger*, level 3, at level 1) and none of a chain-start quest further up.
 
+An option the NPC stops offering at a quest state is left off the same way, from an authored
+`ConversationOptionWithdrawal` row (`ConversationService.WithdrawnOptions`). A stored greeting is one captured menu and
+keeps the options the capturing player still had: Laranga offers *"I'm looking for Nadini."* (1061) on every greeting
+until *Nadini* (10915) is completed and on none after it (a level 1-10 barbarian capture), but his greetings gated on
+later quests were captured from players who had not finished it. The rows are not harvested, so a conversations
+re-import keeps them.
+
 Because each capture caught one state of a quest giver's menu, a greeting chosen by default or by a quest with no goal
 on the NPC is widened to the fullest captured variant that adds only chain-start quest offers, each leading to a quest
 that a greeting the player already qualifies for reaches (`ConversationService.FullestMenu`); the two rules above then

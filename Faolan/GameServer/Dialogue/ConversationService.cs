@@ -673,14 +673,18 @@ namespace Faolan.GameServer.Dialogue
 		private const string OptionCategoryPrefix = "50001:";
 
 		/// <summary>
-		///     The options of a screen that offer only quests the player cannot take now: quests already held
-		///     (<see cref="SpentOffers" />) or quests above the player's level (<see cref="OffersAboveLevel" />).
+		///     The options of a screen the player is not offered now: offers of quests already held
+		///     (<see cref="SpentOffers" />) or above the player's level (<see cref="OffersAboveLevel" />), and options the NPC
+		///     withdraws at the player's quest state (<see cref="WithdrawnOptions" />).
 		/// </summary>
-		private async Task<IReadOnlySet<uint>> UnavailableOffersFor(Character character, uint nodeId, IReadOnlyList<uint> offered)
+		private async Task<IReadOnlySet<uint>> UnavailableOffersFor(Character character, ConversationNode node, IReadOnlyList<uint> offered)
 		{
+			var nodeId = node.Id;
 			var edges = await OfferGraphBelow(nodeId);
-			var held = (await _database.GetCharacterQuests(character.Id)).Select(q => q.QuestId).ToHashSet();
+			var quests = await _database.GetCharacterQuests(character.Id);
+			var held = quests.Select(q => q.QuestId).ToHashSet();
 			var unavailable = new HashSet<uint>(SpentOffers(nodeId, offered, edges, held));
+			unavailable.UnionWith(WithdrawnOptions(offered, await _database.GetConversationOptionWithdrawals(node.NpcTemplateId), quests));
 
 			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
 			if (granted.Length > 0)
@@ -693,6 +697,21 @@ namespace Faolan.GameServer.Dialogue
 			}
 
 			return unavailable;
+		}
+
+		/// <summary>
+		///     The offered options a <see cref="ConversationOptionWithdrawal" /> takes away: the player holds its quest in its
+		///     state. A greeting is one captured menu, so it carries options the capturing player still had; Laranga's "I'm
+		///     looking for Nadini." rides on greetings captured before the quest Nadini was done.
+		/// </summary>
+		internal static IEnumerable<uint> WithdrawnOptions(IReadOnlyList<uint> offered, IEnumerable<ConversationOptionWithdrawal> withdrawals,
+			IEnumerable<CharacterQuest> quests)
+		{
+			var states = quests.GroupBy(q => q.QuestId).ToDictionary(g => g.Key, g => g.Select(q => q.State).ToHashSet());
+			return withdrawals
+				.Where(w => offered.Contains(w.OptionId) && states.TryGetValue(w.QuestId, out var s) && s.Contains(w.QuestState))
+				.Select(w => w.OptionId)
+				.Distinct();
 		}
 
 		/// <summary>
@@ -1278,7 +1297,7 @@ namespace Faolan.GameServer.Dialogue
 				.LastOrDefault()?.Screens.OrderBy(s => s.Sequence).Select(s => s.ScreenId).ToList() ?? [];
 			var spent = character == null || offered.Count == 0
 				? (IReadOnlySet<uint>)new HashSet<uint>()
-				: await UnavailableOffersFor(character, node.Id, offered);
+				: await UnavailableOffersFor(character, node, offered);
 
 			foreach (var p in orderedPackets)
 			{
