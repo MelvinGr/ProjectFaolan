@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -128,6 +129,10 @@ namespace Faolan.GameServer
 
 		// Player-state persistence: the autosave loop plus the logout/teleport/.save flushes.
 		private readonly PlayerPersistenceService _persistence;
+		// Fences a superseded session's saves and makes a login wait out the previous connection's logout save.
+		private readonly CharacterSessionFence _fence;
+		// The teardown lease each disconnecting connection took in ClientDisconnecting, handed to its ClientDisconnected.
+		private readonly ConcurrentDictionary<INetworkClient, CharacterSessionFence.TeardownLease> _teardowns = new();
 
 		// Quest sharing: reaches the team roster through the CS seam and the wire through IQuestShareOutbound.
 		private readonly QuestSharingService _questSharing;
@@ -236,7 +241,8 @@ namespace Faolan.GameServer
 			EquipmentService equipment, ShopService shop, BankService bank, TradepostService tradepost, GuildBankService guildBank,
 			TradeskillService tradeskill, ClaimService claims, FeatService feats, SkillPointService skillPoints, WorldOutbound worldOutbound,
 			WorldEntryService worldEntry, RealmClock clock, GmCommandService gmCommands, StanceService stances, VistaService vista, QuestCutsceneService cutscenes,
-			MovementService movement, LoginHandshakeService login, BehaviorService behavior, QuestProgressionService questProgression)
+			MovementService movement, LoginHandshakeService login, BehaviorService behavior, QuestProgressionService questProgression,
+			CharacterSessionFence fence)
 			: base(realm.Port, RealmLogger(loggerFactory, realm), configuration, database, new GameServerPacketTracer(RealmLogger(loggerFactory, realm)), connections)
 		{
 			_agentServerDispatcher = agentServerDispatcher;
@@ -246,6 +252,7 @@ namespace Faolan.GameServer
 			_simulation = simulation;
 			_playerDeaths = playerDeaths;
 			_persistence = persistence;
+			_fence = fence;
 			_questBroadcaster = questBroadcaster;
 			_broadcaster = broadcaster;
 			_teleport = teleport;
@@ -392,7 +399,37 @@ namespace Faolan.GameServer
 		/// <summary>Retail's GameServer compresses its download stream; <c>Server:CompressGameStream</c> turns ours on.</summary>
 		protected override bool CompressOutbound => Configuration.ServerCompressGameStream;
 
+		// Marked before the connection leaves the registry (ServerBase), so a login that no longer finds this connection
+		// finds its teardown instead and waits for the logout save (CharacterSessionFence). Whether this connection owns
+		// its character's cleanup is decided here, once, and the lease carries that decision through the whole teardown.
+		// None is taken for a connection refused after the character was bound to it (a dropped duplicate login): the
+		// character's trade, team and apprenticeships belong to the live session, which is still in the world.
+		protected override void ClientDisconnecting(INetworkClient client)
+		{
+			if (client.Session.Character is { } character && _fence.BeginTeardown(character.Id, client.Session.SessionGeneration) is { } lease)
+				_teardowns[client] = lease;
+		}
+
 		protected override async Task ClientDisconnected(INetworkClient client)
+		{
+			_teardowns.TryRemove(client, out var lease);
+			try
+			{
+				await TearDown(client, lease?.CharacterId);
+			}
+			finally
+			{
+				if (lease != null)
+					CharacterSessionFence.EndTeardown(lease);
+			}
+		}
+
+		/// <param name="client">The connection that is leaving.</param>
+		/// <param name="ownedCharacterId">
+		///     The character whose character-wide cleanup this teardown runs, from the lease
+		///     <see cref="ClientDisconnecting" /> took; null for a connection that owns none.
+		/// </param>
+		private async Task TearDown(INetworkClient client, uint? ownedCharacterId)
 		{
 			// A zone change closes this connection too, and the teardown below clears the flag, so it is read first.
 			var teleportingOut = client.Session.IsTeleportingOut;
@@ -408,24 +445,24 @@ namespace Faolan.GameServer
 
 			// A trade cannot outlive either connection. Nothing has moved at this point - the exchange only happens on the
 			// double accept - so there is nothing to roll back, just state to drop and the partner's window to close.
-			if (client.Session.Character is { } tradingCharacter)
+			if (ownedCharacterId is { } tradingCharacterId)
 			{
-				await _trade.Abandon(tradingCharacter.Id, stillConnected: false);
+				await _trade.Abandon(tradingCharacterId, stillConnected: false);
 				// Same rule for a quest share offered TO this player: the window is gone with the connection, so the
 				// offer must be too - otherwise a reconnect could accept one made minutes ago on the other side of the map.
-				_questSharing.Forget(tradingCharacter.Id);
-				_questBroadcaster.ForgetMarkerContext(tradingCharacter.Id); // the cached quest-marker state leaves with the session
+				_questSharing.Forget(tradingCharacterId);
+				_questBroadcaster.ForgetMarkerContext(tradingCharacterId); // the cached quest-marker state leaves with the session
 				// And every apprenticeship they are in, on either side: the level boost is a pushed stat, so a bond
 				// that survived a disconnect would leave the other party's client holding it.
-				_ = _apprentice.Forget(tradingCharacter.Id);
+				_ = _apprentice.Forget(tradingCharacterId);
 			}
 
 			// A logout also leaves the team - otherwise the roster keeps a member nobody can reach, and the next join
 			// broadcast pushes at a dead connection. Retail dissolves a one-member team, which TeamService does too.
 			// A zone change does not: the team lives on the CS connection, which a map change keeps, and the group
 			// finder's instance routing reads the team right after the teleport it starts.
-			if (!teleportingOut && client.Session.Character is { } character)
-				await _csPlayerAgentDispatcher.LeaveTeam(character.Id);
+			if (!teleportingOut && ownedCharacterId is { } leavingCharacterId)
+				await _csPlayerAgentDispatcher.LeaveTeam(leavingCharacterId);
 
 			await base.ClientDisconnected(client);
 		}

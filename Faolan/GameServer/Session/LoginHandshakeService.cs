@@ -25,8 +25,13 @@ namespace Faolan.GameServer.Session
 	///     starts that mode's entry sequence. Returns false when the connection was dropped.
 	/// </summary>
 	public sealed class LoginHandshakeService(ILogger logger, IDatabaseRepository database, IConfiguration configuration, ConnectionRegistry connections,
-		TeleportService teleport, CreateFlowService createFlow, WorldEntryService worldEntry)
+		TeleportService teleport, CreateFlowService createFlow, WorldEntryService worldEntry, CharacterSessionFence fence)
 	{
+		// How long a login waits for the character's previous connection to finish its logout save before it loads the
+		// character anyway. The teardown is a despawn and two writes, so this is only reached if one of them hangs;
+		// the generation fence still refuses that save when it lands.
+		private static readonly TimeSpan TeardownWait = TimeSpan.FromSeconds(10);
+
 		public async Task<bool> HandleAuthenticate2(INetworkClient client, FaolanStream body)
 		{
 		// 0x2003 = GameAgent.Authenticate2 (the connection Hello: clientInstance + login cookie + version).
@@ -44,6 +49,14 @@ namespace Faolan.GameServer.Session
 		var clientInstance = body.ReadUInt32(); // 0x0802e5d4 0x1101b4f5
 		var cookie = body.ReadUInt32();
 		var clientVersion = body.ReadString();
+
+		// A logout of this character may still be saving: the old connection has left the registry, so the duplicate
+		// check below cannot see it, but its save has not landed yet. Load after it does (CharacterSessionFence).
+		if (!await fence.WaitForTeardownAsync(clientInstance, TeardownWait))
+		{
+			logger.LogWarning("GameServer hello for character {CharacterId:X8}: the previous connection's teardown is still running after {Seconds} s; loading anyway.",
+				clientInstance, TeardownWait.TotalSeconds);
+		}
 
 		if (await database.GetCharacterForLogin(clientInstance, cookie) is not {} character)
 		{
@@ -102,6 +115,11 @@ namespace Faolan.GameServer.Session
 			client.Stop();
 			return false;
 		}
+
+		// This connection now owns the character's persisted state: any session before it (the one being torn down, or
+		// the outgoing side of a teleport handoff) has its saves refused from here on. Claimed only after the cookie and
+		// the duplicate check, so a refused hello cannot fence the live session.
+		client.Session.SessionGeneration = await fence.ClaimAsync(client.Session.Character.Id);
 
 		// The connection's world-entry role, decided once here and the single source of truth for routing every later
 		// handshake signal (docs/subsystems/world-entry-flow.md). CreateWorld and CreateEditor are known now; the
