@@ -29,6 +29,13 @@ The server runs the night playfields `MapInstanceMode.Solo`: City of Tortage Nig
 included, since its door is a same-playfield relocate), its End Battle (4030), Khemi Night (3011) and every other
 `... Night` map, so no other player is ever placed in a night copy. `SeedContentTests.EveryNightMap_IsSolo` holds it.
 
+Every map behind a door retail answers with the ACG bind box (`WorldObject.DestinationPlayfieldClass` set: Tortage
+Volcano, Mithrelle's, Ulric's and Seadog Mansion, Renton's and Genzio's House, the Tortage Keep class rooms, ...) is
+`Solo` too: each captured entry through one minted a fresh instance number. The client data has no single-player
+marker to read instead: the playfield description's (RDB 1070003) `PlayfieldFlags` is 0 or absent on every map
+the captures show as private, and the decompiled client reads only its bit 0 (ground hidden). The door is the
+evidence. `SeedContentTests.EveryAcgDoorDestination_IsSolo` holds it.
+
 The team case is decisive. Entering the Amphitheatre of Karutonia (map 1092) as a group carries
 `0xDEA9 / 0x000F08DB` here — `0xDEA9` is the team/guild class, and `0x000F08DB` is the exact team id
 `DispatchYouJoinedTeam` had announced three seconds earlier and that the `~Team` chat channel subscribed to.

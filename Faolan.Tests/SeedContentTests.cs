@@ -1298,6 +1298,30 @@ namespace Faolan.Tests
 			Assert.True(notSolo.Count == 0, $"Night map(s) not instanced Solo: {string.Join(", ", notSolo)}");
 		}
 
+		// A door retail answers with the ACG bind box ("this instance will be bound to you") leads into a personal copy:
+		// each captured entry minted a fresh instance number. The client data carries no single-player marker - the
+		// playfield description's PlayfieldFlags is 0 or absent on every private map - so the door is the evidence, and
+		// every map one leads to has to be Solo.
+		[Fact]
+		public async Task EveryAcgDoorDestination_IsSolo()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var destinations = await db
+				.WorldObjects.Where(o => o.DestinationPlayfieldClass != null && o.DestinationPlayfieldClass != 0 && o.DestinationMapId != null)
+				.Select(o => o.DestinationMapId!.Value)
+				.Distinct()
+				.ToListAsync(ct);
+			Assert.NotEmpty(destinations);
+
+			var notSolo = await db
+				.Maps.Where(m => destinations.Contains(m.Id) && m.InstanceMode != MapInstanceMode.Solo)
+				.Select(m => $"{m.Id} {m.Name} ({m.InstanceMode})")
+				.ToListAsync(ct);
+			Assert.True(notSolo.Count == 0, $"ACG door destination(s) not instanced Solo: {string.Join(", ", notSolo)}");
+		}
+
 		[Fact]
 		public async Task EveryClassSpecificMap_IsSoloAndFullyAttributed()
 		{
