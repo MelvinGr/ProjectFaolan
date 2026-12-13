@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Faolan.Tests
 {
-	// A same-map teleport - an inn door such as the Salty Dog's - keeps the connection, so the disconnect despawn never
+	// A same-map teleport - an inn door such as the Thirsty Dog's - keeps the connection, so the disconnect despawn never
 	// runs. The viewers left at the door still hold the player there unless the teleport itself re-runs interest: a
 	// viewer at the origin needs the n3ToClientQuit, and one near the destination the spawn. That pass is
 	// `ResolveInterest`, whose despawn and spawn halves `InterestManagerTests` gates; these gate that the teleport
