@@ -22,11 +22,22 @@ namespace Faolan.Core.Network.Packets.Conan
 		// then a 1-byte flag body (0 opens a zlib stream). The four bytes before the flag are the standard CRC32 field,
 		// not a stream parameter (tools/capture/decode_compression_frame.py).
 		//
-		// Retail sends it server-to-client only, to open the download compression stream. This server does not
-		// compress, and the client emits a standalone marker with no compressed payload, surrounded by plaintext
-		// packets. Inbound is never decompressed, so the whole marker is skipped and parsing continues. Dropping the
-		// rest of the recv buffer on this tag instead would silently eat any packets TCP coalesced behind it.
+		// Retail sends it server-to-client only, to open the download compression stream; this server does the same
+		// when Server:CompressGameStream is on (see OpenZlibStreamMarker). The client emits a standalone marker with no
+		// compressed payload, surrounded by plaintext packets. Inbound is never decompressed, so the whole marker is
+		// skipped and parsing continues. Dropping the rest of the recv buffer on this tag instead would silently eat any
+		// packets TCP coalesced behind it.
 		private const uint CompressionMarkerTag = 0x80000005u;
+
+		/// <summary>
+		///     The marker that opens a server-to-client zlib stream: <c>[80 00 00 05][crc32(00) = d2 02 ef 8d][00]</c>.
+		/// </summary>
+		/// <remarks>
+		///     Retail's GameServer sends exactly these bytes as the first server-to-client bytes of the connection, then
+		///     the zlib header <c>78 01</c> (capture <c>10-10 Bearshaman</c>, game stream 25). Everything after it in that
+		///     direction is one continuous zlib stream.
+		/// </remarks>
+		public static ReadOnlySpan<byte> OpenZlibStreamMarker => [0x80, 0x00, 0x00, 0x05, 0xD2, 0x02, 0xEF, 0x8D, 0x00];
 
 		private readonly byte[] _lengthBuffer = new byte[LengthPrefixSize];
 
