@@ -42,9 +42,9 @@ namespace Faolan.Tests
 		}
 
 		// Ordinal 0 is the effect. Every shipped value was checked against the client's own RDB and resolves to a
-		// 1010207 (particle-effect) record - that check needs the RDB, so what is gated here is the shape: none of them
-		// is a small enum-looking number that would suggest something else. The smallest shipped id is 486316, a 1010207
-		// record (`--report rdb-id`), so the floor sits below it.
+		// 1010207 (particle-effect) record - that check needs the RDB, so what is gated here is the shape: the ids
+		// are large, distinct, and none of them is a small enum-looking number that would suggest something else. The
+		// smallest shipped id is Kheshatta's Kaphil Bloom effect 486316, a local 1010207 record (`--report rdb-id`).
 		[Fact]
 		public async Task TheEffectSlot_HoldsResourceIds_NotSmallEnums()
 		{
@@ -52,7 +52,7 @@ namespace Faolan.Tests
 			var effects = await Slot(db, 0).ToListAsync(TestContext.Current.CancellationToken);
 
 			Assert.NotEmpty(effects);
-			Assert.All(effects, e => Assert.True(e > 100_000, $"effect id {e} is too small to be an RDB resource id"));
+			Assert.All(effects, e => Assert.True(e >= 100_000, $"effect id {e} is too small to be an RDB resource id"));
 		}
 
 		// The middle four are zero throughout, which is exactly why the rotation/offset order cannot be settled.
@@ -81,28 +81,36 @@ namespace Faolan.Tests
 			Assert.All(values, v => Assert.Contains(v, Attractors));
 		}
 
-		// ...and it is constant per effect, which a coordinate could not be either: 4998690 and 3139195 always hang
-		// on 34, the other nine effects always on 35. An attachment point is a property of the effect, so this is
-		// the second, independent reason the slot is what it is called.
+		// ...and it is constant per effect on one mesh, which a coordinate could not be either. The attachment point
+		// belongs to the mesh the effect hangs on, not to the effect: 3139195 hangs on 34 on the Intriguing Note mesh
+		// (1010030:3761257) and on 35 on Kheshatta's Skeleton Key Piece mesh (1010030:238270). This is the second,
+		// independent reason the slot is what it is called.
 		[Fact]
-		public async Task EachEffect_AlwaysHangsOnTheSameAttractor()
+		public async Task EachEffect_AlwaysHangsOnTheSameAttractor_OfOneMesh()
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 			var words = await db
 				.WorldObjectWords.AsNoTracking()
 				.Where(w => w.Kind == WorldObjectWordKind.GeometryNode && (w.Ordinal % 6 == 0 || w.Ordinal % 6 == 5))
 				.ToListAsync(TestContext.Current.CancellationToken);
+			var meshes = await db
+				.WorldObjects.AsNoTracking()
+				.Select(o => new { o.Id, o.GeometryAssetType, o.GeometryAssetId })
+				.ToDictionaryAsync(o => o.Id, o => (o.GeometryAssetType, o.GeometryAssetId), TestContext.Current.CancellationToken);
 
 			var pairs = words
 				.GroupBy(w => (w.WorldObjectId, Node: w.Ordinal / 6))
 				.Where(g => g.Count() == 2)
-				.Select(g => (Effect: g.First(w => w.Ordinal % 6 == 0).Value, Attractor: g.First(w => w.Ordinal % 6 == 5).Value))
+				.Select(g => (
+					Effect: g.First(w => w.Ordinal % 6 == 0).Value,
+					Mesh: meshes[g.Key.WorldObjectId],
+					Attractor: g.First(w => w.Ordinal % 6 == 5).Value))
 				.ToList();
 
 			Assert.NotEmpty(pairs);
-			foreach (var effect in pairs.GroupBy(p => p.Effect))
-				Assert.True(effect.Select(p => p.Attractor).Distinct().Count() == 1,
-					$"effect {effect.Key} hangs on {effect.Select(p => p.Attractor).Distinct().Count()} different attractors - it is not an attachment point after all");
+			foreach (var hung in pairs.GroupBy(p => (p.Effect, p.Mesh)))
+				Assert.True(hung.Select(p => p.Attractor).Distinct().Count() == 1,
+					$"effect {hung.Key.Effect} on mesh {hung.Key.Mesh} hangs on {hung.Select(p => p.Attractor).Distinct().Count()} different attractors - it is not an attachment point after all");
 		}
 
 		private static IQueryable<uint> Slot(DatabaseContext db, int ordinal, uint? exceptObjectId = null)
