@@ -267,6 +267,7 @@ namespace Faolan.Core.Network
 			return new RpcNetworkClient(socket, Logger, _tracer)
 			{
 				CompressOutbound = CompressOutbound,
+				HeartbeatInterval = TimeSpan.FromSeconds(Configuration.ServerHeartbeatSeconds),
 				Disconnected = OnClientDisconnected,
 				ReceivedBatchComplete = OnBatchComplete,
 				ReceivedRpc = async (client, packet) =>

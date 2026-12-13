@@ -17,16 +17,18 @@ namespace Faolan.Core.Network.Packets.Conan
 		private const int LengthPrefixSize = sizeof(uint);
 		private const int MaxPacketSize = 16 * 1024 * 1024;
 
-		// The compression-stream marker: a 9-byte control frame that is an ordinary [u32 length][u32 crc32][body]
-		// packet - length 0x80000005 (high bit marks a control frame, low bits 5 = crc(4) + body(1)), then crc32(body),
-		// then a 1-byte flag body (0 opens a zlib stream). The four bytes before the flag are the standard CRC32 field,
-		// not a stream parameter (tools/capture/decode_compression_frame.py).
+		// The control frame: a 9-byte ordinary [u32 length][u32 crc32][body] packet - length 0x80000005 (high bit marks
+		// a control frame, low bits 5 = crc(4) + body(1)), then crc32(body), then a 1-byte flag body. The four bytes
+		// before the flag are the standard CRC32 field, not a parameter (tools/capture/decode_compression_frame.py).
+		// The flag says what the frame is:
+		//   0 - opens a zlib stream in that direction (OpenZlibStreamMarker);
+		//   1 - heartbeat request (HeartbeatRequest);
+		//   2 - heartbeat reply (HeartbeatReply).
 		//
-		// Retail sends it server-to-client only, to open the download compression stream; this server does the same
-		// when Server:CompressGameStream is on (see OpenZlibStreamMarker). The client emits a standalone marker with no
-		// compressed payload, surrounded by plaintext packets. Inbound is never decompressed, so the whole marker is
-		// skipped and parsing continues. Dropping the rest of the recv buffer on this tag instead would silently eat any
-		// packets TCP coalesced behind it.
+		// Inbound, every control frame is skipped and parsing continues: the client never compresses, the client's
+		// flag-2 frame answers our own heartbeat, and retail never answers the client's flag-1 frame (no
+		// server-to-client flag 2 in the corpus). Dropping the rest of the recv buffer on this tag instead would
+		// silently eat any packets TCP coalesced behind it.
 		private const uint CompressionMarkerTag = 0x80000005u;
 
 		/// <summary>
@@ -39,6 +41,19 @@ namespace Faolan.Core.Network.Packets.Conan
 		///     that direction is one continuous zlib stream.
 		/// </remarks>
 		public static ReadOnlySpan<byte> OpenZlibStreamMarker => [0x80, 0x00, 0x00, 0x05, 0xD2, 0x02, 0xEF, 0x8D, 0x00];
+
+		/// <summary>The heartbeat request control frame: <c>[80 00 00 05][crc32(01) = a5 05 df 1b][01]</c>.</summary>
+		/// <remarks>
+		///     Retail's servers send one every 66 s on every Conan connection, on a fixed timer that runs whether or not
+		///     the connection is busy, and the client answers each at once with <see cref="HeartbeatReply" />. On the
+		///     GameServer it travels inside the zlib stream. The client also sends this frame every 60 s on its own, and
+		///     retail never answers that one.
+		/// </remarks>
+		public static ReadOnlySpan<byte> HeartbeatRequest => [0x80, 0x00, 0x00, 0x05, 0xA5, 0x05, 0xDF, 0x1B, 0x01];
+
+		/// <summary>The heartbeat reply control frame: <c>[80 00 00 05][crc32(02) = 3c 0c 8e a1][02]</c>.</summary>
+		/// <remarks>Only the client sends it, answering a <see cref="HeartbeatRequest" /> from the server.</remarks>
+		public static ReadOnlySpan<byte> HeartbeatReply => [0x80, 0x00, 0x00, 0x05, 0x3C, 0x0C, 0x8E, 0xA1, 0x02];
 
 		private readonly byte[] _lengthBuffer = new byte[LengthPrefixSize];
 
@@ -59,7 +74,7 @@ namespace Faolan.Core.Network.Packets.Conan
 			{
 				var bytesAvailable = bytes.Length - offset;
 
-				// Consume any outstanding compression-marker bytes first (the 9-byte marker can straddle recv
+				// Consume any outstanding control-frame bytes first (the 9-byte frame can straddle recv
 				// boundaries, so the remaining count is carried across pushes).
 				if (_markerSkipRemaining > 0)
 				{
@@ -101,7 +116,7 @@ namespace Faolan.Core.Network.Packets.Conan
 				_lengthBytesRead = 0;
 				var raw = BinaryPrimitives.ReadUInt32BigEndian(_lengthBuffer);
 
-				// Compression-stream marker: skip its remaining 5 bytes and keep parsing (see CompressionMarkerTag).
+				// A control frame (compression marker or heartbeat): skip its remaining 5 bytes and keep parsing (see CompressionMarkerTag).
 				// Handled BEFORE the length-range guard so it is never mistaken for a hostile length, and so any
 				// packets coalesced behind it in the same recv still get framed.
 				if (raw == CompressionMarkerTag)
