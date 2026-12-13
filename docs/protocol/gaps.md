@@ -402,20 +402,13 @@ send the same; what `2` and `3` mean is simply not in the corpus, and
 `FriendState.Online` stays a `bool` rather than gaining three invented names for two unobserved values.
 
 
-### The skill-point curve above level 1, 5, 23, 24 and 80
-[V0: the skill-point pool for the 75 uncaptured levels] `CharacterStatId.SkillPoints`
-(stat `0x0F3`) is the pool the client reports as "gained N skillpoints", and it is a pure function of LEVEL —
-identical for every character at a level regardless of class (two level-23 characters of different classes both
-carry 402; two level-24 characters both carry 642). So it is not an award to grant on a trigger.
-
-What is missing is 75 of the 80 rows. The five measured are 0, 154, 402, 642, 1892 at levels 1, 5, 23, 24, 80,
-and that is **not** a smooth curve — 23→24 jumps 240 in one level while 5→23 averages under 14 — so it is a
-per-level table with no formula to interpolate. `SkillPointCurve` therefore returns null for an unmeasured level
-rather than inventing a value the client would display as authoritative.
-
-It is not in the client data tables: 1000505–1000508, 1000511, 1000513, 1000514 and 1000516 were dumped and
-none contains 154, 402, 642 or 1892 in either endianness. The cheap source is captures, not RE — one login
-snapshot per level fills a row with no decoding at all.
+### The skill-point restatement of a multi-level ding
+Open work tracked in #118. [V0: the ding restatement of a multi-level jump] How experience earns skill points is
+decoded ([skillpoints.md](../subsystems/skillpoints.md)): retail restates the pool `SkillPointAward.PerLevel` (20)
+over what the client was last told, within a few frames of each `NewLevelIIR`. Every captured ding is a single level,
+so when one experience grant crosses two or more levels it is unknown whether retail restates once per
+`NewLevelIIR` or once after them all. `LevelUpService` sends every `NewLevelIIR`, then one restatement carrying 20 per
+level.
 
 ### What records a learned tradeskill
 [V0: what records a learned tradeskill] A character must LEARN a tradeskill profession,

@@ -9,8 +9,8 @@ namespace Faolan.Core.Progression
 	/// </summary>
 	/// <remarks>
 	///     <para>
-	///         Unlike <see cref="SkillPointCurve" /> next door, this one is a formula, and an exact one:
-	///         <c>400 x level - 300</c>. Level 1 is 100 and every level adds 400, so level 80 is 31,700.
+	///         Unlike the skill-point pool (<see cref="SkillPointAward" /> next door), which is what a character has left
+	///         after spending, this is a pure function of level, and an exact one: <c>400 x level - 300</c>. Level 1 is 100 and every level adds 400, so level 80 is 31,700.
 	///     </para>
 	///     <para>
 	///         Measured over the whole corpus: 2,100 captured <c>StatIIR</c> records carrying one of the four ids, in

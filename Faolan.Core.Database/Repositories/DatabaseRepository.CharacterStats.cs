@@ -98,6 +98,12 @@ namespace Faolan.Core.Database.Repositories
 		///     appended after the character's highest ordinal.
 		/// </summary>
 		Task UpsertCharacterStats(uint characterId, IReadOnlyDictionary<CharacterStatId, uint> values);
+
+		/// <summary>
+		///     Appends whole rows, in order, after the character's highest ordinal: a full stat sheet stored for a
+		///     character that has none, whose ids repeat (StatList#1 and #2), so it cannot go through a by-id write.
+		/// </summary>
+		Task AppendCharacterStats(uint characterId, IReadOnlyList<(CharacterStatId Id, uint Value)> rows);
 	}
 
 	public partial class DatabaseRepository
@@ -399,6 +405,19 @@ namespace Faolan.Core.Database.Repositories
 			var rows = await ctx.CharacterStats.Where(s => s.CharacterId == characterId && ids.Contains(s.StatId)).ToArrayAsync();
 			foreach (var row in rows)
 				row.Value = values[row.StatId];
+
+			await ctx.SaveChangesAsync();
+		}
+
+		public async Task AppendCharacterStats(uint characterId, IReadOnlyList<(CharacterStatId Id, uint Value)> rows)
+		{
+			if (rows.Count == 0)
+				return;
+
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var nextOrdinal = await ctx.CharacterStats.Where(s => s.CharacterId == characterId).Select(s => (int?)s.Ordinal).MaxAsync() ?? -1;
+			foreach (var (id, value) in rows)
+				ctx.CharacterStats.Add(new CharacterStat { CharacterId = characterId, Ordinal = ++nextOrdinal, StatId = id, Value = value });
 
 			await ctx.SaveChangesAsync();
 		}

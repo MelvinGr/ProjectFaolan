@@ -25,6 +25,9 @@ namespace Faolan.Tests
 			// on every captured character, so carrying them as 0 is a fact, not a shortcut - and the anti-rot half of
 			// the gate below rejects them if listed.
 			[CharacterStatId.Played] = "play time not tracked",
+			// The unspent pool: per character and kept in the stored sheet, where a ding adds to it and a spend takes from
+			// it (SkillPointService), so the login carries the stored value rather than authoring one.
+			[CharacterStatId.SkillPoints] = "carried from the stored sheet, which level-ups and spends keep",
 			// The client's own table calls 0x06A `PowerSessionRemaining` and 0x069 `NextPowersessionReset`. The captured
 			// snapshot's 0x14 is a full power session (20), and the live observation - it counting 20/19/18 down while
 			// `DailyPvPKills` counts 0/1/2 up - is a session being spent by kills. Not tracked.

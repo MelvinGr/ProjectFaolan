@@ -554,6 +554,10 @@ namespace Faolan.Importer.Cli
 				await KillXp(ctx.Captures);
 				return 0;
 			}),
+			new("skill-point-awards", "how experience earns skill points (0x0F3), against SkillPointAward: every NewLevelIIR's pool restatement over the pool the client was told before it, every snapshot's pool against Earned less spent, the dings it cannot measure and the pool changes no ding or spend explains.", Needs.Captures, async ctx =>
+			{
+				return SkillPointAwards(ctx.CapturesDir);
+			}),
 			new("npc-pose-check", "", Needs.Captures, async ctx =>
 			{
 				return await NpcPoseCheck(ctx.Captures);

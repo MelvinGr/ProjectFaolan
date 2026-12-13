@@ -186,6 +186,11 @@ namespace Faolan.Core.Network
 		// (BehaviorAcks.ComboCompletionAck / ComboReportAbort).
 		uint LastMeleeAckCommandId { get; set; }
 		byte[]? LastMeleeAckTail { get; set; }
+
+		// The skill points earned by experience progress since the last world-entry snapshot: stored in the pool, but not
+		// yet told to the client. Retail never restates them on their own, and its ding and spend restatements leave them
+		// out, so the next snapshot is the first record to carry them (SkillPointService).
+		uint SkillPointsUnannounced { get; set; }
 		long LastMeleeRequestTimestamp { get; set; }
 		uint LastMeleeActivationCentiseconds { get; set; }
 
@@ -444,6 +449,7 @@ namespace Faolan.Core.Network
 		public int CreateWorldChunkIndex { get; set; }
 		public BehaviorCommandNumbers Commands { get; } = new();
 		public uint LastMeleeAckCommandId { get; set; }
+		public uint SkillPointsUnannounced { get; set; }
 		public byte[]? LastMeleeAckTail { get; set; }
 		public long LastMeleeRequestTimestamp { get; set; }
 		public uint LastMeleeActivationCentiseconds { get; set; }

@@ -316,9 +316,9 @@ namespace Faolan.Core.Enums
 		PowerSessionRemaining = 0x06A,
 		// The skill-point pool - the number the client reports as "gained N skillpoints". Identified from the
 		// annotation `gained 1892 skillpoints after the relog`: exactly one stat in that login's 630 KB
-		// FullPlayerCharacterIIR equals 1892, and it is this one. Purely level-derived - see SkillPointCurve for the
-		// measured values and why there is no formula. It has no LDB name (the stat-name table jumps 242 -> 248), which
-		// fits an internal pool the UI labels itself rather than a displayed stat.
+		// FullPlayerCharacterIIR equals 1892, and it is this one. It is what is left unspent, stored per character:
+		// experience adds to it (SkillPointAward) and a spend takes from it (SkillPointService). It has no LDB name (the
+		// stat-name table jumps 242 -> 248), which fits an internal pool the UI labels itself rather than a displayed stat.
 		SkillPoints = 0x0F3,
 		Skulk = 0x445,
 		RunSpeed = 0x43D,

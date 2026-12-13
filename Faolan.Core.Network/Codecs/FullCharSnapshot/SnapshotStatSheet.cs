@@ -33,9 +33,6 @@ namespace Faolan.Core.Network.Codecs.FullCharSnapshot
 			CharacterStatId.PlayfieldToken, CharacterStatId.GmLevel, CharacterStatId.Sex,
 			CharacterStatId.Level, CharacterStatId.Exp, CharacterStatId.MaxExp, CharacterStatId.ExpCurrentLevelBase,
 			CharacterStatId.Money, CharacterStatId.PvPTotalKills, CharacterStatId.PvPTotalDeaths, CharacterStatId.PlayerId,
-			// Authored conditionally - only for the levels SkillPointCurve has measured. Declared here regardless, because the
-			// slot varies across captured characters and this is where that is accounted for.
-			CharacterStatId.SkillPoints,
 
 			// The level-derived rating quad - see CombatRatingCurve.
 			CharacterStatId.AttackRating, CharacterStatId.DefenseRating, CharacterStatId.MagicRating, CharacterStatId.MagicalResist,
@@ -125,16 +122,11 @@ namespace Faolan.Core.Network.Codecs.FullCharSnapshot
 			yield return (CharacterStatId.MaxExp, LevelingResolver.CumulativeXpForLevel(character.Level + 1u));
 			yield return (CharacterStatId.ExpCurrentLevelBase, levelBase);
 
-			// The skill-point pool, which is purely level-derived - so like Level above, a captured sheet holds the value for
-			// whatever level the character was imported at and goes stale the moment it dings. Deliberately conditional: only 5
-			// of the 80 levels have ever been captured (SkillPointCurve.Measured), and the curve has no formula to interpolate
-			// with, so an unmeasured level yields nothing and keeps the baseline's own value rather than having a guess written
-			// over it.
-			if (SkillPointCurve.For(character.Level) is { } skillPoints)
-				yield return (CharacterStatId.SkillPoints, skillPoints);
+			// The skill-point pool is not authored here: it is what the character has left unspent, which the stored sheet
+			// holds (a level-up adds to it, a spend takes from it - SkillPointService), so the baseline's value is the value.
 
 			// The rating quad - AttackRating, DefenseRating, MagicRating, MagicalResist - which unlike the skill points above is
-			// a formula, `400 x level - 300`, exact on all 2,100 captured records. All four take the same value, so they are
+			// a pure function of level, `400 x level - 300`, exact on all 2,100 captured records. All four take the same value, so they are
 			// emitted from one number. Level-derived like `Level` itself, so a captured sheet's copy is stale the moment the
 			// character dings.
 			var rating = CombatRatingCurve.For(character.Level);
