@@ -1,5 +1,7 @@
+using System;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.Combat;
 using Xunit;
 
 namespace Faolan.Tests
@@ -55,6 +57,16 @@ namespace Faolan.Tests
 			Assert.True(c.SetVanityFilter(Character.VanityFilterHideHelmetSlot, true));
 			Assert.True(c.SetVanityFilter(Character.VanityFilterHideCloakSlot, true));
 			Assert.Equal(0u, c.VanityShownMask);
+		}
+
+		// What onlookers receive when a player toggles: Captchabarb_rogue-barbarian_login_level10-13 frame 47697, another
+		// player clearing the cloak hide bit (0x40004004 -> 0x00004004), env byte 0.
+		[Fact]
+		public void TheOnlookerRelay_IsRetailsVanityArmorFilterStatIir()
+		{
+			var bytes = StatCodec.Build(StatIirs.VanityArmorFilter(0x0131B5BF, 0x00004004));
+
+			Assert.Equal("f98e10b30000c3500131b5bf00000f425700004004", Convert.ToHexStringLower(bytes));
 		}
 	}
 }

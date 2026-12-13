@@ -510,9 +510,18 @@ namespace Faolan.GameServer.World
 			await DispatchInterest(events, moveBody, client, entity);
 		}
 
-		public async Task BroadcastSpellToViewers(INetworkClient caster, byte[] body)
+		public Task BroadcastSpellToViewers(INetworkClient caster, byte[] body)
 		{
-			var entity = _sim.PlayerWorldEntity(caster);
+			return BroadcastIirToViewers(caster, body);
+		}
+
+		/// <summary>
+		///     Sends one IIR body about <paramref name="actor" /> to every other player whose client already has the
+		///     actor's handle. The actor never gets it.
+		/// </summary>
+		public async Task BroadcastIirToViewers(INetworkClient actor, byte[] body)
+		{
+			var entity = _sim.PlayerWorldEntity(actor);
 			if (entity == null || body == null)
 				return;
 
