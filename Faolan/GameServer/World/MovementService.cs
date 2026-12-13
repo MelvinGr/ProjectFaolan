@@ -5,11 +5,15 @@ using Faolan.Core.Constants;
 using Faolan.Core.Database.Interfaces;
 using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
+using Faolan.Core.Cli;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Protocol;
 using Faolan.GameServer.Dialogue;
 using Faolan.GameServer.Quest;
 using Faolan.GameServer.Wire;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace Faolan.GameServer.World
 {
@@ -23,8 +27,10 @@ namespace Faolan.GameServer.World
 	///     <see cref="HandleMove" />.
 	/// </remarks>
 	public sealed class MovementService(WorldSimulation simulation, WorldObjectService worldObjects, QuestProgressionService questProgression,
-		ConversationService conversation, EnvironmentService environment, WorldBroadcaster broadcaster)
+		ConversationService conversation, EnvironmentService environment, WorldBroadcaster broadcaster, IConfiguration configuration, ILogger logger)
 	{
+		private readonly bool _validateMovement = configuration.ServerValidateMovement;
+
 		/// <summary>
 		///     Squared world distance a move must cover to count as a real translation that interrupts an in-flight
 		///     cast.
@@ -88,6 +94,21 @@ namespace Faolan.GameServer.World
 
 		// The pre-move position, so a real translation below can interrupt an in-flight cast.
 		var previousPosition = moveEntity?.Position ?? sessionCharacter.Position;
+
+		// Server:ValidateMovement. A move the player could not have made is refused the way retail refuses one: no
+		// echo, no relay, nothing it would trigger, and a SetPos back to where the server has them. A pinned
+		// spellweaver is already held below.
+		if (_validateMovement && moveEntity != null && !client.Session.IsSpellweaving)
+		{
+			moveEntity.MoveAllowance ??= new MovementAllowance();
+			if (!moveEntity.MoveAllowance.TryMove(moveEntity.Position, movePosition))
+			{
+				logger.LogWarning("Refused a move by {Character} from {From} to {To}: faster than {Speed} u/s; snapping back.", sessionCharacter.Name,
+					moveEntity.Position, movePosition, MovementAllowance.MaxSpeed);
+				await WorldIir.Send(client, SetPosCodec.Build(moveEntity.Handle, moveEntity.Position, default, 0x01));
+				return;
+			}
+		}
 
 		// A fallback only: a seated player who leaves the seat without asking - a teleport, or a client that
 		// skips the request - still gets stood up. The normal path is the client's own standup request,

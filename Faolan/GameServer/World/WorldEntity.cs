@@ -626,6 +626,9 @@ namespace Faolan.GameServer.World
 		// the client gets stuck at the end of the dismount channel.
 		public bool IsMounted { get; set; }
 
+		/// <summary>A player's travel allowance (Server:ValidateMovement), created on its first checked move.</summary>
+		public MovementAllowance? MoveAllowance { get; set; }
+
 		// The sneak/hide stance. A toggle: the same `PerformSpecialAction` selector both enters and leaves it, so the
 		// server has to remember which way the next press goes - exactly like the mount toggle above.
 		public bool IsHidden { get; set; }

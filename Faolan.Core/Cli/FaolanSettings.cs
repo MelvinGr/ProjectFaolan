@@ -54,6 +54,7 @@ namespace Faolan.Core.Cli
 			Setting(Keys.ServerPublicAddress, "The address the login tier ADVERTISES to clients - no port, and it must be reachable FROM the client. A DNS name is fine.", "127.0.0.1"),
 			Optional<string>(Keys.ServerPublicKey, $"Patch THIS public key into clients, {ClientLoginEncryption.PublicHexLength} hex characters, instead of the one derived from Server:PrivateKey - for a client that talks to somebody ELSE's server. Only Faolan.ClientLauncher reads it."),
 			Setting<ushort>(Keys.ServerUniverseAgentPort, "The port the UniverseAgent binds - where a client enters, and the only port it has to be told about.", 7010),
+			Setting(Keys.ServerValidateMovement, "Refuse a player move faster than 30 units a second (with two seconds of travel banked, so a stall does not trip it) and snap the client back with a SetPos, as retail does. Height is not counted, so falls are unaffected.", false),
 			Setting(Keys.ServerWelcomeString, "The message a client is greeted with at login. $BUILDSTRING expands to this server's build.", "Welcome to Project Faolan!")
 		];
 
@@ -127,6 +128,7 @@ namespace Faolan.Core.Cli
 			// McpUrl: a second copy of either half is a copy that can disagree with the port the server binds.
 			public string ServerUniverseAddress => $"{config.ServerPublicAddress}:{config.ServerUniverseAgentPort}";
 			public ushort ServerUniverseAgentPort => Value<ushort>(config, Keys.ServerUniverseAgentPort);
+			public bool ServerValidateMovement => Value<bool>(config, Keys.ServerValidateMovement);
 			public string ServerWelcomeString => config[Keys.ServerWelcomeString] ?? "";
 		}
 
@@ -225,6 +227,7 @@ namespace Faolan.Core.Cli
 			public const string ServerPublicAddress = "Server:PublicAddress";
 			public const string ServerPublicKey = "Server:PublicKey";
 			public const string ServerUniverseAgentPort = "Server:UniverseAgentPort";
+			public const string ServerValidateMovement = "Server:ValidateMovement";
 			public const string ServerWelcomeString = "Server:WelcomeString";
 		}
 
