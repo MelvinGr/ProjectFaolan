@@ -99,6 +99,8 @@
 		"PublicKey": null,
 		// The port the UniverseAgent binds - where a client enters, and the only port it has to be told about.
 		"UniverseAgentPort": 7010,
+		// Refuse a player move faster than 30 units a second (with two seconds of travel banked, so a stall does not trip it) and snap the client back with a SetPos, as retail does. Height is not counted, so falls are unaffected.
+		"ValidateMovement": false,
 		// The message a client is greeted with at login. $BUILDSTRING expands to this server's build.
 		"WelcomeString": "Welcome to Project Faolan!"
 	}
