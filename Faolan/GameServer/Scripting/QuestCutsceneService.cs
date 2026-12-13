@@ -57,13 +57,23 @@ namespace Faolan.GameServer.Scripting
 		///     Offers the cutscene of goal <paramref name="goalId" />, if it has one. True means the goal is now waiting on
 		///     the player's answer and must not be solved yet.
 		/// </summary>
+		/// <remarks>
+		///     The caller has already taken the goal out of the pending reach goals, so a true here must always leave a
+		///     question open for it. An earlier question still unanswered is asked again: the run is replaced and the
+		///     newest question is the one whose answer counts. While another scene plays, the goal is solved without
+		///     its scene rather than left waiting on a question that was never sent.
+		/// </remarks>
 		public async Task<bool> TryAsk(INetworkClient client, uint goalId)
 		{
 			if (QuestCutsceneCatalog.ForGoal(goalId) is not { } scene)
 				return false;
 
-			if (client.Session.QuestCutscene != null)
-				return true; // already asked, or one is playing: the answer to that one decides
+			if (client.Session.QuestCutscene is { Playing: true } playing)
+			{
+				logger.LogInformation("Cutscene: {Player} reached goal {Goal} while '{Playing}' plays; solved without '{Scene}'.", client.Session.Character.Name, goalId,
+					playing.Scene.Name, scene.Name);
+				return false;
+			}
 
 			client.Session.QuestCutscene = new QuestCutsceneRun(scene, ImmutableDictionary<string, uint>.Empty);
 			await WorldIir.Send(client, BuildQuestion(client.Session.Character.Id, scene));

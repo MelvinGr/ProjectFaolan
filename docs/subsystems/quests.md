@@ -1087,6 +1087,8 @@ client scry script, the actors (found live by type and the nearest placement), a
 
 - **The ask replaces the solve.** `QuestProgressionService.CheckReachGoals` hands a goal with a scene to `TryAsk`.
   The listener routes the client's `PlayOrSkipResult*` to the service, solves the goal, then starts the scene.
+  A question left unanswered is asked again the next time the goal is reached, and the newest question is the one
+  whose answer counts. A goal with a scene that is reached while another scene plays is solved without its scene.
 - **The actors are held before the goal completes.** That completion's visibility refresh quits every NPC staged for
   Paranoia, and retail does quit the other dock guards at the answer, but keeps Arias and his escort until the scene
   is over. A held actor (`WorldEntity.InScene`) stays with a viewer who already has it, and the tick leaves it alone:

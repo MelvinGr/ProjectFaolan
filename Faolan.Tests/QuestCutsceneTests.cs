@@ -3,13 +3,16 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
+using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
 using Faolan.GameServer.Scripting;
 using Faolan.GameServer.World;
+using Faolan.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Faolan.Tests
@@ -44,6 +47,38 @@ namespace Faolan.Tests
 				"297c6375747363656e65747269676765722832297c526f6775654172696173526567696f6e536372697074222063617465676f72793d223530303233" +
 				"22206b65793d227667546838262333363b74334e4058703f6274782934435722206b6e75626f743d22302220203e3c2f72656d6f7465666f726d6174" +
 				"3e2a00320a08fab4af031081e39b06", Hex(QuestCutsceneService.BuildQuestion(Player, Scene)));
+		}
+
+		// The caller drops the goal from the pending reach goals before asking, so an ask that sends nothing would leave
+		// the goal unsolvable until relog. A question left unanswered is asked again when the goal comes round again.
+		[Fact]
+		public async Task AnUnansweredQuestion_IsAskedAgain()
+		{
+			var client = new RecordingNetworkClient(Player);
+			var service = new QuestCutsceneService(null!, null!, NullLogger.Instance);
+
+			Assert.True(await service.TryAsk(client, Scene.GoalId));
+			Assert.True(await service.TryAsk(client, Scene.GoalId));
+
+			var question = Hex(QuestCutsceneService.BuildQuestion(Player, Scene));
+			Assert.Equal(2, client.Sent.Count);
+			Assert.All(client.Sent, frame => Assert.Contains(question, Hex(frame)));
+			Assert.False(client.Session.QuestCutscene!.Playing);
+		}
+
+		// While a scene plays, a second scene's goal is solved without its scene instead of waiting on a question
+		// that was never sent.
+		[Fact]
+		public async Task AGoalReachedWhileAnotherScenePlays_IsSolvedWithoutItsScene()
+		{
+			var client = new RecordingNetworkClient(Player);
+			var service = new QuestCutsceneService(null!, null!, NullLogger.Instance);
+			var playing = new QuestCutsceneRun(Scene, Cast);
+			client.Session.QuestCutscene = playing;
+
+			Assert.False(await service.TryAsk(client, QuestCutsceneCatalog.Scenes[1767].GoalId));
+			Assert.Empty(client.Sent);
+			Assert.Same(playing, client.Session.QuestCutscene);
 		}
 
 		// f68480 - the camera script, handed the leader and Arias by their live handles. The params round-trip in order.
