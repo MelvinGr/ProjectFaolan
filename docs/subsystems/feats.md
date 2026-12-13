@@ -417,6 +417,31 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
     ding from 2 to 5 (`DingFeatGrantTests`). Without the progression entry the
     client keeps the login level's attributes and health until a relog while the server's ceiling moves on: a ranger
     dinged from 1 to 5 drew 237 health against the server's 309.
+  - **The class's auto-trained feats**, which are class and level again. Retail's spawn carries them all, the ding
+    grants above accumulated, at rank 0: of the ids on one `FeatIdMaps.BaseIndex` line, only the highest wire id
+    stays. The line is the base index, not the id's hundreds (a barbarian's `8305` gives way to `305101`, both base
+    index 83, at level 5; 298 of the 6593 map rows continue an older feat's line this way). Measured over every player
+    spawn in the corpus, 5203 spawns in 1024 distinct (character, level, list) states of 741 characters, all 12
+    classes, levels 1 to 80 [V1: Faolan.Importer/Cli/ReportCli.AutotrainSkillCheck.cs]:
+    - the schedule at the spawn's level is exactly the list's class lines on **1017 of 1024** states, **88 of 88** of
+      the capturing characters' own and 929 of 936 of bystanders';
+    - not one of the 166,627 class-line entries is ranked above 0;
+    - a captured list fed back through the derivation as stored rows comes out unchanged on 1024 of 1024.
+
+    The spawn derives them from the schedule at the character's level (`PlayerSpawnScaffoldRows.WithClassAutotrain`,
+    from `IDatabaseRepository.GetClassAutotrainSchedules`), because a character that reached its level without
+    dinging on this server has none of the later grants stored, and those feats carry the skill caps the client lists
+    a skill by: without them a level-6 barbarian's skill page shows Climbing and Run Speed and loses Hide in Shadows
+    and Perception. A captured spawn whose class-line rows are stripped is rebuilt byte for byte at levels 1, 5 and
+    80 [V3: ClassAutotrainSkillListTests.CapturedSpawn_WithItsClassLinesStripped_IsRebuiltFromTheSchedule], and the
+    barbarian's lists at levels 1, 5, 6 and 10 are retail's
+    [V3: ClassAutotrainSkillListTests.Barbarian_MatchesRetailsSpawn]. A stored rank above the schedule's is kept,
+    because the 7 residuals are exactly that: bystanders carrying Hide in Shadows (base index 144) one rank ahead of
+    their class, each a rank a rogue class has by that level, and one of them back on the scheduled rank at the same
+    level an hour later
+    [V0: why a bystander's spawn can carry Hide in Shadows a rank ahead of its class's schedule]. Open work tracked
+    in #120. The level-up path still stores a captured level-80 scaffold for four classes, whose ranks outrank the
+    derivation; open work tracked in #121.
   - **The tradeskill profession rungs**, which are what that player had **trained** (`.tradeskill` →
     `AddCharacterFeats`, [tradeskill-recipes.md](tradeskill-recipes.md)). The
     captured Necromancer's were `Weaponsmith`/`Armorsmith Grandmaster` and four Masters; the Demonologist's eight more at its own ranks; the Assassin's a lone

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 
@@ -537,7 +538,8 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		///         creation, where it is still actionable.
 		///     </para>
 		/// </remarks>
-		public static bool TryApplyFrom(Character character, SimpleCharFullUpdateIIR scaffold, IReadOnlyDictionary<string, MorphTarget> registry)
+		public static bool TryApplyFrom(Character character, SimpleCharFullUpdateIIR scaffold, IReadOnlyDictionary<string, MorphTarget> registry,
+			IReadOnlyList<ClassAutotrainFeat>? autotrain = null)
 		{
 			if (character?.Skills is not { Count: > 0 })
 				return false;
@@ -553,7 +555,7 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			slot.Appearance.Clear();
 			slot.Appearance.AddRange(BuildAppearanceEntries(character, BuildWeightedEntries(character.BodyResources, registry)));
 
-			// The skill list is the character's stored rows with two substitutions, both derived here rather than read
+			// The skill list is the character's stored rows with three substitutions, all derived here rather than read
 			// back, the rule the appearance table also follows:
 			//
 			//   - the archetype ability that opens every captured player's list (100/200/300/400, the archetype times
@@ -561,6 +563,10 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			//   - the class-progression entry - a restatement of the character's level. Stale is not cosmetic here:
 			//     the client reads that entry's "Class Feat NNN" template for the five attributes and the MaxHealth it
 			//     draws, so an entry left at the level the row was written renders those at that level for ever.
+			//   - the class's auto-trained feats up to the character's level (WithClassAutotrain) - also a restatement of
+			//     class and level. They carry the skill caps the client's skill page lists a skill by, so a character
+			//     whose level was reached without dinging on this server would otherwise lose Hide in Shadows and the
+			//     rest.
 			//
 			// Every other row is passed through untouched, ranks included: a captured character's professions and
 			// abilities are its own. The skill count feeds the list's ListFrame word, which is a u32 - truncating it
@@ -568,6 +574,8 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			slot.Skills.Clear();
 			slot.Skills.Add(new ScaffoldSkill(ArchetypeSkillId(character.Class), 0));
 			var storedSkills = character.Skills?.Where(s => !IsClassProgressionId(s.SkillId) && !IsArchetypeSkillId(s.SkillId)).Select(s => new ScaffoldSkill(s.SkillId, s.Rank)) ?? [];
+			if (autotrain != null)
+				storedSkills = WithClassAutotrain(storedSkills, autotrain, character.Level);
 			if (ClassProgressionIdFor(character.Class, character.Level) is { } progressionId)
 				storedSkills = storedSkills.Append(new ScaffoldSkill(progressionId, 0));
 
@@ -582,6 +590,38 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			}
 
 			return true;
+		}
+
+		/// <summary>
+		///     A skill list with the class's auto-trained feats up to <paramref name="level" /> added, and each feat line
+		///     cut to its highest rank: of the ids sharing a <see cref="ClassAutotrainFeat.BaseIndex" />, the highest wire
+		///     id stays. Ids outside the schedule (professions, bought skills) pass through untouched, and so does a
+		///     stored rank.
+		/// </summary>
+		/// <remarks>
+		///     This is what retail's own spawn carries: on 1017 of the 1024 distinct player skill-list states in the
+		///     captures (741 characters, every class, levels 1 to 80; all 88 of the capturing characters' own) the class's
+		///     auto-train ids are exactly this set, at rank 0. The other seven are bystanders one rank ahead on Hide in
+		///     Shadows, which is why a stored rank above the schedule's is kept rather than cut back
+		///     (<c>--report autotrain-skill-check</c>, docs/protocol/gaps.md). The line is the base index, not the id's hundreds:
+		///     Casting Concentration (83xx) and the 3050xx and 3051xx feats share base index 83, which is why a
+		///     barbarian's 8305 gives way to 305101 at level 5. The class-progression entry and the archetype ability
+		///     ride the schedule too and are left out here, because <see cref="TryApplyFrom" /> derives both on its own.
+		/// </remarks>
+		public static IEnumerable<ScaffoldSkill> WithClassAutotrain(IEnumerable<ScaffoldSkill> stored, IEnumerable<ClassAutotrainFeat> autotrain, ushort level)
+		{
+			var schedule = autotrain.Where(f => !IsClassProgressionId(f.FeatId) && !IsArchetypeSkillId(f.FeatId)).ToList();
+			var lineOf = schedule.Where(f => f.BaseIndex != null).GroupBy(f => f.FeatId).ToDictionary(g => g.Key, g => g.First().BaseIndex!.Value);
+
+			var skills = stored.ToList();
+			foreach (var feat in schedule.Where(f => f.Level <= level))
+			{
+				if (skills.All(s => s.Id != feat.FeatId))
+					skills.Add(new ScaffoldSkill(feat.FeatId, 0));
+			}
+
+			var highestOnLine = skills.Where(s => lineOf.ContainsKey(s.Id)).GroupBy(s => lineOf[s.Id]).ToDictionary(g => g.Key, g => g.Max(s => s.Id));
+			return skills.Where(s => !lineOf.TryGetValue(s.Id, out var line) || highestOnLine[line] == s.Id);
 		}
 
 		/// <summary>
