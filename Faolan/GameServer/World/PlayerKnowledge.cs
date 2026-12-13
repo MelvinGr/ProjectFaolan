@@ -45,8 +45,38 @@ namespace Faolan.GameServer.World
 		///     <see cref="Known" /> means the spawn was sent; this means the client built it. A despawn
 		///     (n3ToClientQuit) for a known-but-unconfirmed handle hits a null-dynel loader crash on a still-loading
 		///     client, so interest only despawns confirmed handles.
+		///     <para>
+		///         Players are the exception to the poll: a client never sends 0x2020 for another player (a two-client
+		///         session polls only NPC handles), so a player handle that waited for one would never be despawned - not
+		///         on a same-map teleport, not on walking out of range - and every departed player would stay drawn where
+		///         they were last seen. A player handle is confirmed instead once the viewer is past its loading screen,
+		///         which is the state the gate protects: on its spawn when the viewer is already in play
+		///         (<see cref="IsInPlay" />), or when the viewer's ready burst flushes for every player it already
+		///         holds.
+		///     </para>
 		/// </remarks>
 		public HashSet<uint> Confirmed { get; } = [];
+
+		/// <summary>
+		///     Whether this client is past its loading screen: its world entry is delivered and its ready burst - flushed
+		///     on the first 0x2020 poll after the load - has gone out.
+		/// </summary>
+		public static bool IsInPlay(Faolan.Core.Network.INetworkClient client)
+		{
+			return client.Session.WorldEntryDelivered && !client.Session.HasPendingPost205FFollowUp;
+		}
+
+		/// <summary>
+		///     Records a spawn of <paramref name="subject" /> sent to <paramref name="recipient" />: a player subject is
+		///     confirmed at once when the recipient is in play. One sent to a client still loading is confirmed when its
+		///     ready burst flushes (<c>WorldEntryService.FlushPendingPost205FFollowUp</c>). Other subjects wait for the
+		///     client's poll.
+		/// </summary>
+		public static void NotePlayerSpawnSent(WorldEntity recipient, WorldEntity subject)
+		{
+			if (subject.IsPlayer && recipient.Client is { } client && IsInPlay(client))
+				recipient.Knowledge.Confirmed.Add(subject.Handle);
+		}
 
 		/// <summary>
 		///     The handles this player has been sent a spawn for. Interest management diffs against this set to decide
