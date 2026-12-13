@@ -59,7 +59,10 @@ whose `Slot` is the wire equip slot id, vanity slots (1000 + the base slot) incl
 
 An item keyed as an address (a per-slot column, or `(CharacterId, Container, Slot)`) would have to carry every
 per-instance property by hand through every move, and a worn item would have nowhere to keep one at all.
-`Character.VanityShownMask` is not a property of any item, so it lives on the character.
+`Character.VanityShownMask` is not a property of any item, so it lives on the character. A toggle (helmet, cloak,
+vanity piece) reaches onlookers as a VanityArmorFilter `StatIIR` carrying the whole new mask, sent to every other
+player who sees the toggler and never to the toggler (`StatIirs.VanityArmorFilter`); a player who streams in later
+gets the mask in the spawn instead.
 
 `Items.Hash` is the **harvested** token and is legitimately `0` for 232 of the 4,225 shipped items — those no
 capture ever showed entering an inventory or a shop window. The snapshot does not drop them (rendering only

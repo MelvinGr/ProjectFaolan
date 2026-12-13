@@ -85,6 +85,19 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     A player's <see cref="CharacterStatId.VanityArmorFilter" /> word, the record that tells onlookers a
+		///     ToggleVanityArmorFilter changed what the player shows (helmet, cloak, vanity pieces). Retail sends it to the
+		///     other players who see the toggler and never to the toggler, whose client renders the change itself; every
+		///     one of the 138 captured records carries env 0 and the whole new mask.
+		///     [V2: Captchabarb_rogue-barbarian_login_level10-13.tshark.json - another player's 0x40004004 then
+		///     0x00004004, the cloak hide bit cleared]
+		/// </summary>
+		public static StatIIR VanityArmorFilter(uint characterId, uint mask)
+		{
+			return new StatIIR(EntityClass.Character, characterId, 0x00, (uint)CharacterStatId.VanityArmorFilter, mask);
+		}
+
+		/// <summary>
 		///     A stat on a static world object - a dynel, a destructible harvest node, a zone label.
 		///     <paramref name="entityClass" /> is the object's own class word, the one its spawn and its visual changes are
 		///     addressed by, and never Character.

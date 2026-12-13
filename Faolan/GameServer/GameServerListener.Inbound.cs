@@ -1638,7 +1638,9 @@ namespace Faolan.GameServer
 		///     panel's per-slot (and master) "hide this vanity piece" toggle.
 		/// </summary>
 		/// <remarks>
-		///     Fire-and-forget like sprint - retail sends no reply and the client renders the show/hide itself. Body is
+		///     Retail sends the toggler no reply - its client renders the show/hide itself - and sends every other player
+		///     who sees it the new mask as a VanityArmorFilter StatIIR (<see cref="StatIirs.VanityArmorFilter" />);
+		///     without that relay onlookers keep the old look until they next spawn the player. Body is
 		///     [u32 slot][u32 removedItemOccupySlots][u8 toggleState]. The toggle lands in
 		///     <see cref="Character.VanityShownMask" />, both in the database and on the session's character, which is
 		///     what every later self-spawn (zoning, relog) is built from; the client restores the toggle from that mask
@@ -1658,7 +1660,10 @@ namespace Faolan.GameServer
 
 			var applied = await Database.SetVanityFilter(character.Id, slot, toggleState);
 			if (applied)
+			{
 				character.SetVanityFilter(slot, toggleState);
+				await _broadcaster.BroadcastIirToViewers(client, StatCodec.Build(StatIirs.VanityArmorFilter(character.Id, character.VanityShownMask)));
+			}
 			Logger.LogDebug("ToggleVanityArmorFilter(slot={Slot}, toggleState={toggleState}) {Applied}.", slot, toggleState, applied
 				? "persisted"
 				: "(unmodelled appearance slot, ignored)");
