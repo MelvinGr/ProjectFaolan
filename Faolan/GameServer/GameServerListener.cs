@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Faolan.Core;
 using Faolan.Core.Constants;
 using Faolan.Core.Database.Repositories;
+using Faolan.Core.Database.Tables;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Constants;
@@ -394,8 +395,16 @@ namespace Faolan.GameServer
 		// finds its teardown instead and waits for the logout save (CharacterSessionFence).
 		protected override void ClientDisconnecting(INetworkClient client)
 		{
-			if (client.Session.Character is { } character)
+			if (OwnedCharacter(client) is { } character)
 				_fence.BeginTeardown(character.Id);
+		}
+
+		// The character this connection's disconnect may clean up after: none for a connection that was refused after
+		// the character was bound to it (a dropped duplicate login), because the character's trade, team and
+		// apprenticeships belong to the live session, which is still in the world (CharacterSessionFence.IsForeignTo).
+		private Character? OwnedCharacter(INetworkClient client)
+		{
+			return client.Session.Character is { } character && !_fence.IsForeignTo(character.Id, client.Session.SessionGeneration) ? character : null;
 		}
 
 		protected override async Task ClientDisconnected(INetworkClient client)
@@ -406,7 +415,7 @@ namespace Faolan.GameServer
 			}
 			finally
 			{
-				if (client.Session.Character is { } character)
+				if (OwnedCharacter(client) is { } character)
 					_fence.EndTeardown(character.Id);
 			}
 		}
@@ -427,7 +436,7 @@ namespace Faolan.GameServer
 
 			// A trade cannot outlive either connection. Nothing has moved at this point - the exchange only happens on the
 			// double accept - so there is nothing to roll back, just state to drop and the partner's window to close.
-			if (client.Session.Character is { } tradingCharacter)
+			if (OwnedCharacter(client) is { } tradingCharacter)
 			{
 				await _trade.Abandon(tradingCharacter.Id, stillConnected: false);
 				// Same rule for a quest share offered TO this player: the window is gone with the connection, so the
@@ -443,7 +452,7 @@ namespace Faolan.GameServer
 			// broadcast pushes at a dead connection. Retail dissolves a one-member team, which TeamService does too.
 			// A zone change does not: the team lives on the CS connection, which a map change keeps, and the group
 			// finder's instance routing reads the team right after the teleport it starts.
-			if (!teleportingOut && client.Session.Character is { } character)
+			if (!teleportingOut && OwnedCharacter(client) is { } character)
 				await _csPlayerAgentDispatcher.LeaveTeam(character.Id);
 
 			await base.ClientDisconnected(client);

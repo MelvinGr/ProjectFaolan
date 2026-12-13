@@ -44,6 +44,20 @@ namespace Faolan.GameServer.Session
 		}
 
 		/// <summary>
+		///     Whether a connection holding <paramref name="generation" /> is one that never claimed the character while
+		///     another session has: a hello refused after the character was bound, such as a dropped duplicate login.
+		/// </summary>
+		/// <remarks>
+		///     Such a connection's disconnect must not run the character-wide cleanup (trade, team, apprenticeships),
+		///     which belongs to the live session. A superseded session (an older generation) is not covered here: the
+		///     outgoing side of a teleport is one, and its cleanup is unchanged.
+		/// </remarks>
+		public bool IsForeignTo(uint characterId, long generation)
+		{
+			return generation == 0 && CurrentGeneration(characterId) != 0;
+		}
+
+		/// <summary>
 		///     Makes the calling session the character's current one and returns its generation. Every session claimed
 		///     before it is superseded from here on. Waits for a save that is already writing.
 		/// </summary>

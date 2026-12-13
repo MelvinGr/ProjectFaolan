@@ -53,6 +53,11 @@ overwriting state:
   destination `DoTeleport` has already saved, and a logout save that outlasts the 10 s wait. The check, the write
   and the claim share one per-character gate, so a claim waits out a save that is already writing.
 
+- **A refused login cleans up nothing of the character's.** A Hello dropped as a duplicate already has the
+  character bound, but never claimed a generation while the live session has (`CharacterSessionFence.IsForeignTo`).
+  Its disconnect therefore skips the character-wide cleanup: abandoning the trade, forgetting quest-share offers and
+  apprenticeships, and leaving the team. Those belong to the live session, which is still in the world.
+
 The fence is per realm host process; a character's sessions all land on its realm's host.
 
 ## Role-at-auth vs name-now

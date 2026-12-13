@@ -48,6 +48,23 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public async Task IsForeignTo_OnlyARefusedConnectionWhileAnotherSessionOwnsTheCharacter()
+		{
+			var fence = new CharacterSessionFence();
+			// Nothing has claimed yet: an unclaimed connection (a test double, a hello in progress) still owns its teardown.
+			Assert.False(fence.IsForeignTo(CharacterId, 0));
+
+			var old = await fence.ClaimAsync(CharacterId);
+			var live = await fence.ClaimAsync(CharacterId);
+
+			// A dropped duplicate login never claimed, and the live session has.
+			Assert.True(fence.IsForeignTo(CharacterId, 0));
+			// A superseded session (a teleport's outgoing side) and the live one keep their cleanup.
+			Assert.False(fence.IsForeignTo(CharacterId, old));
+			Assert.False(fence.IsForeignTo(CharacterId, live));
+		}
+
+		[Fact]
 		public async Task Claim_WaitsForASaveAlreadyWriting()
 		{
 			var fence = new CharacterSessionFence();
