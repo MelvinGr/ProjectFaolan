@@ -423,16 +423,62 @@ namespace Faolan.Core.Network
 
 		protected override string ProtocolName => "Rpc";
 
+		/// <summary>
+		///     The connection's inbound token buckets (<see cref="InboundRateLimiter" />), or null to admit every frame
+		///     whatever its rate. Set from <c>Server:InboundRateLimits</c>.
+		/// </summary>
+		public InboundRateLimiter? RateLimiter { get; init; }
+
 		public RpcNetworkClient(Socket socket, ILogger logger, IPacketTracer tracer) : base(socket, logger, new ConanMessageFramer(), tracer)
 		{
 		}
 
+		/// <summary>
+		///     Parses the frame, then gates it in gonan's order - checksum, body length, rate - and dispatches what
+		///     passes. A gated frame is dropped unanswered.
+		/// </summary>
+		/// <remarks>
+		///     The rate gate comes last so a frame that fails the cheaper checks never spends a token: a forged or corrupt
+		///     frame cannot drain a real client's bucket. Rpc.Parse is the sole inbound parse and stamps Rpc.FrameLength
+		///     with the total wire size; a frame it cannot read throws, and the receive loop stops the client. A frame
+		///     that passes the gates but is still malformed surfaces when a handler reads a field off it, which the
+		///     dispatch try/catch turns into a client.Stop().
+		/// </remarks>
 		protected override async Task DispatchFrame(byte[] frame)
 		{
-			// Rpc.Parse is the sole inbound parse and stamps Rpc.FrameLength with the total wire size. A corrupt frame
-			// surfaces when a handler reads a field off it, which the dispatch try/catch turns into a client.Stop().
-			if (ReceivedRpc != null)
-				await ReceivedRpc(this, Rpc.Parse(frame));
+			if (ReceivedRpc == null)
+				return;
+
+			var rpc = Rpc.Parse(frame);
+			if (!InboundFrameChecks.IsCrcAccepted(frame, in rpc))
+			{
+				Logger.LogWarning("Dropped a frame from {Ip} with a bad checksum ({Receiver:X8} method {Method}).", IpAddress, rpc.Receiver.Type, rpc.Method);
+				return;
+			}
+
+			if (!InboundBodyLengths.Accepts(in rpc))
+			{
+				Logger.LogWarning("Dropped a frame from {Ip} with a {Length}-byte body; {Receiver:X8} method {Method} takes {Expected}.", IpAddress,
+					rpc.Body.Length, rpc.Receiver.Type, rpc.Method, InboundBodyLengths.ExactLength(rpc.Receiver.Type, rpc.Method));
+				return;
+			}
+
+			switch (RateLimiter?.Admit(in rpc) ?? InboundVerdict.Admit)
+			{
+				case InboundVerdict.Admit:
+					await ReceivedRpc(this, rpc);
+					return;
+
+				case InboundVerdict.Drop:
+					Logger.LogDebug("Rate-limited a {Class} frame from {Ip}.", InboundRateLimiter.Classify(in rpc), IpAddress);
+					return;
+
+				case InboundVerdict.Disconnect:
+					Logger.LogWarning("Disconnecting {Ip}: {Drops} {Class} frames in a row over the rate limit.", IpAddress,
+						InboundRateLimiter.DisconnectAfterDrops, InboundRateLimiter.Classify(in rpc));
+					Stop();
+					return;
+			}
 		}
 	}
 

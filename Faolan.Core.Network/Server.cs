@@ -267,6 +267,7 @@ namespace Faolan.Core.Network
 			return new RpcNetworkClient(socket, Logger, _tracer)
 			{
 				CompressOutbound = CompressOutbound,
+				RateLimiter = Configuration.ServerInboundRateLimits ? new InboundRateLimiter() : null,
 				Disconnected = OnClientDisconnected,
 				ReceivedBatchComplete = OnBatchComplete,
 				ReceivedRpc = async (client, packet) =>
