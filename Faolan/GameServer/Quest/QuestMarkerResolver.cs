@@ -681,7 +681,7 @@ namespace Faolan.GameServer.Quest
 		{
 			public readonly Dictionary<uint, ConversationEdge[]> ByNode;
 			public readonly Dictionary<uint, ConversationEdge[]> ByOption;
-			public readonly Dictionary<uint, string> Menus = new Dictionary<uint, string>();
+			public readonly Dictionary<uint, string> Menus = [];
 
 			public DialogueGraph(ConversationEntry[] entries, IReadOnlyCollection<ConversationEdge> edges)
 			{

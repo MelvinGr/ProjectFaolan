@@ -16,9 +16,9 @@ namespace Faolan.Core.Database.Tables
 	///         draw, not the first-meeting/repeat counter most NPCs follow (<see cref="ConversationEntry.RepeatGreeting" />).
 	///     </para>
 	///     <para>
-	///         An NPC listed here should open with a line drawn from the lines of all its greetings. Nothing reads it yet: the
-	///         dialogue service sends the stored screen's own line. Authored from the captures, not harvested, so a
-	///         conversations re-import keeps it.
+	///         For an NPC listed here <c>ConversationService.RotateGreetingLine</c> swaps the opening screen's line for one
+	///         drawn from the lines of all its greetings. Authored from the captures, not harvested, so a conversations
+	///         re-import keeps it.
 	///     </para>
 	/// </remarks>
 	public class RotatingGreeting

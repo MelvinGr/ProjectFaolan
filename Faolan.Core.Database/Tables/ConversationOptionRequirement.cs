@@ -27,8 +27,7 @@ namespace Faolan.Core.Database.Tables
 	///     </para>
 	///     <para>
 	///         Several rows for one option are alternatives: any one met shows it. Authored from the captures rather than
-	///         harvested, so a conversations re-import leaves it alone. Nothing reads it yet: the dialogue service shows every
-	///         option of a stored greeting.
+	///         harvested, so a conversations re-import leaves it alone. Served by <c>ConversationService.BlockedOptions</c>.
 	///     </para>
 	/// </remarks>
 	[PrimaryKey(nameof(NpcTemplateId), nameof(OptionId), nameof(QuestId))]

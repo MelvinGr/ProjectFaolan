@@ -223,8 +223,8 @@ namespace Faolan.Tests
 				EdgeFrom(30, 5, 31, 200)
 			];
 
-			Assert.Equal(new HashSet<uint> { 100 }, ConversationService.OptionGrants(graph, 7));
-			Assert.Equal(new HashSet<uint> { 200 }, ConversationService.OptionGrants(graph, 5));
+			Assert.Equal<uint>([100], ConversationService.OptionGrants(graph, 7));
+			Assert.Equal<uint>([200], ConversationService.OptionGrants(graph, 5));
 			Assert.Empty(ConversationService.OptionGrants(graph, 4));
 		}
 
