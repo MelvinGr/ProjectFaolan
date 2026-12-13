@@ -34,8 +34,9 @@ namespace Faolan.Core.Network.Packets.Conan
 		/// </summary>
 		/// <remarks>
 		///     Retail's GameServer sends exactly these bytes as the first server-to-client bytes of the connection, then
-		///     the zlib header <c>78 01</c> (capture <c>10-10 Bearshaman</c>, game stream 25). Everything after it in that
-		///     direction is one continuous zlib stream.
+		///     the zlib header <c>78 01</c> (<c>Bshamcap_priest-bearshaman_login_level10.pcapng</c>, TCP stream 7; 479 of
+		///     the corpus's 484 stream openers carry <c>78 01</c>, and the other 5 <c>78 da</c>). Everything after it in
+		///     that direction is one continuous zlib stream.
 		/// </remarks>
 		public static ReadOnlySpan<byte> OpenZlibStreamMarker => [0x80, 0x00, 0x00, 0x05, 0xD2, 0x02, 0xEF, 0x8D, 0x00];
 
