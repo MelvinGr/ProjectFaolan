@@ -100,6 +100,10 @@ namespace Faolan.GameServer.Economy
 		{
 			return SendTradeRpc(recipientId, GameCharInterfaceMethods.DispatchClientNoLongerAcceptedTrade, []);
 		}
+		public Task SendPartnerAcceptWithdrawn(uint recipientId)
+		{
+			return SendTradeRpc(recipientId, GameCharInterfaceMethods.DispatchPartnerNoLongerAcceptedTrade, []);
+		}
 		public Task SendTradeAborted(uint recipientId)
 		{
 			return SendTradeRpc(recipientId, GameCharInterfaceMethods.DispatchAbortTrade, []);

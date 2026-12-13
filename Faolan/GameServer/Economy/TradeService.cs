@@ -108,7 +108,7 @@ namespace Faolan.GameServer.Economy
 
 			var withdrawn = session.ResetAccepts(); // any change invalidates both accepts - otherwise one side could alter the offer after the other agreed
 			await _outbound.SendPartnerCash(session.Other(characterId).CharacterId, side.Cash);
-			await SendAcceptsWithdrawn(withdrawn);
+			await SendAcceptsWithdrawn(session, withdrawn);
 		}
 
 		/// <summary>
@@ -140,7 +140,7 @@ namespace Faolan.GameServer.Economy
 			var partnerId = session.Other(characterId).CharacterId;
 			await _outbound.SendTradeItem(characterId, offer, destPos, offer.Count, true);
 			await _outbound.SendTradeItem(partnerId, offer, destPos, offer.Count, false);
-			await SendAcceptsWithdrawn(withdrawn);
+			await SendAcceptsWithdrawn(session, withdrawn);
 		}
 
 		/// <summary>
@@ -164,7 +164,7 @@ namespace Faolan.GameServer.Economy
 			var partnerId = session.Other(characterId).CharacterId;
 			await _outbound.SendTradeItemRemoved(characterId, destPos, true);
 			await _outbound.SendTradeItemRemoved(partnerId, destPos, false);
-			await SendAcceptsWithdrawn(withdrawn);
+			await SendAcceptsWithdrawn(session, withdrawn);
 		}
 
 		/// <summary>
@@ -348,13 +348,31 @@ namespace Faolan.GameServer.Economy
 				await _outbound.SendTradeAborted(characterId);
 		}
 
-		// Tells each side whose accept a change just cleared, so its window shows it unaccepted again; retail sends
-		// DispatchClientNoLongerAcceptedTrade right after the change [V2: Bshamcap_priest-bearshaman_login_level5-10_a.tshark.json
-		// fr69994 -> fr69995]. Without it the client keeps showing its accept while the server waits for a new one.
-		private async Task SendAcceptsWithdrawn(IReadOnlyList<uint> withdrawn)
+		/// <summary>
+		///     Tells both windows about each accept a change just cleared: the player who had accepted, and the partner
+		///     who was shown that accept.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         The accepter gets DispatchClientNoLongerAcceptedTrade, right after the change, as retail sends it
+		///         [V2: Bshamcap_priest-bearshaman_login_level5-10_a.tshark.json fr69994 -> fr69995]. Without it the
+		///         client keeps showing its accept while the server waits for a new one.
+		///     </para>
+		///     <para>
+		///         The partner gets DispatchPartnerNoLongerAcceptedTrade, which no capture shows retail sending. It is
+		///         sent on purpose: without it the partner's window goes on showing an accept the server has already
+		///         discarded, so a player reading that indicator can be misled about whether the other side still
+		///         agrees to the table as it now stands. [V0: whether this message alone clears the partner's accept
+		///         indicator in-client; its handler is only known to refresh the trade window]
+		///     </para>
+		/// </remarks>
+		private async Task SendAcceptsWithdrawn(TradeSession session, IReadOnlyList<uint> withdrawn)
 		{
 			foreach (var characterId in withdrawn)
+			{
 				await _outbound.SendAcceptWithdrawn(characterId);
+				await _outbound.SendPartnerAcceptWithdrawn(session.Other(characterId).CharacterId);
+			}
 		}
 
 		public bool IsTrading(uint characterId)
