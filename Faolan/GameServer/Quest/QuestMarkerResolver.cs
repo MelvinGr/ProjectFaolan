@@ -629,7 +629,8 @@ namespace Faolan.GameServer.Quest
 			if (!ConversationService.PastTheGates(talk, completed, npcTemplateId, talk[0].NpcName))
 				return null;
 
-			return ConversationService.AnyStateGreeting(talk, edges, context.Quests.Select(q => q.QuestId).ToHashSet(), defs, context.Character.Level, followUps)?.NodeId;
+			var judged = QuestOfferBand.JudgedLevels(defs.Values, await context.Memberships(defs.Keys));
+			return ConversationService.AnyStateGreeting(talk, edges, context.Quests.Select(q => q.QuestId).ToHashSet(), defs, judged, context.Character.Level, followUps)?.NodeId;
 		}
 
 		/// <summary>

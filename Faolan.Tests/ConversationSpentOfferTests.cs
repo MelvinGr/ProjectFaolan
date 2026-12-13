@@ -188,10 +188,10 @@ namespace Faolan.Tests
 			Assert.Empty(ConversationService.SpentOffers(1, [7, 0], graph, new HashSet<uint> { 100 }));
 		}
 
-		// An offer goes where the quest marker goes dark: a quest more than two levels above the player
-		// (QuestMarkerResolver.AboveLitBand). Idogbe's level 7 and 8 quests are both offered to a level 6 player.
+		// An offer is left off when its quest is more than three levels above the player (QuestOfferBand.Above).
+		// Idogbe's level 7 and 8 quests are both offered to a level 5 player.
 		[Fact]
-		public void AnOfferPastTheMarkersLevelBand_IsLeftOff()
+		public void AnOfferPastTheOfferBand_IsLeftOff()
 		{
 			const uint blockade = 19655, thoughtful = 19671, tellMe = 19681;
 			var graph = new Dictionary<uint, ConversationEdge[]>
@@ -205,9 +205,9 @@ namespace Faolan.Tests
 			var levels = new Dictionary<uint, uint> { [14792] = 8, [14795] = 7 };
 			uint[] offered = [blockade, thoughtful, tellMe, 0];
 
-			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, levels, 6));
-			Assert.Equal(new HashSet<uint> { blockade }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 5));
-			Assert.Equal(new HashSet<uint> { blockade, thoughtful }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 4));
+			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, levels, 5));
+			Assert.Equal(new HashSet<uint> { blockade }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 4));
+			Assert.Equal(new HashSet<uint> { blockade, thoughtful }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 3));
 			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, new Dictionary<uint, uint>(), 1)); // unknown level never hides
 		}
 

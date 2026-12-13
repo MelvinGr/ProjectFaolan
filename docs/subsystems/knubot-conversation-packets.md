@@ -79,13 +79,16 @@ through two screens to the grant of *Sassan's Hut* (14014), and "tell me about y
 so it stays. No capture revisits him while the quest is active; the grant refuses a held quest in any state, so the
 offer is dropped then too.
 
-An offer whose quests are all further above the player than the quest marker lights for is left off the same way
-(`ConversationService.OffersAboveLevel`, using `QuestMarkerResolver.AboveLitBand`: up to two levels above the player is
-offered). The level is the one the quest's own packets carry (`QuestDefinition.Level`); the client keeps no requirement
-of its own. A quest of unknown level never hides an offer, and only a quest known to start its own chain is filtered:
-a chain step can be granted far above the player (the Destiny step *Blood and Sweat*, 13225, level 30, at level 22). A
-census of every captured quest offer against the player's level at the time finds 85 at the player's level, 12 one
-above, 1 two above (Casilda's *The Scavenger*, level 3, at level 1) and none of a chain-start quest further up.
+An offer whose quests are all more than three levels above the player is left off the same way
+(`ConversationService.OffersAboveLevel`, using `QuestOfferBand.Above`). The level is the one the quest's own packets
+carry (`QuestDefinition.Level`); the client keeps no requirement of its own. Only a quest `QuestOfferBand.JudgedLevels`
+judges is held back: one that starts its own chain and whose line is captured and is not a Destiny line. Retail grants
+each of the others far above the player: a chain step, the Destiny quest *Blood and Sweat* (13225, level 30, at level
+22) and the Festival of Set quests of the Pragmatic Priest of Set (19431 and 19435, levels 80 and 75, at level 25,
+whose line was never captured). A quest of unknown level never hides an offer. `--report quest-offer-levels` measures
+every menu retail showed and every quest a conversation granted against the player's level at the time: over the
+shared corpus the judged grants reach three levels above the player (Donus's *Staying Alive*, 10346, level 21, at level
+18) and no offer the gate would hide was ever shown.
 
 An option the NPC stops offering at a quest state is left off the same way, from an authored
 `ConversationOptionWithdrawal` row (`ConversationService.WithdrawnOptions`). A stored greeting is one captured menu and

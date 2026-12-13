@@ -699,12 +699,11 @@ namespace Faolan.GameServer.Dialogue
 				var (_, graph) = await _database.GetConversationGraph(node.NpcTemplateId);
 				var borrowedGrants = borrowed.ToDictionary(o => o, o => OptionGrants(graph, o));
 				var ids = borrowedGrants.Values.SelectMany(g => g).Distinct().ToArray();
-				var defs = (await _database.GetQuestDefinitions(ids)).ToDictionary(d => d.QuestId);
+				var judged = await JudgedOfferLevels(ids);
 				foreach (var (option, grants) in borrowedGrants)
 				{
 					if (grants.Count > 0 && grants.All(q => held.Contains(q) ||
-					                                        (defs.TryGetValue(q, out var d) && d.ChainHeadQuestId == d.QuestId &&
-					                                         QuestMarkerResolver.AboveLitBand(character.Level, d.Level))))
+					                                        (judged.TryGetValue(q, out var level) && QuestOfferBand.Above(character.Level, level))))
 						unavailable.Add(option);
 				}
 			}
@@ -712,14 +711,20 @@ namespace Faolan.GameServer.Dialogue
 			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
 			if (granted.Length > 0)
 			{
-				// Only a quest known to start its own chain is held back by level. A chain step can be granted well above the
-				// player - the Destiny step Blood and Sweat (13225, level 30) is granted at 22 in a capture - and its offer is
-				// the story moving on, not a quest giver's menu.
-				var levels = (await _database.GetQuestDefinitions(granted)).Where(d => d.ChainHeadQuestId == d.QuestId).ToDictionary(d => d.QuestId, d => d.Level);
-				unavailable.UnionWith(OffersAboveLevel(nodeId, offered, edges, levels, character.Level));
+				// Only the quests QuestOfferBand judges are held back by level: a chain step, a Destiny quest or a quest of an
+				// uncaptured line is offered far above the player.
+				unavailable.UnionWith(OffersAboveLevel(nodeId, offered, edges, await JudgedOfferLevels(granted), character.Level));
 			}
 
 			return unavailable;
+		}
+
+		/// <summary>The level of each of <paramref name="questIds" /> that <see cref="QuestOfferBand" /> judges.</summary>
+		private async Task<Dictionary<uint, uint>> JudgedOfferLevels(IReadOnlyCollection<uint> questIds)
+		{
+			var lines = await _database.GetQuestLineMembership(questIds);
+			return QuestOfferBand.JudgedLevels(await _database.GetQuestDefinitions([.. questIds]),
+				lines.ToDictionary(l => l.Key, l => (QuestLineMembership?)l.Value));
 		}
 
 		/// <summary>
@@ -836,20 +841,15 @@ namespace Faolan.GameServer.Dialogue
 		///     The options on <paramref name="nodeId" /> to leave off because every quest the branches below them grant is
 		///     further above the player than retail offers.
 		/// </summary>
-		/// <param name="levels">The <see cref="QuestDefinition.Level" /> of each granted quest; 0 or absent is unknown.</param>
+		/// <param name="levels">
+		///     The <see cref="QuestDefinition.Level" /> of each granted quest <see cref="QuestOfferBand" /> judges; a quest
+		///     absent here, or of level 0, never hides an offer.
+		/// </param>
 		/// <remarks>
-		///     The cutoff is the quest marker's (<see cref="QuestMarkerResolver.AboveLitBand" />): retail lights a giver for
-		///     a quest up to two levels above the player and for none further up, so an offer past that is one the marker
-		///     says is not there. The level is the one the quest's own packets carry; the client keeps no requirement of
-		///     its own. A quest of unknown level never hides an offer, and an option that also leads to a quest the
-		///     player can take stays.
-		///     <para>
-		///         Checked against every quest offer in the captures (the menu shown, the quest each option leads to, and the
-		///         player's level from the level-ups): 85 offers are at the player's level, 12 one above and 1 two above
-		///         (Casilda's The Scavenger, level 3, at level 1), and the rest below. The few that read higher are a
-		///         Destiny step and options shared by several of an NPC's quests, which is why only chain-start quests are
-		///         filtered.
-		///     </para>
+		///     The cutoff is <see cref="QuestOfferBand.Above" />: retail offers a quest up to three levels above the player.
+		///     The level is the one the quest's own packets carry; the client keeps no requirement of its own. An option that
+		///     also leads to a quest the player can take stays. The measurement, and the quests the band leaves alone, are
+		///     on <see cref="QuestOfferBand" />.
 		/// </remarks>
 		internal static IReadOnlySet<uint> OffersAboveLevel(uint nodeId, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges,
 			IReadOnlyDictionary<uint, uint> levels, uint playerLevel)
@@ -859,7 +859,7 @@ namespace Faolan.GameServer.Dialogue
 			{
 				var grants = OfferGrants(nodeId, option, offered, edges);
 				if (grants is { Count: > 0 } &&
-				    grants.All(q => levels.TryGetValue(q, out var level) && QuestMarkerResolver.AboveLitBand(playerLevel, level)))
+				    grants.All(q => levels.TryGetValue(q, out var level) && QuestOfferBand.Above(playerLevel, level)))
 					above.Add(option);
 			}
 
@@ -1133,8 +1133,8 @@ namespace Faolan.GameServer.Dialogue
 		///     capture holds eight different menus of his). A lore or turn-in option is never borrowed this way, since it
 		///     speaks to a state the player may not be in; an offer is safe because the trim in
 		///     <see cref="UnavailableOffersFor" /> removes it once taken, and a greeting whose offers are all taken still
-		///     greets with "Goodbye!". An offer of unknown chain position counts as one the player can take; a known
-		///     chain start must be within the marker's level band.
+		///     greets with "Goodbye!". An offer <see cref="QuestOfferBand" /> does not judge counts as one the player
+		///     can take; one it judges must be within its band.
 		///     <para>
 		///         An option is judged by where it leads anywhere in the NPC's own dialogue (<see cref="OptionGrants" />),
 		///         not only from the greeting it sits on: most of Laranga's greetings carry options the captures clicked
@@ -1147,7 +1147,8 @@ namespace Faolan.GameServer.Dialogue
 			var (_, graph) = await _database.GetConversationGraph(npcTemplateId);
 			var granted = graph.Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
 			var defs = (await _database.GetQuestDefinitions(granted)).ToDictionary(d => d.QuestId);
-			return AnyStateGreeting(eligible, graph, held, defs, character.Level, (await _database.GetFollowUpQuests(granted)).ToHashSet());
+			return AnyStateGreeting(eligible, graph, held, defs, await JudgedOfferLevels(granted), character.Level,
+				(await _database.GetFollowUpQuests(granted)).ToHashSet());
 		}
 
 		/// <summary>
@@ -1155,8 +1156,9 @@ namespace Faolan.GameServer.Dialogue
 		///     the quest marker makes the same one (<c>QuestMarkerResolver</c>).
 		/// </summary>
 		/// <param name="defs">The definition of every quest the NPC's dialogue grants.</param>
+		/// <param name="judged">The level of each of those quests that <see cref="QuestOfferBand" /> judges.</param>
 		internal static ConversationEntry? AnyStateGreeting(ConversationEntry[] eligible, IReadOnlyCollection<ConversationEdge> graph, IReadOnlySet<uint> held,
-			IReadOnlyDictionary<uint, QuestDefinition> defs, uint playerLevel, IReadOnlySet<uint>? followUps = null)
+			IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlyDictionary<uint, uint> judged, uint playerLevel, IReadOnlySet<uint>? followUps = null)
 		{
 			ConversationEntry? best = null;
 			var bestOpen = -1;
@@ -1184,7 +1186,7 @@ namespace Faolan.GameServer.Dialogue
 						break;
 					}
 
-					if (freshDefs.Any(d => !(d!.ChainHeadQuestId == d.QuestId && QuestMarkerResolver.AboveLitBand(playerLevel, d.Level))))
+					if (freshDefs.Any(d => !(judged.TryGetValue(d!.QuestId, out var level) && QuestOfferBand.Above(playerLevel, level))))
 						open++;
 				}
 
