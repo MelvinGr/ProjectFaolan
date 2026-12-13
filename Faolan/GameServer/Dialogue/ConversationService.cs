@@ -640,14 +640,12 @@ namespace Faolan.GameServer.Dialogue
 		private const string OptionCategoryPrefix = "50001:";
 
 		/// <summary>
-		///     The options of a screen that offer only a quest the player already holds, loaded for
-		///     <see cref="SpentOffers" />.
+		///     The options of a screen the player is not offered now: offers of quests already held
+		///     (<see cref="SpentOffers" />) or too far above the player's level (<see cref="OffersAboveLevel" />).
 		/// </summary>
-		private async Task<IReadOnlySet<uint>> SpentOffersFor(uint characterId, uint nodeId, IReadOnlyList<uint> offered)
+		private async Task<IReadOnlySet<uint>> UnavailableOffersFor(Character character, uint nodeId, IReadOnlyList<uint> offered)
 		{
-			var held = (await _database.GetCharacterQuests(characterId)).Select(q => q.QuestId).ToHashSet();
-			if (held.Count == 0)
-				return new HashSet<uint>();
+			var held = (await _database.GetCharacterQuests(character.Id)).Select(q => q.QuestId).ToHashSet();
 
 			// The branches below this screen, a breadth-first load bounded well past any captured pitch (the deepest is
 			// four screens) so a cyclic graph cannot run away.
@@ -664,7 +662,84 @@ namespace Faolan.GameServer.Dialogue
 					queue.Enqueue(e.ToNodeId);
 			}
 
-			return SpentOffers(nodeId, offered, edges, held);
+			var unavailable = new HashSet<uint>(SpentOffers(nodeId, offered, edges, held));
+
+			// Only the quests QuestOfferBand judges are held back by level: a chain step, a Destiny quest or a quest of an
+			// uncaptured line is offered far above the player.
+			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
+			if (granted.Length > 0)
+				unavailable.UnionWith(OffersAboveLevel(nodeId, offered, edges, await JudgedOfferLevels(granted), character.Level));
+
+			return unavailable;
+		}
+
+		/// <summary>The level of each of <paramref name="questIds" /> that <see cref="QuestOfferBand" /> judges.</summary>
+		private async Task<Dictionary<uint, uint>> JudgedOfferLevels(IReadOnlyCollection<uint> questIds)
+		{
+			var lines = await _database.GetQuestLineMembership(questIds);
+			return QuestOfferBand.JudgedLevels(await _database.GetQuestDefinitions([.. questIds]),
+				lines.ToDictionary(l => l.Key, l => (QuestLineMembership?)l.Value));
+		}
+
+		/// <summary>
+		///     The options on <paramref name="nodeId" /> to leave off because every quest the branches below them grant is
+		///     further above the player than retail offers.
+		/// </summary>
+		/// <param name="levels">
+		///     The <see cref="QuestDefinition.Level" /> of each granted quest <see cref="QuestOfferBand" /> judges; a quest
+		///     absent here, or of level 0, never hides an offer.
+		/// </param>
+		/// <remarks>
+		///     The cutoff is <see cref="QuestOfferBand.Above" />: retail offers a quest up to three levels above the player.
+		///     The level is the one the quest's own packets carry; the client keeps no requirement of its own. An option that
+		///     also leads to a quest the player can take stays. The measurement, and the quests the band leaves alone, are
+		///     on <see cref="QuestOfferBand" />.
+		/// </remarks>
+		internal static IReadOnlySet<uint> OffersAboveLevel(uint nodeId, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges,
+			IReadOnlyDictionary<uint, uint> levels, uint playerLevel)
+		{
+			var above = new HashSet<uint>();
+			foreach (var option in offered.Distinct())
+			{
+				var grants = OfferGrants(nodeId, option, offered, edges);
+				if (grants is { Count: > 0 } &&
+				    grants.All(q => levels.TryGetValue(q, out var level) && QuestOfferBand.Above(playerLevel, level)))
+					above.Add(option);
+			}
+
+			return above;
+		}
+
+		/// <summary>
+		///     The quests the branches below one option grant, or null when the option is "Goodbye" or a detour through
+		///     another option the same screen offers (<see cref="SpentOffers" /> explains the detour).
+		/// </summary>
+		internal static HashSet<uint>? OfferGrants(uint nodeId, uint option, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges)
+		{
+			if (option == 0 || !edges.TryGetValue(nodeId, out var outOfScreen))
+				return null;
+
+			var grants = new HashSet<uint>();
+			var seen = new HashSet<uint>();
+			var queue = new Queue<ConversationEdge>(outOfScreen.Where(e => e.OptionId == option));
+			while (queue.Count > 0)
+			{
+				var e = queue.Dequeue();
+				if (e.GrantQuestId is { } grant)
+					grants.Add(grant);
+				if (!seen.Add(e.ToNodeId) || !edges.TryGetValue(e.ToNodeId, out var below))
+					continue;
+
+				foreach (var next in below)
+				{
+					if (next.OptionId != 0 && next.OptionId != option && offered.Contains(next.OptionId))
+						return null;
+
+					queue.Enqueue(next);
+				}
+			}
+
+			return grants;
 		}
 
 		private const int MaxOfferScreens = 64;
@@ -930,7 +1005,7 @@ namespace Faolan.GameServer.Dialogue
 				.LastOrDefault()?.Screens.OrderBy(s => s.Sequence).Select(s => s.ScreenId).ToList() ?? [];
 			var spent = character == null || offered.Count == 0
 				? (IReadOnlySet<uint>)new HashSet<uint>()
-				: await SpentOffersFor(character.Id, node.Id, offered);
+				: await UnavailableOffersFor(character, node.Id, offered);
 
 			foreach (var p in orderedPackets)
 			{

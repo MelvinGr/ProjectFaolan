@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -72,8 +73,9 @@ namespace Faolan.Core.Network
 	///         A send queues the frame and returns; one loop per client writes the queue to the socket in order. So a
 	///         sender - a zone's loop above all - never waits on this client's socket: a client that stops reading
 	///         (its TCP window full, the socket still open) used to park whoever was sending to it, the world tick
-	///         included. Each frame is still its own socket write, so the per-segment framing the world-entry burst
-	///         needs (see <c>ServerBase</c>'s NoDelay) is unchanged.
+	///         included. On a raw connection each frame is still its own socket write, so the per-segment framing the
+	///         world-entry burst needs (see <c>ServerBase</c>'s NoDelay) is unchanged. A compressed connection
+	///         (<see cref="CompressOutbound" />) has no such need, because the client frames the inflated stream.
 	///     </para>
 	/// </remarks>
 	public abstract class NetworkClient : INetworkClient
@@ -104,6 +106,18 @@ namespace Faolan.Core.Network
 		protected abstract string ProtocolName { get; }
 
 		public Func<INetworkClient, Task>? Disconnected { get; init; }
+
+		/// <summary>
+		///     Sends this connection's server-to-client direction as one zlib stream, as retail's GameServer does: the
+		///     <see cref="ConanMessageFramer.OpenZlibStreamMarker" /> goes out ahead of the first frame, and every frame
+		///     after it is deflated into the one stream and sync-flushed, so the client inflates each frame as soon as it
+		///     arrives.
+		/// </summary>
+		/// <remarks>
+		///     Only the send loop reads this, and only once, so it is fixed for the connection's lifetime. The receive
+		///     direction is unaffected: the client never compresses.
+		/// </remarks>
+		public bool CompressOutbound { get; init; }
 
 		/// <summary>
 		///     Fired once after every TCP recv whose bytes produced at least one complete packet, when that recv's
@@ -298,28 +312,79 @@ namespace Faolan.Core.Network
 		{
 			try
 			{
-				await foreach (var frame in _outbound.Reader.ReadAllAsync(cancellationToken))
+				if (CompressOutbound)
 				{
-					var sent = 0;
-					while (sent < frame.Length)
-					{
-						var n = await Socket.SendAsync(frame.AsMemory(sent), SocketFlags.None, cancellationToken);
-						if (n <= 0)
-							throw new SocketException((int)SocketError.ConnectionReset);
-
-						sent += n;
-					}
+					await SendCompressedAsync(cancellationToken);
+					return;
 				}
+
+				await foreach (var frame in _outbound.Reader.ReadAllAsync(cancellationToken))
+					await SendAllAsync(frame, cancellationToken);
 			}
 			catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
 			{
 				// Normal shutdown.
 			}
-			catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
+			catch (Exception ex) when (ex is SocketException or ObjectDisposedException or IOException)
 			{
-				// The peer went away mid-send: stop the connection, which runs its disconnect cleanup.
+				// The peer went away mid-send: stop the connection, which runs its disconnect cleanup. A NetworkStream
+				// (the compressed path) reports a socket failure as an IOException.
 				Logger.LogDebug(ex, "Send failed for {PacketType}; closing client.", ProtocolName);
 				Stop();
+			}
+		}
+
+		private async Task SendAllAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
+		{
+			var sent = 0;
+			while (sent < bytes.Length)
+			{
+				var n = await Socket.SendAsync(bytes[sent..], SocketFlags.None, cancellationToken);
+				if (n <= 0)
+					throw new SocketException((int)SocketError.ConnectionReset);
+
+				sent += n;
+			}
+		}
+
+		/// <remarks>
+		///     The marker goes out raw, then every frame is deflated into one stream at the fastest level (zlib header
+		///     <c>78 01</c>, as retail's). The stream is flushed when the queue runs empty, not after every frame: a burst
+		///     (world entry, a zone fan-out) goes out as full segments and one flush, as retail's does, while a lone frame
+		///     is still flushed the moment it is written. Unlike the raw path, the client inflates this direction as one
+		///     stream and frames the inflated bytes, so a frame split across segments is safe here. The stream is never
+		///     finished: the client expects it to run until the connection closes.
+		/// </remarks>
+		private async Task SendCompressedAsync(CancellationToken cancellationToken)
+		{
+			await SendAllAsync(ConanMessageFramer.OpenZlibStreamMarker.ToArray(), cancellationToken);
+
+			var network = new NetworkStream(Socket, false);
+			var zlib = new ZLibStream(network, CompressionLevel.Fastest, true);
+			try
+			{
+				var reader = _outbound.Reader;
+				while (await reader.WaitToReadAsync(cancellationToken))
+				{
+					while (reader.TryRead(out var frame))
+						await zlib.WriteAsync(frame, cancellationToken);
+
+					await zlib.FlushAsync(cancellationToken);
+				}
+			}
+			finally
+			{
+				// Releases the native deflater. Disposing writes the stream's final block to a socket that is closing
+				// or gone, which is pointless and may throw.
+				try
+				{
+					await zlib.DisposeAsync();
+				}
+				catch (Exception ex) when (ex is IOException or ObjectDisposedException or SocketException or OperationCanceledException)
+				{
+				}
+
+				await network.DisposeAsync();
 			}
 		}
 	}

@@ -255,10 +255,18 @@ namespace Faolan.Core.Network
 			_tracer = tracer;
 		}
 
+		/// <summary>
+		///     Whether this tier sends its server-to-client direction as a zlib stream
+		///     (<see cref="NetworkClient.CompressOutbound" />). Retail compresses the GameServer only; every other tier
+		///     stays raw, so this is off unless a listener overrides it.
+		/// </summary>
+		protected virtual bool CompressOutbound => false;
+
 		protected override NetworkClient CreateClient(Socket socket)
 		{
 			return new RpcNetworkClient(socket, Logger, _tracer)
 			{
+				CompressOutbound = CompressOutbound,
 				Disconnected = OnClientDisconnected,
 				ReceivedBatchComplete = OnBatchComplete,
 				ReceivedRpc = async (client, packet) =>
