@@ -33,19 +33,53 @@ tools/capture/tshark_dump.sh <data-repo>/Captures/<name>.pcapng
   annotations) and NPC lines are kept, so `NpcChatterModule` and the timelines still read them. An own line that
   names a `--redact` term (a handle, an invite link) is blanked whole instead: the c2s `ChatVicinity` on the game
   connection, with its frame CRC recomputed, and the chat server's echo of it.
+- **An own line can be blanked by its text.** `--blank-line "<the exact line>"` (repeatable, or
+  `--blank-lines-file` with one line per row) blanks that line whole with `*`s wherever the capture carries it: the
+  c2s `ChatVicinity`, the c2s `Whisper` and `ChannelChat` on the chat connection, and the chat server's echo. It is
+  for what the contributor said about themselves in a capture they share. A line given but never found as one of the
+  capture's own lines fails the run, so a typo cannot pass silently.
 - **Every `--redact` term and every blanked account name is blanked everywhere else**, in either case, as ASCII or
   UTF-16, and inside base64 CDATA blocks: the bug server's uploads attach the client log (which names the account)
   and `dxdiag` (which names the machine). A term inside a game or chat connection outside the fields above is an
   error, never a blind overwrite, because those frames are dissected.
+- **A character spelled like an account.** Matching ignores case, so an account `wolfsbane` also stops a capture
+  whose character is `Wolfsbane`: the character name is in every spawn, team and chat record. `--exact-case` matches
+  each term and account name only as written. Where the player types the character in the account's spelling (a team
+  invite to `wolfsbane`), `--keep-name wolfsbane` keeps that name in the game and chat connections; the login and every
+  other connection are still blanked.
 
-Every blank keeps its length, so no length field, offset or TCP sequence number moves. Character names stay: they are
-in every spawn, roster and chat sender, and the code reads them.
+- **The account's character ids are replaced by stand-ins.** Every character the capture logs in, and every one on
+  the login character list, gets a stand-in id wherever the id appears on a game or chat connection: as a big-endian
+  u32 (entity handles, chat senders, roster entries) and as a protobuf varint (the RPC header's sender and receiver
+  instance). Each Conan frame that changes has its CRC recomputed. The stand-in is derived from the real id with a
+  private key (`--id-key`, default `~/.faolan/capture-id.key`, or `FAOLAN_CAPTURE_ID_KEY`; created on first use), so
+  one character reads as the same stand-in in every capture sanitized with that key, and the corpus can still follow a
+  character from capture to capture by its id, while the capture alone does not give the real id back. Keep the key
+  private: with it, a stand-in can be traced back by trying every id. A stand-in has the same varint length as the id
+  it replaces (`0x0Fxxxxxx` for an id below 2^28, `0x7Fxxxxxx` above), so no length field moves, and it never
+  collides with a value already in the capture. `--keep-character-ids` turns this off. Other players' ids stay, like
+  their names.
+- **The server's compressed stream is rebuilt** when it carries a character id, which it always does: the zlib stream
+  after the transition header is inflated, the ids are replaced, and it is deflated again with a sync flush at every
+  original TCP segment edge, so each segment still completes exactly the messages it completed before. The segments'
+  payloads grow or shrink with the new stream: their sequence numbers, the other direction's acknowledgements and
+  SACK edges, the IP lengths and the checksums follow. A stream whose zlib data is corrupt cannot be rebuilt, and the
+  run fails.
+
+Every blank keeps its length, so outside a rebuilt compressed stream no length field, offset or TCP sequence number
+moves. Character names stay: they are in every spawn, roster and chat sender, and the code reads them.
 
 ## How a run proves itself
 
 The tool re-dumps its output and compares it with a dump of the input. Every Conan and chat packet must be present, in
 order, in the same frame and identical except for its stream number and the fields blanked above. No term may remain in
-the output's bytes or in any decompressed HTTP body. Any difference fails the run and deletes the output.
+the output's bytes, in any decompressed HTTP body, or in any packet body of the inflated GameServer stream (a
+`--keep-name` excepted there), and no `--blank-line` may remain in the bytes or in any packet body. With the character
+ids replaced, each packet must match its input with the same stand-ins applied, and no packet body or RPC instance may
+still carry a replaced id. Any difference fails the run and deletes the output.
+
+A capture already in the data repo can be run through the tool again to replace its character ids: its blanked
+account names (`x`s) are recognised and not taken for terms.
 
 ## Capture file names
 
