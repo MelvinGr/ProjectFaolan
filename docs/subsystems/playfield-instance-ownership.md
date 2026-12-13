@@ -25,6 +25,10 @@ Night (4022), the Conarch Armory (5007). That is why it looks per-map: those map
 storing a 2 in `Map.PlayfieldFieldA` and sending it from there stays correct for them. And the revive body's
 "character handle" is this same slot — there, the owner is the player.
 
+The server runs the night playfields `MapInstanceMode.Solo`: City of Tortage Night (4022, the Thirsty Dog Inn
+included, since its door is a same-playfield relocate), its End Battle (4030), Khemi Night (3011) and every other
+`... Night` map, so no other player is ever placed in a night copy. `SeedContentTests.EveryNightMap_IsSolo` holds it.
+
 The team case is decisive. Entering the Amphitheatre of Karutonia (map 1092) as a group carries
 `0xDEA9 / 0x000F08DB` here — `0xDEA9` is the team/guild class, and `0x000F08DB` is the exact team id
 `DispatchYouJoinedTeam` had announced three seconds earlier and that the `~Team` chat channel subscribed to.

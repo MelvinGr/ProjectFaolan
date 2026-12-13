@@ -636,8 +636,8 @@ namespace Faolan.GameServer.Combat
 		///         playfield, the 10h base 3666828 in the shared open world - the castle-exit transition removes the 1h and
 		///         applies the 10h (NecroL80_..._castle-exit rec#165, then rec#735 remove and rec#736 apply). Applying both
 		///         at once makes the client render a second, description-less duplicate, so the prior shield's icon is
-		///         removed with retail's form-1 end twin before the new one is applied. Every map is currently
-		///         InstanceMode.Shared, so this resolves to the 10h everywhere.
+		///         removed with retail's form-1 end twin before the new one is applied. A map that is not
+		///         InstanceMode.Shared (the Tortage beach, the night playfields, the armories) gets the 1h.
 		///     </para>
 		/// </remarks>
 		public async Task SendShieldOfTheRisen(INetworkClient client)
