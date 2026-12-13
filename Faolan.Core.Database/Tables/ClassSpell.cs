@@ -8,7 +8,9 @@ namespace Faolan.Core.Database.Tables
 	// The class<->spell access map: which character classes may cast/learn a given spell. A character learns each spell
 	// its class has access to when it reaches that spell's unlock level - and the unlock level lives on the Spell
 	// (Spells.Level, from the RDB), not here: this table is membership + the create-grant flag. Keyed by (Class,
-	// SpellId). Class 0 (default(Class)) = generic (every class).
+	// SpellId). There is no "every class" row: CK_ClassSpell_Class admits only the twelve
+	// classes, so a spell several classes share has one row per class, and a race's grant (the dances,
+	// StartingData.RaceDance) has none.
 	//
 	// Membership comes from the client's own catalog: a Spell.GuiStackingLine encoded as
 	// `ConanClass * 1000 + lineIndex` names the class that line belongs to, so RdbSpellImporter fills all twelve

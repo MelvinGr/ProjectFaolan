@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Network.Constants;
 using Faolan.Importer.Captures;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -131,6 +133,56 @@ namespace Faolan.Tests
 				{
 					var spell = await db.Spells.FindAsync([4061768u], TestContext.Current.CancellationToken); // 0x3dfa48
 					Assert.NotNull(spell);
+				}
+			}
+			finally
+			{
+				TestDb.Delete(dbPath);
+			}
+		}
+
+		// The create captures that run on to level 5 grant the race's dance after the ding, so one dance arrives under
+		// several classes (Dance: Cimmerian under a Barbarian and a Ranger). That once became a class-0 "generic" row,
+		// which CK_ClassSpell_Class rejects. A spell two classes share is one row per class; a race dance and a grant
+		// from a capture that names no class are held out and counted.
+		[Fact]
+		public async Task ImportClassSpells_StoresOneRowPerCapturedClass_AndHoldsOutRaceDancesAndUnattributedGrants()
+		{
+			const uint shared = 0x125D9B;
+			const uint necroOnly = 0x42CA77;
+			const uint unattributedOnly = 0x3006FF;
+			var cimmerianDance = StartingData.RaceDance[Race.Cimmerian];
+
+			var dbPath = Path.Combine(Path.GetTempPath(), $"faolan-classspell-{Guid.NewGuid():N}.db");
+			try
+			{
+				(uint?, IReadOnlyCollection<uint>)[] grants =
+				[
+					((uint)ConanClass.Barbarian, [shared, cimmerianDance]),
+					((uint)ConanClass.Ranger, [shared, cimmerianDance]),
+					((uint)ConanClass.Necromancer, [necroOnly]),
+					(null, [necroOnly, unattributedOnly])
+				];
+
+				await using (var db = NewContext(dbPath))
+				{
+					await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+					var harvest = await CaptureSpellImporter.ImportClassSpellsAsync(db, grants);
+
+					Assert.Equal(new CaptureSpellImporter.ClassSpellHarvest(2, 3, 1, 1), harvest);
+				}
+
+				await using (var db = NewContext(dbPath))
+				{
+					var rows = await db.ClassSpells.OrderBy(r => r.SpellId).ThenBy(r => r.Class).Select(r => new { r.Class, r.SpellId })
+						.ToListAsync(TestContext.Current.CancellationToken);
+
+					Assert.Equal(
+						[(ConanClass.Barbarian, shared), (ConanClass.Ranger, shared), (ConanClass.Necromancer, necroOnly)],
+						rows.Select(r => (r.Class, r.SpellId)).OrderBy(r => r.SpellId).ThenBy(r => r.Class).ToList());
+
+					// Idempotent: a second run adds nothing.
+					Assert.Equal(0, (await CaptureSpellImporter.ImportClassSpellsAsync(db, grants)).Inserted);
 				}
 			}
 			finally

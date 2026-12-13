@@ -266,7 +266,7 @@ namespace Faolan.Core.Database.Repositories
 			var featGated = await FeatMapCovers(ctx, @class);
 			var increments = await StackingIncrements(ctx); // a rank table's members are not book spells
 			return await ctx
-				.ClassSpells.Where(cs => cs.Class == 0 || cs.Class == @class)
+				.ClassSpells.Where(cs => cs.Class == @class)
 				.Join(ctx.Spells, cs => cs.SpellId, s => s.Id, (cs, s) => new
 				{
 					cs,
@@ -707,7 +707,7 @@ namespace Faolan.Core.Database.Repositories
 			var featGated = await FeatMapCovers(ctx, @class);
 			var increments = await StackingIncrements(ctx); // as in GetClassSpellsUnlockedBetween
 			return await ctx
-				.ClassSpells.Where(cs => cs.Class == 0 || cs.Class == @class)
+				.ClassSpells.Where(cs => cs.Class == @class)
 				.Join(ctx.Spells, cs => cs.SpellId, s => s.Id, (cs, s) => new
 				{
 					cs,

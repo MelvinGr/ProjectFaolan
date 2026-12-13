@@ -25,8 +25,8 @@ namespace Faolan.Importer.Modules
 
 		public async Task<ImportResult> RunAsync(ImportContext ctx)
 		{
-			var (harvested, added) = await CaptureSpellImporter.ImportClassSpellsAsync(ctx.Db, ctx.CreateCaptures);
-			return new ImportResult($"{harvested} harvested, {added} new.");
+			var harvest = await CaptureSpellImporter.ImportClassSpellsAsync(ctx.Db, ctx.CreateCaptures);
+			return new ImportResult($"{harvest.Spells} harvested, {harvest.Inserted} new; held out {harvest.RaceDances} race dance(s), {harvest.Unattributed} from captures naming no class.");
 		}
 	}
 }

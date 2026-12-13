@@ -250,40 +250,77 @@ namespace Faolan.Importer.Captures
 		/// </summary>
 		/// <remarks>
 		///     Each create capture is attributed to its class via the same ChangeClass editor command
-		///     <see cref="CaptureAbilityImporter.DetectClass" /> uses (value/2). A spell granted under two or more
-		///     distinct classes is generic (Class 0); under exactly one it is class-specific. Upserts on
-		///     (Class, SpellId), so it is safe to re-run. This is pure membership (the spell's unlock level lives on
-		///     <c>Spells.Level</c>); coverage is only the classes present in the captures - the class-encoded
-		///     GuiStackingLine fills the full per-class membership (<see cref="Rdb.RdbSpellImporter" />).
+		///     <see cref="CaptureAbilityImporter.DetectClass" /> uses (value/2). Every class a grant was captured under
+		///     gets its own row, as <see cref="ClassAbility" /> does: a capture is a statement that a character of that
+		///     class was granted the spell, and there is no "every class" row (<c>CK_ClassSpell_Class</c> admits only
+		///     the twelve classes). Upserts on (Class, SpellId), so it is safe to re-run. This is pure membership (the
+		///     spell's unlock level lives on <c>Spells.Level</c>); coverage is only the classes present in the
+		///     captures - the class-encoded GuiStackingLine fills the full per-class membership
+		///     (<see cref="Rdb.RdbSpellImporter" />).
+		///     <para>
+		///         Two kinds of grant are held out and counted. A race dance is the race's, never the class's: the
+		///         create captures that run on to level 5 grant it after the ding (Dance: Cimmerian under a Barbarian
+		///         and a Ranger, Dance: Stygian under a Necromancer and a Ranger), and a class row would teach it to
+		///         every member of the class whatever the race; it rides <see cref="StartingData.RaceDance" />, as in
+		///         <see cref="MarkLevelGrantsAsync" />. A grant in a capture with no ChangeClass names no class, so it
+		///         states no membership.
+		///     </para>
 		/// </remarks>
-		public static async Task<(int Spells, int Inserted)> ImportClassSpellsAsync(IDatabaseContext db, IEnumerable<IReadOnlyList<byte[]>> createCaptures, ILogger? logger = null)
+		public static Task<ClassSpellHarvest> ImportClassSpellsAsync(IDatabaseContext db, IEnumerable<IReadOnlyList<byte[]>> createCaptures, ILogger? logger = null)
 		{
-			// spellId -> the distinct classes whose create capture granted it (null class = unattributed capture).
-			//
 			// One class per capture is assumed: retail sends a clicked class's book so the editor can display it, so a
 			// player browsing the class list would put several books in one capture and this would merge them onto
 			// the first. `--report create-classes` counts the create captures that select more than one class; re-run
 			// it before trusting this on a new corpus.
-			var idToClasses = new Dictionary<uint, HashSet<uint>>();
-			foreach (var capture in createCaptures)
+			var grants = createCaptures.Select(capture =>
 			{
-				var cls = CaptureAbilityImporter.DetectClass(capture);
-				var perCapture = new HashSet<uint>();
+				var ids = new HashSet<uint>();
 				foreach (var packet in capture)
-					TryReadLearnSpellId(packet, perCapture);
+					TryReadLearnSpellId(packet, ids);
 
-				foreach (var id in perCapture)
+				return (CaptureAbilityImporter.DetectClass(capture), (IReadOnlyCollection<uint>)ids);
+			});
+
+			return ImportClassSpellsAsync(db, grants, logger);
+		}
+
+		/// <summary>
+		///     The storing half of <see cref="ImportClassSpellsAsync(IDatabaseContext, IEnumerable{IReadOnlyList{byte[]}}, ILogger?)" />:
+		///     each capture's attributed class (null when it selected none) and the spell ids it was granted.
+		/// </summary>
+		internal static async Task<ClassSpellHarvest> ImportClassSpellsAsync(IDatabaseContext db, IEnumerable<(uint? Class, IReadOnlyCollection<uint> SpellIds)> grants, ILogger? logger = null)
+		{
+			// spellId -> the distinct classes whose create capture granted it.
+			var idToClasses = new Dictionary<uint, HashSet<ConanClass>>();
+			var raceDances = new HashSet<uint>();
+			var unattributed = new HashSet<uint>();
+			foreach (var (cls, ids) in grants)
+			{
+				foreach (var id in ids)
 				{
-					var set = idToClasses.TryGetValue(id, out var s)
-						? s
-						: idToClasses[id] = [];
-					if (cls is { } c)
-						set.Add(c);
+					if (StartingData.RaceDance.ContainsValue(id))
+					{
+						raceDances.Add(id);
+						continue;
+					}
+
+					if (cls is not { } c || !Enum.IsDefined((ConanClass)c))
+					{
+						unattributed.Add(id);
+						continue;
+					}
+
+					(idToClasses.TryGetValue(id, out var set)
+						? set
+						: idToClasses[id] = []).Add((ConanClass)c);
 				}
 			}
 
+			// A spell some other capture did attribute is not unattributed.
+			unattributed.ExceptWith(idToClasses.Keys);
+
 			if (idToClasses.Count == 0)
-				return (0, 0);
+				return new ClassSpellHarvest(0, 0, raceDances.Count, unattributed.Count);
 
 			// Ensure the Spell catalog has a row for every starting spell id (the 0x200A learn grants are not cataloged
 			// by ImportAsync, which only sees ApplySpell casts) - ClassSpell.SpellId is a FK into Spells. Save the
@@ -307,35 +344,37 @@ namespace Faolan.Importer.Captures
 			if (newCatalog)
 				await db.SaveChangesAsync();
 
-			var existing = await db.ClassSpells.ToDictionaryAsync(s => ((uint)s.Class, s.SpellId));
+			var existing = (await db.ClassSpells.Select(s => new { s.Class, s.SpellId }).ToListAsync()).Select(s => (s.Class, s.SpellId)).ToHashSet();
 			var inserted = 0;
-			foreach (var id in idToClasses.Keys)
+			foreach (var (id, classes) in idToClasses)
 			{
-				var cls = ClassFor(id);
-				if (existing.ContainsKey((cls, id)))
-					continue;
-
-				db.ClassSpells.Add(new ClassSpell
+				foreach (var cls in classes)
 				{
-					Class = (ConanClass)cls,
-					SpellId = id
-				});
-				inserted++;
+					if (!existing.Add((cls, id)))
+						continue;
+
+					db.ClassSpells.Add(new ClassSpell
+					{
+						Class = cls,
+						SpellId = id
+					});
+					inserted++;
+				}
 			}
 
 			await db.SaveChangesAsync();
 
-			logger?.LogInformation("CaptureSpellImporter: {Spells} class spells harvested ({Inserted} new ClassSpell rows).", idToClasses.Count, inserted);
-			return (idToClasses.Count, inserted);
-
-			// A spell seen under exactly one class is specific to it; under two or more (or none attributable) it is generic.
-			uint ClassFor(uint id)
-			{
-				return idToClasses[id].Count == 1
-					? idToClasses[id].Single()
-					: 0u;
-			}
+			logger?.LogInformation("CaptureSpellImporter: {Spells} class spells harvested ({Inserted} new ClassSpell rows); {Dances} race dance(s) and {Unattributed} grant(s) from captures naming no class held out.",
+				idToClasses.Count, inserted, raceDances.Count, unattributed.Count);
+			return new ClassSpellHarvest(idToClasses.Count, inserted, raceDances.Count, unattributed.Count);
 		}
+
+		/// <summary>What <see cref="ImportClassSpellsAsync(IDatabaseContext, IEnumerable{IReadOnlyList{byte[]}}, ILogger?)" /> harvested and held out.</summary>
+		/// <param name="Spells">Distinct spells stored as some class's grant.</param>
+		/// <param name="Inserted">New (Class, SpellId) rows.</param>
+		/// <param name="RaceDances">Distinct race dances seen, which belong to <see cref="StartingData.RaceDance" />.</param>
+		/// <param name="Unattributed">Distinct spells seen only in captures that select no class.</param>
+		public sealed record ClassSpellHarvest(int Spells, int Inserted, int RaceDances, int Unattributed);
 
 		/// <summary>
 		///     Class-to-spell membership derived from what captured characters demonstrably know: every
