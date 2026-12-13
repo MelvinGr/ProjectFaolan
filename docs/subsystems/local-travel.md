@@ -145,7 +145,7 @@ from a second character's teleport 36 s later in a level 1-10 barbarian capture 
 Turach's window and moves nobody in both captures of that screen.
 
 ```zsh
-dotnet run --project Faolan.Importer -- --only travel-wiring --mode overwrite --captures <data-repo>/Captures
+dotnet run --project Faolan.Importer -- --only travel-wiring --mode overwrite --allow-overwrite --captures <data-repo>/Captures
 ```
 
 | NPC | branch | destination | fare | arrival |

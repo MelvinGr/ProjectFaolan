@@ -15,6 +15,34 @@ namespace Faolan.Importer.Cli
 	/// </remarks>
 	public static class ImportRunner
 	{
+		/// <summary>
+		///     The mode a module runs in when it does not support the one requested.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Deterministic, and deliberately not <c>SupportedModes.First()</c>: that is a HashSet, so its order is
+		///         unspecified and the fallback could differ between runs.
+		///     </para>
+		///     <para>
+		///         With <c>--allow-overwrite</c> the order is Upsert (refresh in place, the closest thing to any
+		///         request), then Overwrite, then Insert. Under <see cref="KeepExistingGuard" /> Insert comes before
+		///         Overwrite. A guarded overwrite deletes nothing in the end, since the guard puts every deleted row back,
+		///         so its result is the stored rows plus the whole rebuild, with nothing matched between them. Where a
+		///         rebuild re-keys a row, that union holds it twice: spawn ids derive from the exact position, and a full
+		///         corpus rebuild of <c>npcs</c> re-keys about a tenth of the shipped spawns, nearly half of them to a
+		///         same-type spawn within 5 units. A module's insert mode is its own append, which matches what it adds
+		///         against what is stored (<c>npcs</c> by distance, <c>conversations</c> by fold group, <c>characters</c>
+		///         by name), so it is the mode that means "add only".
+		///     </para>
+		/// </remarks>
+		public static WriteMode FallbackMode(IReadOnlySet<WriteMode> supported, bool allowOverwrite)
+		{
+			WriteMode[] order = allowOverwrite
+				? [WriteMode.Upsert, WriteMode.Overwrite, WriteMode.Insert]
+				: [WriteMode.Upsert, WriteMode.Insert, WriteMode.Overwrite];
+			return order.First(supported.Contains);
+		}
+
 		public static async Task<int> RunAsync(ImportContext ctx, IReadOnlyList<IImportModule> plan)
 		{
 			await ctx.Out.WriteLineAsync($"Plan ({plan.Count} modules): {string.Join(" -> ", plan.Select(m => m.Name))}");
@@ -26,16 +54,20 @@ namespace Faolan.Importer.Cli
 
 			await using var tx = await ctx.Db.Database.BeginTransactionAsync();
 
+			var guard = ctx.AllowOverwrite
+				? null
+				: await KeepExistingGuard.CaptureAsync(ctx.Db);
+			await ctx.Out.WriteLineAsync(guard == null
+				? "Existing data: --allow-overwrite - modules may change and delete existing rows."
+				: "Existing data: kept - this run only adds rows and fills empty fields.");
+
 			for (var i = 0; i < plan.Count; i++)
 			{
 				var module = plan[i];
 				var mode = ctx.ModeFor(module.Name);
 				if (!module.SupportedModes.Contains(mode))
 				{
-					// Deterministic, and deliberately not SupportedModes.First(): that is a HashSet, so its order is
-					// unspecified and the fallback could differ between runs. The preference order is Upsert (refresh
-					// in place, the closest thing to any request), then Overwrite, then Insert.
-					var fallback = new[] { WriteMode.Upsert, WriteMode.Overwrite, WriteMode.Insert }.First(module.SupportedModes.Contains);
+					var fallback = FallbackMode(module.SupportedModes, ctx.AllowOverwrite);
 					await ctx.Out.WriteLineAsync($"[{module.Name}] WARNING: mode '{mode}' unsupported; using '{fallback}'.");
 					mode = fallback;
 				}
@@ -64,6 +96,9 @@ namespace Faolan.Importer.Cli
 
 				await ctx.Out.WriteLineAsync($"[{module.Name}] {result.Summary}");
 			}
+
+			if (guard != null)
+				await guard.RestoreAsync(ctx.Out);
 
 			var after = await TableSnapshot.CaptureAsync(ctx.Db);
 			TableSnapshot.PrintDelta(before, after, ctx.Out);

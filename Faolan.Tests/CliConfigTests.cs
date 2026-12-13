@@ -86,10 +86,11 @@ namespace Faolan.Tests
 		[Fact]
 		public void Parse_ReadsTheCommandFlags()
 		{
-			var options = ImporterCommand.Parse(["--dry-run", "--only", "npcs", "--mode", "overwrite", "--force"], out _);
+			var options = ImporterCommand.Parse(["--dry-run", "--only", "npcs", "--mode", "overwrite", "--allow-overwrite", "--force"], out _);
 			Assert.NotNull(options);
 			Assert.True(options.DryRun);
 			Assert.True(options.Force);
+			Assert.True(options.AllowOverwrite);
 			Assert.Equal("npcs", options.Only);
 			Assert.Equal("overwrite", options.Mode);
 			Assert.False(options.List);

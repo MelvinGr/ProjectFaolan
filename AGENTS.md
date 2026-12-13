@@ -41,10 +41,10 @@ dotnet run --project Faolan.ClientLauncher -- --console --patch-universeaddr -u 
 
 # Rebuild DB content from captures. The importer is module-based (docs/tooling/importer.md): each subsystem is a
 # selectable module; `--dry-run` writes nothing (runs in a rolled-back transaction and prints the per-table delta).
-dotnet run --project Faolan.Importer -- --skip characters     # idempotent except characters; skip it on a populated DB
+dotnet run --project Faolan.Importer -- --skip characters     # the default run; additive (see below), characters only added
 dotnet run --project Faolan.Importer -- --list                # every module, and which are opt-in
 dotnet run --project Faolan.Importer -- --report list         # every --report (the table in ReportCli.cs is the index; a typo answers did-you-mean)
-dotnet run --project Faolan.Importer -- --only npcs --mode overwrite   # one module
+dotnet run --project Faolan.Importer -- --only npcs --mode overwrite --allow-overwrite   # one module, rebuilt
 dotnet run --project Faolan.Importer -- --only rdb-maps --Content:RdbDir <dir> # rdb-* and mounts are opt-in (not in the default run)
 dotnet run --project Faolan.Importer -- --report burst-coverage       # read-only diagnostics
 dotnet run --project Faolan.Importer -- --report sql-seed             # (re)write faolan.sql from the DB
@@ -60,6 +60,9 @@ dotnet run --project Faolan.Importer -- --report bcc-trees   # the behaviour-tre
 dotnet run --project Faolan.Importer -- --report rdb-names --report-arg index:1010029  # id->name table (1000010/1);
 #   index:<rdbType> lists one type's names (1010029 = the server-side script catalog). Names are lowercased.
 # Modes: --mode insert|upsert(default)|overwrite, or per module: --mode npcs=overwrite,items=insert.
+# Every run keeps existing game content: rows only get added and empty fields filled, and a value or row a module
+# changes or deletes is put back (KeepExistingGuard; npcs/conversations/characters run their insert append under it).
+# --allow-overwrite lifts that, and --mode overwrite requires it. docs/tooling/importer.md#existing-data-is-kept
 
 # Wireshark plugin: full Conan + chat dissection (auto-follows the session from port 7010).
 # Build and install once, then open captures in Wireshark (filter: faolan) or dump to JSON.

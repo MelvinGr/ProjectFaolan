@@ -654,7 +654,7 @@ Two parser traps:
 Both are gated by `BoundedAreaCollectionTests`.
 
 ```zsh
-dotnet run --project Faolan.Importer -- --only rdb-regions --mode overwrite --Content:RdbDir <rdb-dir> --captures <data-repo>/Captures
+dotnet run --project Faolan.Importer -- --only rdb-regions --mode overwrite --allow-overwrite --Content:RdbDir <rdb-dir> --captures <data-repo>/Captures
 dotnet run --project Faolan.Importer -- --report area-banner-names --Content:RdbDir <rdb-dir> --captures <data-repo>/Captures
 dotnet run --project Faolan.Importer -- --report rdb-dump --report-arg 1000053:1090 --out <dir> --Content:RdbDir <rdb-dir> --captures <data-repo>/Captures
 ```

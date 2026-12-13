@@ -43,6 +43,12 @@ namespace Faolan.Importer.Cli
 		public bool DryRun { get; init; }
 
 		/// <remarks>
+		///     <c>--allow-overwrite</c>. Off by default: the runner's <see cref="KeepExistingGuard" /> then keeps every
+		///     existing row and value, so a run only adds rows and fills empty fields.
+		/// </remarks>
+		public bool AllowOverwrite { get; init; }
+
+		/// <remarks>
 		///     Permits Overwrite on guarded modules, such as characters, which cascades to live player data.
 		/// </remarks>
 		public bool Force { get; init; }

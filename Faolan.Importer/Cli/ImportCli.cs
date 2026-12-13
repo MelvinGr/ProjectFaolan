@@ -55,6 +55,11 @@ namespace Faolan.Importer.Cli
 
 			var (mode, overrides) = ParseMode(options.Mode);
 			var dryRun = options.DryRun;
+			if (RefusesOverwrite(options.Mode, options.AllowOverwrite))
+			{
+				await Console.Error.WriteLineAsync("--mode overwrite replaces data that already exists; add --allow-overwrite to confirm.");
+				return 1;
+			}
 			var force = options.Force;
 
 			// Provider and connection come from the shared config - the same database the server uses; see CliConfig.
@@ -175,6 +180,7 @@ namespace Faolan.Importer.Cli
 				Mode = mode,
 				ModeOverrides = overrides,
 				DryRun = dryRun,
+				AllowOverwrite = options.AllowOverwrite,
 				Force = force,
 				Out = Console.Out
 			};
@@ -184,6 +190,19 @@ namespace Faolan.Importer.Cli
 
 		// --mode upsert | insert | overwrite, with optional per-module overrides:
 		//   --mode upsert,npcs=overwrite,items=insert   (a bare token sets the global default)
+		/// <summary>
+		///     Whether <c>--mode</c> asks for overwrite, globally or for one module, without <c>--allow-overwrite</c>.
+		/// </summary>
+		/// <remarks>
+		///     Overwrite deletes and rebuilds what a module owns, which is exactly what <see cref="KeepExistingGuard" />
+		///     undoes; asking for it under the guard would run a rebuild that silently changes nothing, so it is refused.
+		/// </remarks>
+		public static bool RefusesOverwrite(string? modeSpec, bool allowOverwrite)
+		{
+			var (mode, overrides) = ParseMode(modeSpec);
+			return !allowOverwrite && (mode == WriteMode.Overwrite || overrides.ContainsValue(WriteMode.Overwrite));
+		}
+
 		private static (WriteMode Mode, Dictionary<string, WriteMode> Overrides) ParseMode(string? spec)
 		{
 			var mode = WriteMode.Upsert;

@@ -27,6 +27,8 @@ namespace Faolan.Importer.Cli
 	///     Insert adds only rows whose key is absent and never modifies or deletes an existing one; Upsert, the
 	///     default, updates existing rows by key and inserts new ones but never deletes; Overwrite replaces the
 	///     module's owned data wholesale for the keys it touches, then inserts.
+	///     What a module writes, the run still guards: unless it has <c>--allow-overwrite</c>,
+	///     <see cref="KeepExistingGuard" /> puts back every existing value and row a module changed or deleted.
 	/// </remarks>
 	public enum WriteMode
 	{

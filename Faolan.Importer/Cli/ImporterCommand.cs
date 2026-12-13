@@ -32,6 +32,7 @@ namespace Faolan.Importer.Cli
 		private static readonly Option<string> Only = new Option<string>("--only") { Description = "Run ONLY these modules (comma-separated). Default: every module in the default set." };
 		private static readonly Option<string> Skip = new Option<string>("--skip") { Description = "Skip these modules (comma-separated)." };
 		private static readonly Option<string> Mode = new Option<string>("--mode") { Description = "insert | upsert (default) | overwrite, globally or per module (npcs=overwrite,items=insert)." };
+		private static readonly Option<bool> AllowOverwrite = new Option<bool>("--allow-overwrite") { Description = "Let the run change or delete rows that already exist. Without it an import only adds rows and fills empty fields." };
 		private static readonly Option<bool> DryRun = new Option<bool>("--dry-run") { Description = "Write nothing: run in a rolled-back transaction and print the per-table delta." };
 		private static readonly Option<bool> Force = new Option<bool>("--force") { Description = "Run modules that are otherwise suppressed (out-of-DB side effects)." };
 		private static readonly Option<bool> List = new Option<bool>("--list") { Description = "List every module (and which are opt-in) and exit." };
@@ -57,7 +58,7 @@ namespace Faolan.Importer.Cli
 			var command = new RootCommand("Faolan importer - rebuilds the game data in the database from packet captures and the client RDB.")
 			{
 				ConnectionString, Provider, RdbDir,
-				Captures, Only, Skip, Mode, DryRun, Force, List,
+				Captures, Only, Skip, Mode, AllowOverwrite, DryRun, Force, List,
 				Report, ReportArg, ModuleArg, Out, Skeleton, TerrainOut, DumpMesh, DumpTemplates, RdbProxy
 			};
 
@@ -65,7 +66,7 @@ namespace Faolan.Importer.Cli
 				return null;
 
 			return new ImporterOptions(
-				result.GetValue(Captures), result.GetValue(Only), result.GetValue(Skip), result.GetValue(Mode),
+				result.GetValue(Captures), result.GetValue(Only), result.GetValue(Skip), result.GetValue(Mode), result.GetValue(AllowOverwrite),
 				result.GetValue(DryRun), result.GetValue(Force), result.GetValue(List),
 				result.GetValue(Report), result.GetValue(ReportArg), result.GetValue(ModuleArg), result.GetValue(Out), result.GetValue(Skeleton), result.GetValue(TerrainOut),
 				result.GetValue(DumpMesh), result.GetValue(DumpTemplates), result.GetValue(RdbProxy),
@@ -78,7 +79,7 @@ namespace Faolan.Importer.Cli
 	///     keys contributed to, resolved once here so no reader rebuilds the stack to look a key up.
 	/// </summary>
 	public sealed record ImporterOptions(
-		string? Captures, string? Only, string? Skip, string? Mode,
+		string? Captures, string? Only, string? Skip, string? Mode, bool AllowOverwrite,
 		bool DryRun, bool Force, bool List,
 		string? Report, string? ReportArg, string? ModuleArg, string? Out, string? Skeleton, string? TerrainOut,
 		bool DumpMesh, string? DumpTemplates, string? RdbProxy,

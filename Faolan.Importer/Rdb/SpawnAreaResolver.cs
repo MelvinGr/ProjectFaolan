@@ -424,10 +424,10 @@ namespace Faolan.Importer.Rdb
 		// the pool owns its respawn and it counts toward MaxCount, so captured and ambient never double-populate).
 		// Rows sharing a PlacementId are one patroller, linked together and counted once.
 		//
-		// The link is a downstream STAMP, and `--only npcs` wipes it - the `only_npcs_drops_stamps` class: the
+		// The link is a downstream STAMP, and an `npcs` overwrite (--allow-overwrite) wipes it - the `only_npcs_drops_stamps` class: the
 		// npc harvest delete+reinserts NpcSpawns, the FK comes back null, and row COUNTS are unchanged so a --dry-run
 		// delta shows nothing. It is idempotently wrong. After any change to the spawn harvest run the full import,
-		// or re-run `--only rdb-npc-spawns --mode overwrite` afterwards to restore it.
+		// or re-run `--only rdb-npc-spawns --mode overwrite --allow-overwrite` afterwards to restore it.
 		private static async Task<int> LinkCapturedSpawns(DatabaseContext db, List<NpcSpawnArea> areas, IReadOnlyDictionary<uint, string> nameByTemplate)
 		{
 			var resolved = areas.Where(a => a.NpcTemplateId != null).ToList();

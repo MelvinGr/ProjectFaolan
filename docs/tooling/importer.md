@@ -146,6 +146,44 @@ constants: the quest seeds (`SeedBeachQuestGoals`, `SeedCasildaChain`, `SeedCasi
 `QuestGoalWiring`; `UniqueNpcHomes` lives in `NpcImportOps` (`npcs`); the pet-summon roster and Frozen Hatred's
 fatality proc live in `spell-effects`.
 
+## Existing data is kept
+
+Every run is additive unless it is given `--allow-overwrite`. `KeepExistingGuard` copies each game-content table when
+the run's transaction opens and, after the last module, puts back every row a module deleted and every value it
+changed in a row that was already there. What survives is new rows and empty fields filled, empty meaning NULL, zero,
+the empty string or an empty blob, judged per column. The run prints the fills, the put-backs and the changes a column
+rule allowed, table by table, with the columns.
+
+The reason is that a capture is a partial view. One that saw a quest from another journal state, a loot id reused
+for something else, or a level snapshot, would otherwise replace values earlier captures and hand fixes set: a
+quest losing its goal and map marker, a goal retargeted, a world object renamed after a reused loot id. The guard
+holds for every module, so none needs its own rule for it, and a `--dry-run` shows the guarded result.
+
+- **Scope: game content only.** The guarded tables are `SqlSeedWriter.ContentTables`, the boundary `faolan.sql` is
+  cut along. Player and deployment state (characters and everything hanging off one, accounts, realms, guilds,
+  listings) keeps its own rules: a capture states a bank or a bag whole, the module replaces it under new
+  store-generated ids, and a put-back row there would be a duplicate rather than a restore.
+- **A module that cannot upsert falls back to insert.** `npcs`, `conversations` and `characters` support `insert` and
+  `overwrite` but not `upsert`. Under the guard they run their insert mode, the append that matches what it adds against
+  what is stored (`NpcImportOps.AppendNpcSpawns`, `ConversationImportOps.AppendConversations`, characters by name). A
+  guarded overwrite would delete nothing in the end and leave the stored rows plus the whole rebuild, matched against
+  nothing: spawn ids derive from the exact position, and a full-corpus `npcs` rebuild re-keys about a tenth of the
+  shipped spawns, nearly half of them to a same-type spawn within 5 units, which the union would place twice. `map-loot` supports only
+  overwrite and keeps it: its rows have natural keys, so the union is the merge.
+- **Column rules** (`KeepExistingGuard.Rules`) cover the columns whose importer defines empty or order itself, each
+  for a reason it states: `Spells.DurationMs` is empty at 10 ms or less (`CaptureSpellImporter.EmptyDurationMs`, the
+  RDB record carrying no duration), `ClassAbilities.Level` is a minimum that may only go down, and the per-map
+  `Maps.PlayfieldFlags`, `PlayfieldFieldA` and `PlayfieldFieldC` are stated identically by every MapChange of a map,
+  so the capture's value stands. `NpcSpawns.PlacementId` is a group key: a spawn appended into a stored pool makes
+  `npc-placements` re-key the whole cluster, so the stored members keep their key and the newcomer joins it rather
+  than standing alone as a second NPC. A column joins that table only by such an invariant, never because a newer capture
+  disagrees: a quest's level band, an item's type, a door's open state or a measured vote is what the guard keeps.
+
+`--allow-overwrite` turns it off for the run, for a deliberate rebuild or a fix to importer logic that must rewrite
+existing values. `--mode overwrite`, globally or for one module, is refused without it. A restored row that collides
+with a unique index a module's new row took fails the run, which rolls back: that is a conflict to look at, not to
+guess.
+
 ## Write modes (`--mode`)
 
 The write strategy is an explicit, selectable dimension — orthogonal to *which* modules run:
@@ -159,7 +197,8 @@ The write strategy is an explicit, selectable dimension — orthogonal to *which
 Rules and edge cases:
 
 - **Per-module support.** Not every module supports every mode (`SupportedModes`). Conversations support
-  `overwrite` (what the default `upsert` falls back to) and `insert`, and the two answer different questions:
+  `overwrite` (what `upsert` falls back to under `--allow-overwrite`) and `insert` (what it falls back to under the
+  guard), and the two answer different questions:
   - **`overwrite` is a clean rebuild.** The fold is a global partition over every harvested walk (which screens
     merge, and which need a `Discriminator`, is decided by comparing them against each other), so it is correct only
     over a corpus that is a superset of the one that built the table. Over a smaller set it deletes every screen the
@@ -184,8 +223,9 @@ Rules and edge cases:
   the stored row and are counted, never applied. `--report conversation-fold-stability` measures the same property
   over a corpus: it folds the corpus, then folds it again with each capture held out in turn, and counts the node ids
   that MOVE when it is added back.
-- **NPCs** support `overwrite` (what `upsert` falls back to) and `insert`. Overwrite replaces the spawns of every map,
-  or (map, class) copy, the run saw, so over a smaller corpus it deletes what the missing captures placed there.
+- **NPCs** support `overwrite` (what `upsert` falls back to under `--allow-overwrite`) and `insert` (under the
+  guard). Overwrite replaces the spawns of every map, or (map, class) copy, the run saw, so over a smaller corpus it
+  deletes what the missing captures placed there.
   **`insert` appends** (`NpcImportOps.AppendNpcSpawns`). Spawns are keyed on exact position and a second capture
   sees most NPCs somewhere else, so a harvested spawn is added only where none of these already covers it:
   - a stored spawn or patrol waypoint of the same type, on the same map and class copy, within
@@ -199,8 +239,8 @@ Rules and edge cases:
   committing. NPCs that a quest script spawns (a dialogue `{spawn ...}`, a cutscene) become permanent placements
   here exactly as they do in overwrite; only `NpcAmbushes` and `NpcEncounters` keep a trigger spawn out.
 
-  The type-level follow-ups re-measure from the run's captures, so in `upsert` they replace values the stored
-  corpus measured. `npc-disposition`, `npc-combo-class`, `npc-death-behaviors` and `npc-ambient-animations` take
+  The type-level follow-ups re-measure from the run's captures; in `upsert` the guard puts back every value the
+  stored corpus measured, and only `--allow-overwrite` lets the re-measure replace one. `npc-disposition`, `npc-combo-class`, `npc-death-behaviors` and `npc-ambient-animations` take
   `insert`, which fills only a type with no value yet. `npc-type-appearance` never touches a type that already has an
   appearance, so its `insert` behaves like `upsert`. The full append, with nothing upstream overwritten:
   `--only npcs --mode insert --skip items,spell-effects,spells` and then
@@ -214,10 +254,11 @@ Rules and edge cases:
   4. `--only world-objects --mode insert --skip items,spell-effects,spells,npcs,maps,quests`
   5. the conversations append, then `--only rdb-quest-text` (above)
 
-  Steps 2 and 4 are upserts, so a value captured at one moment (a quest's `Level`, `BandLevel` and
-  `QuestLineFlags`, an item's `Type`, a door's open or closed `GeometryName`) is replaced by the last capture's.
-  Diff the database against its backup afterwards: a blank that was filled is the append working, while a value
-  that changed between two captures is a disagreement to restore from the backup rather than accept.
+  Steps 2 and 4 are upserts, and the guard keeps what they would replace: a value captured at one moment (a quest's
+  `Level`, `BandLevel` and `QuestLineFlags`, an item's `Type`, a door's open or closed `GeometryName`) stays as stored,
+  and the run lists each one it put back. A plain run over the new captures does the same, since under the guard
+  `npcs` and `conversations` already fall back to their append; the explicit order above still matters for the
+  `--skip` lists, which keep dependencies from re-deriving upstream tables from the new captures alone.
 - **Characters** advertise `insert` (the default: add what is missing, never touch an existing row) and
   `overwrite`, which is the **refresh**: a character whose row carries `Character.ImportedFromCapture` is deleted
   and rebuilt from the current corpus, so a re-dumped capture can update an imported bag / worn set / stat sheet
@@ -259,6 +300,8 @@ Selection (mutually exclusive; default = every InDefaultSet module)
 Modifiers
   --dry-run            run everything, print the per-table delta, write NOTHING
   --mode <m>           insert | upsert (default) | overwrite — global write strategy
+  --allow-overwrite    let the run change and delete existing rows (off: a run only adds rows and fills empty
+                       fields); --mode overwrite requires it
                        per-module override: --mode npcs=overwrite,items=insert
   --force              permit overwrite on guarded modules — `characters` is the one that consumes it,
                        because its overwrite rebuilds every capture-imported character (needed only

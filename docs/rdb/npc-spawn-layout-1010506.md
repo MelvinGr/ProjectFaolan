@@ -161,9 +161,9 @@ is what stops a captured NPC and an ambient one of the same creature standing in
   against where live members actually stand, and a linked captured spawn is one of those live members, so its
   occupancy is already counted by position.
 
-The link is a downstream STAMP: `--only npcs` delete+reinserts `NpcSpawns` and the FK comes back NULL with the
-row COUNTS unchanged, so a `--dry-run` delta shows nothing. After a spawn-harvest change run the full import, or
-`--only rdb-npc-spawns --mode overwrite`.
+The link is a downstream STAMP: an `npcs` overwrite (`--allow-overwrite`) delete+reinserts `NpcSpawns` and the FK
+comes back NULL with the row COUNTS unchanged, so a `--dry-run` delta shows nothing. After a spawn-harvest change run
+the full import with `--allow-overwrite`, or `--only rdb-npc-spawns --mode overwrite --allow-overwrite`.
 
 ## Limits (why this doesn't fix every missing NPC)
 
