@@ -362,8 +362,8 @@ namespace Faolan.GameServer.Economy
 		///         The partner gets DispatchPartnerNoLongerAcceptedTrade, which no capture shows retail sending. It is
 		///         sent on purpose: without it the partner's window goes on showing an accept the server has already
 		///         discarded, so a player reading that indicator can be misled about whether the other side still
-		///         agrees to the table as it now stands. [V0: whether this message alone clears the partner's accept
-		///         indicator in-client; its handler is only known to refresh the trade window]
+		///         agrees to the table as it now stands. In-client this message alone clears the partner's accept
+		///         indicator (checked with two clients).
 		///     </para>
 		/// </remarks>
 		private async Task SendAcceptsWithdrawn(TradeSession session, IReadOnlyList<uint> withdrawn)

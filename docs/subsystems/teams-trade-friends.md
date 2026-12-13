@@ -225,8 +225,8 @@ showing the accept as given while the server waits for a new one.
 The server also sends `0x2072` `DispatchPartnerNoLongerAcceptedTrade` to the partner of that side, which retail is
 never seen doing: a single-client capture cannot show the partner's window, and none of the captures catches an
 accepter changing their own offer. It is sent on purpose, so that a partner is not left reading an accept the server
-has discarded and trading on it. [V0: whether `0x2072` alone clears the partner's accept indicator in-client; its
-handler is only known to fire the trade-window refresh]
+has discarded and trading on it. In-client it is enough on its own: with two clients, an accepter changing their own
+offer clears the accept on the partner's window, although the handler is only known to fire the trade-window refresh.
 
 **A cancel closes the other window with `0x6A`.** In three captures `DispatchAbortTrade` reaches the recording client
 mid-trade with no cancel of its own, so the partner cancelled
