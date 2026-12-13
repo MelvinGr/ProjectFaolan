@@ -10,16 +10,21 @@ using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Text;
 using Faolan.Core.Protobuf;
+using Faolan.Importer.Extractors;
+using Microsoft.EntityFrameworkCore;
 
 namespace Faolan.Importer.Captures
 {
 	/// <summary>
-	///     Harvests cutscene stock-phrase subtitles (Kalanthes's beach lines,...) from create-flow captures.
+	///     Harvests cutscene stock-phrase subtitles (Kalanthes's beach lines, Arias on the docks, ...) from captures.
 	/// </summary>
 	/// <remarks>
 	///     Pairs each client PlayStockphraseAsSubtitle ([ProtoID npc][u16 len]{stock_N}[u32 threadCtx]) with the retail
-	///     ReceivedStockPhraseText reply ([u32 threadCtx][u16 len][remoteformat]) by thread-context. Yields {stock_N} ->
-	///     the category-50000 remoteformat payload, which StockConversationService rebuilds from the row's columns. Every
+	///     ReceivedStockPhraseText reply ([u32 threadCtx][u16 len][remoteformat]) by thread-context. Yields (speaker type,
+	///     {stock_N}) -> the category-50000 remoteformat payload, which StockConversationService rebuilds from the row's
+	///     columns. The token is numbered within its speaker, so the speaker's type is part of the line's identity: it is
+	///     read off the same capture's spawn of the handle the request names, and a line whose speaker never spawned in
+	///     the capture is not harvested. Every
 	///     captured phrase is a parameter-less root tag, so the four root attributes are the whole payload; a phrase that
 	///     arrives with parameters would not round-trip through these columns, so it is rejected loudly rather than
 	///     truncated.
@@ -29,10 +34,17 @@ namespace Faolan.Importer.Captures
 		private static readonly uint PlayStockphraseAsSubtitle = CapturedPacket.Wire(GameCharAgentMethods.PlayStockphraseAsSubtitle); // c2s request
 		private static readonly uint ReceivedStockPhraseText = CapturedPacket.Wire(GameCharInterfaceMethods.DispatchReceivedStockPhraseText); // s2c reply
 
-		public static IEnumerable<(string Key, byte[] RemoteFormat)> Extract(IReadOnlyList<CapturedPacket> packets)
+		public static IEnumerable<(uint NpcTemplateId, string Key, byte[] RemoteFormat)> Extract(IReadOnlyList<CapturedPacket> packets)
 		{
-			var pending = new Dictionary<uint, string>(); // threadCtx -> {stock_N} awaiting its reply
-			var found = new Dictionary<string, byte[]>();
+			var templateOf = new Dictionary<uint, uint>(); // handle -> NPC type, from this capture's spawns
+			foreach (var spawn in NpcSpawnExtractor.Extract(packets))
+			{
+				if (spawn.TemplateId != 0)
+					templateOf[spawn.Handle] = spawn.TemplateId;
+			}
+
+			var pending = new Dictionary<uint, (uint Template, string Key)>(); // threadCtx -> the line awaiting its reply
+			var found = new Dictionary<(uint Template, string Key), byte[]>();
 			foreach (var p in packets)
 			{
 				if (p.Bytes.Length < 12)
@@ -51,13 +63,16 @@ namespace Faolan.Importer.Captures
 					if (body.Length < 8 + 2 + 4)
 						continue;
 
+					if (!templateOf.TryGetValue(body.ReadU32Be(4), out var template))
+						continue;
+
 					int strLen = body.ReadU16Be(8);
 					if (10 + strLen + 4 > body.Length)
 						continue;
 
 					var key = Encoding.Latin1.GetString(body.Slice(10, strLen));
 					var tc = body.ReadU32Be(10 + strLen);
-					pending[tc] = key;
+					pending[tc] = (template, key);
 				}
 				else if (p.WireOpcode == ReceivedStockPhraseText)
 				{
@@ -67,27 +82,31 @@ namespace Faolan.Importer.Captures
 
 					var tc = body.ReadU32Be(0);
 					int textLen = body.ReadU16Be(4);
-					if (6 + textLen <= body.Length && pending.TryGetValue(tc, out var key))
-						found[key] = body.Slice(6, textLen).ToArray();
+					if (6 + textLen <= body.Length && pending.TryGetValue(tc, out var line))
+						found[line] = body.Slice(6, textLen).ToArray();
 				}
 			}
 
-			return found.Select(kv => (kv.Key, kv.Value)).ToList();
+			return found.Select(kv => (kv.Key.Template, kv.Key.Key, kv.Value)).ToList();
 		}
 
-		public static async Task<(int Seen, int Added, int Updated)> ImportAsync(DatabaseContext db, IEnumerable<(string Key, byte[] RemoteFormat)> phrases)
+		public static async Task<(int Seen, int Added, int Updated)> ImportAsync(DatabaseContext db, IEnumerable<(uint NpcTemplateId, string Key, byte[] RemoteFormat)> phrases)
 		{
+			var types = (await db.NpcTemplates.Select(t => t.TemplateId).ToListAsync()).ToHashSet();
 			int seen = 0, added = 0, updated = 0;
-			foreach (var (key, rf) in phrases)
+			foreach (var (template, key, rf) in phrases)
 			{
 				seen++;
+				if (!types.Contains(template))
+					continue; // a speaker type not in the catalog: its lines would have nobody to say them
+
 				var screen = RemoteFormatScreenCodec.Parse(Encoding.Latin1.GetString(rf));
 				if (screen.Parameters.Count > 0 || screen.Antitag != null)
 					throw new InvalidOperationException(
 						$"Stock phrase {key} has {screen.Parameters.Count} parameter(s)/antitag - the StockPhrases columns only model a bare root tag, so this would not round-trip. Extend the table before importing it.");
 
-				var existing = await db.StockPhrases.FindAsync(key);
-				var row = existing ?? new StockPhrase { Key = key };
+				var existing = await db.StockPhrases.FindAsync(template, key);
+				var row = existing ?? new StockPhrase { NpcTemplateId = template, Key = key };
 				var before = (row.RemoteFormatId, row.Category, row.Knubot, row.FormatKey);
 
 				row.RemoteFormatId = uint.Parse(screen.Id);

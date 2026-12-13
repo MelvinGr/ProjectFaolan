@@ -631,6 +631,13 @@ namespace Faolan.GameServer.World
 		public bool IsHidden { get; set; }
 
 		/// <summary>
+		///     The NPC is an actor in a running quest cutscene (QuestCutsceneService): the scene moves it, so the tick leaves
+		///     it alone - no idle animation over the choreography, no aggro, no walk home from where the scene has put it -
+		///     and a viewer who already has it keeps it until the scene ends, even after the quest that staged it is done.
+		/// </summary>
+		public bool InScene { get; set; }
+
+		/// <summary>
 		///     Whether the player's weapon is drawn. The server draws it when a mob engages and sheathes it when the
 		///     player's last fight ends (<c>StanceService.DrawWeapon</c> / <c>SheatheWeapon</c>), and the client's own
 		///     draw/sheathe requests and the combat toggle update it, so a sheathe is sent only for a drawn weapon.
@@ -976,6 +983,12 @@ namespace Faolan.GameServer.World
 		// a gated NPC requires the viewer to hold one of its gating quests active.
 		public bool IsVisibleTo(WorldEntity viewer)
 		{
+			// A cutscene's actor stays with the viewer watching it. The scene's goal completes on the Play answer, before
+			// the first step runs, and the visibility refresh that completion runs would otherwise quit Arias and his
+			// escort from under the camera. Retail keeps them until the scene is over (a level 1-10 barbarian capture,
+			// frames 68384-68773: the other dock guards go at the answer, the four actors at the end).
+			if (InScene && viewer != null && viewer.Knowledge.Known.Contains(Handle))
+				return true;
 			// Hidden once the viewer has completed the gating quest (e.g. Casilda after her escort is done) - but only from
 			// a viewer who does not already hold her. Her escort completes on the gate use, before her farewell, and the
 			// visibility refresh that completion runs would otherwise despawn her under her own window, leaving the
@@ -1193,5 +1206,5 @@ namespace Faolan.GameServer.World
 	// 1448's marker (416, 701) sits inside `Trappers Haven`, a 96 x 82 region, while the fallback tests a 40-unit
 	// circle centred on the pin - overlapping, but neither contains the other. Only 3 goals carry a region.
 	// QuestId is kept so a solved goal names its quest in logs.
-	public readonly record struct ReachGoalTarget(uint QuestId, uint GoalId, uint MapId, float X, float Z, float RadiusSq, MapRegion? Region = null);
+	public readonly record struct ReachGoalTarget(uint QuestId, uint GoalId, uint MapId, float X, float Z, float RadiusSq, MapRegion? Region = null, Vector3? Center = null, float HalfHeight = 0f);
 }

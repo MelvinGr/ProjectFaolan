@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Importer.Cli;
+using Faolan.Core.Progression;
 using Faolan.Importer.Extractors;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,6 +44,12 @@ namespace Faolan.Importer.Modules
 				.GroupBy(t => t.Name!, StringComparer.OrdinalIgnoreCase)
 				.ToDictionary(g => g.Key, g => g.Select(t => t.TemplateId).ToList(), StringComparer.OrdinalIgnoreCase);
 
+			// A cutscene's escort walks in formation only inside its scene, which binds it itself (QuestCutsceneCatalog).
+			// Its formation is in the captures all the same - two Red Hand Sentries and Arias behind a third - and stored
+			// as a type pair it binds every placement of those types at zone load: the Paranoia dock guards walked after
+			// each other onto the harbour roofs. So a pair whose two ends are both cast in a scene is the scene's.
+			var sceneActors = QuestCutsceneCatalog.Scenes.Values.SelectMany(s => s.Actors).Select(a => a.NpcTemplateId).ToHashSet();
+
 			var wanted = new HashSet<(uint Follower, uint Leader)>();
 			var unresolved = 0;
 			foreach (var (follower, leader) in harvested)
@@ -52,6 +59,9 @@ namespace Faolan.Importer.Modules
 					unresolved++;
 					continue;
 				}
+
+				if (followers.Any(sceneActors.Contains) && leaders.Any(sceneActors.Contains))
+					continue;
 
 				foreach (var f in followers)
 				foreach (var l in leaders)

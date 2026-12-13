@@ -563,6 +563,11 @@ namespace Faolan.GameServer.World
 				AdvanceSegment(entity);
 				FlushEndedMove(entity);
 
+				// A cutscene's actor is the scene's to move (QuestCutsceneService): nothing below may play an idle over its
+				// choreography, pick a fight, or walk it home from where the scene has put it.
+				if (entity.InScene)
+					continue;
+
 				// The ambient idle animation - a citizen leaning on a wall, scratching, looking round. Per-entity and
 				// self-timed: the animation's own length plus the pause the creature stands for afterwards, because
 				// retail never starts one before the last has finished.

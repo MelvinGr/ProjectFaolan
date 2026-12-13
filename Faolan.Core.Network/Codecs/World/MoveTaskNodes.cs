@@ -277,6 +277,45 @@ namespace Faolan.Core.Network.Codecs.World
 			return PatrolNodeMapper.ToTask(root);
 		}
 
+		// A scripted walk: a ListMoveTask of steps run in order, with no trailing wait - legs (ScriptedLeg), and a turn at
+		// the end where the walk finishes facing something. It is what retail moves a cutscene's actors with: Arias and his
+		// escort in a level 1-10 barbarian capture (frames 68480, 68499, 68534, 68588), byte-exact in
+		// QuestCutsceneTests. A patrol is the same list closed by a wait, which is what makes it repeat.
+		public static MoveTaskNode Sequence(IReadOnlyList<MoveTaskNode> steps)
+		{
+			ArgumentNullException.ThrowIfNull(steps);
+			if (steps.Count is 0 or > byte.MaxValue)
+				throw new ArgumentOutOfRangeException(nameof(steps), "a sequence holds 1-255 steps");
+
+			var list = new MoveTaskNode
+			{
+				Mode = ModeList,
+				HeaderFlags = 0x01,
+				ListMin = 0x00
+			};
+			list.Children.AddRange(steps);
+			return list;
+		}
+
+		// One leg of a scripted walk: a path whose trailer is anchored at the leg's first point, the opposite of the lone
+		// two-point Walk, and whose scalar is the one retail wrote (close to, but not, the first segment's length).
+		public static MoveTaskNode ScriptedLeg(IReadOnlyList<Vector3> points, float scalar)
+		{
+			ArgumentNullException.ThrowIfNull(points);
+			if (points.Count < 2)
+				throw new ArgumentException("a leg needs at least two points (the client asserts a spline of two)", nameof(points));
+			return Path(points, scalar, points[0]);
+		}
+
+		// The turn that closes a scripted walk. Inside a list the rotate's trailing u16 is 1 where a lone rotate's is 0
+		// (frame 68534 against 68507).
+		public static MoveTaskNode ScriptedTurn(Vector3 to, Quaternion facing)
+		{
+			var node = Rotate(to, facing);
+			node.RotateTail = 1;
+			return node;
+		}
+
 		// mode-02 (RotateMoveTask): move to `to` facing `facing`. from == to is a stationary orientation/position update
 		// (the capture's shape); from != to is a step the client snaps to.
 		public static MoveTaskNode Rotate(Vector3 to, Quaternion facing)

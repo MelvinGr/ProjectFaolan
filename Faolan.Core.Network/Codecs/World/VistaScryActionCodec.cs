@@ -68,37 +68,39 @@ namespace Faolan.Core.Network.Codecs.World
 
 		internal static VistaScryAction Read(ref SpanReader r)
 		{
+			// The start is the generic params tail (ScryScriptWithParamsCodec) with the vista's three keys; the stop is
+			// that tail's four words and the trailer alone, so anything longer than the stop is a start.
+			if (r.Remaining > StopTailLength)
+			{
+				var start = ScryScriptWithParamsCodec.Read(ref r);
+				return Parse(ScryScriptWithParamsCodec.Compose(start.Params), start.ScriptId);
+			}
+
 			r.ExpectU32Be(Fixed0x2d6, "fixed int 0x2d6");
 			r.ExpectU32Be(Fixed0x2f2, "fixed int 0x2f2");
 			r.ExpectU32Be(GameActionDataCodec.CapturedSeed0x2f5, "fixed int 0x2f5");
 			var scriptId = r.ReadU32Be();
 
-			// Which of the two actions this is comes from the list header's type word, which the tail does not carry, so
-			// the tail is told apart by whether anything precedes the trailer. That is not a heuristic: the stop's key
-			// list ends at `ScriptID`, so its tail is exactly the trailer, and the start's shortest possible tail is two
-			// bytes longer (an empty `ScriptParams` still writes its u16 length).
-			var action = r.Remaining == GameActionListCodec.ReadSubClassTrailer.Length
-				? VistaScryActions.Stop(scriptId)
-				: Parse(r.ReadStringU16Length(), scriptId);
-
 			// Read rather than skipped: a body that does not end here is a body we have mis-split.
 			foreach (var expected in GameActionListCodec.ReadSubClassTrailer)
 				r.ExpectU8(expected, "ReadSubClass trailer");
 
-			return action;
+			return VistaScryActions.Stop(scriptId);
 		}
 
 		internal static void Write(FaolanStream s, VistaScryAction v)
 		{
+			if (!v.IsStop)
+			{
+				ScryScriptWithParamsCodec.Write(s, new ScryScriptWithParams(v.ScriptId, ParamsOf(v)));
+				return;
+			}
+
 			s.WriteUInt32(Fixed0x2d6)
 				.WriteUInt32(Fixed0x2f2)
 				.WriteUInt32(GameActionDataCodec.CapturedSeed0x2f5)
-				.WriteUInt32(v.ScriptId);
-
-			if (!v.IsStop)
-				s.WriteString(Compose(v));
-
-			s.WriteArray(GameActionListCodec.ReadSubClassTrailer);
+				.WriteUInt32(v.ScriptId)
+				.WriteArray(GameActionListCodec.ReadSubClassTrailer);
 		}
 
 		// The `key=value;...` params on their own. Strict like every Parse: an unknown key or a missing one means we
@@ -161,9 +163,21 @@ namespace Faolan.Core.Network.Codecs.World
 		internal static string Compose(VistaScryAction v)
 		{
 			ArgumentNullException.ThrowIfNull(v);
-			return string.Create(CultureInfo.InvariantCulture,
-				$"{PathNameKey}={v.PathName};{PathDurationKey}={v.PathDurationSeconds};{ObjectKey}={v.ObjectClass}:{v.ObjectInstance}");
+			return ScryScriptWithParamsCodec.Compose(ParamsOf(v));
 		}
+
+		private static ScryScriptParam[] ParamsOf(VistaScryAction v)
+		{
+			return
+			[
+				new ScryScriptParam(PathNameKey, v.PathName!),
+				new ScryScriptParam(PathDurationKey, v.PathDurationSeconds.ToString(CultureInfo.InvariantCulture)),
+				ScryScriptParam.Entity(ObjectKey, v.ObjectClass, v.ObjectInstance)
+			];
+		}
+
+		// The stop's whole tail: the 0x2d6/0x2f2 words, the seed and the script id, then the trailer.
+		private static int StopTailLength => 16 + GameActionListCodec.ReadSubClassTrailer.Length;
 
 		private static uint ParseUInt(string key, string raw)
 		{

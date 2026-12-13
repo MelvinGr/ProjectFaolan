@@ -9,6 +9,7 @@ using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.Quest;
+using Faolan.Core.Progression;
 using Faolan.Core.Network.Server.ChatServer;
 using Faolan.GameServer.Economy;
 using Faolan.GameServer.Progression;
@@ -62,13 +63,17 @@ namespace Faolan.GameServer.Quest
 		private readonly QuestRewardService _rewards;
 		private readonly TortageIntroService _tortageIntro;
 
+		// A reach goal with an in-world cutscene is asked about rather than solved: the player's Play/Skip answer solves it.
+		private readonly QuestCutsceneService _cutscenes;
+
 		// A quest line ending is one of retail's daily challenges, and the tick rides the completion it is measured
 		// against - see DailyChallengeService for why the hook is the chain end rather than every stage.
 		private readonly DailyChallengeService _dailyChallenges;
 
 		public QuestProgressionService(IDatabaseRepository database, IQuestOutbound outbound, IEconomyOutbound economy, TortageIntroService tortageIntro,
-			IChatServerDispatcher agents, QuestRewardService rewards, DailyChallengeService dailyChallenges, ILogger logger)
+			IChatServerDispatcher agents, QuestRewardService rewards, DailyChallengeService dailyChallenges, QuestCutsceneService cutscenes, ILogger logger)
 		{
+			_cutscenes = cutscenes;
 			_database = database;
 			_outbound = outbound;
 			_economy = economy;
@@ -415,6 +420,15 @@ namespace Faolan.GameServer.Quest
 					var required = GoalRequired(quest, def, goal);
 					if (await GoalProgressOf(characterId, quest, def, goal) >= required)
 						continue; // already reached
+
+					// A cutscene goal whose spot the server's region script measures asks there, in a sphere: the
+					// marker's circle would ask from the alley below or the roof above (QuestCutsceneCatalog).
+					if (QuestCutsceneCatalog.ForGoal(goal.GoalId) is { Trigger: { } trigger } scene)
+					{
+						targets.Add(new ReachGoalTarget(quest.QuestId, goal.GoalId, scene.MapId, trigger.Center.X, trigger.Center.Z, trigger.Radius * trigger.Radius,
+							Center: trigger.Center, HalfHeight: trigger.HalfHeight));
+						continue;
+					}
 
 					// A reach goal's whole target is its pin, so a placeholder marker would make it solvable by
 					// standing in the corner of the map. `(50, 50)` appears on nine different playfields in the shipped
@@ -1239,23 +1253,34 @@ namespace Faolan.GameServer.Quest
 			// InvalidateReachGoals, setting PendingReachGoals to null for a reload on the next move, so the live list must
 			// not be indexed across a solve. Removes are null-safe, and a target solved after an invalidation is excluded
 			// from the reload because LoadReachGoals skips completed goals, so nothing double-fires.
+			foreach (var target in pending.Where(t => t.MapId == player.MapId).ToList())
+				await _cutscenes.TrySetup(client, target.GoalId, position);
+
 			var reached = pending.Where(t => t.MapId == player.MapId && ReachedTarget(t, position)).ToList();
 			foreach (var target in reached)
 			{
 				player.Knowledge.PendingReachGoals?.Remove(target);
 				_logger.LogInformation("Player {Char} reached quest {Quest} goal {Goal} area ({X},{Z}).", client.Session.Character.Name, target.QuestId, target.GoalId, target.X, target.Z);
+
+				// A goal with a cutscene waits for the player's Play/Skip answer, which solves it (QuestCutsceneService).
+				if (await _cutscenes.TryAsk(client, target.GoalId))
+					continue;
+
 				await SolveGoal(client, target.GoalId);
 			}
 		}
 
 		// Inside the goal's client trigger volume where it has one - the full prism test, so a goal region stacked over
-		// another does not fire from the wrong floor - else within the marker radius, a horizontal circle around the
-		// goal's map pin.
-		private static bool ReachedTarget(ReachGoalTarget t, Vector3 position)
+		// another does not fire from the wrong floor - else inside a cutscene's measured cylinder, else within the marker
+		// radius, a horizontal circle around the goal's map pin.
+		internal static bool ReachedTarget(ReachGoalTarget t, Vector3 position)
 		{
-			return t.Region != null
-				? EnvironmentService.Contains(t.Region, position)
-				: (position.X - t.X) * (position.X - t.X) + (position.Z - t.Z) * (position.Z - t.Z) <= t.RadiusSq;
+			if (t.Region != null)
+				return EnvironmentService.Contains(t.Region, position);
+			if (t.Center is { } center)
+				return MathF.Abs(position.Y - center.Y) <= t.HalfHeight
+				       && (position.X - center.X) * (position.X - center.X) + (position.Z - center.Z) * (position.Z - center.Z) <= t.RadiusSq;
+			return (position.X - t.X) * (position.X - t.X) + (position.Z - t.Z) * (position.Z - t.Z) <= t.RadiusSq;
 		}
 	}
 }

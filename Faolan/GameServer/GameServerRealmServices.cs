@@ -128,13 +128,17 @@ namespace Faolan.GameServer
 			services.AddSingleton(sp => new QuestRewardService(sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<IQuestOutbound>(),
 				sp.GetRequiredService<IEconomyOutbound>(), sp.GetRequiredService<LevelUpService>().ApplyXp, sp.GetRequiredService<ILogger>()));
 			services.AddSingleton<DailyChallengeService>();
+			// The in-world quest cutscenes: a reach goal's Play/Skip question and the scene that follows. Before the quest
+			// services, which ask it; it reaches the quest side only through the quest port.
+			services.AddSingleton<QuestCutsceneService>();
 			// Bind: the post-grant collect-goal tick. EconomyOutbound is built above the quest services and needs one op
 			// back from them, so it is wired the moment that op's owner exists.
 			services.AddSingleton(sp =>
 			{
 				var progression = new QuestProgressionService(sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<IQuestOutbound>(),
 					sp.GetRequiredService<IEconomyOutbound>(), sp.GetRequiredService<TortageIntroService>(), sp.GetRequiredService<IChatServerDispatcher>(),
-					sp.GetRequiredService<QuestRewardService>(), sp.GetRequiredService<DailyChallengeService>(), sp.GetRequiredService<ILogger>());
+					sp.GetRequiredService<QuestRewardService>(), sp.GetRequiredService<DailyChallengeService>(), sp.GetRequiredService<QuestCutsceneService>(),
+					sp.GetRequiredService<ILogger>());
 				sp.GetRequiredService<EconomyOutbound>().BindCollectGoals(progression.AdvanceCollectGoals);
 				return progression;
 			});

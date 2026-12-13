@@ -134,6 +134,15 @@ namespace Faolan.Core.Network
 		// when the client reports it has left the cinematic: the whole scene is bracketed by the client's own
 		// CinematicTransition pair, so this is what the leave half resolves against.
 		ActiveVistaScene? ActiveVista { get; set; }
+
+		// The in-world quest cutscene this player was offered or is watching, or null. Set when its Play/Skip question
+		// goes out, so the answer and the script messages that follow route to it rather than to the create flow, and
+		// cleared when the scene ends (or at once on a Skip).
+		QuestCutsceneRun? QuestCutscene { get; set; }
+
+		// The cutscene goals whose setup (asset preload and client script group) has gone out this session, so each is
+		// sent once as the player first draws near.
+		HashSet<uint> QuestCutsceneSetups { get; }
 		uint? GatheringPickupHandle { get; set; }
 
 
@@ -356,6 +365,19 @@ namespace Faolan.Core.Network
 	/// </remarks>
 	public sealed record ActiveVistaScene(AchievementVista Vista, uint ObjectHandle, uint ObjectClass);
 
+	/// <summary>
+	///     One player's run of an in-world quest cutscene: the catalog row, and once it plays, its actors' live handles by
+	///     the scene's own names for them.
+	/// </summary>
+	/// <remarks>
+	///     The handles are per-zone-load state, so they belong on the run rather than on the catalog row. Empty while the
+	///     question is still open, and for a run that was answered Skip or whose actors were busy.
+	/// </remarks>
+	public sealed record QuestCutsceneRun(QuestCutscene Scene, IReadOnlyDictionary<string, uint> Actors)
+	{
+		public bool Playing => Actors.Count > 0;
+	}
+
 	public sealed class NetworkClientSession : INetworkClientSession
 	{
 		public uint PlayfieldChannelId { get; set; }
@@ -415,6 +437,8 @@ namespace Faolan.Core.Network
 		public bool SeatedHoldConfirmed { get; set; }
 		public uint EditorMaleTemplateQueueId { get; set; }
 		public ActiveVistaScene? ActiveVista { get; set; }
+		public QuestCutsceneRun? QuestCutscene { get; set; }
+		public HashSet<uint> QuestCutsceneSetups { get; } = [];
 
 		// The quest pickup the player is gathering, until its timer pays out. A second use of the same object while it
 		// runs is ignored, and a use of another one replaces it, so only the latest gather can pay.
