@@ -41,10 +41,12 @@ common:
 | subject | mechanism | code |
 |---|---|---|
 | a player, cross-map | changemap handoff — persist, announce, redirect, re-run world entry on a NEW connection | `TeleportService.DoTeleport` |
-| a player, same map | relocate in place, no loading screen | `WorldSimulation.RelocateSameMap` |
+| a player, same map | relocate in place, no loading screen, re-resolve the viewers | `WorldSimulation.RelocateSameMap` |
 | **anything else** (NPC, corpse, loot bag) | move the world model, re-resolve the viewers | `WorldSimulation.RelocateEntity` |
 
 An NPC has neither character nor connection, so nothing of the handoff applies.
+
+A same-map player relocate keeps its connection, so the disconnect despawn (`BroadcastPlayerDespawn`) never runs for it. It re-runs `ResolveInterest` for every player in the zone after the teleport, as `RelocateEntity` does: without that pass the players left at the origin keep the teleporter drawn there, and the players at the destination do not see them arrive, until somebody next moves (an inn door such as the Salty Dog's is about 1,000 units from its street side, far past the 60-unit player range). The quit in that pass only reaches a viewer whose client confirmed building the player (`PlayerKnowledge.Confirmed`); a client never polls for another player, so a player handle is confirmed once the viewer is past its loading screen (`PlayerKnowledge.NotePlayerSpawnSent`).
 
 **A large jump is not "a move or a despawn/respawn pair" — it is both, and which one a client gets is a property
 of the viewer, not of the jump.** Three populations, and each needs a different message:

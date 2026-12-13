@@ -779,6 +779,9 @@ namespace Faolan.GameServer.World
 							}, ev.Subject.Handle));
 						}
 
+						// A client never polls 0x2020 for another player, so a player handle is confirmed here instead.
+						PlayerKnowledge.NotePlayerSpawnSent(ev.Recipient, ev.Subject);
+
 						// When a quest-giver NPC enters view, set its marker from this viewer's quest state: '!'
 						// available, '?' ready to turn in, or none active. Recomputed per entry, so it transitions as
 						// the player accepts and completes.

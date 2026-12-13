@@ -357,6 +357,13 @@ namespace Faolan.GameServer.World
 		///     reconnect (Hoxxling_..._gameplay2: door 0xBEB, arrival (45, 158.05, 124) on map 4020, with the player
 		///     already on 4020). Contrast DoTeleport, which cross-maps through a full 0x2002 handoff and reconnect, and so
 		///     shows a loading screen.
+		///     <para>
+		///         The connection stays up, so the disconnect despawn never runs: everyone who could see the player at the
+		///         origin still holds them there. After the teleport this re-runs the interest pass for every player in
+		///         the zone, as <see cref="RelocateEntity" /> does for an NPC - a viewer at the origin gets the
+		///         n3ToClientQuit, and one near the destination gets the spawn. Without it the leaver stays drawn at the
+		///         door until somebody next moves, and for ever if neither does.
+		///     </para>
 		/// </remarks>
 		/// <param name="rotation">
 		///     The facing the player arrives with, when the door states one (<c>WorldObject.DestinationRotation</c>); null
@@ -381,7 +388,19 @@ namespace Faolan.GameServer.World
 			var liveToken = World.ZoneForEntity(entity).PlayfieldToken;
 			await _output.SendReviveTeleport(client!, entity.Handle, character.MapId, liveToken);
 			await _output.SendReviveDestination(client!, entity.Handle, character.MapId, destination, character.Rotation);
-			_logger.LogInformation("World: {Player} same-map relocated to {Dest} on map {Map} (token 0x{Token:X}).", character.Name, destination, character.MapId, liveToken);
+
+			var resolved = 0;
+			foreach (var player in World.ZoneForEntity(entity).Entities)
+			{
+				if (!player.IsPlayer || player.Client == null)
+					continue;
+
+				await _output.ResolveInterest(player.Client);
+				resolved++;
+			}
+
+			_logger.LogInformation("World: {Player} same-map relocated to {Dest} on map {Map} (token 0x{Token:X}); {Resolved} player interest pass(es).", character.Name, destination,
+				character.MapId, liveToken, resolved);
 		}
 
 		/// <summary>

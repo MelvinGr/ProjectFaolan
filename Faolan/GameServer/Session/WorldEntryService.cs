@@ -317,6 +317,18 @@ namespace Faolan.GameServer.Session
 
 			client.Session.HasPendingPost205FFollowUp = false;
 			_logger.LogInformation("Cleared pending post-0x205F follow-up flag.");
+
+			// The client is past its loading screen now, so the players it was sent while loading count as built: it never
+			// polls for a player, and without this none of them could ever be despawned (PlayerKnowledge.Confirmed).
+			if (_simulation.PlayerWorldEntity(client) is { } viewer)
+			{
+				var zone = _simulation.World.ZoneForEntity(viewer);
+				foreach (var handle in viewer.Knowledge.Known)
+				{
+					if (zone.TryGet(handle, out var known) && known.IsPlayer)
+						viewer.Knowledge.Confirmed.Add(handle);
+				}
+			}
 		}
 
 		/// <summary>
