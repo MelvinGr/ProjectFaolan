@@ -110,7 +110,7 @@ namespace Faolan.Tests
 			economy.BindCollectGoals((_, _, _) => Task.CompletedTask);
 			var service = new QuestProgressionService(repo, outbound, economy, null!, new ChatServerDispatcher(),
 				new QuestRewardService(repo, outbound, null!, (_, _) => Task.CompletedTask, NullLogger.Instance), new DailyChallengeService(repo, NullLogger.Instance),
-				NullLogger.Instance);
+				null!, NullLogger.Instance);
 
 			return (service, repo, new RecordingNetworkClient(CharacterId));
 		}

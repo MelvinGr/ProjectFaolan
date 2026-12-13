@@ -62,13 +62,17 @@ namespace Faolan.GameServer.Quest
 		private readonly QuestRewardService _rewards;
 		private readonly TortageIntroService _tortageIntro;
 
+		// A reach goal with an in-world cutscene is asked about rather than solved: the player's Play/Skip answer solves it.
+		private readonly QuestCutsceneService _cutscenes;
+
 		// A quest line ending is one of retail's daily challenges, and the tick rides the completion it is measured
 		// against - see DailyChallengeService for why the hook is the chain end rather than every stage.
 		private readonly DailyChallengeService _dailyChallenges;
 
 		public QuestProgressionService(IDatabaseRepository database, IQuestOutbound outbound, IEconomyOutbound economy, TortageIntroService tortageIntro,
-			IChatServerDispatcher agents, QuestRewardService rewards, DailyChallengeService dailyChallenges, ILogger logger)
+			IChatServerDispatcher agents, QuestRewardService rewards, DailyChallengeService dailyChallenges, QuestCutsceneService cutscenes, ILogger logger)
 		{
+			_cutscenes = cutscenes;
 			_database = database;
 			_outbound = outbound;
 			_economy = economy;
@@ -1244,6 +1248,11 @@ namespace Faolan.GameServer.Quest
 			{
 				player.Knowledge.PendingReachGoals?.Remove(target);
 				_logger.LogInformation("Player {Char} reached quest {Quest} goal {Goal} area ({X},{Z}).", client.Session.Character.Name, target.QuestId, target.GoalId, target.X, target.Z);
+
+				// A goal with a cutscene waits for the player's Play/Skip answer, which solves it (QuestCutsceneService).
+				if (await _cutscenes.TryAsk(client, target.GoalId))
+					continue;
+
 				await SolveGoal(client, target.GoalId);
 			}
 		}

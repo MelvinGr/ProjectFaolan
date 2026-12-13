@@ -83,6 +83,19 @@ namespace Faolan.GameServer
 
 				case IirTypes.ScryScriptIIR:
 				{
+					// A player offered an in-world quest cutscene: the Play/Skip answer solves the goal - before the scene
+					// starts, as retail completes it on the answer - and the scene's own script messages cue its steps.
+					if (client.Session.QuestCutscene != null)
+					{
+						if (_cutscenes.OnScript(client, body) is { } goal)
+						{
+							await _questProgression.SolveGoal(client, goal);
+							_cutscenes.Begin(client);
+						}
+
+						break;
+					}
+
 					await _createFlow.HandleCommandPacket(client, packet, body);
 					break;
 				}

@@ -1073,6 +1073,38 @@ it when that NPC's dialogue hands over a quest. While it is open the NPC wears t
 (Laranga is 0x04 until the pick, 0x01 after it, in both captures). Solving it by proximity first leaves the player past the greeting
 retail serves at that moment, gated on the quest still being active, so the NPC has nothing to say.
 
+### A reach goal can play a cutscene first
+
+Some reach goals are a scene, not just a place. Reaching Paranoia's "Sneak after Arias" (11176, goal 1763) on night
+Tortage does not complete the goal on the spot. Retail first asks Play or Skip, and on Play the Red Hand escort
+confronts Arias on the docks and leads him away. The goal completes on the answer, Play or Skip, and Paranoia chains
+to Spirited Away (11177) in the same burst. A level 1-10 barbarian capture, frames 68324-68773; the token names the
+mechanism, `playorskip(44)|cutscenetrigger(2)|RogueAriasRegionScript`.
+
+`QuestCutsceneCatalog` holds the one measured scene: the question's remoteformat and the id pair the answer echoes,
+the client scry script, the four actors (found live by type and the nearest placement), and the server's timeline.
+`QuestCutsceneService` runs it:
+
+- **The ask replaces the solve.** `QuestProgressionService.CheckReachGoals` hands a goal with a scene to `TryAsk`.
+  The listener routes the client's `PlayOrSkipResult*` to the service, solves the goal, then starts the scene.
+- **The actors are held before the goal completes.** That completion's visibility refresh quits every NPC staged for
+  Paranoia, and retail does quit the other dock guards at the answer, but keeps Arias and his escort until the scene
+  is over. A held actor (`WorldEntity.InScene`) stays with a viewer who already has it, and the tick leaves it alone:
+  no idle animation, aggro or walk home.
+- **The timeline is retail's.** At the answer +0.25 s the camera script starts with
+  `StartClientSideScryScriptWithParams` (`ScryScriptWithParamsCodec`), naming the leader and Arias by live handle.
+  Then the actors' walks (MoveTask lists of path legs), turns, Arias's emote and the `ScriptMessage`s "Stop" and
+  "ApproachArias" follow at the captured offsets. The client answers "Walk" when its camera has played the lines.
+  That cues the formation walk away, and 18 s later the scene ends: the actors leave the player's view and go home.
+  A scene whose client never sends "Walk" ends 90 s after it started.
+- **The lines are the client's.** It asks for each subtitle with `PlayStockphraseAsSubtitle`, answered from
+  `StockPhrases` as for the create-world intro.
+
+The escort walking in formation behind its leader is the scene's own binding, which is why it is not a
+`NpcFollowPairs` row. Stored per type, it walked every Red Hand Sentry on the docks after its neighbour and onto the
+roofs. Likewise the leader's captured walk is the scene's, not a patrol: retail's leader stands on his spot until the
+answer. Every record the scene sends is byte-exact against the capture (`QuestCutsceneTests`).
+
 ## Wiring is bootstrap-only
 
 The harvested goal carries the wire fields; the *server trigger* fields (`GoalType`, `TargetName`,

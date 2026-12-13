@@ -138,7 +138,7 @@ namespace Faolan.Tests
 			var outbound = new RecordingQuestOutbound();
 			var service = new QuestProgressionService(database, outbound, null!, null!, new ChatServerDispatcher(),
 				new QuestRewardService(database, outbound, null!, (_, _) => Task.CompletedTask, NullLogger.Instance), new DailyChallengeService(database, NullLogger.Instance),
-				NullLogger.Instance);
+				null!, NullLogger.Instance);
 
 			var client = new RecordingNetworkClient(CharacterId);
 			if (delivery)
