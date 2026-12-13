@@ -362,7 +362,7 @@ namespace Faolan.Core.Database.Tables
 	///     <para>
 	///         Values seen in the corpus only - this is not the client's full enum, and the gaps are unmapped rather
 	///         than absent. There is no kind 0: across every captured snapshot and full-update goal the tag
-	///         takes 5/8/9/10/12/20/22/23/24/25 and nothing else, so a 0 on a row means the tag was never harvested.
+	///         takes 2/5/8/9/10/12/20/22/23/24/25 and nothing else, so a 0 on a row means the tag was never harvested.
 	///         <c>Separator</c> keeps its wire-derived name on the row because it is a captured field; this enum is
 	///         the meaning.
 	///     </para>
