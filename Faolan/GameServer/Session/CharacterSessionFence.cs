@@ -98,31 +98,48 @@ namespace Faolan.GameServer.Session
 		}
 
 		/// <summary>
-		///     Marks a teardown of the character's connection as started. Called before the connection leaves the
-		///     registry, so a login that no longer finds the old connection always finds its teardown.
+		///     Starts the teardown of a connection bound to the character, deciding once whether that connection owns the
+		///     character's cleanup. Called before the connection leaves the registry, so a login that no longer finds the
+		///     old connection always finds its teardown.
 		/// </summary>
-		public void BeginTeardown(uint characterId)
+		/// <returns>
+		///     The lease to pass to <see cref="EndTeardown" />, or null for a connection that is foreign to the character
+		///     (<see cref="IsForeignTo" />): it marks nothing and must skip the character-wide cleanup.
+		/// </returns>
+		/// <remarks>
+		///     The decision is taken here and nowhere else, because <see cref="IsForeignTo" /> can change while the teardown
+		///     runs: a login that claims meanwhile turns an unclaimed connection foreign. Asking again at the end would then
+		///     skip the end of a teardown that was begun, and leave every later login of the character waiting out the
+		///     full timeout.
+		/// </remarks>
+		public TeardownLease? BeginTeardown(uint characterId, long generation)
 		{
+			if (IsForeignTo(characterId, generation))
+				return null;
+
 			var entry = For(characterId);
 			lock (entry)
 			{
 				if (entry.PendingTeardowns++ == 0)
 					entry.TeardownDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			}
+
+			return new TeardownLease(characterId, entry);
 		}
 
-		/// <summary>Marks a teardown as finished. Tolerates an end with no matching begin.</summary>
-		public void EndTeardown(uint characterId)
+		/// <summary>
+		///     Marks the teardown <paramref name="lease" /> began as finished. A second end of the same lease does nothing,
+		///     so it can never release another connection's pending teardown.
+		/// </summary>
+		public static void EndTeardown(TeardownLease lease)
 		{
-			if (!_entries.TryGetValue(characterId, out var entry))
+			if (Interlocked.Exchange(ref lease.Ended, 1) != 0)
 				return;
 
+			var entry = lease.Entry;
 			TaskCompletionSource? done = null;
 			lock (entry)
 			{
-				if (entry.PendingTeardowns == 0)
-					return;
-
 				if (--entry.PendingTeardowns == 0)
 				{
 					done = entry.TeardownDone;
@@ -154,7 +171,26 @@ namespace Faolan.GameServer.Session
 			return await Task.WhenAny(pending, Task.Delay(timeout)) == pending;
 		}
 
-		private sealed class Entry
+		/// <summary>
+		///     One begun teardown of a connection that owns its character's cleanup (<see cref="BeginTeardown" />). The
+		///     connection's whole teardown reads <see cref="CharacterId" /> from here rather than asking again.
+		/// </summary>
+		public sealed class TeardownLease
+		{
+			internal readonly Entry Entry;
+			internal int Ended;
+
+			internal TeardownLease(uint characterId, Entry entry)
+			{
+				CharacterId = characterId;
+				Entry = entry;
+			}
+
+			/// <summary>The character whose cleanup this teardown runs.</summary>
+			public uint CharacterId { get; }
+		}
+
+		internal sealed class Entry
 		{
 			public readonly SemaphoreSlim Gate = new(1, 1);
 			public long Generation;

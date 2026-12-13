@@ -95,12 +95,12 @@ namespace Faolan.Tests
 			var fence = new CharacterSessionFence();
 			Assert.True(await fence.WaitForTeardownAsync(CharacterId, TimeSpan.Zero));
 
-			fence.BeginTeardown(CharacterId);
+			var lease = Assert.IsType<CharacterSessionFence.TeardownLease>(fence.BeginTeardown(CharacterId, 0));
 			var wait = fence.WaitForTeardownAsync(CharacterId, TimeSpan.FromSeconds(30));
 			await Task.Delay(50, TestContext.Current.CancellationToken);
 			Assert.False(wait.IsCompleted);
 
-			fence.EndTeardown(CharacterId);
+			CharacterSessionFence.EndTeardown(lease);
 			Assert.True(await wait);
 		}
 
@@ -108,13 +108,13 @@ namespace Faolan.Tests
 		public async Task WaitForTeardown_WaitsForEveryOverlappingTeardown()
 		{
 			var fence = new CharacterSessionFence();
-			fence.BeginTeardown(CharacterId);
-			fence.BeginTeardown(CharacterId);
+			var first = fence.BeginTeardown(CharacterId, 0)!;
+			var second = fence.BeginTeardown(CharacterId, 0)!;
 
-			fence.EndTeardown(CharacterId);
+			CharacterSessionFence.EndTeardown(first);
 			Assert.False(await fence.WaitForTeardownAsync(CharacterId, TimeSpan.FromMilliseconds(50)));
 
-			fence.EndTeardown(CharacterId);
+			CharacterSessionFence.EndTeardown(second);
 			Assert.True(await fence.WaitForTeardownAsync(CharacterId, TimeSpan.Zero));
 		}
 
@@ -122,21 +122,49 @@ namespace Faolan.Tests
 		public async Task WaitForTeardown_GivesUpAfterTheTimeout()
 		{
 			var fence = new CharacterSessionFence();
-			fence.BeginTeardown(CharacterId);
+			fence.BeginTeardown(CharacterId, 0);
 
 			Assert.False(await fence.WaitForTeardownAsync(CharacterId, TimeSpan.FromMilliseconds(50)));
 		}
 
 		[Fact]
-		public async Task EndTeardown_WithoutABegin_LeavesNothingPending()
+		public async Task Teardown_OfAnUnclaimedConnection_EndsEvenWhenALoginClaimsMeanwhile()
 		{
-			// A connection that dropped mid-hello can see its character bound only by the time its teardown ends.
+			// An unclaimed connection drops while a login of the same character is loading. Its teardown begins while it
+			// still owns the character, then the login claims, which makes the old connection foreign. The teardown that
+			// was begun must still end, or every later login of the character waits out the full timeout.
 			var fence = new CharacterSessionFence();
-			fence.EndTeardown(CharacterId);
-			await fence.ClaimAsync(CharacterId);
-			fence.EndTeardown(CharacterId);
+			var lease = Assert.IsType<CharacterSessionFence.TeardownLease>(fence.BeginTeardown(CharacterId, 0));
 
+			await fence.ClaimAsync(CharacterId);
+			Assert.True(fence.IsForeignTo(CharacterId, 0));
+
+			CharacterSessionFence.EndTeardown(lease);
 			Assert.True(await fence.WaitForTeardownAsync(CharacterId, TimeSpan.Zero));
+		}
+
+		[Fact]
+		public async Task BeginTeardown_OfAForeignConnection_MarksNothing()
+		{
+			// A dropped duplicate login: it never claimed, and the live session has. It owns no cleanup and no teardown.
+			var fence = new CharacterSessionFence();
+			await fence.ClaimAsync(CharacterId);
+
+			Assert.Null(fence.BeginTeardown(CharacterId, 0));
+			Assert.True(await fence.WaitForTeardownAsync(CharacterId, TimeSpan.Zero));
+		}
+
+		[Fact]
+		public async Task EndTeardown_TwiceForOneLease_DoesNotReleaseAnotherTeardown()
+		{
+			var fence = new CharacterSessionFence();
+			var mine = fence.BeginTeardown(CharacterId, 0)!;
+			fence.BeginTeardown(CharacterId, 0);
+
+			CharacterSessionFence.EndTeardown(mine);
+			CharacterSessionFence.EndTeardown(mine);
+
+			Assert.False(await fence.WaitForTeardownAsync(CharacterId, TimeSpan.FromMilliseconds(50)));
 		}
 	}
 }

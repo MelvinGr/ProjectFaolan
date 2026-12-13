@@ -44,7 +44,9 @@ same character in that gap passes the duplicate-login check. `CharacterSessionFe
 overwriting state:
 
 - **The login loads after the logout save.** The listener marks the teardown before the connection leaves the
-  registry (`ServerBase.ClientDisconnecting`) and clears the mark when the teardown has finished. The Hello waits for
+  registry (`ServerBase.ClientDisconnecting`) and clears the mark when the teardown has finished. The mark is a lease
+  (`CharacterSessionFence.TeardownLease`): the teardown ends exactly the lease it began, and ending one twice does
+  nothing. The Hello waits for
   the character's pending teardown (up to 10 s) before it loads the character, so it reads what the old session saved
   on the way out.
 - **A superseded session cannot save.** Once the cookie and the duplicate check pass, the Hello claims a new
@@ -57,6 +59,9 @@ overwriting state:
   character bound, but never claimed a generation while the live session has (`CharacterSessionFence.IsForeignTo`).
   Its disconnect therefore skips the character-wide cleanup: abandoning the trade, forgetting quest-share offers and
   apprenticeships, and leaving the team. Those belong to the live session, which is still in the world.
+  Ownership is decided once, when the disconnect starts, and the lease carries it through the whole teardown. It is
+  not asked again at the end: a login that claims while the teardown runs turns an unclaimed connection foreign, and a
+  second answer would skip the end of a teardown that was begun, so every later login would wait out the full 10 s.
 
 The fence is per realm host process; a character's sessions all land on its realm's host.
 
