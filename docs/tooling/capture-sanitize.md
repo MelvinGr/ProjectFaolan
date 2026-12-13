@@ -63,8 +63,9 @@ tools/capture/tshark_dump.sh <data-repo>/Captures/<name>.pcapng
   after the transition header is inflated, the ids are replaced, and it is deflated again with a sync flush at every
   original TCP segment edge, so each segment still completes exactly the messages it completed before. The segments'
   payloads grow or shrink with the new stream: their sequence numbers, the other direction's acknowledgements and
-  SACK edges, the IP lengths and the checksums follow. A stream whose zlib data is corrupt cannot be rebuilt, and the
-  run fails.
+  SACK edges, the IP lengths and the checksums follow. A stream whose zlib data is corrupt is rebuilt up to the
+  failing byte and zeroed from there on, keeping its length: nothing past that byte inflates in any reader, and
+  nothing of the original is left to recover by hand.
 
 Every blank keeps its length, so outside a rebuilt compressed stream no length field, offset or TCP sequence number
 moves. Character names stay: they are in every spawn, roster and chat sender, and the code reads them.
