@@ -952,32 +952,57 @@ namespace Faolan.GameServer.World
 		///         is the narrowest useful rule - <c>ActiveBuffs</c> only ever holds self-buffs, so this is another player's
 		///         own buffs and nothing else.
 		///     </para>
+		///     <para>
+		///         A player's self-cast buff is the exception: it names the player as its own caster, in the same form the
+		///         player's own apply takes, rather than the casterless form. That is what retail sends an onlooker for one
+		///         (AssassinL23_..._login_buy_from_autionhouse fr1051/fr1055: another player's Shield of the Risen, 1h then
+		///         10h, ApplyFrom = the player, Bool2 = 1, descriptor[3] = its level). Sent casterless, an onlooker drew no
+		///         shield glow on the player in-client. World
+		///         entry applies the shield before any viewer has the player's handle, so a viewer only ever learns of it
+		///         here.
+		///     </para>
 		/// </remarks>
 		private static async Task SendActiveBuffsOnStreamIn(INetworkClient recipient, WorldEntity subject)
 		{
-			const uint UnspecifiedCaster = 0;
-
 			if (subject.ActiveBuffs.IsEmpty)
 				return;
 
 			var now = DateTimeOffset.UtcNow;
 			foreach (var (wireId, buff) in subject.ActiveBuffs.ToArray())
 			{
-				// An untimed buff has no remaining time to state, and a nearly-expired one would arrive as a 0 that the
-				// client renders as a stuck icon. Both are skipped rather than rounded.
-				if (buff.ExpiresAt is not { } expiresAt)
+				if (BuildStreamInApply(subject, wireId, buff, now) is not { } record)
 					continue;
-
-				var remainingCs = (uint)Math.Max(0, (expiresAt - now).TotalSeconds * 100);
-				if (remainingCs == 0)
-					continue;
-
-				var record = MagicBuffCodec.Build(subject.Handle, UnspecifiedCaster, wireId,
-					MagicBuffDatas.ApplyNowNoCaster(MagicBuffIds.BaseOf(wireId), remainingCs, subject.Level));
 
 				await recipient.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, recipient.Endpoint(RpcInterfaces.GameInterfaceType),
 					GameInterfaceMethods.DispatchPassBlob, s => s.WriteArrayUInt32Length(record)));
 			}
+		}
+
+		/// <summary>
+		///     The <c>MagicBuffIIR</c> body that re-states one of <paramref name="subject" />'s running buffs to an observer
+		///     streaming it in, or null when the buff has no remaining time to state.
+		/// </summary>
+		/// <remarks>
+		///     An untimed buff has no remaining time, and a nearly-expired one would arrive as a 0 that the client renders
+		///     as a stuck icon; both are skipped rather than rounded. A player's self-cast buff names the player as caster
+		///     (see <see cref="SendActiveBuffsOnStreamIn" />); anything else takes the casterless zero-handle form, since
+		///     the observer may not have its caster's handle.
+		/// </remarks>
+		internal static byte[]? BuildStreamInApply(WorldEntity subject, uint wireId, ActiveBuff buff, DateTimeOffset now)
+		{
+			const uint UnspecifiedCaster = 0;
+
+			if (buff.ExpiresAt is not { } expiresAt)
+				return null;
+
+			var remainingCs = (uint)Math.Max(0, (expiresAt - now).TotalSeconds * 100);
+			if (remainingCs == 0)
+				return null;
+
+			var spellBase = MagicBuffIds.BaseOf(wireId);
+			return subject.IsPlayer && buff.CasterHandle == subject.Handle
+				? MagicBuffCodec.Build(subject.Handle, subject.Handle, wireId, MagicBuffDatas.ApplyNow(spellBase, remainingCs, subject.Level, casterIsPlayer: true))
+				: MagicBuffCodec.Build(subject.Handle, UnspecifiedCaster, wireId, MagicBuffDatas.ApplyNowNoCaster(spellBase, remainingCs, subject.Level));
 		}
 
 		/// <summary>

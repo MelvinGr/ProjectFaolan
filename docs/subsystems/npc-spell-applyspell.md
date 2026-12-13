@@ -228,7 +228,12 @@ class and a zero instance behind it. The 54-byte data region is identical betwee
 `descriptor[3] = 0` — so they share the payload factory, but the carrier differs and `ApplyFrom` must be `0u`
 rather than `null`.
 
-`WorldBroadcaster.SendActiveBuffsOnStreamIn` emits this after every spawn, for every TIMED buff the entity holds.
+`WorldBroadcaster.SendActiveBuffsOnStreamIn` emits this after every spawn, for every TIMED buff the entity holds,
+except a player's self-cast buff: that one names the player as its own caster (`ApplyFrom` = the player, `Bool2 = 1`,
+`descriptor[3]` = its level), the form retail relays to an onlooker for another player's Shield of the Risen
+[V2: AssassinL23_rogue-assassin_login_buy_from_autionhouse_get_mail-use_totem_of_origin_long_loading_screen.tshark.json fr1051/fr1055]. World entry applies the shield before any viewer has
+the player's handle, so the stream-in record is all a viewer gets, and sent casterless the onlooker drew no glow
+in-client. [V1: Faolan.Tests/StreamInBuffTests.cs — `APlayersSelfBuff_NamesThePlayerAsCaster`]
 **What one sighting does not settle is which buffs qualify** — 1 of 2,929 says it is not every buff on every
 stream-in, and the one we have is a 32-day title buff.
 [V1: Faolan.Tests/MagicBuffCorpusTests.cs — `TheCasterlessStreamInApply_RebuildsByteExact`]
