@@ -649,6 +649,11 @@ namespace Faolan.Importer.Cli
 				await PetPlacements(ctx.Captures);
 				return 0;
 			}),
+			new("quest-offer-levels", "Every quest offer retail put on screen, by the player's level minus the quest's, and every one the dialogue's level gate would hide - the evidence for QuestOfferBand.", Needs.Captures, async ctx =>
+			{
+				await QuestOfferLevels(ctx.Captures);
+				return 0;
+			}),
 			new("combo-swings", "", Needs.Captures, async ctx =>
 			{
 				await ComboSwings(ctx.Captures, ctx.Arg);
