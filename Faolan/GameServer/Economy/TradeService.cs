@@ -57,6 +57,10 @@ namespace Faolan.GameServer.Economy
 				return;
 			}
 
+			// The request has two c2s forms (the BCC and RequestTrade); one already pending is not shown to the target twice.
+			if (_pendingRequests.TryGetValue(targetId, out var pending) && pending == requesterId)
+				return;
+
 			_pendingRequests[targetId] = requesterId;
 			await _outbound.SendTradeRequest(targetId, requesterId);
 			_logger.LogInformation("Trade: {Requester:X8} asked {Target:X8} to trade.", requesterId, targetId);
@@ -102,8 +106,9 @@ namespace Faolan.GameServer.Economy
 				? 0
 				: System.Math.Min(tin, character.Money);
 
-			session.ResetAccepts(); // any change invalidates both accepts - otherwise one side could alter the offer after the other agreed
+			var withdrawn = session.ResetAccepts(); // any change invalidates both accepts - otherwise one side could alter the offer after the other agreed
 			await _outbound.SendPartnerCash(session.Other(characterId).CharacterId, side.Cash);
+			await SendAcceptsWithdrawn(withdrawn);
 		}
 
 		/// <summary>
@@ -130,11 +135,12 @@ namespace Faolan.GameServer.Economy
 
 			// The message carries no quantity, so the whole stack goes on the table.
 			side.Items[destPos] = new OfferedItem(itemPos, offer, offer.Count);
-			session.ResetAccepts();
+			var withdrawn = session.ResetAccepts();
 
 			var partnerId = session.Other(characterId).CharacterId;
 			await _outbound.SendTradeItem(characterId, offer, destPos, offer.Count, true);
 			await _outbound.SendTradeItem(partnerId, offer, destPos, offer.Count, false);
+			await SendAcceptsWithdrawn(withdrawn);
 		}
 
 		/// <summary>
@@ -153,11 +159,12 @@ namespace Faolan.GameServer.Economy
 			if (!side.Items.Remove(destPos))
 				return; // nothing there - say nothing rather than tell the partner to clear a slot that never had an item
 
-			session.ResetAccepts();
+			var withdrawn = session.ResetAccepts();
 
 			var partnerId = session.Other(characterId).CharacterId;
 			await _outbound.SendTradeItemRemoved(characterId, destPos, true);
 			await _outbound.SendTradeItemRemoved(partnerId, destPos, false);
+			await SendAcceptsWithdrawn(withdrawn);
 		}
 
 		/// <summary>
@@ -184,9 +191,10 @@ namespace Faolan.GameServer.Economy
 		///     c2s AcceptTrade (0x206B, empty): this player agrees to the table as it stands.
 		/// </summary>
 		/// <remarks>
-		///     Retail acks the accepter's own accept (the empty 0x206B), tells the partner
-		///     (DispatchPartnerAcceptedTrade), and once both have accepted commits the exchange and sends the empty
-		///     0x206D to both, followed by the TradeCompletedSuccessfully overlay.
+		///     The first accept is acked to the accepter (the empty 0x206B) and announced to the partner
+		///     (DispatchPartnerAcceptedTrade). The accept that completes the pair gets neither: retail goes straight to
+		///     the empty 0x206D on both connections, followed by the TradeCompletedSuccessfully overlay
+		///     [V2: login_2-clients_group-trade-friend.tshark.json fr1332 -> fr1335/fr1337].
 		/// </remarks>
 		public async Task Accept(uint characterId)
 		{
@@ -194,13 +202,14 @@ namespace Faolan.GameServer.Economy
 				return;
 
 			side.Accepted = true;
+			if (session.Left.Accepted && session.Right.Accepted)
+			{
+				await Commit(session);
+				return;
+			}
+
 			await _outbound.SendAcceptAck(characterId);
 			await _outbound.SendPartnerAccepted(session.Other(characterId).CharacterId, characterId);
-
-			if (!session.Left.Accepted || !session.Right.Accepted)
-				return;
-
-			await Commit(session);
 		}
 
 		/// <summary>
@@ -298,20 +307,54 @@ namespace Faolan.GameServer.Economy
 		}
 
 		/// <summary>
-		///     Either side walking away - a cancel, a logout, a map change - ends the session for both.
+		///     Either side walking away - a cancel, a decline, a logout, a map change - ends the session for both.
 		/// </summary>
+		/// <param name="characterId">The player walking away.</param>
+		/// <param name="stillConnected">
+		///     Whether that player's connection is still up to be told: true for a cancel or decline, false for a
+		///     disconnect.
+		/// </param>
 		/// <remarks>
-		///     Nothing has moved at this point, since the exchange only happens on the double accept, so there is
-		///     nothing to roll back.
+		///     <para>
+		///         Both windows are closed with DispatchAbortTrade, the client's <c>TradeAbort</c>. Retail sends it to a
+		///         player whose partner cancelled [V2: xxx_rogue-ranger_login_level1_20260808-1650_b.tshark.json
+		///         fr205913, an abort with no cancel from the recording client]. The canceller is told too: its own
+		///         window stays open after Reject until the server answers, which in-client testing showed as a window
+		///         that could not be closed.
+		///     </para>
+		///     <para>
+		///         Nothing has moved at this point, since the exchange only happens on the double accept, so there is
+		///         nothing to roll back.
+		///     </para>
 		/// </remarks>
-		public void Abandon(uint characterId)
+		public async Task Abandon(uint characterId, bool stillConnected)
 		{
 			_pendingRequests.TryRemove(characterId, out _);
+			// A request this player made and the target has not answered dies with them too, so a late StartTrade
+			// cannot open a window on someone who has gone.
+			foreach (var (target, requester) in _pendingRequests)
+				if (requester == characterId)
+					_pendingRequests.TryRemove(new KeyValuePair<uint, uint>(target, requester));
+
 			if (!_byCharacter.TryRemove(characterId, out var session))
 				return;
 
-			_byCharacter.TryRemove(session.Other(characterId).CharacterId, out _);
+			var partnerId = session.Other(characterId).CharacterId;
+			_byCharacter.TryRemove(partnerId, out _);
 			_logger.LogInformation("Trade: {A:X8} <-> {B:X8} abandoned by {Who:X8}.", session.Left.CharacterId, session.Right.CharacterId, characterId);
+
+			await _outbound.SendTradeAborted(partnerId);
+			if (stillConnected)
+				await _outbound.SendTradeAborted(characterId);
+		}
+
+		// Tells each side whose accept a change just cleared, so its window shows it unaccepted again; retail sends
+		// DispatchClientNoLongerAcceptedTrade right after the change [V2: Bshamcap_priest-bearshaman_login_level5-10_a.tshark.json
+		// fr69994 -> fr69995]. Without it the client keeps showing its accept while the server waits for a new one.
+		private async Task SendAcceptsWithdrawn(IReadOnlyList<uint> withdrawn)
+		{
+			foreach (var characterId in withdrawn)
+				await _outbound.SendAcceptWithdrawn(characterId);
 		}
 
 		public bool IsTrading(uint characterId)
@@ -366,10 +409,18 @@ namespace Faolan.GameServer.Economy
 			}
 
 			// Any change to either offer clears both accepts, so nobody can agree to one table and receive another.
-			public void ResetAccepts()
+			// Returns the sides that had accepted, whose clients must be told.
+			public IReadOnlyList<uint> ResetAccepts()
 			{
-				Left.Accepted = false;
-				Right.Accepted = false;
+				var withdrawn = new List<uint>(2);
+				foreach (var side in new[] { Left, Right })
+				{
+					if (side.Accepted)
+						withdrawn.Add(side.CharacterId);
+					side.Accepted = false;
+				}
+
+				return withdrawn;
 			}
 		}
 	}

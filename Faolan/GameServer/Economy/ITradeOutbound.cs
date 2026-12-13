@@ -42,6 +42,18 @@ namespace Faolan.GameServer.Economy
 		/// <summary>s2c DispatchPartnerAcceptedTrade (0x206C): the other side accepted.</summary>
 		Task SendPartnerAccepted(uint recipientId, uint partnerId);
 
+		/// <summary>
+		///     s2c DispatchClientNoLongerAcceptedTrade (0x2071, empty): the recipient's accept was cleared because the
+		///     table changed. Retail sends it to the side that had accepted, right after the change that cleared it.
+		/// </summary>
+		Task SendAcceptWithdrawn(uint recipientId);
+
+		/// <summary>
+		///     s2c DispatchAbortTrade (0x206A, empty): the trade is off - the client's <c>TradeAbort</c> closes its window
+		///     without committing. Retail sends it to a player whose partner cancelled.
+		/// </summary>
+		Task SendTradeAborted(uint recipientId);
+
 		/// <summary>s2c 0x206D (empty) + the TradeCompletedSuccessfully overlay: the trade committed.</summary>
 		Task SendTradeCompleted(uint recipientId);
 

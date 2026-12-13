@@ -401,10 +401,10 @@ namespace Faolan.GameServer
 				Logger.LogInformation("Tradeskill: dropped {Count} staged transaction(s) for a leaving connection.", dropped);
 
 			// A trade cannot outlive either connection. Nothing has moved at this point - the exchange only happens on the
-			// double accept - so there is nothing to roll back, just state to drop.
+			// double accept - so there is nothing to roll back, just state to drop and the partner's window to close.
 			if (client.Session.Character is { } tradingCharacter)
 			{
-				_trade.Abandon(tradingCharacter.Id);
+				await _trade.Abandon(tradingCharacter.Id, stillConnected: false);
 				// Same rule for a quest share offered TO this player: the window is gone with the connection, so the
 				// offer must be too - otherwise a reconnect could accept one made minutes ago on the other side of the map.
 				_questSharing.Forget(tradingCharacter.Id);

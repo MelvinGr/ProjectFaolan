@@ -177,7 +177,7 @@ namespace Faolan.Tests
 			Assert.Equal(captured, AddTradeItemCodec.Build(request));
 		}
 
-		// f1411 DispatchTradePartnerAddedItem - the length-prefixed item snapshot plus the stack count.
+		// f1411 DispatchTradePartnerAddedItem - the length-prefixed item snapshot plus the trade-window slot (destPos 1 here).
 		[Fact]
 		public void Trade_AddedItem_IsByteExact()
 		{

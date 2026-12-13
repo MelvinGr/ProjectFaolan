@@ -619,19 +619,26 @@ namespace Faolan.GameServer
 					break;
 				}
 
+				// 0x2064 RequestTrade([ID32 target]) - the dedicated request, which retail clients send beside the BCC path.
+				case GameCharAgentMethods.RequestTrade:
+				{
+					await _trade.Request(client.Session.Character.Id, EntityIdCodec.Parse(body.ReadArray(EntityIdCodec.Length)).Id);
+					break;
+				}
+
 				// 0x206C AbortTrade (empty) and 0x2066 DeclineTrade([ID32]) - the cancel, and refusing the request before
-				// the window opens. Both end the session; neither has moved anything, since the exchange only happens on
-				// the double accept. What the server owes the partner to close their window is not decoded.
+				// the window opens. Both end the session, and both windows are closed with DispatchAbortTrade; neither
+				// has moved anything, since the exchange only happens on the double accept.
 				case GameCharAgentMethods.AbortTrade:
 				{
-					_trade.Abandon(client.Session.Character.Id);
+					await _trade.Abandon(client.Session.Character.Id, stillConnected: true);
 					break;
 				}
 
 				case GameCharAgentMethods.DeclineTrade:
 				{
 					EntityIdCodec.Parse(body.ReadArray(EntityIdCodec.Length)); // the requester, echoed by the client
-					_trade.Abandon(client.Session.Character.Id);
+					await _trade.Abandon(client.Session.Character.Id, stillConnected: true);
 					break;
 				}
 
