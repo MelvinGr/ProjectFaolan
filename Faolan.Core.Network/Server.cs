@@ -268,6 +268,7 @@ namespace Faolan.Core.Network
 			{
 				CompressOutbound = CompressOutbound,
 				HeartbeatInterval = TimeSpan.FromSeconds(Configuration.ServerHeartbeatSeconds),
+				RateLimiter = Configuration.ServerInboundRateLimits ? new InboundRateLimiter() : null,
 				Disconnected = OnClientDisconnected,
 				ReceivedBatchComplete = OnBatchComplete,
 				ReceivedRpc = async (client, packet) =>

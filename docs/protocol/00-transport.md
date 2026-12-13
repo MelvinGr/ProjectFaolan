@@ -118,6 +118,39 @@ position every packet carries its crc — not a compression or heartbeat paramet
 raw pcaps (`crc32(0x00)=0xd202ef8d`, `crc32(0x01)=0xa505df1b`, `crc32(0x02)=0x3c0c8ea1`, all matching).
 [V1: Faolan.Tests/ListFrameTests.cs]
 
+## Inbound gates
+
+Every client-to-server Conan frame passes three gates after `Rpc.Parse` and before the listener sees it, in gonan's
+order: checksum, then body length, then rate (`RpcNetworkClient.DispatchFrame`). A frame that fails one is dropped
+unanswered. The rate gate comes last, so a corrupt or malformed frame never spends a real client's tokens.
+
+- **Checksum** (`InboundFrameChecks`). The crc32 field must match the frame (`Rpc.IsCrcValid`). Across the corpus,
+  every client-to-server frame matches except two: the first two UniverseAgent frames of one login, whose crc32
+  matches no checksum of any part of the frame. Retail answered both, so the UniverseAgent is not checked.
+  [V2: 1.pcap frame 1] [V3: InboundFrameGateTests.Crc_IsCheckedEverywhereButTheUniverseAgent]
+- **Body length** (`InboundBodyLengths`). A method whose parameters are all fixed-width takes exactly the sum of their
+  widths (`ID32` and `uint64` 8, `int`/`uint32`/`float`/`ID32::InstanceType` 4, `bool` 1), read from the client's own
+  signatures. Every one of the 77 such methods the corpus captures has that exact length on every frame. Methods with
+  a string, stream or container, and the PassBlob IIR carrier, have no bound here.
+  [V1: docs/re/aoc-client-rpc-methods.json] [V3: InboundFrameGateTests.ExactLengths_AreTheClientSignatureWidths]
+- **Rate** (`InboundRateLimiter`, `Server:InboundRateLimits`, off by default). Each connection has one token bucket
+  per class; a frame over its class's limit is dropped, and five drops in a row disconnect the client. Any admitted
+  frame resets that count. Unclassified frames always pass.
+
+  | Class | Frames | Rate | Burst |
+  |---|---|---|---|
+  | Movement | `CharDCMoveIIR`, `SetPosIIR` | 60/s | 120 |
+  | Combat | `LookAtIIR`, `BehaviorControlCenterIIR`, `CharacterActionIIR` | 30/s | 120 |
+  | Chat | `GameAgent.ChatVicinity` | 5/s | 10 |
+  | Economy | vendor buy/sell, looting, player trade, guild-bank money, `MoveInventoryItemIIR`, `DeleteItemIIR`, mail and tradepost changes | 10/s | 20 |
+
+  Replaying every client-to-server frame of the corpus through these buckets, per connection, drops none. Retail's
+  busiest second holds 81 movement frames and 76 `LookAtIIR`s, so combat needs a burst of at least 90; at half these
+  rates the movement bucket would drop retail frames. Some unclassified methods run far faster than any bucket:
+  `RequestAggroStatus` peaks at about 2,000 a second and `UpdateQuestMarkerNPC` at 350, as a crowd comes into view.
+  [V3: InboundFrameGateTests.Bucket_SpendsTheBurst_RefillsAtItsRate_AndDisconnectsAfterFiveDropsInARow]
+  [V3: InboundFrameGateTests.ReceivePath_DispatchesOnlyFramesThatPassTheGates]
+
 ## Reading captures
 
 `tools/capture/tshark_dump.sh` produces the canonical `*.tshark.json`: TCP-reassembled, one record per packet,
