@@ -75,7 +75,7 @@ Capture- and DB-sourced, in the default set:
 | `dot-effects` | DoT per-tick deltas + measured tick intervals | `spells` |
 | `spell-effects` | server-acted spell effects: pet summons + the fatality proc (DB-sourced, needs no captures) | — |
 | `abilities` | ability grants | — |
-| `class-spells` | per-class spell access map (create grants) | — |
+| `class-spells` | per-class spell access map (create grants): one row per class a grant was captured under; a race dance (`StartingData.RaceDance`) and a grant in a capture that selects no class are held out and counted | — |
 | `characters` | captured characters (incl. other players) and their bodies/gear | `items` |
 | `conversations` | the NPC dialogue graph (whole-corpus rebuild; `insert` appends new captures) | `npcs`, `quests` |
 | `character-state` | wallets, hotbar | `characters` |
