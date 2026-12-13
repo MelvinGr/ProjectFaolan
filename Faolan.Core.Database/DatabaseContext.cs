@@ -66,6 +66,9 @@ namespace Faolan.Core.Database
 		DbSet<FactionKillAward> FactionKillAwards { get; }
 		DbSet<CharacterFactionStanding> CharacterFactionStandings { get; }
 		DbSet<ConversationEdge> ConversationEdges { get; }
+		DbSet<ConversationOptionWithdrawal> ConversationOptionWithdrawals { get; }
+		DbSet<RotatingGreeting> RotatingGreetings { get; }
+		DbSet<ConversationOptionRequirement> ConversationOptionRequirements { get; }
 		DbSet<ConversationEntry> ConversationEntries { get; }
 		DbSet<ConversationNode> ConversationNodes { get; }
 		DbSet<ConversationPacket> ConversationPackets { get; }
@@ -196,6 +199,9 @@ namespace Faolan.Core.Database
 		public DbSet<FactionKillAward> FactionKillAwards { get; set; }
 		public DbSet<CharacterFactionStanding> CharacterFactionStandings { get; set; }
 		public DbSet<ConversationEdge> ConversationEdges { get; set; }
+		public DbSet<ConversationOptionWithdrawal> ConversationOptionWithdrawals { get; set; }
+		public DbSet<RotatingGreeting> RotatingGreetings { get; set; }
+		public DbSet<ConversationOptionRequirement> ConversationOptionRequirements { get; set; }
 		public DbSet<ConversationEntry> ConversationEntries { get; set; }
 		public DbSet<ConversationNode> ConversationNodes { get; set; }
 		public DbSet<ConversationPacket> ConversationPackets { get; set; }

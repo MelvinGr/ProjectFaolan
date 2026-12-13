@@ -253,6 +253,22 @@ namespace Faolan.Core.Database.Tables
 		public uint? PickupItemId { get; set; }
 		public uint? WaypointType { get; set; } // proto field 7 (present on zone-label objects)
 
+		// How long a door opened by use stands open before it closes itself, in seconds. Not read yet: every door closes
+		// after `Zone.DoorOpenSeconds` (15.5 s on 60 of 63 captured open/close pairs), which null means. Hand-authored, because the close comes
+		// a long time after the open and nothing on the wire states the timer: the Acheronian Ruins (4025) Strong Gate
+		// never closes while a capture is still in its instance, and stands open 955 s after its use at the longest (the
+		// level 18-20 barbarian capture, frames 74198 to 96974), so its value is that lower bound.
+		public float? OpenSeconds { get; set; }
+
+		// A door that swings through a transition rather than snapping open: the use drops its collision at once and
+		// plays `object_opening`, and `object_open` follows this many seconds later. Not read yet: every door plays
+		// `object_open` first and drops its collision `Zone.DoorCollisionDropSeconds` after, which null means. The Strong Gate is
+		// one: kd-tree 0 and `object_opening` in the use's own frame, `object_open` 1.0 s later, in all three captured
+		// opens (the level 18-20, 20-21 and 21-22 barbarian captures, frames 74198/74258, 38257/38356 and
+		// 41010/41066). Hand-authored: the client's mesh decides which doors have the animation, and that is not
+		// lifted.
+		public float? OpeningSeconds { get; set; }
+
 		// Whether this object spawns for a player holding `activeQuestIds` - i.e. whether it is sent at world entry. A
 		// gated object the player does not qualify for is simply not delivered (it never spawns; it is not
 		// spawned-and-hidden). Ungated objects always spawn.

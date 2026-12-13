@@ -94,7 +94,8 @@ namespace Faolan.Tests
 				.ToList();
 
 			// The shipped set, named so a re-harvest that loses one fails here rather than passing vacuously.
-			Assert.Equal(["Kincaid", "Turach", "Valkyrie Skalla"], carrying.Select(s => s.NpcTemplate!.Name).Order().ToArray());
+			// Turach twice: his Tortage spawn and his place in the Battle of Tortage instance.
+			Assert.Equal(["Kincaid", "Lost Spirit", "Turach", "Turach", "Valkyrie Skalla"], carrying.Select(s => s.NpcTemplate!.Name).Order().ToArray());
 
 			var names = ctx.MorphTargets.AsNoTracking().ToDictionary(t => t.Id, t => t.Name);
 
