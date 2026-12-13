@@ -28,10 +28,18 @@ harvest does not produce it: check whether it is referenced, and whether another
 `--mode overwrite` on `world-objects` deletes what the harvest missed, so it is safe only over a corpus that is a
 superset of the one that built the table.
 
-**`--only npcs` wipes the stamps later modules write.** `NpcSpawn` has a derived id, so a targeted run re-creates
-every spawn and leaves the `npc-placements` and `npc-disposition` columns null, with unchanged row counts. After
-changing the spawn harvest run the full import (`--skip characters`), then regenerate `faolan.sql` before testing
-(the suite reads the seed; see `Faolan.Tests/AGENTS.md`).
+**An import keeps existing content** (`KeepExistingGuard`, [importer.md](../docs/tooling/importer.md#existing-data-is-kept)):
+a run adds rows and fills empty fields, and puts back every content value or row a module changed or deleted. So a
+module's own "replace" logic is inert without `--allow-overwrite`, and a fix to an extractor does not reach stored
+rows until it is re-run with it. A new column whose importer defines empty or order itself (a sentinel below which
+the value means "absent", a minimum over evidence) needs an entry in `KeepExistingGuard.Rules`, or the guard treats
+the first stored value as a fact and puts it back over every correction.
+
+**An overwrite of `npcs` wipes the stamps later modules write.** `NpcSpawn` has a derived id, so
+`--only npcs --mode overwrite --allow-overwrite` re-creates every spawn and leaves the `npc-placements` and
+`npc-disposition` columns null, with unchanged row counts. Under the guard `npcs` appends instead and the stamps
+survive. After changing the spawn harvest run the full import with `--allow-overwrite` (`--skip characters`), then
+regenerate `faolan.sql` before testing (the suite reads the seed; see `Faolan.Tests/AGENTS.md`).
 
 **A literal seed table of game content is a smell.** Before writing one, find the packet or RDB record that states
 it: a hand transcription loses rows and gets digits wrong, and a seed that runs after a harvest silently beats the

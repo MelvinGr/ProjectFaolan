@@ -37,7 +37,7 @@ namespace Faolan.Importer.Captures
 
 		// A `Spells.DurationMs` this low is the RDB record carrying no duration, not a 10 ms buff: property field 8
 		// is centiseconds, so the population here is a field-8 of 0 or 1 (see ImportBuffDurationsAsync).
-		private const uint EmptyDurationMs = 10;
+		internal const uint EmptyDurationMs = 10;
 
 		// How many distinct captures must state the same duration before it is taken as a spell's base rather than
 		// one restore's remaining time.
