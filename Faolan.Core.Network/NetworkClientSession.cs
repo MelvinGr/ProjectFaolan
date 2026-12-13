@@ -115,6 +115,10 @@ namespace Faolan.Core.Network
 		// pre-teleport live position back over it.
 		bool IsTeleportingOut { get; set; }
 
+		// The generation this connection claimed for its character at the hello (CharacterSessionFence). A save from a
+		// session whose generation a later login has superseded is refused. 0 until claimed, which is not fenced.
+		long SessionGeneration { get; set; }
+
 		// True only while the character-creator connection is still pre-name (Character.Name == null). This is the
 		// transient "the editor UI is active" question, distinct from EntryMode == CreateEditor, the role decided at
 		// auth: the create connection names the character mid-connection (CommitCharacterName), after which this flips
@@ -405,6 +409,7 @@ namespace Faolan.Core.Network
 		public bool SprintInputRequested { get; set; }
 		public uint SelectedTagId { get; set; }
 		public bool IsTeleportingOut { get; set; }
+		public long SessionGeneration { get; set; }
 		public bool IsUnnamedCreatePhase => Character?.Name == null;
 		public bool PostMorphBurstSent { get; set; }
 

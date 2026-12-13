@@ -7,6 +7,7 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Network;
 using Faolan.GameServer.Combat;
+using Faolan.GameServer.Session;
 using Microsoft.Extensions.Logging;
 
 namespace Faolan.GameServer.World
@@ -26,14 +27,17 @@ namespace Faolan.GameServer.World
 		private static readonly TimeSpan AutoSaveInterval = TimeSpan.FromMinutes(5);
 
 		private readonly ICharacterRepository _characters;
+		private readonly CharacterSessionFence _fence;
 		private readonly ICharacterStatRepository _stats;
 		private readonly ILogger _logger;
 		private readonly WorldSimulation _simulation;
 		private Task _autoSaveTask = Task.CompletedTask;
 
-		public PlayerPersistenceService(ICharacterRepository characters, ICharacterStatRepository stats, ILogger logger, WorldSimulation simulation)
+		public PlayerPersistenceService(ICharacterRepository characters, ICharacterStatRepository stats, ILogger logger, WorldSimulation simulation,
+			CharacterSessionFence fence)
 		{
 			_characters = characters;
+			_fence = fence;
 			_stats = stats;
 			_logger = logger;
 			_simulation = simulation;
@@ -70,39 +74,55 @@ namespace Faolan.GameServer.World
 		///     Flushes one player's authoritative live transform onto their persisted Character and saves it, for the
 		///     autosave loop, <c>.save</c> and disconnect. Errors are logged, because callers may not await.
 		/// </summary>
+		/// <remarks>
+		///     Refused, and false returned, once a later login of the character has claimed a newer session generation
+		///     (<see cref="CharacterSessionFence" />): that session loaded the row and owns it now, and this one's live
+		///     state is older than whatever it has written since.
+		/// </remarks>
 		public async Task<bool> SavePlayerState(INetworkClient client, WorldEntity entity)
 		{
 			var character = client.Session.Character;
 
 			try
 			{
-				// The entity holds the live transform; the persisted Character row stores the same values.
-				character.MapId = entity.MapId;
-				character.Position = entity.Position;
-				character.Rotation = entity.Rotation;
-				await _characters.SaveCharacterTransform(character.Id, entity.Position, entity.Rotation, entity.MapId);
+				var saved = await _fence.RunIfCurrentAsync(character.Id, client.Session.SessionGeneration, () => WritePlayerState(character, entity));
+				if (!saved)
+				{
+					_logger.LogInformation("Skipped the world-state save for {Name} (0x{Handle:X8}): a newer session of the character has logged in.", entity.Name,
+						entity.Handle);
+				}
 
-				// Snapshot the live self-buffs with their absolute expiry, so a relog restores them with the time left.
-				// Only the buffs no dedicated re-applier owns - shield and mount are excluded - and that have not
-				// already expired; world entry re-sends them. Replace-all, like the transform above, so the row set
-				// always mirrors what is currently active.
-				var now = DateTimeOffset.UtcNow;
-				var buffs = entity
-					.ActiveBuffs.Values.Where(b => BuffService.ShouldPersistBuff(entity, b) && !b.Expired(now))
-					.Select(b => new CharacterBuff
-					{
-						BuffId = b.BuffId,
-						ExpiresAt = b.ExpiresAt
-					})
-					.ToList();
-				await _stats.SaveCharacterBuffs(character.Id, buffs);
-				return true;
+				return saved;
 			}
 			catch (Exception ex)
 			{
 				_logger.LogWarning(ex, "Failed to flush world state for {Name} (0x{Handle:X8}).", entity.Name, entity.Handle);
 				return false;
 			}
+		}
+
+		private async Task WritePlayerState(Character character, WorldEntity entity)
+		{
+			// The entity holds the live transform; the persisted Character row stores the same values.
+			character.MapId = entity.MapId;
+			character.Position = entity.Position;
+			character.Rotation = entity.Rotation;
+			await _characters.SaveCharacterTransform(character.Id, entity.Position, entity.Rotation, entity.MapId);
+
+			// Snapshot the live self-buffs with their absolute expiry, so a relog restores them with the time left.
+			// Only the buffs no dedicated re-applier owns - shield and mount are excluded - and that have not
+			// already expired; world entry re-sends them. Replace-all, like the transform above, so the row set
+			// always mirrors what is currently active.
+			var now = DateTimeOffset.UtcNow;
+			var buffs = entity
+				.ActiveBuffs.Values.Where(b => BuffService.ShouldPersistBuff(entity, b) && !b.Expired(now))
+				.Select(b => new CharacterBuff
+				{
+					BuffId = b.BuffId,
+					ExpiresAt = b.ExpiresAt
+				})
+				.ToList();
+			await _stats.SaveCharacterBuffs(character.Id, buffs);
 		}
 
 		/// <summary>

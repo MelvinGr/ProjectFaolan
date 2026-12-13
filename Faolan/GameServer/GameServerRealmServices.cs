@@ -74,6 +74,7 @@ namespace Faolan.GameServer
 			services.AddSingleton<BuffTickService>();
 			services.AddSingleton<NpcCombatService>();
 			services.AddSingleton<WorldSimulation>();
+			services.AddSingleton<CharacterSessionFence>();
 			services.AddSingleton<PlayerPersistenceService>();
 			services.AddSingleton<TortageIntroService>();
 			services.AddSingleton<ComboService>();

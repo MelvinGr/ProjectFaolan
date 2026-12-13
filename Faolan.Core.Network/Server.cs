@@ -121,6 +121,14 @@ namespace Faolan.Core.Network
 			return Task.CompletedTask;
 		}
 
+		/// <summary>
+		///     Runs as a disconnect starts, before the connection leaves the registry, so a listener can mark the teardown
+		///     where a lookup that no longer finds the connection will see it.
+		/// </summary>
+		protected virtual void ClientDisconnecting(INetworkClient client)
+		{
+		}
+
 		protected virtual Task ClientDisconnected(INetworkClient client)
 		{
 			Logger.LogInformation("Client disconnected: {IpAddress}", client.IpAddress);
@@ -175,6 +183,7 @@ namespace Faolan.Core.Network
 		{
 			try
 			{
+				ClientDisconnecting(client);
 				Connections.Remove(client);
 				await ClientDisconnected(client);
 			}

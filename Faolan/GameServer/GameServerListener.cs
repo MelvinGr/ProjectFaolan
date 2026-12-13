@@ -127,6 +127,8 @@ namespace Faolan.GameServer
 
 		// Player-state persistence: the autosave loop plus the logout/teleport/.save flushes.
 		private readonly PlayerPersistenceService _persistence;
+		// Fences a superseded session's saves and makes a login wait out the previous connection's logout save.
+		private readonly CharacterSessionFence _fence;
 
 		// Quest sharing: reaches the team roster through the CS seam and the wire through IQuestShareOutbound.
 		private readonly QuestSharingService _questSharing;
@@ -234,7 +236,8 @@ namespace Faolan.GameServer
 			EquipmentService equipment, ShopService shop, BankService bank, TradepostService tradepost, GuildBankService guildBank,
 			TradeskillService tradeskill, ClaimService claims, FeatService feats, SkillPointService skillPoints, WorldOutbound worldOutbound,
 			WorldEntryService worldEntry, RealmClock clock, GmCommandService gmCommands, StanceService stances, VistaService vista,
-			MovementService movement, LoginHandshakeService login, BehaviorService behavior, QuestProgressionService questProgression)
+			MovementService movement, LoginHandshakeService login, BehaviorService behavior, QuestProgressionService questProgression,
+			CharacterSessionFence fence)
 			: base(realm.Port, RealmLogger(loggerFactory, realm), configuration, database, new GameServerPacketTracer(RealmLogger(loggerFactory, realm)), connections)
 		{
 			_agentServerDispatcher = agentServerDispatcher;
@@ -244,6 +247,7 @@ namespace Faolan.GameServer
 			_simulation = simulation;
 			_playerDeaths = playerDeaths;
 			_persistence = persistence;
+			_fence = fence;
 			_questBroadcaster = questBroadcaster;
 			_broadcaster = broadcaster;
 			_teleport = teleport;
@@ -386,7 +390,28 @@ namespace Faolan.GameServer
 			await base.StopAsync(cancellationToken);
 		}
 
+		// Marked before the connection leaves the registry (ServerBase), so a login that no longer finds this connection
+		// finds its teardown instead and waits for the logout save (CharacterSessionFence).
+		protected override void ClientDisconnecting(INetworkClient client)
+		{
+			if (client.Session.Character is { } character)
+				_fence.BeginTeardown(character.Id);
+		}
+
 		protected override async Task ClientDisconnected(INetworkClient client)
+		{
+			try
+			{
+				await TearDown(client);
+			}
+			finally
+			{
+				if (client.Session.Character is { } character)
+					_fence.EndTeardown(character.Id);
+			}
+		}
+
+		private async Task TearDown(INetworkClient client)
 		{
 			// A zone change closes this connection too, and the teardown below clears the flag, so it is read first.
 			var teleportingOut = client.Session.IsTeleportingOut;

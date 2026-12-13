@@ -36,6 +36,25 @@ consumed on the following world connection. The teleport re-entry mark is armed 
 consumed in the existing-login branch of `Authenticate2` via `TeleportService.ConsumeReentry`, where it also
 flips the mode to `TeleportReentry` and arms the follow-up.
 
+## One owner per character: the session fence
+
+A disconnect takes the connection out of the registry first and saves the player's live state afterwards, on the
+zone's loop (`GameServerListener.ClientDisconnected` → `PlayerPersistenceService.SavePlayerState`). A new login of the
+same character in that gap passes the duplicate-login check. `CharacterSessionFence` keeps that gap from losing or
+overwriting state:
+
+- **The login loads after the logout save.** The listener marks the teardown before the connection leaves the
+  registry (`ServerBase.ClientDisconnecting`) and clears the mark when the teardown has finished. The Hello waits for
+  the character's pending teardown (up to 10 s) before it loads the character, so it reads what the old session saved
+  on the way out.
+- **A superseded session cannot save.** Once the cookie and the duplicate check pass, the Hello claims a new
+  generation for the character and stores it on the session (`SessionGeneration`). `SavePlayerState` runs through
+  the fence and is refused once a later Hello has claimed. That covers the outgoing side of a teleport, whose
+  destination `DoTeleport` has already saved, and a logout save that outlasts the 10 s wait. The check, the write
+  and the claim share one per-character gate, so a claim waits out a save that is already writing.
+
+The fence is per realm host process; a character's sessions all land on its realm's host.
+
 ## Role-at-auth vs name-now
 
 There are two different questions the handlers ask, and confusing them breaks the reconnect flow:
