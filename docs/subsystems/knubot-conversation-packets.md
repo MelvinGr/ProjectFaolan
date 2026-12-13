@@ -13,7 +13,8 @@ the `Codecs/Quest` codecs. `ServeScreen` replays nothing; it is byte-identical t
 (`ConversationScreenDecoder` → `SubOpcode/Env/Field/Flag`, plus `SenderInstance` and `CameraParams` for the camera)
 and built wholly from those columns at send time; the importer rejects, rather than stores, a packet it cannot decode
 to a recognised sub-opcode. The remoteformat screen(s) are typed `ConversationScreen` rows
-(`id`/`category`/`key`/`knubot`/`antitag` + ordered `ConversationScreenParameter` child rows of `name`/`InnerRaw`).
+(`id` or `token`/`category`/`key`/`knubot`/`antitag` + ordered `ConversationScreenParameter` child rows of
+`name`/`InnerRaw`).
 The importer columnizes each screen via `ConversationScreenCodec.Parse`, which throws unless the typed round-trip
 reproduces the captured XML byte-for-byte (652/652 screens, 6090 parameters); the runtime rebuilds the wire XML from
 the rows via `ConversationScreenColumns.ToScreen` → `RemoteFormatScreenCodec.Build`, with no fallback. The screen
@@ -363,6 +364,17 @@ Only the guildless label is attested (no captured NPC belongs to a guild), so it
 `AnswerList` (0xF164A4A5) and `CloseChatWindow` (0xC4AF39EB) share one grammar (validated 163/163 +
 40/40 across the structured rows): the KnubotBase header then `[u32 count][ count x ([u16 len][remoteformat string]) ]`. CloseChatWindow
 is that shape with a single empty `id="0"` remoteformat (retail's "nothing (more) to say").
+
+A screen root names its LDB string by numeric `id=` or by name `token=`, the same two spellings an inner
+`<localized>` has, and a `<parameter>` need not carry a `name=`. Over the 22,188 Knubot screens the corpus captures (sightings, not distinct: 6,834
+AppendText, 14,217 AnswerList, 1,137 CloseChatWindow) exactly one distinct screen uses either: the close Hortensia
+sends right after the line whose `StartServerSideScryScriptWithParams` hands the scene to a server-side scry script,
+`<remoteformat token="KnubotConversationOver" category="100" …  >` with one unnamed parameter holding her localized
+name (`<localized id="10993" category="51000" …>`, the NPC-name category), captured twice in one session
+[V2: Captchabarb_rogue-barbarian_login_level18-20.tshark.json]. No captured `name=` is empty. The row stores the token
+in `ConversationScreen.Token` (`ScreenId` 0) and the absent name as a null `ConversationScreenParameter.Name`, and its
+`ContentKey` entry is `100:KnubotConversationOver`
+[V3: RemoteFormatScreenCodecTests.ParseAndStore_TheTokenClose_KeepsTheTokenAndTheUnnamedParameter].
 
 **Carrier framing (confirmed against the captures):** every Knubot s2c packet is opcode `0x2000`, sender
 `GameAgent` (`0xB171CE13`) : `<conversationAgentInstance>`, receiver `GameInterface` (`0x6C67C147`) :

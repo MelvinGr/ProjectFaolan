@@ -77,6 +77,27 @@ namespace Faolan.Tests
 			Assert.Contains("7;Valeria", NpcChatterCodec.Build(row, "Valeria"), StringComparison.Ordinal);
 		}
 
+		// The Iron Tower barks (xxx_rogue-assassin_login_level80_20260808-1610 and -1612_b): their channels carry a space
+		// or an underscore and their groups carry spaces, and each must still lift into columns and rebuild byte-exact.
+		[Theory]
+		[InlineData("<remoteformat token=\"sayinchat(12)|ironmaiden torture(13)|Iron Tower - ExecutionerCombat\" category=\"50015\" key=\"zJOSRy2tN7+OyvI`LO@)\" knubot=\"0\"  ></remoteformat>",
+			12u, "ironmaiden torture", 13u, "Iron Tower - ExecutionerCombat")]
+		[InlineData("<remoteformat token=\"sayinchat(125)|msgandeventhandler(3)|Iron Tower - DesumoController\" category=\"50015\" key=\",&amp;X%uwx.3/!-nQ&quot;%e!Dz\" knubot=\"0\"  ></remoteformat>",
+			125u, "msgandeventhandler", 3u, "Iron Tower - DesumoController")]
+		[InlineData("<remoteformat token=\"sayinchat(142)|ddr_controller(13)|Iron Tower - DesumoController\" category=\"50015\" key=\"MaIfi&#92;oTuGPeVKNJ3i98\" knubot=\"0\"  ></remoteformat>",
+			142u, "ddr_controller", 13u, "Iron Tower - DesumoController")]
+		public void ParseChatter_LiftsABarkWhoseChannelAndGroupCarrySpaces_ByteExact(string captured, uint sayInChat, string channel, uint channelCount, string group)
+		{
+			var row = NpcChatterColumns.ToRow(NpcChatterCodec.Parse(captured));
+
+			Assert.Equal(sayInChat, row.SayInChat);
+			Assert.Equal(channel, row.Channel);
+			Assert.Equal(channelCount, row.ChannelCount);
+			Assert.Equal(group, row.Group);
+			Assert.Empty(row.Parameters);
+			Assert.Equal(captured, NpcChatterCodec.Build(row));
+		}
+
 		// Anything that is not a bark must fail to parse rather than be half-read into columns - the importer turns a
 		// null into a rejected import, which is the only way an undecodable line surfaces at all now that there is no
 		// blob to fall back on.

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Faolan.Core.Database.Tables
 {
-	// One <parameter value="7;{inner}" name="{Name}" /> of a ConversationScreen. The inner element - a
+	// One <parameter value="7;{inner}" {name="{Name}"} /> of a ConversationScreen. The inner element - a
 	// <localized .../> or <stringentry .../> - is columnized (see InnerElement), and ConversationScreenColumns
 	// rebuilds the value byte-exactly from the columns at send time rather than replaying an unescaped blob.
 	// The "name" / "guildname" parameters are the live player substitution slots (regenerated
@@ -63,7 +63,9 @@ namespace Faolan.Core.Database.Tables
 		[MaxLength(256)]
 		public string? Text { get; set; }
 
+		// The `name=` attribute; null when the parameter carries none (the KnubotConversationOver close's one
+		// parameter, Hortensia's name, is the only captured screen parameter without one).
 		[MaxLength(64)]
-		public string Name { get; set; } = "";
+		public string? Name { get; set; }
 	}
 }

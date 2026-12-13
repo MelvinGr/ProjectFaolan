@@ -1,5 +1,6 @@
 using System.Linq;
 using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.Text;
 using Xunit;
@@ -20,6 +21,15 @@ namespace Faolan.Tests
 		// Real CloseChatWindow screen (no parameters; note knubot="0"  > = empty antitag slot).
 		private const string CloseXml = "<remoteformat id=\"0\" category=\"100\" key=\".fzTuEyiu7B&#92;ZYZMoq1-\" knubot=\"0\"  ></remoteformat>";
 
+		// The close Hortensia sends after the line that starts her server-side scry script
+		// (Captchabarb_rogue-barbarian_login_level18-20, KnubotCloseChatWindow): the one captured root that names its LDB
+		// string by `token=` instead of `id=`, and the one parameter in the corpus with no `name=` - its value is her
+		// localized name (51000:10993).
+		private const string ConversationOverXml =
+			"<remoteformat token=\"KnubotConversationOver\" category=\"100\" key=\"jnoU#+hI,Fn1,##LH@r7\" knubot=\"0\"  >" +
+			"<parameter value=\"7;&lt;localized id=&quot;10993&quot; category=&quot;51000&quot; flags=&quot;f&quot; key=&quot;.bt72Tb&amp;amp;gS&amp;#39;&amp;#92;(3BqBzy[&quot; &gt;\" />" +
+			"</remoteformat>";
+
 		[Fact]
 		public void Build_FromScratch_WithLiveStringEntry()
 		{
@@ -37,14 +47,14 @@ namespace Faolan.Tests
 		// The DB columnization: a captured screen -> ConversationScreen row (+ parameter children) -> back to
 		// the wire XML must be byte-exact, so ScreensJson can be dropped for typed columns. Covers the double-space
 		// "knubot=\"0\"  >" (absent antitag) and the full 10-parameter scaffold.
-		[Theory, InlineData(CloseXml), InlineData(AppendXml)]
+		[Theory, InlineData(CloseXml), InlineData(AppendXml), InlineData(ConversationOverXml)]
 		public void ColumnRow_RoundTrips_ByteExact(string xml)
 		{
 			var row = ConversationScreenCodec.Parse(xml);
 			Assert.Equal(xml, RemoteFormatScreenCodec.Build(ConversationScreenColumns.ToScreen(row)));
 		}
 
-		[Theory, InlineData(CloseXml), InlineData(AppendXml)]
+		[Theory, InlineData(CloseXml), InlineData(AppendXml), InlineData(ConversationOverXml)]
 		public void ParseThenBuild_IsByteExact(string xml)
 		{
 			var screen = RemoteFormatScreenCodec.Parse(xml);
@@ -64,6 +74,41 @@ namespace Faolan.Tests
 			Assert.Contains("stringentry string=\"DemoL80\" flags=\"m\"", name.InnerRaw);
 			var npc = s.Parameters.Single(p => p.Name == "npcname");
 			Assert.Contains("localized id=\"15148\"", npc.InnerRaw);
+		}
+
+		// The token root and the unnamed parameter are both carried as what they are - a token, not an id; no name, not
+		// an empty one - so the rebuilt close is the captured one rather than an `id="0"` close with a `name=""` slot.
+		[Fact]
+		public void ParseAndStore_TheTokenClose_KeepsTheTokenAndTheUnnamedParameter()
+		{
+			var s = RemoteFormatScreenCodec.Parse(ConversationOverXml);
+			Assert.Equal("KnubotConversationOver", s.Token);
+			Assert.Null(s.Antitag);
+			Assert.Null(Assert.Single(s.Parameters).Name);
+
+			var row = ConversationScreenColumns.ToStoredRow(ConversationOverXml, 0);
+			Assert.Equal("KnubotConversationOver", row.Token);
+			Assert.Equal(0u, row.ScreenId);
+			Assert.Equal(100u, row.Category);
+			var parameter = Assert.Single(row.Parameters);
+			Assert.Null(parameter.Name);
+			Assert.Equal(InnerElementKind.Localized, parameter.Kind);
+			Assert.Equal(10993u, parameter.LocalizedId);
+			Assert.Equal(51000u, parameter.Category);
+			Assert.Equal(ConversationOverXml, ConversationScreenCodec.Build(row));
+		}
+
+		// Parse is anchored on the whole string: anything around or between the screen's parts fails instead of being
+		// skipped.
+		[Theory]
+		[InlineData("")]
+		[InlineData("<remoteformat id=\"0\" category=\"100\" key=\"k\" knubot=\"0\"  >")] // no close tag
+		[InlineData("<remoteformat id=\"0\" category=\"100\" key=\"k\" knubot=\"0\"  ></remoteformat>x")] // trailing text
+		[InlineData("<remoteformat id=\"0\" category=\"100\" key=\"k\" knubot=\"0\"  >x<parameter value=\"7;v\" name=\"n\" /></remoteformat>")]
+		[InlineData("<remoteformat name=\"0\" category=\"100\" key=\"k\" knubot=\"0\"  ></remoteformat>")] // neither id nor token
+		public void Parse_RejectsAnythingThatIsNotAWholeScreen(string xml)
+		{
+			Assert.Throws<CodecParseException>(() => RemoteFormatScreenCodec.Parse(xml));
 		}
 
 		[Fact]

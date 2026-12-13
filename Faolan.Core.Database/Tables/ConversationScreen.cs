@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Faolan.Core.Protobuf;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Faolan.Core.Database.Tables
 {
 	// One `remoteformat` dialogue screen of a ConversationPacket: the structured form of the
-	// captured <remoteformat id="I" category="C" key="K" knubot="N" {antitag="A"} > ... </remoteformat> XML, so the
+	// captured <remoteformat (id="I" | token="T") category="C" key="K" knubot="N" {antitag="A"} > ... </remoteformat> XML, so the
 	// runtime builds the wire XML from typed fields (RemoteFormatXml.Build / ConversationScreenColumns.ToScreen)
 	// instead of storing it as text. A Knubot packet carries an ordered list of these (0..N; OpenChatWindow has
 	// none). Byte-exact vs the captured screen (ConversationConstructTests). The live player name/guild are
@@ -24,7 +25,13 @@ namespace Faolan.Core.Database.Tables
 		[ForeignKey($"{nameof(ConversationNodeId)},{nameof(PacketSequence)}")]
 		public virtual ConversationPacket Packet { get; set; } = null!;
 
-		public uint ScreenId { get; set; } // remoteformat @id (0 for the close screen)
+		public uint ScreenId { get; set; } // remoteformat @id (0 for the close screen, and for a Token root)
+
+		// The remoteformat @token, for a root that names its LDB string by token instead of by id; null for the @id
+		// form. Only one captured screen uses it: Hortensia's close after the line that starts her server-side scry
+		// script, token `KnubotConversationOver` with her localized name in its one (unnamed) parameter.
+		[MaxLength(64)]
+		public string? Token { get; set; }
 
 		public virtual ICollection<ConversationScreenParameter> Parameters { get; set; } = [];
 

@@ -123,8 +123,12 @@ do, not something it is prompted into.
 
 An NPC's ambient line is a local-say `CharacterChat` (0x0022) carrying
 `<remoteformat token="sayinchat(N)|<channel>(K)|<Group>" category="50015" key="…" knubot="0">`, stored per NPC
-type in `NpcChatter` and built by `NpcChatterCodec`. The lines live in the client, and `--report npc-chatter`
-extracts them. It rests on two facts:
+type in `NpcChatter` and built by `NpcChatterCodec`. The channel is a name, not always a numbered conversation:
+besides `conversation1`…`conversation5`, `sendtell`, `broadcastcycle`, `eventactions` and `event`, the Iron Tower
+barks use `msgandeventhandler`, `ddr_controller` and `ironmaiden torture`, and their groups carry spaces
+(`Iron Tower - DesumoController`) [V2: xxx_rogue-assassin_login_level80_20260808-1612_b.tshark.json]
+[V3: NpcChatterColumnsTests.ParseChatter_LiftsABarkWhoseChannelAndGroupCarrySpaces_ByteExact]. The lines live in the
+client, and `--report npc-chatter` extracts them. It rests on two facts:
 
 - **Category 50015 is plaintext** (`flags=0`), not one of the encrypted eleven. Every bark line the client ships
   is readable offline, and the `key=` a captured bark carries is inert — the client's decrypt is guarded on the

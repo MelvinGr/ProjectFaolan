@@ -426,8 +426,9 @@ namespace Faolan.Importer.Extractors
 		}
 
 		// What the screen says: the ordered `category:id` of every remoteformat screen it carries - the NPC's spoken
-		// line (50002), each option button (50001; 0 is the universal "Goodbye") and the close screen (100:0). In the
-		// shipped data that pair determines the LDB decryption key 1:1, so it is a content-derived name.
+		// line (50002), each option button (50001; 0 is the universal "Goodbye") and the close screen (100:0, or
+		// 100:KnubotConversationOver for a root that names a token). In the shipped data that pair determines the LDB
+		// decryption key 1:1, so it is a content-derived name.
 		//
 		// A SPURIOUS trailing close is excluded, exactly as ConversationService.ServeScreen excludes it: a captured
 		// screen that offers options sometimes also carries a CloseChatWindow because the capturing session shut the
@@ -442,7 +443,9 @@ namespace Faolan.Importer.Extractors
 				.Where(p => !interactive || p.SubOpcode != ConversationSubOpcode.KnubotCloseChatWindow)
 				.OrderBy(p => p.Sequence)
 				.SelectMany(p => p.Screens.OrderBy(s => s.Sequence))
-				.Select(s => $"{s.Category}:{s.ScreenId}"));
+				.Select(s => s.Token == null
+					? $"{s.Category}:{s.ScreenId}"
+					: $"{s.Category}:{s.Token}"));
 		}
 
 		// The option buttons this screen offers, in the order the client draws them - so an answer index resolves to
