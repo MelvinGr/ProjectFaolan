@@ -21,7 +21,7 @@ using static Faolan.Core.Constants.RpcInterfaces;
 
 namespace Faolan.Tests
 {
-	// The inbound gates in gonan's order - checksum, body length, rate - on the Conan receive path.
+	// The inbound gates in order - checksum, body length, rate - on the Conan receive path.
 	public class InboundFrameGateTests
 	{
 		private static readonly Dictionary<string, int> ParameterWidths = new Dictionary<string, int>(StringComparer.Ordinal)

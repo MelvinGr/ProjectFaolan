@@ -120,7 +120,7 @@ raw pcaps (`crc32(0x00)=0xd202ef8d`, `crc32(0x01)=0xa505df1b`, `crc32(0x02)=0x3c
 
 ## Inbound gates
 
-Every client-to-server Conan frame passes three gates after `Rpc.Parse` and before the listener sees it, in gonan's
+Every client-to-server Conan frame passes three gates after `Rpc.Parse` and before the listener sees it, in this
 order: checksum, then body length, then rate (`RpcNetworkClient.DispatchFrame`). A frame that fails one is dropped
 unanswered. The rate gate comes last, so a corrupt or malformed frame never spends a real client's tokens.
 
