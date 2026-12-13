@@ -283,9 +283,9 @@ namespace Faolan.Core.Database.Tables
 		/// </summary>
 		/// <remarks>
 		///     This goes on the wire: it is <c>f2</c> of the <c>PetIIR</c> owner-assign's kind triple, which is what
-		///     the client's pet-point bar counts. The accounting is client-side - stat 0x1C8 <c>PetPoints</c> appears
-		///     in zero updates across all 59 necromancer captures - so this triple is the only place the server ever
-		///     states a cost. See <c>PetBindings.CombatKind</c>.
+		///     the client's pet-point bar counts, and the pet's own stat 0x1C8 <c>PetPoints</c> in the stat update that
+		///     follows it. The server also holds the owner to the cap with it (<c>PetPointBudget</c>). See
+		///     <c>PetBindings.CombatKind</c>.
 		/// </remarks>
 		public uint? SummonPointCost { get; set; }
 

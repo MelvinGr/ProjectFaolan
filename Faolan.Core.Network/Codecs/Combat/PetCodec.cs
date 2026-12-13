@@ -86,10 +86,10 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     The combat pet triple for a pet costing <paramref name="pointCost" /> pet points.
 		/// </summary>
 		/// <remarks>
-		///     <c>f2</c> is the point cost, and must stay a parameter: pet-point accounting is client-side - stat
-		///     <c>0x1C8 PetPoints</c> appears in no update across all 59 necromancer captures - so this triple is the only
-		///     place the server ever states a cost, and a constant here makes every pet cost the same in the client's
-		///     pet-point bar.
+		///     <c>f2</c> is the point cost, and must stay a parameter: the client's pet-point bar counts it, and a
+		///     constant here makes every pet cost the same there. The only other place the server states a cost is the
+		///     pet's own stat <c>0x1C8 PetPoints</c>, in the stat update that follows the assign; the owner's cap is never
+		///     sent, because the client derives it from the owner's feats.
 		///     <para />
 		///     Measured over the corpus by <c>--report pet-cost</c>: 62 owner-assigns resolve to a creature whose summon
 		///     spell states a cost, and <c>f2</c> equals that cost on 61 of them.

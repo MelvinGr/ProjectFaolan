@@ -32,9 +32,8 @@ ownership is a server signal, not client inference and not a spawn field.
 
 ### The kind triple, and `pointCost`
 
-The mode-0 kind triple's middle slot `f2` is the pet's point cost, and the client's pet-point bar counts from it —
-stat `0x1C8 PetPoints` appears in zero updates across all 59 necromancer captures, the spawn body carries no field
-equal to the cost, and `npc_stats.TemplateId` (which matches retail's exactly: 11736 Blood Arcanist, 11735
+The mode-0 kind triple's middle slot `f2` is the pet's point cost, and the client's pet-point bar counts from it. The
+spawn body carries no field equal to the cost, and `npc_stats.TemplateId` (which matches retail's exactly: 11736 Blood Arcanist, 11735
 Archmagus, 11733 Arcanist, …) only identifies the creature. Measured over the corpus by `--report pet-cost`:
 
 | triple | assigns | costs | creatures |
@@ -52,6 +51,41 @@ every pet show as costing 2 (four cost-4 Blood Arcanists read as 8 rather than 1
 corpus holds it reads as a coarse tier rather than a second copy of the cost. A cost-3 pet would decide it; the corpus
 has none. A social pet carries `(5, 0, 1)`, and a pet with no spell behind it summons at cost 0, the value retail's
 own social pets carry. `PetCodec` holds `CombatKind` / `SocialKind` for the fixed slots.
+
+### The pet's own `PetPoints` stat
+
+The cost is stated a second time, on the pet itself. Right after the owner-assign retail sends the pet a
+`StatUpdateIIR` with its current vitals and its cost among them, in stat-id order: `HealthCurrent` (0x1B), sometimes
+`Scale` (0x168), `PetPoints` (0x1C8), `StaminaCurrent` (0x1F8), `ManaCurrent` (0x1FA). Over the contributed
+necromancer captures (`xxx_mage-necromancer_*`, levels 1-25) the player's own pets carry it 393 times, 363 at 1 and
+30 at 0; the original corpus never caught one. `PetService.PetStatBlock` sends the four-stat form, since the per-spawn
+`Scale` is not modelled.
+
+## The pet-point cap
+
+The owner's cap is its own `PetPoints` stat, and only feats state it: the necromancer's auto-trained `Pet Mastery`
+ranks give 1-8 at levels 5, 5, 10, 10, 15, 15, 20, 20, so the ladder (`AutoTrainedFeatLadder`, which keeps the higher
+rank of a level) makes the cap 2 at level 5, 4 at 10, 6 at 15 and 8 at 20; the demonologist's `Demonologist` feat
+gives 4. The server never sends the owner's value — it is 0 in every captured login snapshot, the level-80
+necromancer's included — because the client derives it from the same feats.
+
+The contributed captures bear the ladder out. Their necromancer summons 1-point Mutilators and Corruptors, and the
+most points it has out at once are 2 at level 5, 4 at 14, 6 at 17-19 and 8 at 20-23.
+
+The client refuses an over-cap summon itself and seldom sends one. The server holds the cap as well
+(`PetPointBudget`, checked by `CastService` at the cast's begin from `CharacterStatBonuses`): a summon that would go
+over it is answered with the begin echo and then an abort, which is how retail ends a cast that does not happen. A
+free pet always fits, and a dead pet no longer counts.
+
+## Pets follow a zone change
+
+Retail brings the pets along through a zone change. On the far side of the handoff, right after the owner's spawn
+and buffs, each pet is spawned again under a new handle, with its owner-assign and pet buff, and then its stat
+update: six Mutilators within 0.2 s of the reconnect, and 35 re-bound pets over the contributed captures, none
+preceded by a summon cast. The pet entity cannot move with its owner — it lives in the old zone and its handle is
+session-volatile — so `PetService.TakePetsOut` holds the live pets (`CarriedPetHold`, beside `CarriedBuffHold`) when
+the world connection closes on a teleport out, and `PetService.RestoreCarriedPets` summons them again once the
+re-entry is in play, a timed pet keeping what it had left. On a logout the pets are removed rather than held.
 
 ## Commands — `QueuePetCommand` (0x205b)
 
@@ -206,5 +240,5 @@ The pet bar's Follow and Cease Fire hold a pet's fire, and Assist or Defend lift
 
 ## Not modelled
 
-The Defend stance as distinct from Assist, Attack-tag, the Mutilation damage-over-time one pet applies, pet
-persistence, and despawn on the owner's death or logout.
+The Defend stance as distinct from Assist, Attack-tag, the Mutilation damage-over-time one pet applies, pets kept over
+a logout, and despawn on the owner's death.

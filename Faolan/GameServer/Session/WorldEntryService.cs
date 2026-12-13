@@ -83,10 +83,14 @@ namespace Faolan.GameServer.Session
 		private readonly EconomyOutbound _economyOutbound;
 		private readonly RealmClock _clock;
 
+		// Brings the pets along on a zone change (RestoreCarriedPets).
+		private readonly PetService _pets;
+
 		public WorldEntryService(ILogger logger, IDatabaseRepository database, WorldSimulation simulation, WorldBroadcaster broadcaster, QuestBroadcaster questBroadcaster,
 			NpcBroadcaster npcs, ICsPlayerAgentDispatcher csPlayerAgentDispatcher, IChatServerDispatcher agentServerDispatcher, TeleportService teleport, BuffService buffs,
-			MountService mounts, FactionService factions, EconomyOutbound economyOutbound, RealmClock clock)
+			MountService mounts, FactionService factions, EconomyOutbound economyOutbound, RealmClock clock, PetService pets)
 		{
+			_pets = pets;
 			_logger = logger;
 			_database = database;
 			_simulation = simulation;
@@ -146,6 +150,12 @@ namespace Faolan.GameServer.Session
 			// TeleportReentry, both of which want the full existing-character burst.
 			_logger.LogInformation("Flushing pending post-0x205F follow-up on this 0x2020.");
 			await SendWorldReadyBurst(client);
+
+			// A zone change brings the player's pets along (PetService.TakePetsOut held them at the old connection's
+			// tear-down). Summoned once the client is in play, so each spawn, owner-assign and stat update lands on a
+			// world that can show them.
+			if (client.Session.EntryMode == WorldEntryMode.TeleportReentry)
+				await _pets.RestoreCarriedPets(client);
 		}
 
 		/// <summary>
