@@ -777,8 +777,158 @@ namespace Faolan.Tests
 				string.Join(", ", placed.Select(p => $"{p.Name} ({p.NpcTemplateId}) on map {p.MapId}")));
 		}
 
+		// Once The Barmaid (10287) is done, day Tina offers the way back to the night on every visit: "[DAY TO NIGHT]I wish
+		// to continue seeking my destiny." with "Tell me about yourself." (a level 1-10 barbarian capture, frame 63581, and
+		// two later sessions). The captures only held that screen while Bushwhacking happened to be open, so the root on
+		// The Barmaid completed is authored; a conversations rebuild in overwrite mode drops it, and this test notices.
+		[Fact]
+		public async Task Tina_AfterTheBarmaid_OffersTheNightEveryDay()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var root = await db.ConversationEntries.Include(e => e.Node)
+				.SingleAsync(e => e.NpcTemplateId == 2805 && e.ConditionQuestId == 10287 && e.ConditionQuestState == QuestState.Completed && e.MapId == 4020, ct);
+			Assert.Equal("50002:4223,50001:18426,50001:2038,50001:0", root.Node.ContentKey);
+		}
+
+		// Once Laranga's letter is handed over, Tina's day greeting carries the Nadini question instead of "Are you Tina?":
+		// a root authored on The Barmaid's (10287) second goal, on the screen retail opened while that goal was current
+		// ("Always ready!" / "I'm looking for a sage called Nadini."). A conversations rebuild in overwrite mode drops
+		// every root, this one included; the test is what notices.
+		[Fact]
+		public async Task Tina_AfterTheLetter_AsksAboutNadini()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var root = await db.ConversationEntries.Include(e => e.Node).SingleAsync(e => e.NpcTemplateId == 2805 && e.ConditionGoalId == 7363, ct);
+			Assert.Equal((10287u, QuestState.Active, 4020u), (root.ConditionQuestId!.Value, root.ConditionQuestState!.Value, root.MapId!.Value));
+			Assert.Equal("50002:4221,50001:2041,50001:0", root.Node.ContentKey);
+			Assert.Contains(await db.ConversationEntries.Where(e => e.NpcTemplateId == 2805 && e.ConditionGoalId == null).Select(e => new { e.ConditionQuestId, e.MapId }).ToListAsync(ct),
+				e => e.ConditionQuestId == 10287 && e.MapId == 4020); // the letter greeting it refines
+		}
+
 		// No shipped goal carries kind 0, because the wire never sends one. The tag takes 5/9/10/12/20/22/23/24/25
 		// across all 158 snapshot goals and all 111 full-update ones, and 0 is not among them: a row holding 0 is not a
+		// Proxima's "Coin for your thoughts?" (19635) leads to "Nothing worth spending money on, my friend..." (31026) from
+		// both her greetings, as every capture that picks it shows; "I am Proxima of Aquilonia" (31033) answers "Tell me of
+		// yourself." (19637) only. A capture fold once attached that answer under the wrong option of the "Hello." greeting.
+		[Fact]
+		public async Task Proxima_CoinForYourThoughts_IsAnsweredWithNothingWorthSpending()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var greetings = await db.ConversationEntries.Where(e => e.NpcTemplateId == 14498).Select(e => e.NodeId).Distinct().ToListAsync(ct);
+			var coin = await db.ConversationEdges.Where(e => greetings.Contains(e.FromNodeId) && e.OptionId == 19635)
+				.Join(db.ConversationNodes, e => e.ToNodeId, n => n.Id, (e, n) => n.ContentKey).ToListAsync(ct);
+			Assert.NotEmpty(coin);
+			Assert.All(coin, key => Assert.StartsWith("50002:31026,", key));
+		}
+
+		// Laranga offers "I'm looking for Nadini." (1061) until the quest Nadini (10915) is completed and never after (a
+		// level 1-10 barbarian capture). His later greetings were captured before that and carry the option, so a
+		// withdrawal row takes it away; it is authored, not harvested, and a conversations re-import must not lose it.
+		[Fact]
+		public async Task Laranga_WithdrawsTheNadiniOption_OnceNadiniIsDone()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w =>
+				w.NpcTemplateId == 956 && w.OptionId == 1061 && w.QuestId == 10915 && w.QuestState == QuestState.Completed, ct));
+		}
+
+		// Idogbe's blockade offer waits on Traces of the Past; the requirement is authored, so a re-import must keep it.
+		[Fact]
+		public async Task Idogbe_HoldsTheBlockadeOffer_UntilTracesOfThePast()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 14499 && r.OptionId == 19655 && r.QuestId == 10607, ct));
+		}
+
+		// Laranga offers his city quests only once Tina has his letter: no capture shows Bushwhacking, Stalkers in the Wild
+		// or The Unwritten Law on his menu before The Barmaid's (10287) first goal is met, and the 5-10 bear shaman capture
+		// shows them while its second goal is still open.
+		[Fact]
+		public async Task Laranga_HoldsHisCityQuests_UntilHeLetsThePlayerIn()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			foreach (var option in new uint[] { 17637, 10137, 14659 })
+				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 956 && r.OptionId == option && r.QuestId == 10287 && r.AfterFirstGoal, ct), $"option {option}");
+		}
+
+		// Turach, outside the gate, offers his city quests only once Laranga has let the player in: every capture walks
+		// straight from his stonebrick hand-in to Laranga, and "[LEGENDARY TURACH]That is a fine weapon." and The Wine Cellar
+		// appear only after The Barmaid (10287) is granted there.
+		[Fact]
+		public async Task Turach_HoldsHisCityQuests_UntilLarangaLetsThePlayerIn()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			foreach (var option in new uint[] { 8156, 8431 })
+				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 951 && r.OptionId == option && r.QuestId == 10287, ct), $"option {option}");
+		}
+
+		// Ninus, like Turach, offers his quests only once Laranga has let the player in: every capture that talks to him is
+		// past the gate, with The Barmaid (10287) already granted.
+		[Fact]
+		public async Task Ninus_HoldsHisQuests_UntilLarangaLetsThePlayerIn()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			foreach (var option in new uint[] { 14643, 14648, 1300, 2129, 8780 })
+				Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 2485 && r.OptionId == option && r.QuestId == 10287, ct), $"option {option}");
+		}
+
+		// Night Tina's "Arias never made it to the harbor." hands in Spirited Away (11177), which Paranoia grants as the
+		// Arias scene completes it: the level 1-10 barbarian capture first offers it after that (frame 69716). It waits on
+		// holding Spirited Away, since her later greetings carrying it are otherwise borrowed while the player still sneaks.
+		[Fact]
+		public async Task NightTina_HoldsTheAriasReport_UntilSpiritedAwayIsHeld()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 2805 && r.OptionId == 3124 && r.QuestId == 11177,
+				TestContext.Current.CancellationToken));
+		}
+
+		// Laranga draws his greeting line at random (a level 1-10 barbarian capture greets Welcome, Greetings, then Welcome
+		// again in one session), and his greetings carry five distinct lines to draw from.
+		[Fact]
+		public async Task Laranga_RotatesHisGreetingLine_AmongFive()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			Assert.True(await db.RotatingGreetings.AnyAsync(r => r.NpcTemplateId == 956, ct));
+			var greetings = await db.ConversationEntries.Where(e => e.NpcTemplateId == 956 && e.Trigger == ConversationTrigger.Talk)
+				.Join(db.ConversationNodes, e => e.NodeId, n => n.Id, (e, n) => n.ContentKey).ToListAsync(ct);
+			Assert.Equal(5, greetings.Select(k => k.Split(',')[0]).Distinct().Count());
+		}
+
+		// Idogbe's full menu, both offers on one screen as a level 10-13 capture shows it, is what a greeting chosen by an
+		// unrelated quest is widened to (ConversationService.FullestMenu); both offers start a chain, which is the only kind
+		// it may add.
+		[Fact]
+		public async Task Idogbe_HasBothOffersOnOneGreeting()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var keys = await db.ConversationEntries.Include(e => e.Node).Where(e => e.NpcTemplateId == 14499).Select(e => e.Node.ContentKey).ToListAsync(ct);
+			Assert.Contains("50002:31047,50001:19655,50001:19671,50001:19681,50001:0", keys);
+			var quests = await db.QuestDefinitions.Where(q => q.QuestId == 14792 || q.QuestId == 14795).ToListAsync(ct);
+			Assert.All(quests, q => Assert.Equal(q.QuestId, q.ChainHeadQuestId));
+			Assert.Equal(new[] { (14792u, 8u), (14795u, 7u) }, quests.OrderBy(q => q.QuestId).Select(q => (q.QuestId, q.Level)));
+		}
+
 		// kind at all but an un-harvested default, which reads as an untargeted verb-less objective.
 		//
 		// A regression gate rather than a decode claim: a re-harvest that stops lifting the tag repopulates that phantom

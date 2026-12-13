@@ -90,6 +90,27 @@ every menu retail showed and every quest a conversation granted against the play
 shared corpus the judged grants reach three levels above the player (Donus's *Staying Alive*, 10346, level 21, at level
 18) and no offer the gate would hide was ever shown.
 
+An option the NPC stops offering at a quest state is left off the same way, from an authored
+`ConversationOptionWithdrawal` row (`ConversationService.WithdrawnOptions`). A stored greeting is one captured menu and
+keeps the options the capturing player still had: Laranga offers *"I'm looking for Nadini."* (1061) on every greeting
+until *Nadini* (10915) is completed and on none after it (a level 1-10 barbarian capture), but his greetings gated on
+later quests were captured from players who had not finished it. The rows are not harvested, so a conversations
+re-import keeps them.
+
+Because each capture caught one state of a quest giver's menu, a greeting chosen by default or by a quest with no goal
+on the NPC is widened to the fullest captured variant that keeps every option the player can be offered on it and adds
+only offers of quests that start a chain, or have no recorded one and are no quest's named successor (`ConversationService.FullestMenu`, `ConversationService.StartsAChain`: Spirited Away has no recorded chain but follows Paranoia, so night Tina's "Arias never made it to the harbor." waits for it); the rules above then trim it per player. Retail
+drops only the offer the player took: a level 1-10 barbarian capture shows Laranga's *Garden of Cursed Mysteries*,
+*The Pict Threat* and *The Unwritten Law* offers together, then the last two after the first is taken, then *The
+Unwritten Law* alone (frames 47444, 47553, 47621). Idogbe's both-offer greeting, captured at level 10-13, was likewise
+stored under an unrelated quest. Which quest a capture's gates name is an accident of what the player held, so an offer
+that waits on another quest is written down instead, in an authored `ConversationOptionRequirement`: "Hurt by the
+blockade, friend?" (*Evil Deeds of Evil Men*, 14792) waits on *Traces of the Past* (10607), as Idogbe's marker records
+in a level 5-10 bear shaman capture. The quest marker walks the widened greeting and skips the same blocked options.
+An offer a greeting displays but no capture clicked there is judged, for the widening and for the trims, by its branch
+from another of the NPC's screens, the one the dialogue answers it with: Laranga's Paranoia greeting lists *The
+Unwritten Law* (option 14659), which was only ever clicked on his other greetings.
+
 The tree beneath a screen carries no surrogate ids either: each child is keyed by its parent's key plus its own
 `Sequence` — `ConversationPacket` = `(node, Sequence)`, `ConversationScreen` = `(node, PacketSequence, Sequence)`,
 `ConversationScreenParameter` = `(node, PacketSequence, ScreenSequence, Sequence)`. The three roots are
@@ -193,11 +214,38 @@ Casilda's escort greeting (`12407` Active) and the two greetings after it all pa
 that by serving the variant gated on the quest the player accepted most recently
 (`ConversationService.PickByLatestQuest` — `CharacterQuest` is insert-ordered, so the highest row id is the beat
 the player is on), falling back to the unconditional variant when no gate passes.
-Before that rule, the variants gated on an active quest with a goal aimed at the NPC win
-(`ConversationService.AimedAt`): a gate is the quest state a screen was captured in, which can be a quest with
+Before that rule, the variants gated on a quest with a goal aimed at the NPC, in the state the player holds it,
+win (`ConversationService.AimedAt`): a gate is the quest state a screen was captured in, which can be a quest with
 no business with the NPC. Tina's Nadini greeting is gated on *Bushwhacking* (10359, "Slay Flesh Eaters"), so a
 player who took Bushwhacking from Laranga before delivering his letter was greeted without *"Are you Tina?"* and
-had no way to hand the letter over; *The Barmaid* (10287), whose goals are all on Tina, now decides.
+had no way to hand the letter over; *The Barmaid* (10287), whose goals are all on Tina, now decides. A completed
+quest counts the same: once *The Barmaid* is done, day Tina offers "[DAY TO NIGHT]" on every visit (a level 1-10
+barbarian capture, frame 63581). The captures held that screen only while *Bushwhacking* was open, so its root on
+*The Barmaid* completed is authored, and it beats the Nadini screen a capture caught under Alyssa's *Red Hand Guard*
+(13041).
+
+When no gate passes, the unconditional variant is served unless the player has finished a gating quest that
+concerns the NPC (`ConversationService.PastTheGates`, the same goal-on-this-NPC test). Then the player is past every
+state captured for it, and the opening of a chain they finished would be wrong. Retail's quest givers still greet:
+Laranga opens with one of four lines in every capture, whatever the player's progress, followed by the offers their
+state allows. So the NPC serves a greeting whose options are all quest offers, each used up or one the player can take
+(`ConversationService.AnyStateGreeting`; an option is judged by every quest it leads to in that NPC's dialogue,
+`ConversationService.OptionGrants`), and the offer trims above remove the used-up ones. Only when no greeting is made of
+offers alone does the NPC say the gap aloud. A finished quest that merely gates is not enough: Alyssa's greetings are gated on *Paranoia* (11176) and
+*The Barmaid* (10287), which have no goal on her, and a player who has done both but never taken her *Red Hand
+Guard* (13041) still gets her "[DRY TIMES]" offer, as retail serves it (a level 1-10 barbarian capture, frame 37757).
+
+A quest state cannot tell apart two visits within one quest, so a root can also name a goal of its gating quest
+(`ConversationEntry.ConditionGoalId`). It applies only while that goal is current (unfinished, every goal of an
+earlier phase finished), and where it applies it replaces the roots gated on the same quest state without a goal
+(`ConversationService.AtCurrentGoal`, before `AimedAt`). The Barmaid asks Tina for Laranga's letter (goal 400) and then
+about Nadini (goal 7363). Its quest-gated root is the letter greeting ("Always ready!" / *"Are you Tina?"*), so the
+root authored on goal 7363 opens on the screen retail serves after the letter, "Always ready!" with *"I'm looking for
+a sage called Nadini."*. The harvest had gated that screen on *The Red Hand Guard* (13041), a quest held when it was
+captured. Harvested roots never carry a goal, because a capture's quest state lists the quests held, not the current
+goal of each, and the goal joins the derived Id only when set. A re-harvest therefore cannot collide with an
+authored root, but a conversations rebuild in overwrite mode drops it
+(`SeedContentTests.Tina_AfterTheLetter_AsksAboutNadini` reports that).
 
 A gate keyed on capture file names would be authoritative for every NPC it named and silently drop a screen from
 any capture nobody listed; derived from the data, Casilda's gates are her in-progress greeting plus four further
@@ -237,6 +285,11 @@ The text is what tips it: `{social greet}` is on the first line and absent from 
 *"Hmm? Yes?"* are not first-contact lines. This model also reproduces every captured sequence exactly, which a
 random pick does not. Whether retail's flag is per session or per character for life is likewise undecidable — no
 capture has one character meet these NPCs across two dumps — so the runtime holds it per session.
+
+Laranga is the exception the counter does not cover: he greets with one of five lines on any menu, and a level 1-10
+barbarian capture shows *"Welcome to the city of Tortage!"*, *"Greetings, friend."*, then *"Welcome..."* again in one
+session (`A>B>A`). An NPC listed in `RotatingGreeting` has its greeting's line swapped for one drawn evenly from the
+lines of all its greetings (`ConversationService.RotateGreetingLine`); the menu is untouched.
 
 The two groups this does not explain stay reported: Casilda's `0>0>0>0>0` farewell (three variants —
 *"Farewell, then."* / *"I'll never forget your help."* / *"Gods go with you."*, plainly chain beats the captured

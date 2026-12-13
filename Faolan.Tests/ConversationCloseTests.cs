@@ -68,5 +68,20 @@ namespace Faolan.Tests
 			Assert.Empty(client.Sent);
 			Assert.Equal(0xB9CE6763u, client.Session.ConversationNodeId); // the conversation is left exactly as it was
 		}
+
+		// An answer can arrive with no conversation behind it: after a Keep with no captured refusal, the menu re-served
+		// with its own window-open made the client close its window, and the answer it sent next went nowhere, leaving the
+		// player locked in the dialogue. The window the answer names is closed instead of the answer being ignored.
+		[Fact]
+		public async System.Threading.Tasks.Task AnAnswer_WithNoConversation_ClosesItsWindow()
+		{
+			var client = new RecordingNetworkClient(0x0089ABCD) { Session = { WorldEntered = true } };
+			var service = new ConversationService(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, null!, null!, null!, null!, null!, null!, null!, null!, null!);
+
+			await service.AdvanceConversation(client, 0, 0x10);
+
+			Assert.Single(client.Sent);
+			Assert.Null(client.Session.ConversationNodeId);
+		}
 	}
 }

@@ -1146,6 +1146,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("Id")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint?>("ConditionGoalId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<uint?>("ConditionQuestId")
                         .HasColumnType("INTEGER");
 
@@ -1176,6 +1179,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ConditionGoalId");
 
                     b.HasIndex("NodeId");
 
@@ -5055,6 +5060,11 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationEntry", b =>
                 {
+                    b.HasOne("Faolan.Core.Database.Tables.QuestGoalDefinition", "ConditionGoal")
+                        .WithMany()
+                        .HasForeignKey("ConditionGoalId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.HasOne("Faolan.Core.Database.Tables.ConversationNode", "Node")
                         .WithMany()
                         .HasForeignKey("NodeId")
@@ -5071,6 +5081,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .WithMany()
                         .HasForeignKey("TriggerWorldObjectId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ConditionGoal");
 
                     b.Navigation("Node");
 

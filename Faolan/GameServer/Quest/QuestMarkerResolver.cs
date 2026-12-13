@@ -572,7 +572,65 @@ namespace Faolan.GameServer.Quest
 			if (!_graphs.TryGetValue(npcTemplateId, out var graph))
 				_graphs[npcTemplateId] = graph = await _npcs.GetConversationGraph(npcTemplateId);
 
-			return DialogueGatedGrants(graph.Entries, graph.Edges, context.Quests, context.Character.MapId, context.Character);
+			if (!_dialogueRules.TryGetValue(npcTemplateId, out var rules))
+			{
+				var ids = graph.Entries.Select(e => e.ConditionQuestId).OfType<uint>().Concat(graph.Edges.Select(e => e.GrantQuestId).OfType<uint>()).Distinct().ToArray();
+				_dialogueRules[npcTemplateId] = rules = ((await _world.GetQuestDefinitions(ids)).ToDictionary(d => d.QuestId),
+					await _npcs.GetConversationOptionWithdrawals(npcTemplateId), await _npcs.GetConversationOptionRequirements(npcTemplateId),
+					(await _world.GetFollowUpQuests(ids)).ToHashSet());
+			}
+
+			var options = graph.Entries.Select(e => e.Node?.ContentKey).Concat(graph.Edges.SelectMany(e => new[] { e.From?.ContentKey, e.To?.ContentKey }))
+				.OfType<string>().SelectMany(ConversationService.OptionIdsOf).Distinct();
+			var blocked = ConversationService.BlockedOptions(options, rules.Withdrawals, rules.Requirements, context.Quests);
+
+			var extra = new List<uint>();
+			if (await PastTheGatesGreeting(npcTemplateId, graph.Entries, graph.Edges, rules.Defs, rules.FollowUps, context) is { } pastTheGates)
+				extra.Add(pastTheGates);
+
+			// The greeting the dialogue widens the chosen one to (ConversationService.FullestMenu).
+			var talk = ConversationService.EligibleRoots(Array.FindAll(graph.Entries, e => e.Trigger == ConversationTrigger.Talk), context.Character.MapId);
+			if (talk.Length > 0 && (ConversationService.PickByLatestQuest(talk, context.Quests) ?? Array.Find(talk, r => r.ConditionQuestId == null)) is { Node: not null } chosen)
+			{
+				var edges = graph.Edges.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
+				var fullest = ConversationService.FullestMenu(chosen, talk, edges, rules.Defs, blocked, npcTemplateId, talk[0].NpcName, rules.FollowUps);
+				if (fullest.NodeId != chosen.NodeId)
+					extra.Add(fullest.NodeId);
+			}
+
+			return DialogueGatedGrants(graph.Entries, graph.Edges, context.Quests, context.Character.MapId, context.Character, extra, blocked);
+		}
+
+		// NPC template -> the definitions of its greetings' gate quests and of every quest its dialogue grants, and its
+		// authored option rules. Static data.
+		private readonly ConcurrentDictionary<uint, (IReadOnlyDictionary<uint, QuestDefinition> Defs, ConversationOptionWithdrawal[] Withdrawals,
+			ConversationOptionRequirement[] Requirements, IReadOnlySet<uint> FollowUps)> _dialogueRules =
+			new ConcurrentDictionary<uint, (IReadOnlyDictionary<uint, QuestDefinition>, ConversationOptionWithdrawal[], ConversationOptionRequirement[], IReadOnlySet<uint>)>();
+
+		/// <summary>
+		///     The greeting the conversation serves a player past every state captured for this NPC
+		///     (<c>ConversationService.AnyStateGreeting</c>), or null when it would serve the ordinary pick. The marker walks
+		///     it too, so a giver that greets with an offer the player can take wears the gold marker.
+		/// </summary>
+		private async Task<uint?> PastTheGatesGreeting(uint npcTemplateId, ConversationEntry[] entries, ConversationEdge[] edges,
+			IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlySet<uint> followUps, QuestMarkerContext context)
+		{
+			var talk = ConversationService.EligibleRoots(Array.FindAll(entries, e => e.Trigger == ConversationTrigger.Talk), context.Character.MapId);
+			if (talk.Length == 0 || ConversationService.PickByLatestQuest(talk, context.Quests) != null)
+				return null;
+
+			var gates = talk.Select(r => r.ConditionQuestId).OfType<uint>().ToHashSet();
+			var completedGates = context.Quests.Where(q => q.State == QuestState.Completed && gates.Contains(q.QuestId)).ToArray();
+			if (completedGates.Length == 0)
+				return null;
+
+			var gateDefs = (await _world.GetQuestDefinitions(completedGates.Select(q => q.QuestId).ToArray())).ToDictionary(d => d.QuestId);
+			var completed = completedGates.Where(q => gateDefs.ContainsKey(q.QuestId)).Select(q => (q, gateDefs[q.QuestId]));
+			if (!ConversationService.PastTheGates(talk, completed, npcTemplateId, talk[0].NpcName))
+				return null;
+
+			var judged = QuestOfferBand.JudgedLevels(defs.Values, await context.Memberships(defs.Keys));
+			return ConversationService.AnyStateGreeting(talk, edges, context.Quests.Select(q => q.QuestId).ToHashSet(), defs, judged, context.Character.Level, followUps)?.NodeId;
 		}
 
 		/// <summary>
@@ -586,12 +644,18 @@ namespace Faolan.GameServer.Quest
 		///     an NPC has a first and a repeat one. A grant the graph reaches under no state at all is not reported, so a
 		///     harvest gap leaves the marker as the line rule decides rather than darkening it.
 		/// </remarks>
+		/// <param name="extraOpenings">
+		///     The greetings the dialogue serves in place of the ordinary pick - past every captured state, or widened to the
+		///     fullest menu - walked as openings too.
+		/// </param>
+		/// <param name="blocked">The options the player is not offered, which the walk does not take.</param>
 		internal static IReadOnlySet<uint> DialogueGatedGrants(ConversationEntry[] entries, IReadOnlyCollection<ConversationEdge> edges,
-			IReadOnlyCollection<CharacterQuest> quests, uint? mapId, Character? character = null)
+			IReadOnlyCollection<CharacterQuest> quests, uint? mapId, Character? character = null, IReadOnlyCollection<uint>? extraOpenings = null,
+			IReadOnlySet<uint>? blocked = null)
 		{
-			var byNode = edges.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
+			var graph = new DialogueGraph(entries, edges);
 
-			var everything = Walk(entries.Select(e => e.NodeId), byNode, null);
+			var everything = Walk(entries.Select(e => e.NodeId), graph, null);
 			var roots = ConversationService.EligibleRoots(entries, mapId);
 			var openings = new List<uint>();
 			foreach (var repeat in new[] { false, true })
@@ -603,29 +667,94 @@ namespace Faolan.GameServer.Quest
 					openings.Add(opening.NodeId);
 			}
 
-			everything.ExceptWith(Walk(openings, byNode, quests, character));
+			if (extraOpenings != null)
+				openings.AddRange(extraOpenings);
+
+			everything.ExceptWith(Walk(openings, graph, quests, character, blocked));
 			return everything;
+		}
+
+		/// <summary>
+		///     One NPC's talk graph indexed for the walk: the branches out of each screen, every branch of each option, and
+		///     the menu (ContentKey) each screen displays.
+		/// </summary>
+		private sealed class DialogueGraph
+		{
+			public readonly Dictionary<uint, ConversationEdge[]> ByNode;
+			public readonly Dictionary<uint, ConversationEdge[]> ByOption;
+			public readonly Dictionary<uint, string> Menus = [];
+
+			public DialogueGraph(ConversationEntry[] entries, IReadOnlyCollection<ConversationEdge> edges)
+			{
+				ByNode = edges.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
+				ByOption = edges.GroupBy(e => e.OptionId).ToDictionary(g => g.Key, g => g.ToArray());
+				foreach (var node in entries.Select(e => e.Node).Concat(edges.SelectMany(e => new[] { e.From, e.To })))
+				{
+					if (node?.ContentKey != null)
+						Menus[node.Id] = node.ContentKey;
+				}
+			}
+
+			/// <summary>
+			///     The branches out of <paramref name="node" />, plus, for each option its menu displays that no capture
+			///     clicked there, the branches the dialogue borrows for it from the NPC's other screens.
+			/// </summary>
+			/// <remarks>
+			///     The borrow is the one <c>ConversationService.PickConversationEdge</c> makes, through the same helpers,
+			///     so the marker and the conversation cannot disagree about what a greeting reaches. Sancha is the case:
+			///     her Tortage greeting offers "Time to Pay" (option 14702) but the captures only walked it from her two
+			///     other greetings, so without the borrow her "Bloodlust" (14012) read as out of reach and she wore the
+			///     silver '!' while the dialogue handed it out.
+			/// </remarks>
+			public IEnumerable<ConversationEdge[]> OptionsOf(uint node)
+			{
+				var outgoing = ByNode.GetValueOrDefault(node) ?? [];
+				foreach (var option in outgoing.GroupBy(e => e.OptionId))
+					yield return option.ToArray();
+
+				if (!Menus.TryGetValue(node, out var menu))
+					yield break;
+
+				foreach (var part in menu.Split(','))
+				{
+					if (!part.StartsWith(OptionCategoryPrefix, StringComparison.Ordinal) || !uint.TryParse(part.AsSpan(OptionCategoryPrefix.Length), out var optionId) ||
+					    optionId == 0 || Array.Exists(outgoing, e => e.OptionId == optionId))
+						continue;
+
+					var elsewhere = (ByOption.GetValueOrDefault(optionId) ?? []).Where(e => e.FromNodeId != node).ToArray();
+					var sameMenu = ConversationService.SameMenuBranches(elsewhere, menu);
+					if (sameMenu.Any(e => e.ConditionQuestId != null))
+						yield return [.. sameMenu];
+					else if (ConversationService.BorrowSameOption(elsewhere, menu) is { } borrowed)
+						yield return [borrowed];
+				}
+			}
+
+			private const string OptionCategoryPrefix = "50001:";
 		}
 
 		// Null `quests` walks every branch, gated or not: what the dialogue can give under any quest state, to any
 		// player. With `quests` the walk is the player's own, so a branch gated on another kind of player is not taken.
-		private static HashSet<uint> Walk(IEnumerable<uint> roots, Dictionary<uint, ConversationEdge[]> byNode, IReadOnlyCollection<CharacterQuest>? quests,
-			Character? character = null)
+		private static HashSet<uint> Walk(IEnumerable<uint> roots, DialogueGraph graph, IReadOnlyCollection<CharacterQuest>? quests,
+			Character? character = null, IReadOnlySet<uint>? blocked = null)
 		{
 			var grants = new HashSet<uint>();
 			var seen = new HashSet<uint>();
 			var queue = new Queue<uint>(roots);
 			while (queue.TryDequeue(out var node))
 			{
-				if (!seen.Add(node) || !byNode.TryGetValue(node, out var outgoing))
+				if (!seen.Add(node))
 					continue;
 
-				foreach (var option in outgoing.GroupBy(e => e.OptionId))
+				foreach (var option in graph.OptionsOf(node))
 				{
+					if (blocked != null && option.Length > 0 && blocked.Contains(option[0].OptionId))
+						continue;
+
 					var branches = quests == null
-						? option.ToArray()
+						? option
 						: ConversationService.ForPlayer(option, character);
-					var taken = quests == null || branches.Length == 1
+					IEnumerable<ConversationEdge> taken = quests == null || branches.Length == 1
 						? branches
 						: (ConversationService.PickByLatestQuest(branches, quests) ?? Array.Find(branches, e => e.ConditionQuestId == null)) is { } picked
 							? [picked]

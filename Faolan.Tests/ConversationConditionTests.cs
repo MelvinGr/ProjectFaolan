@@ -62,6 +62,85 @@ namespace Faolan.Tests
 			Assert.Equal(roots, ConversationService.AimedAt(roots, active[1..], 2805, "Tina"));
 		}
 
+		// A finished quest that concerns the NPC counts like an active one: with The Barmaid completed and Alyssa's Red Hand
+		// Guard (13041, goals on a Red Hand Sergeant) active, day Tina greets for The Barmaid, with "[DAY TO NIGHT]", not
+		// with the Nadini screen a capture caught while 13041 was open.
+		[Fact]
+		public void AimedAt_CountsACompletedQuestThatConcernsThisNpc()
+		{
+			var nadini = Root(1, 4020, 13041);
+			var dayToNight = new ConversationEntry { Id = 2, NpcTemplateId = 2805, NpcName = "Tina", MapId = 4020, ConditionQuestId = 10287, ConditionQuestState = QuestState.Completed };
+			ConversationEntry[] roots = [nadini, dayToNight];
+			(CharacterQuest, QuestDefinition)[] held =
+			[
+				(new CharacterQuest { QuestId = 10287, State = QuestState.Completed }, new QuestDefinition { QuestId = 10287, Goals = [new QuestGoalDefinition { GoalId = 7363, TargetName = "Tina", TargetTemplateId = 2805 }] }),
+				(new CharacterQuest { QuestId = 13041 }, new QuestDefinition { QuestId = 13041, Goals = [new QuestGoalDefinition { GoalId = 4833, TargetName = "Red Hand Sergeant", TargetTemplateId = 11771 }] })
+			];
+
+			Assert.Equal([2u], ConversationService.AimedAt(roots, held, 2805, "Tina").Select(r => r.Id));
+		}
+
+		// Alyssa's greetings are gated on her own quests and on two that only happened to be active when she was captured,
+		// Paranoia (11176, a goal on Arias) and The Barmaid (10287, goals on Tina). Finishing those leaves a player before
+		// her chain, who still gets her default greeting; finishing one of her own (Report back to Alyssa, 13031) puts the
+		// player past everything captured for her.
+		[Fact]
+		public void PastTheGates_CountsOnlyAQuestThatConcernsThisNpc()
+		{
+			ConversationEntry[] roots = [Root(1, 4020, 11176), Root(2, 4020, 10287), Root(3, 4020, 13031), Root(4, 4020, null)];
+			(CharacterQuest, QuestDefinition) Done(uint quest, string target, uint template) =>
+				(new CharacterQuest { QuestId = quest, State = QuestState.Completed },
+				 new QuestDefinition { QuestId = quest, Goals = [new QuestGoalDefinition { GoalId = quest, TargetName = target, TargetTemplateId = template }] });
+
+			Assert.False(ConversationService.PastTheGates(roots, [Done(11176, "Arias", 8289), Done(10287, "Tina", 2805)], 13457, "Alyssa"));
+			Assert.True(ConversationService.PastTheGates(roots, [Done(11176, "Arias", 8289), Done(13031, "Alyssa", 13457)], 13457, "Alyssa"));
+			Assert.True(ConversationService.PastTheGates(roots, [Done(13031, "Alyssa", 0)], 13457, "Alyssa"));
+		}
+
+		// The Barmaid (10287) asks Tina two things: take Laranga's letter (goal 400, phase 1), then tell about Nadini (goal
+		// 7363, phase 2). Its quest-gated root is the letter greeting; the root authored on goal 7363 replaces it once the
+		// letter is handed over, and does not apply before.
+		[Fact]
+		public void AtCurrentGoal_ServesTheGreetingOfTheGoalThePlayerIsOn()
+		{
+			var letter = Root(1, 4020, 10287);
+			var nadini = Root(2, 4020, 10287);
+			nadini.ConditionGoalId = 7363;
+			var unrelated = Root(3, 4020, 13041);
+			ConversationEntry[] roots = [letter, nadini, unrelated];
+			var barmaid = new QuestDefinition
+			{
+				QuestId = 10287,
+				Goals =
+				[
+					new QuestGoalDefinition { GoalId = 400, Phase = 1, Sequence = 1, RequiredCount = 1, TargetName = "Tina" },
+					new QuestGoalDefinition { GoalId = 7363, Phase = 2, Sequence = 2, RequiredCount = 1, TargetName = "Tina" }
+				]
+			};
+			(CharacterQuest, QuestDefinition)[] beforeLetter = [(new CharacterQuest { QuestId = 10287, GoalProgress = 0, GoalRequired = 1 }, barmaid)];
+			(CharacterQuest, QuestDefinition)[] afterLetter = [(new CharacterQuest { QuestId = 10287, GoalProgress = 1, GoalRequired = 1 }, barmaid)];
+			CharacterQuestGoal[] none = [];
+
+			Assert.Equal([1u, 3u], ConversationService.AtCurrentGoal(roots, beforeLetter, none).Select(r => r.Id));
+			Assert.Equal([2u, 3u], ConversationService.AtCurrentGoal(roots, afterLetter, none).Select(r => r.Id));
+
+			// Told about Nadini too: no goal of the quest is current, so the plain quest gate answers again.
+			CharacterQuestGoal[] told = [new CharacterQuestGoal { QuestId = 10287, GoalId = 7363, Progress = 1 }];
+			Assert.Equal([1u, 3u], ConversationService.AtCurrentGoal(roots, afterLetter, told).Select(r => r.Id));
+
+			// Without the quest, a goal-gated root never applies.
+			Assert.Equal([1u, 3u], ConversationService.AtCurrentGoal(roots, [], none).Select(r => r.Id));
+		}
+
+		// The goal joins a root's derived id only when set, so every harvested root keeps its key.
+		[Fact]
+		public void RootId_ChangesOnlyWhenAGoalIsSet()
+		{
+			var quest = ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, 10287, QuestState.Active, null, 4020);
+			Assert.Equal(quest, ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, 10287, QuestState.Active, null, 4020, null));
+			Assert.NotEqual(quest, ConversationEntry.ComputeId(2805, ConversationTrigger.Talk, null, 10287, QuestState.Active, null, 4020, 7363));
+		}
+
 		private static ConversationEntry Root(uint id, uint? mapId, uint? quest)
 		{
 			return new ConversationEntry

@@ -639,6 +639,10 @@ namespace Faolan.Core.Database
 			// unknown", not delete the dialogue (see ConversationEntry.TriggerWorldObjectId).
 			modelBuilder.Entity<ConversationEntry>().HasOne(e => e.TriggerWorldObject).WithMany().OnDelete(DeleteBehavior.SetNull);
 
+			// A goal-gated root goes with its goal: the goal is part of its derived Id, so a root that lost it would no
+			// longer match its own key, and without the goal it duplicates the quest-gated root it refines.
+			modelBuilder.Entity<ConversationEntry>().HasOne(e => e.ConditionGoal).WithMany().OnDelete(DeleteBehavior.Cascade);
+
 			// A follow pair has both ends pointing at NpcTemplate, so the pairing has to be named explicitly - EF
 			// cannot tell which FK backs which navigation on its own. Cascade from the follower (its rows are its own)
 			// and from the leader too: a pair whose leader is gone describes nothing.

@@ -156,20 +156,27 @@ namespace Faolan.GameServer.Dialogue
 		/// <summary>
 		///     The player picked option <paramref name="answerIndex" /> in the active conversation: resolves it to the
 		///     option's own LDB id on the screen last sent, takes the edge that option opens, and serves where it lands. A
-		///     branch the captures never walked closes the window gracefully so the client never hangs. A no-op when no
-		///     conversation is active.
+		///     branch the captures never walked closes the window gracefully so the client never hangs. An answer with no
+		///     conversation behind it closes the window it came from, for the same reason.
 		/// </summary>
 		/// <remarks>
 		///     The index is resolved against the screen actually on the player's display and is never persisted. The same
 		///     screen offers different option lists in different quest states - Casilda's greeting has six - so an index
 		///     means six different things while the option's string id means one.
 		/// </remarks>
-		public async Task AdvanceConversation(INetworkClient client, uint answerIndex)
+		public async Task AdvanceConversation(INetworkClient client, uint answerIndex, uint answeredNpcHandle = 0)
 		{
 			// An active conversation means both slots are set; guarding them here states that invariant once rather than
 			// defaulting each further down, where a 0 handle would silently address the wrong NPC.
 			if (client.Session.ConversationNodeId is not { } fromNodeId || client.Session.ConversationNpcHandle is not { } npcHandle)
+			{
+				// The client still shows a window and waits for the answer's reply; ignoring it leaves the player locked in
+				// the dialogue. Close the window the answer names.
+				_logger.LogInformation("Conversation: answer {Index} to NPC 0x{Npc:X} with no conversation open; closing its window.", answerIndex, answeredNpcHandle);
+				if (answeredNpcHandle != 0)
+					await SendConversationClose(client, answeredNpcHandle);
 				return;
+			}
 
 			var npcName = client.Session.ConversationNpcName;
 			if (client.Session.ConversationOptions.Count <= answerIndex)
@@ -332,10 +339,18 @@ namespace Faolan.GameServer.Dialogue
 				eligible = roots; // the captures only ever caught this NPC on the other meeting - serve what we have
 
 			// A greeting gated on a quest that has business with this NPC beats one gated on a quest that merely happened to
-			// be active when it was captured (AimedAt).
-			var opening = PickByLatestQuest(character == null
-				? eligible
-				: AimedAt(eligible, await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active), npcTemplateId, roots[0].NpcName), quests);
+			// be open when it was captured (AimedAt).
+			// A greeting gated on a goal of a quest serves only while that goal is current (AtCurrentGoal).
+			ConversationEntry? opening;
+			if (character == null)
+				opening = PickByLatestQuest(eligible, quests);
+			else
+			{
+				var held = await _database.GetCharacterQuestsWithDefinitions(character.Id);
+				var active = held.Where(q => q.Quest.State == QuestState.Active).ToArray();
+				var atGoal = AtCurrentGoal(eligible, active, await _database.GetCharacterQuestGoals(character.Id));
+				opening = PickByLatestQuest(AimedAt(atGoal, held, npcTemplateId, roots[0].NpcName), quests);
+			}
 			if (opening == null)
 			{
 				// No gate matched. For an NPC whose greetings are quest-gated, that means the player is in a state no
@@ -352,10 +367,25 @@ namespace Faolan.GameServer.Dialogue
 				//
 				// Scoped to NPCs that have a gate: the 107 NPCs whose only root is unconditional are unaffected, and
 				// their one greeting really is for everyone. 10 NPCs carry both shapes and are the ones this covers.
-				var pastTheGates = Array.Exists(eligible,
-					r => r.ConditionQuestId is { } gate && quests.Any(q => q.QuestId == gate && q.State == QuestState.Completed));
+				//
+				// And only a gate on a quest that concerns this NPC counts, the same test AimedAt applies. A gate can be
+				// a quest that merely happened to be active when the greeting was captured: Alyssa's greetings are gated
+				// on Paranoia (11176) and The Barmaid (10287), neither of which has a goal on her, and a player who has
+				// finished both but never taken her Red Hand Guard (13041) is a player before her chain, whom retail
+				// greets with the "[DRY TIMES]" offer (a level 1-10 barbarian capture, frame 37757).
+				var pastTheGates = character != null && PastTheGates(eligible,
+					(await _database.GetCharacterQuestsWithDefinitions(character.Id)).Where(q => q.Quest.State == QuestState.Completed), npcTemplateId, roots[0].NpcName);
 
-				if (pastTheGates)
+				// Retail never leaves a quest giver mute: past every captured state, Laranga still greets and offers what the
+				// player can take. A greeting whose every option is an offer they can take or one already used up serves
+				// that, trimmed like any other (AnyStateGreeting).
+				if (pastTheGates && character != null && await AnyStateGreeting(eligible, npcTemplateId, character) is { } fallback)
+				{
+					_logger.LogInformation("Conversation: npc={Name} ({Template}) is past its captured states; serving greeting 0x{Node:X8} of offers alone.", roots[0].NpcName,
+						npcTemplateId, fallback.NodeId);
+					opening = fallback;
+				}
+				else if (pastTheGates)
 				{
 					_logger.LogInformation("Conversation: npc={Name} ({Template}) has quest-gated greetings but none match this player's state - no capture of it, so nothing is served.",
 						roots[0].NpcName, npcTemplateId);
@@ -365,20 +395,32 @@ namespace Faolan.GameServer.Dialogue
 
 					return null;
 				}
-
-				opening = Array.Find(eligible, r => r.ConditionQuestId == null);
+				else
+					opening = Array.Find(eligible, r => r.ConditionQuestId == null);
 			}
 
 			if (opening == null)
 				return null;
 
+			if (character != null)
+				opening = await FullestMenu(opening, eligible, quests, npcTemplateId, roots[0].NpcName);
+
 			if (opening.ConditionQuestId != null)
 				_logger.LogInformation("Conversation: npc={Name} ({Template}) opened its {Trigger} root gated on quest {Quest} {State}.", opening.NpcName, npcTemplateId, trigger,
 					opening.ConditionQuestId, opening.ConditionQuestState);
 
+			if (trigger == ConversationTrigger.Talk && await _database.RotatesGreeting(npcTemplateId))
+				RotateGreetingLine(opening.Node, roots.Select(r => r.Node), Random.Shared);
+
 			await ServeScreen(client, opening.Node, npcHandle);
 			return opening;
 		}
+
+		/// <summary>
+		///     A greeting slower than this is logged as a warning, so a talk that seems to hang can be told apart from one
+		///     the server never answered.
+		/// </summary>
+		private const int SlowGreetingMs = 250;
 
 		/// <summary>
 		///     Starts an NPC conversation from its greeting: routes by the clicked NPC's stable template id - handles are
@@ -415,24 +457,18 @@ namespace Faolan.GameServer.Dialogue
 				return true;
 			}
 
-			// Absorb the reflexive greeting the client re-fires right after a close: it keeps the NPC targeted and
-			// re-talks with no new SelectDeselect. Suppressed until the player re-selects the NPC, so a deliberate
-			// re-talk still opens. This is what makes an unknown path exit and stay exited rather than instantly
-			// re-triggering.
-			if (clickedNpcHandle != 0 && client.Session.ConversationEndedNpcHandle == clickedNpcHandle)
-			{
-				_logger.LogInformation("Conversation: suppressed the reflexive post-close greeting for NPC 0x{NpcTemplate:X} (re-select to talk again).", clickedNpcHandle);
-				return true;
-			}
-
 			if (!client.Session.SpawnedNpcTemplatesByHandle.TryGetValue(clickedNpcHandle, out var npcTemplateId))
 				return false; // unknown NPC (not spawned this session) -> create-world scripted intro fallback
 
 			// Pick the greeting in the player's current, pre-completion quest state so a talk stage shows its own
 			// dialogue: Casilda's "I'll protect you now" one-off is gated on HasQuest(13480), so it must be picked while
 			// 13480 is still active.
+			var clock = System.Diagnostics.Stopwatch.StartNew();
 			if (await OpenRoot(client, npcTemplateId, ConversationTrigger.Talk, null, clickedNpcHandle) is not { } opened)
 				return false;
+
+			if (clock.ElapsedMilliseconds >= SlowGreetingMs)
+				_logger.LogWarning("Conversation: greeting for NPC 0x{Npc:X} (template {Template}) took {Ms} ms to serve.", clickedNpcHandle, npcTemplateId, clock.ElapsedMilliseconds);
 
 			// Serve first, complete after. Both quest-completion paths run here, once the text is on the wire, because
 			// that is the order retail sends them in. Two independent captures agree, on different characters and
@@ -641,14 +677,150 @@ namespace Faolan.GameServer.Dialogue
 
 		/// <summary>
 		///     The options of a screen the player is not offered now: offers of quests already held
-		///     (<see cref="SpentOffers" />) or too far above the player's level (<see cref="OffersAboveLevel" />).
+		///     (<see cref="SpentOffers" />) or above the player's level (<see cref="OffersAboveLevel" />), and options the NPC
+		///     withdraws or holds back at the player's quest state (<see cref="BlockedOptions" />).
 		/// </summary>
-		private async Task<IReadOnlySet<uint>> UnavailableOffersFor(Character character, uint nodeId, IReadOnlyList<uint> offered)
+		private async Task<IReadOnlySet<uint>> UnavailableOffersFor(Character character, ConversationNode node, IReadOnlyList<uint> offered)
 		{
-			var held = (await _database.GetCharacterQuests(character.Id)).Select(q => q.QuestId).ToHashSet();
+			var nodeId = node.Id;
+			var edges = await OfferGraphBelow(nodeId);
+			var quests = await _database.GetCharacterQuests(character.Id);
+			var held = quests.Select(q => q.QuestId).ToHashSet();
+			var unavailable = new HashSet<uint>(SpentOffers(nodeId, offered, edges, held));
+			unavailable.UnionWith(BlockedOptions(offered, await _database.GetConversationOptionWithdrawals(node.NpcTemplateId),
+				await _database.GetConversationOptionRequirements(node.NpcTemplateId), quests));
 
-			// The branches below this screen, a breadth-first load bounded well past any captured pitch (the deepest is
-			// four screens) so a cyclic graph cannot run away.
+			// An option this screen displays but no capture clicked here is answered with its branch from another screen of
+			// the NPC (GetSameOptionEdgesElsewhere), so its offer is judged by that branch's grants.
+			var here = edges.GetValueOrDefault(nodeId) ?? [];
+			var borrowed = offered.Where(o => o != 0 && !Array.Exists(here, e => e.OptionId == o)).ToArray();
+			if (borrowed.Length > 0)
+			{
+				var (_, graph) = await _database.GetConversationGraph(node.NpcTemplateId);
+				var borrowedGrants = borrowed.ToDictionary(o => o, o => OptionGrants(graph, o));
+				var ids = borrowedGrants.Values.SelectMany(g => g).Distinct().ToArray();
+				var judged = await JudgedOfferLevels(ids);
+				foreach (var (option, grants) in borrowedGrants)
+				{
+					if (grants.Count > 0 && grants.All(q => held.Contains(q) ||
+					                                        (judged.TryGetValue(q, out var level) && QuestOfferBand.Above(character.Level, level))))
+						unavailable.Add(option);
+				}
+			}
+
+			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
+			if (granted.Length > 0)
+			{
+				// Only the quests QuestOfferBand judges are held back by level: a chain step, a Destiny quest or a quest of an
+				// uncaptured line is offered far above the player.
+				unavailable.UnionWith(OffersAboveLevel(nodeId, offered, edges, await JudgedOfferLevels(granted), character.Level));
+			}
+
+			return unavailable;
+		}
+
+		/// <summary>The level of each of <paramref name="questIds" /> that <see cref="QuestOfferBand" /> judges.</summary>
+		private async Task<Dictionary<uint, uint>> JudgedOfferLevels(IReadOnlyCollection<uint> questIds)
+		{
+			var lines = await _database.GetQuestLineMembership(questIds);
+			return QuestOfferBand.JudgedLevels(await _database.GetQuestDefinitions([.. questIds]),
+				lines.ToDictionary(l => l.Key, l => (QuestLineMembership?)l.Value));
+		}
+
+		/// <summary>
+		///     For an NPC that draws its greeting line at random (<see cref="RotatingGreeting" />), swaps the line of the
+		///     greeting about to be served for one drawn evenly from the distinct lines of its greetings, leaving the menu
+		///     as it is. The line is the first category-50002 screen; its parameters are the session slots, which every
+		///     greeting line carries alike.
+		/// </summary>
+		/// <param name="opening">The greeting to serve, loaded for this conversation only: it is changed in place.</param>
+		internal static void RotateGreetingLine(ConversationNode opening, IEnumerable<ConversationNode> greetings, Random rng)
+		{
+			var target = LineOf(opening);
+			if (target == null)
+				return;
+
+			var lines = greetings.Select(LineOf).OfType<ConversationScreen>().DistinctBy(s => s.ScreenId).OrderBy(s => s.ScreenId).ToArray();
+			if (lines.Length < 2)
+				return;
+
+			var drawn = lines[rng.Next(lines.Length)];
+			target.ScreenId = drawn.ScreenId;
+			target.Key = drawn.Key;
+			target.Knubot = drawn.Knubot;
+			target.Antitag = drawn.Antitag;
+			target.Parameters = drawn.Parameters;
+
+			static ConversationScreen? LineOf(ConversationNode node) => node.Packets
+				.OrderBy(p => p.Sequence)
+				.SelectMany(p => p.Screens.OrderBy(s => s.Sequence))
+				.FirstOrDefault(s => s.Category == NpcLineCategory);
+		}
+
+		/// <summary>The LDB category of an NPC's spoken line in a screen (a ContentKey's <c>50002:N</c>).</summary>
+		private const uint NpcLineCategory = 50002;
+
+		/// <summary>
+		///     The offered options a <see cref="ConversationOptionWithdrawal" /> takes away: the player holds its quest in its
+		///     state. A greeting is one captured menu, so it carries options the capturing player still had; Laranga's "I'm
+		///     looking for Nadini." rides on greetings captured before the quest Nadini was done.
+		/// </summary>
+		/// <summary>
+		///     The options the player is not offered at their quest state: those a <see cref="ConversationOptionWithdrawal" />
+		///     takes away (<see cref="WithdrawnOptions" />), and those a <see cref="ConversationOptionRequirement" /> holds
+		///     back until a quest they have not taken.
+		/// </summary>
+		internal static IReadOnlySet<uint> BlockedOptions(IEnumerable<uint> options, IEnumerable<ConversationOptionWithdrawal> withdrawals,
+			IEnumerable<ConversationOptionRequirement> requirements, IReadOnlyCollection<CharacterQuest> quests)
+		{
+			var offered = options.ToList();
+			var blocked = new HashSet<uint>(WithdrawnOptions(offered, withdrawals, quests));
+			foreach (var option in requirements.GroupBy(r => r.OptionId))
+			{
+				if (offered.Contains(option.Key) && !option.Any(r => quests.Any(q => q.QuestId == r.QuestId && (!r.AfterFirstGoal || PastFirstGoal(q)))))
+					blocked.Add(option.Key);
+			}
+
+			return blocked;
+		}
+
+		/// <summary>
+		///     Whether a quest's offer can stand on a menu by itself: it starts its own chain, or has no recorded chain and no
+		///     quest names it as its successor. Spirited Away (11177) has no recorded chain but follows Paranoia (11176), and
+		///     night Tina's "Arias never made it to the harbor." that leads to it must not reach a player still sneaking after
+		///     Arias.
+		/// </summary>
+		/// <param name="followUps">The quests another quest names as its successor (<c>GetFollowUpQuests</c>).</param>
+		internal static bool StartsAChain(QuestDefinition def, IReadOnlySet<uint>? followUps)
+		{
+			return def.ChainHeadQuestId == def.QuestId || (def.ChainHeadQuestId == 0 && followUps?.Contains(def.QuestId) != true);
+		}
+
+		/// <summary>
+		///     Whether a held quest's first goal is met: its progress, which the quest row carries for that goal, has reached
+		///     the count, or the quest is done.
+		/// </summary>
+		private static bool PastFirstGoal(CharacterQuest quest)
+		{
+			return quest.State == QuestState.Completed || quest.GoalProgress >= Math.Max(quest.GoalRequired, 1);
+		}
+
+		internal static IEnumerable<uint> WithdrawnOptions(IReadOnlyList<uint> offered, IEnumerable<ConversationOptionWithdrawal> withdrawals,
+			IEnumerable<CharacterQuest> quests)
+		{
+			var states = quests.GroupBy(q => q.QuestId).ToDictionary(g => g.Key, g => g.Select(q => q.State).ToHashSet());
+			return withdrawals
+				.Where(w => offered.Contains(w.OptionId) && states.TryGetValue(w.QuestId, out var s) && s.Contains(w.QuestState))
+				.Select(w => w.OptionId)
+				.Distinct();
+		}
+
+		/// <summary>
+		///     The branches below a screen, a breadth-first load bounded well past any captured pitch (the deepest is four
+		///     screens) so a cyclic graph cannot run away.
+		/// </summary>
+		private async Task<Dictionary<uint, ConversationEdge[]>> OfferGraphBelow(uint nodeId)
+		{
 			var edges = new Dictionary<uint, ConversationEdge[]>();
 			var queue = new Queue<uint>([nodeId]);
 			while (queue.Count > 0 && edges.Count < MaxOfferScreens)
@@ -662,23 +834,7 @@ namespace Faolan.GameServer.Dialogue
 					queue.Enqueue(e.ToNodeId);
 			}
 
-			var unavailable = new HashSet<uint>(SpentOffers(nodeId, offered, edges, held));
-
-			// Only the quests QuestOfferBand judges are held back by level: a chain step, a Destiny quest or a quest of an
-			// uncaptured line is offered far above the player.
-			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
-			if (granted.Length > 0)
-				unavailable.UnionWith(OffersAboveLevel(nodeId, offered, edges, await JudgedOfferLevels(granted), character.Level));
-
-			return unavailable;
-		}
-
-		/// <summary>The level of each of <paramref name="questIds" /> that <see cref="QuestOfferBand" /> judges.</summary>
-		private async Task<Dictionary<uint, uint>> JudgedOfferLevels(IReadOnlyCollection<uint> questIds)
-		{
-			var lines = await _database.GetQuestLineMembership(questIds);
-			return QuestOfferBand.JudgedLevels(await _database.GetQuestDefinitions([.. questIds]),
-				lines.ToDictionary(l => l.Key, l => (QuestLineMembership?)l.Value));
+			return edges;
 		}
 
 		/// <summary>
@@ -771,39 +927,9 @@ namespace Faolan.GameServer.Dialogue
 		internal static IReadOnlySet<uint> SpentOffers(uint nodeId, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges, IReadOnlySet<uint> held)
 		{
 			var spent = new HashSet<uint>();
-			if (!edges.TryGetValue(nodeId, out var outOfScreen))
-				return spent;
-
 			foreach (var option in offered.Distinct())
 			{
-				if (option == 0)
-					continue;
-
-				var grants = new HashSet<uint>();
-				var detour = false;
-				var seen = new HashSet<uint>();
-				var queue = new Queue<ConversationEdge>(outOfScreen.Where(e => e.OptionId == option));
-				while (queue.Count > 0 && !detour)
-				{
-					var e = queue.Dequeue();
-					if (e.GrantQuestId is { } grant)
-						grants.Add(grant);
-					if (!seen.Add(e.ToNodeId) || !edges.TryGetValue(e.ToNodeId, out var below))
-						continue;
-
-					foreach (var next in below)
-					{
-						if (next.OptionId != 0 && next.OptionId != option && offered.Contains(next.OptionId))
-						{
-							detour = true;
-							break;
-						}
-
-						queue.Enqueue(next);
-					}
-				}
-
-				if (!detour && grants.Count > 0 && grants.All(held.Contains))
+				if (OfferGrants(nodeId, option, offered, edges) is { Count: > 0 } grants && grants.All(held.Contains))
 					spent.Add(option);
 			}
 
@@ -833,7 +959,47 @@ namespace Faolan.GameServer.Dialogue
 		}
 
 		/// <summary>
-		///     The roots gated on an active quest with a goal aimed at this NPC, when there are any; otherwise all of them.
+		///     The roots that apply at the player's current goals: a goal-gated root (<c>ConversationEntry.ConditionGoalId</c>)
+		///     only while its goal is current, and where one applies, the roots gated on the same quest state without a goal
+		///     drop out.
+		/// </summary>
+		/// <remarks>
+		///     One quest can ask one NPC two things, and the quest state alone cannot tell the visits apart: The Barmaid
+		///     (10287) has Tina take Laranga's letter and then tell about Nadini. Its quest-gated root is the letter
+		///     greeting, so without the goal gate a player who has handed the letter over is offered it again. A goal is
+		///     current while it is unfinished and every goal of an earlier phase is finished; the primary goal's progress
+		///     is on the CharacterQuest row and the others' on CharacterQuestGoal rows, as the progression engine keeps them.
+		/// </remarks>
+		internal static ConversationEntry[] AtCurrentGoal(ConversationEntry[] roots, IReadOnlyCollection<(CharacterQuest Quest, QuestDefinition Def)> active,
+			IReadOnlyCollection<CharacterQuestGoal> goalRows)
+		{
+			var applying = Array.FindAll(roots, r => r.ConditionGoalId is not { } goal || IsCurrentGoal(r.ConditionQuestId, goal, active, goalRows));
+			var refined = applying.Where(r => r.ConditionGoalId != null).Select(r => (r.ConditionQuestId, r.ConditionQuestState)).ToHashSet();
+			return Array.FindAll(applying, r => r.ConditionGoalId != null || !refined.Contains((r.ConditionQuestId, r.ConditionQuestState)));
+		}
+
+		private static bool IsCurrentGoal(uint? questId, uint goalId, IReadOnlyCollection<(CharacterQuest Quest, QuestDefinition Def)> active,
+			IReadOnlyCollection<CharacterQuestGoal> goalRows)
+		{
+			var (quest, def) = active.FirstOrDefault(q => q.Quest.QuestId == questId);
+			var goal = def?.Goals.FirstOrDefault(g => g.GoalId == goalId);
+			if (quest == null || def == null || goal == null)
+				return false;
+
+			var primary = QuestProgress.InPlayOrder(def.Goals).First();
+			bool Done(QuestGoalDefinition g)
+			{
+				return g.GoalId == primary.GoalId
+					? quest.GoalProgress >= Math.Max(quest.GoalRequired, 1)
+					: (goalRows.FirstOrDefault(r => r.QuestId == quest.QuestId && r.GoalId == g.GoalId)?.Progress ?? 0) >= Math.Max(g.RequiredCount, 1);
+			}
+
+			return !Done(goal) && def.Goals.Where(g => g.Phase < goal.Phase && !g.Partial).All(Done);
+		}
+
+		/// <summary>
+		///     The roots gated on a quest with a goal aimed at this NPC, in the state the player holds it in, when there are
+		///     any; otherwise all of them.
 		/// </summary>
 		/// <remarks>
 		///     The importer gates a greeting on the quest state it was captured in, which includes quests that have nothing
@@ -842,17 +1008,247 @@ namespace Faolan.GameServer.Dialogue
 		///     Bushwhacking from Laranga before delivering his letter holds it more recently than The Barmaid (10287), and
 		///     the latest-quest rule then served that greeting, which has no "Are you Tina?" and so no way to hand the
 		///     letter over. The Barmaid's goals are all on Tina, so its greeting is the one for this visit.
+		///     <para>
+		///         A finished quest counts the same way. Once The Barmaid is completed, day Tina offers "[DAY TO NIGHT]" on
+		///         every visit (a level 1-10 barbarian capture, frame 63581), and that greeting must beat one gated on
+		///         Alyssa's Red Hand Guard (13041) being active, which a capture caught alongside the Nadini question.
+		///     </para>
 		/// </remarks>
-		internal static ConversationEntry[] AimedAt(ConversationEntry[] roots, IEnumerable<(CharacterQuest Quest, QuestDefinition Def)> active, uint npcTemplateId, string npcName)
+		internal static ConversationEntry[] AimedAt(ConversationEntry[] roots, IEnumerable<(CharacterQuest Quest, QuestDefinition Def)> held, uint npcTemplateId, string npcName)
 		{
-			var aimed = active.Where(q => q.Def.Goals.Any(g => g.TargetTemplateId == npcTemplateId ||
-			                                                   (g.TargetTemplateId is null or 0 && string.Equals(g.TargetName, npcName, StringComparison.OrdinalIgnoreCase))))
-				.Select(q => q.Quest.QuestId)
+			var aimed = held.Where(q => Concerns(q.Def, npcTemplateId, npcName))
+				.Select(q => (q.Quest.QuestId, q.Quest.State))
 				.ToHashSet();
-			var forThisNpc = Array.FindAll(roots, r => r.ConditionQuestId is { } gate && r.ConditionQuestState == QuestState.Active && aimed.Contains(gate));
+			var forThisNpc = Array.FindAll(roots, r => r.ConditionQuestId is { } gate && r.ConditionQuestState is { } state && aimed.Contains((gate, state)));
 			return forThisNpc.Length > 0
 				? forThisNpc
 				: roots;
+		}
+
+		/// <summary>
+		///     The fullest captured variant of a greeting that was chosen by default or by a quest with no business with
+		///     this NPC: another such root whose options include every one of the chosen root's that the player can be
+		///     offered, and add only offers of quests that start a chain or have no recorded chain. Its offers are then trimmed per player
+		///     (<see cref="UnavailableOffersFor" />).
+		/// </summary>
+		/// <remarks>
+		///     Retail builds a quest giver's menu from the quests the player can take, and each capture caught one state of
+		///     it. Idogbe offers "Hurt by the blockade, friend?" (14792), "You look thoughtful, merchant." (14795), both, or
+		///     neither, by level and by what is already taken (a level 10-13 capture shows both); Laranga, once The Pict
+		///     Threat is taken, still offers The Unwritten Law (a level 1-10 barbarian capture, frame 47621), though the
+		///     greeting stored for that state has only "Goodbye!". The variants were stored under whatever quest happened to
+		///     be open, so the one a gate picks is an accident of the capture; the fullest one, trimmed, is what retail
+		///     shows. Only chain-start offers may be added, because a follow-up quest's offer waits on its predecessor, which
+		///     the trim does not check, and an offer the captures show waiting on another quest says so in a
+		///     <see cref="ConversationOptionRequirement" />. A greeting chosen by a gate on a quest that concerns this NPC,
+		///     or on a goal, is served as chosen.
+		/// </remarks>
+		private async Task<ConversationEntry> FullestMenu(ConversationEntry opening, ConversationEntry[] eligible, IReadOnlyCollection<CharacterQuest> quests,
+			uint npcTemplateId, string npcName)
+		{
+			if (eligible.Length < 2 || opening.ConditionGoalId != null)
+				return opening;
+
+			var (_, graph) = await _database.GetConversationGraph(npcTemplateId);
+			var edges = graph.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
+			var ids = eligible.Select(r => r.ConditionQuestId).OfType<uint>().Concat(graph.Select(e => e.GrantQuestId).OfType<uint>()).Distinct().ToArray();
+			var defs = (await _database.GetQuestDefinitions(ids)).ToDictionary(d => d.QuestId);
+			var blocked = BlockedOptions(eligible.SelectMany(r => OptionIdsOf(r.Node.ContentKey)).Distinct(),
+				await _database.GetConversationOptionWithdrawals(npcTemplateId), await _database.GetConversationOptionRequirements(npcTemplateId), quests);
+			var followUps = (await _database.GetFollowUpQuests(ids)).ToHashSet();
+
+			var best = FullestMenu(opening, eligible, edges, defs, blocked, npcTemplateId, npcName, followUps);
+			if (best != opening)
+				_logger.LogInformation("Conversation: npc={Name} ({Template}) serves its fuller greeting 0x{Node:X8} in place of 0x{Chosen:X8}.", npcName, npcTemplateId, best.NodeId,
+					opening.NodeId);
+
+			return best;
+		}
+
+		/// <summary>
+		///     The choice <see cref="FullestMenu(ConversationEntry, ConversationEntry[], IReadOnlyCollection{CharacterQuest}, uint, string)" />
+		///     makes, over loaded data, so the quest marker makes the same one (<c>QuestMarkerResolver</c>).
+		/// </summary>
+		/// <param name="edges">The NPC's branches by the screen they leave.</param>
+		/// <param name="defs">The definitions of the greetings' gate quests and of every quest the NPC grants.</param>
+		/// <param name="blocked">The options the player is not offered (<see cref="BlockedOptions" />).</param>
+		internal static ConversationEntry FullestMenu(ConversationEntry opening, ConversationEntry[] eligible, IReadOnlyDictionary<uint, ConversationEdge[]> edges,
+			IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlySet<uint> blocked, uint npcTemplateId, string npcName, IReadOnlySet<uint>? followUps = null)
+		{
+			if (eligible.Length < 2 || opening.ConditionGoalId != null)
+				return opening;
+
+			bool Incidental(ConversationEntry r)
+			{
+				return r.ConditionGoalId == null &&
+				       (r.ConditionQuestId is not { } quest || !defs.TryGetValue(quest, out var def) || !Concerns(def, npcTemplateId, npcName));
+			}
+
+			if (!Incidental(opening))
+				return opening;
+
+			var mine = OptionIdsOf(opening.Node.ContentKey).Where(o => !blocked.Contains(o)).ToList();
+			var everyEdge = new Lazy<ConversationEdge[]>(() => edges.Values.SelectMany(es => es).ToArray());
+			var best = opening;
+			var bestCount = mine.Count;
+			foreach (var other in eligible)
+			{
+				if (other.NodeId == best.NodeId || !Incidental(other))
+					continue;
+
+				var all = OptionIdsOf(other.Node.ContentKey);
+				var theirs = all.Where(o => !blocked.Contains(o)).ToList();
+				if (theirs.Count <= bestCount || !mine.All(theirs.Contains))
+					continue;
+
+				// An option the greeting displays but no capture clicked there is answered with its branch from another of
+				// the NPC's screens, as the dialogue does when it is clicked (GetSameOptionEdgesElsewhere).
+				var below = edges.GetValueOrDefault(other.NodeId) ?? [];
+				var added = theirs.Except(mine)
+					.Select(o => Array.Exists(below, e => e.OptionId == o) ? OfferGrants(other.NodeId, o, all, edges) : OptionGrants(everyEdge.Value, o))
+					.ToArray();
+				if (added.Any(g => g is not { Count: > 0 }))
+					continue;
+
+				// A quest with no recorded chain (ChainHeadQuestId 0) is offered like a chain start, as AnyStateGreeting does:
+				// Brutal Pirates (14013) has none and sits on Laranga's fresh menus beside chain starts.
+				if (added.SelectMany(g => g!).Distinct().Any(q => !defs.TryGetValue(q, out var d) || !StartsAChain(d, followUps)))
+					continue;
+
+				best = other;
+				bestCount = theirs.Count;
+			}
+
+			return best;
+		}
+
+		/// <summary>
+		///     A greeting fit for a player past every state captured for this NPC: one whose options are all quest offers,
+		///     each either already used up or one the player can take, choosing the one that offers the most they can take.
+		///     Null when no greeting is made only of offers.
+		/// </summary>
+		/// <remarks>
+		///     Retail's quest givers always greet. Laranga opens with one of four lines in every capture, whatever the
+		///     player's progress, followed by the offers their state allows and "Goodbye!" (a level 1-10 barbarian
+		///     capture holds eight different menus of his). A lore or turn-in option is never borrowed this way, since it
+		///     speaks to a state the player may not be in; an offer is safe because the trim in
+		///     <see cref="UnavailableOffersFor" /> removes it once taken, and a greeting whose offers are all taken still
+		///     greets with "Goodbye!". An offer <see cref="QuestOfferBand" /> does not judge counts as one the player
+		///     can take; one it judges must be within its band.
+		///     <para>
+		///         An option is judged by where it leads anywhere in the NPC's own dialogue (<see cref="OptionGrants" />),
+		///         not only from the greeting it sits on: most of Laranga's greetings carry options the captures clicked
+		///         on another of his screens, and the conversation borrows those branches (<see cref="PickConversationEdge" />).
+		///     </para>
+		/// </remarks>
+		private async Task<ConversationEntry?> AnyStateGreeting(ConversationEntry[] eligible, uint npcTemplateId, Character character)
+		{
+			var held = (await _database.GetCharacterQuests(character.Id)).Select(q => q.QuestId).ToHashSet();
+			var (_, graph) = await _database.GetConversationGraph(npcTemplateId);
+			var granted = graph.Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
+			var defs = (await _database.GetQuestDefinitions(granted)).ToDictionary(d => d.QuestId);
+			return AnyStateGreeting(eligible, graph, held, defs, await JudgedOfferLevels(granted), character.Level,
+				(await _database.GetFollowUpQuests(granted)).ToHashSet());
+		}
+
+		/// <summary>
+		///     The choice <see cref="AnyStateGreeting(ConversationEntry[], uint, Character)" /> makes, over loaded data, so
+		///     the quest marker makes the same one (<c>QuestMarkerResolver</c>).
+		/// </summary>
+		/// <param name="defs">The definition of every quest the NPC's dialogue grants.</param>
+		/// <param name="judged">The level of each of those quests that <see cref="QuestOfferBand" /> judges.</param>
+		internal static ConversationEntry? AnyStateGreeting(ConversationEntry[] eligible, IReadOnlyCollection<ConversationEdge> graph, IReadOnlySet<uint> held,
+			IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlyDictionary<uint, uint> judged, uint playerLevel, IReadOnlySet<uint>? followUps = null)
+		{
+			ConversationEntry? best = null;
+			var bestOpen = -1;
+			foreach (var root in eligible.Where(r => r.ConditionGoalId == null))
+			{
+				var offered = OptionIdsOf(root.Node.ContentKey);
+				var open = 0;
+				var fit = true;
+				foreach (var option in offered.Where(o => o != 0))
+				{
+					if (OptionGrants(graph, option) is not { Count: > 0 } grants)
+					{
+						fit = false;
+						break;
+					}
+
+					var fresh = grants.Where(q => !held.Contains(q)).ToArray();
+					if (fresh.Length == 0)
+						continue;
+
+					var freshDefs = fresh.Select(q => defs.GetValueOrDefault(q)).ToArray();
+					if (freshDefs.Any(d => d == null || !StartsAChain(d, followUps)))
+					{
+						fit = false;
+						break;
+					}
+
+					if (freshDefs.Any(d => !(judged.TryGetValue(d!.QuestId, out var level) && QuestOfferBand.Above(playerLevel, level))))
+						open++;
+				}
+
+				if (!fit || open < bestOpen || (open == bestOpen && best?.ConditionQuestId == null))
+					continue;
+
+				best = root;
+				bestOpen = open;
+			}
+
+			return best;
+		}
+
+		/// <summary>
+		///     The quests an option leads to anywhere in one NPC's dialogue: every grant below each branch of that option,
+		///     following the screens it opens through any option but "Goodbye".
+		/// </summary>
+		internal static HashSet<uint> OptionGrants(IReadOnlyCollection<ConversationEdge> graph, uint option)
+		{
+			var byNode = graph.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
+			var grants = new HashSet<uint>();
+			var seen = new HashSet<uint>();
+			var queue = new Queue<ConversationEdge>(graph.Where(e => e.OptionId == option));
+			while (queue.Count > 0)
+			{
+				var e = queue.Dequeue();
+				if (e.GrantQuestId is { } grant)
+					grants.Add(grant);
+				if (!seen.Add(e.ToNodeId) || !byNode.TryGetValue(e.ToNodeId, out var below))
+					continue;
+
+				foreach (var next in below)
+				{
+					if (next.OptionId != 0)
+						queue.Enqueue(next);
+				}
+			}
+
+			return grants;
+		}
+
+		/// <summary>The option ids a screen offers, in order, read off its ContentKey.</summary>
+		internal static List<uint> OptionIdsOf(string contentKey)
+		{
+			return [.. OptionsOf(contentKey).Select(o => uint.Parse(o.AsSpan(OptionCategoryPrefix.Length)))];
+		}
+
+		/// <summary>
+		///     Whether the player has finished a quest that one of these roots is gated on and that concerns this NPC,
+		///     which puts them past every state captured for it.
+		/// </summary>
+		internal static bool PastTheGates(ConversationEntry[] roots, IEnumerable<(CharacterQuest Quest, QuestDefinition Def)> completed, uint npcTemplateId, string npcName)
+		{
+			var gates = roots.Where(r => r.ConditionQuestId != null).Select(r => r.ConditionQuestId!.Value).ToHashSet();
+			return completed.Any(q => gates.Contains(q.Quest.QuestId) && Concerns(q.Def, npcTemplateId, npcName));
+		}
+
+		/// <summary>Whether a goal of the quest is aimed at this NPC, by its type or, where the goal names no type, by name.</summary>
+		private static bool Concerns(QuestDefinition def, uint npcTemplateId, string npcName)
+		{
+			return def.Goals.Any(g => g.TargetTemplateId == npcTemplateId ||
+			                          (g.TargetTemplateId is null or 0 && string.Equals(g.TargetName, npcName, StringComparison.OrdinalIgnoreCase)));
 		}
 
 		/// <summary>
@@ -920,7 +1316,14 @@ namespace Faolan.GameServer.Dialogue
 		/// <param name="resumeAfterSequence">
 		///     Serve only the packets after this sequence: the rest of a screen a trade window paused (<see cref="FinishTrade" />).
 		/// </param>
-		private async Task ServeScreen(INetworkClient client, ConversationNode node, uint clickedNpcHandle, uint? grantQuestId = null, int? resumeAfterSequence = null)
+		/// <param name="inOpenWindow">
+		///     The screen continues a window that is already open, so its own window-open and camera shot are not sent.
+		///     Retail re-offers a menu after a Keep as the NPC's line and the answers alone (17-18 barbarian capture, frames
+		///     19283-19284); a second KnubotOpenChatWindow makes the client close the window it has, and the answer it
+		///     sends next then has no conversation to land in.
+		/// </param>
+		private async Task ServeScreen(INetworkClient client, ConversationNode node, uint clickedNpcHandle, uint? grantQuestId = null, int? resumeAfterSequence = null,
+			bool inOpenWindow = false)
 		{
 			var liveInstance = client.Session.Character.Id;
 
@@ -1005,7 +1408,7 @@ namespace Faolan.GameServer.Dialogue
 				.LastOrDefault()?.Screens.OrderBy(s => s.Sequence).Select(s => s.ScreenId).ToList() ?? [];
 			var spent = character == null || offered.Count == 0
 				? (IReadOnlySet<uint>)new HashSet<uint>()
-				: await UnavailableOffersFor(character, node.Id, offered);
+				: await UnavailableOffersFor(character, node, offered);
 
 			foreach (var p in orderedPackets)
 			{
@@ -1022,6 +1425,9 @@ namespace Faolan.GameServer.Dialogue
 
 				if (resumeAfterSequence is { } resumeAfter && p.Sequence <= resumeAfter)
 					continue; // already on the client, before the trade window
+
+				if (inOpenWindow && subOp is ConversationSubOpcode.KnubotOpenChatWindow or ConversationSubOpcode.SetDialogueCamera)
+					continue; // the window is already open and framed
 
 				// Deliver the quest packets immediately before the screen's AnswerList, mirroring retail's order.
 				if ((grantDef != null || finishing != null) && !grantSent && subOp == ConversationSubOpcode.KnubotAnswerList)
@@ -1309,12 +1715,6 @@ namespace Faolan.GameServer.Dialogue
 		/// <remarks>Leaving the state set lets a stale conversation be re-entered.</remarks>
 		public static void EndConversation(INetworkClient client)
 		{
-			// Remember which NPC was just closed, so the reflexive post-close greeting - which the client re-fires with
-			// no new SelectDeselect - is absorbed rather than re-opening the dialogue. Cleared when the player
-			// re-selects an NPC, which is genuine intent to talk again.
-			if (client.Session.ConversationNpcHandle is not null)
-				client.Session.ConversationEndedNpcHandle = client.Session.ConversationNpcHandle;
-
 			client.Session.ConversationNodeId = null;
 			client.Session.ConversationOptions = [];
 			client.Session.ConversationNpcName = null!;
@@ -1427,8 +1827,16 @@ namespace Faolan.GameServer.Dialogue
 				return;
 			}
 
-			_logger.LogInformation("Conversation: npc={Name} has no captured refusal for a kept hand-in on trade screen 0x{Node:X8} (line {Line}); closing.",
-				tradeNode.NpcName, tradeNode.Id, tradeLine);
+			var (_, edges) = await _database.GetConversationGraph(tradeNode.NpcTemplateId);
+			var parents = edges.Where(e => e.ToNodeId == tradeNode.Id).Select(e => e.FromNodeId).Distinct().ToArray();
+			if (parents.Length == 1 && await _database.GetConversationNode(parents[0]) is { } menu)
+			{
+				_logger.LogInformation("Conversation: {Name}'s hand-in was kept and no refusal is captured; re-serving screen 0x{Node:X8}.", tradeNode.NpcName, menu.Id);
+				await ServeScreen(client, menu, npcHandle, inOpenWindow: true);
+				return;
+			}
+
+			_logger.LogInformation("Conversation: {Name}'s hand-in was kept and no refusal is captured; closing.", tradeNode.NpcName);
 			await SendConversationClose(client, npcHandle);
 			EndConversation(client);
 		}

@@ -16,8 +16,8 @@ namespace Faolan.Core.Database.Tables
 	///         player who had not finished 10915, so they carry the option; this row withdraws it from a player who has.
 	///     </para>
 	///     <para>
-	///         Authored from the captures rather than harvested, so a conversations re-import leaves it alone. Nothing reads
-	///         it yet: the dialogue service shows every option of a stored greeting.
+	///         Authored from the captures rather than harvested, so a conversations re-import leaves it alone. Served by
+	///         <c>ConversationService.UnavailableOffersFor</c>, which leaves a withdrawn option off the answer list.
 	///     </para>
 	/// </remarks>
 	[PrimaryKey(nameof(NpcTemplateId), nameof(OptionId), nameof(QuestId))]

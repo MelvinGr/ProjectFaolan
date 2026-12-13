@@ -34,6 +34,12 @@ namespace Faolan.Core.Database.Repositories
 		Task<QuestDefinition[]> GetQuestDefinitions(IReadOnlyCollection<uint> questIds);
 
 		/// <summary>
+		///     Those of <paramref name="questIds" /> that another quest names as its successor (<c>NextQuestId</c>): steps of
+		///     a chain, whether or not their own chain head was recorded.
+		/// </summary>
+		Task<uint[]> GetFollowUpQuests(IReadOnlyCollection<uint> questIds);
+
+		/// <summary>
 		///     Which line each of <paramref name="questIds" /> sits on, at what level and step - the three words the
 		///     quest-marker rules read off a definition, and nothing else.
 		/// </summary>
@@ -383,6 +389,22 @@ namespace Faolan.Core.Database.Repositories
 		// Split query for the same reason it is on GetNpcSpawns: TextRefs, Goals and each Goal's region ring are three
 		// collection levels, and one JOIN multiplies them together. Chunked so a journal of any size stays clear of a
 		// provider's in-list ceiling - the round trips are then per 500 quests, not per quest.
+		public async Task<uint[]> GetFollowUpQuests(IReadOnlyCollection<uint> questIds)
+		{
+			if (questIds.Count == 0)
+				return [];
+
+			var followUps = new List<uint>();
+			foreach (var chunk in questIds.Distinct().Chunk(500))
+			{
+				await using var ctx = await _contextFactory.CreateDbContextAsync();
+				followUps.AddRange(await ctx.QuestDefinitions.Where(q => q.NextQuestId != null && chunk.Contains(q.NextQuestId.Value))
+					.Select(q => q.NextQuestId!.Value).Distinct().ToArrayAsync());
+			}
+
+			return [.. followUps.Distinct()];
+		}
+
 		public async Task<QuestDefinition[]> GetQuestDefinitions(IReadOnlyCollection<uint> questIds)
 		{
 			if (questIds.Count == 0)

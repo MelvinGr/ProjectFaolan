@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Faolan.Core.Database.Tables;
 using Faolan.GameServer.Dialogue;
 using Xunit;
@@ -10,6 +11,122 @@ namespace Faolan.Tests
 	// held, the offer goes and "tell me about" stays - the shape a capture shows after the quest is done.
 	public class ConversationSpentOfferTests
 	{
+		// The greeting's line is swapped for one drawn from all its greetings' lines; the menu stays.
+		[Fact]
+		public void ARotatingGreeting_DrawsItsLineFromEveryGreeting()
+		{
+			static ConversationNode Greeting(uint id, uint line) => new ConversationNode
+			{
+				Id = id,
+				Packets =
+				[
+					new ConversationPacket { Sequence = 1, Screens = [new ConversationScreen { Sequence = 0, Category = 50001, ScreenId = 99 }] },
+					new ConversationPacket { Sequence = 2, Screens = [new ConversationScreen { Sequence = 0, Category = 50002, ScreenId = line }] }
+				]
+			};
+
+			ConversationNode[] greetings = [Greeting(1, 2674), Greeting(2, 20141), Greeting(3, 20144)];
+			var seen = new HashSet<uint>();
+			var rng = new System.Random(7);
+			for (var i = 0; i < 60; i++)
+			{
+				var opening = Greeting(1, 2674);
+				ConversationService.RotateGreetingLine(opening, greetings, rng);
+				var screens = opening.Packets.SelectMany(p => p.Screens).ToArray();
+				Assert.Equal(99u, screens.Single(s => s.Category == 50001).ScreenId);
+				seen.Add(screens.Single(s => s.Category == 50002).ScreenId);
+			}
+
+			Assert.Equal([2674u, 20141u, 20144u], seen.Order().ToArray());
+		}
+
+		// Laranga, once The Pict Threat (12938) is taken: the greeting stored for that state carries only the withdrawn
+		// Nadini option and Goodbye, and retail still offers the rest (a level 1-10 barbarian capture, frame 47621). The
+		// greeting captured under Paranoia (11176) is the fullest; its offers start chains, so it is served and trimmed.
+		[Fact]
+		public void AGreetingOfOnlyBlockedOptions_IsWidenedToTheFullestMenu()
+		{
+			const uint Laranga = 956, Bushwhacking = 10359, Stalkers = 12938, BrutalPirates = 14013;
+			var pictGreeting = new ConversationEntry { NodeId = 1, ConditionQuestId = Stalkers, ConditionQuestState = QuestState.Active,
+				Node = new ConversationNode { Id = 1, ContentKey = "50002:20141,50001:1061,50001:0" } };
+			var paranoiaGreeting = new ConversationEntry { NodeId = 2, ConditionQuestId = 11176, ConditionQuestState = QuestState.Active,
+				Node = new ConversationNode { Id = 2, ContentKey = "50002:20143,50001:17637,50001:10137,50001:14659,50001:0" } };
+			var edges = new Dictionary<uint, ConversationEdge[]>
+			{
+				[2] =
+				[
+					new ConversationEdge { FromNodeId = 2, OptionId = 17637, ToNodeId = 3, GrantQuestId = Bushwhacking },
+					new ConversationEdge { FromNodeId = 2, OptionId = 10137, ToNodeId = 4, GrantQuestId = Stalkers }
+				],
+				// "The Unwritten Law" was never clicked on the Paranoia greeting; its branch is the one off another screen.
+				[6] = [new ConversationEdge { FromNodeId = 6, OptionId = 14659, ToNodeId = 5, GrantQuestId = BrutalPirates }]
+			};
+			// Brutal Pirates has no recorded chain (ChainHeadQuestId 0), as in the seed.
+			var defs = new[] { Bushwhacking, Stalkers, BrutalPirates, 11176u }.ToDictionary(q => q,
+				q => new QuestDefinition { QuestId = q, ChainHeadQuestId = q == BrutalPirates ? 0 : q });
+			ConversationEntry[] eligible = [pictGreeting, paranoiaGreeting];
+
+			Assert.Same(pictGreeting, ConversationService.FullestMenu(pictGreeting, eligible, edges, defs, new HashSet<uint>(), Laranga, "Laranga"));
+			Assert.Same(paranoiaGreeting, ConversationService.FullestMenu(pictGreeting, eligible, edges, defs, new HashSet<uint> { 1061 }, Laranga, "Laranga"));
+		}
+
+		// A quest with no recorded chain that another quest names as its successor is a step, not a start: night Tina's
+		// "Arias never made it to the harbor." leads on to Spirited Away (11177, no chain recorded), which follows Paranoia
+		// (11176), and a widened menu must not hand it to a player still sneaking after Arias.
+		[Fact]
+		public void AFollowUpWithNoRecordedChain_IsNotAddedToAWidenedMenu()
+		{
+			const uint Tina = 2805, Paranoia = 11176, SpiritedAway = 11177;
+			var paranoiaGreeting = new ConversationEntry { NodeId = 1, ConditionQuestId = Paranoia, ConditionQuestState = QuestState.Active,
+				Node = new ConversationNode { Id = 1, ContentKey = "50002:1712,50001:18427,50001:2038,50001:0" } };
+			var later = new ConversationEntry { NodeId = 2, ConditionQuestId = 10359, ConditionQuestState = QuestState.Active,
+				Node = new ConversationNode { Id = 2, ContentKey = "50002:1712,50001:3124,50001:18427,50001:2038,50001:0" } };
+			var edges = new Dictionary<uint, ConversationEdge[]> { [2] = [new ConversationEdge { FromNodeId = 2, OptionId = 3124, ToNodeId = 3, GrantQuestId = SpiritedAway }] };
+			var defs = new[] { Paranoia, SpiritedAway, 10359u }.ToDictionary(q => q, q => new QuestDefinition { QuestId = q, ChainHeadQuestId = q == SpiritedAway ? 0 : q });
+			ConversationEntry[] eligible = [paranoiaGreeting, later];
+
+			Assert.Same(later, ConversationService.FullestMenu(paranoiaGreeting, eligible, edges, defs, new HashSet<uint>(), Tina, "Tina"));
+			Assert.Same(paranoiaGreeting, ConversationService.FullestMenu(paranoiaGreeting, eligible, edges, defs, new HashSet<uint>(), Tina, "Tina", new HashSet<uint> { SpiritedAway }));
+		}
+
+		// Idogbe's "Hurt by the blockade, friend?" waits on Traces of the Past (10607) having been taken.
+		[Fact]
+		public void AnOptionWithARequirement_IsBlockedUntilItsQuestIsTaken()
+		{
+			ConversationOptionRequirement[] blockade = [new ConversationOptionRequirement { NpcTemplateId = 14499, OptionId = 19655, QuestId = 10607 }];
+			uint[] offered = [19655, 19671, 0];
+
+			Assert.Equal([19655u], ConversationService.BlockedOptions(offered, [], blockade, []).ToArray());
+			Assert.Empty(ConversationService.BlockedOptions(offered, [], blockade, [new CharacterQuest { QuestId = 10607, State = QuestState.Active }]));
+			Assert.Empty(ConversationService.BlockedOptions(offered, [], blockade, [new CharacterQuest { QuestId = 10607, State = QuestState.Completed }]));
+		}
+
+		// Laranga's city quests wait for Tina to have his letter, The Barmaid's (10287) first goal: holding the quest is not
+		// enough until that goal is met, and a completed quest has met it.
+		[Fact]
+		public void AnOptionAfterAFirstGoal_IsBlockedUntilThatGoalIsMet()
+		{
+			uint[] offered = [17637, 0];
+			ConversationOptionRequirement[] letter = [new() { NpcTemplateId = 956, OptionId = 17637, QuestId = 10287, AfterFirstGoal = true }];
+
+			Assert.Equal([17637u], ConversationService.BlockedOptions(offered, [], letter, [new CharacterQuest { QuestId = 10287, State = QuestState.Active, GoalRequired = 1 }]).ToArray());
+			Assert.Empty(ConversationService.BlockedOptions(offered, [], letter, [new CharacterQuest { QuestId = 10287, State = QuestState.Active, GoalProgress = 1, GoalRequired = 1 }]));
+			Assert.Empty(ConversationService.BlockedOptions(offered, [], letter, [new CharacterQuest { QuestId = 10287, State = QuestState.Completed }]));
+		}
+
+		// A withdrawn option leaves the menu only while the player holds its quest in its state.
+		[Fact]
+		public void AWithdrawnOption_LeavesOnlyAtItsQuestState()
+		{
+			ConversationOptionWithdrawal[] nadini = [new ConversationOptionWithdrawal { NpcTemplateId = 956, OptionId = 1061, QuestId = 10915, QuestState = QuestState.Completed }];
+			uint[] offered = [1061, 0];
+
+			Assert.Empty(ConversationService.WithdrawnOptions(offered, nadini, []));
+			Assert.Empty(ConversationService.WithdrawnOptions(offered, nadini, [new CharacterQuest { QuestId = 10915, State = QuestState.Active }]));
+			Assert.Equal([1061u], ConversationService.WithdrawnOptions(offered, nadini, [new CharacterQuest { QuestId = 10915, State = QuestState.Completed }]));
+			Assert.Empty(ConversationService.WithdrawnOptions([0u], nadini, [new CharacterQuest { QuestId = 10915, State = QuestState.Completed }]));
+		}
+
 		private const uint Greeting = 1, TellMe = 2, Pitch = 3, Accept = 4, Accepted = 5, Farewell = 6, MoreTalk = 7;
 		private const uint QuestOption = 14510, TellMeOption = 14517, PitchOption = 14511, AcceptOption = 14512, AskMoreOption = 14513;
 		private const uint SassansHut = 14014;
@@ -92,6 +209,28 @@ namespace Faolan.Tests
 			Assert.Equal(new HashSet<uint> { blockade }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 4));
 			Assert.Equal(new HashSet<uint> { blockade, thoughtful }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 3));
 			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, new Dictionary<uint, uint>(), 1)); // unknown level never hides
+		}
+
+		// An option is judged by where it leads anywhere in the NPC's dialogue, not just from the screen it sits on: a
+		// greeting can carry an option the captures only clicked on another screen. "Goodbye" is never followed.
+		[Fact]
+		public void OptionGrants_FollowsTheOptionFromEveryScreen_ButNotGoodbye()
+		{
+			ConversationEdge[] graph =
+			[
+				EdgeFrom(10, 7, 11), EdgeFrom(11, 8, 12, 100),
+				EdgeFrom(20, 7, 21), EdgeFrom(21, 0, 22), EdgeFrom(22, 9, 23, 300),
+				EdgeFrom(30, 5, 31, 200)
+			];
+
+			Assert.Equal<uint>([100], ConversationService.OptionGrants(graph, 7));
+			Assert.Equal<uint>([200], ConversationService.OptionGrants(graph, 5));
+			Assert.Empty(ConversationService.OptionGrants(graph, 4));
+		}
+
+		private static ConversationEdge EdgeFrom(uint from, uint option, uint to, uint? grant = null)
+		{
+			return new ConversationEdge { FromNodeId = from, OptionId = option, ToNodeId = to, GrantQuestId = grant };
 		}
 
 		private static ConversationEdge Edge(uint option, uint to, uint? grant = null)
