@@ -49,7 +49,7 @@ namespace Faolan.Core.Cli
 				7099),
 			Setting(Keys.ServerCompressGameStream, "Compress the GameServer stream as retail does: the 9-byte marker, then every frame in one zlib stream, flushed whenever the send queue empties. Fewer bytes, so the world-entry burst lands sooner. The other tiers stay raw, as in retail.", false),
 			Setting(Keys.ServerHeartbeatSeconds, "Seconds between the heartbeat control frames ([80 00 00 05][crc][01]) every Conan connection sends to the client; the client answers each with flag 02. Retail sends one every 66 s on every tier. 0 (the default) sends none.", 0u),
-			Setting(Keys.ServerInboundRateLimits, "Rate-limit each client's movement, combat, chat and economy frames with per-connection token buckets, as gonan does. A frame over its limit is dropped; five in a row disconnect the client. The rates pass every retail capture without a drop.", false),
+			Setting(Keys.ServerInboundRateLimits, "Rate-limit each client's movement, combat, chat and economy frames with per-connection token buckets. A frame over its limit is dropped; five in a row disconnect the client. The rates pass every retail capture without a drop.", false),
 			Setting(Keys.ServerListenAddress, "The interface the server BINDS. Not an address to dial - that is Server:PublicAddress.", "0.0.0.0"),
 			Setting<ushort>(Keys.ServerPlayerAgentPort, "The port the PlayerAgent binds - the tier the UniverseAgent hands a client on to.", 7011),
 			Optional<string>(Keys.ServerPrivateKey, $"The login DH private key, {ClientLoginEncryption.PrivateHexLength} hex characters - generate one with --generate-login-key. Unset, no password is ever checked; set, every client must be patched (Faolan.ClientLauncher --patch-login) or it is refused."),

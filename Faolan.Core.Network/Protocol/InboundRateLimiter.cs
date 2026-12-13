@@ -30,12 +30,11 @@ namespace Faolan.Core.Network.Protocol
 	/// </summary>
 	/// <remarks>
 	///     <para>
-	///         The classes and rates follow gonan's limiter, re-keyed from wire opcodes to the receiver interface plus
-	///         method (and the PassBlob's IIR type), and tuned against retail: every client-to-server frame of every dump
-	///         in the corpus was replayed through these buckets per connection, and none drops. Retail's busiest seconds
-	///         are 81 movement frames and 76 <c>LookAtIIR</c>s, so combat needs a burst of at least 90 at 30/s; gonan's
-	///         60 would have dropped ten retail frames in a row. Movement has the least headroom: at half these rates a
-	///         retail client drops seven.
+	///         A frame's class is keyed on its receiver interface and method (and the PassBlob's IIR type), and the rates
+	///         are tuned against retail: every client-to-server frame of every dump in the corpus was replayed through
+	///         these buckets per connection, and none drops. Retail's busiest seconds are 81 movement frames and 76
+	///         <c>LookAtIIR</c>s, so combat needs a burst of at least 90 at 30/s; a burst of 60 drops ten retail frames in
+	///         a row. Movement has the least headroom: at half these rates a retail client drops seven.
 	///     </para>
 	///     <para>
 	///         Everything unclassified passes. That includes methods the client sends far faster than any bucket here:

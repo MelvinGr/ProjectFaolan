@@ -462,7 +462,7 @@ namespace Faolan.Core.Network
 		}
 
 		/// <summary>
-		///     Parses the frame, then gates it in gonan's order - checksum, body length, rate - and dispatches what
+		///     Parses the frame, then gates it - checksum, then body length, then rate - and dispatches what
 		///     passes. A gated frame is dropped unanswered.
 		/// </summary>
 		/// <remarks>
