@@ -1245,7 +1245,9 @@ namespace Faolan.Core.Enums
 		//                     byte and both cash slots, free both item lists, then the trade-ended signal with 1
 		//                     where TradeAbort sends 0. The captures say the same thing independently - it lands on
 		//                     both connections, empty, as the trade commits (ITradeOutbound.SendTradeCompleted).
-		//   0x71 -> +0x1C8 -> the exact inverse of 0x6B: the accepted byte set back to 0. Never sent in the corpus.
+		//   0x71 -> +0x1C8 -> the exact inverse of 0x6B: the accepted byte set back to 0. Sent to the side whose
+		//                     accept an offer change clears, right after the change (Bshamcap_priest-bearshaman_login_level5-10_a
+		//                     fr69994 -> fr69995; Captchabarb_rogue-barbarian_create_level1-10 fr91700).
 		DispatchRequestTrade = 0x68,
 		DispatchStartTrade = 0x69,
 		DispatchAbortTrade = 0x6A,

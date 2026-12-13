@@ -6,13 +6,22 @@ using Faolan.Core.Protobuf;
 namespace Faolan.Core.Network.Codecs.Economy
 {
 	/// <summary>
-	///     An item put on the trade table: <c>[u32 entryLen][ProtoInventoryGameEntry][u32 count]</c> - the same item shape
-	///     the snapshot, shop, AH grid and live add carry, then the stack count.
+	///     An item put on the trade table: <c>[u32 entryLen][ProtoInventoryGameEntry][u32 windowSlot]</c> - the same item
+	///     shape the snapshot, shop, AH grid and live add carry, then the trade-window slot the item sits in.
 	/// </summary>
 	/// <remarks>
-	///     One body, two methods: <c>DispatchTradeAddedItem</c> goes to the adder and <c>DispatchTradePartnerAddedItem</c>
-	///     to the other party, so only the method says whose side of the table the item is on, which is why this declares
-	///     <c>HandledMethods</c> rather than naming one of the two. Byte-gated by <c>TeamTradeFriendCodecTests</c>.
+	///     <para>
+	///         One body, two methods: <c>DispatchTradeAddedItem</c> goes to the adder and
+	///         <c>DispatchTradePartnerAddedItem</c> to the other party, so only the method says whose side of the table
+	///         the item is on, which is why this declares <c>HandledMethods</c> rather than naming one of the two.
+	///         Byte-gated by <c>TeamTradeFriendCodecTests</c>.
+	///     </para>
+	///     <para>
+	///         The trailing word is the <c>destPos</c> of the <c>AddTradeItem</c> it answers, not a quantity: retail
+	///         answers a destPos-0 add of a 5-stack with a trailing 0, the count riding inside the entry as stat 26
+	///         [V2: Bshamcap_priest-bearshaman_login_level5-10_a.tshark.json fr69628 -> fr69631]. The client draws the
+	///         item at that slot, so a count written there piles every single item into slot 1.
+	///     </para>
 	/// </remarks>
 	public static class TradeAddedItemCodec
 	{
@@ -45,10 +54,10 @@ namespace Faolan.Core.Network.Codecs.Economy
 
 		internal static void Write(FaolanStream s, TradeAddedItem v)
 		{
-			s.WriteArrayUInt32Length(v.Entry.ToProtobuf()).WriteUInt32(v.Count);
+			s.WriteArrayUInt32Length(v.Entry.ToProtobuf()).WriteUInt32(v.WindowSlot);
 		}
 	}
 
 	/// <summary>The DispatchTradeAddedItem / DispatchTradePartnerAddedItem body.</summary>
-	public sealed record TradeAddedItem(ProtoInventoryGameEntry Entry, uint Count);
+	public sealed record TradeAddedItem(ProtoInventoryGameEntry Entry, uint WindowSlot);
 }

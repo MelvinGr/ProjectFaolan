@@ -99,36 +99,5 @@ namespace Faolan.Tests
 			connections.Add(receiver);
 			return (connections, giver.Session.Character, receiver.Session.Character);
 		}
-
-		private sealed class RecordingTradeOutbound : ITradeOutbound
-		{
-			public List<(uint, ulong)> PartnerCash { get; } = [];
-			public List<(uint, ulong)> Wallets { get; } = [];
-
-			public Task SendTradeRequest(uint targetId, uint requesterId) => Task.CompletedTask;
-			public Task SendTradeStarted(uint recipientId, uint partnerId) => Task.CompletedTask;
-
-			public Task SendPartnerCash(uint recipientId, ulong tin)
-			{
-				PartnerCash.Add((recipientId, tin));
-				return Task.CompletedTask;
-			}
-
-			public Task SendTradeItem(uint recipientId, ItemInstance offered, uint windowSlot, uint count, bool mine) => Task.CompletedTask;
-			public Task SendTradeItemRemoved(uint recipientId, uint slot, bool mine) => Task.CompletedTask;
-			public Task SendAcceptAck(uint recipientId) => Task.CompletedTask;
-			public Task SendPartnerAccepted(uint recipientId, uint partnerId) => Task.CompletedTask;
-			public Task SendTradeCompleted(uint recipientId) => Task.CompletedTask;
-
-			public Task SendWalletUpdate(uint characterId, ulong balanceTin)
-			{
-				Wallets.Add((characterId, balanceTin));
-				return Task.CompletedTask;
-			}
-
-			public Task SendItemRemoved(uint characterId, uint slot) => Task.CompletedTask;
-			public Task<int?> GrantItemToCharacter(uint characterId, uint itemTemplateId, uint count) => Task.FromResult<int?>(null);
-			public Task<int?> TransferItemToCharacter(uint characterId, ItemInstance instance) => Task.FromResult<int?>(null);
-		}
 	}
 }

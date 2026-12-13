@@ -193,31 +193,61 @@ s2c 0x2069 DispatchStartTrade            [ProtoID32 partner]       to BOTH - eac
 c2s 0x2067 SetTradeCash                  [u64 tin]
 s2c 0x206E DispatchPartnerUpdatedCash    [u64 tin]                 to the partner
 c2s 0x2068 AddTradeItem                  [u32 container][u32 owner][u32 itemPos][u32 destPos]
-s2c 0x2070 DispatchTradeAddedItem        [u32 len][item snapshot][u32 count]   to the adder
-s2c 0x206F DispatchTradePartnerAddedItem  (same body)                          to the partner
+s2c 0x2070 DispatchTradeAddedItem        [u32 len][item snapshot][u32 destPos]   to the adder
+s2c 0x206F DispatchTradePartnerAddedItem  (same body)                            to the partner
+s2c 0x2071 DispatchClientNoLongerAcceptedTrade (empty)             a change cleared YOUR accept
 c2s 0x206B AcceptTrade                   (empty)
-s2c 0x206C DispatchPartnerAcceptedTrade  [ProtoID32 partner]       to the OTHER side
-s2c 0x206B (unnamed)                     (empty)                   acks YOUR accept
-s2c 0x206D (unnamed)                     (empty)                   to BOTH: the trade COMMITS
+s2c 0x206B DispatchClientAcceptedTrade   (empty)                   acks YOUR accept (first accept only)
+s2c 0x206C DispatchPartnerAcceptedTrade  [ProtoID32 partner]       to the OTHER side (first accept only)
+s2c 0x206D DispatchCompleteTrade         (empty)                   to BOTH on the second accept: the trade COMMITS
+s2c 0x206A DispatchAbortTrade            (empty)                   the partner cancelled: close the window
 ```
 
-then the `TradeCompletedSuccessfully` feedback overlay (`0x8D5A8B6B`) to both clients.
+then the `TradeCompletedSuccessfully` feedback overlay (`0x8D5A8B6B`) to both clients. Besides the two-client
+capture, five single-client captures carry trades with a partner who was not recorded, and they supply the cancel and
+the accept reset.
+
+**The added-item body ends in the window slot, not a count.** The stack count is stat 26 inside the item; the trailing
+word repeats the `destPos` of the add it answers: a destPos-0 add of a 5-stack is answered with a trailing 0
+[V2: Bshamcap_priest-bearshaman_login_level5-10_a.tshark.json fr69628 → fr69631]. The two-client capture's one add has
+destPos 1 and a stack of 1, so either reading fits it. The client draws the item at that slot, so writing the count
+puts every single item in slot 1, as well as in the slot the client already drew it in.
+
+**The accept that completes the pair is not acked.** The first accepter gets `0x206B` and the partner `0x206C`; the
+second accept goes straight to `0x206D` on both connections
+[V2: login_2-clients_group-trade-friend.tshark.json fr1332 → fr1335/fr1337].
+
+**An offer change after an accept clears it, and says so.** Retail sends `0x2071` to the side whose accept was
+cleared, right after the change (here the partner's added item)
+[V2: Bshamcap_priest-bearshaman_login_level5-10_a.tshark.json fr69994 → fr69995]. Without it the client keeps
+showing the accept as given while the server waits for a new one.
+
+**A cancel closes the other window with `0x6A`.** In three captures `DispatchAbortTrade` reaches the recording client
+mid-trade with no cancel of its own, so the partner cancelled
+[V2: xxx_rogue-ranger_login_level1_20260808-1650_b.tshark.json fr205913]. The server sends it to both sides on
+`AbortTrade` or `DeclineTrade` (the canceller's window also stays open until the server answers), and to the remaining
+side when a trader disconnects.
 
 **c2s `0x2068` is `AddTradeItem` while s2c `0x2068` is `DispatchRequestTrade`** — the same method index on the
 two interfaces. The captured container kind is 104 (the backpack) and the owner field is the sender's own character
 id. [V0: the two unnamed trade replies 0x206B and 0x206D]
 
-The capture only exercises the happy path, but the client's recovered method table completes the c2s set, and its
-indices line up exactly with the captured ones (`0x2065`/`0x2067`/`0x2068`/`0x206B` all match), so it can be trusted
-here:
+The client's recovered method table completes the c2s set, and its indices line up exactly with the captured ones
+(`0x2065`/`0x2067`/`0x2068`/`0x206B`, and `0x2064`, all match), so it can be trusted here:
 
 ```
-c2s 0x2064 RequestTrade(ID32 target)              a dedicated request, alongside the BCC path the capture uses
+c2s 0x2064 RequestTrade(ID32 target)              a request on its own, without the BCC
 c2s 0x2066 DeclineTrade(ID32 target)              refuse before the window opens
 c2s 0x2069 RemoveTradeItem(int destPos)           take an item back off the table
 c2s 0x206A MoveTradeItemInternal(pos1, pos2)      drag an offered item within the window
 c2s 0x206C AbortTrade()                           CANCEL
 ```
+
+`RequestTrade` is a request on its own, not a companion to the BCC: none of its three captured frames has a BCC
+request near it (the c2s traffic around the first is movement, sprint and a quest-marker update), and in two of them
+the requester gets `DispatchStartTrade` 165-205 ms later, as the target accepts
+[V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json fr52096 → fr52098]
+[V2: xxx_rogue-assassin_login_level80_20260808-1512.tshark.json fr61519 → fr61521].
 
 `AddTradeItem`'s signature is `(ID32 inventory, int itemPos, int destPos)` — **the last field is the trade-window
 slot, not a quantity.** There is no count in the message at all: the whole stack moves. (The capture's one add carries
@@ -250,7 +280,7 @@ all empty), so its override IS the semantics:
 | `0x6A` `DispatchAbortTrade` | `+0x1AC` | `CoreTradeHolder::TradeAbort()` — the client's own assert string |
 | `0x6B` `DispatchClientAcceptedTrade` | `+0x1B0` | sets the local holder's `accepted` byte and refreshes the window — byte for byte `0x6C`'s body, on your own holder instead of the one its ID32 names |
 | `0x6D` `DispatchCompleteTrade` | `+0x1B8` | the holder's own reset: in-trade flag cleared, `accepted` and both cash slots zeroed, both item lists freed, then the trade-ended signal with 1 where `TradeAbort` sends 0 |
-| `0x71` `DispatchClientNoLongerAcceptedTrade` | `+0x1C8` | the exact inverse of `0x6B` — `accepted` back to 0. Never sent in the corpus |
+| `0x71` `DispatchClientNoLongerAcceptedTrade` | `+0x1C8` | the exact inverse of `0x6B` — `accepted` back to 0. Sent when an offer change clears the recipient's accept |
 | `0x72` | `+0x1CC` | fires the trade-window refresh signal and nothing else. Never sent |
 | `0x75` `DispatchDeleteCachedLDBData` | `+0x1D8` | not trade at all — logs *"DeleteCachedLDBData remote method was called."* Never sent |
 
@@ -258,23 +288,24 @@ Two of those agree with the captures independently: `0x6B` lands on the accepter
 connection right after their `AcceptTrade`, and `0x6D` on both connections as the trade commits — which is
 exactly what the two handlers do.
 
-### `0x6A`'s trigger is `CloseShop`, and it is measured
+### `0x6A` closes a shop as well as a trade
 
-The handler said *what* it does; the corpus says *when* retail sends it. Of the 153 frames across the 132
-captures, 152 are the immediate reply to `CloseShop` — the odd one out follows an `UpdateQuestMarkerNPC`,
-i.e. a shop closed by walking away rather than by clicking. A vendor session is a trade to the client, which
+The handler said *what* it does; the corpus says *when* retail sends it. Apart from the player-trade cancels above,
+it is almost always the immediate reply to `CloseShop`: of the 153 frames across the 132 captures first measured, 152
+are, and the odd one out follows an `UpdateQuestMarkerNPC`, i.e. a shop closed by walking away rather than by
+clicking. A vendor session is a trade to the client, which
 is why one message serves both, and it is why the handler's assert string reads *"is closing all trades"*
 (plural) rather than naming a partner.
 
 The server answers `CloseShop` with it (`GameWire.SendTradeAbort`).
 [V2: Hakotep_hox_login_gameplay0.tshark.json fr695 → fr697, and 151 more like it across the corpus]
 
-It aborts every open trade, not just the shop, so it must not be sent while a player-to-player trade is running (a
-shop and a trade cannot both be open) — which is why it is not a general "close the window" message.
+It aborts every open trade, not just the shop, so it is never sent to answer `CloseShop` while a player-to-player
+trade is running (a shop and a trade cannot both be open).
 
-Uncaptured, and not built: whether an internal move notifies the partner at all, and whether a partner going offline
-mid-trade produces anything. `0x6A` `TradeAbort` takes no body and closes a window without committing — the shop ack
-proves the message works, but no capture shows retail using it to cancel a player trade, so that use is not built.
+Uncaptured: whether an internal move notifies the partner at all, what retail sends the canceller itself, and whether
+a partner going offline mid-trade produces anything beyond the abort. Retail also sends a `DispatchSetItemStat` on the
+offered bag slot after some adds, which is not decoded or built.
 
 ## Friend list
 

@@ -69,7 +69,7 @@ namespace Faolan.GameServer.Economy
 
 			await SendTradeRpc(recipientId, mine
 				? GameCharInterfaceMethods.DispatchTradeAddedItem
-				: GameCharInterfaceMethods.DispatchTradePartnerAddedItem, TradeAddedItemCodec.Build(new TradeAddedItem(entry, count)));
+				: GameCharInterfaceMethods.DispatchTradePartnerAddedItem, TradeAddedItemCodec.Build(new TradeAddedItem(entry, windowSlot)));
 		}
 		/// <summary>
 		///     The remove twin of <see cref="SendTradeItem" />: the same one-body, two-opcodes shape, so only the
@@ -95,6 +95,14 @@ namespace Faolan.GameServer.Economy
 		public Task SendPartnerAccepted(uint recipientId, uint partnerId)
 		{
 			return SendTradeRpc(recipientId, GameCharInterfaceMethods.DispatchPartnerAcceptedTrade, EntityIdCodec.Build(EntityIds.Character(partnerId)));
+		}
+		public Task SendAcceptWithdrawn(uint recipientId)
+		{
+			return SendTradeRpc(recipientId, GameCharInterfaceMethods.DispatchClientNoLongerAcceptedTrade, []);
+		}
+		public Task SendTradeAborted(uint recipientId)
+		{
+			return SendTradeRpc(recipientId, GameCharInterfaceMethods.DispatchAbortTrade, []);
 		}
 		/// <summary>
 		///     The trade-completed method, then the toast - retail sends both, in that order, to each party.
