@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Faolan.Core;
+using Faolan.Core.Cli;
 using Faolan.Core.Constants;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Network;
@@ -385,6 +386,9 @@ namespace Faolan.GameServer
 
 			await base.StopAsync(cancellationToken);
 		}
+
+		/// <summary>Retail's GameServer compresses its download stream; <c>Server:CompressGameStream</c> turns ours on.</summary>
+		protected override bool CompressOutbound => Configuration.ServerCompressGameStream;
 
 		protected override async Task ClientDisconnected(INetworkClient client)
 		{

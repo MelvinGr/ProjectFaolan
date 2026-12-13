@@ -63,7 +63,7 @@ A 9-byte frame can also straddle two segments' inflated output, so the reader ca
 
 Two consequences for any reader:
 
-1. **Our server never compresses.** It emits no marker. Our client emits a standalone marker with no compressed
+1. **Inbound is never compressed.** The client emits a standalone marker with no compressed
    payload behind it, so the framer *skips the marker and keeps parsing*. The marker can straddle a `recv`
    boundary, so the skip count is carried across pushes.
    [V3: NetworkHardeningTests.Framer_CompressionMarkerSplitAcrossPushes_IsSkipped]
@@ -74,6 +74,19 @@ Two consequences for any reader:
 
 2. **Inflating attacker-controlled input is bounded.** A deflate stream that expands without limit is dropped
    rather than inflated. [V3: NetworkHardeningTests.Framer_DecompressionBomb_IsDroppedNotInflatedToOom]
+
+### Sending a compressed stream
+
+Retail's GameServer sends the marker (flag `0`) as the **first** server-to-client bytes of the connection, and
+the zlib header `78 01` (fastest level) right behind it; the login, PlayerAgent, CS and chat tiers send raw. Retail
+does not flush per packet: a world-entry burst goes out as back-to-back full TCP segments, so the client inflates
+the direction as one stream and frames the inflated bytes, and a packet split across segments is fine there.
+
+With `Server:CompressGameStream` on (default off) this server does the same on the GameServer only
+(`NetworkClient.CompressOutbound`): the marker, then every queued frame deflated into one stream at the fastest
+level, flushed whenever the send queue runs empty. A burst therefore leaves as full segments behind one flush,
+and a lone frame is flushed at once. The stream is never finished.
+[V3: NetworkClientCompressionTests.CompressedStream_OpensWithTheRetailMarkerAndZlibHeader_AndInflatesToTheFramesInOrder]
 
 The four bytes between the tag and the flag are the standard **CRC32 header field** — `crc32(body)`, in the exact
 position every packet carries its crc — not a compression parameter. Confirmed across 1310 control frames in the
