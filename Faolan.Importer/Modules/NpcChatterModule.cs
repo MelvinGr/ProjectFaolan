@@ -15,7 +15,8 @@ namespace Faolan.Importer.Modules
 {
 	/// <summary>
 	///     Ambient NPC chatter (per-NPC bark lines). The barks are chat-server CharacterChat (0x0022) local-says whose
-	///     body is [u32 senderHandle][u16 len][&lt;remoteformat token="sayinchat(N)|conversationM(K)|&lt;Group&gt;"...&gt;].
+	///     body is [u32 senderHandle][u16 len][&lt;remoteformat token="sayinchat(N)|&lt;channel&gt;(K)|&lt;Group&gt;"...&gt;]
+	///     (the grammar is <see cref="NpcChatterCodec" />'s).
 	/// </summary>
 	/// <remarks>
 	///     A bark is specific to the NPC that says it, so rows are keyed by the NPC's template

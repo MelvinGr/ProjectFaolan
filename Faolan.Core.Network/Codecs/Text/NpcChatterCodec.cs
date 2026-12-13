@@ -11,8 +11,11 @@ namespace Faolan.Core.Network.Codecs.Text
 {
 	// The ambient NPC bark payload - the string a CharacterChat (0x0022) carries. The same parameter-less-root shape
 	// as a stock phrase, except that its first attribute is `token=` rather than `id=`, and the token is structured:
-	// `sayinchat(N)|<channel>(K)|<Group>`. The channel is not always a numbered conversation - the corpus has
-	// `conversation1`, `conversation2` and `sendtell` - so it is captured as a name.
+	// `sayinchat(N)|<channel>(K)|<Group>`. The channel is not always a numbered conversation, so it is captured as a
+	// name: the corpus has `conversation1`, `sendtell`, `broadcastcycle`, `eventactions`, `event`,
+	// `msgandeventhandler`, `ddr_controller` and `ironmaiden torture` - a channel may carry an underscore or a space -
+	// and the group may carry spaces too (`Iron Tower - DesumoController`). The channel runs to its `(`, the group to
+	// the closing quote.
 	//
 	// A string codec. Note the double space before `>`: these barks carry no antitag, which is the same
 	// empty-attribute slot RemoteFormatScreenCodec produces for a screen without one.
@@ -25,7 +28,7 @@ namespace Faolan.Core.Network.Codecs.Text
 
 		// Anchored and fully specified so anything that is not a bark fails to match rather than being half-read.
 		private static readonly Regex ChatterRootRx = new Regex(
-			"^<remoteformat token=\"sayinchat\\((?<say>\\d+)\\)\\|(?<channel>[A-Za-z][A-Za-z0-9]*)\\((?<count>\\d+)\\)\\|(?<group>[^\"|]*)\" category=\"(?<cat>[^\"]*)\" key=\"(?<key>[^\"]*)\" knubot=\"(?<knubot>[^\"]*)\"  >"
+			"^<remoteformat token=\"sayinchat\\((?<say>\\d+)\\)\\|(?<channel>[^\"|()]+)\\((?<count>\\d+)\\)\\|(?<group>[^\"|]*)\" category=\"(?<cat>[^\"]*)\" key=\"(?<key>[^\"]*)\" knubot=\"(?<knubot>[^\"]*)\"  >"
 			+ "(?<params>(?:<parameter value=\"7;[^\"]*\" name=\"[^\"]*\" />)*)</remoteformat>$",
 			RegexOptions.Compiled);
 
@@ -148,7 +151,7 @@ namespace Faolan.Core.Network.Codecs.Text
 				row.Parameters.Add(new NpcChatterParameter
 				{
 					Ordinal = i,
-					Name = bark.Parameters[i].Name,
+					Name = bark.Parameters[i].Name ?? throw new CodecParseException($"NpcChatter bark {bark.Group}/{bark.Channel}({bark.SayInChat}) has a parameter without a name."),
 					Value = RemoteFormatSession.IsSessionBarkSlot(bark.Parameters[i].Name)
 						? null
 						: bark.Parameters[i].InnerRaw

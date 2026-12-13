@@ -38,7 +38,10 @@ namespace Faolan.Core.Network.Codecs.Dialogue
 			var s = RemoteFormatScreenCodec.Parse(text);
 			var row = new ConversationScreen
 			{
-				ScreenId = uint.Parse(s.Id, CultureInfo.InvariantCulture),
+				ScreenId = s.Token == null
+					? uint.Parse(s.Id, CultureInfo.InvariantCulture)
+					: 0,
+				Token = s.Token,
 				Category = uint.Parse(s.Category, CultureInfo.InvariantCulture),
 				Key = LdbKey.Decode(s.Key) ?? new ProtoDecryptionKey(),
 				Knubot = uint.Parse(s.Knubot, CultureInfo.InvariantCulture),
@@ -85,7 +88,7 @@ namespace Faolan.Core.Network.Codecs.Dialogue
 			foreach (var p in row.Parameters)
 			{
 				// Flags is preserved because it drives the localized declension.
-				if (RemoteFormatSession.SessionSlots.Contains(p.Name) && p.Kind == InnerElementKind.StringEntry)
+				if (p.Name is { } name && RemoteFormatSession.SessionSlots.Contains(name) && p.Kind == InnerElementKind.StringEntry)
 					p.Text = "";
 			}
 
@@ -105,8 +108,12 @@ namespace Faolan.Core.Network.Codecs.Dialogue
 			ArgumentNullException.ThrowIfNull(row);
 			var pars = row.Parameters.OrderBy(p => p.Sequence).Select(p => new RemoteFormatParameter(p.Name, InnerRawOf(p))).ToList();
 
-			return new RemoteFormatScreen(row.ScreenId.ToString(CultureInfo.InvariantCulture), row.Category.ToString(CultureInfo.InvariantCulture), LdbKey.ToWire(row.Key),
-				row.Knubot.ToString(CultureInfo.InvariantCulture), row.Antitag?.ToString(CultureInfo.InvariantCulture), pars);
+			var id = row.Token == null
+				? row.ScreenId.ToString(CultureInfo.InvariantCulture)
+				: "";
+
+			return new RemoteFormatScreen(id, row.Category.ToString(CultureInfo.InvariantCulture), LdbKey.ToWire(row.Key), row.Knubot.ToString(CultureInfo.InvariantCulture),
+				row.Antitag?.ToString(CultureInfo.InvariantCulture), pars, row.Token);
 		}
 
 		public static IReadOnlyList<RemoteFormatScreen> ToScreens(IEnumerable<ConversationScreen> rows)

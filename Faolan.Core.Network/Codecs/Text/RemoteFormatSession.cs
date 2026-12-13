@@ -41,9 +41,10 @@ namespace Faolan.Core.Network.Codecs.Text
 		///     crier) and `Target.Name` (the Damsel) - while the one content slot, `helptext`, does not. Checked
 		///     case-insensitively because those two differ in case.
 		/// </remarks>
-		public static bool IsSessionBarkSlot(string name)
+		public static bool IsSessionBarkSlot(string? name)
 		{
-			ArgumentNullException.ThrowIfNull(name);
+			if (name == null)
+				return false; // a parameter without a name is no slot
 
 			// Both spellings name the same thing - the per-viewer entity the bark is about - and both must be matched:
 			// template 21992's broadcast carries `Target.displayname`, which does not end in `.name`, so missing it files

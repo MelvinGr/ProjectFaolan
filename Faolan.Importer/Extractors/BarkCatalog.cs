@@ -27,8 +27,8 @@ namespace Faolan.Importer.Extractors
 		// `sayinchat` - the category every captured bark names in its `category=` attribute.
 		public const uint Category = 50015;
 
-		// How far a per-group sweep walks `sayinchat(N)`. Empirical headroom: the highest N any capture carries is 57
-		// (Tatianus the Crier), and each candidate costs one hash plus one dictionary probe.
+		// How far a per-group sweep walks `sayinchat(N)`. Empirical headroom: the highest N any capture carries is 142
+		// (the Iron Tower's `ddr_controller` bark), and each candidate costs one hash plus one dictionary probe.
 		public const uint SweepCeiling = 512;
 
 		// A bark's template slot - `{TopGloryName}`, `{DetectedChar.name}`, `{AdvertiseMinutes - AdvertiseCounter}`.
