@@ -222,12 +222,6 @@ cleared, right after the change (here the partner's added item)
 [V2: Bshamcap_priest-bearshaman_login_level5-10_a.tshark.json fr69994 → fr69995]. Without it the client keeps
 showing the accept as given while the server waits for a new one.
 
-The server also sends `0x2072` `DispatchPartnerNoLongerAcceptedTrade` to the partner of that side, which retail is
-never seen doing: a single-client capture cannot show the partner's window, and none of the captures catches an
-accepter changing their own offer. It is sent on purpose, so that a partner is not left reading an accept the server
-has discarded and trading on it. In-client it is enough on its own: with two clients, an accepter changing their own
-offer clears the accept on the partner's window, although the handler is only known to fire the trade-window refresh.
-
 **A cancel closes the other window with `0x6A`.** In three captures `DispatchAbortTrade` reaches the recording client
 mid-trade with no cancel of its own, so the partner cancelled
 [V2: xxx_rogue-ranger_login_level1_20260808-1650_b.tshark.json fr205913]. The server sends it to both sides on
@@ -281,7 +275,7 @@ all empty), so its override IS the semantics:
 | `0x6B` `DispatchClientAcceptedTrade` | `+0x1B0` | sets the local holder's `accepted` byte and refreshes the window — byte for byte `0x6C`'s body, on your own holder instead of the one its ID32 names |
 | `0x6D` `DispatchCompleteTrade` | `+0x1B8` | the holder's own reset: in-trade flag cleared, `accepted` and both cash slots zeroed, both item lists freed, then the trade-ended signal with 1 where `TradeAbort` sends 0 |
 | `0x71` `DispatchClientNoLongerAcceptedTrade` | `+0x1C8` | the exact inverse of `0x6B` — `accepted` back to 0. Sent when an offer change clears the recipient's accept |
-| `0x72` `DispatchPartnerNoLongerAcceptedTrade` | `+0x1CC` | fires the trade-window refresh signal and nothing else. Never sent by retail in the corpus; the server sends it when a partner's accept is cleared |
+| `0x72` | `+0x1CC` | fires the trade-window refresh signal and nothing else. Never sent |
 | `0x75` `DispatchDeleteCachedLDBData` | `+0x1D8` | not trade at all — logs *"DeleteCachedLDBData remote method was called."* Never sent |
 
 Two of those agree with the captures independently: `0x6B` lands on the accepter's own

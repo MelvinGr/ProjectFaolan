@@ -29,7 +29,6 @@ namespace Faolan.Tests.Support
 		public Task SendAcceptAck(uint recipientId) => Record(nameof(SendAcceptAck), recipientId);
 		public Task SendPartnerAccepted(uint recipientId, uint partnerId) => Record(nameof(SendPartnerAccepted), recipientId);
 		public Task SendAcceptWithdrawn(uint recipientId) => Record(nameof(SendAcceptWithdrawn), recipientId);
-		public Task SendPartnerAcceptWithdrawn(uint recipientId) => Record(nameof(SendPartnerAcceptWithdrawn), recipientId);
 		public Task SendTradeAborted(uint recipientId) => Record(nameof(SendTradeAborted), recipientId);
 		public Task SendTradeCompleted(uint recipientId) => Record(nameof(SendTradeCompleted), recipientId);
 

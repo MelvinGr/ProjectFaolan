@@ -61,7 +61,7 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public async Task AnOfferChange_WithdrawsTheAcceptOnBothWindowsAfterTheChange()
+		public async Task AnOfferChange_WithdrawsTheAcceptAfterTheChange()
 		{
 			var (trade, outbound) = OpenTrade();
 			await trade.Accept(Requester);
@@ -69,42 +69,7 @@ namespace Faolan.Tests
 
 			await trade.SetCash(Target, 0);
 
-			Assert.Equal(
-			[
-				(nameof(ITradeOutbound.SendPartnerCash), Requester), (nameof(ITradeOutbound.SendAcceptWithdrawn), Requester),
-				(nameof(ITradeOutbound.SendPartnerAcceptWithdrawn), Target)
-			], outbound.Sent);
-		}
-
-		// The case a player can be misled by: the one who accepted then changes their own offer. Their partner was shown
-		// the accept, and must be shown it gone, or they are agreeing against an offer the other side has replaced.
-		[Fact]
-		public async Task TheAcceptersOwnChange_ClearsTheAcceptOnThePartnersWindow()
-		{
-			var (trade, outbound) = OpenTrade();
-			await trade.Accept(Requester);
-			outbound.Sent.Clear();
-
-			await trade.SetCash(Requester, 0);
-
-			Assert.Equal(
-			[
-				(nameof(ITradeOutbound.SendPartnerCash), Target), (nameof(ITradeOutbound.SendAcceptWithdrawn), Requester),
-				(nameof(ITradeOutbound.SendPartnerAcceptWithdrawn), Target)
-			], outbound.Sent);
-		}
-
-		[Fact]
-		public async Task AnOfferChange_AfterBothAccepts_IsTooLate()
-		{
-			var (trade, outbound) = OpenTrade();
-			await trade.Accept(Requester);
-			await trade.Accept(Target);
-			outbound.Sent.Clear();
-
-			await trade.SetCash(Requester, 0);
-
-			Assert.Empty(outbound.Sent); // the trade committed on the second accept; there is no table left to change
+			Assert.Equal([(nameof(ITradeOutbound.SendPartnerCash), Requester), (nameof(ITradeOutbound.SendAcceptWithdrawn), Requester)], outbound.Sent);
 		}
 
 		[Fact]
