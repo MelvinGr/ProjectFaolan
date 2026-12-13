@@ -84,6 +84,29 @@ namespace Faolan.Tests
 			Assert.Equal(0x0004DE8Bu, entry.Handle); // only the normal window's spawn survives
 		}
 
+		// Another player's pet carries its owner in the spawn (CoreCharacter f8) for every viewer, while the PetIIR
+		// binding reaches only the owner: the Ravager of Jhil outside the Thirsty Dog was a necromancer capture's
+		// passer-by's pet, owner 0x013189AE, and nothing else in that capture said so.
+		[Fact]
+		public void Extract_ReadsThePetOwner()
+		{
+			var entries = NpcSpawnExtractor.Extract([MapChange(4020), Spawn(0x000041A8, 1f, 2f, 3f, "Ravager of Jhil", 18463, 0x013189AE), Spawn(0x000041A9, 4f, 5f, 6f, "Skeggi", 9000)]);
+
+			Assert.Equal(0x013189AEu, entries[0].PetOwner);
+			Assert.Equal(0u, entries[1].PetOwner);
+		}
+
+		[Fact]
+		public void BurstTruthSpawns_DropsAnOwnedCreature()
+		{
+			var capture = new NamedCapture("pet", [MapChange(4020), Spawn(0x000041A8, 933.9f, 158.9f, 717.6f, "Ravager of Jhil", 18463, 0x013189AE), Spawn(0x000041A9, 940f, 158.9f, 717.6f, "Skeggi", 9000)]);
+
+			var (spawns, _, types) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), new HashSet<uint>());
+
+			Assert.Equal("Skeggi", Assert.Single(spawns).Name);
+			Assert.DoesNotContain(types, t => t.TemplateId == 18463);
+		}
+
 		// A real PlayfieldFIIR, built by the codec: PlayfieldFCodec.Parse reads the record to its last byte, so a
 		// synthetic body with the map id at the right offset is not a MapChange.
 		private static CapturedPacket MapChange(uint mapId)
@@ -126,12 +149,17 @@ namespace Faolan.Tests
 		// The name rides a real length-prefixed CoreCharacter message, serialized by the generated type.
 		// `SpawnBodyReader.TryReadCharacterMessage` verifies the u32 length ahead of field 1 and re-decodes the message,
 		// so a bare `0x0A <len> <name>` at a fixed offset is not a spawn and the fixture has to carry the real thing.
-		private static CapturedPacket Spawn(uint handle, float x, float y, float z, string name)
+		private static CapturedPacket Spawn(uint handle, float x, float y, float z, string name, uint templateId = 0, uint petOwner = 0)
 		{
-			var message = new ProtoCoreCharacterIIR
+			var character = new ProtoCoreCharacterIIR
 			{
 				Name = name
-			}.ToProtobuf();
+			};
+			if (templateId != 0)
+				character.npc_stats = new ProtoCoreCharacterIIR.NpcStats { TemplateId = templateId };
+			if (petOwner != 0)
+				character.PetOwnerInstance = petOwner;
+			var message = character.ToProtobuf();
 
 			var content = new byte[Math.Max(56, 40 + message.Length)]; // >= the transform end (body offset 60)
 			content.WriteU32Be(0, 0xFA015807);

@@ -717,6 +717,13 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   `PlacementId` from. The test is a HANDLE sighted at two of the cluster's positions — not a distance, and not "the
   same capture saw both": a creature that moves is re-streamed within one session, so reading it per-capture inverts
   the answer. `--report-arg <name substring>` narrows to one creature.
+- **`pet-placements`** — which stored `NpcSpawns` rows are somebody's summon. A creature whose CoreCharacter carries
+  `pet_owner_instance` (f8) is owned, and retail states it in the spawn to every viewer, while the `PetIIR` owner
+  binding reaches only the owner's own client - so another player's pet standing in a capture is visible only through
+  f8. Over 215 captures 3,246 owned sightings across 68 types had a player as owner every time and an NPC never, which
+  is why the `npcs` harvest and `npc-fill` drop every owned spawn outright. It prints the per-type census (player-owned,
+  NPC-owned, free sightings), the rows within 2u of an owned sighting of their own type, and the rows of types only
+  ever seen player-owned.
 - **`follow-pairs`** — every NPC-follows-NPC binding the corpus carries (the mode-07 formation MoveTasks), both ends
   resolved to creature NAMES with the offsets each follower held. Grouped by creature PAIR, because the formation is
   only visible as a group: the four `Black Dragon Guard Patroller`s behind one captain each hold a different corner of

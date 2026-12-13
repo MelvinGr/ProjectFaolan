@@ -76,7 +76,8 @@ namespace Faolan.Importer.Modules
 			var moments = 0;
 			foreach (var capture in ctx.Captures)
 			{
-				var spawns = NpcSpawnExtractor.Extract(capture.Packets).ToLookup(e => e.SourceIndex);
+				// An owned creature (a summon) is no evidence of how many of its type the world places.
+				var spawns = NpcSpawnExtractor.Extract(capture.Packets).Where(e => e.PetOwner == 0).ToLookup(e => e.SourceIndex);
 				var live = new Dictionary<uint, NpcSpawnEntry>();
 				for (var i = 0; i < capture.Packets.Count; i++)
 				{
