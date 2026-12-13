@@ -361,8 +361,8 @@ namespace Faolan.Core.Database.Tables
 	///     "collect 3 quarry bricks" is 23 and "deliver 3 to Turach" is 20.
 	///     <para>
 	///         Values seen in the corpus only - this is not the client's full enum, and the gaps are unmapped rather
-	///         than absent. There is no kind 0: across all 158 snapshot goals and all 111 full-update goals the tag
-	///         takes 5/9/10/12/20/22/23/24/25 and nothing else, so a 0 on a row means the tag was never harvested.
+	///         than absent. There is no kind 0: across every captured snapshot and full-update goal the tag
+	///         takes 5/8/9/10/12/20/22/23/24/25 and nothing else, so a 0 on a row means the tag was never harvested.
 	///         <c>Separator</c> keeps its wire-derived name on the row because it is a captured field; this enum is
 	///         the meaning.
 	///     </para>
@@ -415,7 +415,12 @@ namespace Faolan.Core.Database.Tables
 		// Destroy a world object, and it takes a count: "Destroy Bowl of Set" (x7 separate goals in quest 13473),
 		// "Destroy the Wolves' Saddles" (count 2), "Destroy the Wolves' Weapons" (count 5). Distinct from Kill, whose
 		// target is an NPC template.
-		DestroyObject = 25
+		DestroyObject = 25,
+
+		// Escort the named NPC to safety. One goal: "Rescue the Missing Girl" (7656, quest 14780 "Abandoned in the
+		// Halls of Fear"), whose journal text reads "I must escort Hortensia to safety"; the goal is satisfied when
+		// she reaches the exit, not on the greeting that starts the walk.
+		Escort = 2
 	}
 
 	/// <summary>

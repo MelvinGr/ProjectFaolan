@@ -16,7 +16,8 @@ namespace Faolan.Tests
 	// four templates play, and any NPC that happened to carry the string would have opened the auction house.
 	public class NpcProfessionTests
 	{
-		// Every template tagged Auctioneer is a "Trader", and no template with any other profession is.
+		// Every template tagged Auctioneer is a "Trader" or one of Khitai's named auctioneers, and no "Trader" carries
+		// any other profession.
 		//
 		// Both halves are needed. Without the first, the tag could be some unrelated attribute that four Traders happen
 		// to share; without the second, it could be a broad "vendor-ish" class that opens the auction house on
@@ -40,11 +41,12 @@ namespace Faolan.Tests
 
 			var auctioneers = byProfession.Where(x => x.ProfessionType == (uint)NpcProfession.Auctioneer).ToList();
 			Assert.NotEmpty(auctioneers);
-			Assert.All(auctioneers, a => Assert.Equal(AuctioneerName, a.Name));
+			Assert.All(auctioneers, a => Assert.Contains(a.Name, AuctioneerNames));
 
-			// The exclusivity half: nothing else in the world carries the tag.
+			// The exclusivity half: no "Trader" carries another profession. One with no tag at all is not a stray - no capture
+			// polled it (three Gateway to Khitai "Trader"s, whose stat core was never read).
 			var strays = byProfession
-				.Where(x => x.Name == AuctioneerName && x.ProfessionType != (uint)NpcProfession.Auctioneer)
+				.Where(x => x.Name == AuctioneerName && x.ProfessionType != null && x.ProfessionType != (uint)NpcProfession.Auctioneer)
 				.Select(x => $"{x.Name} ({x.TemplateId}) profession {x.ProfessionType?.ToString() ?? "null"}")
 				.ToList();
 
@@ -57,10 +59,10 @@ namespace Faolan.Tests
 		// an unknown value appearing (that is expected) but a named one quietly going empty or picking up an unrelated
 		// population after a re-harvest. The expected substring is the evidence the member was named from.
 		[Theory]
-		[InlineData(NpcProfession.Auctioneer, "Trader")]
+		[InlineData(NpcProfession.Auctioneer, "Trader|Kao-kan|She|Wan")]
 		[InlineData(NpcProfession.Merchant, "")] // 112 templates, named by their own ProfessionName rather than a shared display name
 		[InlineData(NpcProfession.Traveller, "")] // wagoneers + smugglers; the display names differ
-		[InlineData(NpcProfession.BlackMarketeer, "Black Marketeer")]
+		[InlineData(NpcProfession.BlackMarketeer, "Black Marketeer|Smuggler")] // Khitai's is a "Smuggler" (Gateway to Khitai)
 		[InlineData(NpcProfession.Guard, "")] // Guard / Guardsman / Sentinel / City Guard
 		[InlineData(NpcProfession.WayfarerOfAsura, "")] // Blaine, Tanor, Malia, Nidd, Finian - named from LDB[253], not from them
 		public async Task EveryNamedProfession_StillMatchesTemplates(NpcProfession profession, string expectedName)
@@ -75,7 +77,7 @@ namespace Faolan.Tests
 
 			Assert.True(names.Count > 0, $"{profession} matches no template - the member was named from templates that are gone.");
 			if (expectedName.Length > 0)
-				Assert.All(names, n => Assert.Equal(expectedName, n));
+				Assert.All(names, n => Assert.Contains(n, expectedName.Split('|')));
 		}
 
 		// Every template of a named profession must carry a `ProfessionName`. This is the precondition that makes
@@ -135,6 +137,12 @@ namespace Faolan.Tests
 		}
 
 		private const string AuctioneerName = "Trader";
+
+		/// <summary>
+		///     The display names auctioneers carry: "Trader" in Hyboria, and in Khitai the auctioneers have their own names
+		///     (Kao-kan in Gateway to Khitai, She and Wan in Kara Korum), tagged Auctioneer on the wire all the same.
+		/// </summary>
+		private static readonly string[] AuctioneerNames = [AuctioneerName, "Kao-kan", "She", "Wan"];
 
 	}
 }

@@ -12,6 +12,11 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
     [DbContext(typeof(DatabaseContext))]
     partial class DatabaseContextModelSnapshot : ModelSnapshot
     {
+        // If you encounter a merge conflict in the line below, it means you need to
+        // discard one of the migration branches and recreate its migrations on top of
+        // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
+        public override string LastMigrationId => "20261213080000_StockPhraseSpeaker";
+
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
@@ -1224,6 +1229,51 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasIndex("NpcTemplateId");
 
                     b.ToTable("ConversationNodes");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionRequirement", b =>
+                {
+                    b.Property<uint>("NpcTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("OptionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("QuestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AfterFirstGoal")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("NpcTemplateId", "OptionId", "QuestId");
+
+                    b.HasIndex("QuestId");
+
+                    b.ToTable("ConversationOptionRequirements");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionWithdrawal", b =>
+                {
+                    b.Property<uint>("NpcTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("OptionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("QuestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("QuestState")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("NpcTemplateId", "OptionId", "QuestId");
+
+                    b.HasIndex("QuestId");
+
+                    b.ToTable("ConversationOptionWithdrawals", t =>
+                        {
+                            t.HasCheckConstraint("CK_ConversationOptionWithdrawal_QuestState", "QuestState IN (0, 1)");
+                        });
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationPacket", b =>
@@ -3906,6 +3956,16 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.ToTable("RespawnPoints");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.RotatingGreeting", b =>
+                {
+                    b.Property<uint>("NpcTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("NpcTemplateId");
+
+                    b.ToTable("RotatingGreetings");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.Shop", b =>
                 {
                     b.Property<uint>("NpcTemplateId")
@@ -4490,6 +4550,12 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("ObjectId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<float?>("OpenSeconds")
+                        .HasColumnType("REAL");
+
+                    b.Property<float?>("OpeningSeconds")
+                        .HasColumnType("REAL");
+
                     b.Property<uint?>("PickupItemId")
                         .HasColumnType("INTEGER");
 
@@ -5022,6 +5088,44 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .IsRequired();
 
                     b.Navigation("NpcTemplate");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionRequirement", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                        .WithMany()
+                        .HasForeignKey("NpcTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
+                        .WithMany()
+                        .HasForeignKey("QuestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("NpcTemplate");
+
+                    b.Navigation("Quest");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionWithdrawal", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                        .WithMany()
+                        .HasForeignKey("NpcTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
+                        .WithMany()
+                        .HasForeignKey("QuestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("NpcTemplate");
+
+                    b.Navigation("Quest");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationPacket", b =>
@@ -6262,6 +6366,17 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Navigation("DiscoveryRegion");
 
                     b.Navigation("Map");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.RotatingGreeting", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                        .WithMany()
+                        .HasForeignKey("NpcTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("NpcTemplate");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.Shop", b =>
