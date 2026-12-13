@@ -291,6 +291,10 @@ namespace Faolan.Importer.Cli
 			var placed = new HashSet<ITable>();
 			var visiting = new HashSet<ITable>();
 
+			foreach (var table in tables.OrderBy(t => t.Name, StringComparer.Ordinal))
+				Visit(table);
+			return ordered;
+
 			void Visit(ITable table)
 			{
 				if (placed.Contains(table) || !visiting.Add(table))
@@ -305,10 +309,6 @@ namespace Faolan.Importer.Cli
 				placed.Add(table);
 				ordered.Add(table);
 			}
-
-			foreach (var table in tables.OrderBy(t => t.Name, StringComparer.Ordinal))
-				Visit(table);
-			return ordered;
 		}
 
 		private static string KeyMatch(ITable table, string left, string right) =>
@@ -339,38 +339,5 @@ namespace Faolan.Importer.Cli
 			return db.Database.ExecuteSqlRawAsync(sql);
 #pragma warning restore EF1002
 		}
-	}
-
-	/// <summary>
-	///     How <see cref="KeepExistingGuard" /> treats one column whose importer states its own rule.
-	/// </summary>
-	public enum ColumnRuleKind
-	{
-		/// <summary>Empty is any value at or below <see cref="ColumnRule.Threshold" />, not only zero.</summary>
-		EmptyAtOrBelow,
-
-		/// <summary>The column is a minimum over the evidence: a lower value stays, a higher one is put back.</summary>
-		LowerOnly,
-
-		/// <summary>The captured value is the row's by the importer's invariant: a changed value stays.</summary>
-		CaptureStates,
-
-		/// <summary>
-		///     An integer id shared by the rows of one group. A stored member keeps its key, and the other rows a module
-		///     gave that member's new key join it, so a group that grew keeps one key instead of splitting.
-		/// </summary>
-		GroupKey
-	}
-
-	/// <summary>
-	///     One entry of <see cref="KeepExistingGuard.Rules" />.
-	/// </summary>
-	public sealed record ColumnRule(ColumnRuleKind Kind, long Threshold = 0)
-	{
-		public static readonly ColumnRule LowerOnly = new ColumnRule(ColumnRuleKind.LowerOnly);
-		public static readonly ColumnRule CaptureStates = new ColumnRule(ColumnRuleKind.CaptureStates);
-		public static readonly ColumnRule GroupKey = new ColumnRule(ColumnRuleKind.GroupKey);
-
-		public static ColumnRule EmptyAtOrBelow(long threshold) => new ColumnRule(ColumnRuleKind.EmptyAtOrBelow, threshold);
 	}
 }

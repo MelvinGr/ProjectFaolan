@@ -300,9 +300,9 @@ Selection (mutually exclusive; default = every InDefaultSet module)
 Modifiers
   --dry-run            run everything, print the per-table delta, write NOTHING
   --mode <m>           insert | upsert (default) | overwrite — global write strategy
+                       per-module override: --mode npcs=overwrite,items=insert
   --allow-overwrite    let the run change and delete existing rows (off: a run only adds rows and fills empty
                        fields); --mode overwrite requires it
-                       per-module override: --mode npcs=overwrite,items=insert
   --force              permit overwrite on guarded modules — `characters` is the one that consumes it,
                        because its overwrite rebuilds every capture-imported character (needed only
                        once one exists)
@@ -341,7 +341,7 @@ else        await tx.CommitAsync();
 ```
 
 - SQLite honours the rollback across every module, including the `ExecuteSqlRaw` DELETEs used by the NPC
-  reseed, so `--dry-run --only npcs --mode npcs=overwrite` accurately shows "removed N, added M" then reverts.
+  reseed, so `--dry-run --only npcs --mode npcs=overwrite --allow-overwrite` accurately shows "removed N, added M" then reverts.
 - `TableSnapshot` counts **all** EF-mapped tables (so new tables are picked up automatically) — the delta is
   complete.
 - The two modules with a side effect outside the DB guard on `ctx.DryRun` and skip the disk write under

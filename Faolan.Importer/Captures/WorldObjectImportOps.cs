@@ -39,8 +39,8 @@ namespace Faolan.Importer.Captures
 		///     loot-bag purge below is unconditional because it keys on what a row is rather than on whether a capture
 		///     still exists.
 		///     WorldObjects is the only capture-built table that drifts this way: a full default run under a global
-		///     `--mode overwrite --dry-run` reports a negative delta only for it, its cascaded WorldObjectWords, and
-		///     the TravelDestinations a dependent module hangs off the rows being deleted.
+		///     `--mode overwrite --allow-overwrite --dry-run` reports a negative delta only for it, its cascaded
+		///     WorldObjectWords, and the TravelDestinations a dependent module hangs off the rows being deleted.
 		/// </remarks>
 		public static async Task ImportWorldObjects(DatabaseContext db, List<WorldObjectEntry> objects, bool overwrite = false)
 		{

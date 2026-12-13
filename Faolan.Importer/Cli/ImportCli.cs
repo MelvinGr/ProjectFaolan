@@ -188,8 +188,6 @@ namespace Faolan.Importer.Cli
 			return await ImportRunner.RunAsync(ctx, plan);
 		}
 
-		// --mode upsert | insert | overwrite, with optional per-module overrides:
-		//   --mode upsert,npcs=overwrite,items=insert   (a bare token sets the global default)
 		/// <summary>
 		///     Whether <c>--mode</c> asks for overwrite, globally or for one module, without <c>--allow-overwrite</c>.
 		/// </summary>
@@ -203,6 +201,8 @@ namespace Faolan.Importer.Cli
 			return !allowOverwrite && (mode == WriteMode.Overwrite || overrides.ContainsValue(WriteMode.Overwrite));
 		}
 
+		// --mode upsert | insert | overwrite, with optional per-module overrides:
+		//   --mode upsert,npcs=overwrite,items=insert   (a bare token sets the global default)
 		private static (WriteMode Mode, Dictionary<string, WriteMode> Overrides) ParseMode(string? spec)
 		{
 			var mode = WriteMode.Upsert;
