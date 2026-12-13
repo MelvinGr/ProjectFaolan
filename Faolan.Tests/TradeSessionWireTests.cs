@@ -18,7 +18,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task Cancel_ClosesBothWindows()
 		{
-			var (trade, outbound) = OpenTrade();
+			var (trade, outbound) = await OpenTrade();
 
 			await trade.Abandon(Target, stillConnected: true);
 
@@ -30,7 +30,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task Disconnect_ClosesOnlyThePartnersWindow()
 		{
-			var (trade, outbound) = OpenTrade();
+			var (trade, outbound) = await OpenTrade();
 
 			await trade.Abandon(Requester, stillConnected: false);
 
@@ -63,7 +63,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task AnOfferChange_WithdrawsTheAcceptAfterTheChange()
 		{
-			var (trade, outbound) = OpenTrade();
+			var (trade, outbound) = await OpenTrade();
 			await trade.Accept(Requester);
 			outbound.Sent.Clear();
 
@@ -75,7 +75,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task AnOfferChange_WithNoAcceptGiven_WithdrawsNothing()
 		{
-			var (trade, outbound) = OpenTrade();
+			var (trade, outbound) = await OpenTrade();
 
 			await trade.SetCash(Target, 0);
 
@@ -85,7 +85,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task TheFirstAccept_IsAckedAndAnnounced_TheSecondCompletes()
 		{
-			var (trade, outbound) = OpenTrade();
+			var (trade, outbound) = await OpenTrade();
 
 			await trade.Accept(Requester);
 			Assert.Equal([(nameof(ITradeOutbound.SendAcceptAck), Requester), (nameof(ITradeOutbound.SendPartnerAccepted), Target)], outbound.Sent);
@@ -96,11 +96,11 @@ namespace Faolan.Tests
 			Assert.False(trade.IsTrading(Requester));
 		}
 
-		private static (TradeService Trade, RecordingTradeOutbound Outbound) OpenTrade()
+		private static async Task<(TradeService Trade, RecordingTradeOutbound Outbound)> OpenTrade()
 		{
 			var (trade, outbound) = NewTrade();
-			trade.Request(Requester, Target).GetAwaiter().GetResult();
-			trade.Start(Target, Requester).GetAwaiter().GetResult();
+			await trade.Request(Requester, Target);
+			await trade.Start(Target, Requester);
 			outbound.Sent.Clear();
 			return (trade, outbound);
 		}

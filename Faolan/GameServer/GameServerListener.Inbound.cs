@@ -619,7 +619,8 @@ namespace Faolan.GameServer
 					break;
 				}
 
-				// 0x2064 RequestTrade([ID32 target]) - the dedicated request, which retail clients send beside the BCC path.
+				// 0x2064 RequestTrade([ID32 target]) - a request on its own, with no BCC near it in any of the three captured
+				// frames; the requester's DispatchStartTrade follows once the target accepts, 165-205 ms later in two of them.
 				case GameCharAgentMethods.RequestTrade:
 				{
 					await _trade.Request(client.Session.Character.Id, EntityIdCodec.Parse(body.ReadArray(EntityIdCodec.Length)).Id);

@@ -233,15 +233,21 @@ two interfaces. The captured container kind is 104 (the backpack) and the owner 
 id. [V0: the two unnamed trade replies 0x206B and 0x206D]
 
 The client's recovered method table completes the c2s set, and its indices line up exactly with the captured ones
-(`0x2065`/`0x2067`/`0x2068`/`0x206B`, and `0x2064` in two captures, all match), so it can be trusted here:
+(`0x2065`/`0x2067`/`0x2068`/`0x206B`, and `0x2064`, all match), so it can be trusted here:
 
 ```
-c2s 0x2064 RequestTrade(ID32 target)              a dedicated request, alongside the BCC path
+c2s 0x2064 RequestTrade(ID32 target)              a request on its own, without the BCC
 c2s 0x2066 DeclineTrade(ID32 target)              refuse before the window opens
 c2s 0x2069 RemoveTradeItem(int destPos)           take an item back off the table
 c2s 0x206A MoveTradeItemInternal(pos1, pos2)      drag an offered item within the window
 c2s 0x206C AbortTrade()                           CANCEL
 ```
+
+`RequestTrade` is a request on its own, not a companion to the BCC: none of its three captured frames has a BCC
+request near it (the c2s traffic around the first is movement, sprint and a quest-marker update), and in two of them
+the requester gets `DispatchStartTrade` 165-205 ms later, as the target accepts
+[V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json fr52096 → fr52098]
+[V2: xxx_rogue-assassin_login_level80_20260808-1512.tshark.json fr61519 → fr61521].
 
 `AddTradeItem`'s signature is `(ID32 inventory, int itemPos, int destPos)` — **the last field is the trade-window
 slot, not a quantity.** There is no count in the message at all: the whole stack moves. (The capture's one add carries
