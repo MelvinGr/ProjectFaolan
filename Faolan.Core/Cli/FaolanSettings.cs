@@ -48,6 +48,7 @@ namespace Faolan.Core.Cli
 				"The BASE port the MCP endpoint binds. Loopback only, so there is no address to configure. A realm host adds its realm's offset from the first realm (realm 1 = this port, realm 2 = +1, ...), so a multi-realm run does not collide.",
 				7099),
 			Setting(Keys.ServerCompressGameStream, "Compress the GameServer stream as retail does: the 9-byte marker, then every frame in one zlib stream, flushed whenever the send queue empties. Fewer bytes, so the world-entry burst lands sooner. The other tiers stay raw, as in retail.", false),
+			Setting(Keys.ServerHeartbeatSeconds, "Seconds between the heartbeat control frames ([80 00 00 05][crc][01]) every Conan connection sends to the client; the client answers each with flag 02. Retail sends one every 66 s on every tier. 0 (the default) sends none.", 0u),
 			Setting(Keys.ServerListenAddress, "The interface the server BINDS. Not an address to dial - that is Server:PublicAddress.", "0.0.0.0"),
 			Setting<ushort>(Keys.ServerPlayerAgentPort, "The port the PlayerAgent binds - the tier the UniverseAgent hands a client on to.", 7011),
 			Optional<string>(Keys.ServerPrivateKey, $"The login DH private key, {ClientLoginEncryption.PrivateHexLength} hex characters - generate one with --generate-login-key. Unset, no password is ever checked; set, every client must be patched (Faolan.ClientLauncher --patch-login) or it is refused."),
@@ -101,6 +102,7 @@ namespace Faolan.Core.Cli
 			public string McpUrl => $"http://127.0.0.1:{config.McpPort}/mcp";
 
 			public bool ServerCompressGameStream => Value<bool>(config, Keys.ServerCompressGameStream);
+			public uint ServerHeartbeatSeconds => Value<uint>(config, Keys.ServerHeartbeatSeconds);
 			public IPAddress ServerListenAddress => IPAddress.Parse(config[Keys.ServerListenAddress]!);
 			public ushort ServerPlayerAgentPort => Value<ushort>(config, Keys.ServerPlayerAgentPort);
 
@@ -219,6 +221,7 @@ namespace Faolan.Core.Cli
 			public const string McpEnabled = "Mcp:Enabled";
 			public const string McpPort = "Mcp:Port";
 			public const string ServerCompressGameStream = "Server:CompressGameStream";
+			public const string ServerHeartbeatSeconds = "Server:HeartbeatSeconds";
 			public const string ServerListenAddress = "Server:ListenAddress";
 			public const string ServerPlayerAgentPort = "Server:PlayerAgentPort";
 			public const string ServerPrivateKey = "Server:PrivateKey";

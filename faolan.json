@@ -83,6 +83,8 @@
 	"Server": {
 		// Compress the GameServer stream as retail does: the 9-byte marker, then every frame in one zlib stream, flushed whenever the send queue empties. Fewer bytes, so the world-entry burst lands sooner. The other tiers stay raw, as in retail.
 		"CompressGameStream": false,
+		// Seconds between the heartbeat control frames ([80 00 00 05][crc][01]) every Conan connection sends to the client; the client answers each with flag 02. Retail sends one every 66 s on every tier. 0 (the default) sends none.
+		"HeartbeatSeconds": 0,
 		// The interface the server BINDS. Not an address to dial - that is Server:PublicAddress.
 		"ListenAddress": "0.0.0.0",
 		// The port the PlayerAgent binds - the tier the UniverseAgent hands a client on to.

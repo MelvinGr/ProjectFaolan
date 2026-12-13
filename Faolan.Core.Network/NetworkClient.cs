@@ -120,6 +120,17 @@ namespace Faolan.Core.Network
 		public bool CompressOutbound { get; init; }
 
 		/// <summary>
+		///     How often this connection sends the client a <see cref="ConanMessageFramer.HeartbeatRequest" />, as
+		///     retail's servers do every 66 s; zero (the default) sends none.
+		/// </summary>
+		/// <remarks>
+		///     The timer is fixed, not reset by traffic, as retail's is. The frame is queued like any other, so on a
+		///     compressed connection it travels inside the zlib stream. It is not traced: it is a control frame, not an
+		///     Rpc. The client's reply needs nothing from us (the framer skips it).
+		/// </remarks>
+		public TimeSpan HeartbeatInterval { get; init; }
+
+		/// <summary>
 		///     Fired once after every TCP recv whose bytes produced at least one complete packet, when that recv's
 		///     packets have all been dispatched - the "batch drained" boundary.
 		/// </summary>
@@ -180,7 +191,10 @@ namespace Faolan.Core.Network
 				return;
 
 			_cancellationTokenSource = new CancellationTokenSource();
-			_loops = Task.WhenAll(ReceiveLoopAsync(_cancellationTokenSource.Token), SendLoopAsync(_cancellationTokenSource.Token));
+			var token = _cancellationTokenSource.Token;
+			_loops = HeartbeatInterval > TimeSpan.Zero
+				? Task.WhenAll(ReceiveLoopAsync(token), SendLoopAsync(token), HeartbeatLoopAsync(token))
+				: Task.WhenAll(ReceiveLoopAsync(token), SendLoopAsync(token));
 		}
 
 		public void Stop()
@@ -331,6 +345,20 @@ namespace Faolan.Core.Network
 				// (the compressed path) reports a socket failure as an IOException.
 				Logger.LogDebug(ex, "Send failed for {PacketType}; closing client.", ProtocolName);
 				Stop();
+			}
+		}
+
+		private async Task HeartbeatLoopAsync(CancellationToken cancellationToken)
+		{
+			try
+			{
+				using var timer = new PeriodicTimer(HeartbeatInterval);
+				while (await timer.WaitForNextTickAsync(cancellationToken))
+					Enqueue(ConanMessageFramer.HeartbeatRequest.ToArray());
+			}
+			catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+			{
+				// Normal shutdown.
 			}
 		}
 

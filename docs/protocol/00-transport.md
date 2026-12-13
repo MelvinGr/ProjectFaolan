@@ -39,23 +39,48 @@ Inside the frame, every Conan service packet has the same head:
 The ChatServer (chat) service is the exception: its packets carry a raw u16 opcode and **no RpcHeader**.
 [V1: tools/ghidra/DumpRpcTables.java]
 
-## Compression
+## Control frames and compression
 
-Compression is a property of the **direction**, not of a packet. At a packet boundary either side may emit a
-9-byte control frame — which is just an ordinary `[u32 length BE][u32 crc32 BE][body]` packet:
+At a packet boundary either side may emit a 9-byte control frame, which is just an ordinary
+`[u32 length BE][u32 crc32 BE][body]` packet:
 
 ```
 [80 00 00 05][crc32][flag]
 ```
 
-The length `0x80000005` has the **high bit** (`0x80000000`) set to mark a compression control frame; its low bits
-(`5`) are the byte count that follows the length field — 4 (crc32) + 1 (body) — exactly as in normal framing.
-`flag == 0` means everything after it in that direction is a single zlib deflate stream; non-zero means the
-stream stays plaintext. Retail only ever sends this server→client, to open the GameServer download stream.
+The length `0x80000005` has the **high bit** (`0x80000000`) set to mark a control frame; its low bits (`5`) are the
+byte count that follows the length field — 4 (crc32) + 1 (body) — exactly as in normal framing. The flag says what
+the frame is:
+
+| Flag | Meaning | Sent by |
+| --- | --- | --- |
+| `00` | everything after it in that direction is one zlib deflate stream | the GameServer, once, as its first bytes |
+| `01` | heartbeat request | the server every 66 s on each long-lived Conan connection; the client every 60 s on its own |
+| `02` | heartbeat reply | the client only, at once, to each server `01` |
+
 [V2: Barbarian-login.tshark.json]
 
-Once that stream is open, the **inflated** bytes carry further control frames between packets, with flag `01` or
-`02` (never `00`): they neither end nor restart the zlib stream, so a reader steps over them and keeps framing.
+**Heartbeat.** Across 19,481 control frames in 128 retail captures, the server sends `01` every 66.0 s (median)
+on every Conan connection, on a fixed timer that runs whether or not the connection is busy, and the client answers
+each with `02` within a millisecond. On the GameServer the server's `01` travels inside the zlib stream, so only the
+client's `02` shows in the raw bytes. The client also sends its own `01` every 60.0 s (game and CS tiers), and the
+server never answers it: no server-to-client `02` appears anywhere in the corpus, coalesced or alone.
+[V2: NecroL80_mage-necromancer_login_longload.pcapng]
+
+No retail server closed a connection for being quiet. The longest client silences that connections survived were
+about 1,200 s on chat, and 940 s with no game messages on the GameServer (a long loading screen, during which only
+heartbeat replies went out). So the heartbeat keeps the connection visibly alive, but no server-side idle timeout
+can be read off the corpus. The one idle timer known is the client's own on chat: it drops the chat connection after
+300 s with no bytes from the server.
+
+`Server:HeartbeatSeconds` (default `0`, off; retail's value is `66`) has every Conan connection here send the `01`
+frame on that fixed period (`NetworkClient.HeartbeatInterval`). Inbound control frames of every flag are skipped:
+the client's `02` answers ours and needs nothing, and retail never answers the client's `01`.
+[V3: NetworkClientHeartbeatTests.Heartbeat_SendsTheRetailRequestFrameOnItsPeriod]
+
+Once the GameServer's zlib stream is open, the **inflated** bytes carry further control frames between packets, with
+flag `01` or `02` (never `00`): they neither end nor restart the zlib stream, so a reader steps over them and keeps
+framing.
 [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 103]
 They can share a TCP segment with the next packet.
 [V2: NecroL80_mage-necromancer_login_conans-castle-enter.pcapng frame 123]
@@ -89,7 +114,7 @@ and a lone frame is flushed at once. The stream is never finished.
 [V3: NetworkClientCompressionTests.CompressedStream_OpensWithTheRetailMarkerAndZlibHeader_AndInflatesToTheFramesInOrder]
 
 The four bytes between the tag and the flag are the standard **CRC32 header field** — `crc32(body)`, in the exact
-position every packet carries its crc — not a compression parameter. Confirmed across 1310 control frames in the
+position every packet carries its crc — not a compression or heartbeat parameter. Confirmed across 1310 control frames in the
 raw pcaps (`crc32(0x00)=0xd202ef8d`, `crc32(0x01)=0xa505df1b`, `crc32(0x02)=0x3c0c8ea1`, all matching).
 [V1: Faolan.Tests/ListFrameTests.cs]
 
