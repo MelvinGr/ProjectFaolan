@@ -598,6 +598,11 @@ namespace Faolan.Importer.Cli
 			{
 				return await FeatAutotrainCheck();
 			}),
+			new("autotrain-skill-check", "every captured player spawn's class skill ids against the auto-train schedule at its level ('all' prints the matches too).",
+				Needs.Captures, async ctx =>
+				{
+					return await AutotrainSkillCheck(ctx.CapturesDir, ctx.Arg);
+				}),
 			new("inventory-token-check", "", Needs.Captures, async ctx =>
 			{
 				return await InventoryTokenCheck();

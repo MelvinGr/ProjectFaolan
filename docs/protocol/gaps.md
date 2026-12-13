@@ -651,3 +651,16 @@ set: retail is only ever observed telling the client that regeneration is no lon
 The clears cluster just after a sprint ends — 514 of them follow an `isSprinting = 0`, median 820 ms later — which
 is why `TrackSprintEnergy` sends the clear there and sends nothing else. Whatever holds regen (a fight, a cast, the
 sprint itself) is not visible from a message that never carries the flag it would set.
+
+## Hide in Shadows a rank ahead on a bystander's spawn
+
+[V0: why a bystander's spawn can carry Hide in Shadows a rank ahead of its class's schedule] A player spawn's class
+skill lines are the class's auto-train schedule at its level on 1017 of 1024 captured states
+(`--report autotrain-skill-check`, [feats.md](../subsystems/feats.md)). The other 7 are all one line, base index 144
+(Hide in Shadows), on bystanders' spawns and never on a capturing character's own: `14401` where the class has
+`14400` (a level-10 to 12 Necromancer and Demonologist, a level-18 Guardian and Dark Templar) and `307600` where it
+has `14401` (a level-26 Conqueror). Each is exactly one rank ahead, and each is a rank a rogue class has by that
+level. It is state rather than a trained rank: the same Dark Templar at the same level 18 carried `14401` in one
+capture and `14400` an hour later in another. No buff, guild-city perk or other id in the list separates the 7 from
+the lists that match. The server keeps a stored rank above the schedule's, so it drops nothing; it cannot produce
+this rank on its own.

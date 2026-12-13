@@ -40,9 +40,13 @@ namespace Faolan.Core.Database.Tables
 		// two values we cannot yet explain.
 		public uint RootFlag { get; set; }
 
-		// The entry's 11th word, which is exactly WireFeatId / 100 on every row: the client's own base index, and the
-		// same "base" the featBase*100+rank hypothesis was reaching for. Carried because it is the client's value,
-		// not ours - if it ever diverges from the division, the division was the wrong model.
+		// The entry's 11th word: the client's own base index, the line a feat ranks up along, where a higher wire id
+		// replaces a lower one. It is WireFeatId / 100 on 6295 of the 6593 rows. The other 298 are 297 ids from
+		// 300000 to 329999 and one 2000500, which continue an older feat's line instead of opening their own: Casting
+		// Concentration's 8305 and the barbarian's 305101 are both base 83, and the auto-train schedule ranks the one
+		// into the other. So the
+		// division is the wrong model for a line, and the player spawn's skill list cuts each line by this word
+		// (PlayerSpawnScaffoldRows.WithClassAutotrain).
 		public uint BaseIndex { get; set; }
 
 		// The feat's rank, from the wire id's low two digits (`WireFeatId % 100`) - the other half of the split

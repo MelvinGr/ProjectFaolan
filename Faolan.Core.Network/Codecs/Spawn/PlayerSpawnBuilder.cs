@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Protobuf;
@@ -45,12 +46,17 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		///     what turns the character's stored editor choices into the spawn's weighted appearance entries, and it is
 		///     required: without it a character wears the captured template's face.
 		///     <para>
+		///         <paramref name="autotrain" /> is the character's class's auto-train schedule
+		///         (IDatabaseRepository.GetClassAutotrainSchedules); with it the skill list carries the class's feats up to the
+		///         character's level, as retail's spawn does. Without it the stored rows go out as they are.
+		///     </para>
+		///     <para>
 		///         A character with no scaffold rows throws. The rows are seeded at character creation, so a character
 		///         without them is corruption, and there is no replay path to fall back to.
 		///     </para>
 		/// </remarks>
 		public static byte[] BuildFromScratch(uint handle, ulong playfield, Vector3 position, Quaternion rotation, ProtoCoreCharacterIIR characterIir, Character scaffoldCharacter,
-			IReadOnlyDictionary<string, MorphTarget> morphRegistry)
+			IReadOnlyDictionary<string, MorphTarget> morphRegistry, IReadOnlyList<ClassAutotrainFeat>? autotrain = null)
 		{
 			ArgumentNullException.ThrowIfNull(characterIir);
 
@@ -68,7 +74,7 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			};
 
 			// Fill the scaffold frame - pre-IIR, entry table, id list, pair lists - from the character's database rows.
-			if (!PlayerSpawnScaffoldRows.TryApplyFrom(scaffoldCharacter, scaffold, morphRegistry))
+			if (!PlayerSpawnScaffoldRows.TryApplyFrom(scaffoldCharacter, scaffold, morphRegistry, autotrain))
 			{
 				throw new InvalidOperationException(
 					$"Character {scaffoldCharacter.Id:X8} has no spawn-scaffold rows, so its FA015807 cannot be built. They are seeded at character creation (CreateFlowService.CommitCharacterName).");

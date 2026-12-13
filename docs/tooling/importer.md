@@ -515,6 +515,17 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   the sum it refuses (Assassin 29,112 picked against 75,695 summed — the ladders state totals, not increments) and the
   mana-regen corroboration table, where class base + the auto-trained `Mage` / `Priest` feat reproduces all four of
   retail's observed stat-280 values.
+- **`autotrain-skill-check`** — does the class half of a player spawn's skill list equal the class's auto-train
+  schedule at its level? Streams every dump, takes each player spawn's class (pre-IIR flag 2) and level (its own
+  class-progression entry, cross-checked against `CharacterStats.level`), and runs the shipping derivation
+  (`PlayerSpawnScaffoldRows.WithClassAutotrain`) on the class's feat lines only; the rest of a list is the character's
+  own and is tallied per class, each id labelled auto-trained, trainable or in no featclass row. It prints the parse
+  control (every `SimpleCharFullUpdateIIR` arrival against how many parsed to the end of the body), the rank-byte
+  census, and each mismatch with the id the schedule has beside the one the spawn has, plus the rest of that list.
+  Two scores: *derived* (the schedule alone, split between the capturing characters and bystanders) and *kept* (a
+  captured list fed back as stored rows comes out unchanged), and the exit code is the second, the direction that
+  can only be a defect. `--report-arg all` prints the matching lists too. See
+  [feats.md](../subsystems/feats.md).
 - **`feat-keys`** — hunts a record's per-template TEA key by trial-decrypting it against captured packet bodies.
   Modes: the feat sample (default, or `<n>`), `ids:a,b,c` for named records, `unkeyed[:n]` for a coverage sample of
   the encrypted 1000020 records we hold no key for (spread evenly across the catalog, because id ranges cluster by
