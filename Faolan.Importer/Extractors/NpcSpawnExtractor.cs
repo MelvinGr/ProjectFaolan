@@ -49,6 +49,13 @@ namespace Faolan.Importer.Extractors
 		public uint MonsterScale { get; init; }
 		public uint Race { get; init; }
 		public uint Sex { get; init; }
+
+		/// <summary>
+		///     The instance that owns this creature (CoreCharacter f8 <c>pet_owner_instance</c>), 0 for a free creature.
+		///     Non-zero marks a summon, and every viewer is told: another player's pet carries its owner's instance in
+		///     the spawn itself, while the PetIIR owner binding goes only to the owner's own client.
+		/// </summary>
+		public uint PetOwner { get; init; }
 	}
 
 	// Extracts NPC entity spawns (FA015807) per map from a capture: tracks the current map (MapChange 5D85BFC7),
@@ -220,7 +227,8 @@ namespace Faolan.Importer.Extractors
 					? wireHealth / 100
 					: 0,
 				// ×100 scale; ignore absent/implausible
-				Community = msg.npc_stats?.Community ?? 0
+				Community = msg.npc_stats?.Community ?? 0,
+				PetOwner = msg.PetOwnerInstance
 			};
 		}
 

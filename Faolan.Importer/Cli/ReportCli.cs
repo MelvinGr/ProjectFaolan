@@ -644,6 +644,11 @@ namespace Faolan.Importer.Cli
 				await SpawnDuplicates(ctx.Captures, ctx.Arg);
 				return 0;
 			}),
+			new("pet-placements", "Which stored NpcSpawns are someone's summon: every creature the corpus saw with a pet_owner_instance, its owner a player or an NPC, and the rows standing where one was.", Needs.Captures, async ctx =>
+			{
+				await PetPlacements(ctx.Captures);
+				return 0;
+			}),
 			new("combo-swings", "", Needs.Captures, async ctx =>
 			{
 				await ComboSwings(ctx.Captures, ctx.Arg);

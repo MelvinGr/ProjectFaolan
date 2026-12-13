@@ -78,7 +78,9 @@ namespace Faolan.Importer.Captures
 			// Summons are dropped per capture, before anything else sees them: a pet handle is session-scoped, so the
 			// exclusion has to be too. Doing it here rather than at the placement step keeps a summon out of the
 			// morph, equipment and route backfills and out of the richest-capture election, not just out of the final
-			// placement list.
+			// placement list. Two wire facts mark one: the PetIIR owner binding, which only the owner's own client
+			// receives, and the spawn's own pet_owner_instance, which every viewer receives - so only the second
+			// catches another player's pet standing beside the capturing player.
 			var perCap = captures
 				.Select(c =>
 				{
@@ -86,8 +88,8 @@ namespace Faolan.Importer.Captures
 					var playedClass = classSpecificMaps.Count > 0
 						? CaptureCharacterImporter.DetectPlayedClass(c.Packets)
 						: null;
-					return (All: DistinctByHandle(StampClass(NpcSpawnExtractor.Extract(c.Packets).Where(e => !summoned.Contains(e.Handle)), playedClass, c.Name)),
-						Burst: DistinctByHandle(StampClass(NpcSpawnExtractor.ExtractLoginBurst(c.Packets).Where(e => !summoned.Contains(e.Handle)), playedClass, c.Name)),
+					return (All: DistinctByHandle(StampClass(NpcSpawnExtractor.Extract(c.Packets).Where(e => !summoned.Contains(e.Handle) && e.PetOwner == 0), playedClass, c.Name)),
+						Burst: DistinctByHandle(StampClass(NpcSpawnExtractor.ExtractLoginBurst(c.Packets).Where(e => !summoned.Contains(e.Handle) && e.PetOwner == 0), playedClass, c.Name)),
 						Routes: PatrolPathExtractor.ExtractByHandle(c.Packets));
 				})
 				.ToList();
