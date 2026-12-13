@@ -806,6 +806,8 @@ namespace Faolan.GameServer.Session
 					indexLines, lineCatalog, solvedTimesOf, id => rewardItems.GetValueOrDefault(id));
 				timing.Mark("line-catalog+rewards");
 				var snapshot = GameWire.BuildWorldEntrySnapshot(client, typedRoot, tails);
+				// The snapshot carries the stored skill-point pool whole, progress points included.
+				client.Session.SkillPointsUnannounced = 0;
 				timing.Mark("build-snapshot");
 
 				var toSend = new List<Rpc>

@@ -39,11 +39,16 @@ namespace Faolan.GameServer.Progression
 		// The live world model: a ding must move the player entity's level too, not just the row.
 		private readonly WorldSimulation _sim;
 
-		public LevelUpService(ICatalogRepository catalog, ICharacterProgressionRepository progression, WorldSimulation sim, ILevelUpOutbound? outbound, ILogger logger)
+		// The skill-point pool a ding adds to.
+		private readonly SkillPointService _skillPoints;
+
+		public LevelUpService(ICatalogRepository catalog, ICharacterProgressionRepository progression, WorldSimulation sim, SkillPointService skillPoints,
+			ILevelUpOutbound? outbound, ILogger logger)
 		{
 			_catalog = catalog;
 			_progression = progression;
 			_sim = sim;
+			_skillPoints = skillPoints;
 			_outbound = outbound;
 			_logger = logger;
 		}
@@ -55,6 +60,7 @@ namespace Faolan.GameServer.Progression
 		public async Task ApplyXp(INetworkClient client, uint xp)
 		{
 			var character = client.Session.Character;
+			var (fromLevel, fromProgress) = ((uint)character.Level, (uint)character.Experience);
 			character.Experience += xp;
 
 			var (levelsGained, remaining) = LevelingResolver.Apply(character.Level, character.Experience);
@@ -68,12 +74,15 @@ namespace Faolan.GameServer.Progression
 				// No ceiling to store: the vitals max is derived from (Class, Level), so writing the level is writing
 				// the new max.
 				await _progression.SetCharacterProgress(character.Id, character.Experience, character.Level);
-				await PushLevelUp(client, character, levelsGained);
+				await PushLevelUp(client, character, levelsGained, fromProgress);
 				_logger.LogInformation("Progression: {Name} gained {Xp} XP and reached level {Level}.", character.Name, xp, character.Level);
 				return;
 			}
 
 			await _progression.SetCharacterProgress(character.Id, character.Experience, character.Level);
+
+			// Every tenth of the level earns skill points, which retail never restates on their own (SkillPointService).
+			await _skillPoints.CreditExperience(client, fromLevel, fromProgress, character.Level, (uint)character.Experience);
 
 			var block = new CharacterStatBlock().SetExperience(character.Level, character.Experience);
 			await SendStatUpdate(client, block);
@@ -88,6 +97,7 @@ namespace Faolan.GameServer.Progression
 		{
 			var character = client.Session.Character;
 			var previousLevel = character.Level;
+			var previousProgress = (uint)character.Experience;
 
 			character.Level = level;
 			SyncLiveLevel(client, level);
@@ -102,7 +112,7 @@ namespace Faolan.GameServer.Progression
 
 			if (level > previousLevel)
 			{
-				await PushLevelUp(client, character, (uint)(level - previousLevel));
+				await PushLevelUp(client, character, (uint)(level - previousLevel), previousProgress);
 				return;
 			}
 
@@ -116,7 +126,7 @@ namespace Faolan.GameServer.Progression
 
 		// The level-up burst. Retail's order, from the combat-levelup capture (frames 9937->9939): the ding events
 		// first, then the rating quad, then the on-screen attribute lines, then the stat block, then the unlocks.
-		private async Task PushLevelUp(INetworkClient client, Character character, uint levelsGained)
+		private async Task PushLevelUp(INetworkClient client, Character character, uint levelsGained, uint previousProgress)
 		{
 			var instance = character.Id;
 			var previousLevel = (uint)character.Level - levelsGained;
@@ -148,6 +158,10 @@ namespace Faolan.GameServer.Progression
 				foreach (var combo in await _catalog.GetClassCombosUnlockedBetween(character.Class, lvl - 1, lvl))
 					await WorldIir.Send(client, ComboBookCodec.Build(instance, combo.Id));
 			}
+
+			// The skill points the levels earned, and the pool restated: retail's StatIIR for 0x0F3 follows the NewLevelIIR
+			// within a few frames (SkillPointService.CreditExperience).
+			await _skillPoints.CreditExperience(client, previousLevel, previousProgress, character.Level, (uint)character.Experience);
 
 			// The rating quad is level-derived (`400 x level - 300`), so the ding invalidates the copy the login
 			// snapshot carried - and retail restates it right here: 15 of the 18 captured `NewLevelIIR` events are
