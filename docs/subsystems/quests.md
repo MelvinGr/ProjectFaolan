@@ -1098,7 +1098,10 @@ the client scry script, the four actors (found live by type and the nearest plac
   That cues the formation walk away, and 18 s later the scene ends: the actors leave the player's view and go home.
   A scene whose client never sends "Walk" ends 90 s after it started.
 - **The lines are the client's.** It asks for each subtitle with `PlayStockphraseAsSubtitle`, answered from
-  `StockPhrases` as for the create-world intro.
+  `StockPhrases` as for the create-world intro. The request names its speaker, and the token is numbered within that
+  speaker: Arias's `{stock_50}` is "Stay back", Kalanthes's is the beach speech (knubot 245 and 388, frames 68509 and
+  3293). So a line is keyed by the speaker's NPC type and the token (`StockPhraseBook`), and the importer reads the
+  type off the capture's spawn of the requesting handle.
 
 The escort walking in formation behind its leader is the scene's own binding, which is why it is not a
 `NpcFollowPairs` row. Stored per type, it walked every Red Hand Sentry on the docks after its neighbour and onto the

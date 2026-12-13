@@ -59,7 +59,7 @@ namespace Faolan.Core.Database.Repositories
 		Task<ILookup<(uint SpellId, uint Sequence), SpellStatEffectCriterion>> GetSpellStatEffectCriteria();
 		Task<uint[]> GetStartingBarSpells(uint level, ConanClass @class);
 		Task<uint[]> GetStartingSpells(uint level, ConanClass @class);
-		Task<Dictionary<string, StockPhrase>> GetStockPhrases();
+		Task<StockPhrase[]> GetStockPhrases();
 		Task<Item[]> SearchItems(string nameSubstring, int limit = 25);
 	}
 
@@ -705,10 +705,11 @@ namespace Faolan.Core.Database.Repositories
 
 		// Returns the rows, not bytes: the 0x205D payload is rebuilt from their columns by RemoteFormatXml
 		// (Faolan.Core.Network), which this layer cannot reference - Network depends on Database, not the reverse.
-		public async Task<Dictionary<string, StockPhrase>> GetStockPhrases()
+		// With each line's speaker type loaded, whose name is the fallback match for a speaker of another type.
+		public async Task<StockPhrase[]> GetStockPhrases()
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
-			return await ctx.StockPhrases.ToDictionaryAsync(p => p.Key, p => p);
+			return await ctx.StockPhrases.AsNoTracking().Include(p => p.NpcTemplate).ToArrayAsync();
 		}
 
 		public async Task<Item[]> SearchItems(string nameSubstring, int limit = 25)
