@@ -142,6 +142,7 @@ namespace Faolan.Importer.Rdb
 		// seated on (key 76, its first slot). See MountCreature.
 		private const uint SummonMountKind = 53244;
 		private const int SummonMountCreatureKey = 76;
+		private const int SummonMountSizeScaleKey = 201;
 
 		// the effect that ARMS a self-resurrection - `53183 AddSelfResurrectionSpell`, whose two useful slots are
 		// the spell to cast on resurrect and the restore percentage.
@@ -255,7 +256,7 @@ namespace Faolan.Importer.Rdb
 			var summons = new Dictionary<uint, SummonParams>();
 			// (spell id -> its SummonMount elements, in order) - carried by a mount's ride buff, joined to the mount
 			// through the summon's CastNano link once every record is read.
-			var summonMounts = new Dictionary<uint, List<(uint CreatureId, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Criteria)>>();
+			var summonMounts = new Dictionary<uint, List<(uint CreatureId, uint Scale, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Criteria)>>();
 			// the base recast, off the record's GameAction element region. Resolved only after the loop, because
 			// deciding which element applies to a spell needs its GuiStackingLine, which this same loop sets.
 			// `recastOwn` is what a record says when it is cast; the two `assigned` maps are what every record says
@@ -424,7 +425,7 @@ namespace Faolan.Importer.Rdb
 					{
 						if (!summonMounts.TryGetValue(entry.Id, out var seats))
 							summonMounts[entry.Id] = seats = [];
-						seats.Add((seatedOn, [.. element.Criteria]));
+						seats.Add((seatedOn, element.Value(SummonMountSizeScaleKey) ?? 0, [.. element.Criteria]));
 					}
 
 					// a SELF-RESURRECTION offer. `53183 AddSelfResurrectionSpell` names the spell to cast on
@@ -907,7 +908,7 @@ namespace Faolan.Importer.Rdb
 						$"Mount {spellId}: expected one ride buff carrying SummonMount among its CastNano links, found {rideBuffs.Count}.");
 
 				var sequence = 0u;
-				foreach (var (creatureId, criteria) in summonMounts[rideBuffs[0]])
+				foreach (var (creatureId, scale, criteria) in summonMounts[rideBuffs[0]])
 				{
 					var (required, excluded) = RidingGate(spellId, criteria);
 					db.MountCreatures.Add(new MountCreature
@@ -915,6 +916,7 @@ namespace Faolan.Importer.Rdb
 						MountId = spellId,
 						Sequence = sequence++,
 						CreatureId = creatureId,
+						Scale = scale,
 						RequiredFeatId = required,
 						ExcludedFeatId = excluded
 					});

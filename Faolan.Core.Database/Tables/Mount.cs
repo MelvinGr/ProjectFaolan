@@ -41,8 +41,8 @@ namespace Faolan.Core.Database.Tables
 		///     Null when the record carries no such field, which is every plain and barded horse.
 		/// </summary>
 		/// <remarks>
-		///     This is what separates a mount's variants from each other, and the record carries no speed field at all,
-		///     so <c>MountSpeed</c> cannot come from the data. Field 499 is the only field that
+		///     This is what separates a mount's variants from each other, and the record carries no speed field at all.
+		///     Field 499 is the only field that
 		///     differs between "Fading Black Horse" (none), "Swift Fading Black Horse" (2) and "Azure-barded Fading
 		///     Black Horse" (none) - every other field of all three is identical bar the icon and the creature id.
 		///     <para>
@@ -51,11 +51,6 @@ namespace Faolan.Core.Database.Tables
 		///         3 <c>Rare</c> for the war wolves and Hyrkanian mounts, 4 <c>Epic</c> for the Yothian War-Mares and
 		///         Vaaghasan Slaughter Steeds, 5 <c>Legendary</c> for Blood of Zath and Abomination of Selkhet. 1
 		///         <c>Superior</c> never occurs - the same sparse use of the ladder gear shows.
-		///     </para>
-		///     <para>
-		///         So <c>MountSpeed</c> stays the capture-proven flat 100 (mount capture frame 520). Deriving a speed
-		///         from a rarity tier would be an invention, and the one mount a capture pins - the tierless Fading
-		///         Black Horse - is already at 100, so there is not even a baseline to scale from.
 		///     </para>
 		/// </remarks>
 		[ConstrainToEnumValues]

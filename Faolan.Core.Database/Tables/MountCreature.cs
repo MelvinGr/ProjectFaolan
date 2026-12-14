@@ -37,6 +37,13 @@ namespace Faolan.Core.Database.Tables
 		/// <summary>The <c>monsterdata</c> record (RDB 1010201) the rider is seated on - the <c>Mount</c> stat's value.</summary>
 		public uint CreatureId { get; set; }
 
+		/// <summary>
+		///     The creature's size in percent - the element's <c>GameAction_SizeScale</c> (key 201), sent as the
+		///     <c>MountMonsterScale</c> stat beside <c>Mount</c>. 100 on horses, 160 on bears, 170 on wolves, 200 on
+		///     spiders and scorpions; a bear seated at 100 renders the size of a pony.
+		/// </summary>
+		public uint Scale { get; set; }
+
 		/// <summary>A feat the rider must hold (<c>HasFeat</c>), or null for none.</summary>
 		public uint? RequiredFeatId { get; set; }
 

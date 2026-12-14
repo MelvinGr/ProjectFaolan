@@ -54,11 +54,6 @@ namespace Faolan.Core.Network.Constants
 		// its 24 h ride buff would have ended), so it is sourced per send.
 		private const uint RideBuffDurationCentiseconds = 8_640_000; // 24 h
 
-		// The mount speed the server pushes alongside the ride buff (stat 0x0BB, mount capture frame 520). Flat,
-		// because the client's own mount record has no speed field: the only field separating a "Swift <horse>" from
-		// a "<horse>" is the quality tier (Mount.Quality), and deriving a speed from a rarity ladder would be an
-		// invention. The one mount a capture pins is a tierless horse and it is already at 100.
-		public const uint MountSpeed = 100;
 
 		/// <summary>
 		///     The ride buff's MagicBuffIIR data region in the generic apply form, constructed from its base spell id

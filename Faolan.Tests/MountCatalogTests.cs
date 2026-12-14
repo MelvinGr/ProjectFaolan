@@ -80,6 +80,12 @@ namespace Faolan.Tests
 			Assert.Equal(ShippedMounts().Keys.Order(), byMount.Keys.Order());
 			Assert.Equal(3226779u, Assert.Single(byMount[0x3E34F1u]).CreatureId); // Fading Black Horse: the captured Mount stat
 			Assert.Equal(5063455u, Assert.Single(byMount[5063599u]).CreatureId); // Shadow of Zath -> Spider_Mount
+
+			// The size the client draws the creature at: 100 on the captured horse (frame 520's MountMonsterScale),
+			// larger on the big beasts.
+			Assert.Equal(100u, Assert.Single(byMount[0x3E34F1u]).Scale);
+			Assert.Equal(200u, Assert.Single(byMount[5063599u]).Scale);
+			Assert.DoesNotContain(rows, r => r.Scale == 0);
 			Assert.Equal(5065540u, Assert.Single(byMount[5065538u]).CreatureId); // Light of Zath -> Spider_Mount_White
 
 			// Blood of Zath picks by Basic Riding rank, one creature per tier.
@@ -103,7 +109,7 @@ namespace Faolan.Tests
 				new() { Sequence = 3, CreatureId = 5069221, RequiredFeatId = 299902 }
 			];
 
-			Assert.Equal(expected, MountService.PickCreature(bloodOfZath, held.ToHashSet()));
+			Assert.Equal(expected, MountService.PickCreature(bloodOfZath, held.ToHashSet()).CreatureId);
 		}
 
 		[Fact]

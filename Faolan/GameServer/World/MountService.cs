@@ -21,7 +21,7 @@ namespace Faolan.GameServer.World
 	///     Three paths reach it - the summon or dismount channel the client asks for, the re-seat on world entry into a
 	///     mount-allowed map, and the involuntary dismount the world tick forces on a hit that throws the rider, a
 	///     death or a no-mount area - and all three send the same two things: the Ride buff and the <c>Mount</c> and
-	///     <c>MountSpeed</c> stat pair. Writing the seating out per path is what produces a horse that renders for its
+	///     <c>MountMonsterScale</c> stat pair. Writing the seating out per path is what produces a horse that renders for its
 	///     rider and for nobody else, because only one of them carries the viewer broadcast.
 	/// </remarks>
 	public sealed class MountService
@@ -59,7 +59,7 @@ namespace Faolan.GameServer.World
 		public async Task Seat(INetworkClient client, Mount mount, bool broadcastToViewers, Func<Task>? afterRideBuff = null)
 		{
 			var self = client.Session.Character.Id;
-			var creature = await CreatureFor(self, mount);
+			var seat = await CreatureFor(self, mount);
 			var rideBuff = await RideBuffOf(mount.Id);
 			await _buffs.SendMagicBuffIir(client, self, self, rideBuff, MountCatalog.RideBuffPayload(rideBuff >> 8, BuffService.CasterLevel(client)));
 			if (afterRideBuff != null)
@@ -67,8 +67,8 @@ namespace Faolan.GameServer.World
 
 			var stats = new CharacterStatBlock
 			{
-				[CharacterStatId.Mount] = creature,
-				[CharacterStatId.MountSpeed] = MountCatalog.MountSpeed
+				[CharacterStatId.Mount] = seat.CreatureId,
+				[CharacterStatId.MountMonsterScale] = seat.Scale
 			};
 			await GameWire.SendStatUpdate(client, stats, self);
 			if (broadcastToViewers)
@@ -76,7 +76,8 @@ namespace Faolan.GameServer.World
 
 			var entity = _sim.PlayerWorldEntity(client);
 			entity?.IsMounted = true;
-			entity?.MountRideStat = creature; // so a viewer arriving later can be told
+			entity?.MountRideStat = seat.CreatureId; // so a viewer arriving later can be told
+			entity?.MountRideScale = seat.Scale;
 			entity?.MountRideBuff = rideBuff;
 			entity?.MountDamageTaken = 0; // a fresh mount soaks its own beating before it throws you
 		}
@@ -157,14 +158,14 @@ namespace Faolan.GameServer.World
 		///     The creature this rider is seated on: the first of the mount's <see cref="MountCreature" /> rows whose feat
 		///     condition they meet. Five mounts pick by Basic Riding rank; the rest have one unconditional row.
 		/// </summary>
-		private async Task<uint> CreatureFor(uint characterId, Mount mount)
+		private async Task<MountCreature> CreatureFor(uint characterId, Mount mount)
 		{
 			var options = await _catalog.GetMountCreatures(mount.Id);
 			if (options.Length == 0)
 				throw new InvalidOperationException($"Mount {mount.Id}: no MountCreatures rows - its ride buff's SummonMount elements were not imported.");
 
 			return options.All(o => o.RequiredFeatId == null && o.ExcludedFeatId == null)
-				? options[0].CreatureId
+				? options[0]
 				: PickCreature(options, await HeldFeats(characterId));
 		}
 
@@ -173,10 +174,10 @@ namespace Faolan.GameServer.World
 		///     tiers partition every rider, so the last-row fallback is never reached on them; it keeps a gap in a
 		///     future buff from failing the seat.
 		/// </summary>
-		public static uint PickCreature(IReadOnlyList<MountCreature> options, IReadOnlySet<uint> heldFeats)
+		public static MountCreature PickCreature(IReadOnlyList<MountCreature> options, IReadOnlySet<uint> heldFeats)
 		{
 			var pick = options.FirstOrDefault(o => (o.RequiredFeatId is not { } r || heldFeats.Contains(r)) && (o.ExcludedFeatId is not { } x || !heldFeats.Contains(x)));
-			return (pick ?? options[^1]).CreatureId;
+			return pick ?? options[^1];
 		}
 
 		/// <summary>

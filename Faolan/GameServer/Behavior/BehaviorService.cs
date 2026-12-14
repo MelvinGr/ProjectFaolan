@@ -395,7 +395,7 @@ namespace Faolan.GameServer.Behavior
 				// Exactly one id earns the exclusion. `Mount` is 100 s2c records, every one an echo-ack, over 25
 				// captures that all carried foreign BCC actors - and a miss needs that control, because a zero is
 				// otherwise just "nobody else did it nearby". It also has a mechanism: the viewer's mount visual is the
-				// ride buff + StatUpd(Mount, MountSpeed) that `MountService.SeatAndPersist` already broadcasts, so
+				// ride buff + StatUpd(Mount, MountMonsterScale) that `MountService.SeatAndPersist` already broadcasts, so
 				// relaying the BCC as well would double-send it.
 				//
 				// `Search` (n=4), `Climbing` (4) and `Tradeskill` (2) are zero-relay too and are deliberately not
@@ -418,7 +418,7 @@ namespace Faolan.GameServer.Behavior
 			// directions differ in (NecroL80_..._login_mount_move_dismount):
 			//  - Mount: nothing at the press. The client plays the cast bar and the run-up on its own, and 545 ms later
 			//    (SummonChannelMs; press frame 498 -> frame 520) retail sends the ride buff 0x31EB1500, the reply, then
-			//    StatUpd(Mount=id, MountSpeed=100), in that order.
+			//    StatUpd(Mount=id, MountMonsterScale), in that order.
 			//  - Dismount: the reply at once (press frame 1231 -> frame 1253), then the player stays mounted for the
 			//    horse-runs-away animation and the end twin 0x31EB1501 + StatUpd(Mount=0) follow DismountChannelMs later
 			//    (frame 1449). Clearing the mount stat at once would drop the player to run speed for the whole animation.
@@ -461,7 +461,7 @@ namespace Faolan.GameServer.Behavior
 			}
 
 			// The horse runs up during the channel, then the seat: the Ride buff, the mount line's recast locks, the
-			// reply, and the Mount/MountSpeed pair (frame 520's order), the stats broadcast to viewers because the horse
+			// reply, and the Mount/MountMonsterScale pair (frame 520's order), the stats broadcast to viewers because the horse
 			// renders from them, then persisted so it survives a relog or a no-mount trip.
 			Task.RunAfter(MountCatalog.SummonChannelMs, () => _simulation.RunInZoneOf(client, () => _mounts.SeatAndPersist(client, mount, async () =>
 			{

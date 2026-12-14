@@ -242,11 +242,12 @@ namespace Faolan.Core.Enums
 		// built with the live zone's token here.
 		PlayfieldToken = 0x00BF,
 
-		// The mounted-state stats retail pushes with the ride buff (mount-dismount capture frame 520): Mount = the
-		// mount id/appearance the player is riding (0 = dismounted), MountSpeed = the mount speed value (100). Cleared to
-		// 0 on dismount (frame 1449).
+		// The mounted-state stats retail pushes with the ride buff (mount-dismount capture frame 520): Mount (the
+		// client's MountMesh) = the creature the player is riding (0 = dismounted), MountMonsterScale = that creature's
+		// size in percent, the SizeScale its ride buff's SummonMount element names (100 on horses). Cleared to 0 on
+		// dismount (frame 1449).
 		Mount = 0x00BA,
-		MountSpeed = 0x00BB,
+		MountMonsterScale = 0x00BB,
 
 		// The current level's base experience: the total XP at which the current level began, so the in-client XP bar
 		// fills (Exp - ExpCurrentLevelBase) / (MaxExp - ExpCurrentLevelBase). Decoded by value-correlation across 29

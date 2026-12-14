@@ -2462,6 +2462,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint?>("RequiredFeatId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint>("Scale")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("MountId", "Sequence");
 
                     b.ToTable("MountCreatures");

@@ -542,7 +542,7 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     A player's stat change that other players must see. The mount is the clearest case: the ride buff is relayed
-		///     by SendMagicBuffIir, but the client renders the horse from the StatUpd carrying Mount and MountSpeed, so
+		///     by SendMagicBuffIir, but the client renders the horse from the StatUpd carrying Mount and MountMonsterScale, so
 		///     without this the actor sits on a mount only on their own screen.
 		/// </summary>
 		/// <remarks>
@@ -777,14 +777,14 @@ namespace Faolan.GameServer.World
 						await SendWorldSpawn(recipient, ev.Subject);
 
 						// A mounted player's spawn record cannot show the mount: the client renders the horse from the
-						// Mount and MountSpeed stats, so those are sent straight after the spawn. Without them, walking
+						// Mount and MountMonsterScale stats, so those are sent straight after the spawn. Without them, walking
 						// up to a mounted player shows them on foot.
 						if (ev.Subject is { IsPlayer: true, IsMounted: true, MountRideStat: > 0 })
 						{
 							await recipient.SendAsync(GameWire.BuildStatUpdate(recipient, new CharacterStatBlock
 							{
 								[CharacterStatId.Mount] = ev.Subject.MountRideStat,
-								[CharacterStatId.MountSpeed] = 100
+								[CharacterStatId.MountMonsterScale] = ev.Subject.MountRideScale
 							}, ev.Subject.Handle));
 						}
 

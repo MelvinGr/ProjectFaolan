@@ -676,9 +676,12 @@ namespace Faolan.GameServer.World
 		private uint _behaviorPhase = 2;
 
 		// The mount's ride stat - the value the Mount stat carries on the wire, not the DB id - so a viewer arriving
-		// after the mount can be told: the client renders the horse from the Mount/MountSpeed stats, so a late viewer
-		// gets that stat block right after the spawn record.
+		// after the mount can be told: the client renders the horse from the Mount/MountMonsterScale stats, so a late
+		// viewer gets that stat block right after the spawn record.
 		public uint MountRideStat { get; set; }
+
+		// The seated creature's size (the MountMonsterScale stat), told to a late viewer beside MountRideStat.
+		public uint MountRideScale { get; set; }
 
 		// The ride buff the rider is wearing - the mount's own "Mounted" buff, as a wire id (base << 8) - so the dismount
 		// ends the buff that was applied, and the buff persistence leaves it to the mount re-seat. 0 when not mounted.
