@@ -25,8 +25,8 @@ namespace Faolan.Core.Crypt
 	///         The game client's login uses <see cref="RunAsync{T}" />, because retail's <c>DispatchAckAuthenticate</c>
 	///         is never seen with a busy or system-error reason: every captured failure carries <c>InvalidLogin</c>, and
 	///         that would tell the player their password is wrong. A waiting login holds no thread, only an async
-	///         semaphore wait, so the slot count alone keeps the process responsive. Waiting game logins count toward
-	///         <see cref="Pending" />, so under a flood Faolan.Web's bounded sign-in is refused as busy first.
+	///         semaphore wait, so the slot count alone keeps the process responsive. The gate is per process: Faolan.Web
+	///         runs as its own process with its own <see cref="Shared" /> gate, so game logins never take its slots.
 	///     </para>
 	/// </remarks>
 	public sealed class PasswordHashGate
