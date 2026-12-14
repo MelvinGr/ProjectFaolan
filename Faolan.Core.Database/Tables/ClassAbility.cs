@@ -10,8 +10,10 @@ namespace Faolan.Core.Database.Tables
 	// = every caster, Pet commands = Necro+Demo, the Normal Attacks = everyone), and our caster-heavy captures would
 	// make a "2+ classes => generic" collapse wrongly grant e.g. Spellweaving to a fighter. The unlock level lives here
 	// (per-class - an ability can unlock at a different level for different classes), not on the ability. Compound key
-	// (Class, AbilityId); derived from the per-character grants (CharacterAbility x Character) by CaptureAbilityImporter,
-	// so coverage is the classes we have captures for (create-flow + the captured chars).
+	// (Class, AbilityId). The level comes from the client's featclass schedule wherever it speaks
+	// (RdbFeatImporter.DeriveClassAbilityLevels: the auto-trained feat whose SpecialAbility element names the ability);
+	// the per-character grants (CaptureAbilityImporter) supply the rest, which is the level-1 create kit and the
+	// abilities no auto-trained feat grants.
 	[PrimaryKey(nameof(Class), nameof(AbilityId))]
 	public class ClassAbility
 	{
@@ -24,7 +26,8 @@ namespace Faolan.Core.Database.Tables
 		[ConstrainToEnumValues]
 		public ConanClass Class { get; set; }
 
-		// The character level this ability unlocks at for this class (min level of that class's captured holders).
+		// The character level this ability unlocks at for this class. A login capture only bounds it from above - a
+		// character of level N holding the ability - which is why the schedule outranks the captured holder level.
 		public byte Level { get; set; }
 	}
 }

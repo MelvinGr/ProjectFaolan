@@ -317,27 +317,40 @@ constant either: the client computes it from local lighting, which is the whole 
 one to send it, so a value other than 100 is expected somewhere the corpus simply has not walked.
 [V2: Hakotep_hox_login_gameplay_untrain-feats-(causes_loading_screen)_train-feats_delete-quests.tshark.json]
 
-## Who gets them: the corpus is not the roster
+## Who gets them: the client's schedule, then the corpus
 
-An action only appears on the bar if the character was granted the ability (`ClassAbilities`), and that map
-is harvested from per-character `0x2052` grants. The corpus has levelled characters for exactly four of the
-twelve classes — Assassin 23, Herald of Xotli 24, Necromancer 80, Demonologist 80 — so every ability earned
-above the level-1 create burst naturally lands on those four and nothing else. Left alone, a level-80 Barbarian
-has no Search, no Hide and no Path of Asura: a hole in the captures, served to the client as if it
-were a rule.
+An action only appears on the bar if the character was granted the ability (`ClassAbilities`). The level each
+class is granted it at comes from the client itself: the featclass table (RDB 1000043) auto-trains a feat for a
+class at a level, and a feat that grants an ability carries a kind-53182 `SpecialAbility` element whose Hash slot
+is the ability's four-character tag - the same word a `0x2052` grant carries as `Ability.Data0` (`V3SM` on every
+Hide In Shadows feat and on the Hide grant, `DPCN` on every Perception feat and on Search).
+`RdbFeatImporter.ClassAbilityLevels` reads that chain and writes the lowest such level per class; `--report
+feat-ability-grants` prints it beside the shipped rows.
 
-`CaptureAbilityImporter.DeriveUniversalLevelledAbilitiesAsync` closes it with a derived rule rather than a hand
-list — an ability is universal when every class that could have shown it to us did:
+It states per-class levels no capture could: Hide at 5 for Barbarian, Ranger and Assassin, 10 for the three
+mages, 15 for the priests and 18 for the soldiers; Search at 10, or 11 for the soldiers; the pet commands at 5
+for the Necromancer and 9 for the Demonologist; the two lower attacks at 40 for the melee classes and the Herald.
+Over the corpus it agrees with every ding burst that carries an ability and with every login holding one, 2,855
+observations and no contradiction. [V2: Character20035170_rogue-ranger_create_level1-5.tshark.json]
+
+A login capture cannot state an unlock level: a character of level N holding an ability bounds it from above
+and nothing more. Taking N as the level is what put Hide and Search at 23 for ten classes (the first holder was a
+level-23 Assassin) and the pet commands at 80. So the capture-side passes below supply only what the schedule
+does not speak for - the level-1 create kit and the abilities no auto-trained feat grants - and the schedule is
+applied again after them (`RdbFeatImporter.ApplyClassSchedulesAsync`).
+
+`CaptureAbilityImporter.DeriveUniversalLevelledAbilitiesAsync` covers the classes the corpus has no levelled
+character for, with a derived rule rather than a hand list - an ability is universal when every class that could
+have shown it to us did:
 
 - take the lowest level any holder had the ability at,
 - the classes eligible to witness it are those with a character at or above that level,
 - it is universal when the holders are exactly the eligible classes, and there are at least three of them.
 
 Then it is materialised on all twelve at that lowest observed level. The eligibility test is what keeps a
-low-level character from counting as evidence of absence: a level-5 Barbarian is below any level Search is seen
-at, so it cannot un-universalise it. The three-class threshold is what stops the pair of level-80 casters
-standing in for the whole roster — at two, Spellweaving and the pet bar would both qualify, and neither is
-universal.
+low-level character from counting as evidence of absence. The three-class threshold is what stops the pair of
+level-80 casters standing in for the whole roster: at two, Spellweaving and the pet bar would both qualify, and
+neither is universal. Its levels are pooled across classes, which is why the schedule is applied after it.
 
 ### Mount abilities are not class kit at all
 

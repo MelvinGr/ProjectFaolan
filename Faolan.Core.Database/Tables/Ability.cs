@@ -17,7 +17,10 @@ namespace Faolan.Core.Database.Tables
 		[MaxLength(128)]
 		public string Name { get; set; } = null!;
 
-		// The leading identity word of the 0x2052 grant (written before the key). Distinct from Key; meaning not fully decoded.
+		// The ability's four-character tag, written before the key in the 0x2052 grant (`V3SM` Hide, `DPCN` Search,
+		// `EOHT` the recipe book). It is the Hash slot of the client's `SpecialAbility` game action (kind 53182), so a
+		// feat granting an ability names it by this word - which is how RdbFeatImporter ties the featclass schedule to
+		// ClassAbility. Distinct from Key.
 		public uint Data0 { get; set; }
 
 		// The ability's action number: the leading u32 of its 0x2052 grant, and the word the client sends back in

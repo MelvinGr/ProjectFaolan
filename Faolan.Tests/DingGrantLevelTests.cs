@@ -51,6 +51,68 @@ namespace Faolan.Tests
 			Assert.Equal(level, row.Level);
 		}
 
+		// Abilities a ding burst shows the class receiving, at the level the client's featclass schedule states. The rows
+		// come from that schedule (RdbFeatImporter.DeriveClassAbilityLevels), not from the level of the first captured
+		// holder - which put Hide and Search at 23 for ten classes (a level-23 Assassin) and the pet commands at 80.
+		//   - Hide at the level-5 ding: Barbarian 1-10, Ranger 1-5.
+		//   - Search at the level-10 ding: Barbarian 1-10, Bear Shaman 5-10.
+		//   - The five pet commands at the Necromancer's level-5 ding.
+		[Theory]
+		[InlineData(ConanClass.Barbarian, 146587u, 5)] // Hide
+		[InlineData(ConanClass.Ranger, 146587u, 5)]
+		[InlineData(ConanClass.Barbarian, 143944u, 10)] // Search
+		[InlineData(ConanClass.BearShaman, 143944u, 10)]
+		[InlineData(ConanClass.Necromancer, 3748466u, 5)] // Pet Attack
+		[InlineData(ConanClass.Necromancer, 3748467u, 5)] // Pet Defend
+		[InlineData(ConanClass.Necromancer, 3748468u, 5)] // Pet Follow
+		[InlineData(ConanClass.Necromancer, 3748469u, 5)] // Pet Assist
+		[InlineData(ConanClass.Necromancer, 3748470u, 5)] // Pet Dismiss
+		public async Task AClass_EarnsAnAbility_AtTheDingThatGrantsIt(ConanClass @class, uint ability, byte level)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var row = await db.ClassAbilities.SingleAsync(ca => ca.Class == @class && ca.AbilityId == ability, TestContext.Current.CancellationToken);
+
+			Assert.Equal(level, row.Level);
+		}
+
+		// No ability may unlock above the level a captured character of the class already holds it at. The level-23
+		// Assassin and the level-14 Necromancer hold Hide and Search; the level-24 Herald holds Hellstep.
+		[Theory]
+		[InlineData(ConanClass.Assassin, 146587u, 23)] // Hide
+		[InlineData(ConanClass.Assassin, 143944u, 23)] // Search
+		[InlineData(ConanClass.Assassin, 4349341u, 23)] // Miasma: Face Stab
+		[InlineData(ConanClass.Necromancer, 146587u, 14)]
+		[InlineData(ConanClass.Necromancer, 143944u, 14)]
+		[InlineData(ConanClass.HeraldOfXotli, 3489456u, 24)] // Hellstep
+		public async Task NoAbility_UnlocksAboveALevelItIsCapturedHeldAt(ConanClass @class, uint ability, byte heldAt)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var row = await db.ClassAbilities.SingleAsync(ca => ca.Class == @class && ca.AbilityId == ability, TestContext.Current.CancellationToken);
+
+			Assert.InRange(row.Level, (byte)1, heldAt);
+		}
+
+		// The Tortage starter combos at the level-2 and level-4 dings of every class whose ding the corpus shows them on
+		// (Guardian, Conqueror and Assassin reach 2 on camera; Dark Templar and Herald of Xotli reach 4), beside the
+		// Barbarian and Ranger above.
+		[Theory]
+		[InlineData(ConanClass.Guardian, 137414u, 2)] // Oar_Special
+		[InlineData(ConanClass.Conqueror, 137414u, 2)]
+		[InlineData(ConanClass.Assassin, 137414u, 2)]
+		[InlineData(ConanClass.Assassin, 3536565u, 2)] // Slave_1_AOE_1he_Sweep_2
+		[InlineData(ConanClass.DarkTemplar, 3537175u, 4)] // Slave_2_knockback_Polearm_Slam_4
+		[InlineData(ConanClass.HeraldOfXotli, 3537182u, 4)] // Slave_2_knockback_1he_Slam_4
+		public async Task EveryCapturedClass_GetsTheTortageStarterCombos_AtTheirCapturedDing(ConanClass @class, uint combo, byte level)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var row = await db.ClassCombos.SingleAsync(cc => cc.Class == @class && cc.ComboId == combo, TestContext.Current.CancellationToken);
+
+			Assert.Equal(level, row.Level);
+		}
+
 		// The barbarian 10-13 capture's level-13 ding puts Whirlwind I on the combo book and not the Reaver's Savage Rage I,
 		// which the client names `_UNUSED`, as it does every rank of that line.
 		[Fact]

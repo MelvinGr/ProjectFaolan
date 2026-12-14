@@ -209,12 +209,9 @@ retail grants the mount abilities like every other ability, at world entry, and 
 whether the button is usable — which is what `GameAction_CanUseIfMounted` is for. Our server sends
 them on the same path as every other ability; nothing mounted-specific is needed to put them on the bar.
 
-They sit in `ClassAbilities` under Necromancer and Demonologist at level 80 because those are the
-captured characters. That is a capture artifact, not a rule the data states — a mount ability comes with
-the mount, not the class. Widening it is the class-aware ability coverage problem, not mounted combat — and the
-universal pass for Search / Hide / Path of Asura ([player-actions.md](player-actions.md)) deliberately
-leaves these alone, because the only witnesses are that one pair of casters and "held by both captured casters"
-is not evidence of universality.
+They are not in `ClassAbilities`: the only captured holders are a level-80 Necromancer and a level-80
+Demonologist, so a class derivation would read mount ownership as class. A mount ability comes with the mount,
+and `CharacterLoadout` grants it from the character's mount summon spells ([player-actions.md](player-actions.md)).
 
 ### Charge magnitudes are in the client
 
