@@ -79,7 +79,7 @@ namespace Faolan.GameServer.World
 				if (type?.StatCore?.IirHeader == null)
 					continue; // the resolved creature has no buildable stat core, so its body cannot be constructed
 
-				var points = area.Points.Select(p => OnGround(mapId, area, p.Position)).ToArray();
+				var points = area.Points.Select(p => OnGround(_sim.Terrain, mapId, area, p.Position)).ToArray();
 				if (points.Length == 0)
 					continue;
 
@@ -205,19 +205,25 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     A pool point put on the ground inside its area's box. The client's points carry no height of their own:
-		///     every one sits at the box floor (<c>BoundsMinY</c>), so on rising ground a member spawned there stands
-		///     under the terrain the client draws it on - up to the box's height below the player beside it, and out of
-		///     reach of a swing measured in 3D. The ground nearest the floor is taken, so a point under a canopy stays
-		///     on the ground beneath it; with no terrain, or no ground inside the box, the point keeps its height.
+		///     A pool point put on the ground inside its area's box, looked for from the point's own height.
 		/// </summary>
-		private Vector3 OnGround(uint mapId, NpcSpawnArea area, Vector3 point)
+		/// <remarks>
+		///     About half the client's points carry no height of their own and sit at the box floor (<c>BoundsMinY</c>), so
+		///     on rising ground a member spawned there stands under the terrain the client draws it on - up to the box's
+		///     height below the player beside it, and out of reach of a swing measured in 3D. The rest carry a height
+		///     inside the box: on a deck, a jetty or a rock. Looking from the point's own height lifts a floor point onto
+		///     the slope and keeps a raised point on what it stands on, where looking from the box floor would pull it down
+		///     to the ground beneath (<see cref="TerrainService.StandingHeight" /> searches collision floors only to
+		///     <see cref="TerrainService.FloorReachAbove" /> over the height it is given). With no terrain, or no ground
+		///     inside the box, the point keeps its height.
+		/// </remarks>
+		public static Vector3 OnGround(TerrainService? terrain, uint mapId, NpcSpawnArea area, Vector3 point)
 		{
-			if (_sim.Terrain is not { Available: true } terrain)
+			if (terrain is not { Available: true })
 				return point;
 
 			var tolerance = area.BoundsMaxY - area.BoundsMinY + AreaGroundSlack;
-			return terrain.StandingHeight(mapId, point.X, point.Z, area.BoundsMinY, tolerance) is { } ground
+			return terrain.StandingHeight(mapId, point.X, point.Z, point.Y, tolerance) is { } ground
 			       && ground >= area.BoundsMinY - AreaGroundSlack && ground <= area.BoundsMaxY + AreaGroundSlack
 				? point with { Y = ground }
 				: point;

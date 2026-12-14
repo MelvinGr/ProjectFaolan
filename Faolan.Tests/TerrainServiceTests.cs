@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Numerics;
+using Faolan.Core.Database.Tables;
 using Faolan.Core.Rdb.Assets;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -296,6 +297,26 @@ namespace Faolan.Tests
 
 			Assert.Equal(Ground, terrain.Step(MapId, new Vector3(19.6f, Ground, 32), 20f, 32) ?? float.NaN);
 			Assert.Equal(Ground, terrain.Step(MapId, new Vector3(20f, Ground, 32), 20.4f, 32) ?? float.NaN);
+		}
+
+		// An ambient pool area whose box spans the ground to 8u over it. A point at the box floor on a hill is lifted onto
+		// the hill (the Tortage panther under the slope); a point with its own height on a deck inside the box stays on the
+		// deck rather than being pulled down to the ground beneath (half the shipped points carry such a height).
+		[Fact]
+		public void A_Pool_Point_Is_Put_On_The_Ground_From_Its_Own_Height()
+		{
+			const float hill = Ground + 3;
+			const float deck = Ground + 4;
+			var terrain = Bake(Flat((gx, _) => gx is >= 6 and <= 12 ? hill : Ground), Deck(20, 30, 28, 36, deck));
+			var area = new NpcSpawnArea { MapId = MapId, BoundsMinY = Ground, BoundsMaxY = Ground + 8 };
+
+			var onHill = AmbientPoolService.OnGround(terrain, MapId, area, new Vector3(8, Ground, 32));
+			var onDeck = AmbientPoolService.OnGround(terrain, MapId, area, new Vector3(25, deck, 32));
+			var unbaked = AmbientPoolService.OnGround(null, MapId, area, new Vector3(8, Ground, 32));
+
+			Assert.Equal(hill, onHill.Y, 0.01f);
+			Assert.Equal(deck, onDeck.Y, 0.01f);
+			Assert.Equal(Ground, unbaked.Y);
 		}
 
 		private TerrainService Bake(byte[] heightmap, byte[] collision, byte[]? surface = null)
