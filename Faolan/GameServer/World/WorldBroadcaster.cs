@@ -430,6 +430,30 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     Sends a hit's record to every player who can see its <paramref name="target" />, except the
+		///     <paramref name="attacker" />, whose own client is sent it directly.
+		/// </summary>
+		/// <remarks>
+		///     Retail tells a bystander about another player's hit on an NPC with that player's <c>DamageResultIIR</c>
+		///     and never with the NPC's health: in the 15-17 barbarian capture, all 74 hits by other players on NPCs reach
+		///     the capturing client as a <c>DamageResultIIR</c>, and none brings a <c>StatUpdateIIR</c> for the NPC within
+		///     a second.
+		/// </remarks>
+		public async Task BroadcastHitToOtherViewers(WorldEntity target, WorldEntity? attacker, byte[] record)
+		{
+			ArgumentNullException.ThrowIfNull(target);
+			ArgumentNullException.ThrowIfNull(record);
+
+			foreach (var viewer in _sim.World.ZoneForEntity(target).PlayersInRange(target.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client == null || viewer.Handle == attacker?.Handle || !viewer.Knowledge.Known.Contains(target.Handle))
+					continue;
+
+				await WorldIir.Send(viewer.Client, record);
+			}
+		}
+
+		/// <summary>
 		///     On disconnect or logout: despawns the leaving player for everyone who could see them (n3ToClientQuit),
 		///     before the entity is removed from the zone.
 		/// </summary>
