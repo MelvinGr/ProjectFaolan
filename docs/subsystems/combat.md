@@ -11,7 +11,8 @@ See also `docs/re/quests-and-combat.md`.
 - `behaviorId` names a command in the client's own classmap — `BehaviorId` carries all 34 under the client's
   names, and the full grammar (including the one phase that carries an extra word here) is
   [behaviorcontrolcenter-grammar.md](../re/behaviorcontrolcenter-grammar.md). The ones this page is about:
-  **0x0F Combat:Melee** (armed swing), **0x11 Combat:Unarmed** (empty main hand; behavior TypeIds 1089xx),
+  **0x0F Combat:Melee** (armed swing), **0x10 Combat:Ranged** (bow or crossbow shot),
+  **0x11 Combat:Unarmed** (empty main hand; behavior TypeIds 1089xx),
   0x09 Equip (see `docs/subsystems/inventory.md`), 0x2E SwapAlternateEquipment, 0x16 UseCharacter (talk),
   0x12 UseDynel. `CombatService.SendNormalAttackResponse` is our name for the armed-swing reply; the client
   calls the command Combat:Melee.
@@ -60,7 +61,20 @@ See also `docs/re/quests-and-combat.md`.
    retail punches lists a second victim, where the corpus's armed swings list one on 31% of swings.
    [V2: multiclass_login_unarmed-punches_level1-80.tshark.json frame 161801]
    [V2: Character20035170_rogue-ranger_create_level1-5.tshark.json frame 6939]
-5. Equip moves (0x09) ack with the identity-block variant + a 0x201C record - `docs/subsystems/inventory.md`.
+5. **Bow and crossbow shots** (`0x10` Combat:Ranged) are answered with a pair, not one ack: a begin (seq `0x0004`)
+   at once and a complete (seq `0x000A`) when the request's own `activation_time` has run, then the
+   `DamageResultIIR` (school 2, Piercing) and the vitals application (`CombatService.SendRangedAttackResponse`). The
+   client holds the draw until the complete arrives, so a shot answered with the begin alone leaves the ranger frozen
+   mid-draw. The two records are one body under two seqs (`BehaviorAcks.RangedHitAck`): the result block echoes the
+   request's middle words (the charge, word 0, and the direction ability, word 5), closes with the extra ranged byte,
+   and states `K1` by direction (`0xC9` -> 2, `0xCA` -> 1, `0xCB` -> 3 on all 40 captured ranged results). A shot that
+   reaches nobody is still a pair, with no result and the request's target dropped from the args; a combo shot sets
+   bit 5 of word 2, states outcome 7, and its complete carries `anim_random`. Retail's complete lands 0.79 s after a
+   plain shot (activation 81) and 1.32 s after a combo shot (activation 135).
+   [V3: RangedShotAckTests.PlainShot_MatchesCapture]
+   [V3: RangedShotAckTests.ShotThatReachesNobody_IsStillAPair_WithNoResultAndNoTarget]
+   [V3: RangedShotAckTests.ComboShot_MatchesCapture_AndItsCompleteCarriesAnimRandom]
+6. Equip moves (0x09) ack with the identity-block variant + a 0x201C record - `docs/subsystems/inventory.md`.
 
 The `B2 90 80 5C 29 E6 27 CA` 8-byte sequence is the standard null-identity filler wherever an item
 identity quad would go (behavior acks, the 0xF result block, 0x2052 grants).

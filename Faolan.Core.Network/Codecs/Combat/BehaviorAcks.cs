@@ -317,6 +317,76 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     One record of a player's bow or crossbow shot (Combat:Ranged, behaviour 0x10): the begin, sent at once, or
+		///     the complete, sent when the shot's activation time has run. Both carry the same body; only the seq differs.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Retail answers every player shot with this pair, and the client holds the draw until the complete
+		///         arrives: a shot answered with the begin alone leaves the ranger frozen mid-draw. In 1-5 ranger fr18724
+		///         to fr18733 the request, the begin (+0.08 s) and the complete (+0.79 s, the request's activation_time of
+		///         81 centiseconds) differ only in seq; all 21 captured player shots have the same shape.
+		///     </para>
+		///     <para>
+		///         The block echoes the request's middle words - the charge (word 0) and the direction ability (word 5)
+		///         - where the melee ack writes its own; a combo shot adds bit 5 to word 2, as a combo swing does. A shot
+		///         with no victim (<paramref name="victimHandle" /> 0) carries an empty result list but is still a pair
+		///         (fr18830/fr18840), so a refused shot also releases the client.
+		///     </para>
+		///     <para>
+		///         The result's <see cref="HitResult.K1" /> follows the direction: 0xC9 -> 2, 0xCA -> 1, 0xCB -> 3 on all 40
+		///         of the capture's ranged results (<see cref="DirectionK1" />).
+		///     </para>
+		/// </remarks>
+		/// <param name="seq">
+		///     <see cref="BehaviorAnimations.RangedBeginSeq" /> or <see cref="BehaviorAnimations.RangedCompleteSeq" />.
+		/// </param>
+		/// <param name="animRandom">
+		///     A combo shot's complete carries anim_random (field 4): all three captured player combo completes do
+		///     (fr18670, fr18971, fr19181) and no plain one. Null leaves it out.
+		/// </param>
+		public static BehaviorControlCenterIIR RangedHitAck(byte[] rawPayload, uint instance, uint phase, ushort seq, uint victimHandle, uint damage, SwingDirection direction,
+			bool combo, uint? animRandom = null)
+		{
+			var request = ParseRequest(rawPayload);
+			var args = request.Args.FromProtobuf<CommandMessage>();
+			args.CommandqueueServerId = phase;
+			if (animRandom is { } random)
+				args.AnimRandom = random;
+			// A shot that reaches nobody echoes the args without the target the client named (fr18829 -> fr18830).
+			if (victimHandle == 0)
+				args.Target = null;
+
+			var middle = RequestMiddle(request.Tail) ?? (uint[])MiddleWords.Clone();
+			if (combo)
+				middle[2] |= ComboStepFlags;
+
+			HitResult[] results = victimHandle == 0
+				? []
+				: [new HitResult(victimHandle, damage, SwingDirectionCode(direction), DirectionK1(direction), Outcome: combo ? FinisherOutcome : 0)];
+			var block = AttackResultBlockCodec.Build(new AttackResultBlock([], middle, results, true));
+			return new BehaviorControlCenterIIR(instance, seq, (uint)BehaviorId.CombatRanged, args.ToProtobuf(), block);
+		}
+
+		/// <summary>
+		///     The result word after the outcome, as the direction it states: 0xC9 Upper Left -> 2, 0xCA Upper Right -> 1,
+		///     0xCB Overhead -> 3.
+		/// </summary>
+		/// <remarks>
+		///     All 40 ranged results in 1-5 ranger follow it, and 1,522 of the 1,611 directional melee results across 1-5
+		///     ranger, 1-10 barbarian and 15-17 barbarian do. No captured result states a lower direction; those take their side's value [V0: inferred].
+		/// </remarks>
+		internal static uint DirectionK1(SwingDirection direction)
+		{
+			return direction switch
+			{
+				SwingDirection.UpperLeft or SwingDirection.LowerLeft => 2,
+				SwingDirection.UpperRight or SwingDirection.LowerRight => 1,
+				_ => 3
+			};
+		}
+
+		/// <summary>
 		///     The middle words of a swing request's tail (<c>[u32 count][count x (class, handle)][words 0..5+]</c>) as the
 		///     ack's eight, zero past what the request states; null when the tail carries none or the nine-word form.
 		/// </summary>

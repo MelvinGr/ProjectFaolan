@@ -727,6 +727,98 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     A player's bow or crossbow shot (Combat:Ranged, behaviour 0x10): the begin record at once, then, when the
+		///     shot's activation time has run, the complete, the damage number and the damage itself.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         The client holds the draw until the complete arrives, so every shot gets both records - a refused one
+		///         (no target, out of range, dead) with an empty result list, as retail's air shot has (1-5 ranger
+		///         fr18830/fr18840). Answered with a bare echo, the ranger stays frozen mid-draw.
+		///     </para>
+		///     <para>
+		///         The complete waits the request's own activation_time (centiseconds): retail's lands 0.79 s after a plain
+		///         shot that states 81 and 1.32 s after a combo shot that states 135, and its DamageResult follows it
+		///         (fr18733 -> fr18737). Retail's ranged DamageResult states school 2, Piercing, on every captured shot.
+		///     </para>
+		///     <para>
+		///         The damage is rolled as a swing's is (<see cref="CombatResolver.ResolveMeleeDamage" />, the crit, the
+		///         defender's shield rose), because no ranged damage model is fitted yet; a bow with no imported damage
+		///         falls back to the level curve, as a weapon without one does in melee.
+		///     </para>
+		/// </remarks>
+		/// <param name="activationCentiseconds">The request's activation_time; zero takes <see cref="DefaultShotCentiseconds" />.</param>
+		/// <param name="onLanded">Runs after a landed shot's damage, with the victim's handle: a combo finisher's spell.</param>
+		/// <returns>Whether the shot will land.</returns>
+		public async Task<bool> SendRangedAttackResponse(INetworkClient client, byte[] rawPayload, uint targetHandle, uint activationCentiseconds, ComboSwing? combo = null,
+			int finisherDamage = 0, Func<uint, Task>? onLanded = null)
+		{
+			if (rawPayload.Length < 26)
+				return false;
+
+			var instance = client.Session.Character.Id;
+			var phase = CommandNumber(client, rawPayload);
+			var abilityId = BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail);
+			var direction = CombatShieldRose.SwingDirectionOf(abilityId, combo);
+			var isCombo = combo != null;
+			var delay = TimeSpan.FromMilliseconds(10 * (activationCentiseconds == 0 ? DefaultShotCentiseconds : activationCentiseconds));
+
+			targetHandle = SwingTarget(client, targetHandle);
+			var attackerEntity = _sim.PlayerWorldEntity(client);
+			WorldEntity? defenderEntity = null;
+			if (attackerEntity != null && targetHandle != 0 && targetHandle != instance && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
+				defenderEntity = defender;
+
+			if (attackerEntity == null || defenderEntity is not { IsDead: false } || Vector3.Distance(attackerEntity.Position, defenderEntity.Position) > RangedReach)
+			{
+				_logger.LogInformation("Combat: {Player}'s shot at 0x{Target:X8} does not land ({Reason}).", client.Session.Character.Name, targetHandle,
+					defenderEntity == null ? "no target in the zone" : defenderEntity.IsDead ? "target is dead" : "out of range");
+				await SendShotRecord(client, BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, 0, 0, direction, isCombo));
+				Task.RunAfter(delay, () => _sim.RunInZoneOf(client, () => SendShotRecord(client,
+					BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedCompleteSeq, 0, 0, direction, isCombo))), _logger);
+				return false;
+			}
+
+			attackerEntity.LastCombatAt = DateTimeOffset.UtcNow; // attacking -> in combat (halts HP/mana regen)
+			var weapon = await _stats.GetEquippedWeaponDamage(instance);
+			var damage = (uint)CombatResolver.ResolveMeleeDamage(weapon?.Min, weapon?.Max, client.Session.Character.Level, Random.Shared.Next(101),
+				attackerEntity.AttributeScore(CharacterStatId.Strength), defenderEntity.Level);
+			if (CombatResolver.IsCriticalHit((uint)Math.Max(0, attackerEntity.CriticalRating), Random.Shared.Next(100)))
+				damage = (uint)CombatResolver.ApplyCritDamage((int)damage, attackerEntity.CriticalDamageRating);
+			damage = LandedMeleeDamage(damage, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction), defenderEntity.IsPlayer);
+
+			await SendShotRecord(client,
+				BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, targetHandle, damage * VitalsWireScale, direction, isCombo));
+
+			Task.RunAfter(delay, () => _sim.RunInZoneOf(client, async () =>
+			{
+				await SendShotRecord(client, BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedCompleteSeq,
+					targetHandle, damage * VitalsWireScale, direction, isCombo, isCombo ? (uint)Random.Shared.Next() : null));
+				await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Piercing);
+				await ApplyDamage(client, targetHandle, (int)damage, $"shot from 0x{instance:X8}", fatality: false);
+				if (onLanded != null)
+					await onLanded(targetHandle);
+			}), _logger);
+			return true;
+		}
+
+		/// <summary>Sends one record of a shot to the shooter.</summary>
+		private static Task SendShotRecord(INetworkClient client, BehaviorControlCenterIIR record)
+		{
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(record));
+		}
+
+		/// <summary>
+		///     How far a shot reaches: the bow's AttackRange, 2000 (x100) on every bow in the item table; crossbows state
+		///     1800. The client checks its own weapon's range before it sends a shot, so this only bounds a request the
+		///     client should not have sent.
+		/// </summary>
+		private const float RangedReach = 20f;
+
+		/// <summary>A plain bow shot's activation_time, for a request that states none: 81 on all 18 captured plain shots.</summary>
+		private const uint DefaultShotCentiseconds = 81;
+
+		/// <summary>
 		///     Spends the caster's mana for a cast and pushes the caster's own StatUpdate so the mana bar drops - the
 		///     spell/mana analogue of the melee swing's stamina cost. Mana rides the vitals stat block. The cost is the spell's own RDB percentage of the pool.
 		///     No-op if the player has no mana pool, or if the spell costs nothing.

@@ -272,6 +272,20 @@ namespace Faolan.GameServer.Behavior
 						break;
 					}
 
+					case BehaviorId.CombatRanged:
+					{
+						// A bow or crossbow shot: a begin now and a complete when the shot's activation time has run (see
+						// SendRangedAttackResponse). A ranged combo arrives as one request naming its combo, tracked and
+						// finished the way a swing's is.
+						await _buffs.BreakShieldOnAggression(client); // shooting is aggressive - drops the shield
+						var combo = await _combos.TrackSwing(client, args);
+						var finisherDamage = combo is { IsFinisher: true } ? await _comboFinisher.RollDamage(client, combo) : 0;
+						await _combat.SendRangedAttackResponse(client, rawPayload, args.Target?.Instance ?? 0, args.ActivationTime, combo, finisherDamage,
+							combo is { IsFinisher: true } ? victim => _comboFinisher.Deliver(client, combo, victim) : null);
+
+						break;
+					}
+
 					case BehaviorId.CombatUnarmed:
 					{
 						// Unarmed swing (empty main hand; behavior TypeIds 1089xx, ability id in the tail). An air
