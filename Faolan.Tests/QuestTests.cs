@@ -140,6 +140,25 @@ namespace Faolan.Tests
 			Assert.Equal(body, QuestFullUpdateCodec.Build(QuestFullUpdateCodec.Parse(body)));
 		}
 
+		[Fact]
+		public void QuestFullUpdate_ObjectStartedGrant_SetsTheAnnounceByte_AndRoundTrips()
+		{
+			// Quest 12409 "The Bloodied Spear", granted by using the spear (Captchabarb_rogue-barbarian_login_level29,
+			// frame 69871): one of the three captured full-updates whose trailing byte is 1 rather than 0. It also carries
+			// a populated obj1 and a two-goal objective region, so the strict Parse covers both ahead of the flag.
+			var body = Golden.Bytes("QuestFullUpdateObjectGrant");
+			var update = QuestFullUpdateCodec.Parse(body);
+
+			Assert.True(update.Announce);
+			Assert.Equal(12409u, update.Record.QuestId);
+			var reward = Assert.Single(update.Record.Obj1);
+			Assert.Equal((update.PlayerHandle, 12409u, 0x003048C8u, 0x1Fu, 1u), (reward.Instance, reward.QuestId, reward.TemplateId, reward.Level, reward.Quantity));
+			Assert.Equal([0xDDFu, 0xE50u], update.Record.Objectives!.Goals.Select(g => g.GoalId));
+
+			Assert.Equal(body, QuestFullUpdateCodec.Build(update));
+			Assert.Equal(0, QuestFullUpdateCodec.Build(update with { Announce = false })[^1]);
+		}
+
 		// All three update spellings, byte-exact against retail. The Satisfied case is the original Casilda fixture; the
 		// other two are quest 12371 goal 3495 ("Get 3 stone bricks") from
 		// xxx_mage-necromancer_login_play2_tortage_city_first-quests - the multi-count collect goal that is the only
