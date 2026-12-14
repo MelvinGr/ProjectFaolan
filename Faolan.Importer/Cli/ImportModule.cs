@@ -73,7 +73,7 @@ namespace Faolan.Importer.Cli
 
 		/// <summary>
 		///     Whether this module runs in the default set, i.e. with no --only. RDB modules are opt-in by source, and
-		///     a capture module can opt out as well - mounts is seeded only through <c>--only mounts</c>.
+		///     a capture module can opt out as well.
 		/// </summary>
 		bool InDefaultSet => Source is ImportSource.Captures or ImportSource.Tsv;
 

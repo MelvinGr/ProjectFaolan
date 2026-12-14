@@ -82,8 +82,10 @@ per-mount. Frame 1449 is the response to frame 1231, 5.15 s earlier; clearing `M
 rider to run speed for the whole animation.
 
 Retail sends no summon `ApplySpell` and spawns no horse entity — the client animates the whole run-up and
-mount from the ride buff plus the `Mount` stat. The 545 ms is measured (summon frame 498 → ride buff frame
-520); applying the buff instantly mounts with no visible run-up.
+mount from the ride buff plus the `Mount` stat. So the server needs no mount creature data: a summon is served
+for any of the 155 catalog rows from the RDB alone, and nothing about a mount is imported from captures. The
+545 ms is measured (summon frame 498 → ride buff frame 520); applying the buff instantly mounts with no visible
+run-up.
 [V2: NecroL80_mage-necromancer_login_mount_move_dismount.tshark.json]
 
 The ride buff's payload is the 54-byte `MagicBuffIIR` apply form, constructed rather than replayed; its `@46`
@@ -218,7 +220,6 @@ is refused before anything reaches the wire.
 | the one unseat path | `MountService.Dismount` (press, throw-off, death and no-mount volumes all reach it) |
 | the throw-off meter | `NpcCombatService.ThrowFromMountIfBattered` / `WorldEntity.MountDamageTaken` |
 | the entry re-seat | `WorldEntryService.cs`, `RestoreMount` |
-| the mount creature model | `CaptureMountImporter` lifts it onto an `NpcTemplate` from the captures |
 
 A known cosmetic during dismount: the character briefly dips into the floor and re-grounds at animation
 end. Confirmed not server-side — retail sends nothing during the dismount window beyond the end twin and the

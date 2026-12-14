@@ -13,7 +13,7 @@ failure. A theory over fixtures takes `SkipTestWithoutData = true` and a data so
 `FixtureArchive.Present` is false (`PatrolNodeRoundTripTests`).
 
 The archive has two halves, and the difference decides where a new gate belongs:
-- **Named fixtures** (`assets/recipe-book-reply.bin`, `assets/mount-spawns.bin`, `golden/SpawnNpcCasilda.bin`, ...): a
+- **Named fixtures** (`assets/recipe-book-reply.bin`, `golden/SpawnNpcCasilda.bin`, ...): a
   specific packet or one capture's worth, read via `CapturedFixture` (whole Conan packets concatenated; a packet
   self-frames), `TestPaths.AssetBytes`/`TestPaths.Asset` for inputs, or `Golden.Bytes` for expected outputs. Use these
   for a gate that only needs particular packets. They are hand-carved and cannot be re-derived from the captures, so a

@@ -237,7 +237,7 @@ we've seen_, and names the gaps). Regenerate with
 
 - ✅ **Necromancer pets** — summon minions by type and have them follow; which spell summons which minion is
   imported content, so a newly decoded summon is a database row
-- 🟡 **Mounts** — working; importing more from captures
+- ✅ **Mounts** — all 155 mounts in the client's spell catalog, imported from the RDB
 - ⬜ Mounted combat — the mount abilities are granted, but a lance charge needs a capture
 
 ### Group PvE content
