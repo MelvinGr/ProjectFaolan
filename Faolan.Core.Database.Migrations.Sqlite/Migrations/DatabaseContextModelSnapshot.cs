@@ -2445,6 +2445,28 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.MountCreature", b =>
+                {
+                    b.Property<uint>("MountId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("CreatureId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("ExcludedFeatId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("RequiredFeatId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("MountId", "Sequence");
+
+                    b.ToTable("MountCreatures");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.MovementSet", b =>
                 {
                     b.Property<uint>("Id")
@@ -5669,6 +5691,17 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .IsRequired();
 
                     b.Navigation("Spell");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.MountCreature", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.Mount", "Mount")
+                        .WithMany()
+                        .HasForeignKey("MountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Mount");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.NpcAmbientAnimation", b =>

@@ -49,6 +49,7 @@ namespace Faolan.Core.Database.Repositories
 		Task<IReadOnlyDictionary<string, MorphTarget>> GetMorphTargetRegistry();
 		Task<Mount?> GetMount(uint id);
 		Task<uint?> GetMountRideBuff(uint mountId);
+		Task<MountCreature[]> GetMountCreatures(uint mountId);
 		Task<Recipe?> GetRecipe(uint id);
 		Task<Recipe[]> GetRecipes();
 		Task<Spell?> GetSpell(uint id);
@@ -504,6 +505,16 @@ namespace Faolan.Core.Database.Repositories
 				.OrderByDescending(x => x.DurationMs)
 				.Select(x => (uint?)x.Id)
 				.FirstOrDefaultAsync();
+		}
+
+		/// <summary>
+		///     The creatures a mount can seat its rider on, in its ride buff's order - the first whose feat condition the
+		///     rider meets is the one (see <see cref="MountCreature" />).
+		/// </summary>
+		public async Task<MountCreature[]> GetMountCreatures(uint mountId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.MountCreatures.AsNoTracking().Where(c => c.MountId == mountId).OrderBy(c => c.Sequence).ToArrayAsync();
 		}
 
 		public async Task<Spell?> GetSpell(uint id)

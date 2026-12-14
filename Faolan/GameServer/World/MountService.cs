@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
@@ -29,13 +31,17 @@ namespace Faolan.GameServer.World
 		private readonly ICatalogRepository _catalog;
 		private readonly ICharacterRepository _characters;
 		private readonly ILogger _logger;
+		private readonly ICharacterProgressionRepository _progression;
 		private readonly WorldSimulation _sim;
+		private Dictionary<uint, uint>? _featPrereqs;
 
-		public MountService(WorldSimulation sim, ICatalogRepository catalog, ICharacterRepository characters, BuffService buffs, WorldBroadcaster broadcaster, ILogger logger)
+		public MountService(WorldSimulation sim, ICatalogRepository catalog, ICharacterRepository characters, ICharacterProgressionRepository progression,
+			BuffService buffs, WorldBroadcaster broadcaster, ILogger logger)
 		{
 			_sim = sim;
 			_catalog = catalog;
 			_characters = characters;
+			_progression = progression;
 			_buffs = buffs;
 			_broadcaster = broadcaster;
 			_logger = logger;
@@ -53,6 +59,7 @@ namespace Faolan.GameServer.World
 		public async Task Seat(INetworkClient client, Mount mount, bool broadcastToViewers, Func<Task>? afterRideBuff = null)
 		{
 			var self = client.Session.Character.Id;
+			var creature = await CreatureFor(self, mount);
 			var rideBuff = await RideBuffOf(mount.Id);
 			await _buffs.SendMagicBuffIir(client, self, self, rideBuff, MountCatalog.RideBuffPayload(rideBuff >> 8, BuffService.CasterLevel(client)));
 			if (afterRideBuff != null)
@@ -60,7 +67,7 @@ namespace Faolan.GameServer.World
 
 			var stats = new CharacterStatBlock
 			{
-				[CharacterStatId.Mount] = mount.CreatureId,
+				[CharacterStatId.Mount] = creature,
 				[CharacterStatId.MountSpeed] = MountCatalog.MountSpeed
 			};
 			await GameWire.SendStatUpdate(client, stats, self);
@@ -69,7 +76,7 @@ namespace Faolan.GameServer.World
 
 			var entity = _sim.PlayerWorldEntity(client);
 			entity?.IsMounted = true;
-			entity?.MountRideStat = mount.CreatureId; // so a viewer arriving later can be told
+			entity?.MountRideStat = creature; // so a viewer arriving later can be told
 			entity?.MountRideBuff = rideBuff;
 			entity?.MountDamageTaken = 0; // a fresh mount soaks its own beating before it throws you
 		}
@@ -144,6 +151,50 @@ namespace Faolan.GameServer.World
 			await Seat(client, mount, false);
 			_logger.LogInformation("Restored mount {Mount} for {Name} on map {Map}.", mount.Spell.Name, client.Session.Character.Name, client.Session.Character.MapId);
 			return true;
+		}
+
+		/// <summary>
+		///     The creature this rider is seated on: the first of the mount's <see cref="MountCreature" /> rows whose feat
+		///     condition they meet. Five mounts pick by Basic Riding rank; the rest have one unconditional row.
+		/// </summary>
+		private async Task<uint> CreatureFor(uint characterId, Mount mount)
+		{
+			var options = await _catalog.GetMountCreatures(mount.Id);
+			if (options.Length == 0)
+				throw new InvalidOperationException($"Mount {mount.Id}: no MountCreatures rows - its ride buff's SummonMount elements were not imported.");
+
+			return options.All(o => o.RequiredFeatId == null && o.ExcludedFeatId == null)
+				? options[0].CreatureId
+				: PickCreature(options, await HeldFeats(characterId));
+		}
+
+		/// <summary>
+		///     The first row whose feat condition <paramref name="heldFeats" /> meets, in the buff's order. The shipped
+		///     tiers partition every rider, so the last-row fallback is never reached on them; it keeps a gap in a
+		///     future buff from failing the seat.
+		/// </summary>
+		public static uint PickCreature(IReadOnlyList<MountCreature> options, IReadOnlySet<uint> heldFeats)
+		{
+			var pick = options.FirstOrDefault(o => (o.RequiredFeatId is not { } r || heldFeats.Contains(r)) && (o.ExcludedFeatId is not { } x || !heldFeats.Contains(x)));
+			return (pick ?? options[^1]).CreatureId;
+		}
+
+		/// <summary>
+		///     Every feat the character holds, including the ranks beneath the ones stored: CharacterFeats keeps only the
+		///     highest rank per base, and riding runs across two bases (2999xx, then 3097xx), so a rider at 309707 holds
+		///     299902 only by following the prerequisite chain down.
+		/// </summary>
+		private async Task<HashSet<uint>> HeldFeats(uint characterId)
+		{
+			_featPrereqs ??= await _progression.GetSingleFeatPrereqs();
+			var held = new HashSet<uint>();
+			foreach (var top in await _progression.GetCharacterFeats(characterId))
+			{
+				for (var feat = top; held.Add(feat) && _featPrereqs.TryGetValue(feat, out var below);)
+					feat = below;
+			}
+
+			return held;
 		}
 
 		/// <summary>The mount's own "Mounted" buff as a wire id (base &lt;&lt; 8): the one its summon spell names.</summary>

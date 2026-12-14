@@ -1,6 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Faolan.Core.Database;
+using Faolan.Core.Database.Tables;
+using Faolan.GameServer.World;
+using Microsoft.EntityFrameworkCore;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
@@ -60,6 +64,46 @@ namespace Faolan.Tests
 				buffs.Add(await repo.GetMountRideBuff(id) ?? 0);
 			Assert.DoesNotContain(0u, buffs);
 			Assert.DoesNotContain(1335428u, buffs); // the shared "Dismount" link is never the ride buff
+		}
+
+		// The creature a mount seats its rider on is its ride buff's SummonMount element, not field 186: the eight Zath
+		// mounts' field 186 is the spider's mesh file (5063383), on which the client sticks at "Mounting", and their
+		// buffs name the spider monsterdata records. Every mount has at least one row.
+		[Fact]
+		public async Task EveryMount_SeatsTheCreatureItsRideBuffNames()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			var rows = await db.MountCreatures.AsNoTracking().OrderBy(c => c.MountId).ThenBy(c => c.Sequence).ToListAsync(ct);
+			var byMount = rows.GroupBy(c => c.MountId).ToDictionary(g => g.Key, g => g.ToList());
+
+			Assert.Equal(ShippedMounts().Keys.Order(), byMount.Keys.Order());
+			Assert.Equal(3226779u, Assert.Single(byMount[0x3E34F1u]).CreatureId); // Fading Black Horse: the captured Mount stat
+			Assert.Equal(5063455u, Assert.Single(byMount[5063599u]).CreatureId); // Shadow of Zath -> Spider_Mount
+			Assert.Equal(5065540u, Assert.Single(byMount[5065538u]).CreatureId); // Light of Zath -> Spider_Mount_White
+
+			// Blood of Zath picks by Basic Riding rank, one creature per tier.
+			Assert.Equal(
+				[(5069280u, null, 299900u), (5069281u, 299900u, 299901u), (5069282u, 299901u, 299902u), (5069221u, 299902u, null)],
+				byMount[5069286u].Select(c => (c.CreatureId, c.RequiredFeatId, c.ExcludedFeatId)).ToArray<(uint, uint?, uint?)>());
+		}
+
+		[Theory]
+		[InlineData(new uint[0], 5069280u)] // untrained -> basic speed
+		[InlineData(new uint[] { 299900 }, 5069281u)] // Basic Riding 1 -> level-40 speed
+		[InlineData(new uint[] { 299900, 299901 }, 5069282u)] // Basic Riding 2 -> level-80 speed
+		[InlineData(new uint[] { 299900, 299901, 299902, 299903 }, 5069221u)] // past 299902 -> exotic speed
+		public void PickCreature_FollowsTheRidingTiers(uint[] held, uint expected)
+		{
+			MountCreature[] bloodOfZath =
+			[
+				new() { Sequence = 0, CreatureId = 5069280, ExcludedFeatId = 299900 },
+				new() { Sequence = 1, CreatureId = 5069281, RequiredFeatId = 299900, ExcludedFeatId = 299901 },
+				new() { Sequence = 2, CreatureId = 5069282, RequiredFeatId = 299901, ExcludedFeatId = 299902 },
+				new() { Sequence = 3, CreatureId = 5069221, RequiredFeatId = 299902 }
+			];
+
+			Assert.Equal(expected, MountService.PickCreature(bloodOfZath, held.ToHashSet()));
 		}
 
 		[Fact]

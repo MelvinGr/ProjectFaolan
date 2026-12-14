@@ -26,10 +26,10 @@ namespace Faolan.Core.Database.Tables
 		[ForeignKey(nameof(Id))]
 		public virtual Spell Spell { get; set; } = null!;
 
-		// RDB field 186's value: the mount creature id. This is what the server puts in the `Mount` stat
-		// (CharacterStatId.Mount, 0x0BA) alongside the ride buff, and it is what the client animates the whole
-		// horse-runs-up-and-mount from - retail spawns no server-side horse entity. The mount capture's
-		// frame-520 StatUpd carries 0x00313C9B = 3226779, which is exactly field 186 of spell 4076785.
+		// RDB field 186's value, the client's `Mount` stat id on the summon record. It is NOT what the server seats
+		// the rider on: that is MountCreature, off the ride buff's SummonMount element. The two agree on 127 of the
+		// 155 mounts (the capture's frame-520 Mount = 3226779 is both); on the other 28 field 186 names a sibling
+		// creature or, for the Zath mounts, the spider's mesh file, which the client cannot seat anyone on.
 		//
 		// Not unique: "Killer Rhino" and "War Mammoth" each have two summon spells naming one creature, and the
 		// three "Ridden Death" spells name three different ones. The mount ID is the key, not the creature.

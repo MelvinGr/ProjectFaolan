@@ -19,6 +19,35 @@ capture and the client's data arrive at the same number from two directions, whi
 mirror of retail rather than a guess. [V3: MountCatalogTests.FadingBlackHorse_IsInTheShippedCatalog_WithItsCapturedCreatureId]
 
 So `Mount.Id` is an FK to `Spells` (the name comes from the spell row) and `Mount.CreatureId` is field 186.
+
+### The creature comes from the ride buff
+
+What goes in the `Mount` stat is not field 186 but the `SummonMount` element (GameAction 53244, key 76) of the
+mount's own ride buff: a `monsterdata` record (RDB 1010201), every time. The two agree on 127 of the 155 mounts;
+on the other 28 field 186 names a sibling creature or not a creature at all. The eight Zath mounts' field 186 is
+`5063383`, the spider's mesh file (`spider_mount_rigged.max`): seated on that, the client never finishes
+"Mounting". Their buffs name spider creatures instead (Shadow of Zath: `Spider_Mount`, 5063455). Many of these
+`monsterdata` records are not in the client's local RDB; it fetches them from the content server the first time a
+mount is summoned, so a client with no reachable content server also sticks. These rows are `MountCreatures`,
+imported by `RdbSpellImporter` beside `Mounts`.
+[V3: MountCatalogTests.EveryMount_SeatsTheCreatureItsRideBuffNames]
+
+Five mounts pick their creature by riding rank: the buff carries four `SummonMount` elements gated on the Basic
+Riding feats with `HasFeat` (93) and `HasNotFeat` (103), and the first whose condition holds is the creature:
+
+| rider holds | Blood of Zath seats |
+|---|---|
+| no Basic Riding (299900) | 5069280 |
+| 299900, not 299901 | 5069281 |
+| 299901, not 299902 | 5069282 |
+| 299902 | 5069221 (`Spider_Mount_Red_exoticspeed`) |
+
+The other four are Golden Lion of Aquilonia, Dark-barded Fading Black Horse and the Savage and Fierce Keshian
+Panthers. `CharacterFeats` keeps only the top rank per base, so the rider's lower ranks are found by walking the
+feat prerequisite chain down from it (`MountService`). [V3: MountCatalogTests.PickCreature_FollowsTheRidingTiers]
+
+The element's third slot (key 201) is 100 on horses, 160 on bears, 170 on wolves and 200 on spiders and
+scorpions; what the client does with it is unverified, so `MountSpeed` stays 100.
 The creature id is **not** unique and must never be the key: two *Killer Rhino* summons name one creature, and
 three *Ridden Death* summons name three different ones.
 [V3: MountCatalogTests.TheCatalog_IsTheWholeClientList_KeyedByTheSummonSpell]
@@ -225,6 +254,7 @@ is refused before anything reaches the wire.
 | | |
 |---|---|
 | the catalog rows | `Mount` (`Mounts`), imported by `RdbSpellImporter` in the `rdb-spells` module |
+| the seated creature | `MountCreature` (`MountCreatures`), off the ride buff; `IDatabaseRepository.GetMountCreatures` |
 | lookups | `IDatabaseRepository.GetMount` / `GetMounts` |
 | the protocol constants | `MountCatalog` — channel, the captured ride buff, `MountSpeed`, the buff payload |
 | a mount's ride buff | `IDatabaseRepository.GetMountRideBuff` (the summon's longer `CastNano` link) |
