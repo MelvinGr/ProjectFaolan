@@ -895,6 +895,8 @@ namespace Faolan.Importer.Cli
 				RdbNames(RdbDir(), ctx.Arg);
 				return 0;
 			}),
+			new("cdn-prefetch", "Counts every on-demand RDB record (le.idx file 0xFF) against the content mirror's store; --report-arg fetch downloads the missing ones through the mirror. The store is the Cdn:Store setting.", Needs.None,
+				async ctx => await CdnPrefetch(RdbDir(), _options.Configuration[Keys.CdnStore]!, ctx.Arg)),
 			new("rdb-text-scan", "", Needs.Captures, async ctx =>
 			{
 				RdbTextScan(RdbDir(), ctx.Arg);
