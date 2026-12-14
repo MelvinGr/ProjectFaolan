@@ -38,6 +38,7 @@ interface IImportModule
     bool InDefaultSet => Source is ImportSource.Captures or ImportSource.Tsv;   // false = opt-in
     IReadOnlyList<string> DependsOn { get; }    // module names that must run first
     IReadOnlyList<string> RequiredAfter => [];  // modules that must run after this one when it runs
+    IReadOnlyList<string> RunsAfter => [];      // modules this one follows when both are planned (not pulled in)
     IReadOnlySet<WriteMode> SupportedModes { get; }
     Task<ImportResult> RunAsync(ImportContext ctx);
 }
@@ -49,8 +50,21 @@ sealed record ImportResult(string Summary);     // the one-line "X seen, Y new, 
 the captures/RDB dirs, the raw packet bytes, the chosen `WriteMode`, and the `DryRun` flag.
 
 `ModuleRegistry.All` lists every module in default-run order. The runner resolves the requested set (plus
-`DependsOn` and `RequiredAfter`), topologically sorts by `DependsOn` (registration order is the stable
-tie-break), and runs them in order, printing each `Summary`.
+`DependsOn` and `RequiredAfter`), topologically sorts by `DependsOn` and `RunsAfter` (registration order is the
+stable tie-break), and runs them in order, printing each `Summary`.
+
+**One run is the final state.** A module that reads rows another module of the default run writes is ordered after
+it, so a second run over the same corpus changes no row and adds none. Ordered before its writer, the reader sees the
+previous run's rows, and the next run adds what this one should have:
+- `spell-effects` resolves a summon's creature against the NPC templates, so it runs after `npcs` (`RunsAfter`, so
+  `--only spell-effects` still needs no captures). `npcs` reads the summon-only roster off the catalog's summon
+  spells (`SpellEffectsModule.SummonOnlyCreatureNames`), not off this run's `SpellEffect` rows.
+- `conversations` gates a variant on the quest whose goal targets the NPC, a `TargetTemplateId` that `quest-wiring`
+  resolves, and keeps a root's trigger object only when `world-objects` stored it, so it depends on both. It is
+  registered after `quest-wiring` so that dependency does not move `quest-wiring` ahead of the modules it follows.
+- The conversations append treats a harvested map-less root with the rules `PlaceMaplessRoots` applies afterwards
+  (a copy of twins on every map the NPC stands on is skipped, a multi-map NPC's root is placed), so it never inserts
+  a root that the placement then drops.
 
 `buff-durations` is registered **last of all**, after the RDB group, and that placement is load-bearing:
 `rdb-spells` writes `Spells.DurationMs` unconditionally, so a capture-sourced duration for the rows its property
@@ -75,11 +89,10 @@ Capture- and DB-sourced, in the default set:
 | `maps` | maps from MapChange packets | — |
 | `spells` | spell ids from ApplySpell packets | — |
 | `dot-effects` | DoT per-tick deltas + measured tick intervals | `spells` |
-| `spell-effects` | server-acted spell effects: pet summons + the fatality proc (DB-sourced, needs no captures) | — |
+| `spell-effects` | server-acted spell effects: pet summons + the fatality proc (DB-sourced, needs no captures) | — (runs after `npcs`) |
 | `abilities` | ability grants | — |
 | `class-spells` | per-class spell access map (create grants): one row per class a grant was captured under; a race dance (`StartingData.RaceDance`) and a grant in a capture that selects no class are held out and counted | — |
 | `characters` | captured characters (incl. other players) and their bodies/gear | `items` |
-| `conversations` | the NPC dialogue graph (whole-corpus rebuild; `insert` appends new captures) | `npcs`, `quests` |
 | `character-state` | wallets, hotbar | `characters` |
 | `learned-spells` | per-character learned spell sets | `characters`, `spells` |
 | `character-abilities` | per-character ability sets + combo books | `characters`, `abilities`, `character-state` |
@@ -87,7 +100,7 @@ Capture- and DB-sourced, in the default set:
 | `character-bank` | per-character bank contents | `characters`, `items` |
 | `character-sockets` | gems socketed into characters' items | `characters`, `items` |
 | `shops` | vendor shop windows | `items`, `npcs` |
-| `npcs` | NPC spawns/types/spells/patrol (overwrite is scoped to the maps the run saw; `insert` appends new captures) | `items`, `spell-effects` |
+| `npcs` | NPC spawns/types/spells/patrol (overwrite is scoped to the maps the run saw; `insert` appends new captures) | `items` |
 | `npc-placements` | pools the stationary spawn rows the corpus proves are one NPC seen twice (`PlacementId`) | — |
 | `npc-disposition` | NPC hostility disposition (from `RequestAggroStatus`) | — |
 | `npc-type-appearance` | lifts each creature's morph table + worn equipment from a placement onto its TYPE (DB-sourced) | — |
@@ -104,6 +117,7 @@ Capture- and DB-sourced, in the default set:
 | `map-loot` | per-map loot pool (overwrite-only) | `items` |
 | `quests` | quest definitions + areas + objective goals | `maps` |
 | `quest-wiring` | the hand-decoded quest wiring (trigger fields, chains) onto the harvested definitions | `quests`, `maps`, `world-objects` |
+| `conversations` | the NPC dialogue graph (whole-corpus rebuild; `insert` appends new captures) | `npcs`, `quests`, `world-objects`, `quest-wiring` |
 | `quest-rewards` | each quest's own reward set (granted + choose-one) + the line rewards' quantities | `quests`, `items`, `quest-reward-items` |
 | `travel-wiring` | local travel: the dialogue branch that sells each trip, its fare and arrival | `maps`, `conversations` |
 | `consumable-uses` | consumable on-use spells → `Items.OnUseSpell` | `items`, `spells` |
@@ -220,7 +234,7 @@ Rules and edge cases:
     hand-verified row is never touched, and the one row it deletes is a stored map-less root the captures show on a
     map: the root moves to the mapped id rather than a second row keeping it live on every map. This is the mode for adding new captures to a `faolan.db` whose
     corpus is not at hand:
-    `--only conversations --mode conversations=insert --skip npcs,quests,items,maps,world-objects,spell-effects,spells`.
+    `--only conversations --mode conversations=insert --skip npcs,quests,quest-wiring,items,maps,world-objects,spell-effects,spells`.
     The `--skip` keeps the dependencies from running, because `npcs` would rebuild the spawns of every map the
     captures visit. The append still needs each speaking NPC's template to be stored: a walk naming one that is not
     is dropped and counted, so append the captures' NPCs first (`npcs` in `insert`, below). Follow it with

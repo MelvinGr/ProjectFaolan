@@ -54,6 +54,10 @@ namespace Faolan.Importer.Modules
 
 		public IReadOnlyList<string> DependsOn => [];
 
+		// A summon resolves against the NPC templates, and `npcs` adds the ones its harvest first sees: running before it
+		// would store those summons only on the next run. Not a dependency, so `--only spell-effects` needs no captures.
+		public IReadOnlyList<string> RunsAfter => [nameof(NpcsModule)];
+
 		// In the default set despite needing no captures: these rows are core content, and a database without them
 		// silently loses pet summons (SpellEffectService warns at load, but the fix belongs here).
 		public bool InDefaultSet => true;
@@ -165,15 +169,29 @@ namespace Faolan.Importer.Modules
 		// Residual gap, stated rather than hidden: this still excludes the placed `Pet:` animals (Chicken, Sheep,
 		// Panther, Cobra, Rocknose stand in the world too). Separating those needs per-spawn evidence - the
 		// `SummonedHandles` owner-binding - not a type-level roster, and the corpus has no PetIIR for them.
+		// Read from the summon spells in the catalog, not from the SummonPet rows: `npcs` reads this before
+		// spell-effects runs (spell-effects resolves its rows against the templates `npcs` stores, see RunsAfter), so
+		// the rows of this run do not exist yet. A spell's pet name is what its row would store, lower-cased; a name no
+		// template carries excludes nothing.
 		public static async Task<IReadOnlySet<string>> SummonOnlyCreatureNames(IDatabaseContext db)
 		{
-			var summons = await db.SpellEffects
-				.Where(e => e.Kind == SpellEffectKind.SummonPet && e.Template != null)
-				.Join(db.Spells, e => e.SpellId, s => s.Id, (e, s) => new { e.Template, SpellName = s.Name })
-				.ToListAsync();
+			var summonSpells = await db.Spells.Where(s => s.SummonSpawnHash != null).Select(s => s.Name).ToListAsync();
+			var procs = BuildRows().Where(r => r is { Kind: SpellEffectKind.SummonPet, Template: not null }).ToList();
+			var procIds = procs.Select(r => r.SpellId).ToList();
+			var procSpells = await db.Spells.Where(s => procIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name);
+			return SummonOnlyCreatureNames(summonSpells.Select(n => (PetNameOf(n ?? ""), n))
+				.Concat(procs.Select(r => (r.Template!, procSpells.GetValueOrDefault(r.SpellId)))));
+		}
 
+		/// <summary>
+		///     The creatures a summon names that no <c>Companion:</c> spell vouches for alone: each pair is a pet name and
+		///     the name of a spell that summons it.
+		/// </summary>
+		public static IReadOnlySet<string> SummonOnlyCreatureNames(IEnumerable<(string Pet, string? SpellName)> summons)
+		{
 			return summons
-				.GroupBy(x => x.Template!.ToLowerInvariant())
+				.Where(x => x.Pet.Length > 0)
+				.GroupBy(x => x.Pet.ToLowerInvariant())
 				.Where(g => g.Any(x => !(x.SpellName ?? string.Empty).StartsWith("Companion: ", StringComparison.Ordinal)))
 				.Select(g => g.Key)
 				.ToHashSet();

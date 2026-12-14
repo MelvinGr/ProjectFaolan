@@ -123,6 +123,42 @@ namespace Faolan.Tests
 			}
 		}
 
+		// npcs reads the summon-only roster before spell-effects writes this run's rows, so the roster comes from the
+		// catalog's summon spells. Over the shipped database it must name the same creatures the stored rows do.
+		[Fact]
+		public async Task SummonOnlyRoster_FromTheCatalog_MatchesTheStoredRows()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var fromRows = (await db.SpellEffects.AsNoTracking()
+					.Where(e => e.Kind == SpellEffectKind.SummonPet && e.Template != null)
+					.Join(db.Spells, e => e.SpellId, s => s.Id, (e, s) => new { e.Template, SpellName = s.Name })
+					.ToListAsync(ct))
+				.Select(x => (x.Template!, (string?)x.SpellName));
+			var templates = (await db.NpcTemplates.AsNoTracking().Where(t => t.Name != null).Select(t => t.Name!).ToListAsync(ct))
+				.Select(n => n.ToLowerInvariant())
+				.ToHashSet();
+
+			var fromCatalog = await SpellEffectsModule.SummonOnlyCreatureNames(db);
+
+			Assert.Equal(SpellEffectsModule.SummonOnlyCreatureNames(fromRows).Order(), fromCatalog.Where(templates.Contains).Order());
+		}
+
+		// A `Companion:` spell alone vouches for a creature that stands in the world; a pet spell naming it too does not.
+		[Fact]
+		public void SummonOnlyRoster_ExemptsACreatureOnlyACompanionSpellNames()
+		{
+			var roster = SpellEffectsModule.SummonOnlyCreatureNames([
+				("Courtesan", "Companion: Courtesan"),
+				("Chicken", "Companion: Chicken"),
+				("Chicken", "Pet: Chicken"),
+				("Corruptor", "Undead Minion: Corruptor")
+			]);
+
+			Assert.Equal(new[] { "chicken", "corruptor" }, roster.Order());
+		}
+
 		// SpellEffect.SpellId is an FK to Spells, so every effect's spell must be cataloged - and a TargetSpellId the
 		// catalog lacks would be applied blind, with no name and no duration. The module refuses to seed either; this
 		// proves the shipped database holds them.

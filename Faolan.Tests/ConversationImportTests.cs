@@ -26,6 +26,7 @@ namespace Faolan.Tests
 		private const uint QuestLineId = 241;
 		private const uint GrantedQuestId = 13479;
 		private const uint MapId = 4010;
+		private const uint OtherMapId = 4020;
 		private const uint TypeId = 42008;
 
 		// Casilda's real NPC template - the screen's identity, and a real FK, so the row has to exist.
@@ -198,6 +199,50 @@ namespace Faolan.Tests
 			});
 		}
 
+		// A capture taken before the map was recorded harvests a map-less root. For an NPC standing on two maps whose
+		// screen a root on one of them already opens, PlaceMaplessRoots drops that root as a copy, so the append keys it
+		// on that map before inserting it: inserted map-less, the root came back on every run and was dropped again.
+		[Fact]
+		public async Task AnAppendKeysAMaplessRootOnTheMapItsScreenIsOpenedOn()
+		{
+			await WithDatabase(async db =>
+			{
+				var ct = TestContext.Current.CancellationToken;
+				await StandOnTwoMaps(db);
+				await ConversationImportOps.ImportConversations(db, [Walk("") with { MapId = MapId }, Walk("0") with { MapId = MapId }]);
+				var stored = await db.ConversationEntries.AsNoTracking().Select(e => e.Id).SingleAsync(ct);
+
+				for (var run = 0; run < 2; run++)
+				{
+					var result = await ConversationImportOps.AppendConversations(db, [Walk(""), Walk("0")]);
+					var (placed, duplicates, _) = await ConversationImportOps.PlaceMaplessRoots(db);
+
+					Assert.Equal(0, result.Entries);
+					Assert.Equal((0, 0), (placed, duplicates));
+					Assert.Equal(stored, await db.ConversationEntries.AsNoTracking().Select(e => e.Id).SingleAsync(ct));
+				}
+			});
+		}
+
+		// The same within one harvest: a capture with the map and one without both reach the screen, and the append keeps
+		// the root on the map alone, whichever order the fold lists them in.
+		[Fact]
+		public async Task AnAppendOfAMappedAndAMaplessCaptureOfOneRootStoresTheMappedOne()
+		{
+			await WithDatabase(async db =>
+			{
+				var ct = TestContext.Current.CancellationToken;
+				await StandOnTwoMaps(db);
+
+				var result = await ConversationImportOps.AppendConversations(db, [Walk(""), Walk("") with { MapId = MapId }]);
+				var (_, duplicates, _) = await ConversationImportOps.PlaceMaplessRoots(db);
+
+				Assert.Equal(1, result.Entries);
+				Assert.Equal(0, duplicates);
+				Assert.Equal(MapId, await db.ConversationEntries.AsNoTracking().Select(e => e.MapId).SingleAsync(ct));
+			});
+		}
+
 		// Every shipped node's id must be the function of its own columns - the same contract DatabaseConventionTests
 		// enforces over faolan.db, checked here on a freshly written graph so a broken ComputeId fails at the import
 		// rather than at the next full harvest.
@@ -236,6 +281,27 @@ namespace Faolan.Tests
 			packet.WriteU32Be(8, 0); // rpcHeader length
 			Buffer.BlockCopy(record, 0, packet, 12, record.Length);
 			return packet;
+		}
+
+		// Casilda placed on this test's map and on a second one, so her map-less roots are the ones PlaceMaplessRoots places.
+		private static async Task StandOnTwoMaps(DatabaseContext db)
+		{
+			db.Maps.Add(new Map
+			{
+				Id = OtherMapId,
+				Name = "Tortage Night"
+			});
+			foreach (var map in new[] { MapId, OtherMapId })
+				db.NpcSpawns.Add(new NpcSpawn
+				{
+					Id = NpcSpawn.ComputeId(map, 100, 0, 100, null),
+					MapId = map,
+					NpcTemplateId = NpcTemplate,
+					PositionX = 100,
+					PositionZ = 100
+				});
+			await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+			db.ChangeTracker.Clear();
 		}
 
 		private static async Task<string> GraphIdsAfter(Func<DatabaseContext, Task> import)
