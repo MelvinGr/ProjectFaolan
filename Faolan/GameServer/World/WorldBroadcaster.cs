@@ -430,26 +430,23 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     Sends an entity's health to every viewer that can see it except <paramref name="actor" />: the other
-		///     players' half of a hit.
+		///     Sends a hit's record to every player who can see its <paramref name="target" />, except the
+		///     <paramref name="attacker" />, whose own client is sent it directly.
 		/// </summary>
 		/// <remarks>
-		///     A hit on an NPC reaches the attacker through its swing ack or its own <c>StatUpdateIIR</c>, but neither
-		///     reaches anyone else, so without this a second player fighting the same mob sees its bar move only on
-		///     their own hits. <c>StatUpdateIIR</c> is a world-visible record (9/9 subjects on both clients' streams, see
-		///     <see cref="BroadcastEntityRecords" />). The actor is skipped because their client is already told, and
-		///     when the swing ack carried the hit a second application would double it (see
-		///     <c>CombatService.PinsHealthAfterHit</c>).
+		///     Retail tells a bystander about another player's hit on an NPC with that player's <c>DamageResultIIR</c>
+		///     and never with the NPC's health: in the 15-17 barbarian capture, all 74 hits by other players on NPCs reach
+		///     the capturing client as a <c>DamageResultIIR</c>, and none brings a <c>StatUpdateIIR</c> for the NPC within
+		///     a second.
 		/// </remarks>
-		public async Task BroadcastHealthToOtherViewers(WorldEntity subject, WorldEntity? actor, CharacterStatBlock currents)
+		public async Task BroadcastHitToOtherViewers(WorldEntity target, WorldEntity? attacker, byte[] record)
 		{
-			ArgumentNullException.ThrowIfNull(subject);
-			ArgumentNullException.ThrowIfNull(currents);
+			ArgumentNullException.ThrowIfNull(target);
+			ArgumentNullException.ThrowIfNull(record);
 
-			var record = StatUpdateCodec.Build(subject.Handle, currents);
-			foreach (var viewer in _sim.World.ZoneForEntity(subject).PlayersInRange(subject.Position, WorldSimulation.PlayerInterestRange))
+			foreach (var viewer in _sim.World.ZoneForEntity(target).PlayersInRange(target.Position, WorldSimulation.PlayerInterestRange))
 			{
-				if (viewer.Client == null || viewer.Handle == actor?.Handle || !viewer.Knowledge.Known.Contains(subject.Handle))
+				if (viewer.Client == null || viewer.Handle == attacker?.Handle || !viewer.Knowledge.Known.Contains(target.Handle))
 					continue;
 
 				await WorldIir.Send(viewer.Client, record);

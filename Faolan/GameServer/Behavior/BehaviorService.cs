@@ -268,6 +268,9 @@ namespace Faolan.GameServer.Behavior
 						var landing = await _combat.SendNormalAttackResponse(client, rawPayload, targetHandle, args.CommandqueueClientId, combo, finisherDamage);
 						if (landing.Landed && combo is { IsFinisher: true })
 							await _comboFinisher.Deliver(client, combo, targetHandle);
+						// The swing's ack goes to the viewers itself, result block included; the generic relay would add a
+						// second, bare one.
+						absorbed = true;
 
 						break;
 					}
@@ -279,6 +282,7 @@ namespace Faolan.GameServer.Behavior
 						// (see SendUnarmedAttackResponse).
 						await _buffs.BreakShieldOnAggression(client); // an unarmed swing is aggressive - drops the shield
 						await _combat.SendUnarmedAttackResponse(client, rawPayload, args.CommandqueueClientId, args.Target?.Instance ?? 0);
+						absorbed = true; // the swing's ack goes to the viewers itself, as an armed swing's does
 
 						break;
 					}

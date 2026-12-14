@@ -1,8 +1,7 @@
 using System.Numerics;
-using Faolan.Core.Enums;
 using System.Threading.Tasks;
-using Faolan.Core.Network.Codecs.FullCharSnapshot;
-using Faolan.Core.Network.Codecs.World;
+using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.GameServer.World;
 using Faolan.Tests.Support;
 using Xunit;
@@ -10,17 +9,16 @@ using Xunit;
 namespace Faolan.Tests
 {
 	/// <summary>
-	///     Locks <see cref="WorldBroadcaster.BroadcastHealthToOtherViewers" />: when one player hits a mob, every other
-	///     player who has built that mob is sent its new health, and the attacker is not (their own client was told by
-	///     the swing ack or their own pin, and a second application would double the hit).
+	///     Locks <see cref="WorldBroadcaster.BroadcastHitToOtherViewers" />: when one player hits a mob, every other
+	///     player who has built that mob is sent the hit, and the attacker is not (their own client is sent it directly).
 	/// </summary>
-	public class NpcHealthRelayTests
+	public class NpcHitRelayTests
 	{
 		private const uint MapId = 4010;
 		private const uint MobHandle = 0x00A00001;
 
 		[Fact]
-		public async Task BroadcastHealthToOtherViewers_ReachesOtherViewersOfTheMob_NotTheAttackerOrAStranger()
+		public async Task BroadcastHitToOtherViewers_ReachesOtherViewersOfTheMob_NotTheAttackerOrAStranger()
 		{
 			var sim = TestWorld.Simulation();
 			var broadcaster = TestWorld.Broadcaster(sim);
@@ -34,14 +32,12 @@ namespace Faolan.Tests
 			sim.PlayerWorldEntity(attacker)!.Knowledge.Known.Add(MobHandle);
 			sim.PlayerWorldEntity(helper)!.Knowledge.Known.Add(MobHandle);
 
-			var currents = new CharacterStatBlock().Set(CharacterStatId.HealthCurrent, 4200);
-			await broadcaster.BroadcastHealthToOtherViewers(mob, sim.PlayerWorldEntity(attacker), currents);
+			var record = DamageResultCodec.Build(MobHandle, 0x01316e68, 4200, DamageSchool.Crushing);
+			await broadcaster.BroadcastHitToOtherViewers(mob, sim.PlayerWorldEntity(attacker), record);
 
 			Assert.Empty(attacker.Sent);
 			Assert.Empty(stranger.Sent);
 			var sent = Assert.Single(helper.Sent);
-
-			var record = StatUpdateCodec.Build(MobHandle, currents);
 			Assert.Equal(record, sent[^record.Length..]);
 		}
 

@@ -346,18 +346,38 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Sends a melee swing's ack and remembers what a combo finisher's report is answered from
-		///     (<see cref="SendComboReportAnswer" />): the command id, the ack's tail, when the request arrived and the
-		///     swing's <c>activation_time</c>.
+		///     Sends a melee swing's ack to the attacker and to every player who can see them, and remembers what a combo
+		///     finisher's report is answered from (<see cref="SendComboReportAnswer" />): the command id, the ack's tail,
+		///     when the request arrived and the swing's <c>activation_time</c>.
 		/// </summary>
-		private static Task SendMeleeAck(INetworkClient client, uint commandId, long requestTimestamp, BehaviorControlCenterIIR ack)
+		/// <remarks>
+		///     A bystander gets the attacker's own ack, result block and all: in the 15-17 barbarian capture, each of the 74
+		///     hits by another player on an NPC reaches the capturing client as that player's seq-0x0004 Combat:Melee
+		///     record naming the NPC, about half a second ahead of its <c>DamageResultIIR</c> (frame 11988 before 12002).
+		///     An air swing's ack is the plain echo, so a viewer gets what the generic relay would have sent.
+		/// </remarks>
+		private async Task SendMeleeAck(INetworkClient client, uint commandId, long requestTimestamp, BehaviorControlCenterIIR ack)
 		{
 			var session = client.Session;
 			session.LastMeleeAckCommandId = commandId;
 			session.LastMeleeAckTail = ack.Tail;
 			session.LastMeleeRequestTimestamp = requestTimestamp;
 			session.LastMeleeActivationCentiseconds = ack.Args.FromProtobuf<CommandMessage>().ActivationTime;
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(ack));
+			var body = BehaviorControlCenterCodec.Build(ack);
+			await SendWorldPacket(client, body);
+			await _outbound.BroadcastBehaviorToViewers(client, body);
+		}
+
+		/// <summary>
+		///     Sends a player's hit number (<c>DamageResultIIR</c>) to the attacker and to every other player who can see
+		///     the target, which is how their clients learn of the hit (<see cref="WorldBroadcaster.BroadcastHitToOtherViewers" />).
+		/// </summary>
+		private async Task SendHitNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint displayDamage, DamageSchool school)
+		{
+			await SendDamageNumber(client, targetHandle, attackerHandle, displayDamage, school);
+			var attacker = _sim.PlayerWorldEntity(client);
+			if (attacker != null && _sim.World.ZoneForEntity(attacker).TryGet(targetHandle, out var target))
+				await _outbound.BroadcastHitToOtherViewers(target, attacker, DamageResultCodec.Build(targetHandle, attackerHandle, displayDamage * VitalsWireScale, school));
 		}
 
 		/// <summary>
@@ -538,7 +558,7 @@ namespace Faolan.GameServer.Combat
 			}
 
 			// 2) DamageResultIIR - the hit / floating number (crits are just a bigger number, same school).
-			await SendDamageNumber(client, targetHandle, instance, damage, school);
+			await SendHitNumber(client, targetHandle, instance, damage, school);
 
 			// Apply to the target's live vitals (world-authoritative), push its health bar, and run the kill
 			// lifecycle (despawn + scheduled respawn) on death. A melee fatality is decided at the ack above, so a kill
@@ -1226,7 +1246,6 @@ namespace Faolan.GameServer.Combat
 				if (onDamaged != null)
 					await onDamaged();
 				await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
-				await _outbound.BroadcastHealthToOtherViewers(npcEntity, _sim.PlayerWorldEntity(client), target.ToCurrentsBlock());
 				return;
 			}
 
@@ -1240,10 +1259,6 @@ namespace Faolan.GameServer.Combat
 
 			// A hit moves a pool, so retail's currents-only form is what goes out here.
 			await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
-
-			// Everyone else watching the mob gets every hit: the ack and the pin above are the attacker's alone.
-			if (npcEntity != null)
-				await _outbound.BroadcastHealthToOtherViewers(npcEntity, _sim.PlayerWorldEntity(client), target.ToCurrentsBlock());
 
 			if (target.IsDead)
 				await OnNpcKilled(client, targetHandle, npcEntity!, cause);
@@ -1410,7 +1425,7 @@ namespace Faolan.GameServer.Combat
 		// the armed swing path). No cleave: a retail punch hits its target alone.
 		private async Task SendSwingDamage(INetworkClient client, uint instance, uint targetHandle, uint damage)
 		{
-			await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
+			await SendHitNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
 
 			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}", fatality: false);
 		}
