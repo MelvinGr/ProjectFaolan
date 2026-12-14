@@ -54,6 +54,14 @@ attribute a Dexterity-class weapon scales with, Strength from worn gear beyond t
 and anything above level 19. Open work tracked in #84.
 `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
 
+### Retail's answer to a ranged completion report
+After some combo shots (Piercing Shot I, Pin Down I) the client sends a seq-`0x0002` Combat:Ranged completion report
+and takes no other attack or ability until it is answered. No retail dump carries one, so retail's answer is unseen;
+this server answers it as it does a melee or unarmed finisher's report: the seq-`0x000F` completion, or the abort
+before the shot's activation time has run (`docs/subsystems/combat.md`). A capture of a retail ranger using those
+combos would settle it.
+`[V0: inferred, RangedShotAckTests.ComboShotCompletionReport_IsClosedWithTheCompletion]`
+
 ### What a quest pays in XP and cash
 Completing a quest awards nothing on our server, and the payout cannot be measured here.
 

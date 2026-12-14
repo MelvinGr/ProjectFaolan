@@ -72,7 +72,12 @@ See also `docs/re/quests-and-combat.md`.
    bit 5 of word 2, states outcome 7, and its complete carries `anim_random`. Retail's complete lands 0.79 s after a
    plain shot (activation 81) and 1.32 s after a combo shot (activation 135). Every viewer gets both records too, not
    the generic relay's lone echo: retail sends a bystander the shooter's own begin and complete (5,254 and 5,125 such
-   records in the dumps), and a viewer given the begin alone sees the shooter frozen mid-draw.
+   records in the dumps), and a viewer given the begin alone sees the shooter frozen mid-draw. After some combo shots
+   (Piercing Shot I, Pin Down I) the client sends a completion report (seq `0x0002`) and takes no other attack or
+   ability until it is answered; it is answered as a melee finisher's report is (`CombatService.SendComboReportAnswer`),
+   re-sending the shot's result block. Retail's dumps carry no ranged report, so that answer is carried over from
+   melee and unarmed.
+   [V0: inferred, RangedShotAckTests.ComboShotCompletionReport_IsClosedWithTheCompletion]
    [V3: RangedShotAckTests.PlainShot_MatchesCapture]
    [V3: RangedShotAckTests.ShotThatReachesNobody_IsStillAPair_WithNoResultAndNoTarget]
    [V3: RangedShotAckTests.ComboShot_MatchesCapture_AndItsCompleteCarriesAnimRandom]

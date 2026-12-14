@@ -184,7 +184,7 @@ namespace Faolan.Core.Network
 		// requests and the records the server starts on the player. See BehaviorCommandNumbers.
 		BehaviorCommandNumbers Commands { get; }
 
-		// The last melee swing this server acked: the client's command id, the ack's tail, when the swing's request
+		// The last melee swing or shot this server acked: the client's command id, the ack's tail, when the request
 		// arrived (a Stopwatch timestamp) and its activation_time. A combo finisher's report is answered with that tail
 		// re-sent, as a completion once the activation_time has run since the request and as an abort before then
 		// (BehaviorAcks.ComboCompletionAck / ComboReportAbort).
