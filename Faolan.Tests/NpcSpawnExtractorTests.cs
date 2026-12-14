@@ -138,6 +138,56 @@ namespace Faolan.Tests
 			Assert.All(victims, v => Assert.Contains(new ScriptedSpawnPoint(VolcanoEruption.MapId, v.NpcTemplateId, v.Position), NpcsModule.ScriptedSpawnPoints));
 		}
 
+		// A creature that streams in fighting a player stands where the chase took it, not on its placement: three
+		// Tortage Violent Pirates a necromancer capture's passer-by dragged to a Red Hand City Guard arrived on the
+		// road beside him with offensive_target and locked_to naming that player (0x01318AA9). The sighting still
+		// counts for the type; it just is not a spot while the type is seen at peace elsewhere.
+		[Fact]
+		public void BurstTruthSpawns_GivesAChasingCreatureNoPlacement()
+		{
+			var capture = new NamedCapture("chase", [MapChange(4020), Spawn(0x000041B2, 991.9f, 153.2f, 687.7f, "Violent Pirate", 12228, target: 0x01318AA9), Spawn(0x000041B3, 973.6f, 164.7f, 641.6f, "Violent Pirate", 12228)]);
+
+			var (spawns, _, types) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), (_, _, _, _) => false);
+
+			Assert.Equal(973.6f, Assert.Single(spawns).X, 0.01f);
+			Assert.Equal(2, types.Count(t => t.TemplateId == 12228));
+		}
+
+		// The same creature re-streamed at home later in the capture keeps that home sighting: the chase split runs
+		// before the per-handle dedup, which would otherwise keep the first (chasing) sighting and drop the second.
+		[Fact]
+		public void BurstTruthSpawns_KeepsTheHomeSightingOfAFormerChaser()
+		{
+			var capture = new NamedCapture("chase", [MapChange(4020), Spawn(0x000041B2, 991.9f, 153.2f, 687.7f, "Violent Pirate", 12228, target: 0x01318AA9), Spawn(0x000041B2, 973.6f, 164.7f, 641.6f, "Violent Pirate", 12228)]);
+
+			var (spawns, _, _) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), (_, _, _, _) => false);
+
+			Assert.Equal(973.6f, Assert.Single(spawns).X, 0.01f);
+		}
+
+		// A type no capture saw at peace keeps its chase sighting as its placement rather than losing the NPC.
+		[Fact]
+		public void BurstTruthSpawns_PlacesATypeOnlyEverSeenChasing()
+		{
+			var capture = new NamedCapture("stocks", [MapChange(2029), Spawn(0x00006000, 5f, 0f, 5f, "Stocks", 17517, target: 0x01318AA9)]);
+
+			var (spawns, _, _) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), (_, _, _, _) => false);
+
+			Assert.Equal("Stocks", Assert.Single(spawns).Name);
+		}
+
+		// A fight between two NPCs is a scripted scene on the spot (an event dummy and its attacker, sparring
+		// guards), so a creature whose target is an NPC of the same capture keeps its placement.
+		[Fact]
+		public void BurstTruthSpawns_KeepsACreatureFightingAnNpc()
+		{
+			var capture = new NamedCapture("spar", [MapChange(4020), Spawn(0x00005000, 10f, 0f, 10f, "XX Event Melee", 9001, target: 0x00005001), Spawn(0x00005001, 12f, 0f, 10f, "XX Event Melee Dummy", 9002, target: 0x00005000)]);
+
+			var (spawns, _, _) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), (_, _, _, _) => false);
+
+			Assert.Equal(2, spawns.Count);
+		}
+
 		// A real PlayfieldFIIR, built by the codec: PlayfieldFCodec.Parse reads the record to its last byte, so a
 		// synthetic body with the map id at the right offset is not a MapChange.
 		private static CapturedPacket MapChange(uint mapId)
@@ -180,7 +230,7 @@ namespace Faolan.Tests
 		// The name rides a real length-prefixed CoreCharacter message, serialized by the generated type.
 		// `SpawnBodyReader.TryReadCharacterMessage` verifies the u32 length ahead of field 1 and re-decodes the message,
 		// so a bare `0x0A <len> <name>` at a fixed offset is not a spawn and the fixture has to carry the real thing.
-		private static CapturedPacket Spawn(uint handle, float x, float y, float z, string name, uint templateId = 0, uint petOwner = 0)
+		private static CapturedPacket Spawn(uint handle, float x, float y, float z, string name, uint templateId = 0, uint petOwner = 0, uint target = 0)
 		{
 			var character = new ProtoCoreCharacterIIR
 			{
@@ -190,6 +240,8 @@ namespace Faolan.Tests
 				character.npc_stats = new ProtoCoreCharacterIIR.NpcStats { TemplateId = templateId };
 			if (petOwner != 0)
 				character.PetOwnerInstance = petOwner;
+			if (target != 0)
+				character.OffensiveTarget = new ProtoID32 { Type = 50000, Instance = target };
 			var message = character.ToProtobuf();
 
 			var content = new byte[Math.Max(56, 40 + message.Length)]; // >= the transform end (body offset 60)

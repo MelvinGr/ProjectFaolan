@@ -94,6 +94,9 @@ namespace Faolan.Importer.Captures
 			// placement list. Two wire facts mark one: the PetIIR owner binding, which only the owner's own client
 			// receives, and the spawn's own pet_owner_instance, which every viewer receives - so only the second
 			// catches another player's pet standing beside the capturing player.
+			//
+			// A creature that streamed in mid-chase (NpcSpawnEntry.IsChasing) is likewise kept out of the placement
+			// election, but only there: it was seen, so its type, morphs and kit still count (`Chasers` feeds them).
 			var perCap = captures
 				.Select(c =>
 				{
@@ -101,10 +104,24 @@ namespace Faolan.Importer.Captures
 					var playedClass = classSpecificMaps.Count > 0
 						? CaptureCharacterImporter.DetectPlayedClass(c.Packets)
 						: null;
-					return (All: DistinctByHandle(StampClass(NpcSpawnExtractor.Extract(c.Packets).Where(e => !summoned.Contains(e.Handle) && e.PetOwner == 0), playedClass, c.Name)),
-						Burst: DistinctByHandle(StampClass(NpcSpawnExtractor.ExtractLoginBurst(c.Packets).Where(e => !summoned.Contains(e.Handle) && e.PetOwner == 0), playedClass, c.Name)),
+					var extracted = NpcSpawnExtractor.Extract(c.Packets);
+					var npcHandles = extracted.Select(e => e.Handle).ToHashSet();
+					var free = extracted.Where(e => !summoned.Contains(e.Handle) && e.PetOwner == 0).ToList();
+					// Split before DistinctByHandle, which keeps a handle's first sighting: a creature first seen
+					// mid-chase and re-streamed at home later must keep the home sighting.
+					return (All: DistinctByHandle(StampClass(free.Where(e => !e.IsChasing(npcHandles)), playedClass, c.Name)),
+						Burst: DistinctByHandle(StampClass(NpcSpawnExtractor.ExtractLoginBurst(c.Packets).Where(e => !summoned.Contains(e.Handle) && e.PetOwner == 0 && !e.IsChasing(npcHandles)), playedClass, c.Name)),
+						Chasers: DistinctByHandle(StampClass(free.Where(e => e.IsChasing(npcHandles)), playedClass, c.Name)),
 						Routes: PatrolPathExtractor.ExtractByHandle(c.Packets));
 				})
+				.ToList();
+
+			// A type no capture ever saw at peace on a map keeps its chase sightings as placements: a spot a few units
+			// off beats no NPC at all. The corpus has such types (the Iron Tower Stocks and Executioner, only ever
+			// seen engaged with a player; the Conall's Valley Charges a capture only met in combat).
+			var atPeace = perCap.SelectMany(p => p.All).Select(e => (e.MapId, e.TemplateId)).ToHashSet();
+			perCap = perCap.Select(p => (All: p.All.Concat(p.Chasers.Where(e => !atPeace.Contains((e.MapId, e.TemplateId)))).ToList(), p.Burst,
+					Chasers: p.Chasers.Where(e => atPeace.Contains((e.MapId, e.TemplateId))).ToList(), p.Routes))
 				.ToList();
 			var allMaps = perCap.SelectMany(p => p.All.Select(e => e.MapId)).Distinct().ToList();
 
@@ -113,7 +130,7 @@ namespace Faolan.Importer.Captures
 			// geared level-80 NPC's gear and morphs onto a same-named level-10 child. The template id is the stable
 			// per-type key: distinct templates stay separate, while the same NPC across captures still merges.
 			var morphsByTemplate = new Dictionary<uint, IReadOnlyList<AppearanceEntry>>();
-			foreach (var e in perCap.SelectMany(p => p.All))
+			foreach (var e in perCap.SelectMany(p => p.All.Concat(p.Chasers)))
 			{
 				if (e.Morphs.Count > 0 && (!morphsByTemplate.TryGetValue(e.TemplateId, out var cur) || e.Morphs.Count > cur.Count))
 					morphsByTemplate[e.TemplateId] = e.Morphs;
@@ -125,7 +142,7 @@ namespace Faolan.Importer.Captures
 			// stops the chosen spawn being stripped of state-specific gear it has in another capture. Per template, so
 			// it never leaks across the shared-placeholder-name templates above.
 			var equipByTemplate = new Dictionary<uint, IReadOnlyList<NpcSpawnEquipment>>();
-			foreach (var e in perCap.SelectMany(p => p.All))
+			foreach (var e in perCap.SelectMany(p => p.All.Concat(p.Chasers)))
 			{
 				if (e.Equipment.Count > 0 && (!equipByTemplate.TryGetValue(e.TemplateId, out var cur) || e.Equipment.Count > cur.Count))
 					equipByTemplate[e.TemplateId] = e.Equipment;
@@ -254,7 +271,12 @@ namespace Faolan.Importer.Captures
 			// placement elsewhere, so the type filter above cannot take it. Only the placement goes; the type stays in
 			// the observed list, since the script spawns from it.
 			var scripted = scriptedSpawnPoints ?? [];
-			return (NpcSpawnExtractor.Merge(placements.Where(e => !IsScriptedSpawn(e)).ToList()), patrols, placements);
+
+			// A chaser is a type observation like any other, so it joins the types list under the same two nets.
+			var chasers = perCap.SelectMany(p => p.Chasers)
+				.Where(e => !petNames.Contains((e.Name ?? string.Empty).ToLowerInvariant()))
+				.Where(e => !isTriggerSpawned(e.MapId, e.TemplateId, e.X, e.Z));
+			return (NpcSpawnExtractor.Merge(placements.Where(e => !IsScriptedSpawn(e)).ToList()), patrols, placements.Concat(chasers).ToList());
 
 			bool IsScriptedSpawn(NpcSpawnEntry e)
 			{
