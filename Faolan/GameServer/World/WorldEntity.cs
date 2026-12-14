@@ -953,6 +953,15 @@ namespace Faolan.GameServer.World
 		public uint? PetTargetHandle { get; set; }
 
 		/// <summary>
+		///     What this pet costs against its owner's pet-point cap: the summoning spell's <c>SummonPointCost</c>, 0
+		///     for a pet with no spell behind it. Meaningless on an entity that is not a pet.
+		/// </summary>
+		public uint PetPointCost { get; set; }
+
+		/// <summary>Whether this pet fights (a combat pet) or is a social companion; set at the summon.</summary>
+		public bool PetIsCombat { get; set; }
+
+		/// <summary>
 		///     The owner told the pet to stand down (the pet bar's Follow or Cease Fire): it follows and assists nothing
 		///     until an Assist or Defend command lifts it.
 		/// </summary>

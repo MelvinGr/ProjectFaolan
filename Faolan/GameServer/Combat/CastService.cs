@@ -61,10 +61,14 @@ namespace Faolan.GameServer.Combat
 		// The procs the caster's feats hang off this spell's line, fired when the cast completes.
 		private readonly ProcService _procs;
 
+		// The pet-point cap, checked at a summon's begin.
+		private readonly PetService _pets;
+
 		public CastService(ICatalogRepository database, WorldSimulation sim, BuffTickService buffTicks, CombatService combat, BuffService buffs,
-			SpellEffectService spellEffects, SpellModifierService spellModifiers, SpellAreaCatalog spellAreas, ProcService procs, ILogger logger, WorldBroadcaster broadcaster)
+			SpellEffectService spellEffects, SpellModifierService spellModifiers, SpellAreaCatalog spellAreas, ProcService procs, PetService pets, ILogger logger, WorldBroadcaster broadcaster)
 		{
 			_procs = procs;
+			_pets = pets;
 			_database = database;
 			_sim = sim;
 			_buffTicks = buffTicks;
@@ -149,6 +153,15 @@ namespace Faolan.GameServer.Combat
 			// looks instant. Every cast packet is acked (begin and channel ticks); the effect itself resolves once,
 			// below, after the cast time.
 			await CombatService.SendBehaviorEchoAck(client, rawPayload);
+
+			// A summon past the pet-point cap is aborted right behind its begin echo, which is retail's answer to a
+			// cast that does not happen (a begin and its abort in the same tenth of a second). The client refuses an
+			// over-cap summon itself and seldom sends one; this holds the cap for one that does. See PetPointBudget.
+			if (spell is { SummonPointCost: > 0 } summon && !await _pets.HasPetPointsFor(client, summon.SummonPointCost.Value))
+			{
+				await CombatService.SendCastInterruptAbort(client, BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Args, rawPayload, args.CommandqueueClientId);
+				return;
+			}
 
 			// Shield of the Risen breaks the moment an aggressive cast is committed (cast begin), not when the cast time
 			// elapses - a ground AoE (Deathly Blizzard) or an offensive cast at another entity. A self-buff or

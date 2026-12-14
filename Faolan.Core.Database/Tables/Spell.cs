@@ -283,9 +283,17 @@ namespace Faolan.Core.Database.Tables
 		/// </summary>
 		/// <remarks>
 		///     This goes on the wire: it is <c>f2</c> of the <c>PetIIR</c> owner-assign's kind triple, which is what
-		///     the client's pet-point bar counts. The accounting is client-side - stat 0x1C8 <c>PetPoints</c> appears
-		///     in zero updates across all 59 necromancer captures - so this triple is the only place the server ever
-		///     states a cost. See <c>PetBindings.CombatKind</c>.
+		///     the client's pet-point bar counts, and the pet's own stat 0x1C8 <c>PetPoints</c> in the stat update that
+		///     follows it. The server also holds the owner to the cap with it (<c>PetPointBudget</c>). See
+		///     <c>PetBindings.CombatKind</c>.
+		///     <para />
+		///     <c>rdb-spells</c> writes the RDB's <c>pointCost</c>, and the <c>pet-costs</c> module, run after it,
+		///     replaces a stated cost with the one retail assigns (<c>CapturePetCostImporter</c>). That makes the five
+		///     demonologist demons, Cacodemon and Corrupt Soul 4 where their params say 1: retail assigns every captured
+		///     one of their summon script <c>8S9B</c> with <c>f2</c> = 4 (e.g.
+		///     <c>DemoL80_mage-demonologist_login_randomActions-very_long_loading_screen_after_field_change</c>, assign
+		///     frame 8261, its <c>PetPoints</c> 4 stat update frame 8265), and the <c>Demonologist</c> feat's cap of 4
+		///     holds one demon.
 		/// </remarks>
 		public uint? SummonPointCost { get; set; }
 

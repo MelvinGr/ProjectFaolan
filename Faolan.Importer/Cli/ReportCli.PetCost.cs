@@ -14,9 +14,10 @@ namespace Faolan.Importer.Cli
 	// `--report pet-cost`: which field of a summoned pet's spawn carries the point it costs?
 	//
 	// The client shows every necromancer pet as costing 2 regardless of type - `Dread Archmage: Blood Arcanist`
-	// should cost 4 - and the accounting is entirely client-side: stat `0x1C8 PetPoints` appears in zero updates
-	// across all 59 necromancer captures. So the client computes the cost from something it already holds, and the
-	// candidate reading is that it costs the pet it receives rather than the spell that was cast.
+	// should cost 4 - and the corpus this report was written against carries stat `0x1C8 PetPoints` in no update, so
+	// the client computes the cost from something it already holds; the candidate reading is that it costs the pet it
+	// receives rather than the spell that was cast. (The contributed necromancer captures do carry the pet's own
+	// PetPoints in its post-assign stat update - see PetPointBudget.)
 	//
 	// The corpus can test that: it holds pets of three different cost classes -
 	// 89 spawns of cost-1 creatures (Demon Warlord, Demon Familiar, Blighted One,...), 13 of cost-2 (Arcanist,

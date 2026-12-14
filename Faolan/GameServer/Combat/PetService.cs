@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core;
@@ -7,6 +8,7 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Protocol;
 using Faolan.GameServer.Wire;
 using Faolan.GameServer.World;
@@ -25,17 +27,132 @@ namespace Faolan.GameServer.Combat
 	/// </remarks>
 	public sealed class PetService
 	{
+		private readonly WorldBroadcaster _broadcaster;
+		private readonly CarriedPetHold _carried = new CarriedPetHold();
 		private readonly NpcBroadcaster _npcs;
 		private readonly INpcRepository _database;
 		private readonly ILogger _logger;
 		private readonly WorldSimulation _simulation;
+		private readonly ICharacterStatRepository _stats;
 
-		public PetService(INpcRepository database, WorldSimulation simulation, NpcBroadcaster npcs, ILogger logger)
+		public PetService(INpcRepository database, ICharacterStatRepository stats, WorldSimulation simulation, NpcBroadcaster npcs, WorldBroadcaster broadcaster, ILogger logger)
 		{
 			_database = database;
+			_stats = stats;
 			_simulation = simulation;
 			_npcs = npcs;
+			_broadcaster = broadcaster;
 			_logger = logger;
+		}
+
+		/// <summary>
+		///     Whether the player has the pet points for one more pet costing <paramref name="cost" /> (see
+		///     <see cref="PetPointBudget" />). A free pet, a player not yet in the world, and a player whose feats state no
+		///     <c>PetPoints</c> cap always pass; the last is logged as a warning, since its cap has a source not held.
+		/// </summary>
+		public async Task<bool> HasPetPointsFor(INetworkClient client, uint cost)
+		{
+			if (cost == 0 || _simulation.PlayerWorldEntity(client) is not { } owner)
+				return true;
+
+			var inUse = PetPointBudget.InUse(_simulation.World.ZoneForEntity(owner).Entities, owner.Handle);
+			var character = client.Session.Character;
+			var cap = PetPointBudget.CapFrom(await CharacterStatBonuses.For(_stats, character));
+			if (cap == null)
+			{
+				_logger.LogWarning("Summon not capped for {Player} ({Class}): the pet costs {Cost} point(s), {InUse} already out, and no feat states the "
+				                   + "{Class}'s PetPoints cap. See PetPointBudget.", character.Name, character.Class, cost, inUse, character.Class);
+				return true;
+			}
+
+			var fits = PetPointBudget.Fits(inUse, cost, cap);
+			if (!fits)
+				_logger.LogInformation("Summon refused for {Player}: {InUse} of {Cap} pet point(s) out, and the pet costs {Cost}.", client.Session.Character.Name, inUse, cap, cost);
+
+			return fits;
+		}
+
+		/// <summary>
+		///     The pet's stat update retail sends right after its owner-assign: its current vitals with its own point
+		///     cost among them, in stat-id order (<c>HealthCurrent</c> 0x1B, <c>PetPoints</c> 0x1C8,
+		///     <c>StaminaCurrent</c> 0x1F8, <c>ManaCurrent</c> 0x1FA).
+		/// </summary>
+		/// <remarks>
+		///     Retail sends it for every pet, a free one included at 0: 473 of the 477 owner-assigns of a necromancer's own
+		///     pets in the shared corpus are followed by one, its <c>PetPoints</c> equal to the assign's <c>f2</c> every
+		///     time. 328 of them also carry <c>Scale</c> (0x168), a per-spawn render scale this server does not model, so
+		///     the four-stat form is the one sent.
+		/// </remarks>
+		internal static CharacterStatBlock PetStatBlock(uint health, uint stamina, uint mana, uint pointCost)
+		{
+			return new CharacterStatBlock()
+				.Set(CharacterStatId.HealthCurrent, health)
+				.SetRaw(CharacterStatId.PetPoints, pointCost)
+				.Set(CharacterStatId.StaminaCurrent, stamina)
+				.Set(CharacterStatId.ManaCurrent, mana);
+		}
+
+		/// <summary>
+		///     The owner's world connection is closing: take its pets out of the zone, and on a zone change hold them so
+		///     the re-entry can bring them along (<see cref="CarriedPetHold" />).
+		/// </summary>
+		/// <remarks>
+		///     Called before the owner leaves the zone. A pet left behind would stand ownerless in a zone its owner is no
+		///     longer in, so a logout removes the pets as well - it just does not hold them.
+		/// </remarks>
+		public async Task TakePetsOut(WorldEntity owner, bool zoneChange)
+		{
+			var zone = _simulation.World.ZoneForEntity(owner);
+			var pets = zone.Entities.Where(e => e.OwnerHandle == owner.Handle && !e.IsPlayer).ToList();
+			if (pets.Count == 0)
+			{
+				if (zoneChange)
+					_carried.Carry(owner.Handle, [], DateTimeOffset.UtcNow);
+				return;
+			}
+
+			var now = DateTimeOffset.UtcNow;
+			if (zoneChange)
+			{
+				var held = new List<CarriedPet>();
+				foreach (var pet in pets.Where(p => !p.IsDead && p.Name is { Length: > 0 } && (p.DespawnAt == null || p.DespawnAt > now)))
+					held.Add(new CarriedPet(pet.Name, pet.PetIsCombat, pet.PetPointCost, pet.DespawnAt - now));
+				_carried.Carry(owner.Handle, held, now);
+			}
+
+			foreach (var pet in pets)
+			{
+				await _broadcaster.BroadcastEntityDespawn(pet);
+				_simulation.World.Remove(pet);
+			}
+
+			_logger.LogInformation("{Owner} left the zone: {Count} pet(s) taken out{Carried}.", owner.Name, pets.Count, zoneChange
+				? ", held for the far side of the zone change"
+				: "");
+		}
+
+		/// <summary>
+		///     Brings the pets held over a zone change back out on the far side: each one summoned again, as retail does
+		///     it, under a new handle with a fresh owner-assign, a timed pet keeping what it had left.
+		/// </summary>
+		public async Task RestoreCarriedPets(INetworkClient client)
+		{
+			var carried = _carried.Consume(client.Session.Character.Id, DateTimeOffset.UtcNow);
+			foreach (var held in carried)
+			{
+				var pet = await SummonPetForPlayer(client, held.Template, held.Combat, held.PointCost);
+				if (pet == null)
+				{
+					_logger.LogWarning("Zone change: pet '{Pet}' could not be brought along for {Player}: no spawnable type by that name.", held.Template, client.Session.Character.Name);
+					continue;
+				}
+
+				if (held.Remaining is { } remaining)
+					pet.DespawnAt = DateTimeOffset.UtcNow + remaining;
+			}
+
+			if (carried.Count > 0)
+				_logger.LogInformation("Zone change: brought {Count} pet(s) along for {Player}.", carried.Count, client.Session.Character.Name);
 		}
 
 		/// <summary>
@@ -59,6 +176,11 @@ namespace Faolan.GameServer.Combat
 
 			var owner = client.Session.Character.Id;
 			entity.OwnerHandle = owner;
+			entity.PetIsCombat = combat;
+			// A social pet costs nothing against the cap: its kind triple carries 0, whatever the spell row says.
+			entity.PetPointCost = combat
+				? pointCost
+				: 0;
 			await client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob, b =>
 				b.WriteArrayUInt32Length(PetCodec.Build(PetBindings.Assign(owner, entity.Handle, combat
 					// The pet's own point cost rides here: `f2` is what the client's pet-point bar counts, and
@@ -66,6 +188,9 @@ namespace Faolan.GameServer.Combat
 					// at 0, which is the value retail's own social pets carry.
 					? PetBindings.CombatKind(pointCost)
 					: PetBindings.SocialKind)))));
+
+			if (entity.Vitals is { } vitals)
+				await GameWire.SendStatUpdate(client, PetStatBlock(vitals.Health, vitals.Stamina, vitals.Mana, entity.PetPointCost), entity.Handle);
 
 			_npcs.SetNpcFollow(client, entity.Handle, true);
 			return entity;

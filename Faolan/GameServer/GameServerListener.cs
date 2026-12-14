@@ -487,6 +487,18 @@ namespace Faolan.GameServer
 				Logger.LogError(ex, "World: despawn broadcast for {Name} (0x{Handle:X8}) failed; removing the player anyway.", entity.Name, entity.Handle);
 			}
 
+			// The player's pets leave with it: held for the far side on a zone change, which brings them along as retail
+			// does, and simply removed on a logout rather than left ownerless in the zone. Guarded like the despawn above:
+			// a failure here must not leave the player registered.
+			try
+			{
+				await _pets.TakePetsOut(entity, client.Session.IsTeleportingOut);
+			}
+			catch (Exception ex)
+			{
+				Logger.LogError(ex, "World: taking the pets of {Name} (0x{Handle:X8}) out failed; removing the player anyway.", entity.Name, entity.Handle);
+			}
+
 			// A zone change tears this connection down and the re-entry builds a new entity (PlayerRegistry is
 			// keyed by connection), so the live buffs are held over the handoff. Without that, a debuff live at the
 			// moment of the teleport has nothing left to expire it and the client - which keeps its own icon list

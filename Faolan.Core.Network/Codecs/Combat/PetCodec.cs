@@ -86,21 +86,23 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     The combat pet triple for a pet costing <paramref name="pointCost" /> pet points.
 		/// </summary>
 		/// <remarks>
-		///     <c>f2</c> is the point cost, and must stay a parameter: pet-point accounting is client-side - stat
-		///     <c>0x1C8 PetPoints</c> appears in no update across all 59 necromancer captures - so this triple is the only
-		///     place the server ever states a cost, and a constant here makes every pet cost the same in the client's
-		///     pet-point bar.
+		///     <c>f2</c> is the point cost, and must stay a parameter: the client's pet-point bar counts it, and a
+		///     constant here makes every pet cost the same there. The only other place the server states a cost is the
+		///     pet's own stat <c>0x1C8 PetPoints</c>, in the stat update that follows the assign; the owner's cap is never
+		///     sent, because the client derives it from the owner's feats.
 		///     <para />
-		///     Measured over the corpus by <c>--report pet-cost</c>: 62 owner-assigns resolve to a creature whose summon
-		///     spell states a cost, and <c>f2</c> equals that cost on 61 of them.
+		///     Measured over the shared corpus by <c>--report pet-cost</c>: 705 of 1,380 owner-assigns resolve to a creature
+		///     whose summon spell states a cost, and <c>f2</c> equals that cost on 705 less the 12 Slaughter Wraith
+		///     exceptions below.
 		///     <list type="table">
-		///         <item><description><c>(0,1,1)</c> x14 - every one a cost-1 pet (Blighted One, Corruptor, Harvester, Life-stealer, Mutilator, Necrotic Bomb)</description></item>
-		///         <item><description><c>(0,2,2)</c> x12 - every one a cost-2 pet (Arcanist, Magus, Reaper)</description></item>
-		///         <item><description><c>(0,4,2)</c> x36 - 35 cost-4 pets (Archmagus, Blood Arcanist) and one exception</description></item>
+		///         <item><description><c>(0,1,1)</c> x567 - every one a cost-1 pet (Blighted One, Corruptor, Harvester, Life-stealer, Mutilator, Necrotic Bomb)</description></item>
+		///         <item><description><c>(0,2,2)</c> x75 - every one a cost-2 pet (Arcanist, Magus, Reaper)</description></item>
+		///         <item><description><c>(0,4,2)</c> x49 - every one a cost-4 pet (Archmagus, Blood Arcanist, Cacodemon, Demon Avenger, Demon Familiar, Demon Warlord)</description></item>
+		///         <item><description><c>(0,6,1)</c> x2 and <c>(0,0,0)</c> x12 - Slaughter Wraith, cost 6</description></item>
 		///     </list>
-		///     The exception is Demon Avenger, which retail assigns at 4 while the spell that names it states 1. That is an
-		///     artefact of joining creature name to spell: several spells can name one creature, and the server passes the
-		///     cost of the spell it actually cast rather than using that join.
+		///     The demons and Cacodemon are cost 4 although their RDB params state 1; the <c>pet-costs</c> import takes
+		///     the cost from these assigns (see <c>Spell.SummonPointCost</c>).
+		///     The twelve <c>(0,0,0)</c> Slaughter Wraiths are not explained: a free assign of a cost-6 creature.
 		///     <para />
 		///     <c>f3</c> is fitted. It is 1 on the cost-1 pets and 2 on both the cost-2 and the cost-4 ones, so over the three
 		///     cost classes the corpus holds it reads as a coarse tier rather than a second copy of the cost - but 2 and 4

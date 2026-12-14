@@ -45,8 +45,9 @@ namespace Faolan.Importer.Cli
 			// --- corrections that must outrank an rdb module ---
 			// Last on purpose: rdb-spells writes Spells.DurationMs unconditionally, so a capture-sourced duration for
 			// the rows its property run leaves empty has to be applied after it. Registration order is the topological
-			// sort's tie-break, so this placement is the ordering.
-			new BuffDurationsModule()
+			// sort's tie-break, so this placement is the ordering. pet-costs likewise outranks the summon point cost
+			// rdb-spells writes.
+			new BuffDurationsModule(), new PetCostsModule()
 		];
 
 		/// <summary>
