@@ -430,6 +430,33 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     Sends an entity's health to every viewer that can see it except <paramref name="actor" />: the other
+		///     players' half of a hit.
+		/// </summary>
+		/// <remarks>
+		///     A hit on an NPC reaches the attacker through its swing ack or its own <c>StatUpdateIIR</c>, but neither
+		///     reaches anyone else, so without this a second player fighting the same mob sees its bar move only on
+		///     their own hits. <c>StatUpdateIIR</c> is a world-visible record (9/9 subjects on both clients' streams, see
+		///     <see cref="BroadcastEntityRecords" />). The actor is skipped because their client is already told, and
+		///     when the swing ack carried the hit a second application would double it (see
+		///     <c>CombatService.PinsHealthAfterHit</c>).
+		/// </remarks>
+		public async Task BroadcastHealthToOtherViewers(WorldEntity subject, WorldEntity? actor, CharacterStatBlock currents)
+		{
+			ArgumentNullException.ThrowIfNull(subject);
+			ArgumentNullException.ThrowIfNull(currents);
+
+			var record = StatUpdateCodec.Build(subject.Handle, currents);
+			foreach (var viewer in _sim.World.ZoneForEntity(subject).PlayersInRange(subject.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client == null || viewer.Handle == actor?.Handle || !viewer.Knowledge.Known.Contains(subject.Handle))
+					continue;
+
+				await WorldIir.Send(viewer.Client, record);
+			}
+		}
+
+		/// <summary>
 		///     On disconnect or logout: despawns the leaving player for everyone who could see them (n3ToClientQuit),
 		///     before the entity is removed from the zone.
 		/// </summary>

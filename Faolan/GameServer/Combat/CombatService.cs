@@ -1226,6 +1226,7 @@ namespace Faolan.GameServer.Combat
 				if (onDamaged != null)
 					await onDamaged();
 				await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
+				await _outbound.BroadcastHealthToOtherViewers(npcEntity, _sim.PlayerWorldEntity(client), target.ToCurrentsBlock());
 				return;
 			}
 
@@ -1239,6 +1240,10 @@ namespace Faolan.GameServer.Combat
 
 			// A hit moves a pool, so retail's currents-only form is what goes out here.
 			await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
+
+			// Everyone else watching the mob gets every hit: the ack and the pin above are the attacker's alone.
+			if (npcEntity != null)
+				await _outbound.BroadcastHealthToOtherViewers(npcEntity, _sim.PlayerWorldEntity(client), target.ToCurrentsBlock());
 
 			if (target.IsDead)
 				await OnNpcKilled(client, targetHandle, npcEntity!, cause);
