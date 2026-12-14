@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using Faolan.Core.Rdb.Assets;
 using Microsoft.Extensions.Logging;
@@ -116,10 +117,13 @@ namespace Faolan.GameServer.World
 		public TerrainService(string? terrainDir, ILogger logger)
 		{
 			_logger = logger;
-			if (string.IsNullOrWhiteSpace(terrainDir) || !Directory.Exists(terrainDir))
+			// An existing but empty directory is no terrain either: reporting it as on hides that every ground-snap and
+			// line-of-sight query answers nothing, and NPCs then keep their spawn height on sloped ground.
+			if (string.IsNullOrWhiteSpace(terrainDir) || !Directory.Exists(terrainDir)
+			    || !Directory.EnumerateFiles(terrainDir, $"*{TerrainFile.Extension}").Any())
 			{
 				_logger.LogInformation(
-					"Terrain: no baked terrain dir at '{Dir}' - ground-snap + line-of-sight disabled. Generate with: dotnet run --project Faolan.Importer -- --report terrain-export.", terrainDir);
+					"Terrain: no baked terrain dir at '{Dir}' (missing, or no *.terrain files in it) - ground-snap + line-of-sight disabled. Generate with: dotnet run --project Faolan.Importer -- --report terrain-export.", terrainDir);
 				return;
 			}
 
