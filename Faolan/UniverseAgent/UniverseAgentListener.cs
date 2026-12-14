@@ -99,17 +99,9 @@ namespace Faolan.UniverseAgent
 							authenticated = false;
 							if (credentials.Username == account.UserName && credentials.Challenge == account.AuthChallenge.ToString("N"))
 							{
-								// Bounded (PasswordHashGate): a login that finds every slot taken is refused as busy, and
-								// not counted as a failure, since its password was never checked.
-								var (ran, matches) = await PasswordHashGate.Shared.TryRunAsync(() => Task.FromResult(PasswordHashing.Verify(credentials.Password, account.Password)));
-								if (!ran)
-								{
-									Logger.LogWarning("UniverseAgent login: {UserName} refused - password hashing is at capacity.", account.UserName);
-									await SendInvalidLogin(client, packet.Sender, InvalidLoginReasons.InternalSystemError);
-									break;
-								}
-
-								authenticated = matches;
+								// Bounded (PasswordHashGate), but never refused as busy: retail has no captured busy reason,
+								// so a login waits for a slot and gets the usual success or InvalidLogin reply.
+								authenticated = await PasswordHashGate.Shared.RunAsync(() => Task.FromResult(PasswordHashing.Verify(credentials.Password, account.Password)));
 							}
 
 							if (authenticated)

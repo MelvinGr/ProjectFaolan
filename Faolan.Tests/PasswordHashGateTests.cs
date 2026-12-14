@@ -9,7 +9,8 @@ namespace Faolan.Tests
 {
 	/// <summary>
 	///     <see cref="PasswordHashGate" />: at most its slot count hashes at once, a bounded number wait, and anything
-	///     beyond that (or past the wait) is refused without running.
+	///     beyond that (or past the wait) is refused without running; <see cref="PasswordHashGate.RunAsync{T}" /> is never
+	///     refused and waits as long as a slot takes.
 	/// </summary>
 	public class PasswordHashGateTests
 	{
@@ -101,6 +102,37 @@ namespace Faolan.Tests
 			var after = await gate.TryRunAsync(() => Task.FromResult(true), Ct);
 
 			Assert.True(after.Ran);
+			Assert.Equal(0, gate.Pending);
+		}
+
+		[Fact]
+		public async Task RunAsync_WaitsPastTheLimits_InsteadOfRefusing()
+		{
+			var gate = new PasswordHashGate(1, 0, TimeSpan.FromMilliseconds(20));
+			var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+			var holding = gate.RunAsync(() => release.Task, Ct);
+
+			var waiters = Enumerable.Range(0, 5).Select(i => gate.RunAsync(() => Task.FromResult(i), Ct)).ToArray();
+			await Task.Delay(200, Ct); // ten times the bounded wait
+
+			Assert.All(waiters, w => Assert.False(w.IsCompleted));
+			Assert.Equal(6, gate.Pending);
+			Assert.False((await gate.TryRunAsync(() => Task.FromResult(true), Ct)).Ran);
+
+			release.SetResult(true);
+			Assert.True(await holding);
+			Assert.Equal([0, 1, 2, 3, 4], (await Task.WhenAll(waiters)).Order());
+			Assert.Equal(0, gate.Pending);
+		}
+
+		[Fact]
+		public async Task RunAsync_FreesTheSlot_WhenTheHashThrows()
+		{
+			var gate = new PasswordHashGate(1, 0, Long);
+
+			await Assert.ThrowsAsync<InvalidOperationException>(() => gate.RunAsync<bool>(() => throw new InvalidOperationException(), Ct));
+
+			Assert.True(await gate.RunAsync(() => Task.FromResult(true), Ct));
 			Assert.Equal(0, gate.Pending);
 		}
 

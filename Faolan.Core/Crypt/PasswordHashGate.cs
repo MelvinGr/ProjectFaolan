@@ -6,7 +6,8 @@ namespace Faolan.Core.Crypt
 {
 	/// <summary>
 	///     Bounds how many <see cref="PasswordHashing" /> derivations a process runs at once, and how many logins may wait
-	///     for one. A login that finds the gate full is refused as busy instead of queueing.
+	///     for one. <see cref="TryRunAsync{T}" /> refuses a login that finds the gate full as busy;
+	///     <see cref="RunAsync{T}" /> waits for a slot however long it takes.
 	/// </summary>
 	/// <remarks>
 	///     <para>
@@ -19,6 +20,13 @@ namespace Faolan.Core.Crypt
 	///     <para>
 	///         A busy refusal is not a failed login: callers do not count it against <c>LoginThrottle</c>, since the
 	///         password was never checked.
+	///     </para>
+	///     <para>
+	///         The game client's login uses <see cref="RunAsync{T}" />, because retail's <c>DispatchAckAuthenticate</c>
+	///         is never seen with a busy or system-error reason: every captured failure carries <c>InvalidLogin</c>, and
+	///         that would tell the player their password is wrong. A waiting login holds no thread, only an async
+	///         semaphore wait, so the slot count alone keeps the process responsive. Waiting game logins count toward
+	///         <see cref="Pending" />, so under a flood Faolan.Web's bounded sign-in is refused as busy first.
 	///     </para>
 	/// </remarks>
 	public sealed class PasswordHashGate
@@ -52,6 +60,33 @@ namespace Faolan.Core.Crypt
 
 		/// <summary>Logins hashing or waiting to.</summary>
 		public int Pending => Volatile.Read(ref _pending);
+
+		/// <summary>
+		///     Runs <paramref name="hash" /> once a slot is free, waiting with no limit on how many wait or for how long;
+		///     only <paramref name="ct" /> ends the wait.
+		/// </summary>
+		public async Task<T> RunAsync<T>(Func<Task<T>> hash, CancellationToken ct = default)
+		{
+			ArgumentNullException.ThrowIfNull(hash);
+
+			Interlocked.Increment(ref _pending);
+			try
+			{
+				await _slots.WaitAsync(ct).ConfigureAwait(false);
+				try
+				{
+					return await hash().ConfigureAwait(false);
+				}
+				finally
+				{
+					_slots.Release();
+				}
+			}
+			finally
+			{
+				Interlocked.Decrement(ref _pending);
+			}
+		}
 
 		/// <summary>
 		///     Runs <paramref name="hash" /> once a slot is free. Returns <c>false</c> without running it when the gate
