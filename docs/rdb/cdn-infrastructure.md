@@ -106,10 +106,12 @@ on-demand `rdb/res/` layer remains for content.
 
 ## Keeping a full copy
 
-`Faolan.Web.Content` stores every blob it serves under `Faolan.Web.Content/cdn-store/` (gitignored) and serves a
+`Faolan.Web.Content` stores every blob it serves in the directory its `Cdn:Store` setting names (`./cdn-store`,
+resolved against the working directory; gitignored) and serves a
 stored blob without any upstream, so a record fetched once survives the CDN going away and one never fetched does
 not. The `cdn-prefetch` report walks `le.idx` and counts every on-demand (file `0xFF`) entry against that store, by
-RDB type; `--report-arg fetch` downloads the missing ones through the running mirror, eight at a time.
+RDB type, reading `Cdn:Store` from the same configuration the mirror does (`--Cdn:Store <dir>` overrides it for both);
+`--report-arg fetch` downloads the missing ones through the running mirror, eight at a time.
 
 ```zsh
 dotnet run --project Faolan.Importer -- --report cdn-prefetch              # count only

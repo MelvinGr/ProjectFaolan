@@ -12,7 +12,7 @@ namespace Faolan.Importer.Cli
 	/// </summary>
 	/// <remarks>
 	///     Two kinds of option live here and are handled differently.
-	///     Config keys (Database:ConnectionString, Database:Provider, RdbDir) name a setting that also lives in
+	///     Config keys (Database:ConnectionString, Database:Provider, RdbDir, Cdn:Store) name a setting that also lives in
 	///     faolan.json and the environment. They are parsed here but resolved through <see cref="CliConfig" />, so the
 	///     precedence is unchanged and the option name is the config path - one spelling per setting.
 	///     Command options (--only, --dry-run, --report, ...) are per-invocation and belong to the CLI alone.
@@ -26,6 +26,7 @@ namespace Faolan.Importer.Cli
 		private static readonly Option ConnectionString = FaolanSettings.Get(Keys.DatabaseConnectionString);
 		private static readonly Option Provider = FaolanSettings.Get(Keys.DatabaseProvider);
 		private static readonly Option RdbDir = FaolanSettings.Get(Keys.ContentRdbDir);
+		private static readonly Option CdnStore = FaolanSettings.Get(Keys.CdnStore);
 
 		// Command options.
 		private static readonly Option<string> Captures = new Option<string>("--captures") { Description = "The capture corpus directory (the private ProjectFaolan-Data repo's Captures/)." };
@@ -57,7 +58,7 @@ namespace Faolan.Importer.Cli
 		{
 			var command = new RootCommand("Faolan importer - rebuilds the game data in the database from packet captures and the client RDB.")
 			{
-				ConnectionString, Provider, RdbDir,
+				ConnectionString, Provider, RdbDir, CdnStore,
 				Captures, Only, Skip, Mode, AllowOverwrite, DryRun, Force, List,
 				Report, ReportArg, ModuleArg, Out, Skeleton, TerrainOut, DumpMesh, DumpTemplates, RdbProxy
 			};
@@ -70,7 +71,7 @@ namespace Faolan.Importer.Cli
 				result.GetValue(DryRun), result.GetValue(Force), result.GetValue(List),
 				result.GetValue(Report), result.GetValue(ReportArg), result.GetValue(ModuleArg), result.GetValue(Out), result.GetValue(Skeleton), result.GetValue(TerrainOut),
 				result.GetValue(DumpMesh), result.GetValue(DumpTemplates), result.GetValue(RdbProxy),
-				FaolanCommandLine.Build(result, ConnectionString, Provider, RdbDir));
+				FaolanCommandLine.Build(result, ConnectionString, Provider, RdbDir, CdnStore));
 		}
 	}
 

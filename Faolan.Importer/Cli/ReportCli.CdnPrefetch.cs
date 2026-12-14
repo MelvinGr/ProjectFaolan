@@ -19,9 +19,6 @@ namespace Faolan.Importer.Cli
 	// every 0xFF entry makes the store a complete copy.
 	public static partial class ReportCli
 	{
-		// Where Faolan.Web.Content keeps its store when run from its own folder (its Cdn:Store default, ./cdn-store).
-		private const string DefaultCdnStore = "Faolan.Web.Content/cdn-store";
-
 		// The store's layout under its root: the mirror's "gameupdate" tag, then the CDN's own path for an on-demand
 		// RDB record, which RdbReader.CdnUrl builds from the same md5.
 		private static string StoredBlobPath(string store, byte[] hash)
@@ -30,14 +27,15 @@ namespace Faolan.Importer.Cli
 			return Path.Combine(store, "gameupdate", "upm", "rdb", "res", hex[..2], hex.Substring(2, 1), hex[3..]);
 		}
 
-		private static async Task<int> CdnPrefetch(string rdbDir, string? arg)
+		// The store is the mirror's own Cdn:Store setting, read from the same configuration the mirror reads, so both
+		// resolve it against the same working directory (the repo root, as the README runs them).
+		private static async Task<int> CdnPrefetch(string rdbDir, string store, string? arg)
 		{
 			var parts = (arg ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 			var fetch = parts.Contains("fetch");
-			var store = parts.FirstOrDefault(p => p.StartsWith("store=", StringComparison.Ordinal))?["store=".Length..] ?? DefaultCdnStore;
 			if (!Directory.Exists(store))
 			{
-				Console.Error.WriteLine($"cdn-prefetch: no mirror store at '{store}' (pass --report-arg store=<dir>).");
+				Console.Error.WriteLine($"cdn-prefetch: no mirror store at '{Path.GetFullPath(store)}' (the Cdn:Store setting; override with --Cdn:Store <dir>).");
 				return 1;
 			}
 
@@ -71,8 +69,9 @@ namespace Faolan.Importer.Cli
 				return 0;
 			}
 
-			// Fetched through the mirror rather than written here: the mirror owns the store (its layout, its md5 check),
-			// and a fetch through it is exactly what the client does on a miss.
+			// Fetched through the mirror rather than written here: the mirror owns the store's layout, and a fetch through it
+			// is exactly what the client does on a miss. The mirror writes the blob before it answers, so a stored file
+			// after a success response is the proof the fetch landed.
 			var sample = missing.FirstOrDefault();
 			if (sample != default && rdb.CdnUrl(sample) == null)
 			{
