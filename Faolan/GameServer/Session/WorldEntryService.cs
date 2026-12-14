@@ -529,7 +529,7 @@ namespace Faolan.GameServer.Session
 		/// <remarks>
 		///     Sent immediately after the snapshot + GameTime that end the entry flush, because that is where retail
 		///     sends it: in the changemap capture NecroL80_..._login_leave_king_conan_castle-Dismount, riding out of the
-		///     no-mount castle produces FullChar -> GameTime -> ride buff -> Shield of the Risen -> Mount/MountSpeed
+		///     no-mount castle produces FullChar -> GameTime -> ride buff -> Shield of the Risen -> Mount/MountMonsterScale
 		///     StatUpd as five adjacent records. A re-assert arriving inside the entry stream is absorbed silently, while
 		///     the same record after ready reads as a new application and fires the client's apply feedback.
 		///     <para>

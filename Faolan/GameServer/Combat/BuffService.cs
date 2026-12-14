@@ -36,7 +36,7 @@ namespace Faolan.GameServer.Combat
 		// The buff ids owned by a dedicated per-entry re-applier - Shield of the Risen (SendShieldOfTheRisen) and the
 		// mount ride buff (RestoreMount). These are re-asserted on every world entry from that flush, so the generic buff
 		// persistence must skip them or the client renders a duplicate icon on relog.
-		private static readonly HashSet<uint> DedicatedRestoreBuffIds = [ShieldOfTheRisenBase1 << 8, ShieldOfTheRisenBase2 << 8, MountCatalog.RideSpell];
+		private static readonly HashSet<uint> DedicatedRestoreBuffIds = [ShieldOfTheRisenBase1 << 8, ShieldOfTheRisenBase2 << 8];
 
 		private readonly WorldBroadcaster _broadcaster;
 
@@ -95,7 +95,9 @@ namespace Faolan.GameServer.Combat
 		public static bool ShouldPersistBuff(WorldEntity entity, ActiveBuff buff)
 		{
 			// The spellweave trance is session state and is excluded outright - see SpellweaveCatalog.IsTranceBuff.
-			return buff.CasterHandle == entity.Handle && !DedicatedRestoreBuffIds.Contains(buff.BuffId) && !SpellweaveCatalog.IsTranceBuff(buff.BuffId);
+			// The ride buff is re-seated from the persisted mount (MountService.RestoreOnWorldEntry), not resumed here.
+			return buff.CasterHandle == entity.Handle && !DedicatedRestoreBuffIds.Contains(buff.BuffId) && buff.BuffId != entity.MountRideBuff &&
+				!SpellweaveCatalog.IsTranceBuff(buff.BuffId);
 		}
 
 		/// <summary>

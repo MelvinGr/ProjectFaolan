@@ -19,6 +19,37 @@ capture and the client's data arrive at the same number from two directions, whi
 mirror of retail rather than a guess. [V3: MountCatalogTests.FadingBlackHorse_IsInTheShippedCatalog_WithItsCapturedCreatureId]
 
 So `Mount.Id` is an FK to `Spells` (the name comes from the spell row) and `Mount.CreatureId` is field 186.
+
+### The creature comes from the ride buff
+
+What goes in the `Mount` stat is not field 186 but the `SummonMount` element (GameAction 53244, key 76) of the
+mount's own ride buff: a `monsterdata` record (RDB 1010201), every time. The two agree on 127 of the 155 mounts;
+on the other 28 field 186 names a sibling creature or not a creature at all. The eight Zath mounts' field 186 is
+`5063383`, the spider's mesh file (`spider_mount_rigged.max`): seated on that, the client never finishes
+"Mounting". Their buffs name spider creatures instead (Shadow of Zath: `Spider_Mount`, 5063455). Many of these
+`monsterdata` records are not in the client's local RDB; it fetches them from the content server the first time a
+mount is summoned, so a client with no reachable content server also sticks. These rows are `MountCreatures`,
+imported by `RdbSpellImporter` beside `Mounts`.
+[V3: MountCatalogTests.EveryMount_SeatsTheCreatureItsRideBuffNames]
+
+Five mounts pick their creature by riding rank: the buff carries four `SummonMount` elements gated on the Basic
+Riding feats with `HasFeat` (93) and `HasNotFeat` (103), and the first whose condition holds is the creature:
+
+| rider holds | Blood of Zath seats |
+|---|---|
+| no Basic Riding (299900) | 5069280 |
+| 299900, not 299901 | 5069281 |
+| 299901, not 299902 | 5069282 |
+| 299902 | 5069221 (`Spider_Mount_Red_exoticspeed`) |
+
+The other four are Golden Lion of Aquilonia, Dark-barded Fading Black Horse and the Savage and Fierce Keshian
+Panthers. `CharacterFeats` keeps only the top rank per base, so the rider's lower ranks are found by walking the
+feat prerequisite chain down from it (`MountService`). [V3: MountCatalogTests.PickCreature_FollowsTheRidingTiers]
+
+The element's third slot (key 201, `GameAction_SizeScale`) is the creature's size in percent: 100 on horses, 160
+on bears, 170 on wolves and 200 on spiders and scorpions. It is `MountCreature.Scale`, sent as the
+`MountMonsterScale` stat (`0x0BB`, the client's own name) beside `Mount`; seated at 100, a bear renders the size
+of a pony. [V3: MountCatalogTests.EveryMount_SeatsTheCreatureItsRideBuffNames]
 The creature id is **not** unique and must never be the key: two *Killer Rhino* summons name one creature, and
 three *Ridden Death* summons name three different ones.
 [V3: MountCatalogTests.TheCatalog_IsTheWholeClientList_KeyedByTheSummonSpell]
@@ -27,12 +58,11 @@ Four rows are the game's own dev markers (`XX Test Bear Mount 3`, `XX Putharjath
 rather than filtered: their records are named and well-formed, so dropping them would be our rule, not the
 client's, and no client ever sends their id.
 
-## There is no mount speed field
+## Variants differ in rarity, not speed
 
-`MountSpeed` (stat `0x0BB`) is a flat **100** because the client's mount record has nowhere else for it to
-come from. Comparing the three variants of one horse settles it — every field of *Fading Black Horse*,
-*Swift Fading Black Horse* and *Azure-barded Fading Black Horse* is identical bar the icon, the creature id
-and one field:
+Stat `0x0BB` is the creature's size (above), and the client's mount record has no speed field at all. Comparing
+the three variants of one horse shows it — every field of *Fading Black Horse*, *Swift Fading Black Horse* and
+*Azure-barded Fading Black Horse* is identical bar the icon, the creature id and one field:
 
 | field | Fading Black | Swift Fading Black | Azure-barded Fading Black |
 |---|---|---|---|
@@ -53,8 +83,7 @@ and Vaaghasan Slaughter Steeds, `5 Legendary` for Blood of Zath and Abomination 
 never occurs — the same sparse use of the ladder gear shows.
 [V3: MountCatalogTests.Quality_IsTheOnlyVariantDiscriminator_AndIsARarityLadder]
 
-Deriving a speed from a rarity tier would be an invention, and there is not even a baseline to scale from:
-the one mount a capture pins is the *tierless* Fading Black Horse, and it is already at 100.
+Deriving a speed from a rarity tier would be an invention.
 
 Reproduce the comparison with:
 
@@ -65,15 +94,26 @@ dotnet run --project Faolan.Importer -- --report rdb-field-coverage --report-arg
 
 ## The wire sequence
 
-Both directions are server-timed channels and both start with the same `SummonMount` press — it toggles.
-They differ only in how long the server holds the state.
+Both directions are server-timed channels and both start with the same `SummonMount` press — it toggles. Each
+press gets exactly **one** reply: the behavior echo-ack (seq `0x0004`, the server's next command number in field
+3). A second reply leaves the command open in the client, which then reports on it (seq `0x0002`, field 3 = the
+server's number); such a report is not a press and is ignored.
+[V3: BehaviorAcksTests.MountToggleReply_MatchesCapture]
 
 | | mount | dismount |
 |---|---|---|
-| begin | behavior echo-ack (cast bar + horse runs up) | behavior echo-ack (horse runs away) |
-| then | after **545 ms**: complete echo-ack | after **4,791 ms** |
-| buff | ride buff `0x31EB1500`, 24 h | end twin `0x31EB1501`, empty payload |
-| stats | `Mount` = the creature id, `MountSpeed` = 100 | `Mount` = 0 |
+| reply | after **545 ms**, between the buff and the stats (frame 520) | at once (frame 1253) |
+| buff | the mount's own ride buff, 24 h | its end twin (`…01`), empty payload, **4,791 ms** after the reply |
+| recast | one `DispatchLockTemplate` {spell, 5.0} per mount spell the rider knows, between the buff and the reply | — |
+| stats | `Mount` = the creature id, `MountMonsterScale` = its size | `Mount` = 0 |
+
+The ride buff is per mount: every summon spell states two `CastNano` links, the 1-second *Dismount* all mounts
+share and its own 24-hour *Mounted* buff (`0x31EB15` = 3271445 *Mounted on fading black horse* is the one frame
+520 carries; *Dapple Gray Horse* has 3272182). A mount seated with another mount's buff sticks at "Mounting".
+[V3: MountCatalogTests.EveryMount_ResolvesItsOwnRideBuff]
+
+The frame-520 recast is two locks, `0x3E3590` and `0x3E34F1`: the two mount spells that character knows, not
+every spell on the mount line (GuiStackingLine 44224). [V2: NecroL80_mage-necromancer_login_mount_move_dismount.tshark.json]
 
 The dismount duration is measured from the server's own ack, not from the press, so it carries no client RTT:
 press frame 1231 (t+19.609) → ack frame 1253 (t+19.968) → end twin frame 1449 (t+24.759). Every
@@ -82,8 +122,10 @@ per-mount. Frame 1449 is the response to frame 1231, 5.15 s earlier; clearing `M
 rider to run speed for the whole animation.
 
 Retail sends no summon `ApplySpell` and spawns no horse entity — the client animates the whole run-up and
-mount from the ride buff plus the `Mount` stat. The 545 ms is measured (summon frame 498 → ride buff frame
-520); applying the buff instantly mounts with no visible run-up.
+mount from the ride buff plus the `Mount` stat. So the server needs no mount creature data: a summon is served
+for any of the 155 catalog rows from the RDB alone, and nothing about a mount is imported from captures. The
+545 ms is measured (summon frame 498 → ride buff frame 520); applying the buff instantly mounts with no visible
+run-up.
 [V2: NecroL80_mage-necromancer_login_mount_move_dismount.tshark.json]
 
 The ride buff's payload is the 54-byte `MagicBuffIIR` apply form, constructed rather than replayed; its `@46`
@@ -212,13 +254,14 @@ is refused before anything reaches the wire.
 | | |
 |---|---|
 | the catalog rows | `Mount` (`Mounts`), imported by `RdbSpellImporter` in the `rdb-spells` module |
+| the seated creature | `MountCreature` (`MountCreatures`), off the ride buff; `IDatabaseRepository.GetMountCreatures` |
 | lookups | `IDatabaseRepository.GetMount` / `GetMounts` |
-| the protocol constants | `MountCatalog` — channel, ride/dismount spell ids, `MountSpeed`, the buff payload |
+| the protocol constants | `MountCatalog` — channel, the captured ride buff, the buff payload |
+| a mount's ride buff | `IDatabaseRepository.GetMountRideBuff` (the summon's longer `CastNano` link) |
 | the summon/dismount handler | `BehaviorService`, `BehaviorId.Mount`, into `MountService` |
 | the one unseat path | `MountService.Dismount` (press, throw-off, death and no-mount volumes all reach it) |
 | the throw-off meter | `NpcCombatService.ThrowFromMountIfBattered` / `WorldEntity.MountDamageTaken` |
 | the entry re-seat | `WorldEntryService.cs`, `RestoreMount` |
-| the mount creature model | `CaptureMountImporter` lifts it onto an `NpcTemplate` from the captures |
 
 A known cosmetic during dismount: the character briefly dips into the floor and re-grounds at animation
 end. Confirmed not server-side — retail sends nothing during the dismount window beyond the end twin and the

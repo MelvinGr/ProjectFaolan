@@ -93,6 +93,7 @@ namespace Faolan.Core.Database
 		DbSet<NpcQuestDrop> NpcQuestDrops { get; }
 		DbSet<MorphTarget> MorphTargets { get; }
 		DbSet<Mount> Mounts { get; }
+		DbSet<MountCreature> MountCreatures { get; }
 		DbSet<NameFilterTerm> NameFilterTerms { get; }
 		DbSet<NpcAmbientAnimation> NpcAmbientAnimations { get; }
 		DbSet<NpcFollowPair> NpcFollowPairs { get; }
@@ -226,6 +227,7 @@ namespace Faolan.Core.Database
 		public DbSet<NpcQuestDrop> NpcQuestDrops { get; set; }
 		public DbSet<MorphTarget> MorphTargets { get; set; }
 		public DbSet<Mount> Mounts { get; set; }
+		public DbSet<MountCreature> MountCreatures { get; set; }
 		public DbSet<NameFilterTerm> NameFilterTerms { get; set; }
 		public DbSet<NpcAmbientAnimation> NpcAmbientAnimations { get; set; }
 		public DbSet<NpcFollowPair> NpcFollowPairs { get; set; }
@@ -404,6 +406,7 @@ namespace Faolan.Core.Database
 			// A mount's key is its summon spell's id, so the row goes with the spell.
 			modelBuilder.Entity<Spell>().HasMany<Mount>().WithOne(m => m.Spell).OnDelete(DeleteBehavior.Cascade);
 			modelBuilder.Entity<Mount>().Property(m => m.Id).ValueGeneratedNever();
+			modelBuilder.Entity<Mount>().HasMany<MountCreature>().WithOne(c => c.Mount).OnDelete(DeleteBehavior.Cascade);
 
 			// A region's boundary polygon; cascade-delete with the region so a re-import of the RDB volumes never leaves
 			// orphan vertices behind. One-to-one MapRegion <-> MapHazard: the geometry is the client's and the

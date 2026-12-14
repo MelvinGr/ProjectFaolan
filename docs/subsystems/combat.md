@@ -1520,7 +1520,7 @@ no-mount King Conan castle into a mountable zone, retail emits five adjacent rec
 
 ```
 FullPlayerCharacterIIR  ->  GameTimeIIR  ->  ride buff 0x31EB1500  ->  Shield of the Risen 0x3DFA4800
-                                          ->  StatUpd (Mount 0x00BA = 0x313C9B00, MountSpeed 0x00BB = 100)
+                                          ->  StatUpd (Mount 0x00BA = 0x313C9B00, MountMonsterScale 0x00BB = 100)
 ```
 
 That entry-restore ride buff is byte-identical to a player-initiated mount cast **except for the remaining
@@ -1590,7 +1590,7 @@ body** the actor's own client receives, only the frame receiver differs. Two rel
 
   Exactly one id is excluded: **`Mount`**, 100 s2c records every one an echo-ack, over 25 captures that all
   carried foreign BCC actors — *a miss needs that control*, because a zero is otherwise just "nobody else did it
-  nearby". It has a mechanism too: the viewer's mount visual is the ride buff + `StatUpd(Mount, MountSpeed)` that
+  nearby". It has a mechanism too: the viewer's mount visual is the ride buff + `StatUpd(Mount, MountMonsterScale)` that
   `MountService.SeatAndPersist` already broadcasts, so relaying the BCC would double-send it.
 
   `Search` (n=4), `Climbing` (4) and `Tradeskill` (2) are zero-relay as well and are deliberately not

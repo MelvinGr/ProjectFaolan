@@ -43,6 +43,22 @@ namespace Faolan.Tests
 			Assert.Equal(expected, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(use, 0x0131B54F, 0x13)));
 		}
 
+		// The mount toggle's one reply per press, NecroL80_mage-necromancer_login_mount_move_dismount. Mount: press frame
+		// 498 (SummonMount, seq 0x0003, Fading Black Horse 0x3E34F1) -> frame 520, the seq-0x0004 echo with field 3 = 2,
+		// sent between the ride buff and the StatUpd 545 ms later. Dismount: press frame 1231 -> frame 1253, field 3 = 3,
+		// sent at once. Neither direction has a second reply: no 0x000A follows either press anywhere in the capture.
+		[Theory]
+		[InlineData("0000002d642cd3d60000c3500802e5d400030000000a0000000a08b9d7081001280a3000003e34f1000000000000022601",
+			"642cd3d60000c3500802e5d400040000000a0000000c08b9d70810011802280a3000003e34f1000000000000022601", 2u)]
+		[InlineData("00000030642cd3d60000c3500802e5d400030000000a0000000d08a591081002280a300060f003003e34f1000000000000022800",
+			"642cd3d60000c3500802e5d400040000000a0000000f08a5910810021803280a300060f003003e34f1000000000000022800", 3u)]
+		public void MountToggleReply_MatchesCapture(string pressHex, string replyHex, uint commandNumber)
+		{
+			var press = Convert.FromHexString(pressHex);
+
+			Assert.Equal(Convert.FromHexString(replyHex), BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(press, 0x0802E5D4, commandNumber)));
+		}
+
 		// A quest pickup's gather, cancelled by the player moving - a 5-10 bear shaman capture, frame 6345 (the client's
 		// ObjectInteraction phase 0x0002) -> 6352 (retail's abort). The abort is the cancel at seq 0x0007 without its
 		// anim_random (field 4), tail unchanged.

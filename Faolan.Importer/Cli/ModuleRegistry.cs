@@ -20,7 +20,7 @@ namespace Faolan.Importer.Cli
 	{
 		/// <remarks>
 		///     Registered in default-run order so a no-flag run sequences the same every time; the topological sort is
-		///     stable by this order. The RDB modules and mounts are opt-in (InDefaultSet is false).
+		///     stable by this order. The RDB modules are opt-in (InDefaultSet is false).
 		/// </remarks>
 		public static IReadOnlyList<IImportModule> All { get; } =
 		[
@@ -29,7 +29,7 @@ namespace Faolan.Importer.Cli
 			new StartingSpellsModule(),
 			new CharactersModule(), new ConversationsModule(), new CharacterStateModule(), new LearnedSpellsModule(), new ClassSpellsFromKnownModule(), new CharacterAbilitiesModule(), new CharacterQuestsModule(),
 			new CharacterBankModule(), new CharacterSocketsModule(), new ShopsModule(), new NpcsModule(), new NpcPlacementsModule(), new NpcDispositionModule(), new NpcTypeAppearanceModule(), new NpcScriptEventsModule(), new NpcComboClassModule(), new NpcDeathBehaviorsModule(), new NpcAmbientAnimationsModule(), new NpcFollowPairsModule(), new NpcChatterModule(), new WorldObjectsModule(), new QuestPickupsModule(),
-			new WorldTeleportsModule(), new DestructiblesModule(), new MapLootModule(), new QuestsModule(), new QuestWiringModule(), new QuestRewardsModule(), new TravelWiringModule(), new MountsModule(), // opt-in
+			new WorldTeleportsModule(), new DestructiblesModule(), new MapLootModule(), new QuestsModule(), new QuestWiringModule(), new QuestRewardsModule(), new TravelWiringModule(),
 			new PetsModule(), // opt-in
 			new ConsumableUsesModule(), // consumable on-use spells -> Items.OnUseSpell
 			new ClaimsModule(), // opt-in (account claims -> AccountClaim)

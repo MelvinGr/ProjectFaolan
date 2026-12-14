@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -137,6 +138,12 @@ namespace Faolan.Importer.Rdb
 		// the on-use spell (`ItemTemplateStatModifiers.ParseRejected`'s remarks).
 		private const uint CastNanoKind = 53051;
 
+		// `53244 SummonMount` - the element a mount's "Mounted" buff carries to name the creature the rider is
+		// seated on (key 76, its first slot). See MountCreature.
+		private const uint SummonMountKind = 53244;
+		private const int SummonMountCreatureKey = 76;
+		private const int SummonMountSizeScaleKey = 201;
+
 		// the effect that ARMS a self-resurrection - `53183 AddSelfResurrectionSpell`, whose two useful slots are
 		// the spell to cast on resurrect and the restore percentage.
 		private const uint AddSelfResurrectionSpellKind = 53183;
@@ -247,6 +254,9 @@ namespace Faolan.Importer.Rdb
 			// (spell id -> pet summon params) off the 53261 element's ScriptParams string. Written onto the Spell
 			// row below; this is what makes "which spells summon a pet" a catalog read instead of a hand-typed list.
 			var summons = new Dictionary<uint, SummonParams>();
+			// (spell id -> its SummonMount elements, in order) - carried by a mount's ride buff, joined to the mount
+			// through the summon's CastNano link once every record is read.
+			var summonMounts = new Dictionary<uint, List<(uint CreatureId, uint Scale, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Criteria)>>();
 			// the base recast, off the record's GameAction element region. Resolved only after the loop, because
 			// deciding which element applies to a spell needs its GuiStackingLine, which this same loop sets.
 			// `recastOwn` is what a record says when it is cast; the two `assigned` maps are what every record says
@@ -410,6 +420,13 @@ namespace Faolan.Importer.Rdb
 					// the mount above: a column read off a record this loop already has open.
 					if (element.Kind == StartServerSideScryScriptWithParamsKind && SummonParams.TryParse(element.Text(GameActionTypes.KeyEventString), out var petSummon))
 						summons[entry.Id] = petSummon;
+
+					if (element.Kind == SummonMountKind && element.Value(SummonMountCreatureKey) is { } seatedOn && seatedOn != 0)
+					{
+						if (!summonMounts.TryGetValue(entry.Id, out var seats))
+							summonMounts[entry.Id] = seats = [];
+						seats.Add((seatedOn, element.Value(SummonMountSizeScaleKey) ?? 0, [.. element.Criteria]));
+					}
 
 					// a SELF-RESURRECTION offer. `53183 AddSelfResurrectionSpell` names the spell to cast on
 					// resurrect (the shared KeySpell slot) and the percentage of the character it restores, and the
@@ -873,6 +890,43 @@ namespace Faolan.Importer.Rdb
 
 			await db.SaveChangesAsync();
 
+			// Each mount's creatures, off its ride buff: the summon's CastNano link whose target carries SummonMount
+			// elements. Rebuilt whole, after the Mounts rows they hang off are saved - a Remove + Add of one key is an
+			// UPDATE to EF, so the old rows go first and in their own save.
+			db.MountCreatures.RemoveRange(await db.MountCreatures.ToListAsync());
+			await db.SaveChangesAsync();
+			var mountCreatureRows = 0;
+			foreach (var spellId in mounts.Keys.Where(byId.ContainsKey))
+			{
+				var rideBuffs = (areaEffects.GetValueOrDefault(spellId) ?? [])
+					.Where(l => l.Kind == CastNanoKind && summonMounts.ContainsKey(l.EffectSpellId))
+					.Select(l => l.EffectSpellId)
+					.Distinct()
+					.ToList();
+				if (rideBuffs.Count != 1)
+					throw new InvalidDataException(
+						$"Mount {spellId}: expected one ride buff carrying SummonMount among its CastNano links, found {rideBuffs.Count}.");
+
+				var sequence = 0u;
+				foreach (var (creatureId, scale, criteria) in summonMounts[rideBuffs[0]])
+				{
+					var (required, excluded) = RidingGate(spellId, criteria);
+					db.MountCreatures.Add(new MountCreature
+					{
+						MountId = spellId,
+						Sequence = sequence++,
+						CreatureId = creatureId,
+						Scale = scale,
+						RequiredFeatId = required,
+						ExcludedFeatId = excluded
+					});
+					mountCreatureRows++;
+				}
+			}
+
+			await db.SaveChangesAsync();
+			logger?.LogInformation("RdbSpellImporter: {Rows} mount creature rows from the ride buffs' SummonMount elements.", mountCreatureRows);
+
 			// The effects now exist, so their conditions can reference them.
 			db.SpellStatEffectCriteria.AddRange(pendingCriteria);
 			db.SpellAreaEffectCriteria.AddRange(pendingAreaCriteria);
@@ -919,6 +973,35 @@ namespace Faolan.Importer.Rdb
 		///         no second source and keep the field's answer - <c>--report spell-level-ladder</c> lists them.
 		///     </para>
 		/// </remarks>
+		/// <summary>
+		///     A SummonMount element's condition as the feat it requires and the feat it excludes. The shipped buffs
+		///     gate on nothing but <c>HasFeat</c> and <c>HasNotFeat</c>, alone or ANDed; anything else would be a
+		///     condition MountCreature cannot hold, so it stops the import rather than seating every rider on it.
+		/// </summary>
+		private static (uint? Required, uint? Excluded) RidingGate(uint mountId, IReadOnlyList<ItemTemplateStatModifiers.Criterion> criteria)
+		{
+			uint? required = null, excluded = null;
+			foreach (var c in criteria)
+			{
+				switch ((CriteriaOperator)c.Operator)
+				{
+					case CriteriaOperator.HasFeat when required == null:
+						required = c.Value;
+						break;
+					case CriteriaOperator.HasNotFeat when excluded == null:
+						excluded = c.Value;
+						break;
+					case CriteriaOperator.And:
+						break;
+					default:
+						throw new InvalidDataException(
+							$"Mount {mountId}: a SummonMount condition this model cannot hold ({c.Id}/{c.Value}/{c.Operator}).");
+				}
+			}
+
+			return (required, excluded);
+		}
+
 		private static int RankLadderFromEffectBands(Dictionary<uint, Spell> byId, Dictionary<uint, List<ItemTemplateStatModifiers.Modifier>> statEffects, ILogger? logger)
 		{
 			var families = new Dictionary<string, List<(Spell Spell, int Rank)>>(StringComparer.Ordinal);
