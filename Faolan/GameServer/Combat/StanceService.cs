@@ -69,6 +69,30 @@ namespace Faolan.GameServer.Combat
 				player.WeaponDrawn = false;
 		}
 
+		/// <summary>
+		///     Puts the player in a race dance's stance once its cast has completed: the prepare record, then
+		///     <paramref name="lockRecast" /> (the spell's <c>DispatchLockTemplate</c>, which retail sends between the
+		///     two), then the stance <c>Transition</c> begin (<see cref="DanceStances" />). Both records are relayed,
+		///     since viewers see the dance too. Leaving is the client's own <c>Transition</c>, answered by the echo-ack.
+		/// </summary>
+		public async Task EnterDance(INetworkClient client, DanceStance dance, Func<Task> lockRecast)
+		{
+			var character = client.Session.Character;
+			// One command number for both records, as retail's pairs carry.
+			var phase = client.Session.Commands.Next();
+
+			var prepare = BehaviorControlCenterCodec.Build(BehaviorAnimations.DanceStancePrepare(character.Id, dance, phase));
+			await WorldIir.Send(client, prepare);
+			await broadcaster.BroadcastBehaviorToViewers(client, prepare);
+
+			await lockRecast();
+
+			var enter = BehaviorControlCenterCodec.Build(BehaviorAnimations.DanceStanceEnter(character.Id, dance, phase));
+			await WorldIir.Send(client, enter);
+			await broadcaster.BroadcastBehaviorToViewers(client, enter);
+			logger.LogInformation("Dance: '{Name}' entered dance stance 0x{Stance:X} (action {Action}).", character.Name, dance.Stance, dance.Action);
+		}
+
 		private async Task SendCombatStance(WorldEntity player, bool draw)
 		{
 			if (player.Client is not { IsStopped: false } client)

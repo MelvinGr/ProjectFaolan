@@ -301,6 +301,29 @@ Measured on the 1-10 barbarian capture: frame 55349 cast and lock, frames 55354.
 +1950/39000 stamina, +1400/14000 energy), frame 55392 cancel, frame 55396 abort. Mana's 5% is from a 5-10 bear
 shaman capture (+2010 a tick beside +1860 health and +1770 stamina). The tick records are pinned by `RestTests`.
 
+### A race dance is a cast that ends in a stance
+
+`Dance: Cimmerian` and its three siblings (*"Enter Cimmerian dance mode."*) carry no effect and land no buff.
+The client casts one like any spell (slot 4 `MagicAttack`, the generic 177216 cast action); retail answers with
+the begin and complete, then a `Transition` at seq `0x0010` (the dance's action, timing words 100/100, a 20-byte
+zero tail), the 2 s `DispatchLockTemplate`, and the `Transition` begin into the dance stance, whose tail is
+`(stance, 1)` — the shape of the weapon draw's. Both `Transition` records share one command number, and viewers
+receive both. Once in the stance, the direction keys send `Dance` (BCC `0x0B`) records that play the race's
+`*_Dance_combo1..3`; those, and the client's own `Transition` out of the stance (tail `(1, stance)`), are
+answered by the generic echo-ack and relayed.
+
+| Dance | spell | action | stance | activation |
+|---|---:|---:|---:|---:|
+| Cimmerian | 4307375 | 234786 | `0x5E` | 79 |
+| Aquilonian | 4307373 | 185063 | `0x5F` | 67 |
+| Stygian | 4307374 | 234788 | `0x60` | 139 |
+| Khitan | 4307372 | 234787 | `0x61` | 171 |
+
+`CastService` routes a dance's completed cast to `StanceService.EnterDance` instead of the buff path.
+[V3: PlayerStanceCodecTests.DanceStance_MatchesTheCapturedRecords]
+[V0: the activation word varies by character — a relayed Cimmerian dance in a NecroL80 capture carries 131 — and
+what selects it is not decoded; `DanceStances` sends the value the recorded characters carry.]
+
 ## `SetShadowCoverageIIR` (0xD6C1F0CC)
 
 The stealth channel, and the reason `0x068` = hide is the most certain row in the table. Entering hide, the
@@ -378,6 +401,7 @@ until a capture of another class's dings lands.
 - `BehaviorAnimations.SearchStance` / `SneakHideEnter` / `SneakHideExit` — the records, byte-exact
   (`PlayerStanceCodecTests`).
 - `StartingData.SearchStanceAction` / `SneakHideEnterAction` / `SneakHideExitAction` — the per-class animation.
+- `DanceStances` and `BehaviorAnimations.DanceStancePrepare` / `DanceStanceEnter` — the race dances' stance.
 - `Ability.Slot` — the selector, from the ability's own grant.
 - `--report player-actions` — the census + per-selector spec this page is measured from.
 - `StartingData.SpellweaveToggleAction` — the per-class spellweave selector.

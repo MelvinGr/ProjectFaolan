@@ -9,6 +9,7 @@ using Faolan.Core.Extensions;
 using Faolan.Core.Helpers;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Faolan.Core.Protobuf;
 using Faolan.GameServer.Wire;
@@ -61,9 +62,14 @@ namespace Faolan.GameServer.Combat
 		// The procs the caster's feats hang off this spell's line, fired when the cast completes.
 		private readonly ProcService _procs;
 
+		// A race dance's cast ends in the dance stance rather than a buff.
+		private readonly StanceService _stances;
+
 		public CastService(ICatalogRepository database, WorldSimulation sim, BuffTickService buffTicks, CombatService combat, BuffService buffs,
-			SpellEffectService spellEffects, SpellModifierService spellModifiers, SpellAreaCatalog spellAreas, ProcService procs, ILogger logger, WorldBroadcaster broadcaster)
+			SpellEffectService spellEffects, SpellModifierService spellModifiers, SpellAreaCatalog spellAreas, ProcService procs, StanceService stances, ILogger logger,
+			WorldBroadcaster broadcaster)
 		{
+			_stances = stances;
 			_procs = procs;
 			_database = database;
 			_sim = sim;
@@ -215,10 +221,13 @@ namespace Faolan.GameServer.Combat
 				// 2.11 s, so retail's client re-casts the instant the channel ends. No capture repeats a spell that
 				// has a recast (both repeat-cast spells in the corpus carry 0), so the begin-relative reading rests on
 				// the client's behaviour rather than on a measured gap.
+				// A race dance sends its lock later, between its two stance records, which is where retail puts it.
+				var dance = DanceStances.ForSpell(spellId);
 				if (recastGroup != 0)
 				{
 					client.Session.SpellReadyAt[recastGroup] = castBeganAt + spell!.RecastCentiseconds * 10;
-					await SendSpellCooldown(client, spell);
+					if (dance == null)
+						await SendSpellCooldown(client, spell);
 				}
 
 				// Cast-complete: the cast bar closes on the form-0x0a cast behavior (retail's BEGIN2/completion BCC,
@@ -229,6 +238,17 @@ namespace Faolan.GameServer.Combat
 				// cross-player channel is the same BCC replication, so the identical complete body goes to every viewer
 				// who already sees the caster.
 				await _broadcaster.BroadcastBehaviorToViewers(client, BehaviorControlCenterCodec.Build(BehaviorAcks.ChannelCompleteAck(rawPayload, client.Session.Character.Id, CombatService.CommandNumber(client, rawPayload))));
+
+				// A race dance (`Dance: Cimmerian`, ...) is a mode, not an effect: the cast puts the caster in the dance
+				// stance and that is all retail sends - no buff, no mana. Applied as a buff instead, the cast lands nothing
+				// the client can show and the player never starts dancing.
+				if (dance is { } danceStance)
+				{
+					await _stances.EnterDance(client, danceStance, () => recastGroup != 0
+						? SendSpellCooldown(client, spell!)
+						: Task.CompletedTask);
+					return;
+				}
 
 				// A cast whose effect is something the server does - a pet summon (creature + PetIIR owner-assign +
 				// follow) - resolves as that instead of applying a target effect. Decoded from the necro-pet capture
