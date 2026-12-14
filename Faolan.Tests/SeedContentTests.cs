@@ -1273,13 +1273,6 @@ namespace Faolan.Tests
 				$"{breaks.Count} shipped route(s) are not continuous - each break is walked as a straight line through whatever is between: {string.Join(" | ", breaks.Take(5))}");
 		}
 
-		// A class-specific map (the city armories) holds a different NPC set per class, so every spawn on one must say
-		// which class it belongs to. A row left class-agnostic there is served to all twelve classes on top of their
-		// own set, so an armory shows one class's quartermasters to everybody.
-		//
-		// Also gates the mode: two classes cannot share one zone copy of a playfield whose population differs by class,
-		// so a class-specific map has to be Solo. Shared would hand the second entrant whichever class's copy the first
-		// one caused to be built.
 		// The night playfields are single-player destiny areas: no other player is ever placed in your copy of night
 		// Tortage (the Thirsty Dog Inn included, which is a same-playfield door inside it) or any other city's night.
 		// Retail's own PlayfieldProxy carries the personal-owner type 2 on City of Tortage Night (4022), its End Battle
@@ -1322,6 +1315,13 @@ namespace Faolan.Tests
 			Assert.True(notSolo.Count == 0, $"ACG door destination(s) not instanced Solo: {string.Join(", ", notSolo)}");
 		}
 
+		// A class-specific map (the city armories) holds a different NPC set per class, so every spawn on one must say
+		// which class it belongs to. A row left class-agnostic there is served to all twelve classes on top of their
+		// own set, so an armory shows one class's quartermasters to everybody.
+		//
+		// Also gates the mode: two classes cannot share one zone copy of a playfield whose population differs by class,
+		// so a class-specific map has to be Solo. Shared would hand the second entrant whichever class's copy the first
+		// one caused to be built.
 		[Fact]
 		public async Task EveryClassSpecificMap_IsSoloAndFullyAttributed()
 		{
