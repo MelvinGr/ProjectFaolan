@@ -80,19 +80,25 @@ namespace Faolan.GameServer.Combat
 		///     41376 at 317 (568 of 637); creature-rig stagger 87968 with lead 4 (145) and recovery 214200 at 96 (42 of
 		///     119, the rest spread); quadruped stagger 215380 at 59 (48 of 81) and recovery 215377 at 180 (48 of 76).
 		///     Player victims take the humanoid pair (40 records).
+		///     <para>
+		///         The down time is the median delay from the forced move to the victim's first move or new action (a seq-4
+		///         behaviour, attacks included) over the captured NPC knockbacks: humanoid 4.03 s (584, clustered
+		///         4.03-4.07), creature rig 2.07 s (129), quadruped 2.02 s (77). Retail sends nothing for the victim in
+		///         between but its recovery animation.
+		///     </para>
 		/// </remarks>
 		public static KnockbackActionSet KnockbackActions(NpcBody body)
 		{
 			return body switch
 			{
-				NpcBody.Creature  => new KnockbackActionSet(87968, 4, null, 214200, 96),
-				NpcBody.Quadruped => new KnockbackActionSet(215380, 0, 59, 215377, 180),
+				NpcBody.Creature  => new KnockbackActionSet(87968, 4, null, 214200, 96, 2.0),
+				NpcBody.Quadruped => new KnockbackActionSet(215380, 0, 59, 215377, 180, 2.0),
 				_                 => HumanoidKnockback
 			};
 		}
 
 		/// <summary>The humanoid knockback pair, which every player victim takes as well.</summary>
-		public static readonly KnockbackActionSet HumanoidKnockback = new(41938, 0, null, 41376, 317);
+		public static readonly KnockbackActionSet HumanoidKnockback = new(41938, 0, null, 41376, 317, 4.0);
 
 		/// <summary>
 		///     The death animation for a type: its harvested one where a capture saw it die, else its body's. Without the

@@ -63,7 +63,7 @@ namespace Faolan.Tests
 		}
 
 		// The whole NPC sequence as a viewer receives it: Stop at the spot, the 1.8-unit forced move, the stagger - and
-		// no SetPos. The NPC is held for the slide.
+		// no SetPos. The NPC is held until its body is back up (4 s for a humanoid).
 		[Fact]
 		public async Task NpcVictim_GetsStopSlideAndStagger_AndNoSetPos()
 		{
@@ -85,7 +85,8 @@ namespace Faolan.Tests
 
 			var to = from + new Vector3(Knockback.NpcDistance, 0f, 0f);
 			Assert.Equal(to.X, npc.Position.X, 3);
-			Assert.Equal(Knockback.SlideSeconds, npc.KnockbackHoldSeconds, 3);
+			Assert.Equal(NpcBodies.HumanoidKnockback.DownSeconds, npc.KnockbackHoldSeconds, 3);
+			Assert.Equal(4.0, npc.KnockbackHoldSeconds, 3);
 
 			var expected = new[]
 			{
@@ -108,6 +109,30 @@ namespace Faolan.Tests
 			Assert.Equal(1.8f, Knockback.NpcDistance);
 			Assert.Equal(3.0f, Knockback.PlayerDistance);
 			Assert.Equal(0x10B1A6u, Knockback.SuccessfulKnockbackSpellId);
+		}
+	
+		// A rooted creature is never shoved: no record goes out, it stays put and is not held.
+		[Fact]
+		public async Task RootedVictim_IsNotKnocked()
+		{
+			var sim = TestWorld.Simulation();
+			var knockback = new KnockbackService(sim, null!, NullLogger.Instance);
+
+			var viewer = new RecordingNetworkClient(0x0131B54F);
+			var player = new WorldEntity(0x0131B54F, MapId, true, "Viewer", viewer);
+			sim.Players[viewer] = player;
+			sim.World.Place(player, MapId, new Vector3(100f, 10f, 100f), Quaternion.Identity);
+
+			var flesheater = new WorldEntity(0x0001ABEC, MapId, false, "Flesheater", null!) { Kit = CreatureKits.For(9503) };
+			sim.World.Place(flesheater, MapId, new Vector3(102f, 10f, 100f), Quaternion.Identity);
+			player.Knowledge.Known.Add(flesheater.Handle);
+			var from = flesheater.Position;
+
+			Assert.True(flesheater.Rooted);
+			Assert.False(await knockback.Knock(flesheater, player.Position));
+			Assert.Equal(from, flesheater.Position);
+			Assert.Equal(0, flesheater.KnockbackHoldSeconds);
+			Assert.Empty(viewer.Sent);
 		}
 	}
 }

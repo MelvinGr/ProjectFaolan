@@ -555,10 +555,12 @@ namespace Faolan.GameServer.World
 				if (entity.BeingExecuted)
 					continue;
 
-				// A knocked-back NPC is sliding along the forced move the client is playing (KnockbackService): any move
-				// or swing sent now would cut the slide short, so it does nothing until the slide is over.
+				// A knocked-back NPC is down (KnockbackService): it slides, lies there and gets up, and retail sends no move
+				// or attack of its own until it is back on its feet. A cast it was winding up is called off, as retail
+				// aborts the victim's in-flight action with the knockback.
 				if (entity.KnockbackHoldSeconds > 0)
 				{
+					AbortCast(zone, entity);
 					entity.KnockbackHoldSeconds = Math.Max(0, entity.KnockbackHoldSeconds - deltaSeconds);
 					continue;
 				}

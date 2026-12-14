@@ -42,8 +42,8 @@ namespace Faolan.Core.Progression
 		public const float NpcDistance = 1.8f;
 
 		/// <summary>
-		///     How long the slide runs: the forced move's duration word (1.0 on all 918 captured forced moves). The NPC does
-		///     nothing else meanwhile.
+		///     How long the slide runs: the forced move's duration word (1.0 on all 918 captured forced moves). An NPC victim
+		///     stays down longer than this: its body's <c>KnockbackActionSet.DownSeconds</c>.
 		/// </summary>
 		public const float SlideSeconds = 1.0f;
 
