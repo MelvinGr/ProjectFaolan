@@ -928,6 +928,7 @@ namespace Faolan.Importer.Cli
 				FeatEffectKinds(RdbDir(), ctx.Arg);
 				return 0;
 			}),
+			new("feat-ability-grants", "", Needs.Captures, async ctx => await FeatAbilityGrants(RdbDir())),
 			new("feat-record", "", Needs.Captures, async ctx =>
 			{
 				FeatRecord(RdbDir(), ctx.Arg);
