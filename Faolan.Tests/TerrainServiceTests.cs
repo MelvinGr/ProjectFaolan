@@ -61,6 +61,14 @@ namespace Faolan.Tests
 			Assert.Equal(LineOfSightBlocker.None, terrain.Trace(MapId, Npc, Player));
 		}
 
+		// An existing folder with no bake in it is no terrain: reporting it as loaded hid that every ground-snap and
+		// line-of-sight query answered nothing.
+		[Fact]
+		public void An_Empty_Terrain_Dir_Is_Not_Available()
+		{
+			Assert.False(new TerrainService(_dir, NullLogger.Instance).Available);
+		}
+
 		[Fact]
 		public void A_Post_Between_Them_Is_Seen_Past()
 		{
@@ -135,7 +143,9 @@ namespace Faolan.Tests
 		[Fact]
 		public void Without_A_Bake_Every_Ray_Is_Clear()
 		{
-			var terrain = new TerrainService(_dir, NullLogger.Instance); // dir exists, no file for MapId
+			// The dir holds another map's bake and none for MapId.
+			File.WriteAllBytes(Path.Combine(_dir, $"{MapId + 1}{TerrainFile.Extension}"), []);
+			var terrain = new TerrainService(_dir, NullLogger.Instance);
 			Assert.True(terrain.Available);
 			Assert.Equal(LineOfSightBlocker.None, terrain.Trace(MapId, Npc, Player));
 		}
