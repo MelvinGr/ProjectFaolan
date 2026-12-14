@@ -47,7 +47,8 @@ namespace Faolan.GameServer.Combat
 
 		/// <summary>
 		///     Whether the player has the pet points for one more pet costing <paramref name="cost" /> (see
-		///     <see cref="PetPointBudget" />). A free pet, and a player not yet in the world, always pass.
+		///     <see cref="PetPointBudget" />). A free pet, a player not yet in the world, and a player whose feats state no
+		///     <c>PetPoints</c> cap always pass; the last is logged as a warning, since its cap has a source not held.
 		/// </summary>
 		public async Task<bool> HasPetPointsFor(INetworkClient client, uint cost)
 		{
@@ -55,7 +56,15 @@ namespace Faolan.GameServer.Combat
 				return true;
 
 			var inUse = PetPointBudget.InUse(_simulation.World.ZoneForEntity(owner).Entities, owner.Handle);
-			var cap = (await CharacterStatBonuses.For(_stats, client.Session.Character)).GetValueOrDefault(CharacterStatId.PetPoints);
+			var character = client.Session.Character;
+			var cap = PetPointBudget.CapFrom(await CharacterStatBonuses.For(_stats, character));
+			if (cap == null)
+			{
+				_logger.LogWarning("Summon not capped for {Player} ({Class}): the pet costs {Cost} point(s), {InUse} already out, and no feat states the "
+				                   + "{Class}'s PetPoints cap. See PetPointBudget.", character.Name, character.Class, cost, inUse, character.Class);
+				return true;
+			}
+
 			var fits = PetPointBudget.Fits(inUse, cost, cap);
 			if (!fits)
 				_logger.LogInformation("Summon refused for {Player}: {InUse} of {Cap} pet point(s) out, and the pet costs {Cost}.", client.Session.Character.Name, inUse, cap, cost);
@@ -69,9 +78,10 @@ namespace Faolan.GameServer.Combat
 		///     <c>StaminaCurrent</c> 0x1F8, <c>ManaCurrent</c> 0x1FA).
 		/// </summary>
 		/// <remarks>
-		///     Retail sends it for every pet, a free one included at 0: 393 of these on the contributed necromancer's own
-		///     pets, 363 at 1 and 30 at 0. Some also carry <c>Scale</c> (0x168), a per-spawn render scale this server
-		///     does not model, so the four-stat form is the one sent.
+		///     Retail sends it for every pet, a free one included at 0: 473 of the 477 owner-assigns of a necromancer's own
+		///     pets in the shared corpus are followed by one, its <c>PetPoints</c> equal to the assign's <c>f2</c> every
+		///     time. 328 of them also carry <c>Scale</c> (0x168), a per-spawn render scale this server does not model, so
+		///     the four-stat form is the one sent.
 		/// </remarks>
 		internal static CharacterStatBlock PetStatBlock(uint health, uint stamina, uint mana, uint pointCost)
 		{

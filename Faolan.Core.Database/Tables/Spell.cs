@@ -286,6 +286,12 @@ namespace Faolan.Core.Database.Tables
 		///     the client's pet-point bar counts, and the pet's own stat 0x1C8 <c>PetPoints</c> in the stat update that
 		///     follows it. The server also holds the owner to the cap with it (<c>PetPointBudget</c>). See
 		///     <c>PetBindings.CombatKind</c>.
+		///     <para />
+		///     The five demonologist demons and Cacodemon are 4 here although their RDB params say <c>pointCost=1</c>:
+		///     retail assigns every captured one with <c>f2</c> = 4 (Avenger, Familiar, Warlord and Cacodemon; e.g.
+		///     <c>DemoL80_mage-demonologist_login_randomActions-very_long_loading_screen_after_field_change</c>, assign
+		///     frame 8261, its <c>PetPoints</c> 4 stat update frame 8265), and the <c>Demonologist</c> feat's cap of 4
+		///     holds one demon. A re-import with <c>--allow-overwrite</c> would put the RDB's 1 back.
 		/// </remarks>
 		public uint? SummonPointCost { get; set; }
 

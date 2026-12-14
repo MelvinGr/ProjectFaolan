@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Faolan.Core.Enums;
@@ -40,11 +41,30 @@ namespace Faolan.Tests
 		[InlineData(2u, 1u, 2, false)]
 		[InlineData(6u, 2u, 8, true)]
 		[InlineData(6u, 4u, 8, false)]
-		[InlineData(0u, 1u, 0, false)] // below level 5 there is no Pet Mastery rank, so a 1-point pet does not fit
+		[InlineData(0u, 1u, 0, false)] // a cap stated as 0 holds: a 1-point pet does not fit
 		[InlineData(9u, 0u, 8, true)] // a free pet always fits, even past a cap already exceeded
 		public void Fits_IsInclusiveOfTheCap(uint inUse, uint cost, int cap, bool expected)
 		{
 			Assert.Equal(expected, PetPointBudget.Fits(inUse, cost, cap));
+		}
+
+		// No source states a Dark Templar's cap, yet retail Dark Templars summon the Unearthly Apprentice (2-8 points):
+		// an owner with no stated cap is not held to one, rather than to 0.
+		[Theory]
+		[InlineData(0u, 2u)]
+		[InlineData(8u, 8u)]
+		public void Fits_WithNoStatedCap_IsNotCapped(uint inUse, uint cost)
+		{
+			Assert.True(PetPointBudget.Fits(inUse, cost, null));
+		}
+
+		// The cap is the PetPoints stat when one is present, a stated 0 included; an absent stat is no cap.
+		[Fact]
+		public void CapFrom_TellsAnAbsentPetPointsStatFromAStatedOne()
+		{
+			Assert.Null(PetPointBudget.CapFrom(new Dictionary<CharacterStatId, int> { [CharacterStatId.HealthMax] = 100 }));
+			Assert.Equal(0, PetPointBudget.CapFrom(new Dictionary<CharacterStatId, int> { [CharacterStatId.PetPoints] = 0 }));
+			Assert.Equal(8, PetPointBudget.CapFrom(new Dictionary<CharacterStatId, int> { [CharacterStatId.PetPoints] = 8 }));
 		}
 
 		// Retail's order: HealthCurrent 0x1B, PetPoints 0x1C8, StaminaCurrent 0x1F8, ManaCurrent 0x1FA, with the pet's

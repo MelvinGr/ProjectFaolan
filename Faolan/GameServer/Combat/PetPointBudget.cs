@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using Faolan.Core.Enums;
 using Faolan.GameServer.World;
 
 namespace Faolan.GameServer.Combat
@@ -28,6 +29,15 @@ namespace Faolan.GameServer.Combat
 	///         of a check the client already makes: a client that sends one anyway gets its cast aborted, which is how
 	///         retail ends a cast that does not happen.
 	///     </para>
+	///     <para>
+	///         The cap is enforced only where the owner's data states one. Pet Mastery and Demonologist are the only
+	///         <c>PetPoints</c> sources held, yet other summons cost points: the Dark Templar's <c>Unearthly
+	///         Apprentice</c> (2/4/6/8 by rank) and four summons no class owns (<c>Cacodemon</c>, <c>Corrupt Soul</c>,
+	///         <c>General of the Dead</c>, <c>Undead Champion: Slaughter Wraith</c>). Retail Dark Templars do summon the
+	///         apprentice, so their cap has a source this server does not hold, and reading "no source" as a cap of 0
+	///         would refuse every such cast. An owner with no source is therefore not capped, and the caller says so
+	///         in the log. Open work tracked in GitHub #135.
+	///     </para>
 	/// </remarks>
 	public static class PetPointBudget
 	{
@@ -39,11 +49,21 @@ namespace Faolan.GameServer.Combat
 
 		/// <summary>
 		///     Whether a pet costing <paramref name="cost" /> fits under <paramref name="cap" /> with
-		///     <paramref name="inUse" /> already out. A free pet always fits.
+		///     <paramref name="inUse" /> already out. A free pet always fits, and so does any pet when
+		///     <paramref name="cap" /> is null: the owner's data states no cap to hold it to.
 		/// </summary>
-		public static bool Fits(uint inUse, uint cost, int cap)
+		public static bool Fits(uint inUse, uint cost, int? cap)
 		{
-			return cost == 0 || inUse + cost <= Math.Max(cap, 0);
+			return cost == 0 || cap is not { } stated || inUse + cost <= Math.Max(stated, 0);
+		}
+
+		/// <summary>
+		///     The owner's cap from its stat totals: its <c>PetPoints</c> (0x1C8), or null when no source states one.
+		///     A stated 0 stays 0; only an absent stat is null.
+		/// </summary>
+		public static int? CapFrom(IReadOnlyDictionary<CharacterStatId, int> stats)
+		{
+			return stats.TryGetValue(CharacterStatId.PetPoints, out var cap) ? cap : null;
 		}
 	}
 

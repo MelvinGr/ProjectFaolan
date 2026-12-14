@@ -38,14 +38,19 @@ Archmagus, 11733 Arcanist, …) only identifies the creature. Measured over the 
 
 | triple | assigns | costs | creatures |
 |---|---:|---|---|
-| `(0,1,1)` | 14 | cost 1 ×14 | Blighted One, Corruptor, Harvester, Life-stealer, Mutilator, Necrotic Bomb |
-| `(0,2,2)` | 12 | cost 2 ×12 | Arcanist, Magus, Reaper |
-| `(0,4,2)` | 36 | cost 4 ×35, cost 1 ×1 | Archmagus, Blood Arcanist, *Demon Avenger* |
+| `(0,1,1)` | 567 | cost 1 ×567 | Blighted One, Corruptor, Harvester, Life-stealer, Mutilator, Necrotic Bomb |
+| `(0,2,2)` | 75 | cost 2 ×75 | Arcanist, Magus, Reaper |
+| `(0,4,2)` | 49 | cost 4 ×49 | Archmagus, Blood Arcanist, Cacodemon, Demon Avenger, Demon Familiar, Demon Warlord |
+| `(0,6,1)` | 2 | cost 6 ×2 | Slaughter Wraith |
+| `(0,0,0)` | 12 | cost 6 ×12 | Slaughter Wraith |
 
-`f2` equals the summoning spell's `SummonPointCost` on 61 of 62 resolved assigns. The exception is the report's own
-join (creature→cost by name, and several spells name one creature, so `Demon Avenger` picks up a cost-1 spell while
-retail assigns 4); the server reads `SummonPointCost` off the spell it actually cast. Sending a constant 2 makes
-every pet show as costing 2 (four cost-4 Blood Arcanists read as 8 rather than 16).
+705 of the shared corpus's 1,380 owner-assigns resolve to a creature with a costed summon spell, and `f2` equals that
+cost on all but the twelve `(0,0,0)` Slaughter Wraiths, which are not explained. The demons and Cacodemon carry
+`pointCost=1` in their RDB params, yet retail assigns every captured one at 4 (Avenger ×1, Familiar ×5, Warlord ×2,
+Cacodemon ×4), with a `PetPoints` stat of 4 to match, so `SummonPointCost` holds 4 for all five demons and
+Cacodemon; Demon Guardian and Demon Slave are not captured and follow the other demons. The server reads
+`SummonPointCost` off the spell it actually cast. Sending a constant 2 makes every pet show as costing 2 (four cost-4
+Blood Arcanists read as 8 rather than 16).
 
 `f3` is fitted: 1 on the cost-1 pets, 2 on both the cost-2 and the cost-4 ones, so over the three cost classes the
 corpus holds it reads as a coarse tier rather than a second copy of the cost. A cost-3 pet would decide it; the corpus
@@ -56,17 +61,20 @@ own social pets carry. `PetCodec` holds `CombatKind` / `SocialKind` for the fixe
 
 The cost is stated a second time, on the pet itself. Right after the owner-assign retail sends the pet a
 `StatUpdateIIR` with its current vitals and its cost among them, in stat-id order: `HealthCurrent` (0x1B), sometimes
-`Scale` (0x168), `PetPoints` (0x1C8), `StaminaCurrent` (0x1F8), `ManaCurrent` (0x1FA). Over the contributed
-necromancer captures (`xxx_mage-necromancer_*`, levels 1-25) the player's own pets carry it 393 times, 363 at 1 and
-30 at 0; the original corpus never caught one. `PetService.PetStatBlock` sends the four-stat form, since the per-spawn
-`Scale` is not modelled.
+`Scale` (0x168), `PetPoints` (0x1C8), `StaminaCurrent` (0x1F8), `ManaCurrent` (0x1FA). Over the shared corpus (data
+repo `e0b7701`, every dump streamed) 473 of the 477 owner-assigns of a necromancer's own pets are followed by one. Its
+stat list is only ever `1B,1C8,1F8,1FA` (145) or `1B,168,1C8,1F8,1FA` (328, `Scale` 102-107), and its `PetPoints`
+equals the assign's `f2` every time: 373 at 1, 53 at 0, 39 at 4 and 8 at 2. A social pet gets it too, at 0.
+`PetService.PetStatBlock` sends the four-stat form, since the per-spawn `Scale` is not modelled. Retail sends two more
+IIRs between the assign and the stat update, `6b87e316` and `f98e10b3`; neither is decoded, and the server sends
+neither.
 
 ## The pet-point cap
 
 The owner's cap is its own `PetPoints` stat, and only feats state it: the necromancer's auto-trained `Pet Mastery`
 ranks give 1-8 at levels 5, 5, 10, 10, 15, 15, 20, 20, so the ladder (`AutoTrainedFeatLadder`, which keeps the higher
 rank of a level) makes the cap 2 at level 5, 4 at 10, 6 at 15 and 8 at 20; the demonologist's `Demonologist` feat
-gives 4. The server never sends the owner's value — it is 0 in every captured login snapshot, the level-80
+gives 4. Every demon costs 4, so one demon fills a demonologist's cap. The server never sends the owner's value — it is 0 in every captured login snapshot, the level-80
 necromancer's included — because the client derives it from the same feats.
 
 The contributed captures bear the ladder out. Their necromancer summons 1-point Mutilators and Corruptors, and the
@@ -76,6 +84,12 @@ The client refuses an over-cap summon itself and seldom sends one. The server ho
 (`PetPointBudget`, checked by `CastService` at the cast's begin from `CharacterStatBonuses`): a summon that would go
 over it is answered with the begin echo and then an abort, which is how retail ends a cast that does not happen. A
 free pet always fits, and a dead pet no longer counts.
+
+The cap is held only where a feat states it. Other summons cost points with no `PetPoints` source in the data: the
+Dark Templar's `Unearthly Apprentice` (2/4/6/8 by rank) and four summons no class owns (`Cacodemon`, `Corrupt Soul`,
+`General of the Dead`, `Undead Champion: Slaughter Wraith`). Retail Dark Templars do summon the apprentice, so a
+missing source is not a cap of 0: such a summon goes through, and `PetService.HasPetPointsFor` logs a warning naming
+the class. Open work tracked in GitHub #135.
 
 ## Pets follow a zone change
 
