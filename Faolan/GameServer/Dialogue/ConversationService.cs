@@ -1131,7 +1131,8 @@ namespace Faolan.GameServer.Dialogue
 		///     Retail's quest givers always greet. Laranga opens with one of four lines in every capture, whatever the
 		///     player's progress, followed by the offers their state allows and "Goodbye!" (a level 1-10 barbarian
 		///     capture holds eight different menus of his). A lore or turn-in option is never borrowed this way, since it
-		///     speaks to a state the player may not be in; an offer is safe because the trim in
+		///     speaks to a state the player may not be in, unless it is on the NPC's greetings in every captured state
+		///     (<see cref="OnEveryState" />); an offer is safe because the trim in
 		///     <see cref="UnavailableOffersFor" /> removes it once taken, and a greeting whose offers are all taken still
 		///     greets with "Goodbye!". An offer <see cref="QuestOfferBand" /> does not judge counts as one the player
 		///     can take; one it judges must be within its band.
@@ -1160,6 +1161,7 @@ namespace Faolan.GameServer.Dialogue
 		internal static ConversationEntry? AnyStateGreeting(ConversationEntry[] eligible, IReadOnlyCollection<ConversationEdge> graph, IReadOnlySet<uint> held,
 			IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlyDictionary<uint, uint> judged, uint playerLevel, IReadOnlySet<uint>? followUps = null)
 		{
+			var everyState = OnEveryState(eligible);
 			ConversationEntry? best = null;
 			var bestOpen = -1;
 			foreach (var root in eligible.Where(r => r.ConditionGoalId == null))
@@ -1169,6 +1171,9 @@ namespace Faolan.GameServer.Dialogue
 				var fit = true;
 				foreach (var option in offered.Where(o => o != 0))
 				{
+					if (everyState.Contains(option))
+						continue;
+
 					if (OptionGrants(graph, option) is not { Count: > 0 } grants)
 					{
 						fit = false;
@@ -1198,6 +1203,30 @@ namespace Faolan.GameServer.Dialogue
 			}
 
 			return best;
+		}
+
+		/// <summary>
+		///     The options on every one of an NPC's greetings, when those greetings were captured under at least two
+		///     different quest states: options retail offers whatever the player's progress.
+		/// </summary>
+		/// <remarks>
+		///     Sancha's "Tell me of yourself." sits on all of her greetings - before Time to Pay, with The House of Lust
+		///     active, with Paranoia active, with Find the Missing Girl done - in every capture of her (a level 1-10
+		///     barbarian capture frame 38455, a level 10-13 one frame 75284, a level 17-18 one frame 22681). It leads to lore
+		///     and grants nothing, so it is neither an offer nor a turn-in, and a greeting that carries it is still one
+		///     retail serves past every captured state. One state alone cannot show that an option is independent of it.
+		/// </remarks>
+		internal static HashSet<uint> OnEveryState(ConversationEntry[] roots)
+		{
+			var greetings = roots.Where(r => r.ConditionGoalId == null).ToArray();
+			if (greetings.Select(r => (r.ConditionQuestId, r.ConditionQuestState)).Distinct().Count() < 2)
+				return [];
+
+			var common = OptionIdsOf(greetings[0].Node.ContentKey).ToHashSet();
+			foreach (var root in greetings.Skip(1))
+				common.IntersectWith(OptionIdsOf(root.Node.ContentKey));
+			common.Remove(0);
+			return common;
 		}
 
 		/// <summary>
