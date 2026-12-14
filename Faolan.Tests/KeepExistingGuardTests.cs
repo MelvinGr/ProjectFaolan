@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Importer.Captures;
 using Faolan.Importer.Cli;
 using Microsoft.EntityFrameworkCore;
 using Faolan.Tests.Support;
@@ -183,6 +184,71 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public async Task TheConversationsFold_DropsAMaplessRootForItsMappedTwin_AndADeletedRootWithNoTwinComesBack()
+		{
+			await WithDatabase(async db =>
+			{
+				var (greeting, other) = await SeedConversation(db);
+				db.ConversationEntries.AddRange(
+					Root(greeting, null),     // the map-less copy of ...
+					Root(greeting, MapOne),   // ... the greeting stored on the NPC's map
+					Root(other, null, ConversationTrigger.Approach));
+				await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+				db.ChangeTracker.Clear();
+				var log = new StringWriter();
+
+				await ImportRunner.RunAsync(Context(db, false, log), [new LambdaModule(async ctx =>
+				{
+					var (_, duplicates, _) = await ConversationImportOps.PlaceMaplessRoots(ctx.Db);
+					Assert.Equal(1, duplicates);
+					// A deletion no fold made: the root has no twin on a map, so the guard puts it back.
+					ctx.Db.ConversationEntries.Remove(await ctx.Db.ConversationEntries.SingleAsync(e => e.NodeId == other));
+					await ctx.Db.SaveChangesAsync();
+				})]);
+
+				var roots = await Roots(db);
+				Assert.Equal([(greeting, ConversationTrigger.Talk, MapOne, null), (other, ConversationTrigger.Approach, null, null)], roots);
+				Assert.Matches(@"ConversationEntries: 1 row\(s\) moved to the key their MapId gave them", log.ToString());
+				Assert.Matches(@"ConversationEntries\s+1 row\(s\) the modules deleted, put back", log.ToString());
+			});
+		}
+
+		[Fact]
+		public async Task AMaplessRoot_ComesBack_WhenTheMappedRowDiffersInGateOrScreen()
+		{
+			await WithDatabase(async db =>
+			{
+				var (greeting, other) = await SeedConversation(db);
+				db.ConversationEntries.AddRange(
+					Root(greeting, null),
+					Root(greeting, null, repeat: true),
+					Root(greeting, null, ConversationTrigger.Approach));
+				await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+				db.ChangeTracker.Clear();
+
+				await ImportRunner.RunAsync(Context(db, false), [new LambdaModule(async ctx =>
+				{
+					ctx.Db.ConversationEntries.RemoveRange(await ctx.Db.ConversationEntries.ToListAsync());
+					ctx.Db.ConversationEntries.AddRange(
+						Root(greeting, MapOne),                                    // the first root, moved: not put back
+						Root(greeting, MapOne, repeat: false),                     // another gate than the repeat greeting's
+						Root(other, MapOne, ConversationTrigger.Approach));        // another screen than the approach root's
+					await ctx.Db.SaveChangesAsync();
+				})]);
+
+				var roots = await Roots(db);
+				Assert.Equal(
+				[
+					(greeting, ConversationTrigger.Talk, MapOne, null),
+					(greeting, ConversationTrigger.Talk, MapOne, false),
+					(greeting, ConversationTrigger.Talk, null, true),
+					(greeting, ConversationTrigger.Approach, null, null),
+					(other, ConversationTrigger.Approach, MapOne, null)
+				], roots);
+			});
+		}
+
+		[Fact]
 		public async Task ColumnRules_NameGuardedColumnsThatExist()
 		{
 			await WithDatabase(async db =>
@@ -194,6 +260,13 @@ namespace Faolan.Tests
 					Assert.Contains(table, guard.Tables);
 					Assert.Contains(db.Model.GetEntityTypes().Where(e => e.GetTableName() == table).SelectMany(e => e.GetProperties()),
 						p => p.GetColumnName() == column);
+				}
+
+				foreach (var (table, rule) in KeepExistingGuard.RowRules)
+				{
+					Assert.Contains(table, guard.Tables);
+					var columns = db.Model.GetEntityTypes().Where(e => e.GetTableName() == table).SelectMany(e => e.GetProperties()).Select(p => p.GetColumnName()).ToList();
+					Assert.All(rule.Same.Append(rule.Column), c => Assert.Contains(c, columns));
 				}
 
 				await guard.RestoreAsync(TextWriter.Null);
@@ -223,6 +296,39 @@ namespace Faolan.Tests
 				await body(ctx);
 				return new ImportResult("done");
 			}
+		}
+
+		private const uint MapOne = 1;
+		private const uint Npc = 9;
+
+		/// <summary>An NPC on one map with two screens: the greeting a root opens, and another.</summary>
+		private static async Task<(uint Greeting, uint Other)> SeedConversation(DatabaseContext db)
+		{
+			db.Maps.Add(new Map { Id = MapOne, Name = "Map" });
+			db.NpcTemplates.Add(new NpcTemplate { TemplateId = Npc, Name = "Guard" });
+			db.NpcSpawns.Add(new NpcSpawn { Id = NpcSpawn.ComputeId(MapOne, 0, 0, 0, null), MapId = MapOne, NpcTemplateId = Npc });
+			var greeting = new ConversationNode { NpcName = "Guard", NpcTemplateId = Npc, ContentKey = "greeting" };
+			var other = new ConversationNode { NpcName = "Guard", NpcTemplateId = Npc, ContentKey = "other" };
+			greeting.Id = greeting.ComputeId();
+			other.Id = other.ComputeId();
+			db.ConversationNodes.AddRange(greeting, other);
+			await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+			return (greeting.Id, other.Id);
+		}
+
+		private static ConversationEntry Root(uint node, uint? map, ConversationTrigger trigger = ConversationTrigger.Talk, bool? repeat = null)
+		{
+			var root = new ConversationEntry { NpcName = "Guard", NpcTemplateId = Npc, Trigger = trigger, RepeatGreeting = repeat, MapId = map, NodeId = node };
+			root.Id = root.ComputeId();
+			return root;
+		}
+
+		private static async Task<HashSet<(uint Node, ConversationTrigger Trigger, uint? Map, bool? Repeat)>> Roots(DatabaseContext db)
+		{
+			db.ChangeTracker.Clear();
+			var roots = await db.ConversationEntries.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
+			Assert.All(roots, r => Assert.Equal(r.ComputeId(), r.Id));
+			return roots.Select(r => (r.NodeId, r.Trigger, r.MapId, r.RepeatGreeting)).ToHashSet();
 		}
 
 		private static async Task Seed(DatabaseContext db)

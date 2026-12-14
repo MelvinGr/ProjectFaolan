@@ -306,11 +306,13 @@ was captured on: `ConversationExtractor` follows the playfield markers (`Playfie
 stamps every walk with the map it opened on, and the merge, the conflict split and the fold all key on it, so a day
 and a night greeting are two roots rather than a conflict for the quest split to settle with an invented gate.
 
-A walk that saw no playfield marker yields a map-less root. For an NPC spawned on two or more maps, the conversations
-module then places those roots (`ConversationImportOps.PlaceMaplessRoots`): onto the map of a mapped root of the same
-NPC and trigger that opens the same screen (dropping the map-less copy), or onto the map the gating quest's line
-names, directly or through its region (Tortage daytime / nighttime); a root nothing places stays map-less and answers
-on every map.
+A walk that saw no playfield marker yields a map-less root. A map-less root whose twin (same NPC, trigger, gate and
+screen) is stored on every map its NPC stands on is dropped, whatever the number of maps, and an append that captures a
+stored map-less root on a map moves it there (`ConversationImportOps.AppendConversations`). For an NPC spawned on two
+or more maps, the conversations module then places the rest (`ConversationImportOps.PlaceMaplessRoots`): onto the map
+of a mapped root of the same NPC and trigger that opens the same screen (dropping the map-less copy), or onto the map
+the gating quest's line names, directly or through its region (Tortage daytime / nighttime); a root nothing places
+stays map-less and answers on every map.
 
 At run time `ConversationService.EligibleRoots` keeps the roots captured on the player's map plus the map-less ones,
 and a root naming the map replaces a map-less root under the same gate, before the quest and greeting-count gates

@@ -160,7 +160,7 @@ namespace Faolan.Importer.Captures
 		}
 
 		/// <summary>
-		///     Adds the dialogue a set of captures holds to a populated graph without deleting or changing a stored row:
+		///     Adds the dialogue a set of captures holds to a populated graph without changing a stored row:
 		///     the walks are folded on their own, and each screen, branch and root is inserted only where its derived id
 		///     is not stored yet.
 		/// </summary>
@@ -175,6 +175,9 @@ namespace Faolan.Importer.Captures
 		///     A disagreement this harvest cannot settle keeps the stored row: a branch or root whose id is stored with
 		///     another target, or a screen whose new capture holds more packets than the stored one. Each is counted in
 		///     the report, never applied, so a hand-verified row is never touched.
+		///     The one stored row it replaces is a map-less root whose twin (same NPC, trigger, gate and screen) this
+		///     harvest captured on a map: the map joins the derived id, so the root moves to the mapped id instead of a
+		///     second row keeping the greeting live on every map.
 		/// </remarks>
 		public static async Task<ConversationImportResult> AppendConversations(DatabaseContext db, List<ConversationWalk> conversations)
 		{
@@ -289,6 +292,7 @@ namespace Faolan.Importer.Captures
 			var entries = 0;
 			var entryConflicts = 0;
 			var entriesDangling = 0;
+			var rekeyed = 0;
 			foreach (var e in graph.Entries)
 			{
 				if (ambiguousIds.Contains(e.NodeId))
@@ -328,6 +332,21 @@ namespace Faolan.Importer.Captures
 				});
 				storedEntries[id] = e.NodeId;
 				entries++;
+
+				// A stored map-less root with this one's gate on the same screen is this greeting, harvested before its map
+				// was recorded: the capture now names the map, so the root moves there rather than standing beside it on
+				// every map (the strongest evidence PlaceMaplessRoots takes; KeepExistingGuard.RowRules accepts the move).
+				if (e.MapId != null)
+				{
+					var mapless = ConversationEntry.ComputeId(e.NpcTemplateId, e.Trigger, e.TriggerWorldObjectId, e.ConditionQuestId, e.ConditionQuestState, e.RequiresRepeatGreeting);
+					if (storedEntries.TryGetValue(mapless, out var maplessNode) && maplessNode == e.NodeId &&
+						await db.ConversationEntries.FindAsync(mapless) is { MapId: null, ConditionGoalId: null } twin)
+					{
+						db.ConversationEntries.Remove(twin);
+						storedEntries.Remove(mapless);
+						rekeyed++;
+					}
+				}
 			}
 
 			await db.SaveChangesAsync();
@@ -339,6 +358,8 @@ namespace Faolan.Importer.Captures
 				graph.Report.Add($"append: {richer} stored screen(s) have fewer packets than this harvest - kept as stored");
 			if (edgeConflicts + entryConflicts > 0)
 				graph.Report.Add($"append: {edgeConflicts} branch(es) and {entryConflicts} root(s) are stored with another target - kept as stored");
+			if (rekeyed > 0)
+				graph.Report.Add($"append: {rekeyed} stored map-less root(s) replaced by the same root this harvest places on a map");
 			if (edgesDangling + entriesDangling > 0)
 				graph.Report.Add($"append: {edgesDangling} branch(es) and {entriesDangling} root(s) point at a screen that is not stored - dropped");
 
@@ -392,7 +413,8 @@ namespace Faolan.Importer.Captures
 		/// </summary>
 		/// <summary>
 		///     Gives a map to the stored roots that have none, for an NPC type that stands on more than one map, where the
-		///     evidence settles which.
+		///     evidence settles which, and drops a map-less root whose twins on a map already cover every map its NPC
+		///     stands on.
 		/// </summary>
 		/// <remarks>
 		///     <para>
@@ -410,7 +432,10 @@ namespace Faolan.Importer.Captures
 		///         </item>
 		///     </list>
 		///     A root neither settles keeps no map. Re-keying a root changes its derived id, so it is removed and added
-		///     back; where the map-tagged copy already exists the map-less one is simply removed.
+		///     back; where the map-tagged copy already exists the map-less one is simply removed. A map-less root whose
+		///     twin (same NPC, trigger, gate and screen) is stored on each map the NPC stands on is removed whatever the
+		///     number of maps: an NPC on one map greets from its mapped root there, and the copy would only stand beside
+		///     it. The guard accepts each of these as a move, not a deletion (KeepExistingGuard.RowRules).
 		/// </remarks>
 		public static async Task<(int Placed, int Duplicates, int Left)> PlaceMaplessRoots(DatabaseContext db)
 		{
@@ -430,7 +455,21 @@ namespace Faolan.Importer.Captures
 			int placed = 0, duplicates = 0, left = 0;
 			foreach (var e in all.Where(e => e.MapId == null).ToList())
 			{
-				if (!mapsByTemplate.TryGetValue(e.NpcTemplateId, out var maps) || maps.Count < 2)
+				if (!mapsByTemplate.TryGetValue(e.NpcTemplateId, out var maps))
+					continue;
+
+				// Its twin on a map - the same root, gate and screen - stands on every map the NPC does: the map-less copy
+				// adds nothing anywhere, whatever the number of maps.
+				var twinMaps = all.Where(o => o.MapId != null && o.NodeId == e.NodeId && IsTwin(o, e)).Select(o => o.MapId!.Value).ToHashSet();
+				if (twinMaps.Count > 0 && maps.IsSubsetOf(twinMaps))
+				{
+					db.ConversationEntries.Remove(e);
+					ids.Remove(e.Id);
+					duplicates++;
+					continue;
+				}
+
+				if (maps.Count < 2)
 					continue;
 
 				uint? map = null;
@@ -483,6 +522,12 @@ namespace Faolan.Importer.Captures
 
 			await db.SaveChangesAsync();
 			return (placed, duplicates, left);
+
+			// The same root but for the map: every column of the derived id other than MapId.
+			static bool IsTwin(ConversationEntry a, ConversationEntry b) =>
+				a.NpcTemplateId == b.NpcTemplateId && a.Trigger == b.Trigger && a.TriggerWorldObjectId == b.TriggerWorldObjectId &&
+				a.ConditionQuestId == b.ConditionQuestId && a.ConditionQuestState == b.ConditionQuestState &&
+				a.ConditionGoalId == b.ConditionGoalId && a.RepeatGreeting == b.RepeatGreeting;
 		}
 
 		public sealed record ConversationImportResult(int Nodes, int Edges, int Entries, int Protected, List<string> Report);

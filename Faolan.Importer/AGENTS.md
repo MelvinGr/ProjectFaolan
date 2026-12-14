@@ -33,7 +33,10 @@ a run adds rows and fills empty fields, and puts back every content value or row
 module's own "replace" logic is inert without `--allow-overwrite`, and a fix to an extractor does not reach stored
 rows until it is re-run with it. A new column whose importer defines empty or order itself (a sentinel below which
 the value means "absent", a minimum over evidence) needs an entry in `KeepExistingGuard.Rules`, or the guard treats
-the first stored value as a fact and puts it back over every correction.
+the first stored value as a fact and puts it back over every correction. Likewise a module that moves a stored row
+to a new derived key (filling a column the key is derived from) needs a `KeepExistingGuard.RowRules` entry, or the
+guard reads the move as a deletion, puts the old row back, and the table keeps both: the conversations root fold is
+the case, where a map-less root beside its mapped twin keeps the greeting live on every map the NPC stands on.
 
 **An overwrite of `npcs` wipes the stamps later modules write.** `NpcSpawn` has a derived id, so
 `--only npcs --mode overwrite --allow-overwrite` re-creates every spawn and leaves the `npc-placements` and
