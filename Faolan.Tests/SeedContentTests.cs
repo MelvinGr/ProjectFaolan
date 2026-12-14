@@ -1280,6 +1280,48 @@ namespace Faolan.Tests
 		// Also gates the mode: two classes cannot share one zone copy of a playfield whose population differs by class,
 		// so a class-specific map has to be Solo. Shared would hand the second entrant whichever class's copy the first
 		// one caused to be built.
+		// The night playfields are single-player destiny areas: no other player is ever placed in your copy of night
+		// Tortage (the Thirsty Dog Inn included, which is a same-playfield door inside it) or any other city's night.
+		// Retail's own PlayfieldProxy carries the personal-owner type 2 on City of Tortage Night (4022), its End Battle
+		// (4030) and Khemi Night (3011); the rest of the night maps are the same story instance in other cities.
+		[Fact]
+		public async Task EveryNightMap_IsSolo()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var maps = await db.Maps.AsNoTracking().ToListAsync(ct);
+			var night = maps.Where(m => m.Name.EndsWith(" Night") || m.Id == 4030).ToList();
+			Assert.Contains(night, m => m.Id == 4022);
+
+			var notSolo = night.Where(m => m.InstanceMode != MapInstanceMode.Solo).Select(m => $"{m.Id} {m.Name} ({m.InstanceMode})").ToList();
+			Assert.True(notSolo.Count == 0, $"Night map(s) not instanced Solo: {string.Join(", ", notSolo)}");
+		}
+
+		// A door retail answers with the ACG bind box ("this instance will be bound to you") leads into a personal copy:
+		// each captured entry minted a fresh instance number. The client data carries no single-player marker - the
+		// playfield description's PlayfieldFlags is 0 or absent on every private map - so the door is the evidence, and
+		// every map one leads to has to be Solo.
+		[Fact]
+		public async Task EveryAcgDoorDestination_IsSolo()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var destinations = await db
+				.WorldObjects.Where(o => o.DestinationPlayfieldClass != null && o.DestinationPlayfieldClass != 0 && o.DestinationMapId != null)
+				.Select(o => o.DestinationMapId!.Value)
+				.Distinct()
+				.ToListAsync(ct);
+			Assert.NotEmpty(destinations);
+
+			var notSolo = await db
+				.Maps.Where(m => destinations.Contains(m.Id) && m.InstanceMode != MapInstanceMode.Solo)
+				.Select(m => $"{m.Id} {m.Name} ({m.InstanceMode})")
+				.ToListAsync(ct);
+			Assert.True(notSolo.Count == 0, $"ACG door destination(s) not instanced Solo: {string.Join(", ", notSolo)}");
+		}
+
 		[Fact]
 		public async Task EveryClassSpecificMap_IsSoloAndFullyAttributed()
 		{
