@@ -35,8 +35,10 @@ namespace Faolan.GameServer.Combat
 	///         that procs on a fatality is an imported row rather than an edit to this file.
 	///     </para>
 	///     <para>
-	///         The roll is the client's own: RDB 1010219 gives <c>fatalitychance</c> as a percent, tiered by
-	///         <c>minlevel</c> - see <see cref="FatalityChancePercent" />.
+	///         The roll is the rate retail shows for the kind of killing blow: <see cref="MeleeChancePercent" /> on a
+	///         killing combo finisher, <see cref="SpellChancePercent" /> on a killing spell. Nothing else rolls. Both
+	///         are measured, not stated by the client, so re-run <c>--report fatality-rate</c> and retune them as the
+	///         capture corpus grows.
 	///     </para>
 	///     <para>
 	///         A melee fatality starts earlier, at the killing combo finisher's ack, because that is where the client
@@ -85,62 +87,64 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     How often a killing blow is a fatality.
+		///     The chance a killing combo finisher is a fatality: 213 of 1,444 finisher kills in the retail corpus (14.8%,
+		///     95% CI 13.0-16.7%; <c>--report fatality-rate</c>).
 		/// </summary>
 		/// <remarks>
 		///     <para>
-		///         Retail gates it on the client's fatality groups (RDB 1010219): each <c>fatalitygroup</c> lists
-		///         <c>fatality</c> entries whose <c>fatalitychance</c> is a straight percent. Across the 58 groups and
-		///         205 real entries (3 dev rows at 9980% excluded) <c>minlevel</c> maps onto chance exactly:
+		///         The rate is flat. Killer levels 1-4, 5-9, 10-19 and 20-29 run 14.3%, 14.0%, 14.6% and 14.1%, and a
+		///         victim at, 1-3, 4-6 or 7+ levels below the killer runs 14.3%, 16.1%, 11.9% and 19.8%. Level 80 runs
+		///         26/137 (19%), which is not distinguishable from 15% at that sample. The corpus has no kills between
+		///         levels 30 and 79.
 		///     </para>
-		///     <code>
-		///     minlevel  1 -> 5%     minlevel 30 -> 15%     minlevel 80 -> 30%
-		///     minlevel  5 -> 10%    minlevel 40/60 -> 20%
-		///     </code>
 		///     <para>
-		///         So the best a character qualifies for rises with level, which is what this returns. The group is
-		///         chosen by <c>criteria</c> (weapon or stance: 23 = 1H-Sword family, 24 = 1H-Axe, 27 = stealth 1hb,
-		///         30 = stealth dual-dagger, ...), which only picks which animation plays - client-side either way -
-		///         and the captures show casters getting fatalities with no weapon group at all. Level alone drives the
-		///         roll.
+		///         The client's fatality groups (RDB 1010219) carry a <c>fatalitychance</c> per entry, tiered by
+		///         <c>minlevel</c> (1 -> 5%, 5 -> 10%, 30 -> 15%, 40/60 -> 20%, 80 -> 30%). That is not the roll: levels
+		///         1-29 fire at 15% straight through the 5% and 10% tiers, and level 80 rejects 30%.
+		///     </para>
+		///     <para>
+		///         Only a finisher rolls. Retail's 371 kills by a plain swing, an earlier combo step or an unarmed swing
+		///         carry no fatality, and every one of the 213 executions is named in a finisher's ack.
 		///     </para>
 		/// </remarks>
-		public static int FatalityChancePercent(uint level)
-		{
-			return level switch
-			{
-				>= 80 => 30,
-				>= 40 => 20,
-				>= 30 => 15,
-				>= 5 => 10,
-				_ => 5
-			};
-		}
+		public const int MeleeChancePercent = 15;
 
 		/// <summary>
-		///     A killing blow landed: rolls the fatality chance for the killer's level and, when it hits, emits the
-		///     burst on the killer (both Fatality buffs) plus whatever the killer's own live buffs arm on a fatality.
+		///     The chance a killing spell (the player's own cast, area effect or damage-over-time tick) is a fatality: 127
+		///     of 476 spell kills in the retail corpus (26.7%, 95% CI 22.9-30.8%; <c>--report fatality-rate</c>).
+		/// </summary>
+		/// <remarks>
+		///     The rate is flat over the level gap (22.1%, 29.9%, 25% and 23.8% for a victim at, 1-3, 4-6 and 7+ levels
+		///     below) and over killer level (27.6% at 1-29, 22.4% at 80). It does vary by caster: the Priest of Mitra's
+		///     3145430 runs 9/63 (14%) against about 30% for the necromancer's and demonologist's main nukes. That is too
+		///     few kills to model per class. A pet's kill is not a spell kill: retail's 1,908 kills by someone else's blow,
+		///     mostly pets, carry 7 fatalities.
+		/// </remarks>
+		public const int SpellChancePercent = 27;
+
+		/// <summary>
+		///     A spell killed an NPC: rolls <see cref="SpellChancePercent" /> and, when it hits, emits the burst on the
+		///     killer (both Fatality buffs) plus whatever the killer's own live buffs arm on a fatality.
 		/// </summary>
 		/// <param name="killerEntity">
 		///     Carries those buffs - the proc reads the killer's state, never the corpse's.
 		/// </param>
 		public async Task OnKill(INetworkClient killer, WorldEntity? killerEntity, WorldEntity victim)
 		{
-			var chance = FatalityChancePercent(killer.Session.Character.Level);
-			if (Random.Shared.Next(100) >= chance)
+			if (Random.Shared.Next(100) >= SpellChancePercent)
 				return;
 
 			await EmitBurst(killer, killerEntity, victim);
 		}
 
 		/// <summary>
-		///     Whether a killing combo finisher is a fatality, and which execution it plays: the level's chance, then a
-		///     finisher the wielded weapons and the level qualify for (<see cref="FatalityGroups.Choose" />). Null for an
-		///     ordinary kill, and always for a wielder no group covers.
+		///     Whether a killing combo finisher is a fatality, and which execution it plays: <see cref="MeleeChancePercent" />,
+		///     then a finisher the wielded weapons and the level qualify for (<see cref="FatalityGroups.Choose" />). Null
+		///     for an ordinary kill, and always for a wielder no group covers.
 		/// </summary>
 		public async Task<FatalityGroups.Pick?> ChooseMelee(uint level, Sex sex, uint? mainHandCategory, uint? offHandCategory, Random random)
 		{
-			if (_groups == null || random.Next(100) >= FatalityChancePercent(level))
+			if (_groups == null || random.Next(100) >= MeleeChancePercent)
 				return null;
 
 			return (await _groups.Value).Choose(mainHandCategory, offHandCategory, level, sex, random);

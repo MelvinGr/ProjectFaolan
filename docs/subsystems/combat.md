@@ -1718,12 +1718,12 @@ finishers) are drawn. The stealth, class-exclusive, Khitai and scripted groups n
 model. A killer with no world entity gets an ordinary kill rather than an execution, because the corpse has to be
 posed at the killer's position.
 
-`CombatService.AnnounceFatality` rolls it on a lethal finisher (`FatalityService.ChooseMelee`: the level's chance,
+`CombatService.AnnounceFatality` rolls it on a lethal finisher (`FatalityService.ChooseMelee`: the finisher chance,
 then a group and entry). Lethal counts the finisher's whole damage: its swing and its combo spell, which
 `ComboFinisher.RollDamage` rolls before the ack and `ComboFinisher.Deliver` then lands, since on this server the spell
 carries most of a finisher's damage. It then sends the first frame and marks the victim `WorldEntity.BeingExecuted`,
 which keeps the world tick and every other hit off it; `ScheduleFatalityKill` lands the blow and the burst after the delay. A melee
-kill that was not announced is an ordinary death: the burst-only roll is for spell kills.
+kill that was not announced is an ordinary death: the burst-only roll is for spell kills, and a pet's kill never rolls.
 
 **Frozen Hatred's pet.** The necro spell `4377207` applies buff `4377209`, and its tooltip reads: *"When you
 or your group perform a fatality and this buff is active, the Frozen Hatred pet appears and is under your control
@@ -1732,16 +1732,43 @@ seconds. This timer is capped at 5 minutes."* That is implemented as `SummonTime
 `WorldEntity.DespawnAt`, which the tick fades (`TimedDespawn`) — one field carrying both the lifetime and its
 extension, clamped to the cap. The pet is NPC template **14580 "Frozen Hatred"**.
 
-**The roll comes from the client's data.** RDB **1010219** holds 58 `<fatalitygroup criteria="…">` records with 205
-real `<fatality fatalitychance="N" minlevel="M" …/>` entries (plus 3 dev rows at 9980%). `fatalitychance` is a
-straight **percent**, and its tiers map 1:1 onto `minlevel`:
+**The roll is retail's rate per kind of killing blow.** `--report fatality-rate` classifies every NPC death in the
+corpus by the blow that landed it and pairs each fatality burst with its death (347 of 353 pair):
+
+| killing blow | kills | fatal | rate | 95% CI |
+|---|---|---|---|---|
+| combo finisher | 1444 | 213 | 14.8% | 13.0–16.7% |
+| earlier combo step | 95 | 0 | 0% | 0–3.9% |
+| plain swing | 236 | 0 | 0% | 0–1.6% |
+| unarmed | 40 | 0 | 0% | 0–8.8% |
+| spell (cast, area effect, DoT tick) | 476 | 127 | 26.7% | 22.9–30.8% |
+| someone else's blow, mostly pets | 1908 | 7 | 0.4% | 0.2–0.8% |
+
+Both rates are flat. Finisher kills run 14.3%, 14.0%, 14.6% and 14.1% at killer levels 1–4, 5–9, 10–19 and 20–29.
+By level gap (killer minus victim, all levels) they run 14.3% at ≤0, 16.1% at 1–3, 11.9% at 4–6 and 19.8% at 7+.
+Spell kills run 22.1%, 29.9%, 25% and 23.8% over the same gaps. Level 80 runs 19% on finishers (26 / 137) and 22% on
+spells (19 / 85), within the sample of the lower levels. The corpus has no kills between levels 30 and 79.
+
+So `FatalityService.MeleeChancePercent` is 15 and `FatalityService.SpellChancePercent` is 27, gated by
+`FatalityBurstTests`. A pet's kill does not roll.
+
+RDB **1010219**'s `fatalitychance` is not the roll. Its 58 `<fatalitygroup criteria="…">` records carry 205 real
+`<fatality fatalitychance="N" minlevel="M" …/>` entries, plus 3 dev rows at 9980%. The value is a percent, tiered by
+`minlevel`:
 
 | minlevel | 1 | 5 | 30 | 40 | 60 | 80 |
 |---|---|---|---|---|---|---|
 | fatalitychance | 5% | 10% | 15% | 20% | 20% | 30% |
 
-so a character rolls the best tier its level qualifies for — `FatalityService.FatalityChancePercent`, gated by
-`FatalityBurstTests`.
+Retail fires at 15% straight through the 5% and 10% tiers, and level 80's 26 / 137 rejects 30%. Retail never states
+the chance on the wire: the client's `FatalityChance` (0x177) and `SpellFatalityChance` (0x17C) stats are in no
+snapshot.
+
+The spell rate does vary by caster. The Priest of Mitra's 3145430 runs 9 / 63 (14%), against about 30% for the
+necromancer's and demonologist's main nukes. There are too few kills to model that per class.
+
+The rates are measured, not stated by the client, so re-run `--report fatality-rate` and retune both constants as the
+capture corpus grows.
 
 **The animation is client-side — the server's only lever is order.** Three things the corpus establishes:
 
