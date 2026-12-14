@@ -170,9 +170,22 @@ Knockback"** (`0x10B1A6`) on the attacker as a self-marker. Both are sent. Retai
 flight (its swing record again under seq 0x0007), sends `Recently Impaired` and `DispatchAddSpellResistance
 [0x1AB][0x64]` on a player victim, and a `Mount = 0` stat update on every victim; none of those are sent.
 
-A knocked-back NPC is held for the slide (`WorldEntity.KnockbackHoldSeconds`): it neither moves nor swings, since a
-fresh `MoveTask` would replace the slide on the client. Retail's victims send nothing of their own for at least
-0.8 s [V3: KnockbackSequenceTests.NpcVictim_GetsStopSlideAndStagger_AndNoSetPos].
+A knocked-back NPC is down until it is back on its feet (`WorldEntity.KnockbackHoldSeconds`, set from
+`KnockbackActionSet.DownSeconds`): it neither moves, swings nor casts, and a cast it was winding up is called off. The
+down time is the median delay from the forced move to the victim's first move or new seq-4 behaviour (attacks
+included) over the captured NPC knockbacks:
+
+| Body | Knockbacks | Median down time | Held for |
+|---|---|---|---|
+| Humanoid | 584 | 4.03 s (clustered 4.03-4.07) | 4.0 s |
+| Creature rig | 129 | 2.07 s | 2.0 s |
+| Quadruped | 77 | 2.02 s | 2.0 s |
+
+[V3: KnockbackSequenceTests.NpcVictim_GetsStopSlideAndStagger_AndNoSetPos]
+
+A rooted creature (`WorldEntity.Rooted`, the Flesheater) is not knocked at all: the corpus has no move record of any
+kind for a Flesheater handle, so it is neither shoved nor put down and keeps fighting from its spawn
+[V3: KnockbackSequenceTests.RootedVictim_IsNotKnocked]. No capture shows a knockback landing on one, so we send no stagger either.
 
 ### Distance and direction
 

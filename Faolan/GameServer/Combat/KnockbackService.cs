@@ -52,13 +52,21 @@ namespace Faolan.GameServer.Combat
 		/// <param name="attacker">The client of the player who landed it, for the "Successful Knockback" marker.</param>
 		/// <returns>
 		///     False when the geometry is degenerate (source and victim on the same spot), the victim resists the shove
-		///     outright, or it is dead or mid-execution.
+		///     outright, it is dead or mid-execution, or it is a rooted creature.
 		/// </returns>
 		public async Task<bool> Knock(WorldEntity victim, Vector3 source, float? distance = null, INetworkClient? attacker = null)
 		{
 			// A corpse has nothing to stagger, and an execution victim is pinned to its killer's animation.
 			if (victim.IsDead || victim.BeingExecuted)
 				return false;
+
+			// A rooted creature (the Flesheater) stays where it grew: the corpus has no move record of any kind for one,
+			// a knockback slide included, so it is neither shoved nor put down and keeps fighting from its spot.
+			if (victim.Rooted)
+			{
+				_logger.LogInformation("Knockback: {Victim} is rooted and not displaced.", victim.Name);
+				return false;
+			}
 
 			// Read the victim's own resistance rather than assuming none - the stat exists (0x040D) and this is the
 			// one place that consults it. It is normally absent, in which case ResistanceScale returns 1.
@@ -113,8 +121,9 @@ namespace Faolan.GameServer.Combat
 		///     <para>
 		///         Every record goes to the victim's own client and to every player whose client holds its handle: a
 		///         viewer who missed the slide would see it teleport. The model position is advanced at once, so interest,
-		///         aggro and the next move agree with where the victim now is, and an NPC is held for the slide
-		///         (<see cref="WorldEntity.KnockbackHoldSeconds" />) because any move of its own would replace it.
+		///         aggro and the next move agree with where the victim now is, and an NPC is held until it is back on its feet
+		///         (<see cref="WorldEntity.KnockbackHoldSeconds" />, the body's <see cref="KnockbackActionSet.DownSeconds" />):
+		///         it neither moves nor attacks while down, and any move of its own would cut the slide short.
 		///     </para>
 		///     <para>
 		///         The SetPos is what made the slide a warp when it went out with it: the client snaps to a SetPos at once.
@@ -145,7 +154,7 @@ namespace Faolan.GameServer.Combat
 
 			victim.Position = to;
 			if (!victim.IsPlayer)
-				victim.KnockbackHoldSeconds = Knockback.SlideSeconds;
+				victim.KnockbackHoldSeconds = actions.DownSeconds;
 
 			await SendToWatchers(victim, records);
 			_logger.LogInformation("Knockback: {Victim} shoved {Distance:F2} units from {From} to {To}.", victim.Name, Vector3.Distance(from, to), from, to);
