@@ -802,10 +802,20 @@ namespace Faolan.GameServer.Combat
 			return true;
 		}
 
-		/// <summary>Sends one record of a shot to the shooter.</summary>
-		private static Task SendShotRecord(INetworkClient client, BehaviorControlCenterIIR record)
+		/// <summary>
+		///     Sends one record of a shot to the shooter and to every player who can see them. Viewers need both records
+		///     as much as the shooter does: given the begin alone, their client holds the shooter mid-draw.
+		/// </summary>
+		/// <remarks>
+		///     Retail sends a bystander the shooter's own records, begin and complete, result block and all: the dumps
+		///     carry 5,254 begins and 5,125 completes of Combat:Ranged whose actor is another player than the one
+		///     capturing (Captchabarb fr63739 -> fr63749 among them), shaped like the shooter's own.
+		/// </remarks>
+		private async Task SendShotRecord(INetworkClient client, BehaviorControlCenterIIR record)
 		{
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(record));
+			var body = BehaviorControlCenterCodec.Build(record);
+			await SendWorldPacket(client, body);
+			await _outbound.BroadcastBehaviorToViewers(client, body);
 		}
 
 		/// <summary>

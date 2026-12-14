@@ -282,6 +282,9 @@ namespace Faolan.GameServer.Behavior
 						var finisherDamage = combo is { IsFinisher: true } ? await _comboFinisher.RollDamage(client, combo) : 0;
 						await _combat.SendRangedAttackResponse(client, rawPayload, args.Target?.Instance ?? 0, args.ActivationTime, combo, finisherDamage,
 							combo is { IsFinisher: true } ? victim => _comboFinisher.Deliver(client, combo, victim) : null);
+						// The shot sends its own begin and complete to the viewers; the generic relay would add a third,
+						// bare begin that never completes.
+						absorbed = true;
 
 						break;
 					}

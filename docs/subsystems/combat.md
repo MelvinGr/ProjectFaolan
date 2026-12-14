@@ -70,7 +70,9 @@ See also `docs/re/quests-and-combat.md`.
    and states `K1` by direction (`0xC9` -> 2, `0xCA` -> 1, `0xCB` -> 3 on all 40 captured ranged results). A shot that
    reaches nobody is still a pair, with no result and the request's target dropped from the args; a combo shot sets
    bit 5 of word 2, states outcome 7, and its complete carries `anim_random`. Retail's complete lands 0.79 s after a
-   plain shot (activation 81) and 1.32 s after a combo shot (activation 135).
+   plain shot (activation 81) and 1.32 s after a combo shot (activation 135). Every viewer gets both records too, not
+   the generic relay's lone echo: retail sends a bystander the shooter's own begin and complete (5,254 and 5,125 such
+   records in the dumps), and a viewer given the begin alone sees the shooter frozen mid-draw.
    [V3: RangedShotAckTests.PlainShot_MatchesCapture]
    [V3: RangedShotAckTests.ShotThatReachesNobody_IsStillAPair_WithNoResultAndNoTarget]
    [V3: RangedShotAckTests.ComboShot_MatchesCapture_AndItsCompleteCarriesAnimRandom]
