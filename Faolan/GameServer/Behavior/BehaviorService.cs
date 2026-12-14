@@ -230,7 +230,9 @@ namespace Faolan.GameServer.Behavior
 
 					case BehaviorId.MagicAttack:
 					{
-						await _cast.HandleCast(client, rawPayload, args, behaviorType, target, actionTrailer);
+						// A cast begin relays itself, ahead of its own complete; see CastService.HandleCast.
+						if (await _cast.HandleCast(client, rawPayload, args, behaviorType, target, actionTrailer))
+							absorbed = true;
 
 						break;
 					}

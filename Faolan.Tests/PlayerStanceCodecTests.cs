@@ -103,6 +103,35 @@ namespace Faolan.Tests
 			Assert.Equal(Bytes(hex), BehaviorControlCenterCodec.Build(BehaviorAnimations.CombatStance(actor, draw ? pair.Draw : pair.Sheathe, phase, draw)));
 		}
 
+		// A race dance's cast ends with two Transition records under one command number: the seq-0x0010 prepare (timing
+		// 100/100, zero tail) and the begin into the dance stance, tail (stance, idle). Cimmerian on the 1-10 barbarian
+		// (f67780/f67781), Aquilonian on the 1-5 priest of Mitra (f16056/f16057), Stygian on the multiclass punches
+		// capture (f5787/f5788), Khitan on the multiclass level21-80_a capture (f39249/f39251).
+		[Theory]
+		[InlineData(4307375u, 0x0131B54Fu, 0x0Fu, "642CD3D60000C3500131B54F0010000000010000000E08A2AA0E180F28083000586460640000000000000000000000000000000000000000",
+			"642CD3D60000C3500131B54F0004000000010000000C08A2AA0E180F28083000604F0000005E00000001000000000000000000000000")]
+		[InlineData(4307373u, 0x0131B5E2u, 0x12Cu, "642CD3D60000C3500131B5E20010000000010000000F08E7A50B18AC0228083000586460640000000000000000000000000000000000000000",
+			"642CD3D60000C3500131B5E20004000000010000000D08E7A50B18AC022808300060430000005F00000001000000000000000000000000")]
+		[InlineData(4307374u, 0x0131B695u, 0x5Eu, "642CD3D60000C3500131B6950010000000010000000E08A4AA0E185E28083000586460640000000000000000000000000000000000000000",
+			"642CD3D60000C3500131B6950004000000010000000D08A4AA0E185E28083000608B010000006000000001000000000000000000000000")]
+		[InlineData(4307372u, 0x0C0461A8u, 0x32u, "642CD3D60000C3500C0461A80010000000010000000E08A3AA0E183228083000586460640000000000000000000000000000000000000000",
+			"642CD3D60000C3500C0461A80004000000010000000D08A3AA0E18322808300060AB010000006100000001000000000000000000000000")]
+		public void DanceStance_MatchesTheCapturedRecords(uint danceSpell, uint actor, uint phase, string prepareHex, string enterHex)
+		{
+			var dance = DanceStances.ForSpell(danceSpell)!.Value;
+
+			Assert.Equal(Bytes(prepareHex), BehaviorControlCenterCodec.Build(BehaviorAnimations.DanceStancePrepare(actor, dance, phase)));
+			Assert.Equal(Bytes(enterHex), BehaviorControlCenterCodec.Build(BehaviorAnimations.DanceStanceEnter(actor, dance, phase)));
+		}
+
+		// Every race dance has a stance, and nothing else does: a spell that is not a dance resolves as before.
+		[Fact]
+		public void DanceStances_CoverExactlyTheRaceDances()
+		{
+			Assert.All(StartingData.RaceDance.Values, spell => Assert.NotNull(DanceStances.ForSpell(spell)));
+			Assert.Null(DanceStances.ForSpell(3164147)); // Resting
+		}
+
 		// Only the loadouts and sexes a capture shows have a pair, so nothing is sent rather than another weapon's or
 		// another body's animation.
 		[Fact]
