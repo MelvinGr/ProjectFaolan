@@ -309,7 +309,10 @@ the begin and complete, then a `Transition` at seq `0x0010` (the dance's action,
 zero tail), the 2 s `DispatchLockTemplate`, and the `Transition` begin into the dance stance, whose tail is
 `(stance, 1)` — the shape of the weapon draw's. Both `Transition` records share one command number. A watcher
 gets the cast's begin and complete and then the stance begin, never the prepare: nine foreign dancers over three
-captures show it, e.g. `xxx_rogue-assassin_login_level80_20260811-1657_o` frames 989434-989436. Once in the stance, the direction keys send `Dance` (BCC `0x0B`) records that play the race's
+captures show it, e.g. `xxx_rogue-assassin_login_level80_20260811-1657_o` frames 989434-989436. The order matters:
+`CastService.HandleCast` relays the cast's begin before it resolves, because a dance is an instant cast that
+completes inside that call, and a begin that reaches the watcher after its own complete leaves a cast open on the
+dancer that nothing closes, so the watcher never plays the exit. Once in the stance, the direction keys send `Dance` (BCC `0x0B`) records that play the race's
 `*_Dance_combo1..3`; those, and the client's own `Transition` out of the stance (tail `(1, stance)`), are
 answered by the generic echo-ack and relayed.
 

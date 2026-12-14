@@ -83,7 +83,14 @@ namespace Faolan.GameServer.Combat
 			_broadcaster = broadcaster;
 		}
 
-		public async Task HandleCast(INetworkClient client, byte[] rawPayload, CommandMessage args, ushort behaviorType, uint target, byte[] actionTrailer)
+		/// <summary>
+		///     Handles one client cast record: a begin, or the cancel of one in flight.
+		/// </summary>
+		/// <returns>
+		///     True when the cast relayed its own begin to viewers, so the caller must not relay the request again; false
+		///     for a cancel, which the caller relays as before.
+		/// </returns>
+		public async Task<bool> HandleCast(INetworkClient client, byte[] rawPayload, CommandMessage args, ushort behaviorType, uint target, byte[] actionTrailer)
 		{
 			// The BCC behaviorType tells begin from cancel: 3 = begin, 2 = cancel. The client sends the cancel when the
 			// cast is interrupted (moving mid-cast), so honor it by invalidating any in-flight resolve - bumping the
@@ -91,7 +98,7 @@ namespace Faolan.GameServer.Combat
 			if (behaviorType == CastStateCancel)
 			{
 				await Cancel(client, rawPayload, args);
-				return;
+				return false;
 			}
 
 			// The real spell id rides the action trailer (`target`, the uint32 read after the protobuf args), not the
@@ -156,6 +163,14 @@ namespace Faolan.GameServer.Combat
 			// below, after the cast time.
 			await CombatService.SendBehaviorEchoAck(client, rawPayload);
 
+			// Viewers get the begin now, before anything the cast resolves: an instant cast completes (and a race dance
+			// enters its stance) inside this call, and a begin relayed after its own complete leaves the viewer's client
+			// with a cast on the caster that nothing closes, so the next record for that actor - the dance's exit
+			// Transition - never plays. Retail's viewer gets begin then complete (xxx_rogue-assassin_login_level80_20260811-1657_o
+			// f989434).
+			if (BehaviorAcks.Relay(casterHandle, rawPayload, CombatService.CommandNumber(client, rawPayload)) is { } beginRelay)
+				await _broadcaster.BroadcastBehaviorToViewers(client, BehaviorControlCenterCodec.Build(beginRelay));
+
 			// Shield of the Risen breaks the moment an aggressive cast is committed (cast begin), not when the cast time
 			// elapses - a ground AoE (Deathly Blizzard) or an offensive cast at another entity. A self-buff or
 			// self-target cast never breaks it. Done here at begin so the protection drops as the player starts to
@@ -178,7 +193,7 @@ namespace Faolan.GameServer.Combat
 			if (castMs == 0)
 			{
 				await Resolve();
-				return;
+				return true;
 			}
 
 			// Hold the begin's args so the cast-cancel handler can build the state=0x0007 abort that stops the client's
@@ -196,7 +211,7 @@ namespace Faolan.GameServer.Combat
 			// resolves nothing: no damage, XP or loot for a session that has gone.
 			Task.RunAfter(castMs, () => _sim.RunInZoneOf(client, Resolve), _logger);
 
-			return;
+			return true;
 
 			// Resolves the cast: play the ApplySpell (caster -> target, or self when no target), drain mana, and on an
 			// offensive cast apply damage and push the target's vitals.
