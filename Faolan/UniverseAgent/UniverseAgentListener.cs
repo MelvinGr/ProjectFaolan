@@ -96,9 +96,21 @@ namespace Faolan.UniverseAgent
 					{
 						if (ClientLoginEncryption.Decrypt(loginKey, privateKey) is { } credentials)
 						{
-							authenticated = credentials.Username == account.UserName &&
-							                credentials.Challenge == account.AuthChallenge.ToString("N") &&
-							                PasswordHashing.Verify(credentials.Password, account.Password);
+							authenticated = false;
+							if (credentials.Username == account.UserName && credentials.Challenge == account.AuthChallenge.ToString("N"))
+							{
+								// Bounded (PasswordHashGate): a login that finds every slot taken is refused as busy, and
+								// not counted as a failure, since its password was never checked.
+								var (ran, matches) = await PasswordHashGate.Shared.TryRunAsync(() => Task.FromResult(PasswordHashing.Verify(credentials.Password, account.Password)));
+								if (!ran)
+								{
+									Logger.LogWarning("UniverseAgent login: {UserName} refused - password hashing is at capacity.", account.UserName);
+									await SendInvalidLogin(client, packet.Sender, InvalidLoginReasons.InternalSystemError);
+									break;
+								}
+
+								authenticated = matches;
+							}
 
 							if (authenticated)
 								Logger.LogInformation("UniverseAgent login: password validated for {UserName} (patched client).", account.UserName);
