@@ -820,6 +820,14 @@ Decode: `CombatDamageCodecTests` (98/98 frames of the strickenbla capture). Buil
 The animation/result params (`typeId`/`swingCounter`/`f5`/`f11`/`f12`/`resultType`/`resultK*`) are not
 semantically decoded - capture-typical defaults for the live send.
 
+Every other player who can see the NPC gets the same attack records, and every player who can see the victim gets
+the hit's `DamageResultIIR`, as retail sends them: across the 13-15, 15-17 and 17-18 barbarian captures, 199 of 201
+NPC hits on another player reach the capturing client as the NPC's attack record naming the victim, and all 201 as
+the `DamageResultIIR` (`WorldBroadcaster.BroadcastNpcAttackToViewers`). That plays the NPC's swing for bystanders.
+It does not move the victim's health bar on their screens: the client skips a `DamageResultIIR` whose source is a
+dynel it has loaded (`DamageResultIIR_c::Apply`, 0x148bf20), and applies the attack record's result block to its own
+player only.
+
 ## Hostile-coloured is not hostile-behaved
 
 The Town Crier shows why: template 14572 is `cCategory = 1`

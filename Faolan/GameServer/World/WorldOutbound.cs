@@ -242,9 +242,10 @@ namespace Faolan.GameServer.World
 			return _buffs.SendBuffRemoval(client, applyTo, applyFrom, appliedSpellId);
 		}
 
-		public Task SendDamageNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint damage)
+		public async Task SendDamageNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint damage)
 		{
-			return CombatService.SendDamageNumber(client, targetHandle, attackerHandle, damage);
+			await CombatService.SendDamageNumber(client, targetHandle, attackerHandle, damage);
+			await _broadcaster.BroadcastNpcAttackToViewers(client, targetHandle, CombatService.DamageNumberRecord(targetHandle, attackerHandle, damage));
 		}
 
 		public Task SendDeathBcc(INetworkClient client, uint dyingHandle)
@@ -275,9 +276,13 @@ namespace Faolan.GameServer.World
 			return WorldIir.Send(client, ChainKillCodec.Build(handle, count));
 		}
 
-		public Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing)
+		public async Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing)
 		{
-			return CombatService.SendNpcAttackAnimation(client, npcHandle, damage, swingCounter, direction, comboId, swing);
+			foreach (var body in CombatService.NpcAttackRecords(client.Session.Character.Id, npcHandle, damage, swingCounter, direction, comboId, swing))
+			{
+				await WorldIir.Send(client, body);
+				await _broadcaster.BroadcastNpcAttackToViewers(client, npcHandle, body);
+			}
 		}
 
 		public Task SendNpcSpellCast(INetworkClient client, uint npcHandle, NpcSpellCast spell)
@@ -302,9 +307,11 @@ namespace Faolan.GameServer.World
 			}
 		}
 
-		public Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
+		public async Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
 		{
-			return CombatService.SendNpcCastAttack(client, npcHandle, targetHandle, cast, counter, phase);
+			var body = CombatService.NpcCastAttackRecord(npcHandle, targetHandle, cast, counter, phase);
+			await WorldIir.Send(client, body);
+			await _broadcaster.BroadcastNpcAttackToViewers(client, npcHandle, body);
 		}
 
 		public Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta)

@@ -9,8 +9,9 @@ using Xunit;
 namespace Faolan.Tests
 {
 	/// <summary>
-	///     Locks <see cref="WorldBroadcaster.BroadcastHitToOtherViewers" />: when one player hits a mob, every other
-	///     player who has built that mob is sent the hit, and the attacker is not (their own client is sent it directly).
+	///     Locks <see cref="WorldBroadcaster.BroadcastHitToOtherViewers" /> and
+	///     <see cref="WorldBroadcaster.BroadcastNpcAttackToViewers" />: a hit is sent to every other player who has built
+	///     the entity it concerns, and not to the player whose own client is sent it directly.
 	/// </summary>
 	public class NpcHitRelayTests
 	{
@@ -38,6 +39,50 @@ namespace Faolan.Tests
 			Assert.Empty(attacker.Sent);
 			Assert.Empty(stranger.Sent);
 			var sent = Assert.Single(helper.Sent);
+			Assert.Equal(record, sent[^record.Length..]);
+		}
+
+		[Fact]
+		public async Task BroadcastNpcAttackToViewers_ShowsTheMobsAttackToEveryoneWhoSeesTheMob_NotTheVictim()
+		{
+			var sim = TestWorld.Simulation();
+			var broadcaster = TestWorld.Broadcaster(sim);
+
+			var victim = Place(sim, 0x01316e68);
+			var bystander = Place(sim, 0x01316e71); // watching the mob
+			var stranger = Place(sim, 0x01316d99); // in the zone, never built the mob
+
+			var mob = new WorldEntity(MobHandle, MapId, false, "Mob", null!);
+			sim.World.Place(mob, MapId, Vector3.Zero, Quaternion.Identity);
+			sim.PlayerWorldEntity(victim)!.Knowledge.Known.Add(MobHandle);
+			sim.PlayerWorldEntity(bystander)!.Knowledge.Known.Add(MobHandle);
+
+			var record = new byte[] { 1, 2, 3, 4 };
+			await broadcaster.BroadcastNpcAttackToViewers(victim, MobHandle, record);
+
+			Assert.Empty(victim.Sent);
+			Assert.Empty(stranger.Sent);
+			var sent = Assert.Single(bystander.Sent);
+			Assert.Equal(record, sent[^record.Length..]);
+		}
+
+		[Fact]
+		public async Task BroadcastNpcAttackToViewers_ShowsTheVictimsHitToEveryoneWhoSeesTheVictim()
+		{
+			var sim = TestWorld.Simulation();
+			var broadcaster = TestWorld.Broadcaster(sim);
+
+			var victim = Place(sim, 0x01316e68);
+			var groupmate = Place(sim, 0x01316e71); // has the victim loaded
+			var stranger = Place(sim, 0x01316d99); // does not
+			sim.PlayerWorldEntity(groupmate)!.Knowledge.Known.Add(0x01316e68);
+
+			var record = DamageResultCodec.Build(0x01316e68, MobHandle, 1500, DamageSchool.Piercing);
+			await broadcaster.BroadcastNpcAttackToViewers(victim, 0x01316e68, record);
+
+			Assert.Empty(victim.Sent);
+			Assert.Empty(stranger.Sent);
+			var sent = Assert.Single(groupmate.Sent);
 			Assert.Equal(record, sent[^record.Length..]);
 		}
 

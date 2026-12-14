@@ -439,14 +439,50 @@ namespace Faolan.GameServer.World
 		///     the capturing client as a <c>DamageResultIIR</c>, and none brings a <c>StatUpdateIIR</c> for the NPC within
 		///     a second.
 		/// </remarks>
-		public async Task BroadcastHitToOtherViewers(WorldEntity target, WorldEntity? attacker, byte[] record)
+		public Task BroadcastHitToOtherViewers(WorldEntity target, WorldEntity? attacker, byte[] record)
 		{
-			ArgumentNullException.ThrowIfNull(target);
+			return BroadcastToViewersOf(target, attacker?.Handle ?? 0, record);
+		}
+
+		/// <summary>
+		///     Sends an NPC's attack on <paramref name="victim" />'s player to every other player who can see
+		///     <paramref name="subjectHandle" />: the NPC itself for its attack records, the victim for the hit's
+		///     <c>DamageResultIIR</c>. The victim is sent it directly.
+		/// </summary>
+		/// <remarks>
+		///     Retail shows a bystander a creature's attack on another player exactly as it shows the victim: across the
+		///     13-15, 15-17 and 17-18 barbarian captures, 199 of 201 NPC hits on other players reach the capturing client
+		///     as the creature's own attack record naming the victim, beside the hit's <c>DamageResultIIR</c>. The attack
+		///     record plays the creature's swing on the bystander's screen. Neither record moves the victim's health bar
+		///     there: the client skips a <c>DamageResultIIR</c> whose source is a dynel it has loaded (<c>0x148bf20</c>),
+		///     and applies the attack record's result to its own player only.
+		/// </remarks>
+		public Task BroadcastNpcAttackToViewers(INetworkClient victim, uint subjectHandle, byte[] record)
+		{
+			ArgumentNullException.ThrowIfNull(victim);
 			ArgumentNullException.ThrowIfNull(record);
 
-			foreach (var viewer in _sim.World.ZoneForEntity(target).PlayersInRange(target.Position, WorldSimulation.PlayerInterestRange))
+			var player = _sim.PlayerWorldEntity(victim);
+			if (player == null)
+				return Task.CompletedTask;
+
+			if (subjectHandle == player.Handle)
+				return BroadcastToViewersOf(player, player.Handle, record);
+
+			return _sim.World.ZoneForEntity(player).TryGet(subjectHandle, out var subject)
+				? BroadcastToViewersOf(subject, player.Handle, record)
+				: Task.CompletedTask;
+		}
+
+		/// <summary>
+		///     Sends <paramref name="record" /> to every player in range whose client has <paramref name="subject" />
+		///     loaded, except <paramref name="exceptHandle" />.
+		/// </summary>
+		private async Task BroadcastToViewersOf(WorldEntity subject, uint exceptHandle, byte[] record)
+		{
+			foreach (var viewer in _sim.World.ZoneForEntity(subject).PlayersInRange(subject.Position, WorldSimulation.PlayerInterestRange))
 			{
-				if (viewer.Client == null || viewer.Handle == attacker?.Handle || !viewer.Knowledge.Known.Contains(target.Handle))
+				if (viewer.Client == null || viewer.Handle == exceptHandle || !viewer.Knowledge.Known.Contains(subject.Handle))
 					continue;
 
 				await WorldIir.Send(viewer.Client, record);

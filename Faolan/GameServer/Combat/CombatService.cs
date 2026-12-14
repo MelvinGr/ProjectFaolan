@@ -1630,7 +1630,13 @@ namespace Faolan.GameServer.Combat
 		/// </param>
 		public static Task SendDamageNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint displayDamage, DamageSchool school = DamageSchool.Piercing)
 		{
-			return SendWorldPacket(client, DamageResultCodec.Build(targetHandle, attackerHandle, displayDamage * VitalsWireScale, school));
+			return SendWorldPacket(client, DamageNumberRecord(targetHandle, attackerHandle, displayDamage, school));
+		}
+
+		/// <summary>The <c>DamageResultIIR</c> <see cref="SendDamageNumber" /> sends, for a display-scale damage.</summary>
+		public static byte[] DamageNumberRecord(uint targetHandle, uint attackerHandle, uint displayDamage, DamageSchool school = DamageSchool.Piercing)
+		{
+			return DamageResultCodec.Build(targetHandle, attackerHandle, displayDamage * VitalsWireScale, school);
 		}
 
 		/// <summary>
@@ -1669,7 +1675,17 @@ namespace Faolan.GameServer.Combat
 		public static async Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing,
 			uint? targetHandle = null)
 		{
-			var playerHandle = targetHandle ?? client.Session.Character.Id;
+			foreach (var body in NpcAttackRecords(targetHandle ?? client.Session.Character.Id, npcHandle, damage, swingCounter, direction, comboId, swing))
+				await SendWorldPacket(client, body);
+		}
+
+		/// <summary>
+		///     The records of one NPC attack on <paramref name="playerHandle" />, in send order (see
+		///     <see cref="SendNpcAttackAnimation" />): one for a melee swing, a begin and a complete for a shot. Every
+		///     player who sees the NPC gets the same records the victim does.
+		/// </summary>
+		public static IReadOnlyList<byte[]> NpcAttackRecords(uint playerHandle, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing)
+		{
 			// The hit result's damage is on the wire scale (display x100), like the DamageResult's.
 			damage *= VitalsWireScale;
 			// args.f1 (bcc_action_id) is the swing animation, not an ability id (an ability id there plays the player's
@@ -1679,21 +1695,15 @@ namespace Faolan.GameServer.Combat
 			var resultType = BehaviorAcks.SwingDirectionCode(direction);
 			var action = swing.ActionFor(direction);
 			if (swing.Behavior != BehaviorId.CombatRanged)
-			{
-				await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, action, swingCounter,
-					BehaviorAnimations.NpcMeleeAckSeq, swing.Behavior, resultType: resultType, comboId: comboId)));
-				return;
-			}
+				return [BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, action, swingCounter,
+					BehaviorAnimations.NpcMeleeAckSeq, swing.Behavior, resultType: resultType, comboId: comboId))];
 
 			// A shot is two records - begin then complete - carrying the same swing counter, the same combo and a
 			// byte-identical tail. The begin alone leaves the client with a half-finished action; the melee behaviour
 			// plays a sword swing for a bow.
-			foreach (var sequence in new[] { BehaviorAnimations.RangedBeginSeq, BehaviorAnimations.RangedCompleteSeq })
-			{
-				var body = BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, action, swingCounter, sequence,
-					BehaviorId.CombatRanged, RangedFlags, RangedRechargeTime, RangedActivationTime, resultType, comboId: comboId));
-				await SendWorldPacket(client, body);
-			}
+			return [..new[] { BehaviorAnimations.RangedBeginSeq, BehaviorAnimations.RangedCompleteSeq }.Select(sequence => BehaviorControlCenterCodec.Build(
+				BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, action, swingCounter, sequence, BehaviorId.CombatRanged, RangedFlags, RangedRechargeTime,
+					RangedActivationTime, resultType, comboId: comboId)))];
 		}
 
 		// What a captured NPC shot carries in the three args melee sets differently: flags 24 (357 of 424), recharge
@@ -1708,8 +1718,14 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		public static Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
 		{
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcMagicAttack(npcHandle, targetHandle, cast.ActionId, counter, cast.SpellBaseId,
-				cast.ActivationCentiseconds, cast.Lead, phase)));
+			return SendWorldPacket(client, NpcCastAttackRecord(npcHandle, targetHandle, cast, counter, phase));
+		}
+
+		/// <summary>The record of one phase of a creature's cast attack; see <see cref="SendNpcCastAttack" />.</summary>
+		public static byte[] NpcCastAttackRecord(uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
+		{
+			return BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcMagicAttack(npcHandle, targetHandle, cast.ActionId, counter, cast.SpellBaseId,
+				cast.ActivationCentiseconds, cast.Lead, phase));
 		}
 
 		/// <summary>
