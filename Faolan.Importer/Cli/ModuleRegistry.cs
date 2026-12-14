@@ -27,9 +27,12 @@ namespace Faolan.Importer.Cli
 			// --- capture modules ---
 			new ListingsModule(), new StockPhrasesModule(), new ItemsModule(), new ChatItemRefModule(), new QuestRewardItemModule(), new MapsModule(), new SpellsModule(), new StatDamageModule(), new SpellEffectsModule(), new AbilitiesModule(),
 			new StartingSpellsModule(),
-			new CharactersModule(), new ConversationsModule(), new CharacterStateModule(), new LearnedSpellsModule(), new ClassSpellsFromKnownModule(), new CharacterAbilitiesModule(), new CharacterQuestsModule(),
+			new CharactersModule(), new CharacterStateModule(), new LearnedSpellsModule(), new ClassSpellsFromKnownModule(), new CharacterAbilitiesModule(), new CharacterQuestsModule(),
 			new CharacterBankModule(), new CharacterSocketsModule(), new ShopsModule(), new NpcsModule(), new NpcPlacementsModule(), new NpcDispositionModule(), new NpcTypeAppearanceModule(), new NpcScriptEventsModule(), new NpcComboClassModule(), new NpcDeathBehaviorsModule(), new NpcAmbientAnimationsModule(), new NpcFollowPairsModule(), new NpcChatterModule(), new WorldObjectsModule(), new QuestPickupsModule(),
-			new WorldTeleportsModule(), new DestructiblesModule(), new MapLootModule(), new QuestsModule(), new QuestWiringModule(), new QuestRewardsModule(), new TravelWiringModule(), new MountsModule(), // opt-in
+			new WorldTeleportsModule(), new DestructiblesModule(), new MapLootModule(), new QuestsModule(), new QuestWiringModule(),
+			// After quest-wiring, whose goal targets its variant split reads, and registered here rather than only
+			// depending on it, so the dependency does not pull quest-wiring ahead of the modules it follows.
+			new ConversationsModule(), new QuestRewardsModule(), new TravelWiringModule(), new MountsModule(), // opt-in
 			new PetsModule(), // opt-in
 			new ConsumableUsesModule(), // consumable on-use spells -> Items.OnUseSpell
 			new ClaimsModule(), // opt-in (account claims -> AccountClaim)
@@ -66,7 +69,8 @@ namespace Faolan.Importer.Cli
 
 		/// <summary>
 		///     Expands a requested set with its transitive dependencies and returns it in dependency order,
-		///     dependencies before dependents. Registration order in <see cref="All" /> breaks ties, so runs are
+		///     dependencies before dependents, and each module after the planned modules it names in
+		///     <see cref="IImportModule.RunsAfter" />. Registration order in <see cref="All" /> breaks ties, so runs are
 		///     deterministic.
 		/// </summary>
 		public static IReadOnlyList<IImportModule> Plan(IEnumerable<IImportModule> requested)
@@ -107,6 +111,13 @@ namespace Faolan.Importer.Cli
 
 				foreach (var dep in m.DependsOn)
 					Visit(Find(dep)!);
+				foreach (var before in m.RunsAfter)
+				{
+					var other = Find(before) ?? throw new InvalidOperationException($"Module '{m.Name}' runs after unknown module '{before}'.");
+					if (wanted.Contains(other.Name))
+						Visit(other);
+				}
+
 				onStack.Remove(m.Name);
 				done.Add(m.Name);
 				ordered.Add(m);

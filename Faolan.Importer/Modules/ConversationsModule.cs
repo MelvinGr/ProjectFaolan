@@ -24,7 +24,11 @@ namespace Faolan.Importer.Modules
 	{
 		// Conversation nodes FK NpcTemplateId (NpcsModule) and GrantQuestId (QuestsModule) - both must import
 		// first so the references resolve (FK is enforced on every provider; no import-time deferral).
-		public IReadOnlyList<string> DependsOn => [nameof(NpcsModule), nameof(QuestsModule)];
+		// A root keeps its TriggerWorldObjectId only when the object is stored (WorldObjectsModule), and the variant
+		// split prefers the gate of a quest aimed at the NPC, which is a goal's TargetTemplateId: quest-wiring resolves
+		// most of those. Running before either, a run would gate and wire on what the previous run stored, and the next
+		// run would add the roots this one should have.
+		public IReadOnlyList<string> DependsOn => [nameof(NpcsModule), nameof(QuestsModule), nameof(WorldObjectsModule), nameof(QuestWiringModule)];
 
 		public IReadOnlySet<WriteMode> SupportedModes => new HashSet<WriteMode>
 		{

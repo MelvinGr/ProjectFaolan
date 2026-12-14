@@ -19,9 +19,10 @@ namespace Faolan.Importer.Modules
 		// harvested by ItemHashHarvester's spawn source over the same FA015807 packets). not on `characters`: the old
 		// "characters" dep was spurious - it only dragged the characters module in and added stray captured player
 		// characters (e.g. Ranochar) as a side effect. RunAsync itself FKs to Map/NpcTemplate/Items, never to Characters.
-		// Also on `spell-effects`: the summonable pet creatures are excluded from the world PLACEMENTS (a captured
-		// session's summoned pets would otherwise become permanent spawns), and the SummonPet rows are what names them.
-		public IReadOnlyList<string> DependsOn => [nameof(ItemsModule), nameof(SpellEffectsModule)];
+		// The summonable pet creatures are excluded from the world PLACEMENTS (a captured session's summoned pets would
+		// otherwise become permanent spawns). The summon spells in the catalog name them, not the SummonPet rows:
+		// `spell-effects` resolves those against the templates this module stores, so it runs after it.
+		public IReadOnlyList<string> DependsOn => [nameof(ItemsModule)];
 
 		// Overwrite (wipe + rebuild per map) and Insert, never Upsert. NpcSpawns is a fully-derived burst-truth set with
 		// no hand-edits, keyed on exact position, so a by-key upsert keeps stale rows whose position changed between

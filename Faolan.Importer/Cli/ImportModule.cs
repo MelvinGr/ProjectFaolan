@@ -57,6 +57,16 @@ namespace Faolan.Importer.Cli
 		IReadOnlyList<string> RequiredAfter => [];
 
 		/// <summary>
+		///     Module names this one runs after when both are in the plan, without pulling them in. Defaults to empty.
+		/// </summary>
+		/// <remarks>
+		///     For a module that reads rows another module writes, and works without them: <c>spell-effects</c> resolves
+		///     a summon's creature against the NPC templates, so in a run with <c>npcs</c> it goes second, or a creature
+		///     <c>npcs</c> adds resolves only on the next run. <c>--only spell-effects</c> still needs no captures.
+		/// </remarks>
+		IReadOnlyList<string> RunsAfter => [];
+
+		/// <summary>
 		///     The write modes this module can honour. The runner warns and falls back to the module's first supported
 		///     mode when an unsupported one is requested.
 		/// </summary>

@@ -286,11 +286,18 @@ namespace Faolan.Importer.Captures
 			}
 
 			var storedEntries = await db.ConversationEntries.AsNoTracking().ToDictionaryAsync(e => e.Id, e => e.NodeId);
+			// A map-less root goes where PlaceMaplessRoots would put it, before it is keyed: placed after the insert, a root
+			// whose mapped copy is stored is inserted and dropped again on every run. The roots on a map come first, so
+			// a map-less one sees every mapped root this harvest adds, as PlaceMaplessRoots would.
+			var placement = await MaplessRootPlacement.LoadAsync(db);
+			var rootsOnAMap = await db.ConversationEntries.AsNoTracking().Where(e => e.MapId != null).ToListAsync();
 			var entries = 0;
 			var entryConflicts = 0;
 			var entriesDangling = 0;
-			foreach (var e in graph.Entries)
+			var placedOnAMap = 0;
+			foreach (var harvested in graph.Entries.OrderBy(e => e.MapId == null))
 			{
+				var e = harvested;
 				if (ambiguousIds.Contains(e.NodeId))
 				{
 					wiringAmbiguous++;
@@ -303,6 +310,12 @@ namespace Faolan.Importer.Captures
 					continue;
 				}
 
+				if (e.MapId == null && placement.MapFor(e.NpcTemplateId, e.Trigger, e.NodeId, e.ConditionQuestId, rootsOnAMap) is { } map)
+				{
+					e = e with { MapId = map };
+					placedOnAMap++;
+				}
+
 				var id = ConversationEntry.ComputeId(e.NpcTemplateId, e.Trigger, e.TriggerWorldObjectId, e.ConditionQuestId, e.ConditionQuestState, e.RequiresRepeatGreeting, e.MapId);
 				if (storedEntries.TryGetValue(id, out var storedNode))
 				{
@@ -311,7 +324,7 @@ namespace Faolan.Importer.Captures
 					continue;
 				}
 
-				db.ConversationEntries.Add(new ConversationEntry
+				var root = new ConversationEntry
 				{
 					Id = id,
 					NpcName = e.NpcName,
@@ -325,7 +338,10 @@ namespace Faolan.Importer.Captures
 					RepeatGreeting = e.RequiresRepeatGreeting,
 					MapId = e.MapId,
 					NodeId = e.NodeId
-				});
+				};
+				db.ConversationEntries.Add(root);
+				if (root.MapId != null)
+					rootsOnAMap.Add(root);
 				storedEntries[id] = e.NodeId;
 				entries++;
 			}
@@ -333,6 +349,8 @@ namespace Faolan.Importer.Captures
 			await db.SaveChangesAsync();
 
 			graph.Report.Add($"append: {inserted} new screen(s), {graph.Nodes.Count - inserted - skippedAmbiguous} already stored");
+			if (placedOnAMap > 0)
+				graph.Report.Add($"append: {placedOnAMap} map-less root(s) of multi-map NPCs keyed on the map the evidence gives them (PlaceMaplessRoots)");
 			if (skippedAmbiguous > 0)
 				graph.Report.Add($"append: {skippedAmbiguous} screen(s) and {wiringAmbiguous} branch(es)/root(s) in a group with more than one variant - skipped, only a full rebuild can number them");
 			if (richer > 0)
@@ -414,41 +432,16 @@ namespace Faolan.Importer.Captures
 		/// </remarks>
 		public static async Task<(int Placed, int Duplicates, int Left)> PlaceMaplessRoots(DatabaseContext db)
 		{
-			var mapsByTemplate = (await db.NpcSpawns.AsNoTracking().Select(s => new { s.NpcTemplateId, s.MapId }).Distinct().ToListAsync())
-				.GroupBy(x => x.NpcTemplateId)
-				.ToDictionary(g => g.Key, g => g.Select(x => x.MapId).ToHashSet());
-			var lines = await db.QuestLines.AsNoTracking().Select(l => new { l.QuestLineId, l.MapRefId, l.RegionRefId }).ToListAsync();
-			var lineById = lines.GroupBy(l => l.QuestLineId).ToDictionary(g => g.Key, g => g.First());
-			var regionOfMap = lines.Where(l => l is { MapRefId: not 0, RegionRefId: not 0 })
-				.GroupBy(l => l.MapRefId)
-				.Where(g => g.Select(l => l.RegionRefId).Distinct().Count() == 1)
-				.ToDictionary(g => g.Key, g => g.First().RegionRefId);
-			var lineOfQuest = await db.QuestDefinitions.AsNoTracking().ToDictionaryAsync(q => q.QuestId, q => q.QuestLineId);
-
+			var placement = await MaplessRootPlacement.LoadAsync(db);
 			var all = await db.ConversationEntries.ToListAsync();
 			var ids = all.Select(e => e.Id).ToHashSet();
 			int placed = 0, duplicates = 0, left = 0;
 			foreach (var e in all.Where(e => e.MapId == null).ToList())
 			{
-				if (!mapsByTemplate.TryGetValue(e.NpcTemplateId, out var maps) || maps.Count < 2)
+				if (!placement.IsOnSeveralMaps(e.NpcTemplateId))
 					continue;
 
-				uint? map = null;
-				var sameScreen = all.Where(o => o.MapId != null && o.NpcTemplateId == e.NpcTemplateId && o.Trigger == e.Trigger && o.NodeId == e.NodeId)
-					.Select(o => o.MapId!.Value)
-					.Distinct()
-					.ToList();
-				if (sameScreen.Count == 1)
-					map = sameScreen[0];
-				else if (e.ConditionQuestId is { } quest && lineOfQuest.TryGetValue(quest, out var lineId) && lineById.TryGetValue(lineId, out var line))
-				{
-					if (maps.Contains(line.MapRefId))
-						map = line.MapRefId;
-					else if (maps.Where(m => regionOfMap.TryGetValue(m, out var r) && r == line.RegionRefId).ToList() is [var only])
-						map = only;
-				}
-
-				if (map == null)
+				if (placement.MapFor(e.NpcTemplateId, e.Trigger, e.NodeId, e.ConditionQuestId, all) is not { } map)
 				{
 					left++;
 					continue;
@@ -486,6 +479,79 @@ namespace Faolan.Importer.Captures
 		}
 
 		public sealed record ConversationImportResult(int Nodes, int Edges, int Entries, int Protected, List<string> Report);
+
+		/// <summary>
+		///     The evidence <see cref="PlaceMaplessRoots" /> weighs for a map-less root: the maps each NPC type stands on,
+		///     and the map or region of each quest's line. The append places a harvested map-less root with it too, so a
+		///     run stores the root where the fold leaves it.
+		/// </summary>
+		private sealed class MaplessRootPlacement
+		{
+			private readonly Dictionary<uint, (uint QuestLineId, uint MapRefId, uint RegionRefId)> _lineById;
+			private readonly Dictionary<uint, uint> _lineOfQuest;
+			private readonly Dictionary<uint, HashSet<uint>> _mapsByTemplate;
+			private readonly Dictionary<uint, uint> _regionOfMap;
+
+			private MaplessRootPlacement(Dictionary<uint, HashSet<uint>> mapsByTemplate, Dictionary<uint, (uint QuestLineId, uint MapRefId, uint RegionRefId)> lineById,
+				Dictionary<uint, uint> regionOfMap, Dictionary<uint, uint> lineOfQuest)
+			{
+				_mapsByTemplate = mapsByTemplate;
+				_lineById = lineById;
+				_regionOfMap = regionOfMap;
+				_lineOfQuest = lineOfQuest;
+			}
+
+			public static async Task<MaplessRootPlacement> LoadAsync(DatabaseContext db)
+			{
+				var mapsByTemplate = (await db.NpcSpawns.AsNoTracking().Select(s => new { s.NpcTemplateId, s.MapId }).Distinct().ToListAsync())
+					.GroupBy(x => x.NpcTemplateId)
+					.ToDictionary(g => g.Key, g => g.Select(x => x.MapId).ToHashSet());
+				var lines = (await db.QuestLines.AsNoTracking().Select(l => new { l.QuestLineId, l.MapRefId, l.RegionRefId }).ToListAsync())
+					.Select(l => (l.QuestLineId, l.MapRefId, l.RegionRefId))
+					.ToList();
+				var lineById = lines.GroupBy(l => l.QuestLineId).ToDictionary(g => g.Key, g => g.First());
+				var regionOfMap = lines.Where(l => l is { MapRefId: not 0, RegionRefId: not 0 })
+					.GroupBy(l => l.MapRefId)
+					.Where(g => g.Select(l => l.RegionRefId).Distinct().Count() == 1)
+					.ToDictionary(g => g.Key, g => g.First().RegionRefId);
+				var lineOfQuest = await db.QuestDefinitions.AsNoTracking().ToDictionaryAsync(q => q.QuestId, q => q.QuestLineId);
+				return new MaplessRootPlacement(mapsByTemplate, lineById, regionOfMap, lineOfQuest);
+			}
+
+			/// <summary>Whether the NPC type stands on two or more maps, the only case a map-less root is placed in.</summary>
+			public bool IsOnSeveralMaps(uint template)
+			{
+				return _mapsByTemplate.TryGetValue(template, out var maps) && maps.Count >= 2;
+			}
+
+			/// <summary>
+			///     The map a map-less root of this NPC belongs on, or null when the NPC stands on fewer than two maps or the
+			///     evidence does not settle one. <paramref name="roots" /> are the roots to compare against; only those on a
+			///     map are read.
+			/// </summary>
+			public uint? MapFor(uint template, ConversationTrigger trigger, uint nodeId, uint? conditionQuestId, IEnumerable<ConversationEntry> roots)
+			{
+				if (!_mapsByTemplate.TryGetValue(template, out var maps) || maps.Count < 2)
+					return null;
+
+				var sameScreen = roots.Where(o => o.MapId != null && o.NpcTemplateId == template && o.Trigger == trigger && o.NodeId == nodeId)
+					.Select(o => o.MapId!.Value)
+					.Distinct()
+					.ToList();
+				if (sameScreen.Count == 1)
+					return sameScreen[0];
+
+				if (conditionQuestId is not { } quest || !_lineOfQuest.TryGetValue(quest, out var lineId) || !_lineById.TryGetValue(lineId, out var line))
+					return null;
+
+				if (maps.Contains(line.MapRefId))
+					return line.MapRefId;
+
+				return maps.Where(m => _regionOfMap.TryGetValue(m, out var r) && r == line.RegionRefId).ToList() is [var only]
+					? only
+					: null;
+			}
+		}
 
 		/// <summary>
 		///     Columnizes one captured conversation packet: decoded into typed columns plus ConversationScreen rows, no
