@@ -202,7 +202,8 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     The floating combat-damage number over the player when an NPC hits them: <c>DamageResultIIR</c> with the
-		///     player as target and the NPC as attacker. The player-attacks-NPC direction rides <c>CombatService</c>.
+		///     player as target and the NPC as attacker, to the player and to every other player who can see them. The
+		///     player-attacks-NPC direction rides <c>CombatService</c>.
 		/// </summary>
 		Task SendDamageNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint damage);
 
@@ -237,7 +238,8 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     Send the NPC's attack-animation ack to the player it hit - a <c>BehaviorControlCenterIIR</c> with the NPC
-		///     handle as actor - so the client plays the NPC's swing and the player's hit-react.
+		///     handle as actor - so the client plays the NPC's swing and the player's hit-react. Every other player who
+		///     can see the NPC gets the same records, so they see it attack too.
 		/// </summary>
 		/// <remarks>
 		///     Visual only: the health move rides <see cref="PushVitals" />.
