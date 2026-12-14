@@ -79,7 +79,7 @@ namespace Faolan.GameServer.World
 				if (type?.StatCore?.IirHeader == null)
 					continue; // the resolved creature has no buildable stat core, so its body cannot be constructed
 
-				var points = area.Points.Select(p => p.Position).ToArray();
+				var points = area.Points.Select(p => OnGround(mapId, area, p.Position)).ToArray();
 				if (points.Length == 0)
 					continue;
 
@@ -203,6 +203,29 @@ namespace Faolan.GameServer.World
 			zone.Add(entity);
 			return entity;
 		}
+
+		/// <summary>
+		///     A pool point put on the ground inside its area's box. The client's points carry no height of their own:
+		///     every one sits at the box floor (<c>BoundsMinY</c>), so on rising ground a member spawned there stands
+		///     under the terrain the client draws it on - up to the box's height below the player beside it, and out of
+		///     reach of a swing measured in 3D. The ground nearest the floor is taken, so a point under a canopy stays
+		///     on the ground beneath it; with no terrain, or no ground inside the box, the point keeps its height.
+		/// </summary>
+		private Vector3 OnGround(uint mapId, NpcSpawnArea area, Vector3 point)
+		{
+			if (_sim.Terrain is not { Available: true } terrain)
+				return point;
+
+			var tolerance = area.BoundsMaxY - area.BoundsMinY + AreaGroundSlack;
+			return terrain.StandingHeight(mapId, point.X, point.Z, area.BoundsMinY, tolerance) is { } ground
+			       && ground >= area.BoundsMinY - AreaGroundSlack && ground <= area.BoundsMaxY + AreaGroundSlack
+				? point with { Y = ground }
+				: point;
+		}
+
+		// How far outside its area's box the ground may read and still be the ground the area is on: the half-unit
+		// terrain grid's error. Ours.
+		private const float AreaGroundSlack = 1f;
 
 		/// <summary>
 		///     A pool point with no live member sitting on it, so a refill lands on an empty spot rather than on top of
