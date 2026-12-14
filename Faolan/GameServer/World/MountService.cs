@@ -171,13 +171,14 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     The first row whose feat condition <paramref name="heldFeats" /> meets, in the buff's order. The shipped
-		///     tiers partition every rider, so the last-row fallback is never reached on them; it keeps a gap in a
-		///     future buff from failing the seat.
+		///     tiers partition every rider; a rider no row admits is a gap in the imported rows, and is refused rather
+		///     than seated on another tier's creature.
 		/// </summary>
 		public static MountCreature PickCreature(IReadOnlyList<MountCreature> options, IReadOnlySet<uint> heldFeats)
 		{
-			var pick = options.FirstOrDefault(o => (o.RequiredFeatId is not { } r || heldFeats.Contains(r)) && (o.ExcludedFeatId is not { } x || !heldFeats.Contains(x)));
-			return pick ?? options[^1];
+			return options.FirstOrDefault(o => (o.RequiredFeatId is not { } r || heldFeats.Contains(r)) && (o.ExcludedFeatId is not { } x || !heldFeats.Contains(x))) ??
+				throw new InvalidOperationException(
+					$"Mount {options[0].MountId}: none of its {options.Count} MountCreatures rows admits this rider's feats - the riding tiers do not cover them.");
 		}
 
 		/// <summary>

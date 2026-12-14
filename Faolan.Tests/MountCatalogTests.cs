@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -110,6 +111,19 @@ namespace Faolan.Tests
 			];
 
 			Assert.Equal(expected, MountService.PickCreature(bloodOfZath, held.ToHashSet()).CreatureId);
+		}
+
+		// A rider no row admits is a gap in the imported tiers: refused, not seated on another tier's creature.
+		[Fact]
+		public void PickCreature_RefusesARiderNoTierAdmits()
+		{
+			MountCreature[] trainedOnly =
+			[
+				new() { MountId = 5069286, Sequence = 0, CreatureId = 5069281, RequiredFeatId = 299900, ExcludedFeatId = 299901 },
+				new() { MountId = 5069286, Sequence = 1, CreatureId = 5069221, RequiredFeatId = 299901 }
+			];
+
+			Assert.Throws<InvalidOperationException>(() => MountService.PickCreature(trainedOnly, new HashSet<uint>()));
 		}
 
 		[Fact]
