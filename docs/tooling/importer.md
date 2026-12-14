@@ -55,7 +55,9 @@ tie-break), and runs them in order, printing each `Summary`.
 `buff-durations` is registered **last of all**, after the RDB group, and that placement is load-bearing:
 `rdb-spells` writes `Spells.DurationMs` unconditionally, so a capture-sourced duration for the rows its property
 run leaves empty has to be applied after it. `RdbSpellsModule.RequiredAfter` names it for the same reason, so
-`--only rdb-spells` pulls it in rather than leaving those rows back at 0/1 ms.
+`--only rdb-spells` pulls it in rather than leaving those rows back at 0/1 ms. `pet-costs` follows it for the same
+reason: `rdb-spells` writes `Spells.SummonPointCost` from the summon params, and the demons' captured cost of 4
+must replace the params' 1 after that.
 
 ## Module registry (one row = one `--only`/`--skip` token)
 
@@ -107,6 +109,7 @@ Capture- and DB-sourced, in the default set:
 | `consumable-uses` | consumable on-use spells → `Items.OnUseSpell` | `items`, `spells` |
 | `starter-spells` | marks create-granted spells as each class's starter kit + the levels later grants land at | `class-spells` |
 | `buff-durations` | the duration retail states, for spell rows whose RDB record leaves property field 8 empty (registered last, see above) | `spells` |
+| `pet-costs` | the summon point cost retail assigns (PetIIR `f2`) per summon script, over a stated RDB cost that differs (registered last, see above) | — |
 
 Opt-in (run only when named via `--only`): `class-spells-known` (class↔spell membership derived from the captured
 spellbooks — DB-sourced; `characters` is deliberately not a dependency, which would drag its destructive rebuild

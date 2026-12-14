@@ -100,7 +100,8 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///         <item><description><c>(0,4,2)</c> x49 - every one a cost-4 pet (Archmagus, Blood Arcanist, Cacodemon, Demon Avenger, Demon Familiar, Demon Warlord)</description></item>
 		///         <item><description><c>(0,6,1)</c> x2 and <c>(0,0,0)</c> x12 - Slaughter Wraith, cost 6</description></item>
 		///     </list>
-		///     The demons and Cacodemon are cost 4 although their RDB params state 1 (see <c>Spell.SummonPointCost</c>).
+		///     The demons and Cacodemon are cost 4 although their RDB params state 1; the <c>pet-costs</c> import takes
+		///     the cost from these assigns (see <c>Spell.SummonPointCost</c>).
 		///     The twelve <c>(0,0,0)</c> Slaughter Wraiths are not explained: a free assign of a cost-6 creature.
 		///     <para />
 		///     <c>f3</c> is fitted. It is 1 on the cost-1 pets and 2 on both the cost-2 and the cost-4 ones, so over the three

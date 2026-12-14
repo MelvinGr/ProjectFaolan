@@ -47,8 +47,15 @@ Archmagus, 11733 Arcanist, …) only identifies the creature. Measured over the 
 705 of the shared corpus's 1,380 owner-assigns resolve to a creature with a costed summon spell, and `f2` equals that
 cost on all but the twelve `(0,0,0)` Slaughter Wraiths, which are not explained. The demons and Cacodemon carry
 `pointCost=1` in their RDB params, yet retail assigns every captured one at 4 (Avenger ×1, Familiar ×5, Warlord ×2,
-Cacodemon ×4), with a `PetPoints` stat of 4 to match, so `SummonPointCost` holds 4 for all five demons and
-Cacodemon; Demon Guardian and Demon Slave are not captured and follow the other demons. The server reads
+Cacodemon ×4), with a `PetPoints` stat of 4 to match.
+
+The `pet-costs` import module (`CapturePetCostImporter`) takes the cost from these assigns, after `rdb-spells` has
+written the params' value. It decides per summon script (`Spell.SummonSpawnHash`): when every captured assign of the
+creatures a script's spells name states one cost, every costed spell running that script gets it. All five demons,
+Cacodemon and Corrupt Soul run `8S9B`, so the uncaptured Demon Guardian, Demon Slave and Corrupt Soul get 4 with the
+captured ones. A script whose assigns disagree keeps the RDB value and is reported (Slaughter Wraith's `0NJW`), and a
+free spell (cost 0 or none) is never changed, since a free summon can run a costed pet's script (the free
+`DEBUGONLY - summon max pets` runs the Mutilator's `GGDI`). The server reads
 `SummonPointCost` off the spell it actually cast. Sending a constant 2 makes every pet show as costing 2 (four cost-4
 Blood Arcanists read as 8 rather than 16).
 
