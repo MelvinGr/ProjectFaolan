@@ -637,7 +637,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// <summary>
 		///     The first of the two records a race dance's cast ends with: a <c>Transition</c> at seq
 		///     <see cref="SeqDancePrepare" /> carrying the dance's action, timing words 100/100 and a 20-byte zero tail.
-		///     Viewers receive it too. [1-10 barbarian f67780, 1-5 priest of Mitra f16056; a relayed Khitan one in
+		///     Only the dancer receives it. [1-10 barbarian f67780, 1-5 priest of Mitra f16056,
 		///     xxx_multiclass_login_level21-80_20260808-1302_a f39249]
 		/// </summary>
 		public static BehaviorControlCenterIIR DanceStancePrepare(uint actor, DanceStance dance, uint phase)

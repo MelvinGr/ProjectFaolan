@@ -106,7 +106,7 @@ namespace Faolan.Tests
 		// A race dance's cast ends with two Transition records under one command number: the seq-0x0010 prepare (timing
 		// 100/100, zero tail) and the begin into the dance stance, tail (stance, idle). Cimmerian on the 1-10 barbarian
 		// (f67780/f67781), Aquilonian on the 1-5 priest of Mitra (f16056/f16057), Stygian on the multiclass punches
-		// capture (f5787/f5788), Khitan relayed from another player (level21-80_a f39249/f39251).
+		// capture (f5787/f5788), Khitan on the multiclass level21-80_a capture (f39249/f39251).
 		[Theory]
 		[InlineData(4307375u, 0x0131B54Fu, 0x0Fu, "642CD3D60000C3500131B54F0010000000010000000E08A2AA0E180F28083000586460640000000000000000000000000000000000000000",
 			"642CD3D60000C3500131B54F0004000000010000000C08A2AA0E180F28083000604F0000005E00000001000000000000000000000000")]

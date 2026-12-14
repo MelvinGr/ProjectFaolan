@@ -23,10 +23,10 @@ namespace Faolan.Core.Network.Constants
 	///     Dance: Cimmerian   4307375  234786  0x5E   79   1-10 barbarian f67780-67781, 10-13 barbarian f14391-14392, 5-10 bear shaman f32899-32901
 	///     Dance: Aquilonian  4307373  185063  0x5F   67   1-5 priest of Mitra f16056-16057
 	///     Dance: Stygian     4307374  234788  0x60  139   multiclass unarmed-punches f5787-5788
-	///     Dance: Khitan      4307372  234787  0x61  171   multiclass level21-80_a f39249-39251 (another player, relayed)
+	///     Dance: Khitan      4307372  234787  0x61  171   multiclass level21-80_a f39249-39251
 	///     </code>
-	///     [V0: the activation word is the enter animation's length and can vary by character: a relayed Cimmerian dance
-	///     in a NecroL80 capture carries 131 rather than 79. The per-race value here is the one the recorded characters
+	///     [V0: the activation word is the enter animation's length and can vary by character: a Cimmerian dance in a
+	///     NecroL80 capture carries 131 rather than 79. The per-race value here is the one the recorded characters
 	///     carry; what selects the other is not decoded.]
 	/// </remarks>
 	public static class DanceStances
