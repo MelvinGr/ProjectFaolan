@@ -539,6 +539,8 @@ namespace Faolan.Importer.Cli
 				DailyKills(ctx.Captures);
 				return 0;
 			}),
+			new("fatality-rate", "retail's fatality rate per killing blow (combo finisher, plain swing, spell, someone else's), by killer level and level gap, against this server's roll over the same kills", Needs.Captures,
+				ctx => FatalityRate(ctx.CapturesDir)),
 			new("spell-damage-ratio", "every captured spell hit against what the spell's own template STATES, split by the TARGET - which is what the ~4.7x actually varies with. Same caster, same spell, same session: 2.53 to 8.02 across targets, and the spell's own roll within one.", Needs.Captures, async ctx =>
 			{
 				await SpellDamageRatio(ctx.Captures);

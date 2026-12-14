@@ -865,14 +865,15 @@ namespace Faolan.GameServer.Combat
 		/// <summary>
 		///     A pet's swing landing on the mob it is assisting its owner against. It runs the owner's damage funnel, so a
 		///     pet's killing blow pays the owner the experience, corpse and kill credit, and the floating number comes
-		///     from the pet.
+		///     from the pet. A pet's kill is never a fatality: retail's 1,908 kills by someone else's blow, mostly pets,
+		///     carry 7 (<see cref="FatalityService.SpellChancePercent" />).
 		/// </summary>
 		public async Task ApplyPetHit(INetworkClient owner, uint targetHandle, uint petHandle, int damage)
 		{
 			if (damage <= 0)
 				return;
 
-			await ApplyDamage(owner, targetHandle, damage, $"pet 0x{petHandle:X8}", () => SendDamageNumber(owner, targetHandle, petHandle, (uint)damage));
+			await ApplyDamage(owner, targetHandle, damage, $"pet 0x{petHandle:X8}", () => SendDamageNumber(owner, targetHandle, petHandle, (uint)damage), fatality: false);
 		}
 
 		/// <summary>
@@ -1181,7 +1182,7 @@ namespace Faolan.GameServer.Combat
 		/// <param name="fatality">
 		///     Whether a kill by this hit is a fatality: null rolls for it (a spell kill, which retail announces with the
 		///     burst alone), true is an execution landing (<see cref="ScheduleFatalityKill" />), false is an ordinary
-		///     melee kill.
+		///     melee or pet kill.
 		/// </param>
 		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null)
 		{
