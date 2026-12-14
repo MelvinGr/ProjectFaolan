@@ -65,15 +65,26 @@ dotnet run --project Faolan.Importer -- --report rdb-field-coverage --report-arg
 
 ## The wire sequence
 
-Both directions are server-timed channels and both start with the same `SummonMount` press — it toggles.
-They differ only in how long the server holds the state.
+Both directions are server-timed channels and both start with the same `SummonMount` press — it toggles. Each
+press gets exactly **one** reply: the behavior echo-ack (seq `0x0004`, the server's next command number in field
+3). A second reply leaves the command open in the client, which then reports on it (seq `0x0002`, field 3 = the
+server's number); such a report is not a press and is ignored.
+[V3: BehaviorAcksTests.MountToggleReply_MatchesCapture]
 
 | | mount | dismount |
 |---|---|---|
-| begin | behavior echo-ack (cast bar + horse runs up) | behavior echo-ack (horse runs away) |
-| then | after **545 ms**: complete echo-ack | after **4,791 ms** |
-| buff | ride buff `0x31EB1500`, 24 h | end twin `0x31EB1501`, empty payload |
+| reply | after **545 ms**, between the buff and the stats (frame 520) | at once (frame 1253) |
+| buff | the mount's own ride buff, 24 h | its end twin (`…01`), empty payload, **4,791 ms** after the reply |
+| recast | one `DispatchLockTemplate` {spell, 5.0} per mount spell the rider knows, between the buff and the reply | — |
 | stats | `Mount` = the creature id, `MountSpeed` = 100 | `Mount` = 0 |
+
+The ride buff is per mount: every summon spell states two `CastNano` links, the 1-second *Dismount* all mounts
+share and its own 24-hour *Mounted* buff (`0x31EB15` = 3271445 *Mounted on fading black horse* is the one frame
+520 carries; *Dapple Gray Horse* has 3272182). A mount seated with another mount's buff sticks at "Mounting".
+[V3: MountCatalogTests.EveryMount_ResolvesItsOwnRideBuff]
+
+The frame-520 recast is two locks, `0x3E3590` and `0x3E34F1`: the two mount spells that character knows, not
+every spell on the mount line (GuiStackingLine 44224). [V2: NecroL80_mage-necromancer_login_mount_move_dismount.tshark.json]
 
 The dismount duration is measured from the server's own ack, not from the press, so it carries no client RTT:
 press frame 1231 (t+19.609) → ack frame 1253 (t+19.968) → end twin frame 1449 (t+24.759). Every
@@ -215,7 +226,8 @@ is refused before anything reaches the wire.
 |---|---|
 | the catalog rows | `Mount` (`Mounts`), imported by `RdbSpellImporter` in the `rdb-spells` module |
 | lookups | `IDatabaseRepository.GetMount` / `GetMounts` |
-| the protocol constants | `MountCatalog` — channel, ride/dismount spell ids, `MountSpeed`, the buff payload |
+| the protocol constants | `MountCatalog` — channel, the captured ride buff, `MountSpeed`, the buff payload |
+| a mount's ride buff | `IDatabaseRepository.GetMountRideBuff` (the summon's longer `CastNano` link) |
 | the summon/dismount handler | `BehaviorService`, `BehaviorId.Mount`, into `MountService` |
 | the one unseat path | `MountService.Dismount` (press, throw-off, death and no-mount volumes all reach it) |
 | the throw-off meter | `NpcCombatService.ThrowFromMountIfBattered` / `WorldEntity.MountDamageTaken` |

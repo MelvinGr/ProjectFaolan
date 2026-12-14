@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
@@ -45,10 +46,17 @@ namespace Faolan.GameServer.World
 		///     state. <paramref name="broadcastToViewers" /> pushes the same stats to onlookers - the horse renders from
 		///     them, so a viewer who never gets them sees an unmounted player running at mount speed.
 		/// </summary>
-		public async Task Seat(INetworkClient client, Mount mount, bool broadcastToViewers)
+		/// <param name="afterRideBuff">
+		///     Sent between the Ride buff and the stat pair: the summon's command reply, which retail puts exactly there
+		///     (mount capture frame 520: ride buff, behaviour reply, StatUpd).
+		/// </param>
+		public async Task Seat(INetworkClient client, Mount mount, bool broadcastToViewers, Func<Task>? afterRideBuff = null)
 		{
 			var self = client.Session.Character.Id;
-			await _buffs.SendMagicBuffIir(client, self, self, MountCatalog.RideSpell, MountCatalog.RideBuffPayload(BuffService.CasterLevel(client)));
+			var rideBuff = await RideBuffOf(mount.Id);
+			await _buffs.SendMagicBuffIir(client, self, self, rideBuff, MountCatalog.RideBuffPayload(rideBuff >> 8, BuffService.CasterLevel(client)));
+			if (afterRideBuff != null)
+				await afterRideBuff();
 
 			var stats = new CharacterStatBlock
 			{
@@ -62,15 +70,16 @@ namespace Faolan.GameServer.World
 			var entity = _sim.PlayerWorldEntity(client);
 			entity?.IsMounted = true;
 			entity?.MountRideStat = mount.CreatureId; // so a viewer arriving later can be told
+			entity?.MountRideBuff = rideBuff;
 			entity?.MountDamageTaken = 0; // a fresh mount soaks its own beating before it throws you
 		}
 
 		/// <summary>
 		///     Seats the player and persists the mount, so it survives a relog or a trip through a no-mount area.
 		/// </summary>
-		public async Task SeatAndPersist(INetworkClient client, Mount mount)
+		public async Task SeatAndPersist(INetworkClient client, Mount mount, Func<Task>? afterRideBuff = null)
 		{
-			await Seat(client, mount, true);
+			await Seat(client, mount, true, afterRideBuff);
 			client.Session.Character.MountId = mount.Id;
 			await _characters.SaveCharacterMount(client.Session.Character.Id, mount.Id);
 		}
@@ -91,7 +100,16 @@ namespace Faolan.GameServer.World
 				return;
 
 			var self = character.Id;
-			await _buffs.ApplySpell(client, self, self, MountCatalog.DismountSpell);
+			var rideBuff = entity is { MountRideBuff: > 0 }
+				? entity.MountRideBuff
+				: character.MountId is { } mountId
+					? await RideBuffOf(mountId)
+					: 0;
+			// The ride buff's end twin: the 26-byte record with an empty payload (mount capture frame 1449), which also
+			// takes the buff out of the live registry. Sending the end id through ApplySpell instead builds a full apply
+			// record for it, which the client does not read as the end of the ride.
+			if (rideBuff != 0)
+				await _buffs.SendBuffRemoval(client, self, self, rideBuff);
 			var stats = new CharacterStatBlock
 			{
 				[CharacterStatId.Mount] = 0
@@ -101,6 +119,7 @@ namespace Faolan.GameServer.World
 
 			entity?.IsMounted = false;
 			entity?.MountRideStat = 0;
+			entity?.MountRideBuff = 0;
 			entity?.MountDamageTaken = 0;
 
 			character.MountId = null;
@@ -125,6 +144,14 @@ namespace Faolan.GameServer.World
 			await Seat(client, mount, false);
 			_logger.LogInformation("Restored mount {Mount} for {Name} on map {Map}.", mount.Spell.Name, client.Session.Character.Name, client.Session.Character.MapId);
 			return true;
+		}
+
+		/// <summary>The mount's own "Mounted" buff as a wire id (base &lt;&lt; 8): the one its summon spell names.</summary>
+		private async Task<uint> RideBuffOf(uint mountId)
+		{
+			var rideBuff = await _catalog.GetMountRideBuff(mountId) ??
+				throw new InvalidOperationException($"Mount {mountId}: its summon spell names no ride buff (no CastNano effect on the spell row).");
+			return rideBuff << 8;
 		}
 	}
 }

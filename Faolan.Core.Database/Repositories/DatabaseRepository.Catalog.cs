@@ -48,6 +48,7 @@ namespace Faolan.Core.Database.Repositories
 		Task<Item[]> GetItems(params IReadOnlyList<uint> ids);
 		Task<IReadOnlyDictionary<string, MorphTarget>> GetMorphTargetRegistry();
 		Task<Mount?> GetMount(uint id);
+		Task<uint?> GetMountRideBuff(uint mountId);
 		Task<Recipe?> GetRecipe(uint id);
 		Task<Recipe[]> GetRecipes();
 		Task<Spell?> GetSpell(uint id);
@@ -483,6 +484,26 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.Mounts.Include(m => m.Spell).FirstOrDefaultAsync(m => m.Id == id);
+		}
+
+		/// <summary>
+		///     The "Mounted" buff a mount's summon puts on its rider (e.g. 3272182 "Mounted on dapple gray horse"), as a
+		///     base spell id. Null when the summon states none.
+		/// </summary>
+		/// <remarks>
+		///     Each summon spell states two CastNano links: the 1-second "Dismount" every mount shares and its own 24-hour
+		///     "Mounted" buff - true of all 155 summons. The ride buff is the longer of the two. It is per mount, and the
+		///     client reads the rider's steed off it, so one buff id for every mount seats the wrong steed.
+		/// </remarks>
+		public async Task<uint?> GetMountRideBuff(uint mountId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.SpellAreaEffects
+				.Where(e => e.SpellId == mountId && e.Kind == SpellAreaEffect.CastNanoKind)
+				.Join(ctx.Spells, e => e.EffectSpellId, s => s.Id, (e, s) => new { s.Id, s.DurationMs })
+				.OrderByDescending(x => x.DurationMs)
+				.Select(x => (uint?)x.Id)
+				.FirstOrDefaultAsync();
 		}
 
 		public async Task<Spell?> GetSpell(uint id)

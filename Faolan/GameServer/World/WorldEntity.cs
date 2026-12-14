@@ -680,6 +680,10 @@ namespace Faolan.GameServer.World
 		// gets that stat block right after the spawn record.
 		public uint MountRideStat { get; set; }
 
+		// The ride buff the rider is wearing - the mount's own "Mounted" buff, as a wire id (base << 8) - so the dismount
+		// ends the buff that was applied, and the buff persistence leaves it to the mount re-seat. 0 when not mounted.
+		public uint MountRideBuff { get; set; }
+
 		// Damage this rider has soaked since mounting. Retail throws a rider off under fire, so the damage a mounted
 		// player takes accumulates here and the mount comes off once it passes MountCatalog.ThrowOffDamage; reset on
 		// every mount and every dismount. The ceiling is a placeholder - see MountCatalog - but the meter itself is

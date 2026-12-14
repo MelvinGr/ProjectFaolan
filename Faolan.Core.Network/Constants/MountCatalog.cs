@@ -21,18 +21,12 @@ namespace Faolan.Core.Network.Constants
 		// mislabelled "Stagger" with CastTime 0, so this figure comes from the capture, not the Spell row.
 		public const int SummonChannelMs = 545;
 
-		// The dismount channel. Retail acks the press at once and then holds the player mounted for the horse-runs-away
+		// The dismount channel. Retail answers the press at once and then holds the player mounted for the horse-runs-away
 		// animation: mount capture press frame 1231 (t+19.609) -> server echo-ack frame 1253 (t+19.968) -> end-twin
 		// frame 1449 (t+24.759). Measured from the server's own ack rather than the press so it carries no client RTT:
 		// 4.791s. Every player-initiated dismount in the corpus lands 5.0-5.7s after the press, so this is one
 		// duration and not per-mount.
 		public const int DismountChannelMs = 4791;
-
-		// The dismount: the ride buff's end twin (rank 01, empty payload), which removes the mounted state. Pressing
-		// the mount button while mounted toggles it; retail runs the same channel (cast bar + horse-runs-away
-		// animation) then applies this end twin plus a StatUpd clearing the mount stat (0xBA=0). Mount-dismount
-		// capture frame 1449.
-		public const uint DismountSpell = 0x31EB1501u;
 
 		// Placeholder ceiling. Retail does throw a rider off under fire - one server-initiated dismount in the corpus
 		// is a bare end twin with no preceding client press, landing in the same frame as a hit
@@ -44,10 +38,11 @@ namespace Faolan.Core.Network.Constants
 		// (100 display x the /100 display scale).
 		public const int ThrowOffDamage = 10_000;
 
-		// The ride buff: after the horse spawns, retail applies a second self ApplySpell (spell base 0x31EB15, apply
-		// rank 00) which is the mounted/riding state; the dismount is its end twin 0x31EB1501 with an empty payload.
-		// Captured in NecroL80_..._login_mount_move_dismount (apply frame 520 / end frame 1449). The summon alone
-		// spawns the horse but never seats the player.
+		// The captured ride buff: Fading Black Horse's own "Mounted" buff (spell base 0x31EB15 = 3271445, apply rank 00),
+		// the mounted/riding state; the dismount is its end twin 0x31EB1501 with an empty payload
+		// (BuffService.SendBuffRemoval). Captured in NecroL80_..._login_mount_move_dismount (apply frame 520 / end frame
+		// 1449). Every mount has its own such buff, which its summon spell names (ICatalogRepository.GetMountRideBuff);
+		// this one is what the golden tests pin.
 		public const uint RideSpell = 0x31EB1500u;
 
 		// The ride buff's duration, 24 h, from the mount capture frame 520 - the DB Spell row for 0x31EB15 is
@@ -69,24 +64,25 @@ namespace Faolan.Core.Network.Constants
 		///     The ride buff's MagicBuffIIR data region in the generic apply form, constructed from its base spell id
 		///     and captured duration, with the expiry stamp sourced from the live server clock.
 		/// </summary>
+		/// <param name="rideBuffSpellId">The mount's own "Mounted" buff, a base spell id (ICatalogRepository.GetMountRideBuff).</param>
 		/// <param name="riderLevel">Fills the payload's @26/@42 words.</param>
 		/// <remarks>
 		///     Byte-identical to the mount capture's frame 520 when that capture's own stamp is supplied, which is what
 		///     <c>MountCatalogTests</c> pins. Returns the value; <c>MagicBuffCodec</c> composes it.
 		/// </remarks>
-		public static MagicBuffData RideBuffPayload(uint riderLevel)
+		public static MagicBuffData RideBuffPayload(uint rideBuffSpellId, uint riderLevel)
 		{
 			// The rider is the player, so the payload's caster-is-a-player bit is set.
-			return MagicBuffDatas.ApplyNow(RideSpell >> 8, RideBuffDurationCentiseconds, riderLevel, casterIsPlayer: true);
+			return MagicBuffDatas.ApplyNow(rideBuffSpellId, RideBuffDurationCentiseconds, riderLevel, casterIsPlayer: true);
 		}
 
 		/// <summary>
 		///     The same payload with the expiry stamp supplied, for the golden test: it reproduces one captured send
 		///     and therefore has to pin that session's stamp rather than this process's uptime.
 		/// </summary>
-		public static MagicBuffData RideBuffPayload(uint riderLevel, ulong expiryStamp)
+		public static MagicBuffData RideBuffPayload(uint rideBuffSpellId, uint riderLevel, ulong expiryStamp)
 		{
-			return MagicBuffDatas.Apply(RideSpell >> 8, RideBuffDurationCentiseconds, expiryStamp, riderLevel, casterIsPlayer: true);
+			return MagicBuffDatas.Apply(rideBuffSpellId, RideBuffDurationCentiseconds, expiryStamp, riderLevel, casterIsPlayer: true);
 		}
 	}
 }

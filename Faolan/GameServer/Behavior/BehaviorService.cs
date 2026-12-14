@@ -413,15 +413,19 @@ namespace Faolan.GameServer.Behavior
 
 		private async Task HandleBccMount(INetworkClient client, byte[] rawPayload, CommandMessage args, uint from)
 		{
-			// SummonMount toggles (pressing the same button while mounted dismounts) and both directions are
-			// server-timed channels - they only differ in how long the server holds the state:
-			//  - Mount: the client shows the cast bar + horse-runs-up and retail sends the ride buff 545 ms after the
-			//    press (SummonChannelMs; mount capture frame 498 -> 520). So this begin-echo-acks, then after the
-			//    channel complete-echo-ack + ride buff 0x31EB1500 + StatUpd(Mount=id, MountSpeed=100).
-			//  - Dismount: retail acks the press immediately but keeps the player mounted for the horse-runs-away
-			//    animation, sending the end-twin 0x31EB1501 + StatUpd(Mount=0) DismountChannelMs after its own ack
-			//    (same capture, press frame 1231 -> ack 1253 -> end-twin 1449, i.e. 5.15 s after the press). Clearing
-			//    the mount stat at once would drop the player to run speed for the whole animation.
+			// SummonMount toggles (pressing the same button while mounted dismounts). Retail answers each press with ONE
+			// behaviour reply - the seq-0x0004 echo of the press - and never a second one; where it goes is what the two
+			// directions differ in (NecroL80_..._login_mount_move_dismount):
+			//  - Mount: nothing at the press. The client plays the cast bar and the run-up on its own, and 545 ms later
+			//    (SummonChannelMs; press frame 498 -> frame 520) retail sends the ride buff 0x31EB1500, the reply, then
+			//    StatUpd(Mount=id, MountSpeed=100), in that order.
+			//  - Dismount: the reply at once (press frame 1231 -> frame 1253), then the player stays mounted for the
+			//    horse-runs-away animation and the end twin 0x31EB1501 + StatUpd(Mount=0) follow DismountChannelMs later
+			//    (frame 1449). Clearing the mount stat at once would drop the player to run speed for the whole animation.
+			// Only a press (seq 0x0003) is a command. A seq-0x0002 record on this behaviour is the client reporting back
+			// on a command already answered - read as a press it re-toggles the mount behind the player's back. A second
+			// reply per press (a 0x000A "channel complete") is not in retail's stream either: given one, the client
+			// reports back on it and spins on the open command.
 			// Retail sends no summon ApplySpell and no horse entity - the client animates it all. IsMounted lives on
 			// the player WorldEntity; without the toggle the press re-mounts and the character sticks.
 			//
@@ -429,6 +433,13 @@ namespace Faolan.GameServer.Behavior
 			// animation end. It is not server-side - retail sends nothing extra during the dismount window (only this
 			// end-twin + StatUpd), and both immediate and timer-deferred dismount show it. It is a client-side
 			// ground/height recalculation on the mount->ground transition.
+			var request = BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint)));
+			if (request.Seq != MountPressSeq)
+			{
+				_logger.LogDebug("SummonMount: seq 0x{Seq:X4} report on command {Command} - not a press, nothing to do.", request.Seq, args.CommandqueueServerId);
+				return;
+			}
+
 			var mount = await _database.GetMount(from) ?? throw new InvalidOperationException($"SummonMount: unknown mount id 0x{from:X8} (not in the Mounts catalog)");
 			var playerEntity = _simulation.PlayerWorldEntity(client);
 			var dismounting = playerEntity?.IsMounted ?? false;
@@ -436,29 +447,57 @@ namespace Faolan.GameServer.Behavior
 				? "dismount"
 				: "mount", args);
 
-			var self = client.Session.Character.Id;
-			await CombatService.SendBehaviorEchoAck(client, rawPayload); // cast begin: bar + animation
+			// The reply is numbered now, at the press, so it carries the number the command was given even when it
+			// goes out after the channel.
+			var reply = BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, client.Session.Character.Id, CombatService.CommandNumber(client, rawPayload)));
 
 			if (dismounting)
 			{
-				await CombatService.SendBehaviorChannelCompleteAck(client, rawPayload);
+				await WorldIir.Send(client, reply);
 				// The horse runs away during the channel, then the unseat runs on the rider's zone loop (end-twin +
 				// StatUpd(Mount=0), frame 1449) - not at all if they logged out meanwhile.
 				Task.RunAfter(MountCatalog.DismountChannelMs, () => _simulation.RunInZoneOf(client, () => _mounts.Dismount(client)), _logger);
 				return;
 			}
 
-			var mountCastPayload = (byte[])rawPayload.Clone();
-			Task.RunAfter(MountCatalog.SummonChannelMs, () => _simulation.RunInZoneOf(client, async () => // horse runs up during the channel, then mount
+			// The horse runs up during the channel, then the seat: the Ride buff, the mount line's recast locks, the
+			// reply, and the Mount/MountSpeed pair (frame 520's order), the stats broadcast to viewers because the horse
+			// renders from them, then persisted so it survives a relog or a no-mount trip.
+			Task.RunAfter(MountCatalog.SummonChannelMs, () => _simulation.RunInZoneOf(client, () => _mounts.SeatAndPersist(client, mount, async () =>
 			{
-				await CombatService.SendBehaviorChannelCompleteAck(client, mountCastPayload); // cast complete: mounts (form 0x0a closes the bar)
-
-				// The seat itself: the Ride buff + the Mount/MountSpeed pair, broadcast to viewers because the horse
-				// renders from those stats, then persisted so it survives a relog or a no-mount trip. Cleared only on a
-				// voluntary dismount above.
-				await _mounts.SeatAndPersist(client, mount);
-			}), _logger);
+				await SendMountRecastLocks(client, mount.Spell);
+				await WorldIir.Send(client, reply);
+			})), _logger);
 		}
+
+		/// <summary>
+		///     The summon's recast: one <c>DispatchLockTemplate</c> per mount spell the rider knows, each at the summon's
+		///     own recast (5 s).
+		/// </summary>
+		/// <remarks>
+		///     Every summon ends in <c>SetSpellLineRecastTime</c> on the mount line (GuiStackingLine 44224), so one summon
+		///     greys every mount on the bar. Retail states it as a lock per KNOWN mount spell, not per spell on the line:
+		///     the mount capture's frame 520 carries two, 0x3E3590 and 0x3E34F1, the two that character knows.
+		/// </remarks>
+		private async Task SendMountRecastLocks(INetworkClient client, Spell summon)
+		{
+			if (summon.RecastCentiseconds == 0)
+				return;
+
+			var seconds = summon.RecastCentiseconds / 100f;
+			var line = summon.GuiStackingLine != 0
+				? (await _database.SpellIdsOnLine(summon.GuiStackingLine)).ToHashSet()
+				: [summon.Id];
+			foreach (var known in await _database.GetCharacterSpells(client.Session.Character.Id))
+			{
+				if (line.Contains(known.SpellId))
+					await client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
+						GameCharInterfaceMethods.DispatchLockTemplate, s => s.WriteArray(LockTemplateCodec.Build(known.SpellId, seconds))));
+			}
+		}
+
+		/// <summary>The behaviour seq of a press: the client opening a new command (a report on an open one is 0x0002).</summary>
+		private const ushort MountPressSeq = 0x0003;
 
 		private async Task HandleBccUseDynel(INetworkClient client, ushort behaviorType, uint target, byte[] rawPayload)
 		{

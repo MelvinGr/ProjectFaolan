@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using Faolan.Core.Database.Repositories;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Constants;
@@ -41,6 +43,25 @@ namespace Faolan.Tests
 			Assert.True(mounts.Count > new HashSet<uint>(mounts.Values.Select(m => m.CreatureId)).Count);
 		}
 
+		// Every mount seats its rider with its own "Mounted" buff, which its summon spell names as the 24-hour one of
+		// its two CastNano links (the other is the 1-second "Dismount" every mount shares). The client reads the steed
+		// off that buff: Fading Black Horse's is the 0x31EB15 retail applied in the mount capture's frame 520, and a
+		// Dapple Gray Horse given that same buff sticks at "Mounting".
+		[Fact]
+		public async Task EveryMount_ResolvesItsOwnRideBuff()
+		{
+			var repo = new DatabaseRepository(new TestDb.ContextFactory(TestDb.ReadOnly(TestDb.GameDatabase)));
+
+			Assert.Equal(MountCatalog.RideSpell >> 8, await repo.GetMountRideBuff(0x3E34F1u)); // Fading Black Horse
+			Assert.Equal(3272182u, await repo.GetMountRideBuff(4076769u)); // Dapple Gray Horse -> "Mounted on dapple gray horse"
+
+			var buffs = new List<uint>();
+			foreach (var id in ShippedMounts().Keys)
+				buffs.Add(await repo.GetMountRideBuff(id) ?? 0);
+			Assert.DoesNotContain(0u, buffs);
+			Assert.DoesNotContain(1335428u, buffs); // the shared "Dismount" link is never the ride buff
+		}
+
 		[Fact]
 		public void Quality_IsTheOnlyVariantDiscriminator_AndIsARarityLadder()
 		{
@@ -74,7 +95,7 @@ namespace Faolan.Tests
 				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x50, 0x00, 0x00, 0x00, 0x00, 0x15, 0x60, 0xF9, 0xBB
 			];
 
-			Assert.Equal(captured, MagicBuffDataCodec.Build(MountCatalog.RideBuffPayload(80, 0x1560F9BB))); // the mount capture is a level-80 character
+			Assert.Equal(captured, MagicBuffDataCodec.Build(MountCatalog.RideBuffPayload(MountCatalog.RideSpell >> 8, 80, 0x1560F9BB))); // the mount capture is a level-80 character
 		}
 
 		// (mount id -> name + creature id) straight out of the shipped game data.
