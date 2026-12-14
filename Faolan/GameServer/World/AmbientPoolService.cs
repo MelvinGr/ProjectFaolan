@@ -184,6 +184,7 @@ namespace Faolan.GameServer.World
 			// like it, which is what says whether the member is humanoid when the stat core does not.
 			var npcBody = NpcBodies.Of(pool.Type.StatCore, wearing is { Morphs.Count: > 0 });
 			entity.Swing = NpcWeapon.Swing(wearing?.Equipment, npcBody);
+			entity.Body = npcBody;
 			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(pool.Type.DeathBehaviorId, npcBody);
 			entity.DeathActivationTime = pool.Type.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(wearing?.Equipment, WorldState.NpcMeleeRange);

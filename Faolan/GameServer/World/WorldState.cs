@@ -555,6 +555,14 @@ namespace Faolan.GameServer.World
 				if (entity.BeingExecuted)
 					continue;
 
+				// A knocked-back NPC is sliding along the forced move the client is playing (KnockbackService): any move
+				// or swing sent now would cut the slide short, so it does nothing until the slide is over.
+				if (entity.KnockbackHoldSeconds > 0)
+				{
+					entity.KnockbackHoldSeconds = Math.Max(0, entity.KnockbackHoldSeconds - deltaSeconds);
+					continue;
+				}
+
 				// Past here the entity is a live NPC.
 				// Walk the segment the client is walking, alongside it, and send the stop an ended move was holding once
 				// that segment is done.

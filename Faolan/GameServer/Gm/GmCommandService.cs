@@ -1312,13 +1312,12 @@ namespace Faolan.GameServer.Gm
 
 		/// <summary>
 		///     `.knockback [distance]` - shoves the player away from their current target, or with no target away from the
-		///     direction they are facing, using the real wire path: the forced-move MoveTask and SetPos pair plus the
-		///     "Knockback immunity" buff retail applies alongside it.
+		///     direction they are facing, using the real wire path (<see cref="KnockbackService" />). With no distance it
+		///     takes a player victim's own, 3.0.
 		/// </summary>
 		/// <remarks>
-		///     The standard GM bootstrap for a feature whose retail trigger is not wired. Here the trigger is genuinely
-		///     unknown rather than merely unbuilt: the corpus has one knockback, and the ApplySpell in that batch names the
-		///     immunity guard rather than the ability that did the knocking, so nothing says which attacks knock back.
+		///     The standard GM bootstrap for being knocked back: the knockbacks the player lands come from their combos
+		///     (<c>ComboFinisher</c>), but which NPC attacks knock a player back is not wired.
 		/// </remarks>
 		private async Task KnockbackCommand(INetworkClient client, string arguments)
 		{
@@ -1330,9 +1329,11 @@ namespace Faolan.GameServer.Gm
 				return;
 			}
 
-			var distance = Knockback.DefaultDistance;
+			float? distance = null;
 			var arg = (arguments ?? string.Empty).Trim();
-			if (arg.Length > 0 && !float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out distance))
+			if (arg.Length > 0 && float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out var given))
+				distance = given;
+			else if (arg.Length > 0)
 			{
 				await _agentServerDispatcher.SendSystemMessage(characterId, "Usage: .knockback [distance]");
 				return;
@@ -1354,7 +1355,7 @@ namespace Faolan.GameServer.Gm
 			}
 
 			if (await _knockback.Knock(entity, source, distance))
-				await _agentServerDispatcher.SendSystemMessage(characterId, $"Knocked back {distance:F2} units.");
+				await _agentServerDispatcher.SendSystemMessage(characterId, $"Knocked back {distance ?? Knockback.PlayerDistance:F2} units.");
 			else
 				await _agentServerDispatcher.SendSystemMessage(characterId, ChatMarkup.Color("red", "Not displaced (no direction to push along, or fully resisted)."));
 		}

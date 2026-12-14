@@ -614,6 +614,19 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public bool BeingExecuted { get; set; }
 
+		/// <summary>
+		///     How long this NPC still slides under a knockback (<c>KnockbackService</c>): the forced move's own 1.0 s.
+		/// </summary>
+		/// <remarks>
+		///     While it runs the world tick neither moves nor swings the NPC, since any fresh MoveTask would replace the
+		///     slide on the client mid-way. Retail's knocked NPCs send nothing of their own for at least 0.8 s (p50 2.0 s
+		///     over the 120 that moved again within 3.5 s).
+		/// </remarks>
+		public double KnockbackHoldSeconds { get; set; }
+
+		/// <summary>The skeleton this NPC animates with, stamped by every spawn path beside <see cref="Swing" />.</summary>
+		public NpcBody Body { get; set; } = NpcBody.Humanoid;
+
 		// A transient loot bag (expires + despawns) rather than a player/NPC.
 		public bool IsLoot { get; private init; }
 
