@@ -563,6 +563,7 @@ namespace Faolan.Importer.Cli
 					var record = full.Record;
 					var area = look.Line(record.Area);
 					return $"quest {record.QuestId} (line {record.QuestLineId})"
+					       + (full.Announce ? " announced" : "")
 					       + (area.Length > 0 ? $" in \"{area}\"" : "")
 					       + (record.Summary.Length > 0 ? $": \"{look.Line(record.Summary)}\"" : "");
 				}
