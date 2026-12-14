@@ -223,6 +223,7 @@ namespace Faolan.GameServer.World
 				entity.RangedAttacker = NpcWeapon.IsRanged(npc.Equipment);
 				var npcBody = NpcBodies.Of(npc.NpcTemplate.StatCore, npc.Morphs.Count > 0);
 				entity.Swing = NpcWeapon.Swing(npc.Equipment, npcBody);
+				entity.Body = npcBody;
 				entity.AttackRange = NpcWeapon.AttackRange(npc.Equipment, WorldState.NpcMeleeRange); // hold a bow's distance
 				// And which generic weapon combo its swings perform, off the same rows.
 				entity.MeleeComboId = await _combos.NpcMeleeComboId(npc.Equipment);

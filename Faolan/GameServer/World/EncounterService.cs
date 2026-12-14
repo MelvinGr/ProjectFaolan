@@ -218,6 +218,7 @@ namespace Faolan.GameServer.World
 			entity.RangedAttacker = NpcWeapon.IsRanged(equipment);
 			var body = NpcBodies.Of(type);
 			entity.Swing = NpcWeapon.Swing(equipment, body);
+			entity.Body = body;
 			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(type.DeathBehaviorId, body);
 			entity.DeathActivationTime = type.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(equipment, WorldState.NpcMeleeRange);

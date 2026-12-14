@@ -869,6 +869,7 @@ namespace Faolan.GameServer.World
 			entity.RangedAttacker = NpcWeapon.IsRanged(npc.Equipment); // the combat kit, as in the zone-load path
 			var npcBody = NpcBodies.Of(npc.NpcTemplate.StatCore, npc.Morphs.Count > 0);
 			entity.Swing = NpcWeapon.Swing(npc.Equipment, npcBody);
+			entity.Body = npcBody;
 			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(npc.NpcTemplate.DeathBehaviorId, npcBody); // its own death, as in the zone-load path
 			entity.DeathActivationTime = npc.NpcTemplate.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(npc.Equipment, WorldState.NpcMeleeRange);
@@ -934,6 +935,7 @@ namespace Faolan.GameServer.World
 			entity.RangedAttacker = NpcWeapon.IsRanged(npcType.Equipment); // the combat kit comes from the type: a pet has no placement row
 			var petBody = NpcBodies.Of(npcType);
 			entity.Swing = NpcWeapon.Swing(npcType.Equipment, petBody); // a Mutilator swings the creature rig's family
+			entity.Body = petBody;
 			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(npcType.DeathBehaviorId, petBody);
 			entity.DeathActivationTime = npcType.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(npcType.Equipment, WorldState.NpcMeleeRange);
