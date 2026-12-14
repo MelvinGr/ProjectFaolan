@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.RateLimiting;
 using System.Threading.Tasks;
+using Faolan.Core.Crypt;
 using Faolan.Core.Database.Extensions;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
@@ -167,7 +168,11 @@ namespace Faolan.Web
 						CreationDate = DateTimeOffset.UtcNow,
 						LastIpAddress = ""
 					};
-					var result = await users.CreateAsync(account, password);
+					// CreateAsync hashes the password, so it takes a hashing slot like a sign-in (PasswordHashGate).
+					var (ran, result) = await PasswordHashGate.Shared.TryRunAsync(() => users.CreateAsync(account, password), ctx.RequestAborted);
+					if (!ran)
+						return Results.Redirect("/register?error=busy");
+
 					if (!result.Succeeded)
 					{
 						var taken = result.Errors.Any(e => e.Code.Contains("Duplicate", StringComparison.OrdinalIgnoreCase));
@@ -191,7 +196,16 @@ namespace Faolan.Web
 						return Results.Redirect("/login?error=throttled");
 
 					var account = await users.FindByNameAsync(username);
-					if (account == null || !await users.CheckPasswordAsync(account, password))
+					var matches = false;
+					if (account != null)
+					{
+						// A busy refusal is not a failure: the password was never checked (PasswordHashGate).
+						(var ran, matches) = await PasswordHashGate.Shared.TryRunAsync(() => users.CheckPasswordAsync(account, password), ctx.RequestAborted);
+						if (!ran)
+							return Results.Redirect("/login?error=busy");
+					}
+
+					if (account == null || !matches)
 					{
 						throttle.RecordFailure(username, address);
 						return Results.Redirect("/login?error=1");
