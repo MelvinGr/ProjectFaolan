@@ -36,7 +36,11 @@ namespace Faolan.Tests
 			// defaults to fetching them - a miss has to mean "absent from the game", not "absent from the local
 			// packs" - and `IsLocal` is only consulted to honour an explicit `:local` opt-out, which the report
 			// prints in its own header. A coverage choice the caller made and can see, not a readability test.
-			"ReportCli.RdbWordScan.cs"
+			"ReportCli.RdbWordScan.cs",
+
+			// cdn-prefetch's subject is the local/CDN split itself: it selects the on-demand (0xFF) entries to count and
+			// fetch, and never reads a record body.
+			"ReportCli.CdnPrefetch.cs"
 		];
 
 		// A test that constructs one deliberately without a mirror (there is none to reach in the suite), plus this

@@ -119,5 +119,5 @@ dotnet run --project Faolan.Importer -- --report cdn-prefetch --report-arg fetch
 ```
 
 The on-demand layer is large: 446,694 distinct blobs, about 53 GB by the index's sizes, against the local packs'
-share. The index size matches the stored blob for most but not all entries (2,161 of the first 2,341 stored), so
-the total is an estimate.
+share. The index size does not always match the stored blob (on one partly filled store, 190,229 of 230,465
+stored blobs matched), so the total is an estimate; the report prints the match count for the store it reads.
