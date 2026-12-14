@@ -125,6 +125,53 @@ namespace Faolan.Tests
 			});
 		}
 
+		// A root harvested before its map was recorded answers a click on every map. Captured again on a map, it moves
+		// there: the append does not add the mapped root beside the stored map-less copy.
+		[Fact]
+		public async Task AnAppendMovesAStoredMaplessRootOntoTheMapItIsCapturedOn()
+		{
+			await WithDatabase(async db =>
+			{
+				await ConversationImportOps.ImportConversations(db, [Walk("")]);
+				Assert.Null((await db.ConversationEntries.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken)).MapId);
+
+				var result = await ConversationImportOps.AppendConversations(db, [Walk("") with { MapId = MapId }]);
+
+				var root = await db.ConversationEntries.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+				Assert.Equal(MapId, root.MapId);
+				Assert.Equal(root.ComputeId(), root.Id);
+				Assert.Equal(1, result.Entries);
+				Assert.Contains(result.Report, l => l.Contains("map-less root(s) replaced"));
+			});
+		}
+
+		// A map-less root whose twin (same NPC, trigger, gate and screen) stands on every map the NPC does adds nothing
+		// anywhere, even for an NPC on one map; a map-less root with another gate is another greeting and stays.
+		[Fact]
+		public async Task PlacingMaplessRoots_DropsACopyItsMappedTwinsCover_AndKeepsAnotherGate()
+		{
+			await WithDatabase(async db =>
+			{
+				await ConversationImportOps.ImportConversations(db, [Walk("")]);
+				var node = (await db.ConversationEntries.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken)).NodeId;
+				db.NpcSpawns.Add(new NpcSpawn { Id = NpcSpawn.ComputeId(MapId, 0, 0, 0, null), MapId = MapId, NpcTemplateId = NpcTemplate });
+				var twin = new ConversationEntry { NpcName = "Casilda", NpcTemplateId = NpcTemplate, Trigger = ConversationTrigger.Talk, MapId = MapId, NodeId = node };
+				var repeat = new ConversationEntry { NpcName = "Casilda", NpcTemplateId = NpcTemplate, Trigger = ConversationTrigger.Talk, RepeatGreeting = true, NodeId = node };
+				twin.Id = twin.ComputeId();
+				repeat.Id = repeat.ComputeId();
+				db.ConversationEntries.AddRange(twin, repeat);
+				await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+				var (placed, duplicates, left) = await ConversationImportOps.PlaceMaplessRoots(db);
+
+				Assert.Equal((0, 1, 0), (placed, duplicates, left));
+				var roots = await db.ConversationEntries.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
+				Assert.Equal(2, roots.Count);
+				Assert.Contains(roots, r => r is { MapId: MapId, RepeatGreeting: null });
+				Assert.Contains(roots, r => r is { MapId: null, RepeatGreeting: true });
+			});
+		}
+
 		// A group already holding two variants was numbered against walks this harvest may not have, so neither the
 		// screen nor the wiring touching it can be matched - the append leaves the whole group, and its branches, alone.
 		[Fact]

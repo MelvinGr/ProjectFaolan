@@ -28,7 +28,8 @@ namespace Faolan.Importer.Cli
 	///         Empty is NULL, zero (numbers, enums and booleans), the empty string or an empty blob, the same rule the
 	///         hand merges used: an existing empty value may be filled, any other existing value is put back. The
 	///         comparison is per column, so one row can take a fill in one column and keep its value in another. The
-	///         columns whose importer defines empty or order itself are listed in <see cref="Rules" />.
+	///         columns whose importer defines empty or order itself are listed in <see cref="Rules" />, and the tables
+	///         whose module moves a row to a new derived key in <see cref="RowRules" />.
 	///     </para>
 	///     <para>
 	///         It works in SQL on the open transaction: <see cref="CaptureAsync" /> copies every content table into a
@@ -73,6 +74,38 @@ namespace Faolan.Importer.Cli
 				// joins them, rather than standing alone under the new one as a second NPC.
 				[("NpcSpawns", nameof(NpcSpawn.PlacementId))] = ColumnRule.GroupKey
 			};
+
+		/// <summary>
+		///     The tables whose module moves a stored row to a new derived key by filling a column of its identity, each for
+		///     a reason the module states. A deleted row such a move replaced is not put back; every other deleted row is.
+		/// </summary>
+		/// <remarks>
+		///     A key derived from the identity cannot be updated in place, so the module's move is a delete of the old key
+		///     and an insert of the new one, which the general rule would read as a loss and undo, leaving both rows. A
+		///     table belongs here only when the module's own invariant says the old row is the new one, never to let a
+		///     module drop rows it did not harvest.
+		/// </remarks>
+		public static readonly IReadOnlyDictionary<string, RekeyRule> RowRules = new Dictionary<string, RekeyRule>
+		{
+			// A conversation root harvested before its map was recorded answers a click on every map. The conversations
+			// module places it on a map (ConversationImportOps.PlaceMaplessRoots) or, where its captured twin on a map is
+			// already stored or appended, drops it for that twin: the map joins the derived id, so either is a delete of
+			// the map-less id. The twin agrees on the rest of the identity (NPC, trigger, gate, repeat greeting) and opens
+			// the same screen, so keeping the map-less copy beside it would keep the greeting live on every map the NPC
+			// stands on, which is what the move exists to stop. A map-less root with no such twin, or whose twin differs
+			// in gate or screen, is another greeting and is put back.
+			[nameof(DatabaseContext.ConversationEntries)] = new RekeyRule(nameof(ConversationEntry.MapId),
+			[
+				nameof(ConversationEntry.NpcTemplateId),
+				nameof(ConversationEntry.Trigger),
+				nameof(ConversationEntry.TriggerWorldObjectId),
+				nameof(ConversationEntry.ConditionQuestId),
+				nameof(ConversationEntry.ConditionQuestState),
+				nameof(ConversationEntry.ConditionGoalId),
+				nameof(ConversationEntry.RepeatGreeting),
+				nameof(ConversationEntry.NodeId)
+			])
+		};
 
 		private readonly DatabaseContext _db;
 		private readonly IReadOnlyList<ITable> _tables;
@@ -119,19 +152,27 @@ namespace Faolan.Importer.Cli
 				await ExecAsync(_db, "PRAGMA defer_foreign_keys = ON");
 
 			var restored = new Dictionary<string, int>();
+			var byRule = new List<string>();
 			foreach (var table in _tables)
 			{
 				var columns = string.Join(", ", table.Columns.Select(c => Q(c.Name)));
+				var deleted = $"NOT EXISTS (SELECT 1 FROM {Q(table.Name)} AS t WHERE {KeyMatch(table, "t", "k")})";
+				if (Moved(table.Name) is { } moved)
+				{
+					var rekeyed = await CountAsync($"SELECT COUNT(*) FROM {Q(Prefix + table.Name)} AS k WHERE {deleted} AND {moved}");
+					if (rekeyed > 0)
+						byRule.Add($"{table.Name}: {rekeyed} row(s) moved to the key their {RowRules[table.Name].Column} gave them (RowRules), not put back");
+					deleted += $" AND NOT ({moved})";
+				}
+
 				var n = await ExecAsync(_db,
-					$"INSERT INTO {Q(table.Name)} ({columns}) SELECT {columns} FROM {Q(Prefix + table.Name)} AS k " +
-					$"WHERE NOT EXISTS (SELECT 1 FROM {Q(table.Name)} AS t WHERE {KeyMatch(table, "t", "k")})");
+					$"INSERT INTO {Q(table.Name)} ({columns}) SELECT {columns} FROM {Q(Prefix + table.Name)} AS k WHERE {deleted}");
 				if (n > 0)
 					restored[table.Name] = n;
 			}
 
 			var filled = new Dictionary<string, (long Values, List<string> Columns)>();
 			var kept = new Dictionary<string, (int Values, List<string> Columns)>();
-			var byRule = new List<string>();
 			foreach (var table in _tables)
 			{
 				var keyColumns = table.PrimaryKey!.Columns.Select(c => c.Name).ToHashSet();
@@ -217,7 +258,7 @@ namespace Faolan.Importer.Cli
 
 			if (byRule.Count > 0)
 			{
-				await @out.WriteLineAsync("\nChanged under a column rule (KeepExistingGuard.Rules):");
+				await @out.WriteLineAsync("\nChanged under a rule (KeepExistingGuard.Rules, RowRules):");
 				foreach (var line in byRule)
 					await @out.WriteLineAsync($"  {line}");
 			}
@@ -309,6 +350,18 @@ namespace Faolan.Importer.Cli
 				placed.Add(table);
 				ordered.Add(table);
 			}
+		}
+
+		/// <summary>
+		///     For a table in <see cref="RowRules" />, the condition on a stored row <c>k</c> that the table now holds the row
+		///     its module moved it to; null for any other table.
+		/// </summary>
+		private static string? Moved(string table)
+		{
+			if (!RowRules.TryGetValue(table, out var rule))
+				return null;
+			var same = string.Concat(rule.Same.Select(c => $" AND r.{Q(c)} IS NOT DISTINCT FROM k.{Q(c)}"));
+			return $"k.{Q(rule.Column)} IS NULL AND EXISTS (SELECT 1 FROM {Q(table)} AS r WHERE r.{Q(rule.Column)} IS NOT NULL{same})";
 		}
 
 		private static string KeyMatch(ITable table, string left, string right) =>

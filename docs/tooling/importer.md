@@ -181,6 +181,15 @@ holds for every module, so none needs its own rule for it, and a `--dry-run` sho
   `npc-placements` re-key the whole cluster, so the stored members keep their key and the newcomer joins it rather
   than standing alone as a second NPC. A column joins that table only by such an invariant, never because a newer capture
   disagrees: a quest's level band, an item's type, a door's open state or a measured vote is what the guard keeps.
+- **Row rules** (`KeepExistingGuard.RowRules`) cover the tables whose module moves a stored row to a new derived key
+  by filling one column of its identity. Such a key cannot be updated in place, so the move is a delete and an insert,
+  which the general rule would undo and leave both rows. `ConversationEntries` is the one table: a root harvested before
+  its map was recorded answers a click on every map, and the `conversations` module moves it onto the map its twin
+  (same NPC, trigger, trigger object, quest gate, goal, greeting count and screen) is captured on, or drops it where that
+  twin already stands on every map the NPC does (`ConversationImportOps.PlaceMaplessRoots`,
+  `ConversationImportOps.AppendConversations`). A deleted map-less root is not put back when the table now holds such a
+  twin with a map; a map-less root with no twin, or whose mapped row differs in gate or screen, is another greeting
+  and comes back. The run prints the moves with the column-rule changes, as `ConversationEntries: N row(s) moved`.
 
 `--allow-overwrite` turns it off for the run, for a deliberate rebuild or a fix to importer logic that must rewrite
 existing values. `--mode overwrite`, globally or for one module, is refused without it. A restored row that collides
@@ -207,8 +216,9 @@ Rules and edge cases:
     over a corpus that is a superset of the one that built the table. Over a smaller set it deletes every screen the
     missing captures produced.
   - **`insert` appends** (`ConversationImportOps.AppendConversations`): the given captures are folded on their own and
-    each screen, branch and root is inserted only where its derived id is not stored yet. Nothing is deleted or
-    changed, so a hand-verified row is never touched. This is the mode for adding new captures to a `faolan.db` whose
+    each screen, branch and root is inserted only where its derived id is not stored yet. Nothing is changed, so a
+    hand-verified row is never touched, and the one row it deletes is a stored map-less root the captures show on a
+    map: the root moves to the mapped id rather than a second row keeping it live on every map. This is the mode for adding new captures to a `faolan.db` whose
     corpus is not at hand:
     `--only conversations --mode conversations=insert --skip npcs,quests,items,maps,world-objects,spell-effects,spells`.
     The `--skip` keeps the dependencies from running, because `npcs` would rebuild the spawns of every map the
