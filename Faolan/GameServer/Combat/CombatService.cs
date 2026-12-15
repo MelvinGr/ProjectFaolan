@@ -91,6 +91,10 @@ namespace Faolan.GameServer.Combat
 		// afterwards. Never a direct reference to that listener: the relationship is mutual.
 		private readonly ICsPlayerAgentDispatcher _csPlayerAgent;
 
+		// Open-world PvP on a PvP realm, where PvpZoneRules allows it. Null where a host does not supply it: then only
+		// minigame opponents may fight.
+		private readonly PvpZoneRules? _pvpZones;
+
 		// World-visible records (a death, an animation) go to everyone who can see the subject, not just to the client
 		// whose action caused them. See WorldBroadcaster.BroadcastEntityRecords for the measurement behind that.
 		private readonly WorldBroadcaster _outbound;
@@ -103,8 +107,9 @@ namespace Faolan.GameServer.Combat
 
 		public CombatService(WorldSimulation sim, ICatalogRepository catalog, ICharacterRepository characters, ICharacterStatRepository stats, QuestProgressionService questProgression, ILogger logger,
 			LevelUpService levelUp, AlternateAdvancementService alternateAdvancement, FatalityService fatality, FactionService factions, WorldBroadcaster outbound, ICsPlayerAgentDispatcher csPlayerAgent,
-			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, bool killStreaks)
+			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, bool killStreaks, PvpZoneRules? pvpZones = null)
 		{
+			_pvpZones = pvpZones;
 			_destructibles = destructibles;
 			_poolEffects = poolEffects;
 			_buffTicks = buffTicks;
@@ -454,7 +459,7 @@ namespace Faolan.GameServer.Combat
 			// handle) must not hit the player. An air swing gets the plain echo-ack (no result block) so the client
 			// plays no hit-react on the player, matching the unarmed air-swing path - retail's air swing is the bare
 			// ack and nothing more.
-			targetHandle = SwingTarget(client, targetHandle);
+			targetHandle = await SwingTarget(client, targetHandle);
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
 			// A breakable world object (a Pict Hut, the Mausoleum wall) is not a world entity, so it has its own reach
 			// and its own hit; see DestructibleService.
@@ -704,7 +709,7 @@ namespace Faolan.GameServer.Combat
 
 			// An unarmed swing reaches no further than an armed one; out of reach it is indistinguishable from an air
 			// swing.
-			targetHandle = SwingTarget(client, targetHandle);
+			targetHandle = await SwingTarget(client, targetHandle);
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
 			var breakable = hasEnemyTarget ? _destructibles.Resolve(client, targetHandle) : null;
 			var abilityId = BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail);
@@ -783,7 +788,7 @@ namespace Faolan.GameServer.Combat
 			var isCombo = combo != null;
 			var delay = TimeSpan.FromMilliseconds(10 * (activationCentiseconds == 0 ? DefaultShotCentiseconds : activationCentiseconds));
 
-			targetHandle = SwingTarget(client, targetHandle);
+			targetHandle = await SwingTarget(client, targetHandle);
 			var attackerEntity = _sim.PlayerWorldEntity(client);
 			WorldEntity? defenderEntity = null;
 			if (attackerEntity != null && targetHandle != 0 && targetHandle != instance && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
@@ -1055,12 +1060,49 @@ namespace Faolan.GameServer.Combat
 		///     lock and break it, the client naming the object only in the <c>LookAtIIR</c> that selects it. So a swing
 		///     with no target falls back to the selection - but only when the selection is a breakable object, since an
 		///     empty target at an NPC is the air swing it looks like.
+		///     <para>
+		///         A player the attacker may not fight (<see cref="ApplyDamage" />'s PvP rule) is no target at all. The
+		///         client applies a hit's result block itself, so a reply naming that player would empty their bar on every
+		///         screen while the server, which refuses the damage, keeps them at full health: they never die and never
+		///         regenerate, because by the server's count nothing was lost. As no target the swing is an air swing.
+		///     </para>
 		/// </summary>
-		private uint SwingTarget(INetworkClient client, uint targetHandle)
+		private async ValueTask<uint> SwingTarget(INetworkClient client, uint targetHandle)
 		{
-			return targetHandle == 0 && client.Session.SelectedTargetHandle is { } selected and not 0 && _destructibles.Resolve(client, selected) != null
+			var target = targetHandle == 0 && client.Session.SelectedTargetHandle is { } selected and not 0 && _destructibles.Resolve(client, selected) != null
 				? selected
 				: targetHandle;
+
+			if (PlayerTarget(client, target) is { } victim && !await MayFight(client, victim))
+			{
+				_logger.LogInformation("Combat: {Player}'s attack on player '{Victim}' is an air swing - PvP is not allowed here.",
+					client.Session.Character.Name, victim.Name);
+				return 0;
+			}
+
+			return target;
+		}
+
+		/// <summary>
+		///     Whether the player behind <paramref name="client" /> may fight <paramref name="victim" />: as opponents of
+		///     one started minigame match, or in the open world of a PvP realm where <see cref="PvpZoneRules" /> allows it,
+		///     when the two are not in one group.
+		/// </summary>
+		/// <remarks>
+		///     Groupmates never fight in the open world. In the Bear Shaman's White Sands capture the two players were
+		///     grouped on entry and fought only after one left the group (<c>LeaveTeam</c>, then <c>RemoveFromGroupIIR</c>
+		///     for both, then the first attack nine seconds later).
+		/// </remarks>
+		private async ValueTask<bool> MayFight(INetworkClient client, WorldEntity victim)
+		{
+			var attackerId = client.Session.Character.Id;
+			if (_csPlayerAgent.ArePvpMatchOpponents(attackerId, victim.Handle))
+				return true;
+
+			if (_csPlayerAgent.TeamIdOf(attackerId) is { } team && _csPlayerAgent.TeamIdOf(victim.Handle) == team)
+				return false;
+
+			return _pvpZones != null && _sim.PlayerWorldEntity(client) is { } attacker && await _pvpZones.AllowsOpenWorldFight(attacker, victim);
 		}
 
 		/// <summary>
@@ -1217,9 +1259,9 @@ namespace Faolan.GameServer.Combat
 				return;
 			}
 
-			if (!_csPlayerAgent.ArePvpMatchOpponents(client.Session.Character.Id, victim.Handle))
+			if (!await MayFight(client, victim))
 			{
-				_logger.LogInformation("Combat: {Player}'s hit on player '{Victim}' is refused - PvP is only allowed between opponents of one started minigame match.",
+				_logger.LogInformation("Combat: {Player}'s hit on player '{Victim}' is refused - PvP is not allowed here.",
 					client.Session.Character?.Name ?? "<no character>", victim.Name);
 
 				return;

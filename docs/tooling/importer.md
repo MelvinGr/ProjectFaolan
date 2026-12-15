@@ -139,7 +139,8 @@ RDB-sourced (require `--Content:RdbDir`, **not** in the default group — opt-in
 `rdb-ldb-names` (backfills empty spell names from the English LDB page), `rdb-achievements` (the achievement
 catalog behind `DispatchAddTag` — LDB 55701 titles + 55700 descriptions, keyed by TAG id; see
 [achievements.md](../subsystems/achievements.md)), `rdb-factions`, `rdb-ldb-abilities`, `rdb-abilities`,
-`rdb-combos`, `rdb-feats`, `rdb-maps`, `rdb-name-filter` (the client's forbidden-word list for character names,
+`rdb-combos`, `rdb-feats`, `rdb-maps`, `rdb-playfield-pvp` (each map's PvP ruleset word, RDB 1000509; see
+[pvp-minigames.md](../subsystems/pvp-minigames.md)), `rdb-name-filter` (the client's forbidden-word list for character names,
 RDB 1065100 — stored HASHED, see [character-names.md](../subsystems/character-names.md)), `rdb-respawns`
 (+ CDN fetch), `rdb-quest-catalog` (the client's quest catalog, RDB 1000104 — quest lines/quests/goals + their
 plaintext names; see [quest-catalog-1000104.md](../rdb/quest-catalog-1000104.md)), `rdb-items` (template decrypt),

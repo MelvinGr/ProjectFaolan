@@ -198,7 +198,7 @@ namespace Faolan
 				// source of truth for the realm-local service ports. Registering it is what lets every realm-tier
 				// service below be a plain AddHostedService<T>(): the port arrives by injection rather than through a
 				// factory lambda closing over `hostRealm`.
-				var realm = new HostRealm(hostRealm!.Id, hostRealm.Name, hostRealm.Port, hostRealm.ChatServerPort, hostRealm.CsPlayerAgentPort);
+				var realm = new HostRealm(hostRealm!.Id, hostRealm.Name, hostRealm.Port, hostRealm.ChatServerPort, hostRealm.CsPlayerAgentPort, hostRealm.Type);
 				builder.Services.AddSingleton(realm);
 
 				// Registration order is load-bearing and the four AddHostedService lines below must keep it:
