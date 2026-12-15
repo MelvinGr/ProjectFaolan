@@ -832,11 +832,11 @@ the bar redraws from that write. `dealDamage` refuses a target that is not in pl
 deal damage to %s witch is not in play!"), and the client also drops a character's stat updates until it is in play,
 so another player must reach a bystander in play:
 - **Spawned in play:** bit 1 of the word ahead of the character message (`SimpleCharFullUpdateIIR.CoreCharIirHeader`)
-  is the in-play stat. Across 22 retail captures the client's own character always arrives with `0x8208` (155 of 155),
-  and another player with `0x820A` (482 of 524); `WorldBroadcaster.BuildPlayerSpawnBody` sends `0x820A` for a player
+  is the in-play stat. Across the retail corpus the client's own character arrives with `0x8208` (541 of 565 spawns),
+  and another player with `0x820A` (4309 of 4672); `WorldBroadcaster.BuildPlayerSpawnBody` sends `0x820A` for a player
   already in play.
 - **Put in play later:** a player spawned while still loading arrives with `0x8208`, and retail follows with a
-  `CharInPlayIIR` for that player to the watching client (18 of 20 such spawns, within a minute).
+  `CharInPlayIIR` for that player to the watching client (327 of 363 such spawns, 325 of them within a minute).
   `WorldBroadcaster.BroadcastCharInPlay` sends it when the player's ready burst completes.
 
 The client's own character is not in play on its own client before its `CharInPlayIIR`, and an NPC's hit on it then

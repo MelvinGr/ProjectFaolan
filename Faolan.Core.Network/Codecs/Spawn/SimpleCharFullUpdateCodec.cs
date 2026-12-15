@@ -181,13 +181,13 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		public SpawnPostIir Post { get; set; } = new SpawnPostIir();
 
 		/// <summary>
-		///     A player not in play: the client's own character (155 of 155 across 22 retail captures), and another player
+		///     A player not in play: the client's own character (541 of its 565 spawns across the retail corpus), and another player
 		///     who is still loading in.
 		/// </summary>
 		public const uint DefaultCoreCharIirHeader = 0x8208;
 
 		/// <summary>
-		///     Another player who is already in play: bit 1 set (482 of the 524 retail spawns of another player). The
+		///     Another player who is already in play: bit 1 set (4309 of the 4672 retail spawns of another player). The
 		///     client applies an NPC's hit to a character only while it is in play (CoreCombatManager::dealDamage,
 		///     0x743f50), and drops its stat updates until then, so a player sent with
 		///     <see cref="DefaultCoreCharIirHeader" /> keeps a full health bar on everyone else's screen.

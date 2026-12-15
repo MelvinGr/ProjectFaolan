@@ -497,7 +497,7 @@ namespace Faolan.GameServer.World
 		///     Those viewers were sent the player not in play (SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader), and their
 		///     client applies no hit and no stat update to a character until it is in play, so the player's health bar
 		///     would stay full on their screen. Retail sends this record to the watching clients when a player who
-		///     arrived loading comes into play (18 of the 20 such spawns in three group captures, within a minute).
+		///     arrived loading comes into play (327 of the 363 such spawns across the retail corpus, 325 of them within a minute).
 		/// </remarks>
 		public Task BroadcastCharInPlay(WorldEntity player)
 		{
