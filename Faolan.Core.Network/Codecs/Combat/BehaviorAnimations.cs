@@ -636,17 +636,22 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     Xotli alike, all carry it. The activation word 2050 is the Resting spell row's own 20,500 ms cast time in
 		///     centiseconds. The 22-byte tail is byte-identical in every sighting and carries the wire spell id
 		///     (base &lt;&lt; 8 | rank).
+		///     <para>
+		///         <paramref name="complete" /> builds the record that ends a rest run to its full length: the begin again
+		///         with seq 0x000A and the tail's last byte 1 (13-15 barbarian capture frames 6211 begin and 6369
+		///         complete, 20.5 s apart; the two differ in exactly those two places).
+		///     </para>
 		/// </remarks>
-		public static BehaviorControlCenterIIR RestCast(uint actor, uint phase)
+		public static BehaviorControlCenterIIR RestCast(uint actor, uint phase, bool complete = false)
 		{
 			var message = ArgsPrefix(RestCastAction, phase, 0);
 			message.Target = Target(EntityClass.Character, actor);
 			message.ActivationTime = RestActivation;
 
 			using var tail = new FaolanStream();
-			tail.WriteUInt32(1).WriteUInt32(RestingSpell).WriteByte(0x01).WriteArray(new byte[10]).WriteByte(0x08).WriteByte(0x02).WriteByte(0x00);
+			tail.WriteUInt32(1).WriteUInt32(RestingSpell).WriteByte(0x01).WriteArray(new byte[10]).WriteByte(0x08).WriteByte(0x02).WriteByte(complete ? (byte)0x01 : (byte)0x00);
 
-			return new BehaviorControlCenterIIR(actor, SeqBegin, 4, message.ToProtobuf(), tail.ToArray());
+			return new BehaviorControlCenterIIR(actor, complete ? SeqComplete : SeqBegin, 4, message.ToProtobuf(), tail.ToArray());
 		}
 
 		/// <summary>

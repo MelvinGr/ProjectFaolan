@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Faolan.Core.Constants;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Constants;
@@ -188,7 +189,8 @@ namespace Faolan.GameServer.Combat
 			var character = client.Session.Character;
 			var entity = simulation.PlayerWorldEntity(client);
 
-			var record = BehaviorAnimations.RestCast(character.Id, client.Session.Commands.Next());
+			var phase = client.Session.Commands.Next();
+			var record = BehaviorAnimations.RestCast(character.Id, phase);
 			// A 20-second rest cast is an animation on the actor, so it is relayed like every other player behaviour.
 			var restCast = BehaviorControlCenterCodec.Build(record);
 			await WorldIir.Send(client, restCast);
@@ -215,8 +217,26 @@ namespace Faolan.GameServer.Combat
 			if (entity == null)
 				return;
 
-			entity.RestingUntil = DateTimeOffset.UtcNow.AddMilliseconds(RestingChannelMs);
+			var until = DateTimeOffset.UtcNow.AddMilliseconds(RestingChannelMs);
+			entity.RestingUntil = until;
 			logger.LogInformation("Rest: '{Name}' began resting for {Ms} ms.", character.Name, RestingChannelMs);
+
+			// A rest that runs its full length ends with a complete (BehaviorAnimations.RestCast, complete): 13-15
+			// barbarian capture frames 6211 begin -> 6369 complete at 20.5 s, four full rests alike. The resting client
+			// closes its own bar on time, but a watcher only drops the bar over the player's head when it
+			// is told, and until then shows none of their later casts. Only this rest completes: one the player
+			// cancelled (CastService.Cancel clears RestingUntil) or started again has moved RestingUntil on.
+			var complete = BehaviorControlCenterCodec.Build(BehaviorAnimations.RestCast(character.Id, phase, complete: true));
+			Task.RunAfter(RestingChannelMs, () => simulation.RunInZoneOf(entity, async () =>
+			{
+				if (entity.RestingUntil != until || simulation.PlayerWorldEntity(client) != entity)
+					return;
+
+				entity.RestingUntil = null;
+				client.Session.PendingCastArgs = null!;
+				await WorldIir.Send(client, complete);
+				await broadcaster.BroadcastBehaviorToViewers(client, complete);
+			}), logger);
 		}
 	}
 }
