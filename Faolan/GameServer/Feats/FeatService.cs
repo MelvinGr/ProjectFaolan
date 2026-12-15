@@ -325,11 +325,15 @@ namespace Faolan.GameServer.Feats
 			// The automatic feats cost nothing: a character accumulates them by levelling rather than by spending.
 			// Counting them is enough on its own to reject every train request at level 80 for three classes - their
 			// automatic set alone comes to 153, 97 and 89 points against a budget of 79.
+			// Only a talent-tree feat is bought with a feat point. Riding, the Equip: rows and the tradeskill ladders
+			// are feats the character holds outside every tree, and charging them would spend tree points on a mount.
 			var free = await _database.GetAutotrainedFeatWireIds();
-			if (!FeatRules.WithinBudget(level, after, free))
+			var tree = await _database.GetTalentTreeFeatWireIds();
+			var spending = after.Where(tree.Contains).ToList();
+			if (!FeatRules.WithinBudget(level, spending, free))
 			{
 				_logger.LogWarning("Character {CharacterId} feat train rejected: {Spent} points > budget {Budget} (level {Level}).", characterId,
-					FeatRules.TotalCost(existing.Concat(requested), free), FeatRules.PointBudget(level), level);
+					FeatRules.TotalCost(spending, free), FeatRules.PointBudget(level), level);
 				return -1;
 			}
 

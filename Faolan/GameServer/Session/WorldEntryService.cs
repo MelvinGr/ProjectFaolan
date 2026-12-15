@@ -869,7 +869,7 @@ namespace Faolan.GameServer.Session
 					.ToDictionary(i => (CharacterEquipmentSlot)i.Slot);
 				var schedules = await _database.GetClassAutotrainSchedules();
 				toSend.Add(BuildBurstlessPlayerSpawn(client, worn, playfieldToken, await _database.GetMorphTargetRegistry(), liveMax,
-					schedules.GetValueOrDefault(client.Session.Character.Class)));
+					schedules.GetValueOrDefault(client.Session.Character.Class), await _database.GetTalentTreeFeatWireIds()));
 
 				toSend.Add(snapshot);
 
@@ -1042,7 +1042,7 @@ namespace Faolan.GameServer.Session
 		/// </summary>
 		private static Rpc BuildBurstlessPlayerSpawn(INetworkClient client, IReadOnlyDictionary<CharacterEquipmentSlot, ItemInstance> worn, uint playfield,
 			IReadOnlyDictionary<string, MorphTarget> morphRegistry,
-			CharacterMaxStats maxVitals, IReadOnlyList<ClassAutotrainFeat>? autotrain)
+			CharacterMaxStats maxVitals, IReadOnlyList<ClassAutotrainFeat>? autotrain, IReadOnlySet<uint> treeFeats)
 		{
 			var character = client.Session.Character;
 			// The CharacterIIR: the fixed render template with this character's name/identity/looks/worn gear applied.
@@ -1055,7 +1055,7 @@ namespace Faolan.GameServer.Session
 				: Quaternion.Identity;
 
 			return GameWire.BuildWorldEntrySpawn(client, PlayerSpawnBuilder.BuildFromScratch(character.Id, playfield, character.Position, rotation, message, character, morphRegistry,
-				autotrain));
+				autotrain, treeFeats: treeFeats));
 		}
 
 		internal static Task ReportDimensionId(INetworkClient client, uint realmId, ProtoEndpoint sender, ProtoEndpoint receiver)
