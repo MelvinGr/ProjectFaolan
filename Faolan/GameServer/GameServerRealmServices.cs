@@ -94,6 +94,9 @@ namespace Faolan.GameServer
 			// The GM-bendable game clock every GameTime send reads (world entry's and the `.time` replies).
 			services.AddSingleton<RealmClock>();
 
+			// What the trained feats resolve to in combat: loaded at world entry, refreshed by a feat train or reset.
+			services.AddSingleton<TrainedFeatState>();
+
 			// World entry - the ready bursts, the snapshot, the spawn poll. The create flow below takes it as an
 			// ordinary dependency, which is what keeps the graph free of a bound seam into the listener.
 			services.AddSingleton<WorldEntryService>();
@@ -213,10 +216,12 @@ namespace Faolan.GameServer
 			services.AddSingleton<GuildBankService>();
 			services.AddSingleton<TradeskillService>();
 			services.AddSingleton<ClaimService>();
-			// Two single-op seams: a feat's world reload is a teleport, and a feat that teaches grants a spell.
+			// Single-op seams: a feat's world reload is a teleport, a feat that teaches grants a spell, and a feat's stat
+			// effects are re-read the way an equip re-reads gear.
 			services.AddSingleton(sp => new FeatService(sp.GetRequiredService<ICharacterProgressionRepository>(), sp.GetRequiredService<ICatalogRepository>(), sp.GetRequiredService<ILogger>(),
 				sp.GetRequiredService<IChatServerDispatcher>(), (id, map, pos) => sp.GetRequiredService<TeleportService>().DoTeleport(id, map, pos),
-				GameWire.SendLearnSpell, GameWire.SendForgetSpell, sp.GetRequiredService<AlternateAdvancementService>()));
+				GameWire.SendLearnSpell, GameWire.SendForgetSpell, sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<TrainedFeatState>(),
+				sp.GetRequiredService<BuffService>().RefreshStatBonuses));
 			services.AddSingleton<SkillPointService>();
 
 			// --- mounts + the environment -----------------------------------------------------------------------

@@ -28,6 +28,7 @@ using Faolan.Core.Protobuf;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.CreateFlow;
 using Faolan.GameServer.Economy;
+using Faolan.GameServer.Feats;
 using Faolan.GameServer.Quest;
 using Faolan.GameServer.Scripting;
 using Faolan.GameServer.Wire;
@@ -86,11 +87,15 @@ namespace Faolan.GameServer.Session
 		// Brings the pets along on a zone change (RestoreCarriedPets).
 		private readonly PetService _pets;
 
+		// What the trained feats resolve to in combat, loaded onto the fresh entity (FeatLoadout).
+		private readonly TrainedFeatState _feats;
+
 		public WorldEntryService(ILogger logger, IDatabaseRepository database, WorldSimulation simulation, WorldBroadcaster broadcaster, QuestBroadcaster questBroadcaster,
 			NpcBroadcaster npcs, ICsPlayerAgentDispatcher csPlayerAgentDispatcher, IChatServerDispatcher agentServerDispatcher, TeleportService teleport, BuffService buffs,
-			MountService mounts, FactionService factions, EconomyOutbound economyOutbound, RealmClock clock, PetService pets)
+			MountService mounts, FactionService factions, EconomyOutbound economyOutbound, RealmClock clock, PetService pets, TrainedFeatState feats)
 		{
 			_pets = pets;
+			_feats = feats;
 			_logger = logger;
 			_database = database;
 			_simulation = simulation;
@@ -695,20 +700,13 @@ namespace Faolan.GameServer.Session
 					character.Class, character.Level, character.Name);
 			}
 
-			// What the character's trained feats do to their spells - "+35% on Flesh to Worms" and the like. Keyed by
-			// spell id (the feat names a line; the fan-out to its ranks is resolved in the query), so the cast path never
-			// has to look one up.
-			var spellBoosts = await _database.GetCharacterSpellBoosts(character.Id);
+			// What the character's trained feats resolve to in combat: the feat set, its procs, the "+35% on Flesh to
+			// Worms" spell boosts and the combo bonuses, all resolved here so a swing or a cast is a lookup. A feat train
+			// or reset refreshes the same loadout on the live entity (TrainedFeatState.Refresh).
+			var feats = await _feats.Load(character.Id);
 			// The handful of the character's spells that override which attribute their damage scales off. The class
 			// rule covers the rest, so this is usually empty.
 			var spellScaling = await _database.GetCharacterSpellScalingAttributes(character.Id);
-			// What the trained feats do to the character's combos - the opening/finishing weapon attacks' damage and
-			// crit, plus the whole-combo damage that rides the finisher's spell.
-			var comboBonuses = await _database.GetCharacterComboBonuses(character.Id);
-			// The procs the trained feats hang off combos and spell lines - resolved here so a landing is a list walk.
-			var featProcs = await _database.GetCharacterFeatProcs(character.Id);
-			// The trained feats as a set, for the feat gates on a buff's procs (SpellProc).
-			var trainedFeats = (await _database.GetCharacterFeats(character.Id)).ToHashSet();
 			timing.Mark("class-base+spell-mods");
 
 			// Whether the armed teleport picked the epic difficulty - consumed here (the reconnect is a new connection,
@@ -728,10 +726,10 @@ namespace Faolan.GameServer.Session
 			var zone = _simulation.EntryZone(client, map.InstanceMode, teamId, epicEntry, pvpMatch?.MatchId);
 			return await zone.Loop.Run(async () =>
 			{
-				_simulation.RegisterPlayerInWorld(client, map.InstanceMode, statBonuses, classBase, spellBoosts, spellScaling, comboBonuses, teamId, epicEntry,
-					pvpMatch?.MatchId, featProcs, zone.InstanceId);
+				_simulation.RegisterPlayerInWorld(client, map.InstanceMode, statBonuses, classBase, feats.SpellBoosts, spellScaling, feats.ComboBonuses, teamId, epicEntry,
+					pvpMatch?.MatchId, feats.Procs, zone.InstanceId);
 				if (_simulation.PlayerWorldEntity(client) is { } registered)
-					registered.TrainedFeats = trainedFeats;
+					feats.ApplyTo(registered);
 
 				// The buffs held over the zone-change handoff, onto the entity the registration just built. The entity is
 				// new on every map change (PlayerRegistry is keyed by connection), so anything the previous entity held

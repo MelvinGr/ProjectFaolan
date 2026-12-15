@@ -528,13 +528,15 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Re-reads the character's equipped gear into the live entity's <see cref="WorldEntity.GearBonuses" /> and
-		///     re-syncs the stats that derive from it. Call after any change to what is worn.
+		///     Re-reads the character's stat bonuses - equipped gear and trained feats, <see cref="CharacterStatBonuses" />
+		///     - into the live entity's <see cref="WorldEntity.GearBonuses" /> and re-syncs the stats that derive from
+		///     them. Call after any change to what is worn or to the trained feats.
 		/// </summary>
 		/// <remarks>
 		///     <c>GearBonuses</c> is a cache, written once by <c>RegisterPlayerInWorld</c> at world entry, and the buff
 		///     recompute reads gear plus buffs off it - so without this an equip changes nothing until the next relog, and
-		///     a buff applied afterwards re-asserts the stale gear half on top.
+		///     a buff applied afterwards re-asserts the stale gear half on top. A feat train or reset (<c>FeatService</c>)
+		///     calls it for the same reason: a feat's stat effects sit in the same aggregate.
 		///     <para>
 		///         The refresh goes through <c>SetMaxFromBonus</c> (via the buff sync), not a reseed, so the semantics
 		///         are right for gear: a bigger max leaves current where it is and fills by regen, a smaller one clamps
@@ -555,7 +557,7 @@ namespace Faolan.GameServer.Combat
 		///         broadcaster back to here.
 		///     </para>
 		/// </remarks>
-		public async Task RefreshGearBonuses(INetworkClient client)
+		public async Task RefreshStatBonuses(INetworkClient client)
 		{
 			if (_sim.PlayerWorldEntity(client) is not { } entity)
 				return; // not in the world yet - world entry will build the aggregate itself

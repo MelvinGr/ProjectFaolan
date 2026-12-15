@@ -336,8 +336,9 @@ on the Insanity feats (122900-122902), so without Insanity the stack stops at 10
 goes out on 288 of the barbarian's 1,388 hits in that capture and 211 of 1,043 at level 13-15, about 21%.
 `SpellProc` holds the `AddProc` elements of every buff (1,114 rows over 644 spells), and
 `ProcService.OnWeaponHit` rolls the attack ones on each landed melee hit, as a one-second event at the stated
-rate (25% at 15 a minute). The feat gates read `WorldEntity.TrainedFeats`, which is filled at world entry, so a feat
-trained mid-session changes the proc rate and the Insanity cap from the next entry on.
+rate (25% at 15 a minute). The feat gates read `WorldEntity.TrainedFeats`, which `TrainedFeatState` fills at world entry
+and refreshes on every feat train or reset, so a feat trained mid-session changes the proc rate and the Insanity cap
+at once.
 
 `RankLadders` reads which chain edges are such a ladder: the edges whose `MustHavePassiveAbilityRunning` gates name
 each other's targets in one line, each rung naming at most one rung below it and named by at most one above. The

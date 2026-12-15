@@ -57,10 +57,20 @@ namespace Faolan.GameServer.Feats
 		// feat-point budget.
 		private readonly AlternateAdvancementService _alternateAdvancement;
 
+		// The live entity's copy of what the feats resolve to (procs, the feat gates, the boosts), refreshed whenever the
+		// feat set changes: a client-window train acks without a world reload, so world entry alone would leave it stale.
+		private readonly TrainedFeatState _liveFeats;
+
+		// The other half of a feat change on the live entity: a feat's stat effects (FeatEffect) are summed into the same
+		// bonus aggregate as gear, so they are re-read the way an equip re-reads them (BuffService.RefreshStatBonuses).
+		private readonly Func<INetworkClient, Task> _refreshStatBonuses;
+
 		public FeatService(ICharacterProgressionRepository database, ICatalogRepository catalog, ILogger logger, IChatServerDispatcher chat, Func<uint, uint, Vector3?, Task> teleport,
-			Func<INetworkClient, uint, Task> learnSpell, Func<INetworkClient, uint, Task> forgetSpell, AlternateAdvancementService alternateAdvancement)
+			Func<INetworkClient, uint, Task> learnSpell, Func<INetworkClient, uint, Task> forgetSpell, AlternateAdvancementService alternateAdvancement, TrainedFeatState liveFeats, Func<INetworkClient, Task> refreshStatBonuses)
 		{
+			_refreshStatBonuses = refreshStatBonuses;
 			_alternateAdvancement = alternateAdvancement;
+			_liveFeats = liveFeats;
 			_database = database;
 			_catalog = catalog;
 			_logger = logger;
@@ -136,6 +146,17 @@ namespace Faolan.GameServer.Feats
 					return;
 				}
 			}
+		}
+
+		/// <summary>
+		///     Brings the live entity in line with the character's feat set after <c>CharacterFeat</c> changed: the
+		///     loadout combat reads (procs, feat gates, boosts) and the stat effects in the bonus aggregate. Public for a
+		///     caller that writes <c>CharacterFeat</c> outside this service (the GM tradeskill ladder).
+		/// </summary>
+		public async Task RefreshLiveState(INetworkClient client)
+		{
+			await _liveFeats.Refresh(client);
+			await _refreshStatBonuses(client);
 		}
 
 		// c2s FeatIIR (0x2000 carrier). rawPayload = the whole 0x2000 sub-payload starting at the [u32 length] prefix;
@@ -248,6 +269,7 @@ namespace Faolan.GameServer.Feats
 				return;
 
 			await RevokeSpellsTaughtBy(client, character, held);
+			await RefreshLiveState(client);
 			await _teleport(character.Id, character.MapId, character.Position);
 		}
 
@@ -353,6 +375,7 @@ namespace Faolan.GameServer.Feats
 
 			var added = await _database.AddCharacterFeats(characterId, requested);
 			await GrantSpellsTaughtBy(client, requested);
+			await RefreshLiveState(client);
 			return added;
 		}
 

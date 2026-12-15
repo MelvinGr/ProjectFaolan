@@ -58,7 +58,8 @@ data comes from.
   no captured character carries two ranks of one base. So `AddCharacterFeats` replaces on rank-up (keeping the
   feat's original `Sequence`, since the wire order is train order) and ignores a request at or below the rank held.
 - **Feats grant their stats.** `MaxStatAggregator.AggregateFeatBonuses` sums `FeatEffect` into the same additive
-  bonus table gear feeds, applied at world entry (`WorldEntryService`).
+  bonus table gear feeds, applied at world entry (`WorldEntryService`) and re-read on every feat train or reset
+  (`BuffService.RefreshStatBonuses`, the same refresh an equip runs).
   It **divides by `GetScale()`, exactly like the gear path** — `FeatEffect.Value` is the raw wire value, the same
   as `ItemStatModifier.Amount`. Undivided, a HealthMax feat grants a hundred times what it should and an attribute
   feat ten; a subset ("Strength carries 1..9, HealthMax 100..700") hides that, while over the whole table HealthMax
@@ -122,7 +123,8 @@ data comes from.
 
   **Imported and applied**, for kind 53075 only. `FeatSpellModifier` holds `(feat → spell line, percent × 100)`;
   `Spell.GuiStackingLine` holds field 128 (the client's `GUI Stacking Line`); `DatabaseRepository.GetCharacterSpellBoosts` joins the two and fans the line out
-  to every rank, giving `spellId → percent × 100` in one query at world entry (`WorldEntity.SpellBoosts`), so the
+  to every rank, giving `spellId → percent × 100` in one query at world entry and on every feat train or reset
+  (`WorldEntity.SpellBoosts`, kept by `TrainedFeatState`), so the
   cast path is a dictionary lookup rather than a per-cast query. `CombatResolver.ResolveSpellDamage` applies it
   last, over the finished number including Magic Damage — the client's wording is "Increase to damage or healing on
   <spell>", not a bonus to one term.
@@ -192,7 +194,8 @@ data comes from.
   the value that switch defaults on, by the feats carrying it (every one hangs off a healing line and reads "after
   casting the Wave of Life…"). The magnitude (key 237) is procs per minute — the client's own label in the composed
   `AddSpellLineProc` sentence — converted to a per-event chance over the event's length by `ProcRules.Chance`.
-  **Consumed:** `ProcService` resolves a character's rows at world entry into `WorldEntity.Procs` and fires
+  **Consumed:** a character's rows are resolved into `WorldEntity.Procs` at world entry and on every feat train or
+  reset (`TrainedFeatState`); `ProcService` fires
   them from `ComboFinisher` (a combo landing: both combo triggers) and `CastService` (a cast completing: Cast on
   any cast, SpellDamage on an offensive one), each firing an ordinary `ApplySpell` of the self and/or target spell.
   Two stated approximations: an offensive cast counts as "spell damage" whether or not the spell states a hit, and
