@@ -673,6 +673,12 @@ namespace Faolan.GameServer.Combat
 		/// </remarks>
 		public const float ShieldGraceSeconds = 22f;
 
+		/// <summary>Whether <paramref name="appliedId" />, a live buff key, is either Shield of the Risen.</summary>
+		public static bool IsShieldOfTheRisen(uint appliedId)
+		{
+			return DedicatedRestoreBuffIds.Contains(appliedId);
+		}
+
 		/// <summary>
 		///     Walks the `CastNano` (53051) chain - "when this spell lands, also run X", on the same subject.
 		/// </summary>

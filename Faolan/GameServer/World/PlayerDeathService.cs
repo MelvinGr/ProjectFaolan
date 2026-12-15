@@ -195,6 +195,9 @@ namespace Faolan.GameServer.World
 			await _output.PushVitals(client, vitals);
 			_logger.LogInformation("Combat: {Player} resurrected (chosen spot {Spot}).", character.Name, point?.Name ?? $"0x{spawnPointId:X}");
 			await RelocateToRespawnPoint(client, entity, character, point);
+			// Retail puts Shield of the Risen on at the respawn, in the teleport's batch (Bear Shaman White Sands,
+			// frame 29236): the 22 s of protection a respawned player has.
+			await _output.SendShieldOfTheRisen(client);
 			return true;
 		}
 
@@ -419,6 +422,7 @@ namespace Faolan.GameServer.World
 			await _output.PushVitals(client, vitals);
 			_logger.LogInformation("Combat: {Player} resurrected (point '{Point}', map {Map}).", character.Name, target?.Name ?? "none", character.MapId);
 			await RelocateToRespawnPoint(client, entity, character, target);
+			await _output.SendShieldOfTheRisen(client); // the same respawn protection as a chosen spot
 		}
 
 		private async Task SendDeathScreen(INetworkClient client, Character character, WorldEntity playerEntity, Vector3 deathPosition, bool showToViewers)

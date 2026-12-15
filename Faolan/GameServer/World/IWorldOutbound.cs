@@ -200,6 +200,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		Task ApplySelfBuff(INetworkClient client, uint wireSpellId);
 
+		/// <summary>Puts Shield of the Risen on the player, as retail does at world entry and at every respawn.</summary>
+		Task SendShieldOfTheRisen(INetworkClient client);
+
 		/// <summary>
 		///     The floating combat-damage number over the player when an NPC hits them: <c>DamageResultIIR</c> with the
 		///     player as target and the NPC as attacker, to the player and to every other player who can see them. The

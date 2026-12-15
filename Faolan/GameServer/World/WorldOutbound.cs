@@ -74,6 +74,11 @@ namespace Faolan.GameServer.World
 			return CombatService.SendNpcAttackAnimation(client, petHandle, damage, swingCounter, direction, 0, swing, targetHandle);
 		}
 
+		public Task SendShieldOfTheRisen(INetworkClient client)
+		{
+			return _buffs.SendShieldOfTheRisen(client);
+		}
+
 		// The same op on a third port: the world tick applies the death penalty at the moment of death.
 		public Task ApplySelfBuff(INetworkClient client, uint wireSpellId)
 		{
