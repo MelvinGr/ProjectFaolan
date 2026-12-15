@@ -440,6 +440,27 @@ namespace Faolan.GameServer.Combat
 				: FromMax(maxHealth, 0, maxHealth);
 		}
 
+		/// <summary>
+		///     The max health of an NPC built from its type, in hit points: the stat core's wire <c>Health</c>, which is what
+		///     the type-built spawn record tells the client (<c>NpcStatCoreColumns.ToStats</c>), and the level curve only
+		///     for a type with none.
+		/// </summary>
+		/// <remarks>
+		///     The client draws the health bar against the spawn's max and applies each hit's acked damage to it itself, so a
+		///     server max above the client's leaves the bar at 0% while the mob lives on for more hits: a level-7 Panther
+		///     states 18190 (181.90 hp), where the level curve gives 214.
+		/// </remarks>
+		public static uint TypeMaxHealth(NpcStatCore? core)
+		{
+			var scale = CharacterStatId.HealthMax.GetScale();
+			if (core?.Health is { } wire && wire >= scale)
+				return wire / scale;
+
+			return core?.Level is > 0 and var level
+				? CombatResolver.NpcMaxHealthForLevel(level)
+				: 1;
+		}
+
 		/// <summary>Creates a full-health entity (current == max) from max values.</summary>
 		public static EntityVitals FromMax(uint health, uint mana, uint stamina)
 		{

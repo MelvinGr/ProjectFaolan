@@ -97,9 +97,7 @@ namespace Faolan.GameServer.World
 					comboSets[o] = new ComboSet(await _combos.NpcMeleeComboId(kit), await _combos.NpcClassComboIds(kit, level, type.StatCore?.ComboClass));
 				}
 
-				var pool = new AmbientPool(area.Id, area.MaxCount, points, type, outfits, comboSets, level, level > 0
-					? CombatResolver.NpcMaxHealthForLevel(level)
-					: 1u, type.StatCore?.Disposition ?? WorldEntity.DispositionFriendly, SpawnAreaLabels.FormatAreaLabel(area));
+				var pool = new AmbientPool(area.Id, area.MaxCount, points, type, outfits, comboSets, level, EntityVitals.TypeMaxHealth(type.StatCore), type.StatCore?.Disposition ?? WorldEntity.DispositionFriendly, SpawnAreaLabels.FormatAreaLabel(area));
 				pools.Add(pool);
 
 				// The captured spawns linked to this area are already in the zone as pool members, so only the deficit
