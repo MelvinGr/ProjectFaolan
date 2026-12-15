@@ -704,6 +704,17 @@ namespace Faolan.GameServer.Combat
 		///     </para>
 		/// </remarks>
 		/// <summary>
+		///     Whether a carrier's chain edges are a rank table - alternatives of which one lands - rather than a list
+		///     that all land: some edge is gated on <c>MustHavePassiveAbilityRunning</c> of another edge's target.
+		/// </summary>
+		internal static bool IsRankTable(IReadOnlyList<(uint Target, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)> edges)
+		{
+			var targets = edges.Select(e => e.Target).ToHashSet();
+			return edges.Any(e => e.Run.Any(c => (CriteriaOperator)c.Operator == CriteriaOperator.MustHavePassiveAbilityRunning
+				&& c.Value != e.Target && targets.Contains(c.Value)));
+		}
+
+		/// <summary>
 		///     Ends, on the player's own bar, each spell an edge's <c>MustHavePassiveAbilityRunning</c> gates named
 		///     other than the rung landing - the rank below on a ladder. A rung re-applied over itself is the ordinary
 		///     same-id refresh <see cref="SendMagicBuffIir" /> already handles.
@@ -731,8 +742,20 @@ namespace Faolan.GameServer.Combat
 		private async Task ApplyChainedSpells(INetworkClient client, uint applyTo, uint applyFrom, uint carrierBase, SpellChainWalk chain)
 		{
 			var subject = SubjectEntity(client, applyTo);
+			var links = await _spellAreas.ChainedSpells(carrierBase);
 
-			foreach (var link in await _spellAreas.ChainedSpells(carrierBase))
+			// A rank table is one choice, not a list: an edge gated on another of the carrier's own edges running is a
+			// rung, and the walk takes the first rung that passes and stops. Retail lands exactly one Blood Rage rank
+			// per proc (Captchabarb_rogue-barbarian_login_level15-17 fr2802-2804: the carrier, the rank below ended,
+			// the next rank). The stacking-line claim below states the same rule, but only for spells the catalog
+			// gives a line; the Blood Rage ranks carry none.
+			var runs = new List<(uint Target, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)>(links.Count);
+			foreach (var link in links)
+				runs.Add((link.EffectSpellId, await _spellAreas.CriteriaFor(link)));
+
+			var isLadder = IsRankTable(runs);
+
+			foreach (var link in links)
 			{
 				// The edge's own condition run, which on a rank table is the selection itself. Each edge of such a
 				// table is gated on `MustHavePassiveAbilityRunning <the rank below it>`, the edges are stored
@@ -742,7 +765,7 @@ namespace Faolan.GameServer.Combat
 				// to a character who had never proc'd it.
 				var conditions = await _spellAreas.CriteriaFor(link);
 				var unevaluated = 0;
-				if (conditions.Count > 0 && !CriteriaEvaluator.Permits(conditions, SubjectStat, SubjectStat, out unevaluated, HasRunning))
+				if (conditions.Count > 0 && !CriteriaEvaluator.Permits(conditions, SubjectStat, SubjectStat, out unevaluated, HasRunning, subject is { IsPlayer: true } ? HasFeat : null))
 				{
 					_logger.LogDebug("Spell {Carrier}'s edge to {Chained} is gated by {Count} criteria that do not hold on 0x{Target:X8} - not applied.",
 						carrierBase, link.EffectSpellId, conditions.Count, applyTo);
@@ -769,12 +792,21 @@ namespace Faolan.GameServer.Combat
 
 				_logger.LogDebug("Spell {Carrier} chains {Chained} onto 0x{Target:X8}.", carrierBase, link.EffectSpellId, applyTo);
 				await ApplySpell(client, applyTo, applyFrom, link.EffectSpellId << 8, chain);
+				if (isLadder)
+					break;
 			}
 
 			if (chain.Truncated)
 				_logger.LogWarning("Spell {Carrier}'s chain hit the {Cap}-application cap and was truncated.", carrierBase, SpellChainWalk.MaxApplications);
 
 			return;
+
+			// The subject's trained feats, for the HasFeat / HasNotFeat gates. Only a player has them, so for anyone else
+			// no reader is passed and the gate is left unevaluated rather than read as "not trained".
+			bool HasFeat(uint featId)
+			{
+				return subject is { IsPlayer: true } player && player.TrainedFeats.Contains(featId);
+			}
 
 			// `MustHavePassiveAbilityRunning` names a spell, and the registry is keyed by the wire id
 			// (`base << 8`), so the comparison has to shift rather than equate. An unresolvable subject answers

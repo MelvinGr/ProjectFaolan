@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Faolan.Core.Enums;
 using Faolan.Core.Rdb;
+using Faolan.GameServer.Combat;
 using Xunit;
 
 namespace Faolan.Tests
@@ -71,6 +72,60 @@ namespace Faolan.Tests
 			}
 
 			return null;
+		}
+
+		// The walk stops at the first rung that lands because the edges are a rank table, which it reads off the gates
+		// themselves rather than a stacking line: the Blood Rage ranks carry none, and every lower rank landed beside the
+		// chosen one until this held (one icon per rank on the bar).
+		[Fact]
+		public void TheTable_IsARankTable_AndAPlainChainIsNot()
+		{
+			Assert.True(BuffService.IsRankTable([.. Table.Select(e => (e.Target, (IReadOnlyList<ItemTemplateStatModifiers.Criterion>)e.Run))]));
+			Assert.False(BuffService.IsRankTable([(1u, []), (2u, [C(0, Selector), C(99, Running)])]));
+		}
+
+		// Blood Rage's ladder (proc carrier 1093382), verbatim from the shipped rows: ranks 1-15, the top five gated on
+		// the Insanity feats as well as on the rank below. Operator 100 is a subject selector, 93 HasFeat.
+		private static readonly uint[] BloodRageRanks =
+			[1093375, 1093379, 1093380, 4087095, 4087130, 4087161, 4087162, 4087163, 4087164, 4087165, 4087166, 4087167, 4087168, 4087169, 4087170];
+
+		private static readonly (uint Target, ItemTemplateStatModifiers.Criterion[] Run)[] BloodRageTable =
+		[
+			(4087170, [C(0, 100), C(4087169, Running), C(4087170, Running), C(0, Or), C(122902, 93), C(0, 4)]),
+			(4087169, [C(0, 100), C(4087168, Running), C(122902, 93), C(0, 4)]),
+			(4087168, [C(0, 100), C(4087167, Running), C(4087168, Running), C(0, Or), C(122901, 93), C(0, 4)]),
+			(4087167, [C(0, 100), C(4087166, Running), C(122901, 93), C(0, 4)]),
+			(4087166, [C(0, 100), C(4087165, Running), C(4087166, Running), C(0, Or), C(122900, 93), C(0, 4)]),
+			(4087165, [C(0, 100), C(4087164, Running), C(4087165, Running), C(0, Or)]),
+			(4087164, [C(0, 100), C(4087163, Running)]),
+			(4087163, [C(0, 100), C(4087162, Running)]),
+			(4087162, [C(0, 100), C(4087161, Running)]),
+			(4087161, [C(0, 100), C(4087130, Running)]),
+			(4087130, [C(0, 100), C(4087095, Running)]),
+			(4087095, [C(0, 100), C(1093380, Running)]),
+			(1093380, [C(0, 100), C(1093379, Running)]),
+			(1093379, [C(0, 100), C(1093375, Running)]),
+			(1093375, [C(0, 100), C(514, UnnamedGate)])
+		];
+
+		// Proc after proc from nothing, the rank each one lands. Without Insanity the ladder stops at 10 and refreshes
+		// there; each Insanity rank lifts the cap - "increases the maximum stack size of Blood Rage Stance to 11".
+		[Theory]
+		[InlineData(new uint[0], 10)]
+		[InlineData(new uint[] { 122900 }, 11)]
+		[InlineData(new uint[] { 122900, 122901 }, 13)]
+		[InlineData(new uint[] { 122900, 122901, 122902 }, 15)]
+		public void BloodRage_StacksToTen_UnlessInsanityIsTrained(uint[] feats, int expectedCap)
+		{
+			var trained = feats.ToHashSet();
+			uint? running = null;
+			for (var proc = 0; proc < 20; proc++)
+			{
+				var current = running;
+				running = BloodRageTable.First(e => CriteriaEvaluator.Permits(e.Run, _ => null, null, out _, s => s == current, trained.Contains)).Target;
+			}
+
+			Assert.Equal(BloodRageRanks[expectedCap - 1], running);
 		}
 
 		// A character who has never proc'd it gets rank 1 - not rank 10, which is what arrival order gave.
