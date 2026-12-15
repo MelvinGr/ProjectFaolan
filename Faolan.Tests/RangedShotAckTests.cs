@@ -1,6 +1,8 @@
 using System;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Protobuf;
+using Faolan.Core.Extensions;
 using Xunit;
 
 namespace Faolan.Tests
@@ -85,6 +87,35 @@ namespace Faolan.Tests
 		public void ResultWord_FollowsTheDirection(SwingDirection direction, uint expected)
 		{
 			Assert.Equal(expected, BehaviorAcks.DirectionK1(direction));
+		}
+
+		// The client's completion report after a Piercing Shot I finisher, sent to this server (retail's dumps carry no
+		// ranged report), and the begin it follows. The report hands back command number 0x0A and its own anim_random.
+		private const string PiercingShotReport =
+			"00000056642cd3d60000c350020000020002000000100000002308f9df041008180a208bfa01280a300038fc869a02520708d0860310d9025840608b010000000000000000000000010000000000000000000000000000000000";
+
+		private const string PiercingShotBegin =
+			"00000087642cd3d60000c350020000020004000000100000001f08f9df041008180a280a300038fc869a02520708d0860310d9025840608b01000000000000000000000001000000200000000000000000000000000000000000000000000000010000c350000001590000000006000000cb000000070000000300005dc000000002000000000000000000";
+
+		/// <summary>
+		///     A combo shot's completion report gets the same seq-0x000F completion a melee finisher's does: the report's args
+		///     marked complete with a fresh anim_random, under Combat:Ranged, re-sending the shot's result block. The client
+		///     takes no other attack or ability until it arrives. [V0: inferred from the melee and unarmed reports.]
+		/// </summary>
+		[Fact]
+		public void ComboShotCompletionReport_IsClosedWithTheCompletion()
+		{
+			var begin = BehaviorControlCenterCodec.Parse(Convert.FromHexString(PiercingShotBegin).AsSpan(4));
+
+			var completion = BehaviorAcks.ComboCompletionAck(Convert.FromHexString(PiercingShotReport), 0x02000002, 0x12345678, begin.Tail);
+
+			Assert.Equal(0x000F, completion.Seq);
+			Assert.Equal((uint)BehaviorId.CombatRanged, completion.BehaviorId);
+			Assert.Equal(begin.Tail, completion.Tail);
+			var args = completion.Args.FromProtobuf<CommandMessage>();
+			Assert.Equal(0x0Au, args.CommandqueueServerId);
+			Assert.Equal(0x12345678u, args.AnimRandom);
+			Assert.Equal(14u, args.Flags);
 		}
 
 		// The reply hex without its u32 length prefix, which the codec does not write.
