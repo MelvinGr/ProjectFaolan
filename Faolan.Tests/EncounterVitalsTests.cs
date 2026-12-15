@@ -1,5 +1,6 @@
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Xunit;
 
@@ -38,6 +39,22 @@ namespace Faolan.Tests
 			Assert.Equal(191u, vitals.MaxMana);
 			Assert.Equal(191u, vitals.Stamina);
 			Assert.Equal(191u, vitals.ToCurrentsBlock()[CharacterStatId.ManaCurrent]);
+		}
+
+		// An ambient-pool member or a pet has the max its spawn record states, not the level curve's: the client applies
+		// each acked hit to that max itself, so a level-7 Panther seeded at the curve's 214 against the record's 181.90
+		// sat at 0% on the client while the server still needed another hit.
+		[Fact]
+		public void ATypeBuiltNpc_HasTheMaxHealthItsSpawnRecordStates()
+		{
+			Assert.Equal(181u, EntityVitals.TypeMaxHealth(new NpcStatCore { Level = 7, Health = 18190 }));
+		}
+
+		[Fact]
+		public void ATypeWithNoStatedHealth_FallsBackToTheLevelCurve()
+		{
+			Assert.Equal(CombatResolver.NpcMaxHealthForLevel(7), EntityVitals.TypeMaxHealth(new NpcStatCore { Level = 7 }));
+			Assert.Equal(1u, EntityVitals.TypeMaxHealth(null));
 		}
 	}
 }

@@ -927,10 +927,7 @@ namespace Faolan.GameServer.World
 			var body = NpcSpawnBuilder.BuildFromType(npcType, handle, player.Position, player.Rotation, _sim.World.ZoneForEntity(player).PlayfieldToken);
 
 			var level = npcType.StatCore?.Level ?? 0;
-			var maxHealth = level > 0
-				? CombatResolver.NpcMaxHealthForLevel(level)
-				: 1;
-			var vitals = EntityVitals.ForNpcType(maxHealth, npcType.StatCore);
+			var vitals = EntityVitals.ForNpcType(EntityVitals.TypeMaxHealth(npcType.StatCore), npcType.StatCore);
 			var entity = WorldEntity.ForNpc(handle, player.MapId, player.Position, player.Rotation, npcType.Name, vitals, npcType.TemplateId);
 			entity.RangedAttacker = NpcWeapon.IsRanged(npcType.Equipment); // the combat kit comes from the type: a pet has no placement row
 			var petBody = NpcBodies.Of(npcType);
