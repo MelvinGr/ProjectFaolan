@@ -165,6 +165,14 @@ set-neutral — either set holds any weapons — so which set a hand bit lands i
 a property of the item. That single decision is the only thing `EquipSlotResolver` adds to the template data; it
 fills set 1 first and falls through to set 2.
 
+**Every login starts on the primary set** (slots 6/8). Nothing on the wire tells the client which set a character had
+out: no spawn, snapshot or stat field carries it, and retail sends no stat update after a switch (the
+armed-and-unarmed capture's three switches, frames 399, 416 and 530). The client therefore enters the world on its
+primary set and counts that set's weapons in the maxima it draws. `WorldEntryService` resets a stored secondary set
+before it totals the gear, or the drawn weapon's bonuses are left out of the server's maxima: a Ranger with a Pict
+Bow (+45 stamina, +3 Dexterity) in slot 6 regenerated stamina to 769 while her client drew 820. Whether the client
+also counts the weapons in the set that is not drawn is untested.
+
 4,022 of the 5,071 templates are equippable. `Placement` `0` on the other 1,049 is a statement, not a gap: they
 are keys, notes, pelts and crates.
 

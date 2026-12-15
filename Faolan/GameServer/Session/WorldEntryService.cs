@@ -672,6 +672,17 @@ namespace Faolan.GameServer.Session
 			// carries all 6,593 entries of the client's FeatTable_t (2,939 with stat effects, 808 granting HealthMax),
 			// and a character that spends every point on class-tree abilities and spell nodes has a true zero here. The
 			// auto-trained half is never empty, and is never in a feat list either.
+			// Every login starts on the primary weapon set. Nothing on the wire tells the client which set a character
+			// had out (no spawn, snapshot or stat field carries it, and retail sends nothing after a switch), so the
+			// client enters the world with its primary set drawn and counts that set's weapons in the maxima it draws.
+			// A secondary set stored from an earlier session would make the gear aggregate below leave the drawn
+			// weapons out: a Ranger with her bow in slot 6 regenerated stamina only to 769 while her client drew 820.
+			if (character.ActiveWeaponSet != WeaponSet.Primary)
+			{
+				character.ActiveWeaponSet = WeaponSet.Primary;
+				await _database.SaveCharacterWeaponSet(character.Id, WeaponSet.Primary);
+			}
+
 			var statBonuses = await CharacterStatBonuses.For(_database, character);
 			timing.Mark("stat-bonuses");
 			// The class/level base the character's attributes start from. The client computes this locally (retail
