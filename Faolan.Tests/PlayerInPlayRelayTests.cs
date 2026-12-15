@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Network.Codecs.Spawn;
+using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Faolan.Tests.Support;
 using Xunit;
@@ -8,9 +9,10 @@ using Xunit;
 namespace Faolan.Tests
 {
 	/// <summary>
-	///     Locks <see cref="WorldBroadcaster.BroadcastCharInPlay" />: a player who comes into play is put in play for every
-	///     client that already has them spawned, and for no one else. Without it those clients apply no hit and no stat
-	///     update to the player, and the player's health bar stays full on their screen.
+	///     Locks what keeps a player's health right on everyone else's screen:
+	///     <see cref="WorldBroadcaster.BroadcastCharInPlay" /> puts them in play for the clients that already have them,
+	///     and <see cref="WorldBroadcaster.RelayPlayerRecordToViewers" /> relays their regen and health StatDamage. Each
+	///     reaches only the clients that have the player spawned.
 	/// </summary>
 	public class PlayerInPlayRelayTests
 	{
@@ -34,6 +36,27 @@ namespace Faolan.Tests
 			Assert.Empty(stranger.Sent);
 			var sent = Assert.Single(groupmate.Sent);
 			var record = CharInPlayCodec.Build(new CharInPlayIIR(playerHandle));
+			Assert.Equal(record, sent[^record.Length..]);
+		}
+
+		[Fact]
+		public async Task RelayPlayerRecordToViewers_ReachesEveryoneWhoHasThePlayer_NotThePlayerOrAStranger()
+		{
+			var sim = TestWorld.Simulation();
+			var broadcaster = TestWorld.Broadcaster(sim);
+
+			const uint playerHandle = 0x01316e68;
+			var player = Place(sim, playerHandle);
+			var groupmate = Place(sim, 0x01316e71);
+			var stranger = Place(sim, 0x01316d99);
+			sim.PlayerWorldEntity(groupmate)!.Knowledge.Known.Add(playerHandle);
+
+			var record = CombatService.RegenRecord(playerHandle, 1500, 0, 0);
+			await broadcaster.RelayPlayerRecordToViewers(player, record);
+
+			Assert.Empty(player.Sent);
+			Assert.Empty(stranger.Sent);
+			var sent = Assert.Single(groupmate.Sent);
 			Assert.Equal(record, sent[^record.Length..]);
 		}
 

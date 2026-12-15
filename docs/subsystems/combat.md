@@ -842,6 +842,16 @@ so another player must reach a bystander in play:
 The client's own character is not in play on its own client before its `CharInPlayIIR`, and an NPC's hit on it then
 logs the same error; its own bar moves through the attack record's result block.
 
+A bystander applies an NPC's hit only by playing the swing to its hit frame, so a swing it does not play through
+(its window in the background, the NPC out of view) is lost. Retail sends a bystander another player's own pool
+changes: across the corpus the capturing client receives 24,934 `RegenIIR` and 15,077 health `StatDamageIIR` records
+about other players, not only groupmates (in a crowded level-80 dump 57 of the 66 spawned players are named by a
+`RegenIIR`). This server relays the player's own regen ticks and health `StatDamageIIR` records, the rest channel's
+included, to everyone who has them spawned (`WorldBroadcaster.RelayPlayerRecordToViewers`). Retail also sends a
+bystander 3,230 absolute health `StatUpdateIIR`s about other players, arriving together with that player's regen and
+`StatDamageIIR` stream (median gap 0.0 s) and mostly restating their highest health; the event they ride with is not
+identified, and this server sends none.
+
 ## Hostile-coloured is not hostile-behaved
 
 The Town Crier shows why: template 14572 is `cCategory = 1`
