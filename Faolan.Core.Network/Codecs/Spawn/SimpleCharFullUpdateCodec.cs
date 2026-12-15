@@ -162,9 +162,13 @@ namespace Faolan.Core.Network.Codecs.Spawn
 
 		/// <summary>
 		///     The head of the embedded CoreCharacterFullUpdateIIR: its version byte and the type-stable field-presence and
-		///     shape word that follows it. Every captured player frame carries 0x8208, one carrying 0x820A; an NPC's comes
-		///     from NpcStatCore.IirHeader.
+		///     shape word that follows it. A player's is <see cref="DefaultCoreCharIirHeader" /> or
+		///     <see cref="InPlayPlayerCoreCharIirHeader" />; an NPC's comes from NpcStatCore.IirHeader.
 		/// </summary>
+		/// <remarks>
+		///     Bit 1 of the word is the character's in-play stat (0xC2), which the client sets from it when it builds the
+		///     character (CoreCharacterFullUpdateIIR_t::Activate, 0x1458d40).
+		/// </remarks>
 		public byte CoreCharVersion { get; set; } = SimpleCharFullUpdateCodec.CoreCharacterVersion;
 		public uint CoreCharIirHeader { get; set; } = DefaultCoreCharIirHeader;
 
@@ -176,6 +180,18 @@ namespace Faolan.Core.Network.Codecs.Spawn
 
 		public SpawnPostIir Post { get; set; } = new SpawnPostIir();
 
+		/// <summary>
+		///     A player not in play: the client's own character (155 of 155 across 22 retail captures), and another player
+		///     who is still loading in.
+		/// </summary>
 		public const uint DefaultCoreCharIirHeader = 0x8208;
+
+		/// <summary>
+		///     Another player who is already in play: bit 1 set (482 of the 524 retail spawns of another player). The
+		///     client applies an NPC's hit to a character only while it is in play (CoreCombatManager::dealDamage,
+		///     0x743f50), and drops its stat updates until then, so a player sent with
+		///     <see cref="DefaultCoreCharIirHeader" /> keeps a full health bar on everyone else's screen.
+		/// </summary>
+		public const uint InPlayPlayerCoreCharIirHeader = 0x820A;
 	}
 }

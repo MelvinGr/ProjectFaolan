@@ -51,12 +51,18 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		///         character's level, as retail's spawn does. Without it the stored rows go out as they are.
 		///     </para>
 		///     <para>
+		///         <paramref name="coreCharIirHeader" /> says whether the character is in play for the recipient:
+		///         SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader for the client's own character and for a player still
+		///         loading in, SimpleCharFullUpdateIIR.InPlayPlayerCoreCharIirHeader for another player already in play.
+		///     </para>
+		///     <para>
 		///         A character with no scaffold rows throws. The rows are seeded at character creation, so a character
 		///         without them is corruption, and there is no replay path to fall back to.
 		///     </para>
 		/// </remarks>
 		public static byte[] BuildFromScratch(uint handle, ulong playfield, Vector3 position, Quaternion rotation, ProtoCoreCharacterIIR characterIir, Character scaffoldCharacter,
-			IReadOnlyDictionary<string, MorphTarget> morphRegistry, IReadOnlyList<ClassAutotrainFeat>? autotrain = null)
+			IReadOnlyDictionary<string, MorphTarget> morphRegistry, IReadOnlyList<ClassAutotrainFeat>? autotrain = null,
+			uint coreCharIirHeader = SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader)
 		{
 			ArgumentNullException.ThrowIfNull(characterIir);
 
@@ -69,6 +75,7 @@ namespace Faolan.Core.Network.Codecs.Spawn
 				Rotation = rotation,
 				Scale = null,
 				Playfield = playfield,
+				CoreCharIirHeader = coreCharIirHeader,
 				Character = characterIir,
 				Post = SpawnPostIirs.Player()
 			};

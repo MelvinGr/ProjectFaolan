@@ -1,0 +1,57 @@
+using System.Numerics;
+using System.Threading.Tasks;
+using Faolan.Core.Network.Codecs.Spawn;
+using Faolan.GameServer.World;
+using Faolan.Tests.Support;
+using Xunit;
+
+namespace Faolan.Tests
+{
+	/// <summary>
+	///     Locks <see cref="WorldBroadcaster.BroadcastCharInPlay" />: a player who comes into play is put in play for every
+	///     client that already has them spawned, and for no one else. Without it those clients apply no hit and no stat
+	///     update to the player, and the player's health bar stays full on their screen.
+	/// </summary>
+	public class PlayerInPlayRelayTests
+	{
+		private const uint MapId = 4010;
+
+		[Fact]
+		public async Task BroadcastCharInPlay_ReachesEveryoneWhoHasThePlayer_NotThePlayerOrAStranger()
+		{
+			var sim = TestWorld.Simulation();
+			var broadcaster = TestWorld.Broadcaster(sim);
+
+			const uint playerHandle = 0x01316e68;
+			var player = Place(sim, playerHandle);
+			var groupmate = Place(sim, 0x01316e71); // was sent the player while it loaded
+			var stranger = Place(sim, 0x01316d99); // in the zone, never sent the player
+			sim.PlayerWorldEntity(groupmate)!.Knowledge.Known.Add(playerHandle);
+
+			await broadcaster.BroadcastCharInPlay(sim.PlayerWorldEntity(player)!);
+
+			Assert.Empty(player.Sent);
+			Assert.Empty(stranger.Sent);
+			var sent = Assert.Single(groupmate.Sent);
+			var record = CharInPlayCodec.Build(new CharInPlayIIR(playerHandle));
+			Assert.Equal(record, sent[^record.Length..]);
+		}
+
+		[Fact]
+		public void InPlayPlayerHeader_DiffersFromTheDefaultOnlyByTheInPlayBit()
+		{
+			// Bit 1 is the client's in-play stat (0xC2); the rest of the word is the player shape both carry.
+			Assert.Equal(SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader | 0x2u, SimpleCharFullUpdateIIR.InPlayPlayerCoreCharIirHeader);
+			Assert.Equal(0u, SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader & 0x2u);
+		}
+
+		private static RecordingNetworkClient Place(WorldSimulation sim, uint handle)
+		{
+			var client = new RecordingNetworkClient(handle);
+			var entity = new WorldEntity(handle, MapId, true, $"P{handle:x8}", client);
+			sim.Players[client] = entity;
+			sim.World.Place(entity, MapId, Vector3.Zero, Quaternion.Identity);
+			return client;
+		}
+	}
+}

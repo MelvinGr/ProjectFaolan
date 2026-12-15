@@ -824,9 +824,23 @@ Every other player who can see the NPC gets the same attack records, and every p
 the hit's `DamageResultIIR`, as retail sends them: across the 13-15, 15-17 and 17-18 barbarian captures, 199 of 201
 NPC hits on another player reach the capturing client as the NPC's attack record naming the victim, and all 201 as
 the `DamageResultIIR` (`WorldBroadcaster.BroadcastNpcAttackToViewers`). That plays the NPC's swing for bystanders.
-It does not move the victim's health bar on their screens: the client skips a `DamageResultIIR` whose source is a
-dynel it has loaded (`DamageResultIIR_c::Apply`, 0x148bf20), and applies the attack record's result block to its own
-player only.
+
+The bystander's health bar for the victim moves through the attack record, not the `DamageResultIIR`: the client skips
+a `DamageResultIIR` whose source is a dynel it has loaded (`DamageResultIIR_c::Apply`, 0x148bf20). The attack
+record's hit reaches `CoreCombatManager::dealDamage` (0x743f50), which lowers the victim's health (stat `0x1B`), and
+the bar redraws from that write. `dealDamage` refuses a target that is not in play (stat `0xC2`, logging "tried to
+deal damage to %s witch is not in play!"), and the client also drops a character's stat updates until it is in play,
+so another player must reach a bystander in play:
+- **Spawned in play:** bit 1 of the word ahead of the character message (`SimpleCharFullUpdateIIR.CoreCharIirHeader`)
+  is the in-play stat. Across 22 retail captures the client's own character always arrives with `0x8208` (155 of 155),
+  and another player with `0x820A` (482 of 524); `WorldBroadcaster.BuildPlayerSpawnBody` sends `0x820A` for a player
+  already in play.
+- **Put in play later:** a player spawned while still loading arrives with `0x8208`, and retail follows with a
+  `CharInPlayIIR` for that player to the watching client (18 of 20 such spawns, within a minute).
+  `WorldBroadcaster.BroadcastCharInPlay` sends it when the player's ready burst completes.
+
+The client's own character is not in play on its own client before its `CharInPlayIIR`, and an NPC's hit on it then
+logs the same error; its own bar moves through the attack record's result block.
 
 ## Hostile-coloured is not hostile-behaved
 

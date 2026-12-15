@@ -490,6 +490,21 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     Puts a player who has just finished loading in play for every client that already has them spawned
+		///     (CharInPlayIIR, addressed to the viewer and naming the player).
+		/// </summary>
+		/// <remarks>
+		///     Those viewers were sent the player not in play (SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader), and their
+		///     client applies no hit and no stat update to a character until it is in play, so the player's health bar
+		///     would stay full on their screen. Retail sends this record to the watching clients when a player who
+		///     arrived loading comes into play (18 of the 20 such spawns in three group captures, within a minute).
+		/// </remarks>
+		public Task BroadcastCharInPlay(WorldEntity player)
+		{
+			return BroadcastToViewersOf(player, player.Handle, CharInPlayCodec.Build(new CharInPlayIIR(player.Handle)));
+		}
+
+		/// <summary>
 		///     On disconnect or logout: despawns the leaving player for everyone who could see them (n3ToClientQuit),
 		///     before the entity is removed from the zone.
 		/// </summary>
@@ -1098,9 +1113,15 @@ namespace Faolan.GameServer.World
 			//
 			// The vitals in the record are the subject's live ceiling - the same value they see on their own sheet - so a
 			// third party's health bar reads what its owner's does rather than a gear-less class curve.
+			//
+			// A subject already in play is sent in play, as retail sends another player; one still loading is sent not in
+			// play, and BroadcastCharInPlay puts them in play for its viewers once the load is done.
+			var header = PlayerKnowledge.IsInPlay(subject.Client!)
+				? SimpleCharFullUpdateIIR.InPlayPlayerCoreCharIirHeader
+				: SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader;
 			return PlayerSpawnBuilder.BuildFromScratch(character.Id, playfieldToken, subject.Position, rotation,
 				PlayerCharacterIirs.ForCharacter(character, worn, subject.Vitals?.ToMaxStats()!), character,
-				await _database.GetMorphTargetRegistry(), (await _database.GetClassAutotrainSchedules()).GetValueOrDefault(character.Class));
+				await _database.GetMorphTargetRegistry(), (await _database.GetClassAutotrainSchedules()).GetValueOrDefault(character.Class), header);
 		}
 
 		private static Rpc BuildWorldSpawnRecord(INetworkClient recipient, WorldEntity subject, uint playfieldToken, bool spawnAnimation = false)
