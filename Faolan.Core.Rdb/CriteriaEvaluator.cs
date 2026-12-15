@@ -45,8 +45,12 @@ namespace Faolan.Core.Rdb
 		///     asks, and the one operator in the named set that is not a stat read. Null means the caller cannot
 		///     answer, and the operator then falls through to the unevaluated path exactly as an unnamed one does.
 		/// </param>
+		/// <param name="hasFeat">
+		///     Whether the subject has trained a feat (wire id) - what <c>HasFeat</c> / <c>HasNotFeat</c> ask. Null means
+		///     the caller cannot answer, and both operators then fall through to the unevaluated path.
+		/// </param>
 		public static bool Permits(IReadOnlyList<ItemTemplateStatModifiers.Criterion> criteria, Func<CharacterStatId, int?> caster,
-			Func<CharacterStatId, int?>? target, out int unevaluated, Func<uint, bool>? hasRunning = null)
+			Func<CharacterStatId, int?>? target, out int unevaluated, Func<uint, bool>? hasRunning = null, Func<uint, bool>? hasFeat = null)
 		{
 			unevaluated = 0;
 			if (criteria.Count == 0)
@@ -92,6 +96,18 @@ namespace Faolan.Core.Rdb
 					// unconditional alternatives and the walk picks whichever it reaches first.
 					case CriteriaOperator.MustHavePassiveAbilityRunning when hasRunning != null:
 						stack.Push(hasRunning(c.Value));
+						continue;
+
+					// ---- the feat operators ----
+					//
+					// The value is a wire feat id. Blood Rage's rank table gates its ranks 11-15 on the Insanity feats
+					// (122900-122902), whose own description is "increases the maximum stack size of Blood Rage Stance
+					// to 11"; let through unevaluated, every barbarian climbed to 15.
+					case CriteriaOperator.HasFeat when hasFeat != null:
+						stack.Push(hasFeat(c.Value));
+						continue;
+					case CriteriaOperator.HasNotFeat when hasFeat != null:
+						stack.Push(!hasFeat(c.Value));
 						continue;
 
 					// ---- comparisons: `subject.stat <op> value` ----

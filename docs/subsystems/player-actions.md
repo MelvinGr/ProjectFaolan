@@ -86,6 +86,7 @@ rule above.
 
 | selector | action | evidence |
 |---|---|---|
+| `0x01A` | Blood Rage Stance — barbarian | `Abilities.Slot` 26 of ability 1093383; answered by the stance stats, the Blood Rage buff and a 5 s lock on both stance buttons — see *The barbarian stances* |
 | `0x064` | search | answered by `BehaviorId.Search` (32), `flags 8`, `activation 159`, 5-byte zero tail |
 | `0x068` | hide (stealth) | answered by `BehaviorId.SneakHide` (30), `flags 10`, tail `00 00 00 64`; emits `SetShadowCoverageIIR` — see below |
 | `0x06A` | rest | annotation `rest`; answered by `StatUpdateIIR` ×4 + `DispatchUpdateSprintbar` ×3 (regen) |
@@ -310,6 +311,42 @@ abort a watcher's rest bar runs on over the player's head and hides every later 
 the resting client, and no capture has a bystander watch a full rest, so watchers are not sent the complete.
 [V3: PlayerStanceCodecTests.RestComplete_MatchesTheCapturedRecord]
 
+### The barbarian stances are a buff with procs
+
+Blood Rage Stance is selector `0x01A`, the `Abilities.Slot` of ability 1093383. Retail answers the press in one
+frame with three `StatIIR`s on base byte 0 (`CombatStance` 0xF4242 cleared to 0, then set to the stance spell
+1093373, and `CombatFlags` 0x40E set to 8), the 24 h `MagicBuffIIR` of Blood Rage (1093373), and a
+`DispatchLockTemplate` of 5.0 s on both stance buttons, 1093383 and Reaver Stance's 1093359.
+[V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr16732-16733] [V3: SpellProcRulesTests.AFreshPress_SendsTheCapturedStatRecords]
+Pressed while Blood Rage is already running, the same frame opens with one more record, `CombatFlags` 0x40E
+cleared to 0. [V2: Captchabarb_rogue-barbarian_login_level20-21.tshark.json fr13952-13955] [V3: SpellProcRulesTests.ARePressInTheStance_FirstClearsCombatFlags]
+`StanceService.EnterBloodRage` sends both forms.
+
+The buff is persisted like any self-buff. At world entry, and at each later entry, retail re-applies it with
+`CombatFlags` 0x40E = 8 just ahead of it, and `BuffService.RestoreBuffs` sends that pair for a restored stance buff.
+Retail puts Shield of the Risen before the pair, while here the shield follows the restored buffs.
+[V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json fr775] [V3: SpellProcRulesTests.OnlyAStanceBuff_CarriesCombatFlags]
+
+What the stance does in a fight is in the buff's own spell record: six `AddProc` elements, one per rank of feat
+122400-122404, each proccing 1093382 on a damaging hit at 15 to 20 procs a minute. 1093382 is a 0.5 s carrier
+whose `CastNano` ladder climbs one Blood Rage rank per proc (1093375, 1093379, 1093380, then 4087095 up to
+4087170), each 15 s of health regeneration, maximum health and a heal. Retail ends the rank below in the same frame,
+just ahead of the new one (Captchabarb_rogue-barbarian_login_level15-17 fr3930, fr3974). Ranks 11-15 are also gated
+on the Insanity feats (122900-122902), so without Insanity the stack stops at 10. The carrier
+goes out on 288 of the barbarian's 1,388 hits in that capture and 211 of 1,043 at level 13-15, about 21%.
+`SpellProc` holds the `AddProc` elements of every buff (1,114 rows over 644 spells), and
+`ProcService.OnWeaponHit` rolls the attack ones on each landed melee hit, as a one-second event at the stated
+rate (25% at 15 a minute). The feat gates read `WorldEntity.TrainedFeats`, which is filled at world entry, so a feat
+trained mid-session changes the proc rate and the Insanity cap from the next entry on.
+
+`RankLadders` reads which chain edges are such a ladder: the edges whose `MustHavePassiveAbilityRunning` gates name
+each other's targets in one line, each rung naming at most one rung below it and named by at most one above. The
+walk lands one rung of a ladder, which ends the rung below it, and every other edge of the carrier lands as usual
+(Overwhelming Darkness 813138 lands a rank and `Impending Doom`). Over the corpus timelines the rule holds beyond Blood
+Rage: in 85 ladders a rung landing with the rank below running ends that rank in the same frame 18,807 times and
+leaves it 71 times. Gate groups of another shape (cumulative stacks, two rungs sharing the top, tracker tables) are
+left as lists that all land. [V3: RankTableLadderTests.AMixedCarrier_LandsOneRung_AndItsOtherEdges]
+
 ## `SetShadowCoverageIIR` (0xD6C1F0CC)
 
 The stealth channel, and the reason `0x068` = hide is the most certain row in the table. Entering hide, the
@@ -394,9 +431,11 @@ until a capture of another class's dings lands.
 ## Code
 
 - `GameServerListener.Inbound.cs` — the `PerformSpecialAction` routing. It answers the spellweave toggle, Path of
-  Asura, search, hide, rest and the combat toggle (the rating quad half of it); crouch and dash are logged and
+  Asura, search, hide, rest, Blood Rage Stance and the combat toggle (the rating quad half of it); crouch and dash are logged and
   dropped, because neither is pinned by the corpus.
-- `StanceService` — `PerformSearchStance` / `ToggleSneakHide`; `GameWire.SendCombatRatings` — the rating quad.
+- `StanceService` — `PerformSearchStance` / `ToggleSneakHide` / `EnterBloodRage`; `GameWire.SendCombatRatings` — the
+  rating quad.
+- `SpellProc` and `ProcService.OnWeaponHit` — a running buff's attack procs.
 - `BehaviorAnimations.SearchStance` / `SneakHideEnter` / `SneakHideExit` — the records, byte-exact
   (`PlayerStanceCodecTests`).
 - `StartingData.SearchStanceAction` / `SneakHideEnterAction` / `SneakHideExitAction` — the per-class animation.

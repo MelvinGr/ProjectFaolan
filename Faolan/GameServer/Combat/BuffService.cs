@@ -368,6 +368,14 @@ namespace Faolan.GameServer.Combat
 				// the corpus. The stamp is sourced from the same remaining time, which also keeps it correct before the
 				// client has learned this server's clock: it learns that only from a DispatchPong, and world entry can
 				// precede the first LatencyCheck.
+				//
+				// A restored stance buff comes with its CombatFlags word just ahead of it: the barbarian captures send
+				// 0x40E = 8 and then Blood Rage 1093373 at world entry and at each later entry
+				// [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json fr775]. Retail puts Shield of the Risen
+				// before the pair; here the shield follows the restored buffs (WorldEntryService.RestoreEntryBuffs).
+				if (StanceService.CombatFlagsOf(spellBase) is { } stanceFlags)
+					await WorldIir.Send(client, StanceService.CombatFlagsRecord(self, stanceFlags));
+
 				await SendMagicBuffIir(client, self, self, buff.BuffId, MagicBuffDatas.ApplyNow(spellBase, remainingCs, CasterLevel(client), casterIsPlayer: true));
 				restored++;
 			}
@@ -680,6 +688,43 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     Ends, on the player's own bar, the rank a ladder rung replaces: each spell the landing edge's
+		///     <c>MustHavePassiveAbilityRunning</c> gates name that is another rung of the same ladder, other than the rung
+		///     landing. A gate naming anything else is a precondition the edge leaves running. A rung re-applied over itself
+		///     is the ordinary same-id refresh <see cref="SendMagicBuffIir" /> already handles.
+		/// </summary>
+		/// <param name="rungs">The targets of the landing edge's own ladder (<see cref="RankLadders.RungsBeside" />).</param>
+		private async Task EndReplacedRungs(INetworkClient client, uint applyTo, IReadOnlyList<ItemTemplateStatModifiers.Criterion> conditions, uint landing,
+			IReadOnlySet<uint> rungs)
+		{
+			if (_sim.PlayerWorldEntity(client) is not { } player || player.Handle != applyTo)
+				return;
+
+			foreach (var rung in RungsReplaced(conditions, landing, rungs))
+			{
+				foreach (var wireId in player.ActiveBuffs.Keys)
+				{
+					if (wireId >> 8 != rung || !player.ActiveBuffs.TryRemove(wireId, out var replaced))
+						continue;
+
+					await SendBuffRemoval(client, applyTo, replaced.CasterHandle, wireId);
+				}
+			}
+		}
+
+		/// <summary>
+		///     The rungs a landing ladder edge replaces: the spells its <c>MustHavePassiveAbilityRunning</c> gates
+		///     name that are other rungs of the same ladder (<paramref name="rungs" />), never the rung landing itself.
+		/// </summary>
+		internal static IEnumerable<uint> RungsReplaced(IReadOnlyList<ItemTemplateStatModifiers.Criterion> conditions, uint landing, IReadOnlySet<uint> rungs)
+		{
+			return conditions
+				.Where(gate => (CriteriaOperator)gate.Operator == CriteriaOperator.MustHavePassiveAbilityRunning && gate.Value != landing && rungs.Contains(gate.Value))
+				.Select(gate => gate.Value)
+				.Distinct();
+		}
+
+		/// <summary>
 		///     Walks the `CastNano` (53051) chain - "when this spell lands, also run X", on the same subject.
 		/// </summary>
 		/// <remarks>
@@ -706,18 +751,34 @@ namespace Faolan.GameServer.Combat
 		private async Task ApplyChainedSpells(INetworkClient client, uint applyTo, uint applyFrom, uint carrierBase, SpellChainWalk chain)
 		{
 			var subject = SubjectEntity(client, applyTo);
+			var links = await _spellAreas.ChainedSpells(carrierBase);
 
-			foreach (var link in await _spellAreas.ChainedSpells(carrierBase))
+			// A rank ladder is one choice, not a list: of its rungs the walk takes the first that passes and skips the
+			// rest, while every edge outside a ladder lands as usual (RankLadders says which edges are rungs). Retail
+			// lands exactly one Blood Rage rank per proc (Captchabarb_rogue-barbarian_login_level15-17 fr3930: the
+			// carrier, the rank below ended, the next rank). The stacking-line claim below states the same rule, but
+			// only for spells the catalog gives a line; the Blood Rage ranks carry none.
+			var runs = new List<(uint Target, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)>(links.Count);
+			foreach (var link in links)
+				runs.Add((link.EffectSpellId, await _spellAreas.CriteriaFor(link)));
+
+			var ladders = new RankLadders(runs);
+
+			for (var edge = 0; edge < links.Count; edge++)
 			{
-				// The edge's own condition run, which on a rank table is the selection itself. Each edge of such a
-				// table is gated on `MustHavePassiveAbilityRunning <the rank below it>`, the edges are stored
-				// highest-rank-first, and the top one ORs in itself - so evaluating in order and taking the first that
-				// passes is a one-rank-per-proc upgrade: nothing running gets rank 1, rank 5 running gets rank 6, and
-				// someone at the cap refreshes. Taking the walk's arrival order instead would hand the top of a ladder
-				// to a character who had never proc'd it.
-				var conditions = await _spellAreas.CriteriaFor(link);
+				var link = links[edge];
+				if (ladders.Skips(edge))
+					continue;
+
+				// The edge's own condition run, which on a ladder is the selection itself. Each rung is gated on
+				// `MustHavePassiveAbilityRunning <the rank below it>`, the rungs are stored highest-rank-first, and the
+				// top one ORs in itself - so evaluating in order and taking the first that passes is a one-rank-per-proc
+				// upgrade: nothing running gets rank 1, rank 5 running gets rank 6, and someone at the cap refreshes.
+				// Taking the walk's arrival order instead would hand the top of a ladder to a character who had never
+				// proc'd it.
+				var conditions = runs[edge].Run;
 				var unevaluated = 0;
-				if (conditions.Count > 0 && !CriteriaEvaluator.Permits(conditions, SubjectStat, SubjectStat, out unevaluated, HasRunning))
+				if (conditions.Count > 0 && !CriteriaEvaluator.Permits(conditions, SubjectStat, SubjectStat, out unevaluated, HasRunning, subject is { IsPlayer: true } ? HasFeat : null))
 				{
 					_logger.LogDebug("Spell {Carrier}'s edge to {Chained} is gated by {Count} criteria that do not hold on 0x{Target:X8} - not applied.",
 						carrierBase, link.EffectSpellId, conditions.Count, applyTo);
@@ -737,14 +798,29 @@ namespace Faolan.GameServer.Combat
 				if (!chain.TryEnter(link.EffectSpellId, await _spellAreas.StackingLineOf(link.EffectSpellId)))
 					continue;
 
+				// A ladder rung replaces the rank it was gated on. Retail ends that rank in the same frame, just ahead of
+				// the new one: Blood Rage's proc ends 1093375 and applies 1093379, ends 1093379 and applies 1093380
+				// (Captchabarb_rogue-barbarian_login_level15-17 fr3930, fr3974). Outside a ladder a
+				// MustHavePassiveAbilityRunning gate is a precondition, and the spell it names stays running.
+				if (ladders.IsRung(edge))
+					await EndReplacedRungs(client, applyTo, conditions, link.EffectSpellId, ladders.RungsBeside(edge));
+
 				_logger.LogDebug("Spell {Carrier} chains {Chained} onto 0x{Target:X8}.", carrierBase, link.EffectSpellId, applyTo);
 				await ApplySpell(client, applyTo, applyFrom, link.EffectSpellId << 8, chain);
+				ladders.Landed(edge);
 			}
 
 			if (chain.Truncated)
 				_logger.LogWarning("Spell {Carrier}'s chain hit the {Cap}-application cap and was truncated.", carrierBase, SpellChainWalk.MaxApplications);
 
 			return;
+
+			// The subject's trained feats, for the HasFeat / HasNotFeat gates. Only a player has them, so for anyone else
+			// no reader is passed and the gate is left unevaluated rather than read as "not trained".
+			bool HasFeat(uint featId)
+			{
+				return subject is { IsPlayer: true } player && player.TrainedFeats.Contains(featId);
+			}
 
 			// `MustHavePassiveAbilityRunning` names a spell, and the registry is keyed by the wire id
 			// (`base << 8`), so the comparison has to shift rather than equate. An unresolvable subject answers
