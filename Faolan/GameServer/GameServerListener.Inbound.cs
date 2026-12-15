@@ -1175,6 +1175,32 @@ namespace Faolan.GameServer
 					break;
 				}
 
+				// The resurrect window in wave mode, after a PvP death: the client signs up at a spot, may switch spots
+				// or withdraw, and polls the time left. Body of the first three = [u32 spawnPointId][u32 playerFaction].
+				case GameCharAgentMethods.SignUpForWaveRespawn:
+				case GameCharAgentMethods.UpdateWaveRespawn:
+				{
+					var spot = body.Length >= sizeof(uint)
+						? body.ReadUInt32()
+						: 0;
+
+					if (_playerDeaths.SignUpForWave(client, spot))
+						Logger.LogInformation("{Method}: {Character} waits for the next respawn wave at spot 0x{Spot:X}.", (GameCharAgentMethods)packet.Method, client.Session.Character.Name, spot);
+					else
+						Logger.LogInformation("{Method} (spot 0x{Spot:X}) from a player that is not dead; ignored.", (GameCharAgentMethods)packet.Method, spot);
+
+					break;
+				}
+
+				case GameCharAgentMethods.CancelWaveRespawn:
+					_playerDeaths.CancelWave(client);
+					Logger.LogInformation("CancelWaveRespawn: {Character} left the respawn wave.", client.Session.Character.Name);
+					break;
+
+				case GameCharAgentMethods.RequestWaveRespawnTimerUpdate:
+					await GameWire.SendWaveRespawnTimer(client, PlayerDeathService.SecondsToNextWave(DateTimeOffset.UtcNow));
+					break;
+
 				case GameCharAgentMethods.RespawnMe: // the player's release/resurrect click; body = [u32 token]
 				{
 					var token = body.Length >= sizeof(uint)

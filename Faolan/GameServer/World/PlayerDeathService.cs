@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -74,6 +75,19 @@ namespace Faolan.GameServer.World
 		}
 
 		private readonly ConcurrentDictionary<INetworkClient, double> _playerRespawnRemaining = new ConcurrentDictionary<INetworkClient, double>();
+
+		// Players signed up for the next respawn wave: the spot each chose, and the wave they wait for.
+		private readonly ConcurrentDictionary<INetworkClient, (uint SpotId, long Wave)> _waveSignUps = new();
+
+		/// <summary>
+		///     The seconds between respawn waves. A PvP death puts the client's resurrect window into wave mode; its
+		///     players revive together on these boundaries rather than on a click.
+		/// </summary>
+		/// <remarks>
+		///     The client's <c>WaveRespawnTime</c> game tweak is 15. The corpus holds one wave (Bear Shaman, White Sands),
+		///     whose two timer replies of 12.25 s and 7.55 s both land on one wave 12.4 s after the death.
+		/// </remarks>
+		public const int WavePeriodSeconds = 15;
 
 		private readonly ConcurrentDictionary<uint, HashSet<uint>> _discoveredRespawnByCharacter = new ConcurrentDictionary<uint, HashSet<uint>>();
 
@@ -199,6 +213,44 @@ namespace Faolan.GameServer.World
 			// frame 29236): the 22 s of protection a respawned player has.
 			await _output.SendShieldOfTheRisen(client);
 			return true;
+		}
+
+		/// <summary>The index of the respawn wave <paramref name="now" /> falls in.</summary>
+		public static long WaveIndex(DateTimeOffset now)
+		{
+			return now.ToUnixTimeMilliseconds() / (WavePeriodSeconds * 1000L);
+		}
+
+		/// <summary>Seconds from <paramref name="now" /> until the next respawn wave.</summary>
+		public static float SecondsToNextWave(DateTimeOffset now)
+		{
+			return ((WaveIndex(now) + 1) * WavePeriodSeconds * 1000L - now.ToUnixTimeMilliseconds()) / 1000f;
+		}
+
+		/// <summary>
+		///     Signs a dead player up for the next respawn wave at <paramref name="spotId" />, the resurrection spot id the
+		///     client echoes, or moves an existing sign-up to that spot. The wave tick revives them.
+		/// </summary>
+		/// <returns>False, doing nothing, when the player is not dead.</returns>
+		public bool SignUpForWave(INetworkClient client, uint spotId)
+		{
+			if (!_players.TryGetValue(client, out var entity) || entity.Vitals is not { IsDead: true })
+				return false;
+
+			_waveSignUps[client] = (spotId, WaveIndex(DateTimeOffset.UtcNow) + 1);
+			return true;
+		}
+
+		/// <summary>Withdraws a player from the respawn wave they signed up for.</summary>
+		public bool CancelWave(INetworkClient client)
+		{
+			return _waveSignUps.TryRemove(client, out _);
+		}
+
+		// Whether the player's last attacker is another player in their zone.
+		private bool KilledByPlayer(WorldEntity player)
+		{
+			return player.LastAttackerHandle is { } attacker && _world.ZoneForEntity(player).TryGet(attacker, out var killer) && killer.IsPlayer;
 		}
 
 		/// <summary>
@@ -476,6 +528,15 @@ namespace Faolan.GameServer.World
 				if (!vitals.IsDead)
 				{
 					_playerRespawnRemaining.TryRemove(client, out _);
+					_waveSignUps.TryRemove(client, out _);
+					continue;
+				}
+
+				// A player waiting for a respawn wave revives when it arrives, at the spot they signed up with.
+				if (_waveSignUps.TryGetValue(client, out var signUp) && WaveIndex(DateTimeOffset.UtcNow) >= signUp.Wave)
+				{
+					_waveSignUps.TryRemove(client, out _);
+					await RespawnAtChosenPoint(client, signUp.SpotId);
 					continue;
 				}
 
@@ -513,10 +574,10 @@ namespace Faolan.GameServer.World
 					// Persist the dead state so a logout while dead returns dead: the login snapshot then carries a
 					// current health of 0 and the client shows the release window at world entry.
 					character.IsDead = true;
-					// The NPC death counter, which is what the character sheet shows. The separate slot the snapshot
-					// sends as PvPTotalDeaths (0x292) is a career PvP total and must not move here: nothing on this
-					// path can be a PvP death, because the server has no player-versus-player kill path at all.
-					character.NpcDeaths++;
+					// The NPC death counter, which is what the character sheet shows. A death to a player is counted on
+					// the PvP pair instead (PvpDeaths, sent as 0x292), by CombatService when the killing blow lands.
+					if (!KilledByPlayer(pair.Value))
+						character.NpcDeaths++;
 					await _characters.SaveCharacterDeadState(character.Id, true);
 					await _characters.SetCharacterNpcKillCounts(character.Id, character.NpcKills, character.NpcDeaths);
 					await SendDeathScreen(client, character, pair.Value, pair.Value.Position);

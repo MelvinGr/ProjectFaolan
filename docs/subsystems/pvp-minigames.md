@@ -114,6 +114,12 @@ client data (RDB 1010216, the merged file 142683), and none of the player hostil
 values they name are the states 19 and 63 (charmed, drunk) and the stats 33, 89 and 112. So a shielded player is drawn
 exactly as an unshielded one, and the protection is the server's refusal alone.
 
+A PvP death puts the victim's resurrect window into wave mode, as retail does: the client signs up for the next
+respawn wave (`SignUpForWaveRespawn`) and asks for the time left (`RequestWaveRespawnTimerUpdate`, answered by
+`WaveRespawnTimerCodec`), and the server revives everyone signed up on each wave boundary
+(`PlayerDeathService.WavePeriodSeconds`, 15 s, the client's `WaveRespawnTime` tweak) at the spot they chose, then
+applies Shield of the Risen.
+
 A playfield's ruleset is the word `PlayfieldFIIR` carries (`Map.PlayfieldFieldC`), which the client looks up in its
 ruleset table, RDB 1000510 (decoded in [`../rdb/client-data-tables.md`](../rdb/client-data-tables.md)). Retail sends
 the playfield's ruleset from RDB 1000509, except that the open-world ruleset 1 and an unlisted playfield go out as 0:
