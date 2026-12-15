@@ -104,7 +104,10 @@ named reconnect flushes the world follow-up.
 `FlushPendingPost205FFollowUp` is the "leave the loading screen" burst for `Login` and `TeleportReentry` only: the
 deferred prompt + SpawnCheck, `0x2024` `SendReadyForPlayScreen`, the ability/combo grants, the mount re-seat, the
 Shield-of-the-Risen buff, the post-ready world/quest record stream, and the wallet/guild-tag sync. It is armed on a
-`Login` by the client's `0x205F` and on a `TeleportReentry` at Hello.
+`Login` by the client's `0x205F` and on a `TeleportReentry` at Hello. Once it has gone out, the player is in play:
+`WorldBroadcaster.BroadcastCharInPlay` sends a `CharInPlayIIR` for them to every client that was sent their spawn
+while they loaded, and any later spawn of them carries the in-play word (combat.md, "NPC counter-attack animation
+ack").
 
 `CreateWorld` has its own smaller burst, `SendCreateWorldReadyBurst`, because retail's answer there is a
 different set of records — `0x2024`, the `0x2052` ability grants, the `CharInPlayIIR` echo, `RegenIIR` and

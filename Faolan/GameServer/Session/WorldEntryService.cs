@@ -175,8 +175,11 @@ namespace Faolan.GameServer.Session
 			await SendReadyForPlayScreen(client);
 			await GrantCharacterAbilities(client);
 
-			// The CharInPlayIIR echo (retail fr324: [u32 len][864cfef8][C350][instance][00]).
+			// The CharInPlayIIR echo (retail fr324: [u32 len][864cfef8][C350][instance][00]), and the same for the clients
+			// that were sent this player while it loaded (the caller has already cleared the loading flag).
 			await SendCharInPlay(client);
+			if (_simulation.PlayerWorldEntity(client) is { } entered)
+				await _broadcaster.BroadcastCharInPlay(entered);
 
 			// RegenIIR (retail fr325). A RegenIIR is a delta the client adds to its own current vitals (RegenCodec), so
 			// the value is this character's deficit at this moment, not a constant - zero in all three pools for a
@@ -327,6 +330,11 @@ namespace Faolan.GameServer.Session
 
 			client.Session.HasPendingPost205FFollowUp = false;
 			_logger.LogInformation("Cleared pending post-0x205F follow-up flag.");
+
+			// In play from here on: a spawn of this player built from now on says so, and the clients that were sent it
+			// while it loaded are told now. After the flag, so no spawn falls between the two.
+			if (_simulation.PlayerWorldEntity(client) is { } entered)
+				await _broadcaster.BroadcastCharInPlay(entered);
 
 			// The client is past its loading screen now, so the players it was sent while loading count as built: it never
 			// polls for a player, and without this none of them could ever be despawned (PlayerKnowledge.Confirmed).

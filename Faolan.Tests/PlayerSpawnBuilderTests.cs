@@ -96,5 +96,32 @@ namespace Faolan.Tests
 			Assert.Equal("Newcomer", rebuilt.Character.Name);
 			Assert.Equal(0x0A1B2C3Du, rebuilt.Handle);
 		}
+
+		// The in-play word the caller chooses rides the record; without one it is the own-character word.
+		[Fact]
+		public void BuildFromScratch_CarriesTheRequestedInPlayWord()
+		{
+			var scaffold = SimpleCharFullUpdateCodec.Parse(Golden.Bytes("SpawnAssassinTemplate").AsSpan(4));
+			var message = PlayerCharacterIirs.ForCharacter(new Character
+			{
+				Name = "Newcomer",
+				Race = Race.Cimmerian,
+				Sex = Sex.Male,
+				Level = 1,
+				Class = ConanClass.Guardian
+			}, worn: null);
+			var scaffoldCharacter = new Character
+			{
+				Id = 0x0A1B2C3D
+			};
+			PlayerSpawnScaffoldRows.ExtractTo(scaffoldCharacter, scaffold, MorphRegistry.RefsByTag);
+
+			var own = PlayerSpawnBuilder.BuildFromScratch(0x0A1B2C3D, scaffold.Playfield, Vector3.Zero, Quaternion.Identity, message, scaffoldCharacter, MorphRegistry.ByName);
+			var other = PlayerSpawnBuilder.BuildFromScratch(0x0A1B2C3D, scaffold.Playfield, Vector3.Zero, Quaternion.Identity, message, scaffoldCharacter, MorphRegistry.ByName,
+				coreCharIirHeader: SimpleCharFullUpdateIIR.InPlayPlayerCoreCharIirHeader);
+
+			Assert.Equal(SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader, SimpleCharFullUpdateCodec.Parse(own).CoreCharIirHeader);
+			Assert.Equal(SimpleCharFullUpdateIIR.InPlayPlayerCoreCharIirHeader, SimpleCharFullUpdateCodec.Parse(other).CoreCharIirHeader);
+		}
 	}
 }
