@@ -238,6 +238,11 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint)
+		{
+			return Task.CompletedTask;
+		}
+
 		public Task SendDeathPose(INetworkClient client, uint dyingHandle, Vector3 deathPosition)
 		{
 			return Task.CompletedTask;

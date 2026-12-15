@@ -229,6 +229,13 @@ triggers** — decoded from
   `[subop][0000C350][dyingHandle][00][01][0000C350][killerEndpoint]`, built by `SimpleCharKilledByUpdateCodec`
   (byte-exact golden). `PlayerDeathService.SendDeathScreen` sends it (along with the death-pose + death-Bcc) for the
   player before `DispatchValidResurrectionSpots`.
+  Everyone else who has the player spawned is shown the death too (`WorldOutbound.RelayDeathToViewers`): a
+  `LookAtIIR` dropping their target, the death-pose `MoveTaskIIR`, the `SimpleCharKilledByUpdateIIR` and the death
+  `BehaviorControlCenterIIR`, without the release screen. Retail sends the capturing client exactly these about its
+  groupmate, within a few milliseconds of the groupmate's own (5-10 group capture, frames 28143-28153 and
+  100888-100889), and the groupmate's revive record when they respawn (frames 28391 and 100985), which `SendRevive`
+  relays the same way. A character logging in dead is not shown dying again: others see the dead state from its
+  spawn.
 
 **Player death/resurrect is verified in-client.** Full flow: release window (`CharacterStats.bcc_state=29`) →
 **instant** respawn (the `killerEndpoint` must be the actual mob, not the player's own handle, or the client's

@@ -421,8 +421,13 @@ namespace Faolan.GameServer.World
 			await RelocateToRespawnPoint(client, entity, character, target);
 		}
 
-		private async Task SendDeathScreen(INetworkClient client, Character character, WorldEntity playerEntity, Vector3 deathPosition)
+		private async Task SendDeathScreen(INetworkClient client, Character character, WorldEntity playerEntity, Vector3 deathPosition, bool showToViewers)
 		{
+			// Everyone else sees the death whatever the release screen does, so this goes ahead of the map's
+			// respawn-point check below.
+			if (showToViewers)
+				await _output.RelayDeathToViewers(client, character.Id, deathPosition, ResolveKiller(playerEntity, deathPosition, character.Id));
+
 			var points = await GetRespawnPointsCached(character.MapId);
 			if (points.Length == 0)
 				return;
@@ -507,7 +512,10 @@ namespace Faolan.GameServer.World
 						_logger.LogInformation("Combat: {Player} picked up death penalty spell {Penalty}.", character.Name, penalty);
 					}
 					// Persist the dead state so a logout while dead returns dead: the login snapshot then carries a
-					// current health of 0 and the client shows the release window at world entry.
+					// current health of 0 and the client shows the release window at world entry. A character already
+					// stored dead is logging in dead, not dying now: others see that from its spawn, so its death is
+					// not shown to them again.
+					var diedNow = !character.IsDead;
 					character.IsDead = true;
 					// The NPC death counter, which is what the character sheet shows. The separate slot the snapshot
 					// sends as PvPTotalDeaths (0x292) is a career PvP total and must not move here: nothing on this
@@ -515,7 +523,7 @@ namespace Faolan.GameServer.World
 					character.NpcDeaths++;
 					await _characters.SaveCharacterDeadState(character.Id, true);
 					await _characters.SetCharacterNpcKillCounts(character.Id, character.NpcKills, character.NpcDeaths);
-					await SendDeathScreen(client, character, pair.Value, pair.Value.Position);
+					await SendDeathScreen(client, character, pair.Value, pair.Value.Position, diedNow);
 				}
 			}
 		}

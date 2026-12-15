@@ -225,6 +225,12 @@ namespace Faolan.GameServer.World
 		Task SendDeathBcc(INetworkClient client, uint dyingHandle);
 
 		/// <summary>
+		///     Shows a player's death to everyone else who has them spawned: their target dropped, the death pose, the kill
+		///     record and the death animation, the same records the dying player is sent, without the release screen.
+		/// </summary>
+		Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint);
+
+		/// <summary>
 		///     The death-pose MoveTask (movement type 0x06) retail forces onto the dying player just before the kill
 		///     record, putting the avatar into the incapacitated state at the death position.
 		/// </summary>
