@@ -763,7 +763,7 @@ when the combo lands, and naming one we do not act on would read as implemented.
 ### What a player's feats do to their combos
 
 Two GameAction kinds in the feat catalog name a combo, and they are not the same statement — see
-[feats.md](feats.md) for their decode. Both are resolved once at world entry into `WorldEntity.ComboBonuses`
+[feats.md](feats.md) for their decode. Both are resolved at world entry, and again on a feat train or reset, into `WorldEntity.ComboBonuses`
 (`comboId → ComboFeatBonus`), the same shape and for the same reason `SpellBoosts` is: a swing must not turn into
 a query.
 

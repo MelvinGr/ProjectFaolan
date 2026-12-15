@@ -57,10 +57,15 @@ namespace Faolan.GameServer.Feats
 		// feat-point budget.
 		private readonly AlternateAdvancementService _alternateAdvancement;
 
+		// The live entity's copy of what the feats resolve to (procs, the feat gates, the boosts), refreshed whenever the
+		// feat set changes: a client-window train acks without a world reload, so world entry alone would leave it stale.
+		private readonly TrainedFeatState _liveFeats;
+
 		public FeatService(ICharacterProgressionRepository database, ICatalogRepository catalog, ILogger logger, IChatServerDispatcher chat, Func<uint, uint, Vector3?, Task> teleport,
-			Func<INetworkClient, uint, Task> learnSpell, Func<INetworkClient, uint, Task> forgetSpell, AlternateAdvancementService alternateAdvancement)
+			Func<INetworkClient, uint, Task> learnSpell, Func<INetworkClient, uint, Task> forgetSpell, AlternateAdvancementService alternateAdvancement, TrainedFeatState liveFeats)
 		{
 			_alternateAdvancement = alternateAdvancement;
+			_liveFeats = liveFeats;
 			_database = database;
 			_catalog = catalog;
 			_logger = logger;
@@ -136,6 +141,15 @@ namespace Faolan.GameServer.Feats
 					return;
 				}
 			}
+		}
+
+		/// <summary>
+		///     Reloads what the character's feats resolve to onto its live entity, for a caller that wrote
+		///     <c>CharacterFeat</c> outside this service (the GM tradeskill ladder).
+		/// </summary>
+		public Task RefreshLiveState(INetworkClient client)
+		{
+			return _liveFeats.Refresh(client);
 		}
 
 		// c2s FeatIIR (0x2000 carrier). rawPayload = the whole 0x2000 sub-payload starting at the [u32 length] prefix;
@@ -248,6 +262,7 @@ namespace Faolan.GameServer.Feats
 				return;
 
 			await RevokeSpellsTaughtBy(client, character, held);
+			await _liveFeats.Refresh(client);
 			await _teleport(character.Id, character.MapId, character.Position);
 		}
 
@@ -353,6 +368,7 @@ namespace Faolan.GameServer.Feats
 
 			var added = await _database.AddCharacterFeats(characterId, requested);
 			await GrantSpellsTaughtBy(client, requested);
+			await _liveFeats.Refresh(client);
 			return added;
 		}
 

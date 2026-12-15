@@ -17,9 +17,9 @@ namespace Faolan.GameServer.Combat
 	///     the Wave of Life the priest is infused...".
 	/// </summary>
 	/// <remarks>
-	///     A character's procs are resolved once at world entry into <c>WorldEntity.Procs</c> - the same shape as
-	///     <c>ComboBonuses</c> and <c>SpellBoosts</c>, and for the same reason, that a swing must not turn into a query
-	///     - so an untrain that reloads the entity drops them with the feat. The two hooks are the two places the
+	///     A character's procs are resolved into <c>WorldEntity.Procs</c> at world entry and again on every feat
+	///     train or reset (<c>TrainedFeatState</c>) - the same shape as <c>ComboBonuses</c> and <c>SpellBoosts</c>, and
+	///     for the same reason, that a swing must not turn into a query. The two hooks are the two places the
 	///     trigger events happen: <see cref="ComboFinisher" /> when a combo lands, <see cref="CastService" /> when a
 	///     cast completes. What fires is an ordinary ApplySpell: the proc spell on the carrier (key 88) and/or on the
 	///     target (key 236), at rank 0 like a cast.

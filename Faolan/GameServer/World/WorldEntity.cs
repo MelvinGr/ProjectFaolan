@@ -255,8 +255,8 @@ namespace Faolan.GameServer.World
 		/// <summary>
 		///     The per-spell boosts this entity's trained feats grant, as <c>spellId -> percent x 100</c> - a
 		///     Necromancer with `Decomposition` rank 5 carries +3500 on every rank of Flesh to Worms. The feat names a
-		///     spell line; the fan-out to its ranks is resolved once at world entry (beside the gear bonuses) so the
-		///     cast path stays a dictionary lookup. Empty for NPCs and for a character with no spell feats.
+		///     spell line; the fan-out to its ranks is resolved at world entry and on every feat train or reset
+		///     (<c>TrainedFeatState</c>), so the cast path stays a dictionary lookup. Empty for NPCs and for a character with no spell feats.
 		/// </summary>
 		public IReadOnlyDictionary<uint, int> SpellBoosts { get; set; } = new Dictionary<uint, int>();
 
@@ -272,8 +272,8 @@ namespace Faolan.GameServer.World
 		/// <summary>
 		///     What this entity's trained feats do to their combos, as <c>comboId -> bonus</c> - the opening
 		///     and finishing weapon attacks' damage and crit rating (GameAction 53250) plus the whole-combo damage
-		///     that lands on the finisher spell (53209). Resolved once at world entry beside
-		///     <see cref="SpellBoosts" />, so a swing is a dictionary lookup. Empty for NPCs and for a character with
+		///     that lands on the finisher spell (53209). Resolved beside <see cref="SpellBoosts" />, at world entry
+		///     and on a feat train or reset, so a swing is a dictionary lookup. Empty for NPCs and for a character with
 		///     no combo feats, which is most of them.
 		/// </summary>
 		public IReadOnlyDictionary<uint, ComboFeatBonus> ComboBonuses { get; set; } = new Dictionary<uint, ComboFeatBonus>();
@@ -285,14 +285,14 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     The procs this player's trained feats hang off its combos and spell lines, resolved once at world
-		///     entry like <see cref="ComboBonuses" />. ProcService reads them on a combo landing and a cast completing.
+		///     The procs this player's trained feats hang off its combos and spell lines, resolved like
+		///     <see cref="ComboBonuses" />. ProcService reads them on a combo landing and a cast completing.
 		///     Empty for NPCs and for a character with no proc feats.
 		/// </summary>
 		public IReadOnlyList<FeatProc> Procs { get; set; } = [];
 
 		/// <summary>
-		///     The player's trained feats (wire ids), resolved at world entry like <see cref="Procs" />: the feat gates
+		///     The player's trained feats (wire ids), resolved like <see cref="Procs" />: the feat gates
 		///     on a buff's procs (<c>SpellProc.RequiredFeatId</c> / <c>ExcludedFeatId</c>) read them on every hit.
 		/// </summary>
 		public IReadOnlySet<uint> TrainedFeats { get; set; } = new HashSet<uint>();
