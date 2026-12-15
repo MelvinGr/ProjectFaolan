@@ -1133,7 +1133,8 @@ namespace Faolan.GameServer.World
 				: SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader;
 			return PlayerSpawnBuilder.BuildFromScratch(character.Id, playfieldToken, subject.Position, rotation,
 				PlayerCharacterIirs.ForCharacter(character, worn, subject.Vitals?.ToMaxStats()!), character,
-				await _database.GetMorphTargetRegistry(), (await _database.GetClassAutotrainSchedules()).GetValueOrDefault(character.Class), header);
+				await _database.GetMorphTargetRegistry(), (await _database.GetClassAutotrainSchedules()).GetValueOrDefault(character.Class), header,
+				await _database.GetTalentTreeFeatWireIds());
 		}
 
 		private static Rpc BuildWorldSpawnRecord(INetworkClient recipient, WorldEntity subject, uint playfieldToken, bool spawnAnimation = false)

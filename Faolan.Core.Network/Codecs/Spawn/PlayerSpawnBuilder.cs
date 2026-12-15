@@ -62,7 +62,7 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		/// </remarks>
 		public static byte[] BuildFromScratch(uint handle, ulong playfield, Vector3 position, Quaternion rotation, ProtoCoreCharacterIIR characterIir, Character scaffoldCharacter,
 			IReadOnlyDictionary<string, MorphTarget> morphRegistry, IReadOnlyList<ClassAutotrainFeat>? autotrain = null,
-			uint coreCharIirHeader = SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader)
+			uint coreCharIirHeader = SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader, IReadOnlySet<uint>? treeFeats = null)
 		{
 			ArgumentNullException.ThrowIfNull(characterIir);
 
@@ -81,7 +81,7 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			};
 
 			// Fill the scaffold frame - pre-IIR, entry table, id list, pair lists - from the character's database rows.
-			if (!PlayerSpawnScaffoldRows.TryApplyFrom(scaffoldCharacter, scaffold, morphRegistry, autotrain))
+			if (!PlayerSpawnScaffoldRows.TryApplyFrom(scaffoldCharacter, scaffold, morphRegistry, autotrain, treeFeats))
 			{
 				throw new InvalidOperationException(
 					$"Character {scaffoldCharacter.Id:X8} has no spawn-scaffold rows, so its FA015807 cannot be built. They are seeded at character creation (CreateFlowService.CommitCharacterName).");

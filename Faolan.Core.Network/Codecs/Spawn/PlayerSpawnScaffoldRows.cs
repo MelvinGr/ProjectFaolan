@@ -379,7 +379,12 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		///     with an empty feat list, which renders as "you have trained nothing" and is indistinguishable from the real
 		///     thing.
 		/// </remarks>
-		public static IReadOnlyList<SpawnPreFrameSublistEntry> SpecsOf(Character character)
+		/// <param name="treeFeats">
+		///     The talent-tree feats; when given, only these go in the list. Retail's list carries nothing else, and the
+		///     client checks the whole list's prerequisites on every feat save, so a riding rank in it (whose lower ranks
+		///     are not stored) makes every save fail.
+		/// </param>
+		public static IReadOnlyList<SpawnPreFrameSublistEntry> SpecsOf(Character character, IReadOnlySet<uint>? treeFeats = null)
 		{
 			if (character?.FeatSpecs is not { Count: > 0 })
 				throw new InvalidOperationException($"character {character?.Id} has no CharacterFeatSpec rows - every character carries at least the one unnamed spec, so this row set is incomplete (was it loaded without Include(c => c.FeatSpecs)?).");
@@ -397,7 +402,8 @@ namespace Faolan.Core.Network.Codecs.Spawn
 						Flag = (byte)spec.Index,
 						Name = spec.Name
 					};
-					entry.FeatIds.AddRange(character.Feats.Where(f => f.SpecIndex == spec.Index).OrderBy(f => f.Sequence).Select(f => f.FeatId));
+					entry.FeatIds.AddRange(character.Feats.Where(f => f.SpecIndex == spec.Index && (treeFeats == null || treeFeats.Contains(f.FeatId)))
+						.OrderBy(f => f.Sequence).Select(f => f.FeatId));
 					return entry;
 				})
 				.ToList();
@@ -539,7 +545,7 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		///     </para>
 		/// </remarks>
 		public static bool TryApplyFrom(Character character, SimpleCharFullUpdateIIR scaffold, IReadOnlyDictionary<string, MorphTarget> registry,
-			IReadOnlyList<ClassAutotrainFeat>? autotrain = null)
+			IReadOnlyList<ClassAutotrainFeat>? autotrain = null, IReadOnlySet<uint>? treeFeats = null)
 		{
 			if (character?.Skills is not { Count: > 0 })
 				return false;
@@ -548,7 +554,7 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			// and class island written from the character's class, the vanity hidden-slots mask from the character's
 			// equipment - the self-spawn carries it so a hidden piece survives relog - and the unlocked feat list
 			// spliced in from CharacterFeat rows in train order. Transient session islands are correctly absent.
-			scaffold.PreIir = FreshPreFrame(character.Class, character.VanityShownMask, SpecsOf(character));
+			scaffold.PreIir = FreshPreFrame(character.Class, character.VanityShownMask, SpecsOf(character, treeFeats));
 			var slot = scaffold.Post.Slot;
 			scaffold.Post.BuffRecords.Clear();
 

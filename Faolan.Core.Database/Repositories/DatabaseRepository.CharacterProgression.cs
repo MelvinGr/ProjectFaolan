@@ -32,6 +32,9 @@ namespace Faolan.Core.Database.Repositories
 		// The wire ids of the automatic feats - the handed-out ones, which cost no feat points.
 		Task<HashSet<uint>> GetAutotrainedFeatWireIds();
 
+		// The wire ids of the feats that sit in a talent tree - the ones a feat point buys. See the implementation.
+		Task<IReadOnlySet<uint>> GetTalentTreeFeatWireIds();
+
 		/// <summary>
 		///     What each of <paramref name="wireFeatIds" /> costs as an alternate-advancement perk for
 		///     <paramref name="conanClass" />, and out of which token pool. A feat with no entry here is an ordinary
@@ -247,6 +250,35 @@ namespace Faolan.Core.Database.Repositories
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return (await ctx.FeatClassEntries.Where(e => e.Autotrain).Select(e => e.FeatId).Distinct().ToListAsync()).ToHashSet();
 		}
+
+		/// <summary>
+		///     The wire feat ids placed in a talent tree (<see cref="FeatClassEntry.TreeId" /> a real tree,
+		///     1000001..1000190), as opposed to the innate feats that belong to none (tree 900: <c>Basic Riding</c>, the
+		///     Equip: rows), the class progression track (9000), and the higher ranks of those ladders, which the table
+		///     does not list at all.
+		/// </summary>
+		/// <remarks>
+		///     Only these cost feat points and only these belong in the spawn's feat list. Every feat in every captured
+		///     player's list is one of them (90 distinct ids over the six captured characters with trained feats), and the client checks the
+		///     whole list's prerequisites when it saves a feat change: a riding rank in it, whose lower ranks the list
+		///     does not carry, makes it refuse every save. Cached, since the table is static game data.
+		/// </remarks>
+		public Task<IReadOnlySet<uint>> GetTalentTreeFeatWireIds()
+		{
+			return _talentTreeFeats ??= LoadTalentTreeFeats();
+		}
+
+		private Task<IReadOnlySet<uint>>? _talentTreeFeats;
+
+		private async Task<IReadOnlySet<uint>> LoadTalentTreeFeats()
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return (await ctx.FeatClassEntries.Where(e => e.TreeId >= FirstTalentTree && e.TreeId <= LastTalentTree).Select(e => e.FeatId).Distinct().ToListAsync())
+				.ToHashSet();
+		}
+
+		// FeatClassEntry.TreeId's range for a real tree.
+		private const uint FirstTalentTree = 1000001, LastTalentTree = 1000190;
 
 		/// <summary>
 		///     The perk price of each requested feat in one class's tree.

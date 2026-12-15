@@ -388,6 +388,13 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
     (`FeatRules.PointBudget`, off the client's own RDB 1000044 per-level table: 79 points at L80, not the 71 a
     flat 1/level from L10 gives) **or** leave a prerequisite unmet (`FeatRules.MissingPrerequisites` over
     `FeatPrereq`, satisfied by the same base at an equal-or-higher rank — see the rank note above).
+  - **Only talent-tree feats cost points or go on the wire.** A feat counts toward the budget, and goes in the
+    spawn's feat list, only when the client's featclass table places it in a real tree (`FeatClassEntry.TreeId`
+    1000001..1000190, `GetTalentTreeFeatWireIds`). Riding (tree 900, and its higher ranks, which the table does
+    not list), the Equip: rows and the Necromancer's `Pet Mastery` (the class track, 9000, the feats that raise
+    `PetPoints`) stay outside both. Every id in the six captured characters' feat lists is a tree feat, and the
+    client checks the whole list's prerequisites when it saves a feat change, so a riding rank in the list,
+    whose lower ranks are not stored, makes every save fail.
   - GM command `.feat list | train <id>... | reset` is the test bootstrap (the retail trigger is the client's Feats
     window + its point economy, which the server can't drive).
 - `AdjustSkill` (`0x202E`) and `DoSkillSellback` (`0x205C`) belong to the skillpoint pool, not to feats: the spend
