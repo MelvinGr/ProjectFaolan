@@ -9,8 +9,8 @@ using Xunit;
 
 namespace Faolan.Tests
 {
-	// The buff-carried procs: which of a running buff's AddProc rows a weapon hit reaches, and the stance records retail
-	// answers the Blood Rage button with.
+	// The buff-carried procs: which of a running buff's AddProc rows a weapon hit reaches, and the stance answers retail
+	// gives the barbarian stance buttons.
 	public class SpellProcRulesTests
 	{
 		private const uint BloodRage = 1093373;
@@ -88,41 +88,144 @@ namespace Faolan.Tests
 			Assert.Equal(expected, Convert.ToHexStringLower(StatCodec.Build(StatIirs.ForCharacter(0x0131B54F, stat, value, env: 0x00))));
 		}
 
-		// The stat records a fresh press sends, in order.
-		// [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr16733]
+		private const uint Player = 0x0131B54F;
+
+		// The plan rendered as retail's records: each StatIIR, buff end and lock as its body bytes after the length word,
+		// the stance buff's application and the proc sweep by name.
+		private static IEnumerable<string> Render(IEnumerable<StanceService.StanceStep> steps)
+		{
+			return steps.Select(step => step.Kind switch
+			{
+				StanceService.StanceStepKind.Stat => Convert.ToHexStringLower(StatCodec.Build(StatIirs.ForCharacter(Player, (uint)step.Stat, step.Value, env: 0x00))),
+				StanceService.StanceStepKind.EndBuff => Convert.ToHexStringLower(MagicBuffCodec.Build(Player, Player, (step.Value << 8) | 1, (byte[]?)null)),
+				StanceService.StanceStepKind.ApplyBuff => $"apply {step.Value}",
+				StanceService.StanceStepKind.Lock => Convert.ToHexStringLower(LockTemplateCodec.Build(step.Value, 5f)),
+				_ => $"end the procs of {step.Value}"
+			});
+		}
+
+		private const string StanceCleared = "f98e10b30000c3500131b54f00000f424200000000";
+		private const string FlagsCleared = "f98e10b30000c3500131b54f000000040e00000000";
+		private const string FlagsSet = "f98e10b30000c3500131b54f000000040e00000008";
+		private const string BloodRageLock = "0010af0740a00000";
+		private const string ReaverLock = "0010aeef40a00000";
+
+		// A press with no stance on and no CombatFlags left set.
+		// [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr16733 Blood Rage]
+		// [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4639 Reaver]
 		[Fact]
-		public void AFreshPress_SendsTheCapturedStatRecords()
+		public void AFreshPress_EntersTheStance()
 		{
 			Assert.Equal(
 			[
-				"f98e10b30000c3500131b54f00000f424200000000",
+				StanceCleared,
 				"f98e10b30000c3500131b54f00000f42420010aefd",
-				"f98e10b30000c3500131b54f000000040e00000008"
-			], StanceService.StanceStatRecords(0x0131B54F, BloodRage, inStance: false).Select(Convert.ToHexStringLower));
+				FlagsSet,
+				$"apply {BloodRage}",
+				BloodRageLock,
+				ReaverLock
+			], Render(StanceService.PlanPress(StanceService.BloodRage, null, 0)));
+
+			Assert.Equal(
+			[
+				StanceCleared,
+				"f98e10b30000c3500131b54f00000f42420010aee9",
+				FlagsSet,
+				"apply 1093353",
+				ReaverLock,
+				BloodRageLock
+			], Render(StanceService.PlanPress(StanceService.Reaver, null, 0)));
 		}
 
-		// Pressed again with Blood Rage already running, retail first clears CombatFlags, then sends the fresh records.
-		// [V2: Captchabarb_rogue-barbarian_login_level20-21.tshark.json fr13952 -> fr13955, Blood Rage on since fr3348]
+		// A stance that ended without a press leaves CombatFlags set, and the next press clears it first.
+		// [V2: Captchabarb_rogue-barbarian_login_level20-21.tshark.json fr13429 Blood Rage ends -> fr13955]
+		// [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4309 Blood Rage ends -> fr4329 Reaver]
 		[Fact]
-		public void ARePressInTheStance_FirstClearsCombatFlags()
+		public void APressAfterAStanceEndedOnItsOwn_FirstClearsCombatFlags()
 		{
 			Assert.Equal(
 			[
-				"f98e10b30000c3500131b54f000000040e00000000",
-				"f98e10b30000c3500131b54f00000f424200000000",
-				"f98e10b30000c3500131b54f00000f42420010aefd",
-				"f98e10b30000c3500131b54f000000040e00000008"
-			], StanceService.StanceStatRecords(0x0131B54F, BloodRage, inStance: true).Select(Convert.ToHexStringLower));
+				FlagsCleared,
+				StanceCleared,
+				"f98e10b30000c3500131b54f00000f42420010aee9",
+				FlagsSet,
+				"apply 1093353",
+				ReaverLock,
+				BloodRageLock
+			], Render(StanceService.PlanPress(StanceService.Reaver, null, 8)));
 		}
 
-		// A restored Blood Rage goes out after its CombatFlags record; no other buff carries one.
+		// Pressing the stance that is on leaves it and enters nothing.
+		// [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4422 Reaver, fr5063 Blood Rage]
+		[Fact]
+		public void PressingTheRunningStance_LeavesIt()
+		{
+			Assert.Equal(
+			[
+				StanceCleared,
+				"6b87e3160000c3500131b54f000010aee9010000c3500131b54f",
+				FlagsCleared,
+				ReaverLock,
+				BloodRageLock,
+				"end the procs of 1093353"
+			], Render(StanceService.PlanPress(StanceService.Reaver, StanceService.Reaver, 8)));
+
+			Assert.Equal(
+			[
+				StanceCleared,
+				"6b87e3160000c3500131b54f000010aefd010000c3500131b54f",
+				FlagsCleared,
+				BloodRageLock,
+				ReaverLock,
+				"end the procs of 1093373"
+			], Render(StanceService.PlanPress(StanceService.BloodRage, StanceService.BloodRage, 8)));
+		}
+
+		// Pressing the other stance leaves the running one, enters the pressed one, and after the locks ends what the left
+		// stance's procs put on the player.
+		// [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr7540 Reaver to Blood Rage, Reaver 1093356 ended]
+		// [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr11557 Blood Rage to Reaver, rank 1093380 ended]
+		[Fact]
+		public void PressingTheOtherStance_SwitchesToIt()
+		{
+			Assert.Equal(
+			[
+				StanceCleared,
+				"6b87e3160000c3500131b54f000010aee9010000c3500131b54f",
+				FlagsCleared,
+				StanceCleared,
+				"f98e10b30000c3500131b54f00000f42420010aefd",
+				FlagsSet,
+				$"apply {BloodRage}",
+				BloodRageLock,
+				ReaverLock,
+				"end the procs of 1093353"
+			], Render(StanceService.PlanPress(StanceService.BloodRage, StanceService.Reaver, 8)));
+
+			Assert.Equal(
+			[
+				StanceCleared,
+				"6b87e3160000c3500131b54f000010aefd010000c3500131b54f",
+				FlagsCleared,
+				StanceCleared,
+				"f98e10b30000c3500131b54f00000f42420010aee9",
+				FlagsSet,
+				"apply 1093353",
+				ReaverLock,
+				BloodRageLock,
+				$"end the procs of {BloodRage}"
+			], Render(StanceService.PlanPress(StanceService.Reaver, StanceService.BloodRage, 8)));
+		}
+
+		// A restored stance buff goes out after its CombatFlags record; no other buff carries one.
 		// [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json fr775 0x40E = 8 then MagicBuffIIR 1093373]
 		[Fact]
 		public void OnlyAStanceBuff_CarriesCombatFlags()
 		{
 			Assert.Equal(8u, StanceService.CombatFlagsOf(BloodRage));
+			Assert.Equal(8u, StanceService.CombatFlagsOf(1093353));
 			Assert.Null(StanceService.CombatFlagsOf(4061768));
-			Assert.Equal("f98e10b30000c3500131b54f000000040e00000008", Convert.ToHexStringLower(StanceService.CombatFlagsRecord(0x0131B54F, 8)));
+			Assert.Equal(FlagsSet, Convert.ToHexStringLower(StanceService.CombatFlagsRecord(Player, 8)));
 		}
 
 		// Both stance buttons are locked for 5 s.
@@ -139,6 +242,13 @@ namespace Faolan.Tests
 		public void TheBloodRageButton_IsSelector0x1A()
 		{
 			Assert.Equal(0x1Au, StanceService.BloodRageStanceAction);
+		}
+
+		// Reaver Stance's ability (1093359) has Abilities.Slot 25; the selector is the slot (docs/subsystems/player-actions.md).
+		[Fact]
+		public void TheReaverButton_IsSelector0x19()
+		{
+			Assert.Equal(0x19u, StanceService.ReaverStanceAction);
 		}
 	}
 }

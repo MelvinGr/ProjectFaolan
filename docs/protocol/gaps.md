@@ -54,6 +54,13 @@ attribute a Dexterity-class weapon scales with, Strength from worn gear beyond t
 and anything above level 19. Open work tracked in #84.
 `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
 
+### A barbarian stance that ends without a press
+Retail ends and re-applies a barbarian's stance buff with no press, near a `Mount` stat record of 0, and leaves
+`CombatFlags` at 8 when it does (`docs/subsystems/player-actions.md`, *The barbarian stances*). What triggers it is not
+identified, and this server never ends a stance that way. Leaving a stance by a press is also taken to end its
+running proc buffs, as a switch does, but no capture has a rank running when a stance is left without a switch.
+`[V0: the trigger for retail's pressless stance end and re-apply (Captchabarb_rogue-barbarian_login_level29-30 fr4163, fr4287-4299), and whether leaving a stance ends its running ranks]`
+
 ### What a quest pays in XP and cash
 Completing a quest awards nothing on our server, and the payout cannot be measured here.
 

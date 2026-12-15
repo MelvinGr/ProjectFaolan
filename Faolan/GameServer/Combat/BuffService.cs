@@ -374,7 +374,11 @@ namespace Faolan.GameServer.Combat
 				// [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json fr775]. Retail puts Shield of the Risen
 				// before the pair; here the shield follows the restored buffs (WorldEntryService.RestoreEntryBuffs).
 				if (StanceService.CombatFlagsOf(spellBase) is { } stanceFlags)
+				{
 					await WorldIir.Send(client, StanceService.CombatFlagsRecord(self, stanceFlags));
+					if (_sim.PlayerWorldEntity(client) is { } entity)
+						entity.StanceCombatFlags = stanceFlags;
+				}
 
 				await SendMagicBuffIir(client, self, self, buff.BuffId, MagicBuffDatas.ApplyNow(spellBase, remainingCs, CasterLevel(client), casterIsPlayer: true));
 				restored++;
@@ -382,6 +386,52 @@ namespace Faolan.GameServer.Combat
 
 			if (restored > 0)
 				_logger.LogInformation("Restored {Count} persisted buff(s) for {Name}.", restored, character.Name);
+		}
+
+		/// <summary>
+		///     Ends, on the player's own bar, what <paramref name="buffBase" />'s attack procs put there: each proc's
+		///     self spell (the carrier) and each spell that carrier chains - Blood Rage's ranks, Reaver Stance's damage
+		///     buffs. A stance that ends takes them with it (<c>StanceService.PlanPress</c>).
+		/// </summary>
+		public async Task EndProcProducts(INetworkClient client, uint buffBase)
+		{
+			if (_sim.PlayerWorldEntity(client) is not { } player)
+				return;
+
+			var procs = await _catalog.GetSpellProcs();
+			var chains = new Dictionary<uint, IReadOnlyList<uint>>();
+			foreach (var carrier in Carriers(buffBase, procs))
+				chains[carrier] = (await _spellAreas.ChainedSpells(carrier)).Select(link => link.EffectSpellId).ToList();
+
+			var products = ProcProducts(buffBase, procs, chains);
+
+			foreach (var wireId in player.ActiveBuffs.Keys)
+			{
+				if (products.Contains(wireId >> 8) && player.ActiveBuffs.TryGetValue(wireId, out var running))
+					await SendBuffRemoval(client, player.Handle, running.CasterHandle, wireId);
+			}
+		}
+
+		/// <summary>
+		///     The spells <paramref name="buffBase" />'s procs put on the carrier: each proc's self spell and every spell
+		///     <paramref name="chains" /> says that spell chains.
+		/// </summary>
+		internal static HashSet<uint> ProcProducts(uint buffBase, IEnumerable<SpellProc> procs, IReadOnlyDictionary<uint, IReadOnlyList<uint>> chains)
+		{
+			var products = new HashSet<uint>();
+			foreach (var carrier in Carriers(buffBase, procs))
+			{
+				products.Add(carrier);
+				if (chains.TryGetValue(carrier, out var chained))
+					products.UnionWith(chained);
+			}
+
+			return products;
+		}
+
+		private static IEnumerable<uint> Carriers(uint buffBase, IEnumerable<SpellProc> procs)
+		{
+			return procs.Where(p => p.SpellId == buffBase).Select(p => p.SelfSpellId).OfType<uint>().Distinct();
 		}
 
 		/// <summary>

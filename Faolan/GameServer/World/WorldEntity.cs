@@ -666,6 +666,19 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public bool WeaponDrawn { get; set; }
 
+		/// <summary>
+		///     The <c>CombatFlags</c> word the client last got from a stance record (0 when none is set). A stance buff that
+		///     ends without a press leaves it standing, which is why the next press opens by clearing it
+		///     (<c>StanceService.PlanPress</c>).
+		/// </summary>
+		public uint StanceCombatFlags { get; set; }
+
+		/// <summary>
+		///     Until when the barbarian stance buttons are locked by the last stance change; a press before then gets no
+		///     answer.
+		/// </summary>
+		public DateTimeOffset StanceLockedUntil { get; set; }
+
 		// When the `Resting` channel ends. Rest is a 20.5 s self-cast during which the player regains vitals, so it is
 		// a window rather than a flag - and the window's length is the spell row's own cast time, not a number chosen
 		// here. Null = not resting.
