@@ -254,6 +254,22 @@ namespace Faolan.GameServer.World
 				b => b.WriteArrayUInt32Length(BehaviorControlCenterCodec.Build(DeathSequence.Bcc(dyingHandle)))));
 		}
 
+		/// <remarks>
+		///     Retail shows a groupmate's death to the capturing client with these records, in this order and within a few
+		///     milliseconds of the groupmate's own (5-10 group capture: frames 28143 and 28153 for the first death, 100888
+		///     and 100889 for the second): a
+		///     <c>LookAtIIR</c> dropping their target, the mode-6 death-pose <c>MoveTaskIIR</c>, the
+		///     <c>SimpleCharKilledByUpdateIIR</c> naming the killer and the death <c>BehaviorControlCenterIIR</c>
+		///     (<c>LimboDeath</c>, animation 41877). Without them the dead player stands upright on everyone else's screen.
+		/// </remarks>
+		public async Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint)
+		{
+			await _broadcaster.RelayPlayerRecordToViewers(client, LookAtCodec.Build(LookAts.DropTarget(dyingHandle)));
+			await _broadcaster.RelayPlayerRecordToViewers(client, MoveTaskCodec.Build(DeathSequence.Pose(dyingHandle, deathPosition)));
+			await _broadcaster.RelayPlayerRecordToViewers(client, SimpleCharKilledByUpdateCodec.Build(dyingHandle, killerEndpoint));
+			await _broadcaster.RelayPlayerRecordToViewers(client, BehaviorControlCenterCodec.Build(DeathSequence.Bcc(dyingHandle)));
+		}
+
 		public Task SendDeathPose(INetworkClient client, uint dyingHandle, Vector3 deathPosition)
 		{
 			return client.SendAsync(new Rpc(GameEndpoints.PlayerDeathSender, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
@@ -341,11 +357,15 @@ namespace Faolan.GameServer.World
 			return GameWire.SendValidResurrectionSpots(client, referencePosition, spots);
 		}
 
-		public Task SendRevive(INetworkClient client, uint handle, uint respawnPointId)
+		public async Task SendRevive(INetworkClient client, uint handle, uint respawnPointId)
 		{
+			var record = BehaviorControlCenterCodec.Build(DeathSequence.Revive(handle, respawnPointId));
 			// The same GameAgent 0x59 sender and receiver framing as the death sequence.
-			return client.SendAsync(new Rpc(GameEndpoints.PlayerDeathSender, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
-				b => b.WriteArrayUInt32Length(BehaviorControlCenterCodec.Build(DeathSequence.Revive(handle, respawnPointId)))));
+			await client.SendAsync(new Rpc(GameEndpoints.PlayerDeathSender, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
+				b => b.WriteArrayUInt32Length(record)));
+			// Everyone watching sees them stand back up: retail sends the capturing client its groupmate's revive record
+			// too (5-10 group capture frames 28391 and 100985).
+			await _broadcaster.RelayPlayerRecordToViewers(client, record);
 		}
 
 		public Task SendReviveDestination(INetworkClient client, uint handle, uint mapId, Vector3 position, Quaternion rotation)
