@@ -304,10 +304,11 @@ shaman capture (+2010 a tick beside +1860 health and +1770 stamina). The tick re
 A rest run to its full length ends with a complete, 20.5 s after the begin: the begin record again with seq
 `0x000A` and the tail's last byte 1 (13-15 barbarian capture frames 6211 and 6369; four full rests alike).
 `StanceService.PerformRestCast` sends it when the channel elapses, unless the rest was cancelled or started again.
-Watchers get the begin, the abort when the player stands up and the complete, as the resting player does: the
-5-10 group capture shows the groupmate's rest begin (frame 3985) and its abort (frame 3990) reaching the capturing
-client. Without the abort or the complete a watcher's rest bar runs on over the player's head and hides every later
-cast. [V3: PlayerStanceCodecTests.RestComplete_MatchesTheCapturedRecord]
+Watchers get the begin and the abort when the player stands up, as the resting player does: the 5-10 group capture
+shows the groupmate's rest begin (frame 3985) and its abort (frame 3990) reaching the capturing client. Without the
+abort a watcher's rest bar runs on over the player's head and hides every later cast. Every captured complete goes to
+the resting client, and no capture has a bystander watch a full rest, so watchers are not sent the complete.
+[V3: PlayerStanceCodecTests.RestComplete_MatchesTheCapturedRecord]
 
 ## `SetShadowCoverageIIR` (0xD6C1F0CC)
 

@@ -222,20 +222,21 @@ namespace Faolan.GameServer.Combat
 			logger.LogInformation("Rest: '{Name}' began resting for {Ms} ms.", character.Name, RestingChannelMs);
 
 			// A rest that runs its full length ends with a complete (BehaviorAnimations.RestCast, complete): 13-15
-			// barbarian capture frames 6211 begin -> 6369 complete at 20.5 s, four full rests alike. The resting client
-			// closes its own bar on time, but a watcher only drops the bar over the player's head when it
-			// is told, and until then shows none of their later casts. Only this rest completes: one the player
-			// cancelled (CastService.Cancel clears RestingUntil) or started again has moved RestingUntil on.
+			// barbarian capture frames 6211 begin -> 6369 complete at 20.5 s, four full rests alike. Every captured
+			// complete goes to the resting client; no capture has a bystander watch a full rest, so watchers are not
+			// sent it. Only this rest completes: one the player cancelled (CastService.Cancel clears RestingUntil) or
+			// started again has moved RestingUntil on, and a cast begun since owns PendingCastArgs, so its cancel must
+			// still find them.
 			var complete = BehaviorControlCenterCodec.Build(BehaviorAnimations.RestCast(character.Id, phase, complete: true));
 			Task.RunAfter(RestingChannelMs, () => simulation.RunInZoneOf(entity, async () =>
 			{
-				if (entity.RestingUntil != until || simulation.PlayerWorldEntity(client) != entity)
+				if (entity.RestingUntil != until || simulation.PlayerWorldEntity(client) != entity
+				    || !ReferenceEquals(client.Session.PendingCastArgs, record.Args))
 					return;
 
 				entity.RestingUntil = null;
 				client.Session.PendingCastArgs = null!;
 				await WorldIir.Send(client, complete);
-				await broadcaster.BroadcastBehaviorToViewers(client, complete);
 			}), logger);
 		}
 	}
