@@ -4,9 +4,15 @@ using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
+using Faolan.Core.Network;
+using Faolan.Core.Network.Codecs.Feats;
+using Faolan.Core.Network.Server.ChatServer;
 using Faolan.GameServer.Feats;
+using Faolan.GameServer.Progression;
 using Faolan.GameServer.World;
 using Faolan.Tests.Support;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Faolan.Tests
@@ -52,6 +58,53 @@ namespace Faolan.Tests
 			{
 				TestDb.Delete(dbPath);
 			}
+		}
+
+		// Through the service the client talks to: the feat window's train and the reset each refresh the loadout and
+		// re-read the stat bonuses, since a feat's stat effects sit in the same aggregate as gear.
+		[Fact]
+		public async Task FeatService_TrainAndReset_RefreshLoadoutAndStatBonuses()
+		{
+			var dbPath = Path.Combine(Path.GetTempPath(), $"faolan-live-feats-{Guid.NewGuid():N}.db");
+			try
+			{
+				var repo = await Seed(dbPath);
+				var players = new PlayerRegistry();
+				var client = new RecordingNetworkClient(CharacterId);
+				var entity = new WorldEntity(CharacterId, Map.TortageBeachId, true, "Priest", client);
+				players[client] = entity;
+
+				var statRefreshes = 0;
+				var feats = new FeatService(repo, repo, NullLogger.Instance, new ChatServerDispatcher(), (_, _, _) => Task.CompletedTask,
+					(_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, new AlternateAdvancementService(repo, NullLogger.Instance),
+					new TrainedFeatState(repo, repo, players), (INetworkClient _) =>
+					{
+						statRefreshes++;
+						return Task.CompletedTask;
+					});
+
+				await feats.HandleFeatTrain(client, Framed(FeatCodec.Build(CharacterId, FeatCodec.StateTrainRequest, [WireFeatId])));
+				Assert.Contains(WireFeatId, entity.TrainedFeats);
+				Assert.Single(entity.Procs);
+				Assert.Equal(1, statRefreshes);
+
+				await feats.FeatCommand(client, "reset");
+				Assert.Empty(entity.TrainedFeats);
+				Assert.Empty(entity.Procs);
+				Assert.Equal(2, statRefreshes);
+			}
+			finally
+			{
+				TestDb.Delete(dbPath);
+			}
+		}
+
+		private static byte[] Framed(byte[] iir)
+		{
+			var framed = new byte[4 + iir.Length];
+			framed.WriteU32Be(0, (uint)iir.Length);
+			iir.CopyTo(framed, 4);
+			return framed;
 		}
 
 		// A player not in the world has no entity to refresh; the next entry loads the loadout anyway.

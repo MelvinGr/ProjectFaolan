@@ -58,7 +58,8 @@ data comes from.
   no captured character carries two ranks of one base. So `AddCharacterFeats` replaces on rank-up (keeping the
   feat's original `Sequence`, since the wire order is train order) and ignores a request at or below the rank held.
 - **Feats grant their stats.** `MaxStatAggregator.AggregateFeatBonuses` sums `FeatEffect` into the same additive
-  bonus table gear feeds, applied at world entry (`WorldEntryService`).
+  bonus table gear feeds, applied at world entry (`WorldEntryService`) and re-read on every feat train or reset
+  (`BuffService.RefreshStatBonuses`, the same refresh an equip runs).
   It **divides by `GetScale()`, exactly like the gear path** — `FeatEffect.Value` is the raw wire value, the same
   as `ItemStatModifier.Amount`. Undivided, a HealthMax feat grants a hundred times what it should and an attribute
   feat ten; a subset ("Strength carries 1..9, HealthMax 100..700") hides that, while over the whole table HealthMax

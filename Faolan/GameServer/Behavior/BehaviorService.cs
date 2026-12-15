@@ -860,8 +860,8 @@ namespace Faolan.GameServer.Behavior
 					if (equipHandle != 0)
 					{
 						justBound = await _equipment.PersistEquip(client, targetSlot, equipHandle, (int)from);
-						// What is worn changed, so the live gear aggregate is stale - see RefreshGearBonuses.
-						await _buffs.RefreshGearBonuses(client);
+						// What is worn changed, so the live gear aggregate is stale - see RefreshStatBonuses.
+						await _buffs.RefreshStatBonuses(client);
 					}
 
 					// Retail's reply: the behavior ack carrying the item's identity quad + a 0x201C
@@ -892,7 +892,7 @@ namespace Faolan.GameServer.Behavior
 					// Unequip is identified by the source equip slot (the trailing handle is 0);
 					// `target` is the bag cell the item lands in.
 					await _equipment.PersistUnequip(client, fromSlot, (int)target);
-					await _buffs.RefreshGearBonuses(client);
+					await _buffs.RefreshStatBonuses(client);
 
 					// Retail's reply: the behavior ack with null identity + a 0x201C entry
 					// (prefix 0x68, state 0). Capture frames 320-321.
