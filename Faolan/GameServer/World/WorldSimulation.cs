@@ -293,8 +293,8 @@ namespace Faolan.GameServer.World
 				// Cache the worn-gear natural mana/stamina regen added onto the base regen tick.
 				NaturalManaRegen = (uint)Math.Max(0, statBonuses?.GetValueOrDefault(CharacterStatId.NaturalManaRegen) ?? 0),
 				NaturalStaminaRegen = (uint)Math.Max(0, statBonuses?.GetValueOrDefault(CharacterStatId.NaturalStaminaRegen) ?? 0),
-				// Seed the live drawn weapon set from the persisted value so a mid-session swap starts from the set the
-				// character last had out; the statBonuses above were aggregated for that same set.
+				// Seed the live drawn weapon set from the character, which world entry has put on the primary set (the
+				// set the client enters with); the statBonuses above were aggregated for that same set.
 				ActiveWeaponSet = character.ActiveWeaponSet,
 				// Keep the gear bonuses themselves, not just their sum into the fields above: they are the baseline a
 				// buff's stat delta is added to, and removed from, by BuffStatEffects.
