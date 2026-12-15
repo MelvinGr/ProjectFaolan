@@ -223,6 +223,11 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public Task SendShieldOfTheRisen(INetworkClient client)
+		{
+			return Task.CompletedTask;
+		}
+
 		public Task SendDamageNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint damage)
 		{
 			return Task.CompletedTask;

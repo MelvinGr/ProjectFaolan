@@ -28,6 +28,15 @@ namespace Faolan.Tests
 			Assert.Equal(noPvp, PvpZoneRules.IsNoPvpRuleset(word));
 		}
 
+		[Theory]
+		[InlineData(0x3DFA4800u, true)] // the 1h shield, instanced playfields
+		[InlineData(0x37F38C00u, true)] // the 10h shield, the open world and every respawn
+		[InlineData(0x3DF7D000u, false)] // Aggressor
+		public void OnlyShieldOfTheRisen_CountsAsTheShield(uint appliedId, bool shield)
+		{
+			Assert.Equal(shield, BuffService.IsShieldOfTheRisen(appliedId));
+		}
+
 		[Fact]
 		public void PlayfieldTable_ParsesRows_AndMapsThemToTheWireWord()
 		{
