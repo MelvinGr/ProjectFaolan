@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Faolan.Core.Enums;
@@ -74,38 +75,145 @@ namespace Faolan.Tests
 			return null;
 		}
 
-		// The walk stops at the first rung that lands because the edges are a rank table, which it reads off the gates
+		private static IReadOnlyList<(uint Target, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)> Edges(
+			(uint Target, ItemTemplateStatModifiers.Criterion[] Run)[] table)
+		{
+			return [.. table.Select(e => (e.Target, (IReadOnlyList<ItemTemplateStatModifiers.Criterion>)e.Run))];
+		}
+
+		// The chain walk as `BuffService.ApplyChainedSpells` runs it, minus the stacking line: a rung of a ladder that has
+		// landed is skipped, every edge whose run permits it lands, and a landing rung closes its ladder.
+		private static List<uint> Walk((uint Target, ItemTemplateStatModifiers.Criterion[] Run)[] table, IReadOnlySet<uint> running)
+		{
+			var ladders = new RankLadders(Edges(table));
+			var landed = new List<uint>();
+			for (var edge = 0; edge < table.Length; edge++)
+			{
+				if (ladders.Skips(edge) || !CriteriaEvaluator.Permits(table[edge].Run, _ => null, null, out _, running.Contains))
+					continue;
+
+				landed.Add(table[edge].Target);
+				ladders.Landed(edge);
+			}
+
+			return landed;
+		}
+
+		// The walk stops taking rungs once one lands because the edges form a ladder, which it reads off the gates
 		// themselves rather than a stacking line: the Blood Rage ranks carry none, and every lower rank landed beside the
 		// chosen one until this held (one icon per rank on the bar).
 		[Fact]
-		public void TheTable_IsARankTable_AndAPlainChainIsNot()
+		public void TheTable_IsOneLadder_AndAPlainChainHasNone()
 		{
-			Assert.True(BuffService.IsRankTable([.. Table.Select(e => (e.Target, (IReadOnlyList<ItemTemplateStatModifiers.Criterion>)e.Run))]));
-			Assert.False(BuffService.IsRankTable([(1u, []), (2u, [C(0, Selector), C(99, Running)])]));
+			var table = new RankLadders(Edges(Table));
+			Assert.Equal(1, table.Count);
+			Assert.All(Enumerable.Range(0, Table.Length), e => Assert.True(table.IsRung(e)));
+
+			Assert.Equal(0, new RankLadders([(1u, []), (2u, [C(0, Selector), C(99, Running)])]).Count);
 		}
 
-		// A rung ends only the rank below it: another edge of its own table. Rank 11 of Blood Rage (4087166) is gated on
+		// A rung ends only the rank below it: another rung of its own ladder. Rank 11 of Blood Rage (4087166) is gated on
 		// rank 10 running, on itself running and on an Insanity feat; it ends rank 10 and nothing else.
 		[Fact]
 		public void ALandingRung_EndsOnlyTheRankBelowIt()
 		{
-			var rungs = BloodRageRanks.ToHashSet();
-			var rank11 = BloodRageTable.Single(e => e.Target == 4087166).Run;
+			var ladders = new RankLadders(Edges(BloodRageTable));
+			var rank11 = Array.FindIndex(BloodRageTable, e => e.Target == 4087166);
 
-			Assert.Equal([4087165u], BuffService.RungsReplaced(rank11, 4087166, rungs));
+			Assert.Equal(BloodRageRanks.ToHashSet(), ladders.RungsBeside(rank11));
+			Assert.Equal([4087165u], BuffService.RungsReplaced(BloodRageTable[rank11].Run, 4087166, ladders.RungsBeside(rank11)));
 		}
 
-		// Outside a rank table a MustHavePassiveAbilityRunning gate is a precondition, not a rank being replaced.
-		// Martyrdom's edge to Unwilling Sacrifice (4259926) is gated on the feat passive 4281452 running: the carrier
-		// is not a rank table, so the walk ends nothing, and even within a table a gate naming a spell outside it
-		// would not be ended.
+		// Outside a ladder a MustHavePassiveAbilityRunning gate is a precondition, not a rank being replaced.
+		// Martyrdom's edge to Unwilling Sacrifice (4259926) is gated on the feat passive 4281452 running: no other edge
+		// targets 4281452, so the edge is no rung, it has no ladder to end anything from, and the walk ends nothing.
 		[Fact]
 		public void APreconditionGate_IsNotARungToEnd()
 		{
-			IReadOnlyList<ItemTemplateStatModifiers.Criterion> gate = [C(0, 100), C(4281452, Running)];
+			var ladders = new RankLadders([(4259926u, [C(0, 100), C(4281452, Running)])]);
 
-			Assert.False(BuffService.IsRankTable([(4259926u, gate)]));
-			Assert.Empty(BuffService.RungsReplaced(gate, 4259926, new HashSet<uint> { 4259926 }));
+			Assert.False(ladders.IsRung(0));
+			Assert.Empty(ladders.RungsBeside(0));
+		}
+
+		// Overwhelming Darkness (813138), verbatim: rungs 1-6 (seq 5 up to seq 0), then seq 6 `Impending Doom` (3962968)
+		// with no criteria. Operator 24 is a stat test (stat 33045) the walk below lets through unevaluated.
+		private static readonly (uint Target, ItemTemplateStatModifiers.Criterion[] Run)[] OverwhelmingDarkness =
+		[
+			(3962938, [C(0, Selector), C(3962934, Running), C(0, Selector), C(3962938, Running), C(0, Or)]),
+			(3962934, [C(0, Selector), C(3962932, Running), C(0, Selector), C(33045, 24), C(0, 4)]),
+			(3962932, [C(0, Selector), C(3962929, Running)]),
+			(3962929, [C(0, Selector), C(3962898, Running)]),
+			(3962898, [C(0, Selector), C(3962723, Running)]),
+			(3962723, [C(0, Selector), C(20010, UnnamedGate)]),
+			(3962968, [])
+		];
+
+		// The ladder is one choice and the edge after it is not part of it: Impending Doom lands beside whichever rank
+		// the ladder picks, as it does when nothing is running.
+		[Theory]
+		[InlineData(new uint[0], 3962723u)]
+		[InlineData(new uint[] { 3962898 }, 3962929u)]
+		[InlineData(new uint[] { 3962938 }, 3962938u)]
+		public void AMixedCarrier_LandsOneRung_AndItsOtherEdges(uint[] running, uint rung)
+		{
+			var ladders = new RankLadders(Edges(OverwhelmingDarkness));
+			Assert.Equal(1, ladders.Count);
+			Assert.False(ladders.IsRung(6));
+
+			Assert.Equal([rung, 3962968u], Walk(OverwhelmingDarkness, running.ToHashSet()));
+		}
+
+		// Wrack (224597): the bottom rung, seq 3 -> 224596, carries no criteria, but seq 2's gate names it, so it is a rung
+		// and not an edge that lands every time. "No criteria" alone does not say an edge is outside the ladder.
+		private static readonly (uint Target, ItemTemplateStatModifiers.Criterion[] Run)[] Wrack =
+		[
+			(224595, [C(0, Selector), C(0, Selector), C(224595, Running), C(224594, Running), C(0, Or)]),
+			(224594, [C(0, Selector), C(224593, Running)]),
+			(224593, [C(0, Selector), C(224596, Running)]),
+			(224596, [])
+		];
+
+		[Fact]
+		public void AnUngatedBottomRung_IsStillARung()
+		{
+			var ladders = new RankLadders(Edges(Wrack));
+			Assert.True(ladders.IsRung(3));
+
+			Assert.Equal([224596u], Walk(Wrack, new HashSet<uint>()));
+			Assert.Equal([224593u], Walk(Wrack, new HashSet<uint> { 224596 }));
+		}
+
+		// Bleeding Puncture II (570683), verbatim: trackers, a queued pair and a `Bonus Remover` twice. The remover's gate
+		// names both trackers, so its edges do not form one line; that is no ladder, and every edge whose run permits it
+		// lands as a list, as before ladders were read. Operator 101 is the negated running test, 0 a constant.
+		private static readonly (uint Target, ItemTemplateStatModifiers.Criterion[] Run)[] BleedingPuncture =
+		[
+			(4617605, [C(0, 100), C(4617848, Running), C(4617847, Running), C(0, Or), C(0, 0), C(0, 4)]),
+			(4617847, [C(0, 100), C(0, 0), C(4617529, Running), C(0, 4)]),
+			(4617848, [C(0, 100), C(0, 0), C(4617528, Running), C(0, 4)]),
+			(3155830, [C(0, 100), C(4294967295, 0), C(4617847, 101), C(0, 4)]),
+			(4620781, [C(0, 100), C(4294967295, 0), C(4617847, Running), C(0, 4)]),
+			(4673271, [C(0, 100), C(4617529, Running), C(4294967295, 0), C(0, 4)]),
+			(4673270, [C(0, 100), C(4617528, Running), C(4294967295, 0), C(0, 4)]),
+			(4617605, [C(0, 100), C(4294967295, 0)])
+		];
+
+		// Nature's Revenge (1126096): two edges share the top (`Nature's Blessing` 1126108 and rank 10 4940353 are both
+		// gated on rank 9 1126107), so rank 9 has two rungs above it. Not one line, so not read as a ladder.
+		private static readonly (uint Target, ItemTemplateStatModifiers.Criterion[] Run)[] NaturesRevengeTop =
+		[
+			(1126108, [C(0, 100), C(1126108, Running), C(1126107, Running), C(0, Or), C(3514444, 101), C(0, 4)]),
+			(4940353, [C(0, 100), C(1126108, Running), C(1126107, Running), C(0, Or), C(3514444, 101), C(0, 4)]),
+			(1126107, [C(0, 100), C(1126106, Running), C(3514444, 101), C(0, 4)]),
+			(1126106, [C(0, 100), C(1126105, Running), C(3514444, 101), C(0, 4)])
+		];
+
+		[Fact]
+		public void GatesThatDoNotFormOneLine_AreNoLadder()
+		{
+			Assert.Equal(0, new RankLadders(Edges(BleedingPuncture)).Count);
+			Assert.Equal(0, new RankLadders(Edges(NaturesRevengeTop)).Count);
 		}
 
 		// Blood Rage's ladder (proc carrier 1093382), verbatim from the shipped rows: ranks 1-15, the top five gated on

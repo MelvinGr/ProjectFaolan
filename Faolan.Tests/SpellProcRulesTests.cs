@@ -88,6 +88,43 @@ namespace Faolan.Tests
 			Assert.Equal(expected, Convert.ToHexStringLower(StatCodec.Build(StatIirs.ForCharacter(0x0131B54F, stat, value, env: 0x00))));
 		}
 
+		// The stat records a fresh press sends, in order.
+		// [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr16733]
+		[Fact]
+		public void AFreshPress_SendsTheCapturedStatRecords()
+		{
+			Assert.Equal(
+			[
+				"f98e10b30000c3500131b54f00000f424200000000",
+				"f98e10b30000c3500131b54f00000f42420010aefd",
+				"f98e10b30000c3500131b54f000000040e00000008"
+			], StanceService.StanceStatRecords(0x0131B54F, BloodRage, inStance: false).Select(Convert.ToHexStringLower));
+		}
+
+		// Pressed again with Blood Rage already running, retail first clears CombatFlags, then sends the fresh records.
+		// [V2: Captchabarb_rogue-barbarian_login_level20-21.tshark.json fr13952 -> fr13955, Blood Rage on since fr3348]
+		[Fact]
+		public void ARePressInTheStance_FirstClearsCombatFlags()
+		{
+			Assert.Equal(
+			[
+				"f98e10b30000c3500131b54f000000040e00000000",
+				"f98e10b30000c3500131b54f00000f424200000000",
+				"f98e10b30000c3500131b54f00000f42420010aefd",
+				"f98e10b30000c3500131b54f000000040e00000008"
+			], StanceService.StanceStatRecords(0x0131B54F, BloodRage, inStance: true).Select(Convert.ToHexStringLower));
+		}
+
+		// A restored Blood Rage goes out after its CombatFlags record; no other buff carries one.
+		// [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json fr775 0x40E = 8 then MagicBuffIIR 1093373]
+		[Fact]
+		public void OnlyAStanceBuff_CarriesCombatFlags()
+		{
+			Assert.Equal(8u, StanceService.CombatFlagsOf(BloodRage));
+			Assert.Null(StanceService.CombatFlagsOf(4061768));
+			Assert.Equal("f98e10b30000c3500131b54f000000040e00000008", Convert.ToHexStringLower(StanceService.CombatFlagsRecord(0x0131B54F, 8)));
+		}
+
 		// Both stance buttons are locked for 5 s.
 		// [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr16733 DispatchLockTemplate 0010af0740a00000 and 0010aeef40a00000]
 		[Theory]
