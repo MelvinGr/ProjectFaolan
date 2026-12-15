@@ -4241,6 +4241,43 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellProc", b =>
+                {
+                    b.Property<uint>("SpellId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("ExcludedFeatId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Flags")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Getting")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ProcsPerMinute")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("RequiredFeatId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("SelfSpellId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("TargetSpellId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Trigger")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SpellId", "Sequence");
+
+                    b.ToTable("SpellProcs");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.SpellSpellStatModifier", b =>
                 {
                     b.Property<uint>("SpellId")
@@ -6483,6 +6520,17 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.SpellEffect", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
+                        .WithMany()
+                        .HasForeignKey("SpellId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Spell");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellProc", b =>
                 {
                     b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
                         .WithMany()

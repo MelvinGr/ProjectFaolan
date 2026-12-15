@@ -292,6 +292,12 @@ namespace Faolan.GameServer.World
 		public IReadOnlyList<FeatProc> Procs { get; set; } = [];
 
 		/// <summary>
+		///     The player's trained feats (wire ids), resolved at world entry like <see cref="Procs" />: the feat gates
+		///     on a buff's procs (<c>SpellProc.RequiredFeatId</c> / <c>ExcludedFeatId</c>) read them on every hit.
+		/// </summary>
+		public IReadOnlySet<uint> TrainedFeats { get; set; } = new HashSet<uint>();
+
+		/// <summary>
 		///     The per-spell scaling-attribute overrides among this entity's known spells, as
 		///     <c>spellId -> wire stat id</c> - RDB property field 847, see <c>Spell.ScalingAttribute</c>. Only the
 		///     handful of spells that deviate from the caster's class attribute carry one; everything else takes the

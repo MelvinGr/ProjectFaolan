@@ -707,6 +707,8 @@ namespace Faolan.GameServer.Session
 			var comboBonuses = await _database.GetCharacterComboBonuses(character.Id);
 			// The procs the trained feats hang off combos and spell lines - resolved here so a landing is a list walk.
 			var featProcs = await _database.GetCharacterFeatProcs(character.Id);
+			// The trained feats as a set, for the feat gates on a buff's procs (SpellProc).
+			var trainedFeats = (await _database.GetCharacterFeats(character.Id)).ToHashSet();
 			timing.Mark("class-base+spell-mods");
 
 			// Whether the armed teleport picked the epic difficulty - consumed here (the reconnect is a new connection,
@@ -728,6 +730,8 @@ namespace Faolan.GameServer.Session
 			{
 				_simulation.RegisterPlayerInWorld(client, map.InstanceMode, statBonuses, classBase, spellBoosts, spellScaling, comboBonuses, teamId, epicEntry,
 					pvpMatch?.MatchId, featProcs, zone.InstanceId);
+				if (_simulation.PlayerWorldEntity(client) is { } registered)
+					registered.TrainedFeats = trainedFeats;
 
 				// The buffs held over the zone-change handoff, onto the entity the registration just built. The entity is
 				// new on every map change (PlayerRegistry is keyed by connection), so anything the previous entity held

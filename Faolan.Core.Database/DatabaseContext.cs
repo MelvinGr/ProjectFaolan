@@ -136,6 +136,7 @@ namespace Faolan.Core.Database
 		DbSet<SpellStatEffectCriterion> SpellStatEffectCriteria { get; }
 		DbSet<SpellAreaEffectCriterion> SpellAreaEffectCriteria { get; }
 		DbSet<SpellAreaEffect> SpellAreaEffects { get; }
+		DbSet<SpellProc> SpellProcs { get; }
 		DbSet<SpellSpellStatModifier> SpellSpellStatModifiers { get; }
 		DbSet<StockPhrase> StockPhrases { get; }
 		DbSet<TradepostListing> TradepostListings { get; }
@@ -270,6 +271,7 @@ namespace Faolan.Core.Database
 		public DbSet<SpellStatEffectCriterion> SpellStatEffectCriteria { get; set; }
 		public DbSet<SpellAreaEffectCriterion> SpellAreaEffectCriteria { get; set; }
 		public DbSet<SpellAreaEffect> SpellAreaEffects { get; set; }
+		public DbSet<SpellProc> SpellProcs { get; set; }
 		public DbSet<SpellSpellStatModifier> SpellSpellStatModifiers { get; set; }
 		public DbSet<StockPhrase> StockPhrases { get; set; }
 		public DbSet<TradepostListing> TradepostListings { get; set; }

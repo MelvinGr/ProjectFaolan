@@ -703,6 +703,31 @@ namespace Faolan.GameServer.Combat
 		///         unwired, because a delayed single run needs a one-shot timer the tick does not have.
 		///     </para>
 		/// </remarks>
+		/// <summary>
+		///     Ends, on the player's own bar, each spell an edge's <c>MustHavePassiveAbilityRunning</c> gates named
+		///     other than the rung landing - the rank below on a ladder. A rung re-applied over itself is the ordinary
+		///     same-id refresh <see cref="SendMagicBuffIir" /> already handles.
+		/// </summary>
+		private async Task EndReplacedRungs(INetworkClient client, uint applyTo, IReadOnlyList<ItemTemplateStatModifiers.Criterion> conditions, uint landing)
+		{
+			if (_sim.PlayerWorldEntity(client) is not { } player || player.Handle != applyTo)
+				return;
+
+			foreach (var gate in conditions)
+			{
+				if ((CriteriaOperator)gate.Operator != CriteriaOperator.MustHavePassiveAbilityRunning || gate.Value == landing || gate.Value == 0)
+					continue;
+
+				foreach (var wireId in player.ActiveBuffs.Keys)
+				{
+					if (wireId >> 8 != gate.Value || !player.ActiveBuffs.TryRemove(wireId, out var replaced))
+						continue;
+
+					await SendBuffRemoval(client, applyTo, replaced.CasterHandle, wireId);
+				}
+			}
+		}
+
 		private async Task ApplyChainedSpells(INetworkClient client, uint applyTo, uint applyFrom, uint carrierBase, SpellChainWalk chain)
 		{
 			var subject = SubjectEntity(client, applyTo);
@@ -736,6 +761,11 @@ namespace Faolan.GameServer.Combat
 				// happens to be listed first.
 				if (!chain.TryEnter(link.EffectSpellId, await _spellAreas.StackingLineOf(link.EffectSpellId)))
 					continue;
+
+				// A ladder rung replaces the rank it was gated on. Retail ends that rank in the same frame, just ahead of
+				// the new one: Blood Rage's proc ends 1093375 and applies 1093379, ends 1093379 and applies 1093380
+				// (Captchabarb_rogue-barbarian_login_level15-17 fr2803-2804, fr2848-2849).
+				await EndReplacedRungs(client, applyTo, conditions, link.EffectSpellId);
 
 				_logger.LogDebug("Spell {Carrier} chains {Chained} onto 0x{Target:X8}.", carrierBase, link.EffectSpellId, applyTo);
 				await ApplySpell(client, applyTo, applyFrom, link.EffectSpellId << 8, chain);

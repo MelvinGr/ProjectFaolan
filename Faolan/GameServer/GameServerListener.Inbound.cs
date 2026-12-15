@@ -1363,6 +1363,13 @@ namespace Faolan.GameServer
 							await _stances.ToggleWeapon(client);
 							break;
 						}
+
+						// The barbarian's Blood Rage Stance button.
+						case StanceService.BloodRageStanceAction:
+						{
+							await _stances.EnterBloodRage(client);
+							break;
+						}
 					}
 
 					break;

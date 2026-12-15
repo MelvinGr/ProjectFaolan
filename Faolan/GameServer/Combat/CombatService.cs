@@ -95,6 +95,9 @@ namespace Faolan.GameServer.Combat
 		// minigame opponents may fight.
 		private readonly PvpZoneRules? _pvpZones;
 
+		// Attack procs rolled on a landed melee hit. Null where a host does not supply it: then nothing procs.
+		private readonly ProcService? _procs;
+
 		// World-visible records (a death, an animation) go to everyone who can see the subject, not just to the client
 		// whose action caused them. See WorldBroadcaster.BroadcastEntityRecords for the measurement behind that.
 		private readonly WorldBroadcaster _outbound;
@@ -107,9 +110,11 @@ namespace Faolan.GameServer.Combat
 
 		public CombatService(WorldSimulation sim, ICatalogRepository catalog, ICharacterRepository characters, ICharacterStatRepository stats, QuestProgressionService questProgression, ILogger logger,
 			LevelUpService levelUp, AlternateAdvancementService alternateAdvancement, FatalityService fatality, FactionService factions, WorldBroadcaster outbound, ICsPlayerAgentDispatcher csPlayerAgent,
-			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, bool killStreaks, PvpZoneRules? pvpZones = null)
+			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, bool killStreaks, PvpZoneRules? pvpZones = null,
+			ProcService? procs = null)
 		{
 			_pvpZones = pvpZones;
+			_procs = procs;
 			_destructibles = destructibles;
 			_poolEffects = poolEffects;
 			_buffTicks = buffTicks;
@@ -569,6 +574,10 @@ namespace Faolan.GameServer.Combat
 			// lifecycle (despawn + scheduled respawn) on death. A melee fatality is decided at the ack above, so a kill
 			// reaching here is an ordinary one.
 			await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}", fatality: false);
+
+			// The procs the player's running buffs hang off a weapon hit (Blood Rage, Reaver Stance).
+			if (_procs != null)
+				await _procs.OnWeaponHit(client, targetHandle);
 
 			// Cleave: the swing also hits the hostile NPCs in front of the attacker, for their reduced share.
 			await ApplySplash(client, instance, splash);

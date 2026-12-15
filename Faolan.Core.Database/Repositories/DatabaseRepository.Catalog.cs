@@ -61,6 +61,9 @@ namespace Faolan.Core.Database.Repositories
 		Task<uint[]> LockedTemplateIdsForConsumableLine(uint lockSpellLine);
 		Task<SpellEffect[]> GetSpellEffects();
 		Task<SpellAreaEffect[]> GetSpellAreaEffects();
+
+		/// <summary>Every buff-carried proc (<see cref="SpellProc" />), read whole for <c>ProcService</c>'s cache.</summary>
+		Task<SpellProc[]> GetSpellProcs();
 		Task<SpellAreaEffectCriterion[]> GetSpellAreaEffectCriteria();
 		Task<SpellSpellStatModifier[]> GetSpellStatModifiers();
 		Task<(uint Line, uint SpellId)[]> GetSpellLineMembers();
@@ -585,6 +588,12 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.SpellAreaEffects.AsNoTracking().OrderBy(a => a.SpellId).ThenBy(a => a.Sequence).ToArrayAsync();
+		}
+
+		public async Task<SpellProc[]> GetSpellProcs()
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.SpellProcs.AsNoTracking().OrderBy(p => p.SpellId).ThenBy(p => p.Sequence).ToArrayAsync();
 		}
 
 		/// <summary>
