@@ -58,8 +58,6 @@ namespace Faolan.Tests
 			Assert.True(trainable.Count == 0, "expected auto-trained, but the client marks them trainable: " + string.Join(", ", trainable));
 		}
 
-		// The free set the budget check uses is the client's flag, not the 7063 category. It must still resolve to
-		// something - an empty set would silently let a character overspend its budget.
 		// Only a talent-tree feat costs a feat point or goes in the spawn's feat list. A tree feat every captured barbarian
 		// holds (Physique, Atrocity) is in; riding (both its ladders) and the Necromancer's Pet Mastery, the feats that
 		// raise PetPoints, are not - charged to the tree they spent its points, and in the list they broke the client's
@@ -79,6 +77,8 @@ namespace Faolan.Tests
 			Assert.Equal(inTree, (await repo.GetTalentTreeFeatWireIds()).Contains(wireFeatId));
 		}
 
+		// The free set the budget check uses is the client's flag, not the 7063 category. It must still resolve to
+		// something - an empty set would silently let a character overspend its budget.
 		[Fact]
 		public async Task TheAutotrainedSet_IsNotEmpty()
 		{
