@@ -1748,7 +1748,13 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		public static Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta)
 		{
-			return SendWorldPacket(client, RegenCodec.Build(handle, healthDelta, manaDelta, staminaDelta));
+			return SendWorldPacket(client, RegenRecord(handle, healthDelta, manaDelta, staminaDelta));
+		}
+
+		/// <summary>The RegenIIR record <see cref="SendRegen" /> sends, for relaying the same tick to others.</summary>
+		public static byte[] RegenRecord(uint handle, int healthDelta, int manaDelta, int staminaDelta)
+		{
+			return RegenCodec.Build(handle, healthDelta, manaDelta, staminaDelta);
 		}
 
 		/// <summary>
@@ -1770,8 +1776,14 @@ namespace Faolan.GameServer.Combat
 		/// <param name="displayDelta">The signed change, in those same display units. Negative for damage.</param>
 		public static Task SendStatDamage(INetworkClient client, uint targetHandle, uint displayHealth, int displayDelta, uint type, uint casterHandle, uint spellBaseId)
 		{
-			return SendWorldPacket(client,
-				StatDamageCodec.Build(StatDamages.Combat(targetHandle, displayHealth * VitalsWireScale, displayDelta * (int)VitalsWireScale, (DamageSchool)type, casterHandle, 1, spellBaseId)));
+			return SendWorldPacket(client, StatDamageRecord(targetHandle, displayHealth, displayDelta, type, casterHandle, spellBaseId));
+		}
+
+		/// <summary>The StatDamageIIR record <see cref="SendStatDamage" /> sends, for relaying the same change to others.</summary>
+		public static byte[] StatDamageRecord(uint targetHandle, uint displayHealth, int displayDelta, uint type, uint casterHandle, uint spellBaseId)
+		{
+			return StatDamageCodec.Build(StatDamages.Combat(targetHandle, displayHealth * VitalsWireScale, displayDelta * (int)VitalsWireScale, (DamageSchool)type, casterHandle, 1,
+				spellBaseId));
 		}
 
 		// The x100 the client keeps its vitals in. It divides only when it draws, so every vitals number on the wire

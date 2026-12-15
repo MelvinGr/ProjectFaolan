@@ -293,7 +293,12 @@ namespace Faolan.GameServer.World
 		public async Task SendRestTick(INetworkClient client, uint handle, RestGain gains, EntityVitals vitals, uint energyGain, uint energy)
 		{
 			if (gains.Health > 0)
-				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.HealthCurrent, vitals.Health * 100, (int)gains.Health * 100)));
+			{
+				// The health gain reaches the player's watchers too, like every other health StatDamageIIR about them.
+				var health = StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.HealthCurrent, vitals.Health * 100, (int)gains.Health * 100));
+				await WorldIir.Send(client, health);
+				await _broadcaster.RelayPlayerRecordToViewers(client, health);
+			}
 			if (gains.Stamina > 0)
 				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.StaminaCurrent, vitals.Stamina * 100, (int)gains.Stamina * 100)));
 			if (gains.Mana > 0)
@@ -314,9 +319,14 @@ namespace Faolan.GameServer.World
 			await _broadcaster.BroadcastNpcAttackToViewers(client, npcHandle, body);
 		}
 
-		public Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta)
+		public async Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta)
 		{
-			return CombatService.SendRegen(client, handle, healthDelta, manaDelta, staminaDelta);
+			var record = CombatService.RegenRecord(handle, healthDelta, manaDelta, staminaDelta);
+			await WorldIir.Send(client, record);
+
+			// A tick of the player's own pools goes to their watchers too, as retail sends it.
+			if (handle == client.Session.Character.Id)
+				await _broadcaster.RelayPlayerRecordToViewers(client, record);
 		}
 
 		public Task SendRespawnPointDiscoveredBanner(INetworkClient client, uint pointId, string? nameKey)
@@ -366,9 +376,14 @@ namespace Faolan.GameServer.World
 			return _buffs.SendMagicBuffIir(client, applyTo, applyFrom, wireSpellId, MagicBuffDatas.ApplyNow(wireSpellId >> 8, durationCentiseconds, BuffService.CasterLevel(client), _buffs.CasterIsPlayer(client, applyFrom)));
 		}
 
-		public Task SendStatDamage(INetworkClient client, uint targetHandle, uint displayHealth, int delta, uint type, uint casterHandle, uint spellBaseId)
+		public async Task SendStatDamage(INetworkClient client, uint targetHandle, uint displayHealth, int delta, uint type, uint casterHandle, uint spellBaseId)
 		{
-			return CombatService.SendStatDamage(client, targetHandle, displayHealth, delta, type, casterHandle, spellBaseId);
+			var record = CombatService.StatDamageRecord(targetHandle, displayHealth, delta, type, casterHandle, spellBaseId);
+			await WorldIir.Send(client, record);
+
+			// Damage or healing on the player themselves goes to their watchers too, as retail sends it.
+			if (targetHandle == client.Session.Character.Id)
+				await _broadcaster.RelayPlayerRecordToViewers(client, record);
 		}
 
 		public Task<WorldEntity?> SwapEncounterLureForBoss(WorldEntity lure)

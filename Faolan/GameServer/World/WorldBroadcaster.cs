@@ -490,6 +490,18 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     Relays a record about <paramref name="player" /> - a RegenIIR tick or a StatDamageIIR - to every other client
+		///     that has them spawned, as retail does: a groupmate's 500 regen ticks and 388 health StatDamage records reach
+		///     the capturing client in the 5-10 group capture.
+		/// </summary>
+		public Task RelayPlayerRecordToViewers(INetworkClient player, byte[] record)
+		{
+			return _sim.PlayerWorldEntity(player) is { } entity
+				? BroadcastToViewersOf(entity, entity.Handle, record)
+				: Task.CompletedTask;
+		}
+
+		/// <summary>
 		///     Puts a player who has just finished loading in play for every client that already has them spawned
 		///     (CharInPlayIIR, addressed to the viewer and naming the player).
 		/// </summary>
