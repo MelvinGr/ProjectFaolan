@@ -137,7 +137,7 @@ namespace Faolan.Core.Database.Tables
 		// Left in place because it is what the map-change path sends and changing it is a live wire change; 529 of the
 		// 530 rows carry the default 3 (Old Tarantia is 0), so it is effectively still a constant.
 		public uint PlayfieldBlobLastWord { get; set; } = 3; // the scene blob's last word - see the warning above
-		public uint PlayfieldFieldC { get; set; } = 7; // the word before the flags (7 on most maps, 0 on 1010/2010/2040/5007, 6 on 11040)
+		public uint PlayfieldFieldC { get; set; } = 7; // the PvP ruleset id (RDB 1000510) PlayfieldFIIR sends: 7 no-PvP, 0 open ground, 6 siege; from rdb-playfield-pvp
 		public uint PlayfieldFlags { get; set; } // the final PlayfieldFIIR flag word (beach 0, Old Tarantia 1 - the mount-rule bit)
 
 		// The map's real playfield-instance token - the value the client scopes the character to when it loads

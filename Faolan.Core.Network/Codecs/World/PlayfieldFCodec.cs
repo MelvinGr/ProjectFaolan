@@ -135,7 +135,7 @@ namespace Faolan.Core.Network.Codecs.World
 
 			r.ExpectU32Be(TrailerSentinel, "trailer word obj+0x80");
 			r.ExpectU32Be(TrailerSentinel, "trailer word obj+0x84");
-			var fieldC = r.ReadU32Be(); // per-map: 0 on 1010/2010/2040/5007 and 6 on 11040
+			var fieldC = r.ReadU32Be(); // the playfield's PvP ruleset id (RDB 1000510): 7 no-PvP, 0 open ground, 6 siege
 			var flags = r.ReadU32Be();
 
 			if (blobToken != proxy.InstanceToken)

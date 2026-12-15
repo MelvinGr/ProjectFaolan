@@ -949,6 +949,12 @@ Three playfields that look like they belong here are in **neither** table: `5003
 `5200 PvP CTF 1` and `5100 Border Kingdoms - Massive PvP`. The shipped rules cover the five live minigame maps
 and the Border Kingdoms ends, not those.
 
+**The ruleset reaches the client in `PlayfieldFIIR`.** The word before its flags is the ruleset id; the client looks
+it up in 1000510 on world entry (logging the "Data is borked" line above when it is missing), and skips the lookup for
+0. Retail sends the 1000509 ruleset, except that ruleset 1 and an unlisted playfield go out as 0: every world entry in
+the corpus agrees, 53 playfields with no exception (`PlayfieldPvpTable.WireRuleset`). Ruleset 7 (all zero) is what the
+starting areas and towns get, so it is the no-PvP ruleset; 6 is the siege ruleset.
+
 ## Decoded: 1065103 `PvPConRating_c` — a per-LEVEL con rating, and the shipped file neutralises itself
 
 200 records of `[u32 level][u32 conRating]` after the ordinary 16-byte header (`[1065103][1][1][200]`). The parse

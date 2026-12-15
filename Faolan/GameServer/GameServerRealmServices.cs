@@ -165,6 +165,8 @@ namespace Faolan.GameServer
 			// The faction standing push is a static send, so the seam names it directly rather than an instance.
 			services.AddSingleton(sp => new FactionService(sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<ILogger>(),
 				GameWire.SendFactionStanding));
+			// Open-world PvP follows the hosted realm's type.
+			services.AddSingleton(sp => new PvpZoneRules(sp.GetRequiredService<HostRealm>().Type, sp.GetRequiredService<IDatabaseRepository>()));
 			// The kill-streak table is a configured value; the bind re-seeds the level-up port's max-stat recompute.
 			services.AddSingleton(sp =>
 			{
@@ -173,7 +175,8 @@ namespace Faolan.GameServer
 					sp.GetRequiredService<QuestProgressionService>(), sp.GetRequiredService<ILogger>(), sp.GetRequiredService<LevelUpService>(),
 					sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<FatalityService>(), sp.GetRequiredService<FactionService>(), sp.GetRequiredService<WorldBroadcaster>(),
 					sp.GetRequiredService<ICsPlayerAgentDispatcher>(), sp.GetRequiredService<SpellPoolEffects>(), sp.GetRequiredService<BuffTickService>(),
-					sp.GetRequiredService<DestructibleService>(), sp.GetRequiredService<IConfiguration>().ContentKillStreaks);
+					sp.GetRequiredService<DestructibleService>(), sp.GetRequiredService<IConfiguration>().ContentKillStreaks,
+					sp.GetRequiredService<PvpZoneRules>());
 				sp.GetRequiredService<LevelUpOutbound>().BindReseed(combat.ReseedFromMaxStats);
 				return combat;
 			});
