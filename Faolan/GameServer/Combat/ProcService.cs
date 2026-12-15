@@ -32,6 +32,9 @@ namespace Faolan.GameServer.Combat
 		private readonly Func<double> _roll;
 		private readonly WorldSimulation _sim;
 
+		// Every buff's AddProc rows by spell, read once: catalog content, fixed for the process.
+		private IReadOnlyDictionary<uint, SpellProc[]>? _spellProcs;
+
 		public ProcService(WorldSimulation sim, ICatalogRepository catalog, BuffService buffs, ILogger logger)
 			: this(sim, catalog, buffs, logger, () => Random.Shared.NextDouble())
 		{
@@ -123,8 +126,6 @@ namespace Faolan.GameServer.Combat
 			var rows = await _catalog.GetSpellProcs();
 			return _spellProcs = rows.GroupBy(p => p.SpellId).ToDictionary(g => g.Key, g => g.ToArray());
 		}
-
-		private IReadOnlyDictionary<uint, SpellProc[]>? _spellProcs;
 
 		private async Task Fire(INetworkClient client, FeatProc proc, uint casterHandle, uint targetHandle, double eventSeconds, string source)
 		{

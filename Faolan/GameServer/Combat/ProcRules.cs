@@ -41,10 +41,6 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     The procs a cast of a spell on <paramref name="lineId" /> reaches: a Cast trigger on any cast, a
-		///     SpellDamage trigger only when the cast was offensive - that is, it landed on a hostile target.
-		/// </summary>
-		/// <summary>
 		///     The buff-carried procs a weapon hit reaches: the attacking side's <c>OnHit</c> and <c>Damage</c> procs of
 		///     every buff in <paramref name="activeBuffBases" />, whose feat gates the carrier's
 		///     <paramref name="trainedFeats" /> pass. A rate ladder states one proc per feat rank, and the gates leave
@@ -73,6 +69,10 @@ namespace Faolan.GameServer.Combat
 			}
 		}
 
+		/// <summary>
+		///     The procs a cast of a spell on <paramref name="lineId" /> reaches: a Cast trigger on any cast, a
+		///     SpellDamage trigger only when the cast was offensive - that is, it landed on a hostile target.
+		/// </summary>
 		public static IEnumerable<FeatProc> ForSpellLine(IEnumerable<FeatProc> procs, uint lineId, bool offensive)
 		{
 			return procs.Where(p => p.SpellLineId == lineId

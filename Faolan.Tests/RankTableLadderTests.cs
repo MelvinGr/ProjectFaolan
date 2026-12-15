@@ -84,6 +84,30 @@ namespace Faolan.Tests
 			Assert.False(BuffService.IsRankTable([(1u, []), (2u, [C(0, Selector), C(99, Running)])]));
 		}
 
+		// A rung ends only the rank below it: another edge of its own table. Rank 11 of Blood Rage (4087166) is gated on
+		// rank 10 running, on itself running and on an Insanity feat; it ends rank 10 and nothing else.
+		[Fact]
+		public void ALandingRung_EndsOnlyTheRankBelowIt()
+		{
+			var rungs = BloodRageRanks.ToHashSet();
+			var rank11 = BloodRageTable.Single(e => e.Target == 4087166).Run;
+
+			Assert.Equal([4087165u], BuffService.RungsReplaced(rank11, 4087166, rungs));
+		}
+
+		// Outside a rank table a MustHavePassiveAbilityRunning gate is a precondition, not a rank being replaced.
+		// Martyrdom's edge to Unwilling Sacrifice (4259926) is gated on the feat passive 4281452 running: the carrier
+		// is not a rank table, so the walk ends nothing, and even within a table a gate naming a spell outside it
+		// would not be ended.
+		[Fact]
+		public void APreconditionGate_IsNotARungToEnd()
+		{
+			IReadOnlyList<ItemTemplateStatModifiers.Criterion> gate = [C(0, 100), C(4281452, Running)];
+
+			Assert.False(BuffService.IsRankTable([(4259926u, gate)]));
+			Assert.Empty(BuffService.RungsReplaced(gate, 4259926, new HashSet<uint> { 4259926 }));
+		}
+
 		// Blood Rage's ladder (proc carrier 1093382), verbatim from the shipped rows: ranks 1-15, the top five gated on
 		// the Insanity feats as well as on the rank below. Operator 100 is a subject selector, 93 HasFeat.
 		private static readonly uint[] BloodRageRanks =

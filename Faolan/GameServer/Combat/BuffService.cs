@@ -680,6 +680,54 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     Whether a carrier's chain edges are a rank table - alternatives of which one lands - rather than a list
+		///     that all land: some edge is gated on <c>MustHavePassiveAbilityRunning</c> of another edge's target.
+		/// </summary>
+		internal static bool IsRankTable(IReadOnlyList<(uint Target, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)> edges)
+		{
+			var targets = edges.Select(e => e.Target).ToHashSet();
+			return edges.Any(e => e.Run.Any(c => (CriteriaOperator)c.Operator == CriteriaOperator.MustHavePassiveAbilityRunning
+				&& c.Value != e.Target && targets.Contains(c.Value)));
+		}
+
+		/// <summary>
+		///     Ends, on the player's own bar, the rank a rank-table rung replaces: each spell the landing edge's
+		///     <c>MustHavePassiveAbilityRunning</c> gates name that is another rung of the same table, other than the rung
+		///     landing. A gate naming anything else is a precondition the edge leaves running. A rung re-applied over itself
+		///     is the ordinary same-id refresh <see cref="SendMagicBuffIir" /> already handles.
+		/// </summary>
+		/// <param name="rungs">The carrier's own edge targets, the only spells a landing rung may end.</param>
+		private async Task EndReplacedRungs(INetworkClient client, uint applyTo, IReadOnlyList<ItemTemplateStatModifiers.Criterion> conditions, uint landing,
+			IReadOnlySet<uint> rungs)
+		{
+			if (_sim.PlayerWorldEntity(client) is not { } player || player.Handle != applyTo)
+				return;
+
+			foreach (var rung in RungsReplaced(conditions, landing, rungs))
+			{
+				foreach (var wireId in player.ActiveBuffs.Keys)
+				{
+					if (wireId >> 8 != rung || !player.ActiveBuffs.TryRemove(wireId, out var replaced))
+						continue;
+
+					await SendBuffRemoval(client, applyTo, replaced.CasterHandle, wireId);
+				}
+			}
+		}
+
+		/// <summary>
+		///     The rungs a landing rank-table edge replaces: the spells its <c>MustHavePassiveAbilityRunning</c> gates
+		///     name that are other edges of the same table (<paramref name="rungs" />), never the rung landing itself.
+		/// </summary>
+		internal static IEnumerable<uint> RungsReplaced(IReadOnlyList<ItemTemplateStatModifiers.Criterion> conditions, uint landing, IReadOnlySet<uint> rungs)
+		{
+			return conditions
+				.Where(gate => (CriteriaOperator)gate.Operator == CriteriaOperator.MustHavePassiveAbilityRunning && gate.Value != landing && rungs.Contains(gate.Value))
+				.Select(gate => gate.Value)
+				.Distinct();
+		}
+
+		/// <summary>
 		///     Walks the `CastNano` (53051) chain - "when this spell lands, also run X", on the same subject.
 		/// </summary>
 		/// <remarks>
@@ -703,42 +751,6 @@ namespace Faolan.GameServer.Combat
 		///         unwired, because a delayed single run needs a one-shot timer the tick does not have.
 		///     </para>
 		/// </remarks>
-		/// <summary>
-		///     Whether a carrier's chain edges are a rank table - alternatives of which one lands - rather than a list
-		///     that all land: some edge is gated on <c>MustHavePassiveAbilityRunning</c> of another edge's target.
-		/// </summary>
-		internal static bool IsRankTable(IReadOnlyList<(uint Target, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)> edges)
-		{
-			var targets = edges.Select(e => e.Target).ToHashSet();
-			return edges.Any(e => e.Run.Any(c => (CriteriaOperator)c.Operator == CriteriaOperator.MustHavePassiveAbilityRunning
-				&& c.Value != e.Target && targets.Contains(c.Value)));
-		}
-
-		/// <summary>
-		///     Ends, on the player's own bar, each spell an edge's <c>MustHavePassiveAbilityRunning</c> gates named
-		///     other than the rung landing - the rank below on a ladder. A rung re-applied over itself is the ordinary
-		///     same-id refresh <see cref="SendMagicBuffIir" /> already handles.
-		/// </summary>
-		private async Task EndReplacedRungs(INetworkClient client, uint applyTo, IReadOnlyList<ItemTemplateStatModifiers.Criterion> conditions, uint landing)
-		{
-			if (_sim.PlayerWorldEntity(client) is not { } player || player.Handle != applyTo)
-				return;
-
-			foreach (var gate in conditions)
-			{
-				if ((CriteriaOperator)gate.Operator != CriteriaOperator.MustHavePassiveAbilityRunning || gate.Value == landing || gate.Value == 0)
-					continue;
-
-				foreach (var wireId in player.ActiveBuffs.Keys)
-				{
-					if (wireId >> 8 != gate.Value || !player.ActiveBuffs.TryRemove(wireId, out var replaced))
-						continue;
-
-					await SendBuffRemoval(client, applyTo, replaced.CasterHandle, wireId);
-				}
-			}
-		}
-
 		private async Task ApplyChainedSpells(INetworkClient client, uint applyTo, uint applyFrom, uint carrierBase, SpellChainWalk chain)
 		{
 			var subject = SubjectEntity(client, applyTo);
@@ -746,7 +758,7 @@ namespace Faolan.GameServer.Combat
 
 			// A rank table is one choice, not a list: an edge gated on another of the carrier's own edges running is a
 			// rung, and the walk takes the first rung that passes and stops. Retail lands exactly one Blood Rage rank
-			// per proc (Captchabarb_rogue-barbarian_login_level15-17 fr2802-2804: the carrier, the rank below ended,
+			// per proc (Captchabarb_rogue-barbarian_login_level15-17 fr3930: the carrier, the rank below ended,
 			// the next rank). The stacking-line claim below states the same rule, but only for spells the catalog
 			// gives a line; the Blood Rage ranks carry none.
 			var runs = new List<(uint Target, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)>(links.Count);
@@ -754,6 +766,7 @@ namespace Faolan.GameServer.Combat
 				runs.Add((link.EffectSpellId, await _spellAreas.CriteriaFor(link)));
 
 			var isLadder = IsRankTable(runs);
+			var rungs = runs.Select(r => r.Target).ToHashSet();
 
 			foreach (var link in links)
 			{
@@ -787,8 +800,10 @@ namespace Faolan.GameServer.Combat
 
 				// A ladder rung replaces the rank it was gated on. Retail ends that rank in the same frame, just ahead of
 				// the new one: Blood Rage's proc ends 1093375 and applies 1093379, ends 1093379 and applies 1093380
-				// (Captchabarb_rogue-barbarian_login_level15-17 fr2803-2804, fr2848-2849).
-				await EndReplacedRungs(client, applyTo, conditions, link.EffectSpellId);
+				// (Captchabarb_rogue-barbarian_login_level15-17 fr3930, fr3974). Outside a rank table a
+				// MustHavePassiveAbilityRunning gate is a precondition, and the spell it names stays running.
+				if (isLadder)
+					await EndReplacedRungs(client, applyTo, conditions, link.EffectSpellId, rungs);
 
 				_logger.LogDebug("Spell {Carrier} chains {Chained} onto 0x{Target:X8}.", carrierBase, link.EffectSpellId, applyTo);
 				await ApplySpell(client, applyTo, applyFrom, link.EffectSpellId << 8, chain);

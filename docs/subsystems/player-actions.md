@@ -325,7 +325,7 @@ What the stance does in a fight is in the buff's own spell record: six `AddProc`
 122400-122404, each proccing 1093382 on a damaging hit at 15 to 20 procs a minute. 1093382 is a 0.5 s carrier
 whose `CastNano` ladder climbs one Blood Rage rank per proc (1093375, 1093379, 1093380, then 4087095 up to
 4087170), each 15 s of health regeneration, maximum health and a heal. Retail ends the rank below in the same frame,
-just ahead of the new one (Captchabarb_rogue-barbarian_login_level15-17 fr2803-2804, fr2848-2849). The carrier
+just ahead of the new one (Captchabarb_rogue-barbarian_login_level15-17 fr3930, fr3974). The carrier
 goes out on 288 of the barbarian's 1,388 hits in that capture and 211 of 1,043 at level 13-15, about 21%.
 `SpellProc` holds the `AddProc` elements of every buff (1,114 rows over 644 spells), and
 `ProcService.OnWeaponHit` rolls the attack ones on each landed melee hit, as a one-second event at the stated
