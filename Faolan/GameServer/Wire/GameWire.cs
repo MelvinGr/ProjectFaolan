@@ -251,6 +251,16 @@ namespace Faolan.GameServer.Wire
 			return client.SendAsync(BuildStatUpdate(client, stats, entityHandle));
 		}
 
+		/// <summary>
+		///     The reply to <c>RequestWaveRespawnTimerUpdate</c>: the seconds to the next respawn wave and retail's faction
+		///     counter, 2 in both captured replies.
+		/// </summary>
+		internal static Task SendWaveRespawnTimer(INetworkClient client, float secondsLeft)
+		{
+			return client.SendAsync(new Rpc(Endpoints.Endpoint(RpcInterfaces.GameCharAgentType, 0x59), client.Endpoint(RpcInterfaces.GameCharInterfaceType),
+				GameCharInterfaceMethods.DispatchReplyWaveRespawnTimerUpdate, WaveRespawnTimerCodec.Build(new WaveRespawnTimer(secondsLeft, 2))));
+		}
+
 		internal static Task SendValidResurrectionSpots(INetworkClient client, Vector3 deathPosition, IReadOnlyList<RespawnPoint> spots)
 		{
 			return client.SendAsync(new Rpc(Endpoints.Endpoint(RpcInterfaces.GameCharAgentType, 0x59), client.Endpoint(RpcInterfaces.GameCharInterfaceType),
