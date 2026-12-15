@@ -66,6 +66,24 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public async Task PvpKills_CountPastTheirCap_AsTheWhiteSandsKillsShow()
+		{
+			// Both captured PvP kills push the killer's DailyPvPKills at 21, one past the cap of 20, so the counter keeps
+			// counting and the challenge completes once, on the twentieth kill.
+			var h = await Harness();
+			var now = new DateTimeOffset(2026, 8, 20, 12, 0, 0, TimeSpan.Zero);
+
+			IReadOnlyDictionary<CharacterStatId, uint> last = null!;
+			for (var i = 0; i < 21; i++)
+				last = await h.Service.RecordCategoryProgress(h.Client, Character, CharacterStatId.DailyPvPKills, now);
+
+			var sheet = await ReadSheet(h.Database);
+			Assert.Equal(21u, last[CharacterStatId.DailyPvPKills]);
+			Assert.Equal(21u, sheet[CharacterStatId.DailyPvPKills]);
+			Assert.Equal(1u, sheet[CharacterStatId.CounterDailyChallenges]);
+		}
+
+		[Fact]
 		public async Task TheChallengeCompletesOnTheStepThatCROSSESTheCap_AndTheFourCountersMoveTogether()
 		{
 			var h = await Harness();

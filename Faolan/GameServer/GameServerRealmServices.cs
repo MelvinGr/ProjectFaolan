@@ -176,7 +176,7 @@ namespace Faolan.GameServer
 					sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<FatalityService>(), sp.GetRequiredService<FactionService>(), sp.GetRequiredService<WorldBroadcaster>(),
 					sp.GetRequiredService<ICsPlayerAgentDispatcher>(), sp.GetRequiredService<SpellPoolEffects>(), sp.GetRequiredService<BuffTickService>(),
 					sp.GetRequiredService<DestructibleService>(), sp.GetRequiredService<IConfiguration>().ContentKillStreaks,
-					sp.GetRequiredService<PvpZoneRules>());
+					sp.GetRequiredService<PvpZoneRules>(), sp.GetRequiredService<DailyChallengeService>());
 				sp.GetRequiredService<LevelUpOutbound>().BindReseed(combat.ReseedFromMaxStats);
 				return combat;
 			});
