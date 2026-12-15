@@ -61,12 +61,16 @@ namespace Faolan.GameServer.Progression
 	//     lockstep and none shows them moving apart.
 	//     [V2: xxx_mage-demo_login_play_beach-to-enter-tortage_city.tshark.json t=436.4 / t=530.0]
 	//
-	// What is deliberately not modelled: only the quest category has a measured trigger. The other four
-	// (`DailyPvEKills`, `DailyPvPKills`, `DailyMinigameWins`, `DailyUnchainedDungeonsCompleted`) are declared here
-	// because the client declares them and the reset must clear them, but nothing increments them - which kill counts
-	// toward which is unknown (`DailyPvPKills` moves in a corpus with no PvP in it), and guessing would put a wrong
+	//   * `DailyPvPKills` ticks on a PvP killing blow, for the killer, in the kill's own batch: after each of the two
+	//     White Sands PvP kills the capturing client gets the killer's counter, whichever side it was on
+	//     (CombatService's player-kill path).
+	//     [V2: Bshamcap_priest-bearshaman_login_level5-10_a.tshark.json t=920.1 / t=965.3]
+	//
+	// What is deliberately not modelled: the other three (`DailyPvEKills`, `DailyMinigameWins`,
+	// `DailyUnchainedDungeonsCompleted`) are declared here because the client declares them and the reset must clear
+	// them, but nothing increments them - no capture shows which kill or win moves them, and guessing would put a wrong
 	// number in front of the player. The three tier caches are not granted either: no capture shows the grant.
-	// [V0: which kill increments which daily counter]
+	// [V0: which kill increments DailyPvEKills]
 	public sealed class DailyChallengeService
 	{
 		// The five per-category counters and the cap at which each one's daily challenge completes. The values are the

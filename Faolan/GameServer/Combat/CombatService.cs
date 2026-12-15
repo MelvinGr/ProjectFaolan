@@ -94,6 +94,7 @@ namespace Faolan.GameServer.Combat
 		// Open-world PvP on a PvP realm, where PvpZoneRules allows it. Null where a host does not supply it: then only
 		// minigame opponents may fight.
 		private readonly PvpZoneRules? _pvpZones;
+		private readonly DailyChallengeService? _dailies;
 
 		// World-visible records (a death, an animation) go to everyone who can see the subject, not just to the client
 		// whose action caused them. See WorldBroadcaster.BroadcastEntityRecords for the measurement behind that.
@@ -107,9 +108,11 @@ namespace Faolan.GameServer.Combat
 
 		public CombatService(WorldSimulation sim, ICatalogRepository catalog, ICharacterRepository characters, ICharacterStatRepository stats, QuestProgressionService questProgression, ILogger logger,
 			LevelUpService levelUp, AlternateAdvancementService alternateAdvancement, FatalityService fatality, FactionService factions, WorldBroadcaster outbound, ICsPlayerAgentDispatcher csPlayerAgent,
-			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, bool killStreaks, PvpZoneRules? pvpZones = null)
+			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, bool killStreaks, PvpZoneRules? pvpZones = null,
+			DailyChallengeService? dailies = null)
 		{
 			_pvpZones = pvpZones;
+			_dailies = dailies;
 			_destructibles = destructibles;
 			_poolEffects = poolEffects;
 			_buffTicks = buffTicks;
@@ -1338,6 +1341,17 @@ namespace Faolan.GameServer.Combat
 			victimCharacter.PvpDeaths++;
 			await _characters.SetCharacterPvpKillCounts(attackerCharacter.Id, attackerCharacter.PvpKills, attackerCharacter.PvpDeaths);
 			await _characters.SetCharacterPvpKillCounts(victimCharacter.Id, victimCharacter.PvpKills, victimCharacter.PvpDeaths);
+
+			// The killer's daily-challenge counter, in the kill's own batch, to the killer and to the victim: after each
+			// White Sands PvP kill the capturing client gets the killer's DailyPvPKills in a StatUpdateIIR naming the
+			// killer, whichever side it was on (level 5-10 Bear Shaman frames 28153 and 28939). It carries that one stat.
+			if (_dailies != null)
+			{
+				var changed = await _dailies.RecordCategoryProgress(attackerClient, attackerCharacter.Id, CharacterStatId.DailyPvPKills, DateTimeOffset.UtcNow);
+				var daily = new CharacterStatBlock();
+				daily.SetRaw(CharacterStatId.DailyPvPKills, changed[CharacterStatId.DailyPvPKills]);
+				await SendStatUpdate(victimClient, daily, attackerCharacter.Id);
+			}
 
 			// And the match's own scoreboard, which may end it on the score limit.
 			await _csPlayerAgent.CreditPvpMatchKill(attackerCharacter.Id, victimCharacter.Id);
