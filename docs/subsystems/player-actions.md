@@ -301,6 +301,15 @@ Measured on the 1-10 barbarian capture: frame 55349 cast and lock, frames 55354.
 +1950/39000 stamina, +1400/14000 energy), frame 55392 cancel, frame 55396 abort. Mana's 5% is from a 5-10 bear
 shaman capture (+2010 a tick beside +1860 health and +1770 stamina). The tick records are pinned by `RestTests`.
 
+A rest run to its full length ends with a complete, 20.5 s after the begin: the begin record again with seq
+`0x000A` and the tail's last byte 1 (13-15 barbarian capture frames 6211 and 6369; four full rests alike).
+`StanceService.PerformRestCast` sends it when the channel elapses, unless the rest was cancelled or started again.
+Watchers get the begin and the abort when the player stands up, as the resting player does: the 5-10 group capture
+shows the groupmate's rest begin (frame 3985) and its abort (frame 3990) reaching the capturing client. Without the
+abort a watcher's rest bar runs on over the player's head and hides every later cast. Every captured complete goes to
+the resting client, and no capture has a bystander watch a full rest, so watchers are not sent the complete.
+[V3: PlayerStanceCodecTests.RestComplete_MatchesTheCapturedRecord]
+
 ## `SetShadowCoverageIIR` (0xD6C1F0CC)
 
 The stealth channel, and the reason `0x068` = hide is the most certain row in the table. Entering hide, the

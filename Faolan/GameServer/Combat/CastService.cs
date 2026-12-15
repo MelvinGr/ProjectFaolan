@@ -325,6 +325,11 @@ namespace Faolan.GameServer.Combat
 			if (beginArgs != null && client.Session.PendingCastMode == 0)
 			{
 				await CombatService.SendServerCastInterruptAbort(client, beginArgs, rawPayload, args.CommandqueueClientId);
+				// The watchers were shown the rest begin, so they must see it end, or the bar runs on over the player's
+				// head and hides every later cast. Retail sends a bystander the same abort (5-10 group capture: the
+				// groupmate's rest begin at frame 3985, its seq-0x0007 abort at 3990).
+				await _broadcaster.BroadcastBehaviorToViewers(client,
+					BehaviorControlCenterCodec.Build(BehaviorAcks.ServerCastInterruptAbort(beginArgs, rawPayload, client.Session.Character.Id, args.CommandqueueClientId)));
 				// Rest is the server-opened cast, and standing up ends its heal: retail's last rest tick precedes the
 				// cancel (1-10 barbarian capture fr55381 tick, fr55392 cancel, fr55396 abort, no tick after).
 				if (_sim.PlayerWorldEntity(client) is { } rester)
