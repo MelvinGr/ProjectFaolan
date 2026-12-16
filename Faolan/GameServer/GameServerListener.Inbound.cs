@@ -1364,10 +1364,11 @@ namespace Faolan.GameServer
 							break;
 						}
 
-						// The barbarian's Blood Rage Stance button.
+						// The barbarian's two stance buttons: each enters its stance, leaves it, or switches from the other.
 						case StanceService.BloodRageStanceAction:
+						case StanceService.ReaverStanceAction:
 						{
-							await _stances.EnterBloodRage(client);
+							await _stances.PressBarbarianStance(client, action);
 							break;
 						}
 					}

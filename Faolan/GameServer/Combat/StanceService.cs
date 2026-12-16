@@ -28,76 +28,193 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		public const uint BloodRageStanceAction = 0x1A;
 
-		/// <summary>The Blood Rage stance buff (1093373), 24 h, carrying the attack procs (<c>SpellProc</c>).</summary>
-		private const uint BloodRageStanceSpell = 1093373;
-
 		/// <summary>
-		///     The two barbarian stance buttons, Blood Rage Stance (1093383) and Reaver Stance (1093359): retail greys both
-		///     for 5 s on a stance change.
+		///     The barbarian's Reaver Stance button (PerformSpecialAction 0x19, <c>Abilities.Slot</c> 25 of ability
+		///     1093359).
 		/// </summary>
-		private static readonly uint[] BarbarianStanceTemplates = [1093383, 1093359];
+		public const uint ReaverStanceAction = 0x19;
 
-		private const float StanceLockSeconds = 5f;
+		/// <summary>Blood Rage: the 24 h stance buff 1093373, carrying the attack procs (<c>SpellProc</c>), on button 1093383.</summary>
+		internal static readonly BarbarianStance BloodRage = new(1093373, 1093383);
 
 		/// <summary>
-		///     Enters Blood Rage, as retail answers the stance button: the stance's stat records
-		///     (<see cref="StanceStatRecords" />), the stance buff applied, and both stance buttons locked for 5 s, all in
-		///     one frame.
-		///     [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr16732 PerformSpecialAction 0x1A -> fr16733
-		///     StatIIR 0xF4242 = 0, 0xF4242 = 1093373, 0x40E = 8, MagicBuffIIR 1093373, DispatchLockTemplate 1093383 and
-		///     1093359 at 5.0]
-		///     [V2: Captchabarb_rogue-barbarian_login_level20-21.tshark.json fr13952 PerformSpecialAction 0x1A, Blood Rage
-		///     running since fr3348 -> fr13955 StatIIR 0x40E = 0, then the fr16733 records]
+		///     Reaver Stance: the 24 h stance buff 1093353, whose six <c>AddProc</c> elements mirror Blood Rage's and proc
+		///     1093358, on button 1093359.
+		/// </summary>
+		internal static readonly BarbarianStance Reaver = new(1093353, 1093359);
+
+		private static readonly BarbarianStance[] BarbarianStances = [BloodRage, Reaver];
+
+		private const double StanceLockSeconds = 5;
+
+		/// <summary>
+		///     A barbarian stance button: answered as <see cref="PlanPress" /> lays out, and ignored while the last stance
+		///     change still locks the buttons - retail answered nothing to a Reaver press 4.6 s into the lock and answered
+		///     the next one, 5.7 s in.
+		///     [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4329 lock -> fr4405 press, no answer ->
+		///     fr4421 press, fr4422 answer]
 		/// </summary>
 		/// <remarks>
-		///     The buff is a self-buff like any other, so it is persisted for a relog and re-applied at world entry, where
-		///     <see cref="BuffService.RestoreBuffs" /> sends the stance's <c>CombatFlags</c> just ahead of it, as retail does
-		///     (Captchabarb_rogue-barbarian_login_level15-17 fr775). Its procs fire from
+		///     A stance buff is a self-buff like any other, so it is persisted for a relog and re-applied at world entry,
+		///     where <see cref="BuffService.RestoreBuffs" /> sends the stance's <c>CombatFlags</c> just ahead of it, as
+		///     retail does (Captchabarb_rogue-barbarian_login_level15-17 fr775). Its procs fire from
 		///     <see cref="ProcService.OnWeaponHit" />.
 		/// </remarks>
-		public async Task EnterBloodRage(INetworkClient client)
+		public Task PressBarbarianStance(INetworkClient client, uint action)
 		{
-			if (client.Session.Character is not { } character)
+			return action == ReaverStanceAction
+				? Press(client, Reaver)
+				: Press(client, BloodRage);
+		}
+
+		private async Task Press(INetworkClient client, BarbarianStance pressed)
+		{
+			if (client.Session.Character is not { } character || simulation.PlayerWorldEntity(client) is not { } player)
 				return;
 
-			var inStance = simulation.PlayerWorldEntity(client) is { } player && player.ActiveBuffs.Keys.Any(id => CombatFlagsOf(id >> 8) is not null);
-			foreach (var record in StanceStatRecords(character.Id, BloodRageStanceSpell, inStance))
-				await WorldIir.Send(client, record);
-
-			await buffs.ApplySpell(client, character.Id, character.Id, BloodRageStanceSpell << 8);
-			foreach (var template in BarbarianStanceTemplates)
+			var now = DateTimeOffset.UtcNow;
+			if (now < player.StanceLockedUntil)
 			{
-				await client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
-					GameCharInterfaceMethods.DispatchLockTemplate, s => s.WriteArray(LockTemplateCodec.Build(template, StanceLockSeconds))));
+				logger.LogInformation("Stance: {Character} pressed a stance button while it is locked - no answer.", character.Name);
+				return;
 			}
 
-			logger.LogInformation("Stance: {Character} entered Blood Rage.", character.Name);
+			BarbarianStance? running = null;
+			foreach (var stance in BarbarianStances)
+			{
+				if (player.ActiveBuffs.ContainsKey(stance.Spell << 8))
+					running = stance;
+			}
+
+			foreach (var step in PlanPress(pressed, running, player.StanceCombatFlags))
+			{
+				switch (step.Kind)
+				{
+					case StanceStepKind.Stat:
+						await WorldIir.Send(client, StatCodec.Build(StatIirs.ForCharacter(character.Id, (uint)step.Stat, step.Value, StanceStatEnv)));
+						if (step.Stat == CharacterStatId.CombatFlags)
+							player.StanceCombatFlags = step.Value;
+						break;
+					case StanceStepKind.EndBuff:
+						if (player.ActiveBuffs.TryGetValue(step.Value << 8, out var buff))
+							await buffs.SendBuffRemoval(client, character.Id, buff.CasterHandle, step.Value << 8);
+						break;
+					case StanceStepKind.ApplyBuff:
+						await buffs.ApplySpell(client, character.Id, character.Id, step.Value << 8);
+						break;
+					case StanceStepKind.Lock:
+						await client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
+							GameCharInterfaceMethods.DispatchLockTemplate, s => s.WriteArray(LockTemplateCodec.Build(step.Value, (float)StanceLockSeconds))));
+						break;
+					case StanceStepKind.EndProcProducts:
+						await buffs.EndProcProducts(client, step.Value);
+						break;
+				}
+			}
+
+			player.StanceLockedUntil = now.AddSeconds(StanceLockSeconds);
+			logger.LogInformation("Stance: {Character} pressed {Pressed}; {Outcome}.", character.Name, pressed.Spell,
+				running == pressed ? "left it" : running is { } left ? $"left {left.Spell} for it" : "entered it");
 		}
 
 		/// <summary>
-		///     The stat records that open a stance press: <c>CombatFlags</c> cleared when a stance is already on, the
-		///     <c>CombatStance</c> word cleared and then set to the stance spell, and <c>CombatFlags</c> set to the
-		///     stance's value, all on base byte 0.
+		///     What retail answers a barbarian stance press with, in order. Every case ends with the 5 s lock on both
+		///     stance buttons, the pressed one first.
+		///     <list type="bullet">
+		///         <item>
+		///             No stance on: <c>CombatStance</c> cleared and set to the stance spell, <c>CombatFlags</c> 8, the
+		///             stance buff. A <c>CombatFlags</c> left set by a stance that ended without a press is cleared first.
+		///             [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr16733]
+		///             [V2: Captchabarb_rogue-barbarian_login_level20-21.tshark.json Blood Rage ended without a press at
+		///             fr13429 -> fr13955 opens with 0x40E = 0]
+		///             [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4309 -> fr4329 the same for Reaver,
+		///             while fr4639 and fr5251, after a press left the stance, do not]
+		///         </item>
+		///         <item>
+		///             The pressed stance on: it is left - <c>CombatStance</c> cleared, the buff ended, <c>CombatFlags</c>
+		///             cleared - and nothing is entered.
+		///             [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4421 -> fr4422 Reaver, fr5062 -> fr5063
+		///             Blood Rage]
+		///         </item>
+		///         <item>
+		///             The other stance on: it is left as above and the pressed one entered.
+		///             [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4937 -> fr4938, fr7539 -> fr7540 Reaver
+		///             to Blood Rage; fr11555 -> fr11557 Blood Rage to Reaver]
+		///         </item>
+		///     </list>
+		///     After the locks, the stance left ends what its procs put on the player: the Blood Rage rank and the Reaver
+		///     buff running at the switch.
+		///     [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr7540 Reaver 1093356 ended, fr11557 Blood Rage
+		///     1093380 ended]
+		///     Leaving a stance with no switch ends them too, by the same rule; that is not captured, because no rank was
+		///     running at either captured exit.
 		/// </summary>
-		/// <param name="inStance">Whether the player already has a stance buff running.</param>
-		internal static IEnumerable<byte[]> StanceStatRecords(uint characterId, uint stanceSpell, bool inStance)
+		/// <param name="combatFlags">The <c>CombatFlags</c> word the client holds (<see cref="WorldEntity.StanceCombatFlags" />).</param>
+		internal static List<StanceStep> PlanPress(BarbarianStance pressed, BarbarianStance? running, uint combatFlags)
 		{
-			if (inStance)
-				yield return CombatFlagsRecord(characterId, 0);
+			var steps = new List<StanceStep>();
+			if (running is { } on)
+			{
+				steps.Add(StanceStep.StatOf(CharacterStatId.CombatStance, 0));
+				steps.Add(new StanceStep(StanceStepKind.EndBuff, on.Spell));
+				steps.Add(StanceStep.StatOf(CharacterStatId.CombatFlags, 0));
+			}
+			else if (combatFlags != 0)
+			{
+				steps.Add(StanceStep.StatOf(CharacterStatId.CombatFlags, 0));
+			}
 
-			yield return StatCodec.Build(StatIirs.ForCharacter(characterId, (uint)CharacterStatId.CombatStance, 0, StanceStatEnv));
-			yield return StatCodec.Build(StatIirs.ForCharacter(characterId, (uint)CharacterStatId.CombatStance, stanceSpell, StanceStatEnv));
-			yield return CombatFlagsRecord(characterId, CombatFlagsOf(stanceSpell) ?? 0);
+			if (running != pressed)
+			{
+				steps.Add(StanceStep.StatOf(CharacterStatId.CombatStance, 0));
+				steps.Add(StanceStep.StatOf(CharacterStatId.CombatStance, pressed.Spell));
+				steps.Add(StanceStep.StatOf(CharacterStatId.CombatFlags, StanceCombatFlags));
+				steps.Add(new StanceStep(StanceStepKind.ApplyBuff, pressed.Spell));
+			}
+
+			steps.Add(new StanceStep(StanceStepKind.Lock, pressed.Template));
+			foreach (var stance in BarbarianStances)
+			{
+				if (stance != pressed)
+					steps.Add(new StanceStep(StanceStepKind.Lock, stance.Template));
+			}
+
+			if (running is { } left)
+				steps.Add(new StanceStep(StanceStepKind.EndProcProducts, left.Spell));
+
+			return steps;
+		}
+
+		/// <summary>A barbarian stance: its buff spell and its button's ability template.</summary>
+		internal readonly record struct BarbarianStance(uint Spell, uint Template);
+
+		internal enum StanceStepKind
+		{
+			Stat,
+			EndBuff,
+			ApplyBuff,
+			Lock,
+			EndProcProducts
+		}
+
+		/// <summary>One record of a stance answer: a stance <c>StatIIR</c>, or a buff, lock or proc sweep by spell or template id.</summary>
+		internal readonly record struct StanceStep(StanceStepKind Kind, uint Value, CharacterStatId Stat = 0)
+		{
+			public static StanceStep StatOf(CharacterStatId stat, uint value)
+			{
+				return new StanceStep(StanceStepKind.Stat, value, stat);
+			}
 		}
 
 		/// <summary>
 		///     The <c>CombatFlags</c> word retail sets with a stance buff, or null for a spell that is no stance. Carried
 		///     as captured; the bits are not decoded.
 		///     [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr16733 0x40E = 8 beside 1093373]
+		///     [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4639 0x40E = 8 beside 1093353]
 		/// </summary>
 		public static uint? CombatFlagsOf(uint spellBase)
 		{
-			return spellBase == BloodRageStanceSpell ? StanceCombatFlags : null;
+			return spellBase == BloodRage.Spell || spellBase == Reaver.Spell ? StanceCombatFlags : null;
 		}
 
 		/// <summary>The <c>CombatFlags</c> StatIIR a stance sends, on the stance records' base byte.</summary>
@@ -109,7 +226,7 @@ namespace Faolan.GameServer.Combat
 		// The base byte retail writes on the stance StatIIRs (fr16733: 0x00, not the 0x01 most character stats carry).
 		private const byte StanceStatEnv = 0x00;
 
-		// The CombatFlags word retail sets with Blood Rage (fr16733).
+		// The CombatFlags word retail sets with either stance (fr16733, fr4639).
 		private const uint StanceCombatFlags = 8;
 
 		/// <summary>

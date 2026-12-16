@@ -86,7 +86,8 @@ rule above.
 
 | selector | action | evidence |
 |---|---|---|
-| `0x01A` | Blood Rage Stance — barbarian | `Abilities.Slot` 26 of ability 1093383; answered by the stance stats, the Blood Rage buff and a 5 s lock on both stance buttons — see *The barbarian stances* |
+| `0x01A` | Blood Rage Stance — barbarian | `Abilities.Slot` 26 of ability 1093383; enters, leaves or switches to the stance, then locks both stance buttons for 5 s — see *The barbarian stances* |
+| `0x019` | Reaver Stance — barbarian | `Abilities.Slot` 25 of ability 1093359; answered as Blood Rage is, with the Reaver Stance buff (1093353) — see *The barbarian stances* |
 | `0x064` | search | answered by `BehaviorId.Search` (32), `flags 8`, `activation 159`, 5-byte zero tail |
 | `0x068` | hide (stealth) | answered by `BehaviorId.SneakHide` (30), `flags 10`, tail `00 00 00 64`; emits `SetShadowCoverageIIR` — see below |
 | `0x06A` | rest | annotation `rest`; answered by `StatUpdateIIR` ×4 + `DispatchUpdateSprintbar` ×3 (regen) |
@@ -313,14 +314,39 @@ the resting client, and no capture has a bystander watch a full rest, so watcher
 
 ### The barbarian stances are a buff with procs
 
-Blood Rage Stance is selector `0x01A`, the `Abilities.Slot` of ability 1093383. Retail answers the press in one
-frame with three `StatIIR`s on base byte 0 (`CombatStance` 0xF4242 cleared to 0, then set to the stance spell
-1093373, and `CombatFlags` 0x40E set to 8), the 24 h `MagicBuffIIR` of Blood Rage (1093373), and a
-`DispatchLockTemplate` of 5.0 s on both stance buttons, 1093383 and Reaver Stance's 1093359.
-[V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr16732-16733] [V3: SpellProcRulesTests.AFreshPress_SendsTheCapturedStatRecords]
-Pressed while Blood Rage is already running, the same frame opens with one more record, `CombatFlags` 0x40E
-cleared to 0. [V2: Captchabarb_rogue-barbarian_login_level20-21.tshark.json fr13952-13955] [V3: SpellProcRulesTests.ARePressInTheStance_FirstClearsCombatFlags]
-`StanceService.EnterBloodRage` sends both forms.
+The barbarian has two stances, Blood Rage (selector `0x01A`, the `Abilities.Slot` of ability 1093383, buff 1093373)
+and Reaver Stance (selector `0x019`, ability 1093359, buff 1093353). Retail answers a press in one frame, and
+`StanceService.PlanPress` lays the answer out:
+- **No stance on:** three `StatIIR`s on base byte 0 (`CombatStance` 0xF4242 cleared to 0, then set to the stance
+  spell, and `CombatFlags` 0x40E set to 8), then the stance's 24 h `MagicBuffIIR`.
+  [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr16732-16733]
+  [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4638-4639] [V3: SpellProcRulesTests.AFreshPress_EntersTheStance]
+- **The pressed stance on:** it is left. `CombatStance` is cleared, the buff ended and `CombatFlags` cleared, and
+  nothing is entered. [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4421-4422, fr5062-5063]
+  [V3: SpellProcRulesTests.PressingTheRunningStance_LeavesIt]
+- **The other stance on:** it is left as above, then the pressed one entered.
+  [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4937-4938, fr11555-11557]
+  [V3: SpellProcRulesTests.PressingTheOtherStance_SwitchesToIt]
+
+Every answer then locks both stance buttons for 5.0 s (`DispatchLockTemplate`), the pressed one first. A press
+inside that lock gets no answer at all: a Reaver press 4.6 s after the lock went unanswered, and the next, 5.7 s
+after, was answered. [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4329, fr4405, fr4421-4422]
+
+After the locks, the stance left ends what its procs put on the player: switching from Reaver ended the running
+Reaver buff 1093356, and switching from Blood Rage ended rank 1093380.
+`BuffService.EndProcProducts` takes them from the stance's `SpellProc` carriers and the spells those carriers chain.
+[V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr7540, fr11557]
+[V3: StanceProcProductsTests.TheBuffsRetailEndedOnASwitch_AreTheLeftStancesProducts]
+
+`CombatFlags` is a separate word from the buff. When the stance buff ends without a press, retail leaves it at 8, and
+the next press opens with one more record, `CombatFlags` cleared to 0. `WorldEntity.StanceCombatFlags` holds the
+value the client was last sent.
+[V2: Captchabarb_rogue-barbarian_login_level20-21.tshark.json fr13429, fr13952-13955]
+[V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4309, fr4324-4329]
+[V3: SpellProcRulesTests.APressAfterAStanceEndedOnItsOwn_FirstClearsCombatFlags]
+On an in-combat switch retail also wraps the buff change in two short `BehaviorControlCenterIIR` records (phase
+`0xc`, then `0xb`). They appear throughout a session, not only with stances, and this server does not send them.
+[V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr11557, fr11696]
 
 The buff is persisted like any self-buff. At world entry, and at each later entry, retail re-applies it with
 `CombatFlags` 0x40E = 8 just ahead of it, and `BuffService.RestoreBuffs` sends that pair for a restored stance buff.
@@ -347,6 +373,9 @@ walk lands one rung of a ladder, which ends the rung below it, and every other e
 Rage: in 85 ladders a rung landing with the rank below running ends that rank in the same frame 18,807 times and
 leaves it 71 times. Gate groups of another shape (cumulative stacks, two rungs sharing the top, tracker tables) are
 left as lists that all land. [V3: RankTableLadderTests.AMixedCarrier_LandsOneRung_AndItsOtherEdges]
+
+Reaver Stance's buff carries the same six `AddProc` elements, proccing 1093358, whose `CastNano` ladder climbs the
+Reaver damage buffs 1093355-1093357 and 4086380-4086391 the same way.
 
 ## `SetShadowCoverageIIR` (0xD6C1F0CC)
 
