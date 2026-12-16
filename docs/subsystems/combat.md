@@ -2520,7 +2520,8 @@ whose level sits at very different distances from the player's. Attributed per t
 player's level alongside, two effects separate out that the buckets render as one apparent cliff:
 
 - a **level-gap penalty** - see below.
-- **ranged mobs deal ~0.2 of same-level melee** even at gap 0 - see below.
+- **beach archers (level 1-5) deal ~0.2 of same-level melee** even at gap 0; above the beach a ranged mob hits like
+  a melee one - see below.
 
 ### A shot is a different record from a swing
 
@@ -2620,7 +2621,7 @@ template's 12 hits.
 **The mirror case is deliberately not modelled.** A mob *above* the player measures 5.15 and 6.99 at gap −19,
 which points the right way but is one hit each — and a higher-level mob already hits harder through `level × 100`.
 
-**The top of the level range sits ~3× above this table**, and ranged mobs a fifth below it. Both are independent
+**The top of the level range sits ~3× above this table**, and beach archers a fifth below it. Both are independent
 of the gap, so neither is evidence against the curve — see below.
 
 Still thin: caster NPCs above level ~10, and any capture pinning the player's own Critical Damage Rating.
@@ -2696,9 +2697,10 @@ Over the rows with ≥ 8 hits at |gap| ≤ 2 the two predictors are near-equival
 base of the damage model. The exact figures move as the corpus grows (the health spread reads 0.54–5.37 % over 25
 rows, median 2.06 %), so read them off a run rather than from here. `--report npc-damage` prints the head-to-head.
 
-### A mob that shoots deals a fifth of one that swings
+### A beach archer deals a fifth of a mob that swings
 
-Independent of the level gap, and visible at gap 0-1 where the per-level curve itself is verified. Measured by
+Only on the beach (levels 1-5); above it a mob that shoots hits like one that swings. Independent of the level
+gap, and visible at gap 0-1 where the per-level curve itself is verified. Measured by
 joining `--report npc-damage`'s BY ATTACKER rows to each attacker's **main-hand weapon class**
 (`Items.SearchCategory`, the client's own catalog value - never a name match):
 
@@ -2715,7 +2717,22 @@ joining `--report npc-damage`'s BY ATTACKER rows to each attacker's **main-hand 
 The factor is taken from the three **well-sampled** bow templates rather than the median of seven rows of wildly
 different weight: `Poacher Marksman` 8758 at 0.17 (31 hits), `Poacher Marksman` 13961 at 0.18 (18) and
 `Bat Pict Archer` 937 at 0.21 (70) - 119 hits, three templates, two zones, all at gap 0-1.
-`CombatResolver` uses **19 %**.
+`CombatResolver` uses **19 %**, up to level 5.
+
+Those three templates are all level 2-4, and the factor stops at the beach. `--report npc-hit-levels`, which takes
+the victim's level at the moment of each hit, puts bow-holding attackers against the same `level × 100` line:
+
+| levels | gap | templates | hits | median `x line` | melee, same band |
+|---|---|---:|---:|---:|---:|
+| 1-5 | ≤ 0 | 4 | 393 | **0.18** | 0.99 |
+| 6-20 | ≤ 0 | 17 | 256 | 1.96 | 1.54 |
+| 6-20 | 1-5 | 15 | 421 | 1.52 | 1.26 |
+| 21-40 | 1-5 | 5 | 226 | 1.88 | 1.64 |
+
+The first jungle archers sit on the melee line (`Panther Pict Archer` and `Red Hand Sentry` at level 6: 0.98 and
+0.59; `Bat Pict Hunter` 1.37-1.96 from level 11), so `CombatResolver.RangedPercentAt` returns 100 % from level 6.
+Applied at every level, the beach factor made every archer a 1-point hit: a level-10 shot is 190 wire, 1.9
+displayed, truncated to 1.
 
 Every melee class sits at ~1.0, which is what makes this a *ranged* factor rather than a per-weapon damage
 model. A weapon roll would not produce it: the bow's own catalog damage (819-5733) is **higher** than the 1h
@@ -2724,7 +2741,7 @@ edge's (505-2864) - the opposite of what is measured.
 `NpcWeapon.IsRanged` decides it from the spawn's `Pos 6` item, and `WorldEntity.RangedAttacker` carries it to the
 tick. All 258 captured bow placements are at `Pos 6` and none anywhere else, so the main hand alone decides.
 Crossbow (30018) and thrown (30019) count too - neither appears on an NPC in the corpus, but they are the same
-kind of weapon and the measurement is "a mob that shoots you deals a fifth", not "item class 30017 does".
+kind of weapon and the beach measurement is "a mob that shoots you deals a fifth", not "item class 30017 does".
 
 Applied to the mob's swing only, not to its spell: the factor is measured on `DamageResultIIR` hits, and it is the
 arrow that lands soft. And it cannot hold at the bottom of the range - a level-3 archer's fifth

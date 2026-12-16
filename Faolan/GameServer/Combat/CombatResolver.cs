@@ -584,7 +584,7 @@ namespace Faolan.GameServer.Combat
 		///     caller measuring the bare per-level curve passes <paramref name="npcLevel" /> for both, which is the
 		///     un-penalised case by construction.
 		/// </param>
-		/// <param name="ranged">Whether the mob shoots rather than swings (<c>NpcWeapon.IsRanged</c>); see RangedPercent.</param>
+		/// <param name="ranged">Whether the mob shoots rather than swings (<c>NpcWeapon.IsRanged</c>); see RangedPercentAt.</param>
 		public static uint ResolveNpcAttackDamage(uint npcLevel, uint targetLevel, bool ranged = false)
 		{
 			return Math.Max(1u, NpcAttackDamageWire(npcLevel, targetLevel, ranged) / CharacterStatId.HealthMax.GetScale());
@@ -601,7 +601,7 @@ namespace Faolan.GameServer.Combat
 		/// </remarks>
 		public static uint NpcAttackDamageWire(uint npcLevel, uint targetLevel, bool ranged = false)
 		{
-			var scale = LevelGapPercent(npcLevel, targetLevel) * (ranged ? RangedPercent : 100u) / 100 * TopBandPercent(npcLevel) / 100;
+			var scale = LevelGapPercent(npcLevel, targetLevel) * (ranged ? RangedPercentAt(npcLevel) : 100u) / 100 * TopBandPercent(npcLevel) / 100;
 			return Math.Max(1u, npcLevel) * NpcAttackDamagePerLevel * scale / 100;
 		}
 
@@ -648,31 +648,36 @@ namespace Faolan.GameServer.Combat
 		// The band's factor, from the four untitled rows (2.72 / 2.74 / 2.80 / 3.00 over 82 hits).
 		private const uint TopBandDamagePercent = 280;
 
-		// A ranged mob deals about a fifth of what a melee mob of the same level does - a factor independent of the
-		// level gap, and visible at gap 0-1 where the per-level curve itself is verified.
+		// A ranged mob on the beach deals about a fifth of what a melee mob of the same level does; above the beach a
+		// ranged mob hits like a melee one.
 		//
-		// Measured by joining `--report npc-damage`'s BY ATTACKER rows to each attacker's main-hand weapon class
-		// (`Items.SearchCategory`, the client's own catalog value rather than a name match):
+		// The beach factor was measured by joining `--report npc-damage`'s BY ATTACKER rows to each attacker's
+		// main-hand weapon class (`Items.SearchCategory`, the client's own catalog value rather than a name match). Its
+		// weight is three bow templates, all level 2-4: `Poacher Marksman` 8758 at 0.17 (31 hits), `Poacher Marksman`
+		// 13961 at 0.18 (18) and `Bat Pict Archer` 937 at 0.21 (70).
 		//
-		//     weapon class   templates  hits   median x model
-		//     bow (30017)            7   127   0.36        <- and 119 of those hits are the three below
-		//     1h edge (30011)       16   488   1.01
-		//     dagger  (30015)       10   122   1.02
-		//     1h blunt(30012)        7    63   1.15
-		//     2h blunt(30014)        3    75   1.00
-		//     polearm (30016)        3   289   1.39
-		//     none (animals)        19   388   1.15
+		// Above level 5 the factor is gone. `--report npc-hit-levels` (the victim's level taken at the moment of each
+		// hit), bow-holding attackers against the same `level * 100` line:
 		//
-		// The three well-sampled bow templates are `Poacher Marksman` 8758 at 0.17 (31 hits), `Poacher Marksman`
-		// 13961 at 0.18 (18) and `Bat Pict Archer` 937 at 0.21 (70) - two zones, three templates, 119 hits, all at
-		// gap 0-1. The other four bow rows are 1-4 hits each and two of them are the known archetype outliers
-		// (`Gaud Guardsman`, `Nemedian Sagittarius`), so the factor is taken from the 119 and not from the median of
-		// seven rows of wildly different weight.
+		//     levels   gap      templates  hits   median x line
+		//       1-5    <= 0             4   393   0.18
+		//      6-20    <= 0            17   256   1.96
+		//      6-20    1-5             15   421   1.52        (melee, same band: 1.26)
+		//     21-40    1-5              5   226   1.88        (melee, same band: 1.64)
 		//
-		// Every melee class sits at ~1.0, which is what makes this a ranged factor rather than a per-weapon damage
-		// model. A weapon roll would not do that: the bow's own catalog damage (819-5733) is higher than the 1h edge's
-		// (505-2864), i.e. the opposite of what is measured.
-		private const uint RangedPercent = 19;
+		// The boundary sits between the beach and the first jungle archers: `Panther Pict Archer` and `Red Hand Sentry`
+		// at level 6 land 0.98 and 0.59, `Bat Pict Hunter` 1.37-1.96 from level 11. Applied everywhere, the beach factor
+		// turned every archer in the game into a 1-point hit - a level-10 shot is 190 wire, 1.9 displayed.
+		private static uint RangedPercentAt(uint npcLevel)
+		{
+			return npcLevel <= BeachLastLevel ? BeachRangedPercent : 100u;
+		}
+
+		// The last level the beach's weak archers occupy.
+		private const uint BeachLastLevel = 5;
+
+		// The beach archers' share of a melee hit, from the 119 well-sampled hits above.
+		private const uint BeachRangedPercent = 19;
 
 		// Retail's level-gap penalty: a mob well below the player barely scratches them, and the drop is a cliff rather
 		// than a slope - full damage out to a five-level gap, then two steps to a ~0.11 floor that holds all the way
@@ -709,7 +714,7 @@ namespace Faolan.GameServer.Combat
 		// would be inventing, and a mob a few levels up one-shotting a player is the expensive direction to be wrong in.
 		//
 		// Two archetypes sit off this table and neither is evidence against the gap curve: ranged mobs far below it
-		// (`Poacher Marksman` 0.17 at gap 0, modelled as `RangedPercent`), and a pair of true outliers far above it -
+		// (`Poacher Marksman` 0.17 at gap 0, modelled as `RangedPercentAt`), and a pair of true outliers far above it -
 		// `Black Ring Assassin` at 45x (`Normalset` 13, 3.15M health) and `Gaud Guardsman` at 24x (`Normalset` 32,
 		// 30.5M health, a city guard). Both outliers carry a large `Normalset` and a health pool two orders up, the
 		// shape a skull-tier creature has; neither is modelled.

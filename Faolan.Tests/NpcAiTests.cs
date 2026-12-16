@@ -750,26 +750,37 @@ namespace Faolan.Tests
 			Assert.InRange(actual / (double)line, low, high);
 		}
 
-		// A mob that shoots deals about a fifth of what one that swings does, and the factor is independent of
-		// the level gap. Pinned to the three well-sampled bow templates (`Poacher Marksman` 8758 at 0.17 over 31
-		// hits, 13961 at 0.18 over 18, `Bat Pict Archer` 937 at 0.21 over 70 - all at gap 0-1, where the per-level
-		// curve itself is verified).
+		// A beach archer deals about a fifth of what a melee mob of the same level does. Pinned to the three
+		// well-sampled bow templates (`Poacher Marksman` 8758 at 0.17 over 31 hits, 13961 at 0.18 over 18, `Bat Pict
+		// Archer` 937 at 0.21 over 70 - all level 2-4, at gap 0-1). The ratio is asserted on the wire curve: in display
+		// units the floor of 1 swallows it.
 		[Theory]
-		[InlineData(20u, 20u)]
-		[InlineData(40u, 40u)]
-		[InlineData(80u, 80u)]
-		[InlineData(75u, 80u)] // and it composes with the level gap rather than replacing it
-		public void ARangedMob_DealsAboutAFifthOfAMeleeOneOfTheSameLevel(uint npcLevel, uint playerLevel)
+		[InlineData(2u)]
+		[InlineData(3u)]
+		[InlineData(5u)]
+		public void ABeachArcher_DealsAboutAFifthOfAMeleeMob(uint level)
 		{
-			var melee = CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel);
-			var ranged = CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel, true);
+			var melee = CombatResolver.NpcAttackDamageWire(level, level);
+			var ranged = CombatResolver.NpcAttackDamageWire(level, level, true);
 
 			Assert.InRange((double)ranged / melee, 0.15, 0.25);
 		}
 
-		// The ratio cannot hold at the bottom of the range, and that is the floor doing its job rather than the
-		// factor failing: a level-3 archer's fifth is 0.57 of a display point, and a hit that lands for 0 reads as a
-		// miss. So the low levels are asserted as "still lands, still softer than a swing" instead.
+		// Above the beach an archer hits like a swing (`--report npc-hit-levels`: 1.5-2.0x the line at levels 6-40,
+		// where melee is 1.3-1.8x). The beach factor applied everywhere made every archer a 1-point hit.
+		[Theory]
+		[InlineData(6u, 6u)]
+		[InlineData(10u, 12u)]
+		[InlineData(20u, 20u)]
+		[InlineData(80u, 80u)]
+		[InlineData(75u, 80u)] // and it composes with the level gap rather than replacing it
+		public void AnArcherAboveTheBeach_HitsLikeAMeleeMob(uint npcLevel, uint playerLevel)
+		{
+			Assert.Equal(CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel), CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel, true));
+		}
+
+		// A low-level archer still lands: a level-3 archer's fifth is 0.57 of a display point, and a hit that lands
+		// for 0 reads as a miss.
 		[Theory]
 		[InlineData(1u)]
 		[InlineData(2u)]

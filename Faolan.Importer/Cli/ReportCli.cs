@@ -720,6 +720,11 @@ namespace Faolan.Importer.Cli
 				DotDamage(ctx.Captures);
 				return 0;
 			}),
+			new("npc-hit-levels", "Every NPC hit on a player, melee/ranged and spell, by attacker template, attacker level and the victim's level at that moment - the evidence for the NPC damage curve's level-gap and ranged terms.", Needs.Captures, async ctx =>
+			{
+				NpcHitLevels(ctx.Captures);
+				return 0;
+			}),
 			new("npc-generic-stats", "", Needs.Captures, async ctx =>
 			{
 				NpcGenericStats(ctx.Captures);
