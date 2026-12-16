@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -5,7 +6,10 @@ using Faolan.Core.Database;
 using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Codecs.FullCharSnapshot;
+using Faolan.Core.Network.Codecs.Spawn;
 using Faolan.Core.Network.Protocol;
+using Faolan.Importer.Extractors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -27,12 +31,24 @@ namespace Faolan.Importer.Captures
 	///     session-volatile and recycled - the same handle in two captures is two different creatures, so pooling ticks
 	///     across captures would splice unrelated trains and invent gaps that were never observed. Pooling the resulting
 	///     gaps across captures is safe: a gap is a duration.
+	///     <para>
+	///         An NPC's tick scales with its level, so the ticks an NPC landed on a player are also reduced to a rate per
+	///         caster level (Spell.DotDeltaPerLevel): the caster's level comes from its spawn in the same capture, and the
+	///         victim is a player when it received a FullPlayerCharacter snapshot. See <see cref="RateMinCasterLevel" />.
+	///     </para>
 	/// </remarks>
 	public static class CaptureStatDamageImporter
 	{
 		private const uint StatDamageSubOpcode = StatDamageCodec.Opcode;
 
 		private const long TicksPerSecond = 10_000_000;
+
+		/// <summary>
+		///     The lowest caster level whose ticks enter the per-level rate. The level 1-4 beach mobs tick far under the
+		///     line the rest of the corpus follows (Ripper Volley: 8 wire at level 3 where the line gives ~75), and a
+		///     tick of 1 is a floor, not a measurement, so both are left out.
+		/// </summary>
+		internal const uint RateMinCasterLevel = 5;
 
 		public static async Task<(int Spells, int Updated, int Intervals)> ImportAsync(IDatabaseContext db, IReadOnlyList<IReadOnlyList<CapturedPacket>> captures,
 			ILogger? logger = null)
@@ -44,13 +60,25 @@ namespace Faolan.Importer.Captures
 			// spellId -> every observed inter-tick gap, in seconds, pooled across captures.
 			var gaps = new Dictionary<uint, List<double>>();
 
+			// spellId -> every NPC-on-player tick divided by its caster's level, wire per level.
+			var rates = new Dictionary<uint, List<double>>();
+
 			var seen = 0;
 			foreach (var capture in captures)
 			{
 				// (spell, target, caster) -> the tick times of that one train, within this capture only.
 				var trains = new Dictionary<(uint Spell, uint Target, uint Caster), List<long>>();
+				var npcLevels = NpcLevels(capture);
+				var players = new HashSet<uint>();
 				foreach (var packet in capture)
-					TryRead(packet, deltas, types, trains, ref seen);
+				{
+					if (packet is { IsIirCarrier: true, SubOpcode: FullPlayerCharacterCodec.Opcode } && packet.Record.Length >= 12)
+						players.Add(packet.Record.ReadU32Be(8));
+
+					if (TryRead(packet, deltas, types, trains, ref seen) is { } tick && players.Contains(tick.Handle)
+					    && npcLevels.TryGetValue(tick.Caster, out var level) && level >= RateMinCasterLevel && tick.Delta < -1)
+						(rates.TryGetValue(tick.SpellBaseId, out var r) ? r : rates[tick.SpellBaseId] = []).Add((double)tick.Delta / level);
+				}
 
 				foreach (var (key, times) in trains)
 				{
@@ -97,6 +125,12 @@ namespace Faolan.Importer.Captures
 					changed = true;
 				}
 
+				if (rates.TryGetValue(spellId, out var perLevel) && Median(perLevel) is var rate && rate != 0 && spell.DotDeltaPerLevel != rate)
+				{
+					spell.DotDeltaPerLevel = rate;
+					changed = true;
+				}
+
 				if (changed)
 					updated++;
 			}
@@ -108,24 +142,51 @@ namespace Faolan.Importer.Captures
 			return (deltas.Count, updated, intervals);
 		}
 
-		private static void TryRead(CapturedPacket packet, Dictionary<uint, Dictionary<int, int>> deltas, Dictionary<uint, Dictionary<uint, int>> types,
+		/// <summary>The median of the per-level rates, rounded to a whole wire unit.</summary>
+		internal static int Median(List<double> values)
+		{
+			values.Sort();
+			var mid = values.Count / 2;
+			var median = values.Count % 2 == 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+			return (int)Math.Round(median, MidpointRounding.AwayFromZero);
+		}
+
+		// handle -> level, for every NPC the capture spawned.
+		private static Dictionary<uint, uint> NpcLevels(IReadOnlyList<CapturedPacket> capture)
+		{
+			var levels = new Dictionary<uint, uint>();
+			foreach (var e in NpcSpawnExtractor.Extract(capture))
+			{
+				if (e.Data is not { Length: >= 12 })
+					continue;
+
+				var spawnBody = e.Data[(12 + (int)e.Data.ReadU32Be(8))..];
+				if (SpawnBodyReader.TryReadCharacterMessage(spawnBody, out var read) && read.Message.Stats is { Level: > 0 } st)
+					levels[e.Handle] = st.Level;
+			}
+
+			return levels;
+		}
+
+		// The parsed tick, or null when the packet is not a StatDamageIIR naming a spell.
+		private static StatDamageIIR? TryRead(CapturedPacket packet, Dictionary<uint, Dictionary<int, int>> deltas, Dictionary<uint, Dictionary<uint, int>> types,
 			Dictionary<(uint Spell, uint Target, uint Caster), List<long>> trains, ref int seen)
 		{
 			try
 			{
 				var parsed = Rpc.Parse(packet.Bytes);
 				if (parsed.Method != (uint)GameAgentMethods.PassBlob)
-					return;
+					return null;
 
 				var inner = parsed.BodyReader().ReadArrayUInt32Length();
 				if (inner.Length < 65 || inner.ReadU32Be(0) != StatDamageSubOpcode)
-					return;
+					return null;
 
 				seen++;
 
 				var dmg = StatDamageCodec.Parse(inner);
 				if (dmg.SpellBaseId == 0 || dmg.Delta == 0)
-					return;
+					return null;
 
 				deltas.TryAdd(dmg.SpellBaseId, []);
 				deltas[dmg.SpellBaseId][dmg.Delta] = deltas[dmg.SpellBaseId].GetValueOrDefault(dmg.Delta) + 1;
@@ -135,10 +196,11 @@ namespace Faolan.Importer.Captures
 				var key = (dmg.SpellBaseId, dmg.Handle, dmg.Caster);
 				trains.TryAdd(key, []);
 				trains[key].Add(packet.Ticks);
+				return dmg;
 			}
 			catch
 			{
-				// not a parseable StatDamageIIR packet
+				return null; // not a parseable StatDamageIIR packet
 			}
 		}
 	}

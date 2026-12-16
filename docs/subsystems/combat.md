@@ -2292,6 +2292,17 @@ too hard — worse than an unconverted melee curve, which is bounded by the mob'
 constant that ignores both level and pool: `Rend` at −54/1.5s would empty a level-1 player's 88-point pool in three
 ticks, and the corpus reaches −258,352 (`Chill (Rank 5)`).
 
+**An NPC's tick scales with the NPC's level.** One spell's ticks span two orders of magnitude across the corpus
+(`--report dot-damage`, every NPC tick by spell, caster level and victim level): Ripper Volley ticks −8 wire from a
+level-3 beach archer, −276 at level 10, −537 at 20 and −878 at 30; Rend −8 at level 1, −186 at 12, −333 at 20. The
+victim's level moves it far less. `Spell.DotDelta` is the tick the corpus caught most, which for both is the beach's,
+so spent flat it ticked every Ripper Volley for the floor of 1. `Spell.DotDeltaPerLevel` is the median
+`delta / casterLevel` over the ticks an NPC of level 5 or more landed on a player (the level 1-4 beach mobs sit far
+under the line, ~2.7 per level for Ripper Volley against ~26 above it), harvested by the `dot-effects` module, and
+`BuffTickService.NpcDotEffect` spends `rate × npcLevel` for an NPC's cast. The rate only rescales a spell that is
+already a DoT: it is measured from every health record naming the spell, which for a spell with an instant hit
+includes that hit. A player's DoT keeps its captured tick.
+
 **What that delta does at the other end: it is the only field that moves a health bar.** The client's apply is
 `StatDamageIIR_t` vtable slot 2, `FUN_008d5960`, and its whole stat write is one line —
 

@@ -715,6 +715,11 @@ namespace Faolan.Importer.Cli
 				NpcDamageCensus(ctx.Captures);
 				return 0;
 			}),
+			new("dot-damage", "Every NPC spell tick by spell, caster level and victim level - how a captured damage-over-time delta scales with its caster (the evidence for BuffTickService's DoT scaling).", Needs.Captures, async ctx =>
+			{
+				DotDamage(ctx.Captures);
+				return 0;
+			}),
 			new("npc-generic-stats", "", Needs.Captures, async ctx =>
 			{
 				NpcGenericStats(ctx.Captures);
