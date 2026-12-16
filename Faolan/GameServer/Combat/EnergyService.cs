@@ -207,23 +207,28 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		/// <remarks>
 		///     <para>
-		///         Retail answers every captured press (33 of them) with the same four messages in one frame: the sprint bar
-		///         at the new energy, the energy record, <c>DispatchLockTemplate</c> 4931272 for 30 s, and the cost record.
-		///         The client then usually starts sprinting by itself (<c>SetSprintInputState 01 01</c> within ~0.3 s), which
-		///         <see cref="TrackSprintEnergy" /> grants, so the run-speed half of Dash needs nothing from here
+		///         Retail answers 58 of the 63 captured presses in one frame: the sprint bar at the new energy, the energy
+		///         record, <c>DispatchLockTemplate</c> 4931272 for 30 s, and the cost record. The client then usually starts
+		///         sprinting by itself (<c>SetSprintInputState 01 01</c> within ~0.3 s), which <see cref="TrackSprintEnergy" />
+		///         grants, so the run-speed half of Dash needs nothing from here
 		///         [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 34726-34736].
+		///     </para>
+		///     <para>
+		///         The energy delta is the change applied, <c>min(max / 3, max - current)</c>, and no energy record goes out
+		///         when that is 0. The 49 full gains (4620 of a 14000 pool, 4785 of 14500) never end at the max; the two
+		///         short ones both land exactly on it (+2989 and +1443 to 14000); and the 7 presses made at full energy carry
+		///         the sprint bar, the lock and the cost only, all three caster presses among them
+		///         [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frame 34726 and
+		///         NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 698]. The sprint bar is not
+		///         re-sent while the client regenerates, so the last bar before a press understates the energy it starts from.
 		///     </para>
 		///     <para>
 		///         The spell is per archetype, and its RDB record states both moves (<c>--report spell-tooltip</c>): Melee
 		///         Dash 4934961 "Renews 33 percent of Current Energy ... 33 percent Stamina", Caster Dash 4934960 the same
-		///         with "Removes 33 percent of Mana". The cost is a third of the pool's max: 11682 of a full 35400 stamina,
-		///         31185 of 94500, 7194 of 21800, and the energy gain is a third of the max at 9000 (2970, two casters)
-		///         and at 14000 from level 17 (4620). The energy delta is the whole third even where the pool caps it
-		///         (13981 + 2989 lands at 14000 with the delta still +2989).
-		///     </para>
-		///     <para>
-		///         [V0: a low-level melee character gains less than a third - 1445 at level 2 and 2989 at level 5 against a
-		///         14000 max - so the gain has a level term this does not model; it gives the full third at every level.]
+		///         with "Removes 33 percent of Mana". The cost is a third of the pool's max on every press, whether or not the
+		///         pool was full: 11682 of 35400 stamina, 31185 of 94500, 215259 of 652300 mana. No capture shows a caster
+		///         gaining energy (every caster press was at full energy), so a caster's energy record naming Caster Dash
+		///         follows the melee one by analogy.
 		///     </para>
 		/// </remarks>
 		public async Task Dash(INetworkClient client)
@@ -244,15 +249,17 @@ namespace Faolan.GameServer.Combat
 			_dashReadyAt[character.Id] = now + (long)(DashLockSeconds * TimeProvider.System.TimestampFrequency);
 
 			EnsureEnergyLoop(client);
-			var gain = session.EnergyMax * DashPercent / 100;
-			session.Energy = Math.Min(session.Energy + gain, session.EnergyMax);
+			// The change actually applied: a third of the max, cut by the cap. Retail sends no energy record when it is 0.
+			var gain = Math.Min(session.EnergyMax * DashPercent / 100, session.EnergyMax - Math.Min(session.Energy, session.EnergyMax));
+			session.Energy += gain;
 
 			var caster = ConanArchetypes.ArchetypeOf(character.Class) is ConanArchetype.Priest or ConanArchetype.Mage;
 			var spell = caster ? CasterDashSpellId : MeleeDashSpellId;
 			var level = (uint)character.Level;
 
 			await SendSprintBar(client, session.Energy);
-			await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.SelfSpell(character.Id, (uint)CharacterStatId.Energy, session.Energy, (int)gain, spell, level)));
+			if (gain > 0)
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.SelfSpell(character.Id, (uint)CharacterStatId.Energy, session.Energy, (int)gain, spell, level)));
 			await client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
 				GameCharInterfaceMethods.DispatchLockTemplate, s => s.WriteArray(LockTemplateCodec.Build(DashTemplateId, DashLockSeconds))));
 

@@ -467,20 +467,27 @@ until a capture of another class's dings lands.
 
 ## Dash (`0x4E6`)
 
-Every captured press (33 over 13 captures) draws the same four messages in one frame, all addressed to the player
+Retail answers 58 of the 63 captured presses in one frame, all addressed to the player
 [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 34726-34736]:
 
 1. `DispatchUpdateSprintbar` at the new energy.
-2. `StatDamageIIR` on `Energy` (0xF425C): the new energy, delta `+max/3`, spell Melee Dash 4934961 or Caster Dash
-   4934960, idx 1, magnitude the caster's level. The delta stays whole when the pool caps it (13981 + 2989 lands on
-   14000).
+2. `StatDamageIIR` on `Energy` (0xF425C): the new energy and the change applied, `min(max/3, max - current)`; spell
+   Melee Dash 4934961 or Caster Dash 4934960, idx 1, magnitude the caster's level. **No record goes out when the
+   change is 0**: the 7 presses made at full energy carry only the other three messages
+   [V2: NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 698]. The 49 full gains (4620 of a
+   14000 pool, 4785 of 14500) never end at the max, and the two short ones (+2989, +1443) both land exactly on it.
 3. `DispatchLockTemplate` 4931272 (the Dash ability), 30 s.
-4. `StatDamageIIR` on `StaminaCurrent` (soldiers, rogues) or `ManaCurrent` (priests, mages): delta `-max/3`, x100.
+4. `StatDamageIIR` on `StaminaCurrent` (soldiers, rogues) or `ManaCurrent` (priests, mages): delta `-max/3`, x100,
+   whether or not the pool was full.
 
-The client then usually asks to sprint by itself (`SetSprintInputState 01 01` within ~0.3 s), which the ordinary sprint
-path grants; that is the speed half of Dash. The spell records state both thirds (`--report spell-tooltip --report-arg
-4934961,4934960`). A melee character below level ~15 gains less than a third (1445 at level 2, 2989 at level 5,
-against a 14000 max): `[V0: the level term of Dash's energy gain]`.
+The sprint bar is not re-sent while the client regenerates, so the last bar before a press understates the energy it
+starts from; read the start energy off the energy record, not off that bar. The client then usually asks to sprint by
+itself (`SetSprintInputState 01 01` within ~0.3 s), which the ordinary sprint path grants; that is the speed half of
+Dash. The spell records state both thirds (`--report spell-tooltip --report-arg 4934961,4934960`). Every captured
+caster press was at full energy, so a caster's energy record naming Caster Dash follows the melee one by analogy.
+
+Four presses outside any visible lock get no answer at all, so retail refuses a press on some condition besides the
+30 s lock: `[V0: what else makes retail ignore a Dash press]`.
 
 ## Code
 

@@ -67,13 +67,13 @@ namespace Faolan.Tests
 			entity.Vitals = new EntityVitals { Health = 1000, MaxHealth = 1000, Mana = 600, MaxMana = 600, Stamina = 300, MaxStamina = 300 };
 			client.Session.EnergyLoopActive = true;
 			client.Session.EnergyMax = 9000;
-			client.Session.Energy = 9000;
+			client.Session.Energy = 4000;
 
 			await new EnergyService(null!, sim, NullLogger.Instance).Dash(client);
 
-			// Two casters in the corpus gain 2970, a third of 9000; the pool stays capped while the delta is whole.
+			Assert.Equal(4, client.Sent.Count);
 			var gain = StatDamageCodec.Parse(Body(client.Sent[1]));
-			Assert.Equal(9000u, gain.StatValue);
+			Assert.Equal(6970u, gain.StatValue);
 			Assert.Equal(2970, gain.Delta);
 			Assert.Equal(4934960u, gain.SpellBaseId);
 
@@ -82,6 +82,46 @@ namespace Faolan.Tests
 			Assert.Equal(-19800, cost.Delta);
 			Assert.Equal(402u, entity.Vitals.Mana);
 			Assert.Equal(300u, entity.Vitals.Stamina);
+		}
+
+		[Fact]
+		public async Task Dash_NearTheMax_SendsTheChangeApplied()
+		{
+			// 1-10 barbarian capture fr34726: Energy 14000 with delta +2989, so the press started at 11011.
+			var sim = TestWorld.Simulation();
+			var client = Place(sim, ConanClass.Barbarian, 5);
+			sim.PlayerWorldEntity(client)!.Vitals = new EntityVitals { Health = 1000, MaxHealth = 1000, Stamina = 354, MaxStamina = 354 };
+			client.Session.EnergyLoopActive = true;
+			client.Session.EnergyMax = 14000;
+			client.Session.Energy = 11011;
+
+			await new EnergyService(null!, sim, NullLogger.Instance).Dash(client);
+
+			var gain = StatDamageCodec.Parse(Body(client.Sent[1]));
+			Assert.Equal(14000u, gain.StatValue);
+			Assert.Equal(2989, gain.Delta);
+			Assert.Equal(14000u, client.Session.Energy);
+		}
+
+		[Fact]
+		public async Task Dash_AtFullEnergy_SendsNoEnergyRecord()
+		{
+			// The 7 captured presses at full energy (e.g. necromancer fr698) answer with the bar, the lock and the cost.
+			var sim = TestWorld.Simulation();
+			var client = Place(sim, ConanClass.Necromancer, 80);
+			sim.PlayerWorldEntity(client)!.Vitals = new EntityVitals { Health = 1000, MaxHealth = 1000, Mana = 6523, MaxMana = 6523 };
+			client.Session.EnergyLoopActive = true;
+			client.Session.EnergyMax = 9000;
+			client.Session.Energy = 9000;
+
+			await new EnergyService(null!, sim, NullLogger.Instance).Dash(client);
+
+			Assert.Equal(3, client.Sent.Count);
+			Assert.Equal(SprintBarCodec.Build(9000u), Rpc.Parse(client.Sent[0]).Body.ToArray());
+			Assert.Equal(LockTemplateCodec.Build(EnergyService.DashTemplateId, 30f), Rpc.Parse(client.Sent[1]).Body.ToArray());
+			var cost = StatDamageCodec.Parse(Body(client.Sent[2]));
+			Assert.Equal((uint)CharacterStatId.ManaCurrent, cost.StatId);
+			Assert.Equal(-215259, cost.Delta);
 		}
 
 		private static RecordingNetworkClient Place(WorldSimulation sim, ConanClass characterClass, ushort level)
