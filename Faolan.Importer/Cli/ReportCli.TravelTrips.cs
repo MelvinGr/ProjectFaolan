@@ -24,11 +24,11 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine($"travel-trips: {rows.Count} trip(s) harvested from {captures.Count} capture(s), "
 			                  + $"{rows.Select(r => r.Trip.NpcName).Distinct().Count()} distinct NPC(s).");
 			Console.WriteLine();
-			Console.WriteLine("npc                        map  cost   arrival                        capture");
+			Console.WriteLine("npc                        map  cost   arrival                        option  screen                                    capture");
 
 			foreach (var (capture, t) in rows.OrderBy(r => r.Trip.NpcName, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Trip.DestinationMapId))
 				Console.WriteLine($"{t.NpcName,-26} {t.DestinationMapId,4}  {(t.Cost?.ToString() ?? "-"),5}  "
-				                  + $"({t.ArrivalX,8:0.0},{t.ArrivalY,7:0.0},{t.ArrivalZ,8:0.0})  {capture[..Math.Min(46, capture.Length)]}");
+				                  + $"({t.ArrivalX,8:0.0},{t.ArrivalY,7:0.0},{t.ArrivalZ,8:0.0})  {t.OptionId,6}  {t.FromContentKey,-40}  {capture[..Math.Min(46, capture.Length)]}");
 		}
 	}
 }
