@@ -306,8 +306,9 @@ namespace Faolan.GameServer.World
 			if (debuffMs > 0)
 			{
 				// Attach the damage-over-time effect so the tick bleeds the player's health while the debuff is
-				// active - Rend at -8 per tick, and so on. Looked up by base spell id, the wire id shifted right by 8.
-				var (dotDelta, dotType, dotIntervalMs) = await _buffTicks.DotEffect(spell.SpellId >> 8);
+				// active, scaled by this NPC's level as retail's is. Looked up by base spell id, the wire id shifted
+				// right by 8.
+				var (dotDelta, dotType, dotIntervalMs) = await _buffTicks.NpcDotEffect(spell.SpellId >> 8, npc.Level);
 				target.ActiveBuffs[spell.SpellId] = new ActiveBuff(spell.SpellId, npc.Handle, DateTimeOffset.UtcNow, debuffMs / 1000f)
 				{
 					DotDelta = dotDelta,

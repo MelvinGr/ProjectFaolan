@@ -39,9 +39,9 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		private const double DotTickSeconds = 2.0;
 
-		// The damage-over-time effect of each base spell, looked up once and reused so the per-cast NPC path does not
-		// hit the database. A delta of 0 means the spell is not a DoT.
-		private readonly ConcurrentDictionary<uint, (int Delta, uint Type, uint IntervalMs)> _dotEffects = new ConcurrentDictionary<uint, (int Delta, uint Type, uint IntervalMs)>();
+		// The damage-over-time columns of each base spell, in wire units, looked up once and reused so the per-cast NPC
+		// path does not hit the database. A delta of 0 means the spell is not a DoT.
+		private readonly ConcurrentDictionary<uint, (int WireDelta, int WirePerLevel, uint Type, uint IntervalMs)> _dotEffects = [];
 
 		// The last aura application per (holder, buff, area). See TickAuras for why it is not WorldEntity.LastDotTick;
 		// the holder is in the key because a mob can carry an area-emitting debuff, so two entities holding the same
@@ -65,19 +65,42 @@ namespace Faolan.GameServer.World
 		///         wire and rewriting it would make the provenance unreadable.
 		///     </para>
 		///     <para>
-		///         The magnitude is floored at 1 rather than truncated, so a small DoT still does something:
-		///         <c>Rend</c>'s -54 is 0 under integer division, and a debuff that ticks for nothing reads as broken
-		///         rather than scaled. The sign is preserved, so a heal-over-time floors at +1 by the same rule.
+		///         The magnitude is rounded and floored at 1, so a small DoT still does something: a level-1 <c>Rend</c>
+		///         ticks 8 wire, under one displayed point, and a debuff that ticks for nothing reads as broken rather
+		///         than scaled. The sign is preserved, so a heal-over-time floors at +1 by the same rule.
 		///     </para>
 		/// </remarks>
-		private static int DisplayDotDelta(int wireDelta)
+		internal static int DisplayDotDelta(int wireDelta)
 		{
 			if (wireDelta == 0)
 				return 0;
 
-			var scaled = wireDelta / (int)CharacterStatId.HealthMax.GetScale();
+			var scaled = (int)Math.Round(wireDelta / (double)CharacterStatId.HealthMax.GetScale(), MidpointRounding.AwayFromZero);
 
 			return scaled != 0 ? scaled : Math.Sign(wireDelta);
+		}
+
+		/// <summary>
+		///     The per-tick delta of a DoT an NPC of <paramref name="casterLevel" /> casts, in display units: the spell's
+		///     captured rate per caster level where it has one, its one captured tick otherwise.
+		/// </summary>
+		/// <remarks>
+		///     Retail scales an NPC's tick with the NPC's level (<c>--report dot-damage</c>; <c>Spell.DotDeltaPerLevel</c>):
+		///     Ripper Volley ticks 0.08 from a level-3 beach archer and 8.78 from a level-30 one. The single
+		///     <c>Spell.DotDelta</c> is whichever tick the corpus caught most - for Ripper Volley the beach's - so spent
+		///     on its own it ticks every Ripper Volley in the world for the floor of 1.
+		///     <para>
+		///         The rate only rescales a spell that is already a DoT (<c>DotDelta</c> non-zero): it is measured from
+		///         every health record naming the spell, which for a spell with an instant hit includes that hit, so the
+		///         rate alone does not make a spell tick.
+		///     </para>
+		/// </remarks>
+		internal static int NpcDotDelta(int wireDelta, int wirePerLevel, uint casterLevel)
+		{
+			if (wireDelta == 0)
+				return 0;
+
+			return DisplayDotDelta(wirePerLevel != 0 && casterLevel > 0 ? wirePerLevel * (int)casterLevel : wireDelta);
 		}
 
 		private readonly ICatalogRepository _database;
@@ -108,15 +131,29 @@ namespace Faolan.GameServer.World
 		// of mobs mid-fight, never the world.
 		private readonly ConcurrentDictionary<uint, WorldEntity> _buffedEntities = new ConcurrentDictionary<uint, WorldEntity>();
 
+		/// <summary>The damage-over-time effect of a spell a player cast: its captured tick, in display units.</summary>
 		public async Task<(int Delta, uint Type, uint IntervalMs)> DotEffect(uint baseSpellId)
+		{
+			var dot = await DotColumns(baseSpellId);
+			return (DisplayDotDelta(dot.WireDelta), dot.Type, dot.IntervalMs);
+		}
+
+		/// <summary>The damage-over-time effect of a spell an NPC of <paramref name="casterLevel" /> cast; see <see cref="NpcDotDelta" />.</summary>
+		public async Task<(int Delta, uint Type, uint IntervalMs)> NpcDotEffect(uint baseSpellId, uint casterLevel)
+		{
+			var dot = await DotColumns(baseSpellId);
+			return (NpcDotDelta(dot.WireDelta, dot.WirePerLevel, casterLevel), dot.Type, dot.IntervalMs);
+		}
+
+		private async Task<(int WireDelta, int WirePerLevel, uint Type, uint IntervalMs)> DotColumns(uint baseSpellId)
 		{
 			if (_dotEffects.TryGetValue(baseSpellId, out var cached))
 				return cached;
 
 			var spell = await _database.GetSpell(baseSpellId);
-			var effect = (DisplayDotDelta(spell?.DotDelta ?? 0), spell?.DotType ?? 0, spell?.DotIntervalMs ?? 0);
-			_dotEffects[baseSpellId] = effect;
-			return effect;
+			var dot = (spell?.DotDelta ?? 0, spell?.DotDeltaPerLevel ?? 0, spell?.DotType ?? 0, spell?.DotIntervalMs ?? 0);
+			_dotEffects[baseSpellId] = dot;
+			return dot;
 		}
 
 		public async Task TickBuffExpiry(Zone zone)
