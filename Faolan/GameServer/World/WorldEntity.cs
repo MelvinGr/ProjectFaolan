@@ -660,6 +660,13 @@ namespace Faolan.GameServer.World
 		public bool InScene { get; set; }
 
 		/// <summary>
+		///     The NPC's death is scripted rather than a kill, and its corpse leaves no loot bag: the corpse sequence skips the
+		///     drop and keeps its fade and quit. Retail's volcano eruption victims die by script and leave no bag
+		///     (no <c>LootBagFullUpdateIIR</c> between their deaths at f104296-105464 and f105741).
+		/// </summary>
+		public bool DropsNoLoot { get; set; }
+
+		/// <summary>
 		///     A cutscene's actor the scene has taken out of view before its end (QuestCutsceneService, <c>SceneQuit</c>):
 		///     it stays held, and no viewer is streamed it again, until the scene ends and releases it.
 		/// </summary>
@@ -1173,7 +1180,11 @@ namespace Faolan.GameServer.World
 			// The bag is dropped on the first tick after death rather than waiting out any delay - retail spawns it in
 			// the death's own packet burst, and a 10 Hz tick is the closest this side can get to that.
 			if (_corpseStage < CorpseStage.Drop)
-				return _corpseStage = CorpseStage.Drop;
+			{
+				_corpseStage = CorpseStage.Drop;
+				if (!DropsNoLoot)
+					return CorpseStage.Drop;
+			}
 
 			if (_corpseStage < CorpseStage.Fade && _corpseAge >= CorpseFadeSeconds)
 				return _corpseStage = CorpseStage.Fade;

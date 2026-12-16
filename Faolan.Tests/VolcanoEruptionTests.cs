@@ -1,7 +1,9 @@
 using System.Linq;
+using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
@@ -130,12 +132,29 @@ namespace Faolan.Tests
 			Assert.EndsWith(Hex(VolcanoEruptionService.BuildBurnTick(Player, player.Vitals.Health, amount, 21)), Hex(sent));
 		}
 
-		// A victim's body goes as any corpse's: the Character-class fade, then the quit.
+		// A victim's body goes as any corpse's: the Character-class fade the corpse sequence sends, then the quit.
 		[Fact]
 		public void AVictimsBody_FadesAndQuitsAsACorpse()
 		{
-			Assert.Equal(BodyFade, Hex(VolcanoEruptionService.BuildVictimFade(MercenaryVictim)));
+			Assert.Equal(BodyFade, Hex(N3ToClientFadeCodec.Build(EntityClass.Character, MercenaryVictim, WorldEntity.CorpseFadeAnimationSeconds)));
 			Assert.Equal(BodyQuit, Hex(N3ToClientQuitCodec.Build(MercenaryVictim, 0x01F6CB2B)));
+		}
+
+		// A victim dies by script and leaves no bag: its corpse skips the drop and keeps the fade and the quit, on the
+		// ordinary corpse clock.
+		[Fact]
+		public void AVictimsCorpse_DropsNoLoot()
+		{
+			var victim = WorldEntity.ForNpc(MercenaryVictim, VolcanoEruption.MapId, Vector3.Zero, Quaternion.Identity, "Mercenary of Acheron", EntityVitals.FromMax(80, 0, 80));
+			victim.Route.NoRespawn = true;
+			victim.DropsNoLoot = true;
+			victim.Vitals!.Health = 0;
+			victim.MarkDead();
+
+			Assert.Null(victim.TickCorpse(0.1));
+			Assert.Null(victim.TickCorpse(WorldEntity.CorpseFadeSeconds - 1.0));
+			Assert.Equal(CorpseStage.Fade, victim.TickCorpse(1.0));
+			Assert.Equal(CorpseStage.Quit, victim.TickCorpse(WorldEntity.CorpseQuitDelaySeconds));
 		}
 
 		// The emote lands 3.25 s before the death on every captured victim.
