@@ -331,8 +331,13 @@ the fold or the append keeps one, and every player is walked down it.
 
 `ConversationEdge.ConditionArchetype`, `ConditionRace` and `ConditionSex` gate a branch on the player
 (`RdbDialoguePlayerGateImporter`, the opt-in `rdb-dialogue-player-gates` module). A screen is for one kind of player
-when every answer it offers bar *"Goodbye"* carries a tag of one kind naming one value - the four archetypes, the four
-races (a combined *[STYGIAN/AQUILONIAN]* gates one branch per race) or the two sexes. Each branch into it is gated on
+when it offers at least one answer tagged for a player and every tagged answer names the same one - one of the four
+archetypes, the four races (a combined *[STYGIAN/AQUILONIAN]* gates one branch per race) or the two sexes. Its untagged
+answers are everyone's, but another player is served the screen without the tagged answer, which is a different screen:
+Turach's *"That's piss-poor Stygian work"* (`2820`) offers *"[STYGIAN]You mock Stygian iron?"* (`17310`) beside its two
+common answers to a Stygian only (a Herald of Xotli capture, frame 5936), and only the common two to a Cimmerian barbarian,
+ranger and bear shaman and an Aquilonian necromancer (frames 22542, 17422, 3907 and 1171 of their captures). A screen
+with an answer whose text cannot be read is never gated, since that tag is unknown. Each branch into it is gated on
 that value, and a gated screen no branch reaches is wired beside its sibling, the screen with the same lines from the
 same NPC gated on another value of the same kind. The tag is the evidence, never the capture's character: the designers
 also tag answers by quest (*[ROGUE DESTINY QUEST I]*), level band and object held, and those stay the quest gates'
