@@ -289,6 +289,14 @@ namespace Faolan.GameServer.Session
 					s => s.WriteArrayUInt32Length(startFixed3d)));
 			}
 
+			// The playfield's own client script group, which retail starts in the entry stream (MapEntryScriptGroups).
+			if (MapEntryScriptGroups.ForMap(client.Session.Character.MapId) is { } entryGroup)
+			{
+				var startGroup = QuestCutsceneService.BuildScriptGroupStart(instance, entryGroup);
+				await client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, Endpoints.Endpoint(RpcInterfaces.GameInterfaceType, instance), GameInterfaceMethods.DispatchPassBlob,
+					s => s.WriteArrayUInt32Length(startGroup)));
+			}
+
 			if (Global.EnableTutorialOverlay)
 			{
 				await client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, Endpoints.Endpoint(RpcInterfaces.GameInterfaceType, instance), GameInterfaceMethods.DispatchPassBlob,

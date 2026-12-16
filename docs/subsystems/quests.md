@@ -1136,6 +1136,122 @@ The Traitor's "Eavesdrop on Quesado" (11179, goal 1767) is the second scene, fro
   starts the server stops the player and turns them toward the alley, and 3.24 s after the client's "Leave" the
   two leave the player's view (`UlricAndQuesadoCutsceneTests`).
 
+Visions (11186, goal 1774 "Talk to Nadini") is the third, from a level 20-21 barbarian capture, frames 86042-86308;
+its token is `playorskip(30)|nadinivision(5)|NadiniFix`. A dialogue answer asks it, and the dialogue goes on around
+it:
+
+- **A dialogue answer asks it.** Picking "What do the gods whisper, prophetess?" (LDB 50001:5654) on Nadini's screen
+  3331887555 does not serve the next screen. Retail starts client script group 3272998 instead, 76 ms after the pick;
+  the client answers with the `ScriptMessage` "NadiniVisionsStarted", and the question goes out 76 ms after that.
+  The catalog row's `SceneDialogueTrigger` names the screen, the option, the script group and that cue. The listener
+  offers every `KnubotAnswer` to `QuestCutsceneService.TryStartFromDialogue` first, which takes it only while the
+  quest is active; otherwise the conversation serves the answer as usual. The same option on another of her screens
+  (734490884) asks nothing.
+- **The answer solves nothing.** Goal 1774 is solved by the dialogue, on a later Nadini screen's `{resolvegoal}`,
+  86 s after the answer, so the row sets `SolvesGoalOnAnswer` off and the scene starts straight from the answer.
+- **The dialogue waits in its open window.** Retail sends no line for the pick and never closes the window. 0.091 s
+  after the client's "NadiniVisionsCamDone" it sends the next screen's answers ("Strom found the medallion." /
+  "Goodbye!", node 3816096916) as an AnswerList alone. `SceneResumeDialogue` serves that node through
+  `ConversationService.ResumeInOpenWindow`, with no window-open and no camera shot; the service gets that one
+  operation as a bound seam where `ConversationService` is registered.
+- **An actor comes from its type.** Nadini is a placed actor: she is turned, handed to the client script as the
+  entity parameter of the `ScriptMessage` "StartVisionsAction" (`50000:<handle>` in the message's id pair), and left
+  where the scene turned her (`ReturnsActorsHome` off). Strom has no placement. `SceneSpawn` builds him from his type
+  (14163) at the captured spot 5.095 s after the answer (`NpcBroadcaster.SpawnSceneActor`), sends him to the scene's
+  player alone, and numbers his behaviour records from 1 as retail does for a new dynel. His BccAction 41413 and the
+  `ScriptMessage` "StromInfo" naming him follow. On "NadiniVisionsStromWalk" he plays emote 167861 7.088 s later;
+  `SceneQuit` quits him 0.080 s after "NadiniVisionsKillStrom".
+- **The player is dismounted** (`ScenePlayerDismount`, a `StatUpdate` of Mount 0) 0.085 s after the answer, and 10.089 s
+  after "NadiniVisionsCamDone" the `ScriptMessage` "StopNadinisVisionsBGM" ends the scene's music and the scene.
+- **No capture holds a Skip.** A Skip, or a Play whose actor is not free, runs the row's `SkipSteps` at once: the
+  dialogue's next answers and the music's stop, the two things the client is otherwise left waiting on. Both are
+  inferred.
+
+Every record but one is byte-exact against the capture (`VisionsCutsceneTests`). Strom's spawn is retail's except for
+its pre-IIR block, which every NPC spawn built from columns carries as the generic scaffold; the resumed AnswerList
+is the conversation's own construction.
+
+For the King's "Replace virgin blood with Casilda's" (12564, goal 3758) is the fourth scene, on Tortage Volcano (4015):
+a level 20-21 barbarian capture, frames 101208-102454, token `playorskip(28)|artifactused(3)|TheVolcanoControllScript`.
+It differs from the first two in four ways:
+
+- **It asks on a use, not a reach.** Retail asked 16 ms after echoing the use of the blood supply (world object
+  2249715934), with nothing of the object's own action in between. The catalog row names the object
+  (`QuestCutscene.TriggerWorldObjectId`). `BehaviorService`'s use path hands the use to
+  `QuestProgressionService.TryAskUseObjectCutscene` while the goal is open, and the use then does nothing else, neither
+  sending the player through the object (its row is a zone line) nor opening it. The goal's row is typed ReachArea with
+  its pin on the supply, so `LoadReachGoals` skips a goal whose scene is asked on a use.
+- **No script is started and no actor is named to one.** The volcano's client script group runs from zone entry. The
+  server answers its eight cues (GoHide, MoveBack, AltarDance, FirstEruption, LateralRivers, UpRiver, SecondEruption,
+  DownOnPlayer) and hands it Mithrelle in a `ScriptMessage` that carries her handle as an entity param ("PlayerHide",
+  `SceneActorMessage`).
+- **The player is an actor.** On the answer the server puts the player through a stance `Transition` (48898) and leaves
+  its substate 0.53 s later, sends `StatUpdate` Mount 0 (`SceneDismount`), then `SetPos`es them on the scene's spot as
+  the script switches to them ("PlayerSwitch"). From the cues on, the player is walked (MoveTask on their own handle),
+  set down again and given behaviours 41413/41414, numbered from the session's command counter.
+- **The volcano erupts in particles.** Fourteen `GameActionList` StartParticleEffect actions (0xCFF6,
+  `StartParticleEffectActionCodec`), each a constructed action with a live instance id, carry an effect name and a
+  world point in hundredths of a unit. They are replayed at retail's points, which differ between the two volleys of
+  the same effects, so the region script draws them. Mithrelle leaves the player's view on SecondEruption
+  (`SceneQuit`). She stays held and out of view (`WorldEntity.SceneQuit`) until the scene ends 7 s after
+  DownOnPlayer, when the client's camera hands back (`VolcanoCutsceneTests`).
+
+### A dialogue answer can play a scene
+
+Kira's Crypt (10223) has a scene with no question. Goal 317, "Investigate the crypt", is typed ReachArea, but retail
+does not solve it at the crypt. It solves it when the player answers Raboz (type 5102) "I will." on screen 15532. In
+the same burst retail sends the scry event "CutHand" to Raboz, the goal's completion, the knubot close, and client
+script group 1109669 (one capture on map 4565, frames f63750-f63860). The catalog row carries this as
+`SceneDialogueTrigger` (NPC type, screen id, event string):
+
+- **Reaching the crypt only arms the scene.** `TryAsk` stores the run on the session and asks nothing. The player can
+  still reach the goal by the answer from any distance.
+- **The answer plays it.** `ConversationService` asks `QuestProgressionService.DialogueSceneFor` whether the screen it
+  serves is a scene trigger with the goal still open. If it is, the screen's close-window record is held back, and
+  `PlayDialogueScene` sends the scry event (`ScryEventActionCodec`), solves the goal and starts the timeline. If the
+  cast cannot be held, the close goes out and nothing plays.
+- **The client's cinematic paces it.** The client answers the script group with `CinematicTransition` 1 and later 0.
+  `QuestCutsceneService.OnCinematic` turns these into the cues `<cinematic enter>` and `<cinematic leave>`, ahead of the
+  listener's login-time handling of the same message. That handling stays login-only. Each cue fires once and has a
+  fallback (6 s after the answer, 25.6 s after the enter).
+- **The demon shows from the goal, not the quest.** Glath-Gorleg (5101) and Raboz are both staged for quest 10223,
+  but retail spawns the demon only after the answer. The actor's `ShowsFromGoal` flag sets
+  `WorldEntity.ShowFromGoalId`, and the viewer must have the goal solved (`PlayerKnowledge.SolvedSceneGoalIds`,
+  loaded by `QuestMarkerResolver` with the active quests). The gate hides the demon from aggro as well as from view.
+- **The scene's steps:**
+  - the crypt opens (`object_open` and the kd-tree, to the scene's player only);
+  - "RabozCamera1", "RabozCamera2" and "CryptDone" are sent as `ScriptMessage`s;
+  - Raboz drops to raw health 1, with no damage;
+  - the demon runs out, transitions, looks at Raboz, closes on him and swings (an unarmed swing whose result block
+    carries no damage);
+  - on the leave cue Raboz dies by script, with no loot and no kill credit. The emote abort, the death pose and the
+    death behaviour go out together, and the demon is released hostile toward the player.
+
+Every record is byte-exact against the capture (`KirasCryptCutsceneTests`). A walk with no closing turn ends in a
+bare-position step only where the row says so (`SceneWalk.EndsAtRest`). The demon's one-leg run has one, and the dock
+escort's two-leg walks do not.
+
+### Quest camera paths
+
+The ship Naglfar's "Tug the winch on the crane" (10293, goal 406) is not a Play/Skip scene. Using the crane plays a
+camera path, and the goal follows once the path has run. Two own uses and one bystander's (a level 10-13 capture,
+frames 90419-90457, and a level 5-10 capture, frames 76447-76517) agree:
+
+- **The use triggers it, not the marker.** The goal row is typed ReachArea, but in both captures the player stood
+  about 14 units from its marker for 4-8 s after the grant and nothing fired until the use.
+  `QuestCameraPathCatalog` owns the goal, so `LoadReachGoals` does not track it.
+- **In the use's own frame**, the crane plays `PlayActionAnim "action"` and a `GameActionListIIR` starts client
+  script 28395 (`questmodulelibraryclientside`) with `CameraPathName=NaglfarDropCrate;CameraPathDuration=8;`
+  `MessageName=PlayCameraPath;InstantTrigger=1`, framed on the player. Everyone who sees the crane gets both.
+- **The goal is a timer.** It is satisfied 8.05-8.10 s after the script starts, the path's duration. Nothing waits
+  on the client: its `CinematicTransition` pair brackets the camera on its side, and the leave comes about 0.9 s
+  after the goal. `BehaviorService` starts it on the use's begin phase (`TryStartCameraPath`), and
+  `WorldObjectService.PlayCameraPath` sends it (`QuestCameraPathTests`).
+
+The same script with the same path also turned up next to Captain Redrik's note (10163, goal 214). That was another
+player's crane use in view: retail sends the script to bystanders, framed on the user. Redrik's hand-in is dialogue
+and a trade, with no camera.
+
 ## Wiring is bootstrap-only
 
 The harvested goal carries the wire fields; the *server trigger* fields (`GoalType`, `TargetName`,

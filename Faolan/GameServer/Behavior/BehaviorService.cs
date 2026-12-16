@@ -13,6 +13,7 @@ using Faolan.Core.Network.Codecs.Economy;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Faolan.Core.Network.Server.ChatServer;
+using Faolan.Core.Progression;
 using Faolan.Core.Protobuf;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.Dialogue;
@@ -537,6 +538,19 @@ namespace Faolan.GameServer.Behavior
 			// is skipped, so a two-phase click cannot tick it twice. Only the begin phase says "It is locked".
 			if (interaction.WorldObjectId is { } objectiveObjectId)
 				await _questProgression.AdvanceUseObjectGoals(client, objectiveObjectId, announceLock: behaviorType == 0x0003);
+
+			// A use that plays a quest cutscene asks Play or Skip and does nothing else: For the King's blood supply is a
+			// zone-line row, and retail neither sent the player through it nor opened it (QuestCutsceneCatalog). Only the
+			// begin phase asks; the release phase of the same click finds the question already out and stops here too.
+			if (interaction.WorldObjectId is { } sceneObjectId && QuestCutsceneCatalog.ForUseObject(sceneObjectId).Any()
+			    && (behaviorType == 0x0003 ? await _questProgression.TryAskUseObjectCutscene(client, sceneObjectId) : client.Session.QuestCutscene != null))
+				return;
+
+			// A quest camera path (the Naglfar crane): its object animates and the client's camera script starts in the
+			// use's own frame, and the goal follows once the path has run (QuestCameraPathCatalog).
+			if (interaction.WorldObjectId is { } cameraObjectId && behaviorType == 0x0003 && QuestCameraPathCatalog.ForWorldObject(cameraObjectId) is { } cameraPath &&
+			    await _questProgression.TryStartCameraPath(client, cameraPath, work => _simulation.RunInZoneOf(client, work)))
+				await _worldObjects.PlayCameraPath(client, target, cameraPath);
 
 			// Using this object ends any escort it is the destination of. Retail's order is exactly this - both
 			// beach-to-city captures show the door use, then QuestGoal 12407/3544 1/1 and QuestIIR Active->Completed,

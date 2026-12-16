@@ -589,7 +589,10 @@ namespace Faolan.GameServer.World
 				// Casilda's captive pose replaces it), and it is walking behind the player afterwards, which the
 				// standing gate already covers. Retail does animate her, but on combat events near the player rather
 				// than on this self-timed rotation.
-				if (!entity.IsQuestEscortee && entity.Presentation.TickAmbientAnimation(deltaSeconds))
+				// Never for a quest scene's actor either: the scene's client script plays its emotes on the actor locally
+				// (For the King's `bccemote` 1576 and 1624 on Mithrelle), and an idle arriving mid-scene replaces them.
+				// Retail sends Mithrelle no emote in the whole capture of that scene.
+				if (!entity.IsQuestEscortee && !entity.InScene && entity.Presentation.TickAmbientAnimation(deltaSeconds))
 				{
 					if (!IsStanding(zone, entity))
 					{

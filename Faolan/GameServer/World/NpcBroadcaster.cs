@@ -1050,5 +1050,54 @@ namespace Faolan.GameServer.World
 			return MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.Position,
 				MoveTaskNodes.PatrolTimed(path, npc.Route.RouteSpeed, npc.Position, seconds, seconds)));
 		}
+
+		/// <summary>
+		///     Puts a quest cutscene's scene-only actor into the world for the scene's player: built from its type at the
+		///     scene's spot and facing, with no placement, and held by the scene (<see cref="WorldEntity.InScene" />) from
+		///     the start. Null when the player has left the world or the type has no stat core to build from.
+		/// </summary>
+		/// <remarks>
+		///     Sent straight to the player rather than left to the next interest pass, because the scene's next records
+		///     (a behaviour, the script message naming it) go out in the same beat and are <c>Known</c>-gated: retail sends
+		///     Strom's spawn, his BccAction and his StatUpdate in one frame (Visions, f86067). Nobody else is handed it: an
+		///     actor in a scene is visible only to a viewer who already has it.
+		/// </remarks>
+		public async Task<WorldEntity?> SpawnSceneActor(INetworkClient client, uint npcTemplateId, Vector3 position, Quaternion facing)
+		{
+			if (_sim.PlayerWorldEntity(client) is not { } player)
+				return null;
+
+			var npcType = await _database.GetNpcByTemplateId(npcTemplateId);
+			if (npcType?.StatCore == null)
+			{
+				_logger.LogWarning("Cutscene: actor type {Type} has no stat core to spawn from.", npcTemplateId);
+				return null;
+			}
+
+			var zone = _sim.World.ZoneForEntity(player);
+			var handle = _handles.Next();
+			var entity = WorldEntity.ForNpc(handle, player.MapId, position, facing, npcType.Name, EntityVitals.ForNpcType(EntityVitals.TypeMaxHealth(npcType.StatCore), npcType.StatCore),
+				npcType.TemplateId);
+			entity.InstanceId = player.InstanceId; // the player's instance - see SpawnPetForPlayer
+			entity.Level = npcType.StatCore.Level ?? 0;
+			entity.SpawnBody = NpcSpawnBuilder.BuildFromType(npcType, handle, position, facing, zone.PlayfieldToken);
+			entity.Route.NoRespawn = true;
+			entity.InScene = true;
+			entity.RestartBehaviorPhases();
+
+			zone.Add(entity);
+			if (player.Knowledge.Known.Add(handle))
+				await _broadcaster.SendWorldSpawn(client, entity);
+
+			_logger.LogInformation("Cutscene: spawned actor {Type} 0x{Handle:X8} for {Player}.", npcType.Name, handle, player.Name);
+			return entity;
+		}
+
+		/// <summary>A scene-only actor leaves the world: quit for everyone who has it, and gone from the zone.</summary>
+		public async Task RemoveSceneActor(WorldEntity actor)
+		{
+			await _broadcaster.BroadcastEntityDespawn(actor);
+			_sim.World.Remove(actor);
+		}
 	}
 }

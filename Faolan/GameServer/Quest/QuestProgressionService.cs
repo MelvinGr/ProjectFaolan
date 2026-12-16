@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.Quest;
@@ -197,9 +198,9 @@ namespace Faolan.GameServer.Quest
 			uint? finishing = null)
 		{
 			return Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId, includeDeliveries: includeDeliveries,
-				talkFilter: (def, goal) => finishing is { } next
+				talkFilter: (def, goal) => QuestCutsceneCatalog.ForGoal(goal.GoalId)?.DialogueTrigger == null && (finishing is { } next
 					? def.NextQuestId == next
-					: QuestProgress.IsDelivery(goal) || def.NextQuestId is not { } successor || grantedHere == null || !grantedHere.Contains(successor));
+					: QuestProgress.IsDelivery(goal) || def.NextQuestId is not { } successor || grantedHere == null || !grantedHere.Contains(successor)));
 		}
 
 		/// <summary>
@@ -313,6 +314,79 @@ namespace Faolan.GameServer.Quest
 		}
 
 		/// <summary>
+		///     Starts a quest camera path's goal clock: true when <paramref name="path" />'s goal is open for the player
+		///     and no run of it is already under way, in which case the goal is solved
+		///     <see cref="QuestCameraPath.DurationSeconds" /> from now on the player's zone loop. The caller plays the
+		///     path; see <see cref="QuestCameraPathCatalog" />.
+		/// </summary>
+		public async Task<bool> TryStartCameraPath(INetworkClient client, QuestCameraPath path, Func<Func<Task>, Task> onZoneLoop)
+		{
+			var characterId = client.Session.Character.Id;
+			if (!await GoalOpen(characterId, path.QuestId, path.GoalId) || await GoalSolved(characterId, path.QuestId, path.GoalId) ||
+			    !_cameraPathsRunning.TryAdd((characterId, path.GoalId), 0))
+				return false;
+
+			Task.RunAfter(TimeSpan.FromSeconds(path.DurationSeconds), () => onZoneLoop(async () =>
+			{
+				_cameraPathsRunning.TryRemove((characterId, path.GoalId), out _);
+				if (client.Session.Character?.Id == characterId)
+					await SolveGoal(client, path.GoalId);
+			}), _logger);
+			return true;
+		}
+
+		private async Task<bool> GoalOpen(uint characterId, uint questId, uint goalId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+				if (quest.QuestId == questId && def.Goals.Any(g => g.GoalId == goalId))
+					return true;
+
+			return false;
+		}
+
+		private async Task<bool> GoalSolved(uint characterId, uint questId, uint goalId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+				if (quest.QuestId == questId && def.Goals.FirstOrDefault(g => g.GoalId == goalId) is { } goal)
+					return await GoalProgressOf(characterId, quest, def, goal) >= GoalRequired(quest, def, goal);
+			return false;
+		}
+
+		/// <summary>
+		///     Asks the Play/Skip question of a cutscene played on using <paramref name="worldObjectId" />, when the player
+		///     holds that scene's goal open. True means the question is out (or already was): the use does nothing else.
+		/// </summary>
+		/// <remarks>
+		///     For the King's volcano scene: retail asks 16 ms after echoing the use of the blood supply, with nothing of
+		///     the object's own action between (a level 20-21 barbarian capture, frames 101215-101217), so the use neither
+		///     teleports nor opens. Once the goal is solved the object is an ordinary object again.
+		/// </remarks>
+		public async Task<bool> TryAskUseObjectCutscene(INetworkClient client, uint worldObjectId)
+		{
+			var character = client.Session.Character;
+			if (character == null)
+				return false;
+
+			foreach (var scene in QuestCutsceneCatalog.ForUseObject(worldObjectId))
+			{
+				foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+				{
+					var goal = def.Goals.FirstOrDefault(g => g.GoalId == scene.GoalId);
+					if (goal == null || await GoalProgressOf(character.Id, quest, def, goal) >= GoalRequired(quest, def, goal))
+						continue;
+
+					return await _cutscenes.TryAsk(client, scene.GoalId);
+				}
+			}
+
+			return false;
+		}
+
+		// The camera paths whose goal clock is running, by (character, goal): a second use of the crane meanwhile
+		// plays nothing.
+		private readonly System.Collections.Concurrent.ConcurrentDictionary<(uint, uint), byte> _cameraPathsRunning = new();
+
+		/// <summary>
 		///     The player's rank in the named faction, or null when that cannot be answered - which is the case while there
 		///     is no faction and reputation system.
 		/// </summary>
@@ -417,9 +491,19 @@ namespace Faolan.GameServer.Quest
 			{
 				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.ReachArea))
 				{
+					// A goal a camera path owns is solved when its path has run, never by walking near its marker.
+					if (QuestCameraPathCatalog.ForGoal(goal.GoalId) != null)
+						continue;
+
 					var required = GoalRequired(quest, def, goal);
 					if (await GoalProgressOf(characterId, quest, def, goal) >= required)
 						continue; // already reached
+
+					// A cutscene asked on the use of a world object is that use's to ask (TryAskUseObjectCutscene), never a
+					// spot's: For the King's goal row is typed ReachArea with its pin on the blood supply, which would ask
+					// as the player walked up to it.
+					if (QuestCutsceneCatalog.ForGoal(goal.GoalId) is { TriggerWorldObjectId: not null })
+						continue;
 
 					// A cutscene goal whose spot the server's region script measures asks there, in a sphere: the
 					// marker's circle would ask from the alley below or the roof above (QuestCutsceneCatalog).
@@ -488,6 +572,43 @@ namespace Faolan.GameServer.Quest
 					await SolveGoal(client, goal.GoalId);
 				}
 			}
+		}
+
+		/// <summary>
+		///     The scene a dialogue line of NPC type <paramref name="npcTemplateId" /> showing <paramref name="screenIds" /> starts,
+		///     when the player still has its goal open; null otherwise, and the line is an ordinary one.
+		/// </summary>
+		public async Task<QuestCutscene?> DialogueSceneFor(INetworkClient client, uint npcTemplateId, IEnumerable<uint> screenIds)
+		{
+			if (QuestCutsceneCatalog.ForDialogue(npcTemplateId, screenIds) is not { } scene || client.Session.Character is not { } character)
+				return null;
+
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+			{
+				if (def.Goals.FirstOrDefault(g => g.GoalId == scene.GoalId) is { } goal &&
+				    await GoalProgressOf(character.Id, quest, def, goal) < GoalRequired(quest, def, goal))
+					return scene;
+			}
+
+			return null;
+		}
+
+		/// <summary>
+		///     The line that starts <paramref name="scene" /> has been said: its scry event goes out on the NPC, the goal is
+		///     solved, and the scene plays. Retail's order, Kira's Crypt (frames 63750-63763): the line, <c>SendScryEvent</c>
+		///     <c>CutHand</c>, the goal's Satisfied and Advanced, the revealed demon, the script group.
+		/// </summary>
+		/// <param name="closeDialogue">The line's own window close, which the scene holds until the client's camera takes over.</param>
+		public async Task PlayDialogueScene(INetworkClient client, QuestCutscene scene, uint npcHandle, Func<Task> closeDialogue)
+		{
+			var dialogue = scene.Dialogue!;
+			await WorldIir.Send(client, QuestCutsceneService.BuildScryEvent(npcHandle, client.Session.Character.Id, dialogue.EventString, Faolan.Core.Network.Codecs.World.GameActionInstanceId.Next()));
+
+			await SolveGoal(client, scene.GoalId);
+			_outbound.InvalidateReachGoals(client); // the spot that armed it is spent
+
+			if (!_cutscenes.PlayFromDialogue(client, scene, closeDialogue))
+				await closeDialogue();
 		}
 
 		// The NPC standing on a reach goal's pin, if any.

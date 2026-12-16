@@ -660,6 +660,20 @@ namespace Faolan.GameServer.World
 		public bool InScene { get; set; }
 
 		/// <summary>
+		///     A cutscene's actor the scene has taken out of view before its end (QuestCutsceneService, <c>SceneQuit</c>):
+		///     it stays held, and no viewer is streamed it again, until the scene ends and releases it.
+		/// </summary>
+		public bool SceneQuit { get; set; }
+
+		/// <summary>
+		///     The scene goal a viewer must have solved before this NPC is streamed to them (<c>QuestCutsceneActor.ShowsFromGoal</c>);
+		///     null for none. Glath-Gorleg comes out of Kira's Crypt for a player only from Raboz's answer (goal 317) on:
+		///     retail streams Raboz within range of the player 20 s before it streams the demon, which arrives with the
+		///     goal's Satisfied (a level 21-22 barbarian capture, frame 63755).
+		/// </summary>
+		public uint? ShowFromGoalId { get; set; }
+
+		/// <summary>
 		///     Whether the player's weapon is drawn. The server draws it when a mob engages and sheathes it when the
 		///     player's last fight ends (<c>StanceService.DrawWeapon</c> / <c>SheatheWeapon</c>), and the client's own
 		///     draw/sheathe requests and the combat toggle update it, so a sheathe is sent only for a drawn weapon.
@@ -702,6 +716,13 @@ namespace Faolan.GameServer.World
 		// disagree in the captures: one hide-enter carries phase 5 with command id 3, and the Herald's pair runs
 		// phase 3/4 against command id 3/4. Only the stance records that carry the field advance it.
 		public uint NextBehaviorCommandId() => ++_behaviorCommandId;
+
+		/// <summary>
+		///     Numbers this entity's server-initiated behaviour records from 1, as retail does for a dynel it has just
+		///     created: the Visions scene's freshly spawned Strom runs tick 1 (his BccAction, f86067) then 2 (his emote,
+		///     f86201).
+		/// </summary>
+		public void RestartBehaviorPhases() => _behaviorPhase = 0;
 
 		private uint _behaviorCommandId = 2;
 
@@ -1038,8 +1059,13 @@ namespace Faolan.GameServer.World
 			// the first step runs, and the visibility refresh that completion runs would otherwise quit Arias and his
 			// escort from under the camera. Retail keeps them until the scene is over (a level 1-10 barbarian capture,
 			// frames 68384-68773: the other dock guards go at the answer, the four actors at the end).
+			if (InScene && SceneQuit)
+				return false;
 			if (InScene && viewer != null && viewer.Knowledge.Known.Contains(Handle))
 				return true;
+			// Not out yet: the viewer has not solved the scene goal that brings it.
+			if (ShowFromGoalId is { } fromGoal && (viewer == null || !viewer.Knowledge.SolvedSceneGoalIds.Contains(fromGoal)))
+				return false;
 			// Hidden once the viewer has completed the gating quest (e.g. Casilda after her escort is done) - but only from
 			// a viewer who does not already hold her. Her escort completes on the gate use, before her farewell, and the
 			// visibility refresh that completion runs would otherwise despawn her under her own window, leaving the

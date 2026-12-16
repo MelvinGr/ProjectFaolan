@@ -379,6 +379,12 @@ namespace Faolan.Core.Network
 	public sealed record QuestCutsceneRun(QuestCutscene Scene, IReadOnlyDictionary<string, uint> Actors)
 	{
 		public bool Playing => Actors.Count > 0;
+
+		/// <summary>
+		///     Whether the Play/Skip question has gone out. False only for a scene asked from a dialogue answer while its
+		///     client script is starting (<see cref="QuestCutscene.DialogueTrigger" />): no answer counts until it is asked.
+		/// </summary>
+		public bool Asked { get; init; } = true;
 	}
 
 	public sealed class NetworkClientSession : INetworkClientSession

@@ -11,10 +11,12 @@ using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Dialogue;
+using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
 using Faolan.Core.Protobuf;
 using Faolan.GameServer.Quest;
+using Faolan.GameServer.Wire;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
 
@@ -35,8 +37,30 @@ namespace Faolan.GameServer.Scripting
 	///         player logs out, so its actors are always released and sent home.
 	///     </para>
 	/// </remarks>
-	public sealed class QuestCutsceneService(WorldSimulation sim, IQuestOutbound quests, ILogger logger)
+	/// <param name="sceneActors">
+	///     Spawns and removes the scene-only actors (<see cref="SceneSpawn" />). Optional only so the tests that never spawn
+	///     one need not build it; the container always supplies it.
+	/// </param>
+	public sealed partial class QuestCutsceneService(WorldSimulation sim, IQuestOutbound quests, ILogger logger, NpcBroadcaster? sceneActors = null,
+		MountService? mounts = null)
 	{
+		// The scene-only actors each playing scene has spawned, by the scene's name for them. Written and read on the
+		// scene's zone loop only.
+		private readonly ConcurrentDictionary<QuestCutsceneRun, Dictionary<string, uint>> _spawned = new();
+
+		// Serves a conversation node into the dialogue window a scene held open: ConversationService's, bound when it is
+		// built, since the dialogue side already depends on this one (BindDialogueResume).
+		private Func<INetworkClient, uint, Task>? _resumeDialogue;
+
+		/// <summary>
+		///     Binds the one dialogue operation a scene needs, serving node N into the window it held open. Called once,
+		///     where the conversation service is registered.
+		/// </summary>
+		internal void BindDialogueResume(Func<INetworkClient, uint, Task> resumeDialogue)
+		{
+			_resumeDialogue = resumeDialogue;
+		}
+
 		/// <summary>
 		///     How far from an actor's placement the nearest live NPC of its type may be and still be that actor. The
 		///     nearest is taken, not the first in range: the Arias escort's three sentries stand about a unit apart.
@@ -65,8 +89,18 @@ namespace Faolan.GameServer.Scripting
 		/// </remarks>
 		public async Task<bool> TryAsk(INetworkClient client, uint goalId)
 		{
-			if (QuestCutsceneCatalog.ForGoal(goalId) is not { } scene)
-				return false;
+			if (QuestCutsceneCatalog.ForGoal(goalId) is not { } scene || scene.DialogueTrigger != null)
+				return false; // a dialogue answer asks that one (TryStartFromDialogue)
+
+			// A scene its NPC's dialogue starts is not solved by the spot: reaching it arms the scene, and the line solves
+			// the goal (PlayFromDialogue). Retail stood the player beside Kira's Crypt with goal 317 open until Raboz's
+			// "I will.".
+			if (scene.Dialogue != null)
+			{
+				client.Session.QuestCutscene ??= new QuestCutsceneRun(scene, ImmutableDictionary<string, uint>.Empty);
+				logger.LogInformation("Cutscene: {Player} reached goal {Goal}; '{Scene}' waits for its dialogue line.", client.Session.Character.Name, goalId, scene.Name);
+				return true;
+			}
 
 			if (client.Session.QuestCutscene is { Playing: true } playing)
 			{
@@ -78,6 +112,35 @@ namespace Faolan.GameServer.Scripting
 			client.Session.QuestCutscene = new QuestCutsceneRun(scene, ImmutableDictionary<string, uint>.Empty);
 			await WorldIir.Send(client, BuildQuestion(client.Session.Character.Id, scene));
 			logger.LogInformation("Cutscene: asked {Player} to play '{Scene}' (goal {Goal}).", client.Session.Character.Name, scene.Name, goalId);
+			return true;
+		}
+
+		/// <summary>
+		///     The player picked option <paramref name="answerIndex" /> in their open dialogue. True when that answer starts
+		///     a scene (<see cref="QuestCutscene.DialogueTrigger" />): its client script group goes out in place of the next
+		///     screen, and the dialogue waits in its open window until the scene hands it back
+		///     (<see cref="SceneResumeDialogue" />). False leaves the answer to the conversation.
+		/// </summary>
+		/// <remarks>
+		///     Only while the scene's quest is active, so a player who has done Visions and asks Nadini again gets her
+		///     ordinary screen; and not while a scene plays or a reach goal's question is open. An earlier pick whose scene
+		///     never got as far as playing (its client script never reported, or the question went unanswered) is
+		///     replaced, so picking the answer again starts it again.
+		/// </remarks>
+		public async Task<bool> TryStartFromDialogue(INetworkClient client, uint answerIndex)
+		{
+			var session = client.Session;
+			if (session.ConversationNodeId is not { } fromNodeId || answerIndex >= session.ConversationOptions.Count ||
+			    QuestCutsceneCatalog.ForDialogue(fromNodeId, session.ConversationOptions[(int)answerIndex]) is not { DialogueTrigger: { } trigger } scene ||
+			    session.QuestCutscene is { } prior && (prior.Playing || prior.Scene.DialogueTrigger == null) ||
+			    sim.PlayerWorldEntity(client) is not { } player || player.MapId != scene.MapId ||
+			    !player.Knowledge.ActiveQuestIds.Contains(trigger.QuestId))
+				return false;
+
+			session.QuestCutscene = new QuestCutsceneRun(scene, ImmutableDictionary<string, uint>.Empty) { Asked = false };
+			await WorldIir.Send(client, BuildScriptGroupStart(session.Character.Id, trigger.ScriptGroupId));
+			logger.LogInformation("Cutscene: {Player}'s answer to screen {Node} starts '{Scene}'; waiting for '{Cue}'.", session.Character.Name, fromNodeId, scene.Name,
+				trigger.StartedCue);
 			return true;
 		}
 
@@ -117,7 +180,8 @@ namespace Faolan.GameServer.Scripting
 				case ProtoScryScriptIIR.Type.PlayOrSkipResultPlay:
 				case ProtoScryScriptIIR.Type.PlayOrSkipResultSkip:
 				{
-					if (run.Playing || message.IdParameter is not { } id || id.Type != run.Scene.QuestionIdType || id.Instance != run.Scene.QuestionIdInstance)
+					if (run.Playing || !run.Asked || run.Scene.Dialogue != null || message.IdParameter is not { } id || id.Type != run.Scene.QuestionIdType ||
+					    id.Instance != run.Scene.QuestionIdInstance)
 					{
 						logger.LogWarning("Cutscene: {Player} answered a question that is not '{Scene}''s open one; ignored.", client.Session.Character.Name, run.Scene.Name);
 						return null;
@@ -128,13 +192,32 @@ namespace Faolan.GameServer.Scripting
 					client.Session.QuestCutscene = actors != null ? run with { Actors = actors } : null;
 					logger.LogInformation("Cutscene: {Player} chose {Choice} for '{Scene}'{Note}.", client.Session.Character.Name, play ? "Play" : "Skip", run.Scene.Name,
 						play && actors == null ? " - its actors are not free here, so nothing plays" : "");
-					return run.Scene.GoalId;
+
+					if (actors == null && !run.Scene.SkipSteps.IsEmpty)
+						RunSkipSteps(client, run);
+					if (run.Scene.SolvesGoalOnAnswer)
+						return run.Scene.GoalId;
+
+					// Nothing to solve, so nothing for the caller to do between the answer and the scene.
+					Begin(client);
+					return null;
 				}
 
-				case ProtoScryScriptIIR.Type.ScriptMessage when run.Playing && run.Scene.Cues.Contains(message.StringParameterOne) && _live.TryGetValue(run, out var anchor):
+				case ProtoScryScriptIIR.Type.ScriptMessage when !run.Asked && run.Scene.DialogueTrigger is { } trigger && message.StringParameterOne == trigger.StartedCue:
+				{
+					// The client's script has started: now the question.
+					var asked = run with { Asked = true };
+					client.Session.QuestCutscene = asked;
+					logger.LogInformation("Cutscene: {Player} sent '{Cue}'; asked to play '{Scene}'.", client.Session.Character.Name, trigger.StartedCue, run.Scene.Name);
+					Task.RunAfter(TimeSpan.Zero, () => sim.RunInZoneOf(client, () => ToPlayer(client, BuildQuestion(client.Session.Character.Id, run.Scene))), logger);
+					return null;
+				}
+
+				case ProtoScryScriptIIR.Type.ScriptMessage when run.Playing && !QuestCutsceneCatalog.IsCinematicCue(message.StringParameterOne) &&
+				                                                run.Scene.Cues.Contains(message.StringParameterOne) && _live.TryGetValue(run, out var anchor):
 				{
 					logger.LogInformation("Cutscene: {Player} sent '{Cue}' in '{Scene}'.", client.Session.Character.Name, message.StringParameterOne, run.Scene.Name);
-					Schedule(client, run, anchor, message.StringParameterOne);
+					Fire(client, run, anchor, message.StringParameterOne);
 					return null;
 				}
 
@@ -204,10 +287,11 @@ namespace Faolan.GameServer.Scripting
 			}
 		}
 
-		private async Task Run(INetworkClient client, QuestCutsceneRun run, WorldEntity anchor, SceneAction action)
+		internal async Task Run(INetworkClient client, QuestCutsceneRun run, WorldEntity anchor, SceneAction action)
 		{
 			var zone = sim.World.ZoneForEntity(anchor);
-			WorldEntity Actor(string key) => zone.TryGet(run.Actors[key], out var npc)
+			WorldEntity Actor(string key) => (run.Actors.TryGetValue(key, out var handle) || (_spawned.TryGetValue(run, out var spawned) && spawned.TryGetValue(key, out handle))) &&
+			                                 zone.TryGet(handle, out var npc)
 				? npc
 				: throw new InvalidOperationException($"cutscene '{run.Scene.Name}' lost its actor {key}");
 
@@ -298,9 +382,138 @@ namespace Faolan.GameServer.Scripting
 					break;
 				}
 
+				case SceneActorMessage message:
+				{
+					await ToPlayer(client, BuildActorMessage(client.Session.Character.Id, message.Text, Actor(message.Actor).Handle));
+					break;
+				}
+
+				case ScenePlayerDismount:
+				{
+					await ToPlayer(client, BuildDismount(client.Session.Character.Id));
+					break;
+				}
+
+				case SceneSpawn spawn:
+				{
+					if (sceneActors == null)
+						throw new InvalidOperationException($"cutscene '{run.Scene.Name}' spawns {spawn.Actor} with no actor spawner");
+					if (await sceneActors.SpawnSceneActor(client, spawn.NpcTemplateId, spawn.Position, spawn.Facing) is { } npc)
+						_spawned.GetOrAdd(run, _ => [])[spawn.Actor] = npc.Handle;
+					break;
+				}
+
+				case SceneSetPos setPos:
+				{
+					var npc = Actor(setPos.Actor);
+					await ToViewers(zone, npc, SetPosCodec.Build(npc.Handle, setPos.Position, setPos.Facing));
+					Place(npc, setPos.Position, setPos.Facing);
+					break;
+				}
+
+				case SceneQuit quit:
+				{
+					// A scene-spawned actor leaves the world; a placed one leaves the view and stays held until the end.
+					var npc = Actor(quit.Actor);
+					if (_spawned.TryGetValue(run, out var spawned) && spawned.Remove(quit.Actor))
+					{
+						await sceneActors!.RemoveSceneActor(npc);
+						break;
+					}
+
+					npc.SceneQuit = true;
+					foreach (var viewer in zone.PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
+					{
+						if (viewer.Client != null && viewer.Knowledge.Known.Remove(npc.Handle))
+						{
+							viewer.Knowledge.Confirmed.Remove(npc.Handle);
+							await WorldIir.Send(viewer.Client, N3ToClientQuitCodec.Build(npc.Handle, sim.World.ZoneForEntity(viewer).PlayfieldToken));
+						}
+					}
+
+					break;
+				}
+
+				case SceneResumeDialogue resume:
+				{
+					if (_resumeDialogue == null)
+						throw new InvalidOperationException($"cutscene '{run.Scene.Name}' resumes a dialogue with no dialogue bound");
+					await _resumeDialogue(client, resume.NodeId);
+					break;
+				}
+
+				case ScenePlayerSetPos setPos:
+				{
+					if (sim.PlayerWorldEntity(client) is { } player)
+					{
+						PlacePlayer(player, setPos.Position, setPos.Facing);
+						await ToPlayerAndWatchers(client, zone, player, SetPosCodec.Build(player.Handle, setPos.Position, setPos.Facing));
+					}
+
+					break;
+				}
+
+				case ScenePlayerWalk walk:
+				{
+					if (sim.PlayerWorldEntity(client) is { } player)
+					{
+						await ToPlayerAndWatchers(client, zone, player, BuildWalk(player.Handle, new SceneWalk("", walk.Legs, walk.Then)));
+						PlacePlayer(player, walk.Then?.Position ?? walk.Legs[^1].Points[^1], walk.Then?.Facing ?? player.Rotation);
+					}
+
+					break;
+				}
+
+				case ScenePlayerBehavior behavior:
+				{
+					if (sim.PlayerWorldEntity(client) is { } player)
+						await ToPlayerAndWatchers(client, zone, player, BuildBehavior(player.Handle, behavior.BehaviorId, client.Session.Commands.Next()));
+					break;
+				}
+
+				case ScenePlayerTransition transition:
+				{
+					if (sim.PlayerWorldEntity(client) is { } player)
+						await ToPlayerAndWatchers(client, zone, player, BuildPlayerTransition(player.Handle, transition, client.Session.Commands.Next()));
+					break;
+				}
+
+				case ScenePlayerLeaveSubstate leave:
+				{
+					if (sim.PlayerWorldEntity(client) is { } player)
+						await ToPlayerAndWatchers(client, zone, player, BuildLeaveSubstate(player.Handle, leave.SubstateId));
+					break;
+				}
+
+				case SceneDismount:
+				{
+					// Retail sends the bare Mount 0 to a player on foot; a rider gets the whole dismount (the ride buff's end
+					// twin, the stat to their viewers, the persisted mount cleared).
+					if (sim.PlayerWorldEntity(client) is { IsMounted: true } && mounts != null)
+						await mounts.Dismount(client);
+					else if (client.Session.Character != null)
+						await GameWire.SendStatUpdate(client, DismountStats, client.Session.Character.Id);
+					break;
+				}
+
+				case SceneParticle particle:
+				{
+					await ToPlayer(client, BuildParticle(client.Session.Character.Id, particle, GameActionInstanceId.Next()));
+					break;
+				}
+
+				case SceneVisualLocation visual:
+				{
+					var npc = Actor(visual.Actor);
+					await ToViewers(zone, npc, BuildVisualLocation(npc.Handle, visual));
+					break;
+				}
+
 				default:
 				{
-					throw new InvalidOperationException($"cutscene action {action.GetType().Name} has no runner");
+					if (!await RunDialogueSceneStep(client, run, anchor, zone, action))
+						throw new InvalidOperationException($"cutscene action {action.GetType().Name} has no runner");
+					break;
 				}
 			}
 		}
@@ -313,23 +526,58 @@ namespace Faolan.GameServer.Scripting
 				return;
 
 			var zone = sim.World.ZoneForEntity(anchor);
-			var actors = run.Actors.Values.Select(h => zone.TryGet(h, out var npc) ? npc : null).OfType<WorldEntity>().ToList();
+
+			// A scene-only actor its timeline never quit (a scene that timed out) leaves with the scene.
+			if (_spawned.TryRemove(run, out var spawned))
+			{
+				foreach (var handle in spawned.Values)
+				{
+					if (zone.TryGet(handle, out var leftover))
+						await sceneActors!.RemoveSceneActor(leftover);
+				}
+			}
+
+			var home = run.Scene.ReturnsActorsHome;
+			// An actor the scene let go of (SceneReleaseHostile) is no longer its to send home, and one it killed stays
+			// where it fell.
+			var state = EndState(run);
+			var actors = run.Actors.Where(a => state?.Released.Contains(a.Key) != true).Select(a => zone.TryGet(a.Value, out var npc) ? npc : null).OfType<WorldEntity>()
+				.ToList();
 			foreach (var npc in actors)
 			{
 				npc.InScene = false;
+				npc.SceneQuit = false;
 				npc.FormationBoundTo = null;
-				Place(npc, npc.Route.SpawnPosition, npc.Route.SpawnRotation);
+				if (home && !npc.IsDead)
+					Place(npc, npc.Route.SpawnPosition, npc.Route.SpawnRotation);
 			}
+
+			actors.RemoveAll(npc => npc.IsDead);
+			if (state?.TakeClose() is { } close)
+				await close();
 
 			if (client.Session.QuestCutscene == run)
 				client.Session.QuestCutscene = null;
 			if (sim.PlayerWorldEntity(client) != null)
 				await quests.RefreshQuestVisibility(client);
 
-			foreach (var npc in actors)
+			foreach (var npc in home ? actors : [])
 				await ToViewers(zone, npc, MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.Position, MoveTaskNodes.Rotate(npc.Position, npc.Route.SpawnRotation))));
 
 			logger.LogInformation("Cutscene: '{Scene}' for {Player} {Why}; its {Count} actor(s) are home.", run.Scene.Name, client.Session.Character?.Name, why, actors.Count);
+		}
+
+		// A scene that does not play leaves the client waiting on what the scene would have sent (the dialogue it held
+		// open, its music): the skip steps send those, in order, on the player's own loop.
+		private void RunSkipSteps(INetworkClient client, QuestCutsceneRun run)
+		{
+			Task.RunAfter(TimeSpan.Zero, () => sim.RunInZoneOf(client, async () =>
+			{
+				if (sim.PlayerWorldEntity(client) is not { } player)
+					return;
+				foreach (var step in run.Scene.SkipSteps)
+					await Run(client, run, player, step);
+			}), logger);
 		}
 
 		// The model follows the scene: the actor is where the scene has sent it, standing.
@@ -340,6 +588,13 @@ namespace Faolan.GameServer.Scripting
 			npc.MoveFrom = position;
 			if (facing is { } f)
 				npc.Rotation = f;
+		}
+
+		// The player follows the scene the same way: where it has put them, facing as it said.
+		private static void PlacePlayer(WorldEntity player, Vector3 position, Quaternion facing)
+		{
+			player.Position = position;
+			player.Rotation = facing;
 		}
 
 		private static Task ToPlayer(INetworkClient client, byte[] record)
@@ -386,6 +641,30 @@ namespace Faolan.GameServer.Scripting
 			];
 		}
 
+		/// <summary>
+		///     The client script group a dialogue answer starts (<c>ScryScriptIIR StartScriptGroupOnClient</c>);
+		///     <paramref name="scriptGroupId" /> is the timeline's id, which the wire carries zigzag-encoded.
+		/// </summary>
+		internal static byte[] BuildScriptGroupStart(uint player, uint scriptGroupId)
+		{
+			return ScryScriptCodec.Build(player, scriptGroupId * 2);
+		}
+
+		/// <summary>
+		///     A <c>ScriptMessage</c> handing the client script an actor: the actor's live handle in the message's id pair,
+		///     as <c>50000:&lt;handle&gt;</c>.
+		/// </summary>
+		internal static byte[] BuildActorMessage(uint player, string text, uint actorHandle)
+		{
+			return ScryScriptCodec.Build(player, text, (uint)ProtoScryScriptIIR.Type.ScriptMessage, f6Field1: QuestCutsceneCatalog.ActorEntityClass, f6Field2: actorHandle);
+		}
+
+		/// <summary>The player taken off their mount as a scene starts: a <c>StatUpdate</c> of Mount to 0.</summary>
+		internal static byte[] BuildDismount(uint player)
+		{
+			return StatUpdateCodec.Build(player, new CharacterStatBlock { [CharacterStatId.Mount] = 0 });
+		}
+
 		/// <summary>The player turned where they stand: a MoveTask rotate on their own handle.</summary>
 		internal static byte[] BuildPlayerFace(uint player, Vector3 position, Quaternion facing)
 		{
@@ -402,13 +681,63 @@ namespace Faolan.GameServer.Scripting
 			return GameActionListCodec.Build(new GameActionListIIR(player, ScryScriptWithParamsCodec.StartTypeId, 0, start));
 		}
 
-		/// <summary>An actor's scripted walk: its legs, and the turn it ends on when it has one.</summary>
+		/// <summary>
+		///     An actor's scripted walk: its legs, and the turn it ends on when it has one. A lone leg with no turn is sent
+		///     as the path itself rather than a list of one (Mithrelle's walk back, a level 20-21 barbarian capture, frame
+		///     101363).
+		/// </summary>
 		internal static byte[] BuildWalk(uint handle, SceneWalk walk)
 		{
+			if (walk.Legs.Length == 1 && walk.Then == null && !walk.EndsAtRest)
+				return MoveTaskCodec.Build(new MoveTaskIIR(handle, walk.Legs[0].Points[0], MoveTaskNodes.ScriptedLeg(walk.Legs[0].Points, walk.Legs[0].Scalar)));
+
 			var steps = walk.Legs.Select(l => MoveTaskNodes.ScriptedLeg(l.Points, l.Scalar)).ToList();
 			if (walk.Then is { } then)
 				steps.Add(MoveTaskNodes.ScriptedTurn(then.Position, then.Facing));
+			else if (walk.EndsAtRest)
+				steps.Add(MoveTaskNodes.BarePosition());
 			return MoveTaskCodec.Build(new MoveTaskIIR(handle, walk.Legs[0].Points[0], MoveTaskNodes.Sequence(steps)));
+		}
+
+		/// <summary>The player dismounted: Mount 0, the one stat retail's <c>StatUpdate</c> carries.</summary>
+		private static readonly CharacterStatBlock DismountStats = new() { [CharacterStatId.Mount] = 0 };
+
+		/// <summary>
+		///     The player's stance <c>Transition</c>: form 4 on slot 1, flags 0x18, the recharge and activation words, and
+		///     the 20-byte tail opening with the stance pair.
+		/// </summary>
+		internal static byte[] BuildPlayerTransition(uint player, ScenePlayerTransition transition, uint phase)
+		{
+			return BehaviorControlCenterCodec.Build(BehaviorAnimations.Registration(player, (uint)BehaviorId.Transition, transition.ActionId, phase, 0x18, 0,
+				field11: transition.Recharge, field12: transition.Activation, boundA: transition.FromStance, boundB: transition.ToStance));
+		}
+
+		/// <summary>Leaving a behaviour substate: BCC phase 0x0C with the substate id and nothing else.</summary>
+		internal static byte[] BuildLeaveSubstate(uint player, uint substateId)
+		{
+			return BehaviorControlCenterCodec.Build(new BehaviorControlCenterIIR(player, LeaveSubstatePhase, 0, [], [], SubstateId: substateId));
+		}
+
+		/// <summary>The BCC phase that leaves a substate (BccIIR::ReadSubClass: 0x0B enters, 0x0C leaves).</summary>
+		private const ushort LeaveSubstatePhase = 0x000C;
+
+		/// <summary>A particle effect started for the player at a point, as one constructed game action.</summary>
+		/// <summary>
+		///     A <c>VisualLocation</c> game action on an actor: the frame is the actor's handle, the instance 0 and the seed
+		///     the captured 9, as retail sends it.
+		/// </summary>
+		internal static byte[] BuildVisualLocation(uint handle, SceneVisualLocation visual)
+		{
+			return GameActionListCodec.Build(handle, new GameActionData(VisualLocationTypeId, 0, 0, visual.Values, GameActionDataCodec.CapturedSeed0x2f5), true);
+		}
+
+		/// <summary><c>e_Type_GC_GameAction_VisualLocation</c>.</summary>
+		private const uint VisualLocationTypeId = 53228;
+
+		internal static byte[] BuildParticle(uint player, SceneParticle particle, uint instanceId)
+		{
+			var tail = StartParticleEffectActionCodec.Build(new StartParticleEffectAction(particle.Effect, particle.Position));
+			return GameActionListCodec.Build(new GameActionListIIR(player, StartParticleEffectActionCodec.TypeId, instanceId, tail));
 		}
 
 		/// <summary>A behaviour-control action on an actor (Arias giving in, behaviour 41413), in the registration form.</summary>

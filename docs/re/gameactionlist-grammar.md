@@ -87,6 +87,11 @@ casts on one.
 - The full element grammar is recovered (positional, type-descriptor-driven; string vs u32 by key).
 - **Type id + key list: recovered for all 260 types** — statically, from the initialiser `FUN_008bdf40`
   ([`gameaction-keylists.tsv`](gameaction-keylists.tsv)). Any element is byte-constructible.
+- `StartParticleEffect` (0xCFF6) has its own tail codec, `StartParticleEffectActionCodec`: key list
+  `209;86;138;28;29;30` is the effect name (u16-length text), `AttractorID`, `Angle` (degrees) and
+  `RelXPos`/`RelYPos`/`RelZPos` as i32, which the client's executor scales by 0.01. So the point travels in
+  hundredths of a unit (FUN_008ad180's class: `push 0x49a/0x2ee/0x2ef/0x2f0; call 0x89bd80` at
+  `0x8ad432`-`0x8ad457`). All fourteen bodies of the volcano cutscene round-trip (`VolcanoCutsceneTests`).
 - The spell base cooldown is sourced from here: it is the spell record's own `SetSpellRecastTime` /
   `SetSpellLineRecastTime` element ([spell-recast-source.md](spell-recast-source.md)).
 
