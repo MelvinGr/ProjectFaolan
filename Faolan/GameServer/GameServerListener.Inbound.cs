@@ -1385,6 +1385,13 @@ namespace Faolan.GameServer
 							break;
 						}
 
+						// Dash: energy back, a stamina or mana cost and a 30 s lock; the client then sprints by itself.
+						case EnergyService.DashAction:
+						{
+							await _energy.Dash(client);
+							break;
+						}
+
 						// The barbarian's two stance buttons: each enters its stance, leaves it, or switches from the other.
 						case StanceService.BloodRageStanceAction:
 						case StanceService.ReaverStanceAction:

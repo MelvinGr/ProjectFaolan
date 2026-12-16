@@ -102,7 +102,7 @@ rule above.
 | `0x4E1` | Path of Asura (recall to the bound location) | behaviour 177216, slot 4 |
 | `0x4E2` | combat toggle (sheathe / draw) | behaviour id varies per class & weapon |
 | `0x4E4` | crouch — a toggle, same selector both ways | pressed to crouch and again to stand |
-| `0x4E6` | dash | answered by `DispatchUpdateSprintbar` |
+| `0x4E6` | dash | answered by the sprint bar, two `StatDamageIIR` and a 30 s lock - see [Dash](#dash-0x4e6) |
 
 `0x4E1` recalls to the bound location. The Totem of Origins is a different destination — the racial home
 city — and is an item use, not a `0x205A` selector. See `StartingData.RacialHomeMap`.
@@ -142,7 +142,7 @@ does nothing and says so, where a wrong id would silently open a trance on the w
 ### The combat toggle (`0x4E2`) is per weapon — not per class
 
 13 presses over 6 captures, answered by 15 player `Transition` records (`--report player-actions
---report-arg 4E2`) — far better evidenced than crouch (2 answers from 10 presses) or dash (1 from 7).
+--report-arg 4E2`) — far better evidenced than crouch (2 answers from 10 presses).
 
 **The record's 20-byte tail is a `(from, to)` stance pair, and the two action ids of a pair are its two
 directions.** Every sighting:
@@ -232,7 +232,9 @@ Two occasions, not the rule — most bursts follow neither, so `[V0: what else m
 
 ## The implemented stances
 
-Search, hide and rest are answered; crouch and dash are not, because the corpus does not pin either one. (`--report player-actions --report-arg 4E4 / 4E6`):
+Search, hide, rest and dash are answered; crouch is not, because the corpus does not pin it. Dash is answered by RPCs
+and stat records rather than a player BCC (see [Dash](#dash-0x4e6)), so the BCC tally below does not describe its
+answer. (`--report player-actions --report-arg 4E4 / 4E6`):
 
 | selector | presses | captures | answering player BCCs attributed |
 |---|---:|---:|---|
@@ -463,11 +465,28 @@ create burst carries Rest. Rest at 2 and Path of Asura at 4 hold for every class
 carry them (`DingGrantLevelTests`). Hide and Search keep the upper bound outside the barbarian and the bear shaman
 until a capture of another class's dings lands.
 
+## Dash (`0x4E6`)
+
+Every captured press (33 over 13 captures) draws the same four messages in one frame, all addressed to the player
+[V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 34726-34736]:
+
+1. `DispatchUpdateSprintbar` at the new energy.
+2. `StatDamageIIR` on `Energy` (0xF425C): the new energy, delta `+max/3`, spell Melee Dash 4934961 or Caster Dash
+   4934960, idx 1, magnitude the caster's level. The delta stays whole when the pool caps it (13981 + 2989 lands on
+   14000).
+3. `DispatchLockTemplate` 4931272 (the Dash ability), 30 s.
+4. `StatDamageIIR` on `StaminaCurrent` (soldiers, rogues) or `ManaCurrent` (priests, mages): delta `-max/3`, x100.
+
+The client then usually asks to sprint by itself (`SetSprintInputState 01 01` within ~0.3 s), which the ordinary sprint
+path grants; that is the speed half of Dash. The spell records state both thirds (`--report spell-tooltip --report-arg
+4934961,4934960`). A melee character below level ~15 gains less than a third (1445 at level 2, 2989 at level 5,
+against a 14000 max): `[V0: the level term of Dash's energy gain]`.
+
 ## Code
 
 - `GameServerListener.Inbound.cs` — the `PerformSpecialAction` routing. It answers the spellweave toggle, Path of
-  Asura, search, hide, rest, Blood Rage Stance and the combat toggle (the rating quad half of it); crouch and dash are logged and
-  dropped, because neither is pinned by the corpus.
+  Asura, search, hide, rest, Blood Rage Stance and the combat toggle (the rating quad half of it); dash
+  (`EnergyService.Dash`); crouch is logged and dropped, because the corpus does not pin it.
 - `StanceService` — `PerformSearchStance` / `ToggleSneakHide` / `EnterBloodRage`; `GameWire.SendCombatRatings` — the
   rating quad.
 - `SpellProc` and `ProcService.OnWeaponHit` — a running buff's attack procs.

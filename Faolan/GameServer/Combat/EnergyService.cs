@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
 using Faolan.Core.Constants;
@@ -32,6 +33,20 @@ namespace Faolan.GameServer.Combat
 		// The loop's step. Short, because the first push after a sprint starts from a full bar is what tells the client
 		// the pool has left the max (EnergyPool), and retail sends it within ~20 ms of the grant.
 		private const int EnergyTickMs = 100;
+
+		/// <summary>The Dash button's <c>PerformSpecialAction</c> selector.</summary>
+		public const uint DashAction = 0x4E6;
+
+		/// <summary>The Dash ability, the template its <c>DispatchLockTemplate</c> greys.</summary>
+		public const uint DashTemplateId = 4931272;
+
+		private const uint MeleeDashSpellId = 4934961;
+		private const uint CasterDashSpellId = 4934960;
+		private const float DashLockSeconds = 30f;
+		private const uint DashPercent = 33;
+
+		// When each character may Dash again, as a TimeProvider timestamp.
+		private readonly ConcurrentDictionary<uint, long> _dashReadyAt = new ConcurrentDictionary<uint, long>();
 
 		private readonly BuffService _buffs;
 		private readonly ILogger _logger;
@@ -184,6 +199,77 @@ namespace Faolan.GameServer.Combat
 		internal static CharacterStatBlock EnergyStat(uint energy)
 		{
 			return new CharacterStatBlock().SetRaw(CharacterStatId.Energy, energy);
+		}
+
+		/// <summary>
+		///     The Dash button (<c>PerformSpecialAction</c> 0x4E6, ability 4931272 at <c>Abilities.Slot</c> 1254): a third
+		///     of the energy pool back, paid for with a third of stamina (melee) or mana (casters), and a 30 s lock.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Retail answers every captured press (33 of them) with the same four messages in one frame: the sprint bar
+		///         at the new energy, the energy record, <c>DispatchLockTemplate</c> 4931272 for 30 s, and the cost record.
+		///         The client then usually starts sprinting by itself (<c>SetSprintInputState 01 01</c> within ~0.3 s), which
+		///         <see cref="TrackSprintEnergy" /> grants, so the run-speed half of Dash needs nothing from here
+		///         [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 34726-34736].
+		///     </para>
+		///     <para>
+		///         The spell is per archetype, and its RDB record states both moves (<c>--report spell-tooltip</c>): Melee
+		///         Dash 4934961 "Renews 33 percent of Current Energy ... 33 percent Stamina", Caster Dash 4934960 the same
+		///         with "Removes 33 percent of Mana". The cost is a third of the pool's max: 11682 of a full 35400 stamina,
+		///         31185 of 94500, 7194 of 21800, and the energy gain is a third of the max at 9000 (2970, two casters)
+		///         and at 14000 from level 17 (4620). The energy delta is the whole third even where the pool caps it
+		///         (13981 + 2989 lands at 14000 with the delta still +2989).
+		///     </para>
+		///     <para>
+		///         [V0: a low-level melee character gains less than a third - 1445 at level 2 and 2989 at level 5 against a
+		///         14000 max - so the gain has a level term this does not model; it gives the full third at every level.]
+		///     </para>
+		/// </remarks>
+		public async Task Dash(INetworkClient client)
+		{
+			var session = client.Session;
+			if (session.Character is not { } character || _sim.PlayerWorldEntity(client) is not { IsDead: false } entity)
+				return;
+
+			// The client greys the button for the lock, so a press inside it is a client that does not know about the
+			// lock (a relog): refuse it rather than grant a second Dash.
+			var now = TimeProvider.System.GetTimestamp();
+			if (_dashReadyAt.TryGetValue(character.Id, out var readyAt) && now < readyAt)
+			{
+				_logger.LogInformation("Dash: '{Name}' pressed it inside the {Seconds} s lock - refused.", character.Name, DashLockSeconds);
+				return;
+			}
+
+			_dashReadyAt[character.Id] = now + (long)(DashLockSeconds * TimeProvider.System.TimestampFrequency);
+
+			EnsureEnergyLoop(client);
+			var gain = session.EnergyMax * DashPercent / 100;
+			session.Energy = Math.Min(session.Energy + gain, session.EnergyMax);
+
+			var caster = ConanArchetypes.ArchetypeOf(character.Class) is ConanArchetype.Priest or ConanArchetype.Mage;
+			var spell = caster ? CasterDashSpellId : MeleeDashSpellId;
+			var level = (uint)character.Level;
+
+			await SendSprintBar(client, session.Energy);
+			await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.SelfSpell(character.Id, (uint)CharacterStatId.Energy, session.Energy, (int)gain, spell, level)));
+			await client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
+				GameCharInterfaceMethods.DispatchLockTemplate, s => s.WriteArray(LockTemplateCodec.Build(DashTemplateId, DashLockSeconds))));
+
+			// The cost, on the x100 wire scale the pool records carry.
+			var vitals = entity.Vitals;
+			var (pool, current, max) = caster
+				? (CharacterStatId.ManaCurrent, vitals.Mana, vitals.MaxMana)
+				: (CharacterStatId.StaminaCurrent, vitals.Stamina, vitals.MaxStamina);
+			var cost = max * DashPercent;
+			var remaining = current * 100 > cost ? current * 100 - cost : 0;
+			if (caster)
+				vitals.Mana = remaining / 100;
+			else
+				vitals.Stamina = remaining / 100;
+			await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.SelfSpell(character.Id, (uint)pool, remaining, -(int)cost, spell, level)));
+
+			_logger.LogInformation("Dash: '{Name}' energy +{Gain} to {Energy}/{Max}, {Pool} -{Cost}.", character.Name, gain, session.Energy, session.EnergyMax, pool, cost / 100.0);
 		}
 
 		public static Task SendSprintBar(INetworkClient client, uint energy)

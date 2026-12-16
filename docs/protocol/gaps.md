@@ -693,3 +693,10 @@ level. It is state rather than a trained rank: the same Dark Templar at the same
 capture and `14400` an hour later in another. No buff, guild-city perk or other id in the list separates the 7 from
 the lists that match. The server keeps a stored rank above the schedule's, so it drops nothing; it cannot produce
 this rank on its own.
+
+## The level term of Dash's energy gain
+
+[V0: the level term of Dash's energy gain] Dash returns a third of the energy pool's max (2970 of 9000 on two casters,
+4620 of 14000 on a level-17 barbarian, every press from level 17 up), but a low-level melee character gains less: 1445
+at level 2 and 2989 at level 5, against the same 14000 max. The Melee Dash record states only "33 percent", so the
+term that scales it down is not in the decoded spell; `EnergyService.Dash` gives the full third at every level.
