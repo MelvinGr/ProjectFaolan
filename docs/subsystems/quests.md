@@ -1209,9 +1209,10 @@ and records are `VolcanoEruption`'s:
 - **Burning victims.** Retail does not damage NPCs a meteor lands near. It spawns nine scripted victims in four groups
   as the player comes down the escape path, each group when the player comes within 15 units of where retail's player
   stood as it appeared. Each victim appears burning (Volcanic Burn 3800370, no caster), flees two legs, plays emote
-  42026 3.25 s before its death, dies by script with no loot or credit, and is removed 20 s later. Their appearance
-  points are scripted spawn points (`NpcsModule.ScriptedSpawnPoints`): the `npcs` import takes no placement within
-  0.05 units of one for that type, so a capture of the eruption does not leave its victims standing in the world.
+  42026 3.25 s before its death, and dies by script with no loot or credit. Its body goes as any corpse's does: faded
+  out `WorldEntity.CorpseFadeSeconds` after the death and quit `WorldEntity.CorpseQuitDelaySeconds` after that. Their
+  appearance points are scripted spawn points (`NpcsModule.ScriptedSpawnPoints`): the `npcs` import takes no placement
+  within 0.05 units of one for that type, so a capture of the eruption does not leave its victims standing in the world.
 
 Every record is byte-exact against the capture (`VolcanoEruptionTests`). The 15-unit trigger radius is inferred. A
 Skip, or a login on the volcano after the scene, starts no eruption, because no capture shows either.

@@ -8,6 +8,7 @@ using Faolan.Core;
 using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
@@ -167,7 +168,7 @@ namespace Faolan.GameServer.Scripting
 			await GameWire.SendStatUpdate(client, vitals.ToCurrentsBlock(), player.Handle);
 		}
 
-		// A victim appears burning, flees, throws its arms up and dies; its body is removed a while later.
+		// A victim appears burning, flees, throws its arms up and dies; its body then goes the way of every corpse.
 		private async Task Victim(INetworkClient client, EruptionVictimGroup group, EruptionVictim victim)
 		{
 			if (actors == null || await actors.SpawnSceneActor(client, victim.NpcTemplateId, victim.Position, victim.Facing) is not { } npc)
@@ -194,7 +195,12 @@ namespace Faolan.GameServer.Scripting
 				foreach (var record in BuildVictimDeath(npc.Handle, victim.DiesAt, npc.NextBehaviorPhase()))
 					await ToViewers(zone, npc, record);
 			});
-			OnVictim(npc, victim.DeathSeconds + VolcanoEruption.BodyLingersSeconds, () => actors.RemoveSceneActor(npc));
+			// The body's teardown is the ordinary corpse's: the fade CorpseFadeSeconds after the death and the quit
+			// CorpseQuitDelaySeconds after that (victims 0x13252-0x13256: fades f104863-105066, about 30.5 s after
+			// their deaths, quits 2.5 s later).
+			var fadeAt = victim.DeathSeconds + (float)WorldEntity.CorpseFadeSeconds;
+			OnVictim(npc, fadeAt, () => ToViewers(zone, npc, BuildVictimFade(npc.Handle)));
+			OnVictim(npc, fadeAt + (float)WorldEntity.CorpseQuitDelaySeconds, () => actors.RemoveSceneActor(npc));
 		}
 
 		private void OnVictim(WorldEntity npc, float seconds, Func<Task> work)
@@ -250,6 +256,12 @@ namespace Faolan.GameServer.Scripting
 				MagicBuffCodec.Build(new MagicBuffIIR(victim, 0, VolcanoEruption.VictimBurnSpellId, MagicBuffIds.FormEnd, null, [])),
 				BehaviorControlCenterCodec.Build(DeathSequence.Bcc(victim, DeathSequence.HumanoidDeathBehaviorId, phase))
 			];
+		}
+
+		/// <summary>A victim's body fading out: the Character-class fade every corpse gets.</summary>
+		internal static byte[] BuildVictimFade(uint victim)
+		{
+			return N3ToClientFadeCodec.Build(EntityClass.Character, victim, WorldEntity.CorpseFadeAnimationSeconds);
 		}
 
 		private sealed class EruptionRun(WorldEntity player)

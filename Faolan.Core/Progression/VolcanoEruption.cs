@@ -84,9 +84,6 @@ namespace Faolan.Core.Progression
 		/// <summary>From a victim's appearance: the startle, the burn, and its flee path (frames 104027, 104036, 104037).</summary>
 		public const float StartleSeconds = 0.005f, BurnSeconds = 0.19f, FleeSeconds = 0.2f;
 
-		/// <summary>How long a victim's body lies before it is removed. Retail removed them 13-26 s after death.</summary>
-		public const float BodyLingersSeconds = 20f;
-
 		/// <summary>
 		///     Cannibal Slave of Acheron, Mercenary of Acheron, Heretic of Acheron: the types the victims' spawns carry
 		///     (frames 103330-105285, handles 0x1324F-0x13257).

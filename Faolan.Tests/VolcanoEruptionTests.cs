@@ -1,5 +1,6 @@
 using System.Linq;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
 using Faolan.GameServer.Scripting;
 using Xunit;
@@ -68,6 +69,10 @@ namespace Faolan.Tests
 		private const string DeathAnimation =
 				"642cd3d60000c3500001324f00040000001f0000000d0895c70218032808300060f001";
 
+		// f104863, f104905 - the Mercenary victim's body fading out 30.4 s after its death, and its quit 2.5 s later.
+		private const string BodyFade = "66180b200000c350000132520040000000";
+		private const string BodyQuit = "04b82b2d0000c350000132520101f6cb2b";
+
 		private static string Hex(byte[] record) => System.Convert.ToHexString(record).ToLowerInvariant();
 
 		[Fact]
@@ -100,6 +105,14 @@ namespace Faolan.Tests
 			Assert.Equal(Emote, Hex(BehaviorControlCenterCodec.Build(BehaviorAnimations.AmbientEmote(FirstVictim, VolcanoEruption.DeathThroesEmoteId, 2,
 				VolcanoEruption.DeathThroesCentiseconds))));
 			Assert.Equal([DeathPose, BurnEnd, DeathAnimation], VolcanoEruptionService.BuildVictimDeath(FirstVictim, victim.DiesAt, 3).Select(Hex));
+		}
+
+		// A victim's body goes as any corpse's: the Character-class fade, then the quit.
+		[Fact]
+		public void AVictimsBody_FadesAndQuitsAsACorpse()
+		{
+			Assert.Equal(BodyFade, Hex(VolcanoEruptionService.BuildVictimFade(MercenaryVictim)));
+			Assert.Equal(BodyQuit, Hex(N3ToClientQuitCodec.Build(MercenaryVictim, 0x01F6CB2B)));
 		}
 
 		// The emote lands 3.25 s before the death on every captured victim.
