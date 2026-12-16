@@ -430,7 +430,8 @@ namespace Faolan.Core.Progression
 					new(downOnPlayer, 7.0f, new SceneEnd())
 				])
 			{
-				TriggerWorldObjectId = 2249715934
+				TriggerWorldObjectId = 2249715934,
+				Erupts = true
 			};
 		}
 
@@ -588,6 +589,9 @@ namespace Faolan.Core.Progression
 		///     spot (<c>playorskip(N)|artifactused(3)|…</c>); null for a reach. Such a goal is never solved by proximity.
 		/// </summary>
 		public uint? TriggerWorldObjectId { get; init; }
+
+		/// <summary>The volcano erupts once this scene has played to its end (<see cref="VolcanoEruption" />).</summary>
+		public bool Erupts { get; init; }
 
 		/// <summary>
 		///     The dialogue line that starts the scene, for a scene retail starts from a conversation rather than a Play/Skip

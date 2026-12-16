@@ -67,13 +67,26 @@ namespace Faolan.Importer.Captures
 		/// </remarks>
 		private const float MaxHandleRouteGap = 40f;
 
+		/// <summary>
+		///     How near a captured spawn must be to a <see cref="ScriptedSpawnPoint" /> to be taken for the script's spawn.
+		///     A scripted creature appears exactly on its point (the volcano's victims within 0.001 units), so the margin
+		///     only absorbs float rounding. It must stay tight: a real Mercenary of Acheron stands 0.67 units from the
+		///     second group's Mercenary victim, in captures that never ran the eruption.
+		/// </summary>
+		public const float ScriptedSpawnRadius = 0.05f;
+
 		/// <param name="classSpecificMaps">
 		///     The maps whose population is per class (Map.ClassSpecific - the city armories). A spawn harvested on one
 		///     of them is evidence about one class's copy of the playfield, so it is stamped with the class the capture
 		///     was played on and elected only against captures of that same class.
 		/// </param>
+		/// <param name="scriptedSpawnPoints">
+		///     The points where a server script spawns a creature of a type that also stands elsewhere as a placement
+		///     (the volcano's burning victims). A spawn of that type on that map within
+		///     <see cref="ScriptedSpawnRadius" /> of one is the script firing, not a placement; its type is kept.
+		/// </param>
 		public static (List<NpcSpawnEntry> Spawns, List<PatrolPathEntry> Patrols, List<NpcSpawnEntry> ObservedTypes) BuildBurstTruthSpawns(IReadOnlyList<NamedCapture> captures, IReadOnlySet<string> petNames,
-			IReadOnlySet<uint> classSpecificMaps, IReadOnlySet<uint> triggerSpawnedTypes)
+			IReadOnlySet<uint> classSpecificMaps, IReadOnlySet<uint> triggerSpawnedTypes, IReadOnlyCollection<ScriptedSpawnPoint>? scriptedSpawnPoints = null)
 		{
 			// Summons are dropped per capture, before anything else sees them: a pet handle is session-scoped, so the
 			// exclusion has to be too. Doing it here rather than at the placement step keeps a summon out of the
@@ -235,7 +248,18 @@ namespace Faolan.Importer.Captures
 			// and with her the whole type. Harvesting the type off the unmerged list keeps it while she correctly gets
 			// no placement; a trigger spawn is not a world placement, and a type with no NpcSpawn row is an
 			// established shape that pets and mounts already have.
-			return (NpcSpawnExtractor.Merge(placements), patrols, placements);
+			//
+			// A scripted spawn point is the same failure at placement level, for a type that is also a genuine
+			// placement elsewhere, so the type filter above cannot take it. Only the placement goes; the type stays in
+			// the observed list, since the script spawns from it.
+			var scripted = scriptedSpawnPoints ?? [];
+			return (NpcSpawnExtractor.Merge(placements.Where(e => !IsScriptedSpawn(e)).ToList()), patrols, placements);
+
+			bool IsScriptedSpawn(NpcSpawnEntry e)
+			{
+				var here = new Vector3(e.X, e.Y, e.Z);
+				return scripted.Any(p => p.MapId == e.MapId && p.TemplateId == e.TemplateId && Vector3.Distance(p.Position, here) <= ScriptedSpawnRadius);
+			}
 
 			// The one unambiguous candidate route this spawn is standing on, or null.
 			PatrolPathEntry? BackfilledRoute(NpcSpawnEntry e)
@@ -1039,4 +1063,7 @@ namespace Faolan.Importer.Captures
 			return byTemplate;
 		}
 	}
+
+	/// <summary>A point where a server script spawns a creature of one type on one map: not a world placement.</summary>
+	public sealed record ScriptedSpawnPoint(uint MapId, uint TemplateId, Vector3 Position);
 }

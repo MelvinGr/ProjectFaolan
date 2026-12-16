@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Progression;
 using Faolan.Importer.Captures;
 using Faolan.Importer.Cli;
 using Faolan.Importer.Extractors;
@@ -38,6 +39,16 @@ namespace Faolan.Importer.Modules
 
 		public ImportSource Source => ImportSource.Captures;
 
+		/// <summary>
+		///     The creatures a server script spawns at a fixed point, of types that also stand elsewhere as placements:
+		///     the volcano's burning victims (<see cref="VolcanoEruption.Victims" />), which the capture that played the
+		///     eruption caught at their appearance points.
+		/// </summary>
+		public static readonly IReadOnlyList<ScriptedSpawnPoint> ScriptedSpawnPoints = VolcanoEruption.Victims
+			.SelectMany(g => g.Victims)
+			.Select(v => new ScriptedSpawnPoint(VolcanoEruption.MapId, v.NpcTemplateId, v.Position))
+			.ToList();
+
 		public string Description => "NPC spawns/types/spells/patrol (burst-truth set; overwrite is scoped to the maps the run saw; --mode npcs=insert appends).";
 		public string Name => "npcs";
 
@@ -57,7 +68,7 @@ namespace Faolan.Importer.Modules
 			var triggerSpawnedTypes = await ctx.Db.NpcAmbushes.Select(a => a.NpcTemplateId)
 				.Concat(ctx.Db.NpcEncounters.Select(e => e.BossNpcTemplateId))
 				.ToHashSetAsync();
-			var (spawns, patrols, observedTypes) = NpcImportOps.BuildBurstTruthSpawns(ctx.Captures, petNames, classSpecificMaps, triggerSpawnedTypes);
+			var (spawns, patrols, observedTypes) = NpcImportOps.BuildBurstTruthSpawns(ctx.Captures, petNames, classSpecificMaps, triggerSpawnedTypes, ScriptedSpawnPoints);
 			var npcSpells = NpcSpellExtractor.Merge(ctx.Captures.SelectMany(c => NpcSpellExtractor.Extract(c.Packets)));
 
 			if (ctx.ModeFor(Name) == WriteMode.Insert)

@@ -260,10 +260,14 @@ namespace Faolan.Core.Network.Codecs.Combat
 			return new StatDamageIIR(player, 0x00, statValue, statId, CasterCount, delta, (DamageSchool)0, EntityClass.Character, player, 1, RestingSpellId, RestingMagnitude);
 		}
 
-		/// <summary>A spell or damage-over-time tick from <paramref name="caster" /> on <paramref name="target" />.</summary>
-		public static StatDamageIIR Combat(uint target, uint statValue, int delta, DamageSchool school, uint caster, uint idx, uint spellBaseId)
+		/// <summary>
+		///     A spell or damage-over-time tick from <paramref name="caster" /> on <paramref name="target" />.
+		///     <paramref name="magnitude" /> is 1 on a combat tick (frame 6689) and the caster's level on the volcano's
+		///     Scorched Skin (21 on every tick of a level 21 player, a level 20-21 barbarian capture frame 102700).
+		/// </summary>
+		public static StatDamageIIR Combat(uint target, uint statValue, int delta, DamageSchool school, uint caster, uint idx, uint spellBaseId, uint magnitude = 1)
 		{
-			return new StatDamageIIR(target, 0x00, statValue, HealthStatId, CasterCount, delta, school, EntityClass.Character, caster, idx, spellBaseId, 1);
+			return new StatDamageIIR(target, 0x00, statValue, HealthStatId, CasterCount, delta, school, EntityClass.Character, caster, idx, spellBaseId, magnitude);
 		}
 
 		/// <summary>
