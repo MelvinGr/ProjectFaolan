@@ -291,7 +291,7 @@ namespace Faolan.GameServer.World
 					continue;
 
 				var discovered = await GetDiscoveredRespawnCached(character.Id);
-				var newlyFound = false;
+				var found = new List<RespawnPoint>();
 				foreach (var point in points)
 				{
 					if (point.AlwaysKnown || discovered.Contains(point.Id))
@@ -310,7 +310,7 @@ namespace Faolan.GameServer.World
 
 					await _characters.DiscoverRespawnPoint(character.Id, point.Id);
 					discovered.Add(point.Id);
-					newlyFound = true;
+					found.Add(point);
 
 					// The banner the player sees. Only the point id crosses the wire - the client resolves the name
 					// from LDB category 270 - so the RDB dev label never reaches the screen.
@@ -324,7 +324,7 @@ namespace Faolan.GameServer.World
 					_logger.LogInformation("World: {Player} discovered resurrection point {Point} ('{Name}').", character.Name, point.Id, point.Name);
 				}
 
-				if (!newlyFound)
+				if (found.Count == 0)
 					continue;
 
 				// Retail sends the spots list again in the same frame as the banner, with the new point in it, so the
@@ -336,6 +336,15 @@ namespace Faolan.GameServer.World
 				// shows only on the dead bcc_state. Both spots' positions match the imported respawn points exactly.
 				var known = points.Where(p => p.AlwaysKnown || discovered.Contains(p.Id)).ToList();
 				await _output.SendResurrectionSpots(client, entity.Position, known);
+
+				// Then the discovery's visual, started on the player in the same frame: the point's own effect, which
+				// differs between points and is absent at some (RespawnPoint.DiscoveryEffect). A point no capture covers
+				// has none on record and sends nothing rather than a guessed name.
+				foreach (var point in found)
+				{
+					if (!string.IsNullOrEmpty(point.DiscoveryEffect))
+						await _output.SendRespawnPointDiscoveredEffect(client, point.DiscoveryEffect);
+				}
 			}
 		}
 

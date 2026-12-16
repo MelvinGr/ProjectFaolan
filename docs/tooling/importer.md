@@ -122,6 +122,7 @@ Capture- and DB-sourced, in the default set:
 | `travel-wiring` | local travel: the dialogue branch that sells each trip, its fare and arrival | `maps`, `conversations` |
 | `consumable-uses` | consumable on-use spells → `Items.OnUseSpell` | `items`, `spells` |
 | `starter-spells` | marks create-granted spells as each class's starter kit + the levels later grants land at | `class-spells` |
+| `respawn-effects` | the particle effect each resurrection point plays on discovery (`RespawnPoint.DiscoveryEffect`): the effect after each captured discovery banner, "" where retail sends none; registered after `rdb-respawns`, whose rows it annotates ([combat.md](../subsystems/combat.md)) | — |
 | `buff-durations` | the duration retail states, for spell rows whose RDB record leaves property field 8 empty (registered last, see above) | `spells` |
 | `pet-costs` | the summon point cost retail assigns (PetIIR `f2`) per summon script, over a stated RDB cost that differs (registered last, see above) | — |
 

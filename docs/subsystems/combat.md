@@ -310,15 +310,26 @@ frames where ordering by id holds in only 16/23
 [V3: DispatchValidResurrectionSpotsTests.ValidResurrectionSpotsBody_TwoSpots_MatchCapture_OrderedNearestFirstWhateverTheInputOrder]. `spotType` (0xC7A0 login / 0xC79E create-flow / 0xC79C once)
 stays undecoded and is **not** a property of the point — point 790836 appears under both 0xC79C and 0xC7A0.
 
-**Discovery = a banner + a re-send, verified in-client.** Walking near an undiscovered point sends two
-things in the same frame [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 7862]:
+**Discovery = a banner, a re-send and an effect, verified in-client.** Walking near an undiscovered point sends
+three things in the same frame [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 7862]:
 
 1. a **`FormatFeedbackIIR` FIFO banner** — the toast the player sees (`RespawnPointDiscoveredCodec`,
    `typeFlags` = FIFO banner, footer 1, same framing as the area-name banner);
-2. the **spots re-send** above, with the new point now in the list, so the release screen has it next death.
+2. the **spots re-send** above, with the new point now in the list, so the release screen has it next death;
+3. the **discovery effect**: a `GameActionListIIR` on the player's handle carrying a `StartParticleEffect` (0xCFF6)
+   with attractor 35, angle 0 and a zero offset, so it plays on the player
+   [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 12087 and 17755]. **Which effect is the
+   point's own**, not a constant. Over the 49 discoveries in the corpus (19 points): 34 at 15 points name
+   `special_rezzpoint_player`; 12 at the two Khemi festival points (5022445 Safe Zone, 5027440 Needle of Set) name
+   the asset `special_rezzpoint_player.particleeffect`; and the 3 at the two guild-city points (3512713, 3529796)
+   start no effect at all, only the banner and the spots list
+   [V2: Captchabarb_rogue-barbarian_login_level27-29.tshark.json frame 88788].
+   The RDB's `resurrectionpoint` element names no effect, so the choice is harvested per point
+   (`RespawnPoint.DiscoveryEffect`, the `respawn-effects` module): "" where retail sends none, null where no capture
+   discovers the point, and both send nothing.
 
 The banner is sent with the **live** position to a **living** player and does not open the release screen (that is
-`SimpleCharKilledByUpdateIIR`'s job). `PlayerDeathService.DiscoverNearbyRespawnPoints` drives both.
+`SimpleCharKilledByUpdateIIR`'s job). `PlayerDeathService.DiscoverNearbyRespawnPoints` drives all three.
 
 The banner XML identifies its string by **`id=`**, not the `token=` every other feedback message uses:
 

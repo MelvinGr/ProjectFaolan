@@ -49,6 +49,16 @@ namespace Faolan.Core.Database.Tables
 		// retail-verified, not inferred.
 		public float RestorationLevel { get; set; }
 
+		// The particle effect retail starts on the player who discovers this point, harvested per point from the captured
+		// discoveries (`respawn-effects`): the banner names the point, and the StartParticleEffect GameAction after it
+		// names the effect. Three values occur across the 49 captured discoveries - "special_rezzpoint_player" at most
+		// points, "special_rezzpoint_player.particleeffect" at the two Khemi festival points (5022445, 5027440), and
+		// none at the two guild-city points (3512713, 3529796), stored as "". Null means no capture covers the point,
+		// and such a point sends no effect rather than a guessed one: the RDB's resurrectionpoint element names none,
+		// so the choice cannot be derived.
+		[MaxLength(64)]
+		public string? DiscoveryEffect { get; set; }
+
 		// The RDB's world-editor object label ("ResurrectionAIPoint0", occasionally a designer name like "Outlaw
 		// Camp"). Not a display name and not unique - 95 points share "ResurrectionAIPoint0". Nothing player-facing
 		// should ever render it. The real name lives in the LDB (page 211698 / category 270: "Water's Edge",

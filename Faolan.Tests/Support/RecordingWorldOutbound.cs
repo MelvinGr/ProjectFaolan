@@ -291,6 +291,11 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public Task SendRespawnPointDiscoveredEffect(INetworkClient client, string effect)
+		{
+			return Task.CompletedTask;
+		}
+
 		public Task SendKillChain(INetworkClient client, uint handle, uint count)
 		{
 			return Task.CompletedTask;

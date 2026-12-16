@@ -293,6 +293,14 @@ namespace Faolan.GameServer.World
 		/// </param>
 		Task SendRespawnPointDiscoveredBanner(INetworkClient client, uint pointId, string? nameKey);
 
+		/// <summary>
+		///     The particle effect retail plays on a player who has just discovered a resurrection point: a
+		///     <c>StartParticleEffect</c> GameAction naming the point's effect, sent after the banner and the spots re-send
+		///     (<see cref="Faolan.Core.Network.Codecs.World.StartParticleEffectActionCodec" />).
+		/// </summary>
+		/// <param name="effect">The point's <c>RespawnPoint.DiscoveryEffect</c>.</param>
+		Task SendRespawnPointDiscoveredEffect(INetworkClient client, string effect);
+
 		/// <summary>The kill-chain announcement, <c>ChainKillIIR</c> on the player's own handle.</summary>
 		/// <remarks>
 		///     Sent to the killer only - all 67 captured records name the capturing player's own handle.
