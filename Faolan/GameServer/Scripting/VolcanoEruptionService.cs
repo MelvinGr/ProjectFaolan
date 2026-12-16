@@ -147,15 +147,19 @@ namespace Faolan.GameServer.Scripting
 			await buffs.ApplySpell(client, self, self, wireSpell);
 
 			for (var tick = 1; tick <= burn.Ticks; tick++)
-				OnPlayer(client, run, tick * burn.TickSeconds, () => BurnTick(client, run));
+				OnPlayer(client, run, tick * burn.TickSeconds, () => BurnTick(client, run.Player));
 			OnPlayer(client, run, burn.EndSeconds, () => buffs.SendBuffRemoval(client, self, self, wireSpell));
 			OnPlayer(client, run, burn.PeriodSeconds, () => Burn(client, run));
 		}
 
-		// The death is the death tick's, as for a fall: it notices the health at zero.
-		private static async Task BurnTick(INetworkClient client, EruptionRun run)
+		/// <summary>
+		///     One Scorched Skin tick on the player. The <c>StatDamage</c> is the whole update: it carries the health after
+		///     the hit, which the client writes unconditionally (FUN_008d5960), and retail sends no health
+		///     <c>StatUpdate</c> during a burn (frames 102687-102804). The death is the death tick's, as for a fall: it
+		///     notices the health at zero.
+		/// </summary>
+		internal static async Task BurnTick(INetworkClient client, WorldEntity player)
 		{
-			var player = run.Player;
 			if (player.Vitals is not { IsDead: false } vitals || player.GodMode)
 				return;
 
@@ -165,7 +169,6 @@ namespace Faolan.GameServer.Scripting
 
 			vitals.ApplyHealthDelta(-amount);
 			await WorldIir.Send(client, BuildBurnTick(player.Handle, vitals.Health, amount, player.Level));
-			await GameWire.SendStatUpdate(client, vitals.ToCurrentsBlock(), player.Handle);
 		}
 
 		// A victim appears burning, flees, throws its arms up and dies; its body then goes the way of every corpse.

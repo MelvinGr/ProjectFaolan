@@ -1,8 +1,14 @@
 using System.Linq;
+using System.Threading.Tasks;
+using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
+using Faolan.GameServer.Combat;
 using Faolan.GameServer.Scripting;
+using Faolan.GameServer.World;
+using Faolan.Tests.Support;
 using Xunit;
 
 namespace Faolan.Tests
@@ -105,6 +111,23 @@ namespace Faolan.Tests
 			Assert.Equal(Emote, Hex(BehaviorControlCenterCodec.Build(BehaviorAnimations.AmbientEmote(FirstVictim, VolcanoEruption.DeathThroesEmoteId, 2,
 				VolcanoEruption.DeathThroesCentiseconds))));
 			Assert.Equal([DeathPose, BurnEnd, DeathAnimation], VolcanoEruptionService.BuildVictimDeath(FirstVictim, victim.DiesAt, 3).Select(Hex));
+		}
+
+		// A burn tick is one StatDamage and nothing else: retail sends no health StatUpdate during a burn.
+		[Fact]
+		public async Task ABurnTick_SendsOnlyTheStatDamage()
+		{
+			var client = new RecordingNetworkClient(Player);
+			var player = new WorldEntity(Player, VolcanoEruption.MapId, true, "Player", client) { Level = 21 };
+			player.Vitals = EntityVitals.FromCharacter(new Character { Class = ConanClass.Barbarian, Level = 21 });
+			var before = player.Vitals.Health;
+
+			await VolcanoEruptionService.BurnTick(client, player);
+
+			var amount = (int)(player.Vitals.MaxHealth * 5 / 100);
+			Assert.Equal(before - (uint)amount, player.Vitals.Health);
+			var sent = Assert.Single(client.Sent);
+			Assert.EndsWith(Hex(VolcanoEruptionService.BuildBurnTick(Player, player.Vitals.Health, amount, 21)), Hex(sent));
 		}
 
 		// A victim's body goes as any corpse's: the Character-class fade, then the quit.

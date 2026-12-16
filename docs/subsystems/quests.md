@@ -1204,8 +1204,9 @@ and records are `VolcanoEruption`'s:
   (`StartClientSideScryScriptWithParams`) in three phases, stopping the first two at retail's times. The third runs
   until the player leaves, and is stopped before a teleport out. The client draws the meteors and reports no hits.
 - **Scorched Skin (193459) on the player.** It lands 4.287 s in and again every 14.5 s, wherever the player stands, and
-  ticks four times a second apart for 5% of max health (`StatDamage`, magnitude the player's level). Godmode skips the
-  damage; a death is an ordinary environmental one.
+  ticks four times a second apart for 5% of max health (`StatDamage`, magnitude the player's level). The tick is the
+  whole update: retail sends no health `StatUpdate` during a burn (frames 102687-102804), and the client takes the
+  health from the `StatDamage`. Godmode skips the damage; a death is an ordinary environmental one.
 - **Burning victims.** Retail does not damage NPCs a meteor lands near. It spawns nine scripted victims in four groups
   as the player comes down the escape path, each group when the player comes within 15 units of where retail's player
   stood as it appeared. Each victim appears burning (Volcanic Burn 3800370, no caster), flees two legs, plays emote
@@ -1216,6 +1217,18 @@ and records are `VolcanoEruption`'s:
 
 Every record is byte-exact against the capture (`VolcanoEruptionTests`). The 15-unit trigger radius is inferred. A
 Skip, or a login on the volcano after the scene, starts no eruption, because no capture shows either.
+
+Retail switches the meteor phases where the player stands, not by a clock. The two switches (a Stop, then the next
+phase's Start 0.3-0.6 s later) come at (571.5, 302.4, 482.3) and (683.3, 287.8, 453.6), frames 103804-103814 and
+104712-104729, and the last Stop at (788.7, 239.1, 441.5), frame 105701. Before the scene the same script's Stop
+arrives alone, with no Start, as a player climbs past the same places: (682.8, 287.9, 455.2), (574.7, 302.2, 479.4)
+and (537.8, 356.1, 417.4) in the eruption capture (frames 94675, 98523, 101179), and four times along the foot of the
+path, from (683.7, 227.2, 502.5) to (736.0, 231.2, 488.4), in another capture that never ran the eruption. So the
+volcano has trigger volumes that stop the script on entry and, while it erupts, start the volume's phase. The server
+does not model them. It runs the phases on retail's clock from the scene's end and stops the last before the player
+teleports out, which matches retail for a player who walks down at that capture's pace. The climb's lone Stops, of a
+script that is not running, are not sent either. The volumes' extent is not in any
+capture, only the points where one player crossed them.
 
 ### A dialogue answer can play a scene
 
