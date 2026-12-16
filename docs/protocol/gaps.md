@@ -334,6 +334,23 @@ has `TeamSetMasterLooter(const ID32&)` / `DispatchTeamMasterLooterChanged` for c
 carries `(0, 0)`, so nothing observed distinguishes it from two more zero words; the second flag has no c2s
 counterpart at all. A capture of a group that sets a master looter closes both at once.
 
+### Group loot: every mode but free-for-all need/greed
+The corpus holds group loot under one rule set only: free-for-all with need-before-greed, threshold 2 (every
+captured `TeamSetLootOption` is `00000000 01 00000002`). That flow is decoded and byte-exact
+([group-loot.md](../subsystems/group-loot.md)), and the server runs it whatever loot mode a group picks:
+
+- [V0: group loot modes other than 0] No capture sets a loot mode other than 0 or turns need/greed off, and none
+  shows a master looter (`TeamSetMasterLooter`, `MasterLooterOpenIIR`, the offer / answer / cancel-offer
+  messages), so round robin and the master looter are not built and those requests are unhandled.
+- [V0: which members retail lets roll Need on an item] Every captured roll carries `canNeed = 1`; whether retail
+  clears it for an item the member cannot use is unobserved, so the server always grants Need.
+- [V0: retail's answer to opening another group's bag] No capture shows an outsider opening a group's bag; the
+  server refuses silently.
+
+Also unbuilt: the locked-items dialog (`DispatchOpenDialogForLockedItemsInLootBag`, `LootLockedItem`), the
+`SetPassOnLootLevel` auto-pass, and the repeated empty `LootSpecialLootUpdateIIR` / `LootRemoveItemsIIR` pairs retail
+sends after a slot settles. A capture of a group that changes its loot mode or sets a master looter closes the first.
+
 ### The two unnamed trade replies
 [V0: the two unnamed trade replies 0x206B and 0x206D] Both are EMPTY-bodied s2c replies in
 the player-trade flow and both are `Reserved0x…` (methods `0x6B` / `0x6D` on GameCharInterface) in our catalog, i.e.

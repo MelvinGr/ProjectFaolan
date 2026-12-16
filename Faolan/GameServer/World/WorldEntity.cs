@@ -636,6 +636,13 @@ namespace Faolan.GameServer.World
 		// A transient loot bag (expires + despawns) rather than a player/NPC.
 		public bool IsLoot { get; private init; }
 
+		/// <summary>
+		///     For a loot bag: the players its record was sent to. Bags are not interest-streamed, so this, not
+		///     <c>Knowledge.Known</c>, is who holds the object and may be sent its n3ToClientQuit - a quit for a handle a
+		///     client never received crashes it. Held as the player entities, so a player who relogged since does not match.
+		/// </summary>
+		public List<WorldEntity> LootRecipients { get; } = [];
+
 		// True when this entity can be looted: a standalone loot bag, or a dead NPC still carrying rolled loot (items
 		// or cash). Loot is cleared when the NPC respawns (TickRespawn).
 		public bool IsLootable => IsLoot || (IsDead && (LootItems.Count > 0 || CashTin > 0));
@@ -927,9 +934,12 @@ namespace Faolan.GameServer.World
 
 		// For a loot bag: the player handle allowed to loot it (the killer, or the spawning player). Sent as the
 		// NewAllowedLooterIIR's looter at spawn - retail's loot-permission grant, so a drop belongs to whoever earned it
-		// rather than everyone in range. 0 = unowned (anyone). The take is not gated on it; Tortage is
-		// single-player-instanced, so nobody else can reach the bag.
+		// rather than everyone in range. 0 = unowned (anyone). A group's bag is gated by GroupLoot instead; a solo
+		// bag's take is not gated on it.
 		public uint AllowedLooterHandle { get; set; }
+
+		/// <summary>For a loot bag a group earned: the group's claim on it (GroupLootService). Null for a solo bag.</summary>
+		public GroupLootBag? GroupLoot { get; set; }
 
 		// The player's aggregated physical armor rating from worn gear, summed once at world entry and used to
 		// mitigate incoming physical damage (CombatResolver.ApplyPhysicalMitigation). 0 for NPCs and unarmored players.

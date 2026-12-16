@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Faolan.Core.Crypt;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
+using Faolan.Core.Protobuf;
 
 namespace Faolan.Core.Network.Codecs.World
 {
@@ -43,6 +44,31 @@ namespace Faolan.Core.Network.Codecs.World
 				? Math.Max(10u, maxPos + 1)
 				: 10u;
 
+			return WithContents(record, contentsStart, contents);
+		}
+
+		/// <summary>
+		///     Names a loot bag's owner in its record (<c>ProtoLootBagIIR.owner_id</c>): the team for a bag the group
+		///     shares. The client only lets a member open a group bag whose record names their team; with no owner the
+		///     team-named allowed looter alone keeps every member out until the hold ends.
+		/// </summary>
+		/// <remarks>
+		///     Retail fills the field on nearly every bag: across the corpus 1,983 bag records name a character, 286 a team
+		///     (0xDEA9) and 611 none. [V2: xxx_rogue-assassin_login_level80_20260808-1612_a.tshark.json frame 38985, bag
+		///     0x1112 owned by team 0x005202F5]
+		/// </remarks>
+		/// <returns>The body unchanged when the contents blob cannot be located.</returns>
+		public static byte[] WithLootOwner(byte[] record, uint ownerClass, uint ownerInstance)
+		{
+			if (!WorldObjectColumns.TryLocateContents(record, out var contents, out var contentsStart))
+				return record;
+
+			contents.OwnerId = new ProtoID32 { Type = ownerClass, Instance = ownerInstance };
+			return WithContents(record, contentsStart, contents);
+		}
+
+		private static byte[] WithContents(byte[] record, int contentsStart, ProtoLootBagIIR contents)
+		{
 			var iir = WorldObjectCodec.Parse(record);
 			return WorldObjectCodec.Build(iir with { Tail = [.. iir.Tail.AsSpan(0, contentsStart), .. LootBagContentsCodec.Build(contents)] });
 		}

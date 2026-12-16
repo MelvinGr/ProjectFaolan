@@ -8,6 +8,7 @@ using Faolan.Core.Database.Interfaces;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
@@ -355,6 +356,9 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public async Task BroadcastEntityFade(WorldEntity entity)
 		{
+			if (entity.IsLoot)
+				ScheduleLootBagQuit(entity);
+
 			var fade = N3ToClientFadeCodec.Build(EntityClass.LootBag, entity.Handle);
 			var consumed = UpdateSimpleDynelCodec.Build(entity.Handle);
 			foreach (var viewer in _sim.World.ZoneForEntity(entity).PlayersInRange(entity.Position, WorldSimulation.PlayerInterestRange))
@@ -367,6 +371,34 @@ namespace Faolan.GameServer.World
 				await viewer.Client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, viewer.Client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
 					s => s.WriteArrayUInt32Length(consumed)));
 			}
+		}
+
+		/// <summary>How long after a loot bag's fade retail removes it: 3.38 s in the hoxxling gameplay capture.</summary>
+		public static readonly TimeSpan LootBagQuitDelay = TimeSpan.FromSeconds(3.4);
+
+		/// <summary>
+		///     Removes a faded loot bag from every client that holds it, <see cref="LootBagQuitDelay" /> after the fade:
+		///     the fade and the consumed visual alone leave the object, and with it the lootable sparkle and name, on every
+		///     client that did not loot it. [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 1548, the
+		///     bag's n3ToClientQuit 3.4 s after its fade at frame 1491]
+		/// </summary>
+		private void ScheduleLootBagQuit(WorldEntity bag)
+		{
+			if (bag.LootRecipients.Count == 0)
+				return;
+
+			var zone = _sim.World.ZoneForEntity(bag);
+			var recipients = bag.LootRecipients.ToArray();
+			bag.LootRecipients.Clear();
+			Task.RunAfter(LootBagQuitDelay, () => WorldSimulation.RunInZone(zone, async () =>
+			{
+				foreach (var recipient in recipients)
+				{
+					// Only the same player object, still in this zone: a relogged player's new client never got the bag.
+					if (recipient.Client != null && zone.TryGet(recipient.Handle, out var current) && ReferenceEquals(current, recipient))
+						await SendWorldDespawn(recipient.Client, zone.PlayfieldToken, bag.Handle, EntityClass.LootBag);
+				}
+			}), _logger);
 		}
 
 		/// <summary>

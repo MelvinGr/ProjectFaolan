@@ -93,6 +93,7 @@ Three of the five are corroborated from the other end: `TeamSetLootOption(int i_
 int i_nNewLootThreshold)`'s captured c2s body is `00000000 01 00000002`, the same 0 / true / 2. The master-looter
 slot is read with the ID32 idiom and has `TeamSetMasterLooter(const ID32&)` / `DispatchTeamMasterLooterChanged`
 for company, but is `(0, 0)` in every captured roster, so that reading is structural.
+How the server applies these settings to a kill's bag is [group-loot.md](group-loot.md).
 `[V0: the team settings block's master-looter slot and second flag]`
 
 The same reader splits the member record's trailing region: `00 00 01` before the playfield proxy is three bools

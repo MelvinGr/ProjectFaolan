@@ -146,6 +146,8 @@ namespace Faolan.GameServer
 				sp.GetRequiredService<EconomyOutbound>().BindCollectGoals(progression.AdvanceCollectGoals);
 				return progression;
 			});
+			// Who in a group gets what from a bag one of them earned; the drop asks it before the bag streams.
+			services.AddSingleton<GroupLootService>();
 			// What dropped: after the quest services, because a kill's bag carries the quest items its killer still needs.
 			services.AddSingleton<LootBroadcaster>();
 			// Breaking a hut or a wall credits a destroy goal, so it follows the quest services; combat swings into it.

@@ -64,6 +64,7 @@ namespace Faolan.GameServer.World
 
 		private readonly WorldBroadcaster _broadcaster;
 		private readonly ICatalogRepository _catalog;
+		private readonly GroupLootService _groupLoot;
 		private readonly RuntimeHandleAllocator _handles;
 		private readonly ILogger _logger;
 		private readonly QuestMarkerResolver _questMarkers;
@@ -72,8 +73,9 @@ namespace Faolan.GameServer.World
 		private readonly IWorldRepository _world;
 
 		public LootBroadcaster(WorldSimulation sim, ICatalogRepository catalog, IWorldRepository world, WorldBroadcaster broadcaster, QuestMarkerResolver questMarkers,
-			QuestProgressionService questProgression, RuntimeHandleAllocator handles, ILogger logger)
+			QuestProgressionService questProgression, RuntimeHandleAllocator handles, GroupLootService groupLoot, ILogger logger)
 		{
+			_groupLoot = groupLoot;
 			_world = world;
 			_questProgression = questProgression;
 			_sim = sim;
@@ -116,6 +118,8 @@ namespace Faolan.GameServer.World
 			// the contiguous run [0..n-1] in every record but one: loot-drag-1538's single drag of slot 1, which sends
 			// exactly [1]. A loot-all of n items is therefore one message listing all n slots, not n messages.
 			await WorldIir.Send(client, LootRemoveItemsCodec.Build(bag.Handle, removedPositions ?? []));
+			// A group bag is open in several windows: the rest of the group sees the slots go too.
+			await _groupLoot.MirrorTake(bag, player.Handle, removedPositions ?? []);
 
 			if (bag.LootItems.Any(i => i != 0) || bag.CashTin > 0)
 				return; // items or coins remain (a 0 slot is drag-looted): keep the bag open, the client closes it
@@ -271,7 +275,7 @@ namespace Faolan.GameServer.World
 						deadNpc.Name, deadNpc.Position.Y, refused, MathF.Abs(refused - deadNpc.Position.Y), MaxLootGroundSnap);
 
 				var bag = await SpawnLootBagAt(deadNpc.MapId, deadNpc.InstanceId, dropPos, deadNpc.Rotation, items, cash, deadNpc.LastAttackerHandle ?? 0, deadNpc.Name, deadNpc.LootContainer,
-					deadNpc.NpcTemplateId);
+					deadNpc.NpcTemplateId, !questDrop);
 				_logger.LogInformation(
 					"Loot: {Name} 0x{Handle:X8} dropped bag 0x{Bag:X8} ({Items} items, {Cash} tin, looter 0x{Looter:X8}, quest={Quest}) on map {Map} at {Drop} (death spot {Death}).", deadNpc.Name,
 					deadNpc.Handle, bag?.Handle ?? 0, items.Count, cash, deadNpc.LastAttackerHandle, questDrop, deadNpc.MapId, dropPos, deadNpc.Position);
@@ -327,6 +331,15 @@ namespace Faolan.GameServer.World
 			if (player == null || !_sim.World.ZoneForEntity(player).TryGet(objectHandle, out var bag) || !bag.IsLootable)
 				return false;
 
+			if (!GroupLootService.CanOpen(bag, player))
+			{
+				_logger.LogInformation("Loot: {Name} may not open bag 0x{Handle:X8} - it is held by group 0x{Group:X8}.", player.Name, bag.Handle, bag.GroupLoot!.Rules.GroupId);
+				return true; // handled: the window stays shut
+			}
+
+			// A group bag re-states its allowed looter and, on its first open, puts its reserved slots up for a roll.
+			await _groupLoot.BeforeWindowOpens(client, bag, player);
+
 			// NewCurrentLooter rides the world conversation, GameAgent to GameInterface, as in retail: see the
 			// mount/gameplay capture at frame 1477.
 			await client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
@@ -375,7 +388,7 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		/// <returns>The bag, or null when the map has no loot template.</returns>
 		private async Task<WorldEntity?> SpawnLootBagAt(uint mapId, uint instanceId, Vector3 position, Quaternion rotation, IReadOnlyList<uint> itemTemplates, uint cashTin, uint allowedLooterHandle,
-			string? lootSourceName = null, LootContainerTemplateId variant = LootContainerTemplateId.Bag, uint lootSourceTemplateId = 0)
+			string? lootSourceName = null, LootContainerTemplateId variant = LootContainerTemplateId.Bag, uint lootSourceTemplateId = 0, bool groupShared = true)
 		{
 			// The container variant: the default is the generic bag, while a boss or raid drop passes a bigger chest.
 			var template = LootContainerTemplate.Create(variant);
@@ -407,6 +420,14 @@ namespace Faolan.GameServer.World
 			bag.LootItems.AddRange(loot.Select(l => l.Id)); // exactly the displayed set, in the window's order
 			_sim.World.ZoneFor(mapId, instanceId).Add(bag);
 
+			// A quest mob's bag stays its killer's alone - the goal's item is theirs - while any other kill a group earned
+			// is the group's to split.
+			if (groupShared && _groupLoot.Attach(bag, loot, allowedLooterHandle) is { } group)
+			{
+				body = WorldBroadcastBodies.WithLootOwner(body, EntityClass.Team, group.Rules.GroupId);
+				bag.SpawnBody = body;
+			}
+
 			// Log the contents by display position so an in-client single-drag test can confirm the client's source
 			// position maps to the item the player clicked. TryLootItem appears in no capture, so that mapping is
 			// verified live rather than against a golden.
@@ -419,6 +440,7 @@ namespace Faolan.GameServer.World
 					continue;
 
 				await WorldIir.Send(viewer.Client, body);
+				bag.LootRecipients.Add(viewer);
 				// The full update alone only renders a new world object on a playfield load: mid-session the client
 				// treats it as an update to an object it does not have yet, so the bag appears only after a relog.
 				// Retail follows the full update with a NewAllowedLooter at the bag's mid-session spawn (capture frame
@@ -426,9 +448,8 @@ namespace Faolan.GameServer.World
 				// permission grant, so it names the bag's owner - the killer or spawning player - rather than the
 				// recipient, because a drop belongs to whoever earned it; with no owner it falls back to the viewer so
 				// the bag still renders.
-				await WorldIir.Send(viewer.Client, NewLooterCodec.Build(NewLooters.Allowed(handle, allowedLooterHandle != 0
-					? allowedLooterHandle
-					: viewer.Handle)));
+				// A group's bag names the team instead.
+				await WorldIir.Send(viewer.Client, NewLooterCodec.Build(GroupLootService.AllowedLooter(bag, viewer.Handle)));
 			}
 
 			return bag;
