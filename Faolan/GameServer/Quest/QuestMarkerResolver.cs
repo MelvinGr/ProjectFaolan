@@ -461,14 +461,14 @@ namespace Faolan.GameServer.Quest
 
 		private const string DestinyLinePrefix = "[Destiny ";
 
-		// The lean form the live resolver runs on; the QuestDefinition overload above is the report's and the tests'
-		// entry point and delegates here, so there is exactly one rule.
 		/// <summary>The quests whose goal sends the player to this NPC on <paramref name="mapId" />, or pins no map.</summary>
 		public static uint[] TargetingQuestsHere(IEnumerable<QuestGoalTarget> targets, uint mapId)
 		{
 			return targets.Where(t => t.MapId is null || t.MapId == mapId).Select(t => t.QuestId).Distinct().ToArray();
 		}
 
+		// The lean form the live resolver runs on; the QuestDefinition overload above is the report's and the tests'
+		// entry point and delegates here, so there is exactly one rule.
 		public static bool LightsSilverByMembership(IEnumerable<QuestLineMembership?> throughQuests, ISet<uint> startedLines, uint playerLevel, bool applyLevelBand = true)
 		{
 			foreach (var def in throughQuests)

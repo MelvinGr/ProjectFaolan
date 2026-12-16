@@ -1726,11 +1726,6 @@ namespace Faolan.GameServer.Dialogue
 		}
 
 		/// <summary>
-		///     Clears the session's conversation state - the player is no longer in a dialogue. Sends nothing, so use it
-		///     when the client ended the conversation by sending KnubotCloseChatWindow and no close should be echoed back.
-		/// </summary>
-		/// <remarks>Leaving the state set lets a stale conversation be re-entered.</remarks>
-		/// <summary>
 		///     A quest cutscene hands the dialogue it held open back: screen <paramref name="nodeId" /> is served into the
 		///     window still up, with no window-open and no camera shot of its own, as retail sends Nadini's next answers
 		///     after the Visions scene (an AnswerList alone, f86276). Nothing is sent once the player has closed the window.
@@ -1746,6 +1741,11 @@ namespace Faolan.GameServer.Dialogue
 			await ServeScreen(client, node, npcHandle, inOpenWindow: true);
 		}
 
+		/// <summary>
+		///     Clears the session's conversation state - the player is no longer in a dialogue. Sends nothing, so use it
+		///     when the client ended the conversation by sending KnubotCloseChatWindow and no close should be echoed back.
+		/// </summary>
+		/// <remarks>Leaving the state set lets a stale conversation be re-entered.</remarks>
 		public static void EndConversation(INetworkClient client)
 		{
 			client.Session.ConversationNodeId = null;
