@@ -87,8 +87,11 @@ namespace Faolan.Core.Progression
 		/// <summary>How long a victim's body lies before it is removed. Retail removed them 13-26 s after death.</summary>
 		public const float BodyLingersSeconds = 20f;
 
-		/// <summary>Cannibal Slave of Acheron, Mercenary of Acheron, Darkwitch of Acheron, Heretic of Acheron.</summary>
-		private const uint CannibalSlave = 1459, Mercenary = 11959, Darkwitch = 14400, Heretic = 14399;
+		/// <summary>
+		///     Cannibal Slave of Acheron, Mercenary of Acheron, Heretic of Acheron: the types the victims' spawns carry
+		///     (frames 103330-105285, handles 0x1324F-0x13257).
+		/// </summary>
+		private const uint CannibalSlave = 1459, Mercenary = 11959, Heretic = 14399;
 
 		/// <summary>
 		///     The four groups, each triggered where the player stood when its first victim appeared. A victim's offsets
@@ -134,7 +137,7 @@ namespace Faolan.Core.Progression
 						new(623.937f, 288.361f, 466.271f), new(623.626f, 288.361f, 468.423f), new(624.952f, 288.361f, 469.452f), new(626.667f, 288.361f, 468.879f)
 					])
 				], new Vector3(626.667f, 287.72656f, 468.879f)),
-				new(Darkwitch, new Vector3(620.294f, 289.15622f, 458.749f), new Quaternion(0f, 0.610062f, 0f, 0.792354f), 0.048f, 5.396f, 8.648f,
+				new(Mercenary, new Vector3(620.294f, 289.15622f, 458.749f), new Quaternion(0f, 0.610062f, 0f, 0.792354f), 0.048f, 5.396f, 8.648f,
 				[
 					new ScenePathLeg(1.4962084f, [new(620.294f, 289.15622f, 458.749f), new(621.784f, 289.08472f, 458.633f)]),
 					new ScenePathLeg(3.4413164f,
@@ -174,7 +177,7 @@ namespace Faolan.Core.Progression
 			]),
 			new(new Vector3(711.402f, 239.239f, 474.718f), true,
 			[
-				new(CannibalSlave, new Vector3(715.431f, 228.39357f, 496.597f), new Quaternion(0f, 0f, 0f, 1f), 0f, 4.865f, 8.121f,
+				new(Mercenary, new Vector3(715.431f, 228.39357f, 496.597f), new Quaternion(0f, 0f, 0f, 1f), 0f, 4.865f, 8.121f,
 				[
 					new ScenePathLeg(0.9916337f, [new(715.431f, 228.39357f, 496.597f), new(715.369f, 228.35693f, 497.586f)]),
 					new ScenePathLeg(8.177265f,

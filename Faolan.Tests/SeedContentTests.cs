@@ -11,7 +11,9 @@ using Faolan.Core.Database.Tables;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
+using Faolan.Importer.Captures;
 using Faolan.Importer.Rdb;
+using Faolan.Importer.Modules;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -775,6 +777,26 @@ namespace Faolan.Tests
 			Assert.True(placed.Count == 0,
 				"trigger-spawned types with a world placement: " +
 				string.Join(", ", placed.Select(p => $"{p.Name} ({p.NpcTemplateId}) on map {p.MapId}")));
+		}
+
+		// A scripted spawn point holds no placement of its type: the volcano's victims appear there only while the eruption
+		// runs, and a seeded row on the point would stand there permanently with a burning copy spawned on top of it.
+		[Fact]
+		public async Task NoScriptedSpawnPoint_HasAWorldPlacement()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var points = NpcsModule.ScriptedSpawnPoints;
+			var maps = points.Select(p => p.MapId).ToHashSet();
+			var types = points.Select(p => p.TemplateId).ToHashSet();
+			var candidates = await db.NpcSpawns.Where(s => maps.Contains(s.MapId) && types.Contains(s.NpcTemplateId))
+				.Select(s => new { s.Id, s.MapId, s.NpcTemplateId, s.PositionX, s.PositionY, s.PositionZ })
+				.ToListAsync(ct);
+
+			var onAPoint = candidates.Where(s => points.Any(p => p.MapId == s.MapId && p.TemplateId == s.NpcTemplateId &&
+				Vector3.Distance(p.Position, new Vector3(s.PositionX, s.PositionY, s.PositionZ)) <= NpcImportOps.ScriptedSpawnRadius)).ToList();
+			Assert.True(onAPoint.Count == 0, "placements on a scripted spawn point: " + string.Join(", ", onAPoint.Select(s => s.Id)));
 		}
 
 		// Once The Barmaid (10287) is done, day Tina offers the way back to the night on every visit: "[DAY TO NIGHT]I wish
