@@ -228,6 +228,34 @@ namespace Faolan.Tests
 			Assert.Empty(ConversationService.OptionGrants(graph, 4));
 		}
 
+		// Sancha past The House of Lust (14022): every greeting of hers carries "Tell me of yourself." (10370), which
+		// grants nothing, in every captured state (a level 1-10 barbarian capture frame 38455, a level 10-13 one frame
+		// 75284). It is not state-bound lore, so her offer greeting is still served, its spent Time to Pay offer trimmed.
+		[Fact]
+		public void AnOptionOnEveryStatesGreeting_DoesNotDisqualifyTheAnyStateGreeting()
+		{
+			const uint TimeToPayOffer = 14702, TellMeOfYourself = 10370, TurnIn = 14707, Bloodlust = 14012;
+			var ungated = new ConversationEntry { NodeId = 1, Node = new ConversationNode { Id = 1, ContentKey = "50002:16900,50001:14702,50001:10370,50001:0" } };
+			var houseOfLust = new ConversationEntry { NodeId = 2, ConditionQuestId = 14022, ConditionQuestState = QuestState.Active,
+				Node = new ConversationNode { Id = 2, ContentKey = "50002:16901,50001:14707,50001:10370,50001:0" } };
+			ConversationEdge[] graph =
+			[
+				EdgeFrom(1, TimeToPayOffer, 3), EdgeFrom(3, 1, 4, Bloodlust),
+				EdgeFrom(1, TellMeOfYourself, 5),
+				EdgeFrom(2, TurnIn, 6)
+			];
+			var defs = new Dictionary<uint, QuestDefinition> { [Bloodlust] = new() { QuestId = Bloodlust, ChainHeadQuestId = Bloodlust } };
+			ConversationEntry[] eligible = [ungated, houseOfLust];
+
+			HashSet<uint> everyState = [TellMeOfYourself];
+			Assert.Equal(everyState, ConversationService.OnEveryState(eligible));
+			Assert.Same(ungated, ConversationService.AnyStateGreeting(eligible, graph, new HashSet<uint> { Bloodlust, 14022 }, defs, new Dictionary<uint, uint>(), 7));
+
+			// One captured state cannot show an option is independent of it: the lore option disqualifies as before.
+			Assert.Empty(ConversationService.OnEveryState([ungated]));
+			Assert.Null(ConversationService.AnyStateGreeting([ungated], graph, new HashSet<uint> { Bloodlust }, defs, new Dictionary<uint, uint>(), 7));
+		}
+
 		private static ConversationEdge EdgeFrom(uint from, uint option, uint to, uint? grant = null)
 		{
 			return new ConversationEdge { FromNodeId = from, OptionId = option, ToNodeId = to, GrantQuestId = grant };
