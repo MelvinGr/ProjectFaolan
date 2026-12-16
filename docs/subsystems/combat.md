@@ -310,15 +310,19 @@ frames where ordering by id holds in only 16/23
 [V3: DispatchValidResurrectionSpotsTests.ValidResurrectionSpotsBody_TwoSpots_MatchCapture_OrderedNearestFirstWhateverTheInputOrder]. `spotType` (0xC7A0 login / 0xC79E create-flow / 0xC79C once)
 stays undecoded and is **not** a property of the point — point 790836 appears under both 0xC79C and 0xC7A0.
 
-**Discovery = a banner + a re-send, verified in-client.** Walking near an undiscovered point sends two
-things in the same frame [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 7862]:
+**Discovery = a banner, a re-send and an effect, verified in-client.** Walking near an undiscovered point sends
+three things in the same frame [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 7862]:
 
 1. a **`FormatFeedbackIIR` FIFO banner** — the toast the player sees (`RespawnPointDiscoveredCodec`,
    `typeFlags` = FIFO banner, footer 1, same framing as the area-name banner);
-2. the **spots re-send** above, with the new point now in the list, so the release screen has it next death.
+2. the **spots re-send** above, with the new point now in the list, so the release screen has it next death;
+3. the **discovery effect**: a `GameActionListIIR` on the player's handle carrying a `StartParticleEffect` (0xCFF6)
+   that names `special_rezzpoint_player`, attractor 35, angle 0 and a zero offset, so it plays on the player
+   (`StartParticleEffectActionCodec.RezzpointDiscovered`). All 18 captured discoveries carry it
+   [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 12087 and 17755].
 
 The banner is sent with the **live** position to a **living** player and does not open the release screen (that is
-`SimpleCharKilledByUpdateIIR`'s job). `PlayerDeathService.DiscoverNearbyRespawnPoints` drives both.
+`SimpleCharKilledByUpdateIIR`'s job). `PlayerDeathService.DiscoverNearbyRespawnPoints` drives all three.
 
 The banner XML identifies its string by **`id=`**, not the `token=` every other feedback message uses:
 

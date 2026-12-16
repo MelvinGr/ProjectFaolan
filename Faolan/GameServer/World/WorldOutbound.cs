@@ -355,6 +355,11 @@ namespace Faolan.GameServer.World
 			return GameWire.SendRespawnPointDiscoveredBanner(client, pointId, nameKey);
 		}
 
+		public Task SendRespawnPointDiscoveredEffect(INetworkClient client)
+		{
+			return GameWire.SendRespawnPointDiscoveredEffect(client);
+		}
+
 		// The player's resurrection spots. Not a combat concern: the world tick sends the list to a live player to
 		// announce a newly discovered point, and the death path is only its other caller.
 		public Task SendResurrectionSpots(INetworkClient client, Vector3 referencePosition, IReadOnlyList<RespawnPoint> spots)

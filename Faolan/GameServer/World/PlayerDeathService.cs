@@ -336,6 +336,10 @@ namespace Faolan.GameServer.World
 				// shows only on the dead bcc_state. Both spots' positions match the imported respawn points exactly.
 				var known = points.Where(p => p.AlwaysKnown || discovered.Contains(p.Id)).ToList();
 				await _output.SendResurrectionSpots(client, entity.Position, known);
+
+				// Then the discovery's visual: retail starts `special_rezzpoint_player` on the player in the same frame,
+				// once per discovery (all 18 captured discoveries).
+				await _output.SendRespawnPointDiscoveredEffect(client);
 			}
 		}
 
