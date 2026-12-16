@@ -2590,39 +2590,37 @@ reach and wait. `WorldEntity.WindUpAttack` gives the same: while a mob or pet is
 running down without firing, so it swings as it arrives once `WorldState.NpcAttackInterval` has passed since it took
 the target or last swung, and a target stepping briefly out of reach does not restart the wait.
 
-### The level-gap penalty is a cliff, not a slope
+### The level-gap penalty is a slope that ends in a floor
 
-A mob well below the player barely scratches them, and the drop happens over **two levels**:
+A mob below the player hits for less, gradually at first and then hardly at all. `--report npc-hit-levels` takes
+the victim's level at the moment of each hit (a per-capture "player level" read from the end of a levelling capture
+scores every early fight several levels too wide) and compares each template's hits at a gap with the same template
+and level at gap 0 or below, levels 6-40:
 
-| gap (player level − mob level) | measured `x model` | evidence |
-|---|---|---|
-| 0–1 | 0.77 – 1.57 | 11 beach templates, 700+ hits |
-| 5 | 0.96, 0.99, 1.35 | 43 hits, 3 templates at level 75 |
-| **6** | **0.42** (11 hits), 0.76 (1) | template 15441 at level 74 |
-| 7 | 0.11, 0.13 | 14 hits, 15437/15441 at level 73 |
-| 8–10 | 0.10 – 0.14 | 26 hits, 15436/15441 at level 70–72 |
-| 20–21 | 0.11 | 9 hits, Striped Boar at level 59/60 |
-| 27+ | 0.03 – 0.11 | drifts slightly lower; one floor covers it |
+| gap (player level − mob level) | ≤ 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8+ |
+|---|---|---|---|---|---|---|---|---|---|
+| hit × the template's own gap-0 hit | 1 | 0.90 | 0.95 | 0.69 | 0.61 | 0.50 | 0.16 | 0.04 | 0.05 |
+| hits | | 727 | 281 | 418 | 530 | 286 | 131 | 54 | 186 |
 
-`CombatResolver.LevelGapPercent` reproduces that as `100 / 42 / 11` percent at gap `≤5 / 6 / ≥7`, and
+`CombatResolver.LevelGapPercent` reproduces that as `100 / 90 / 90 / 70 / 60 / 50 / 20 / 6` percent, and
 `ResolveNpcAttackDamage` takes the defender's level for it.
 
-The clincher is one template against one player: `Hired Bodyguard` (15441) versus the same level-80 necromancer
-deals 729 at level 70, 732 at 71, 938 at 73, 3125 at 74 and 7402 at 75. Ten-fold, across five of the attacker's
-own levels, with the defender, its gear and the attacker's template all held fixed. That is also what rules
-**armour** out — a level-normalised mitigation term cannot differ 8× over three levels of attacker — and the
-same fight carries the client's combat log, so the wire numbers are confirmed against 7–14 and 67–92 displayed.
+The high end measures the same slope once the level band (below) is in. Against one level-80 necromancer,
+`Hired Bodyguard` (15441) deals 729 at level 70, 732 at 71, 938 at 73, 3125 at 74 and 7402 at 75 - ten-fold
+across five of its own levels with the defender, its gear and the template held fixed, which is also what rules
+**armour** out. Over the 2.0× band those are 0.05-0.06 (gap 7+), 0.21 (gap 6) and 0.49 (gap 5), and the same
+fight carries the client's combat log, so the wire numbers are confirmed against 7–14 and 67–92 displayed.
+Gaps 20-21 (`Striped Boar`, level 59/60) land 0.11 × line, the same floor.
 
 **Measured, not recovered.** Retail decides this server-side and the client carries nothing to read: RDB
 1000516 has only `TWK_TargetPerLevelArmor` / `TWK_TargetPerLevelProtection` / `TWK_Consequence_XPGainDecayRate`,
-and it is undocumented publicly. The two plateaus are well sampled; the step between them rests on one
-template's 12 hits.
+and it is undocumented publicly.
 
-**The mirror case is deliberately not modelled.** A mob *above* the player measures 5.15 and 6.99 at gap −19,
-which points the right way but is one hit each — and a higher-level mob already hits harder through `level × 100`.
+**The mirror case is not modelled.** Mobs one to three levels *above* the player land 1.68-1.80 × line against
+1.40 at gap 0, which the level band already covers; the two single hits at gap −19 (5.15, 6.99) are not enough to
+amplify on.
 
-**The top of the level range sits ~3× above this table**, and beach archers a fifth below it. Both are independent
-of the gap, so neither is evidence against the curve — see below.
+**The full hit grows faster than the level**, and beach archers sit a fifth below it - see below.
 
 Still thin: caster NPCs above level ~10, and any capture pinning the player's own Critical Damage Rating.
 
@@ -2656,7 +2654,7 @@ the display value, a level-1 `Pillager` reads as "139× the model" instead of 1.
 `Gaud Guardsman` (23.97×) is a **city guard**: 304,944 health and `Normalset = 32`, exactly like
 `Tarantia City Guard`, `Poitain Guard` and every other town guard. It is not an ordinary combat NPC.
 
-### The top of the level range hits ~2.8× the line
+### The top of the level range hits ~2.8× the line, and the band below it climbs
 
 What survives the scrub is not a boss row. The client's own rank tag (`NpcStatCore.NpcType`) refutes the boss
 reading:
@@ -2674,22 +2672,33 @@ reading:
 the band hits like the "bosses" do, so the factor is about the band. The two that really are `MiniBoss`
 sit about 1.25× above the untitled ones — which is the size an elite premium would be, and is two templates.
 
-The comparison is clean rather than a gap artifact: **both bands sit where the gap penalty does nothing**
-(gap 0–2 up here, gap 5 at level 75), so only the base curve is in play.
+**The whole range follows a level band, not the line.** `--report npc-hit-levels`, every hit at gap 5 or less
+divided by the gap slope above:
 
-| attacker | level | `NpcType` | hits | `x model` |
+| levels | full hit × `level × 100` | hits |
+|---|---|---:|
+| 1-7 | ~1.0 (0.83 – 1.43) | 1,803 |
+| 9-21 | ~1.5 (1.20 – 1.81) | 8,000+ |
+| 22-30 | ~2.0 (1.78 – 2.14) | 2,128 |
+| 75 | 1.92 (0.96 at gap 5) | 78 |
+| 78-82 | 2.81 – 3.11 | ~290 |
+
+`CombatResolver.LevelBandPercent` interpolates `100 %` at level 7, `150 %` from 9 to 21, `200 %` from 30 to 77 and
+applies `280 %` from 78. The 9-21 and 30 anchors were tuned against every (mob level, victim level) bucket at levels
+6-40 with 10 or more hits, where they leave no overall bias; archetypes still spread about ±22 % around them.
+Levels 31-74 carry almost no captured hits and hold the value the 30 and 75 rows agree on. The level-75 templates
+sit at gap 5 against a level-80 player, so their 0.96-1.35 is the band at half, not the line:
+
+| attacker | level | `NpcType` | hits | `x line` |
 |---:|---:|---:|---:|---:|
 | `Hired Bodyguard` | 74 | 4 | 11 | 1.01 |
 | `Zingaran Operative` | 75 | 4 | 10 | 0.96 |
 | `Hired Bodyguard` | 75 | 4 | 19 | 0.99 |
 | `Zingaran Stockpiler` | 75 | 4 | 14 | 1.35 |
 
-So the per-level line holds to 75 and is 2.8× low from 78. `CombatResolver.TopBandPercent` applies 280 % on
-levels **78–80 only** — the untitled median (2.72–3.00 over 82 hits) rather than the median of all six, because
-under-hitting is the cheap direction to be wrong in.
-
-**76 and 77 keep the base line.** The corpus has no NPC→player hit at either, so the knee sits somewhere in
-(75, 78] and placing it would be inventing.
+The top factor is the untitled median (2.72–3.00 over 82 hits) rather than the median of all six, because
+under-hitting is the cheap direction to be wrong in. Level 77 has seven captured hits (2.76), too few to move the
+knee off 78.
 
 **Health does not replace level as the base.** An elite's pool is what makes it an elite, so
 `damage = k × the attacker's own max health` would explain "elites hit harder" with no archetype column at all.
