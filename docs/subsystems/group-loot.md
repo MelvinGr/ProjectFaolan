@@ -13,10 +13,12 @@ Codecs: `NeedGreedRollCodec`, `NeedGreedChoiceCodec`, `PassNeedGreedCodec`, `Loo
 
 ## Which slots are rolled
 
-A slot is reserved (rolled, or held for the master looter) when its item's quality is at or above the threshold.
+A slot is reserved (rolled) when its item's quality is at or above the threshold.
 [V2: Bshamcap_priest-bearshaman_login_level5-10_b.tshark.json frames 152957-154276: 24/24 rolled slots quality 2 or better, 17/17 free
 slots quality 1, under threshold 2] An item the catalog has no quality for is treated as reserved (25 of 27 such
-captured slots were rolled). Quest items are never reserved. The other slots are free: any member near the bag may
+captured slots were rolled), and the server logs each such item. Quest items are never reserved, and a bag holding
+them is the group's like any other: 67 grouped bags with quest items name the team as allowed looter, none a lone
+member [V2: Bshamcap_priest-bearshaman_login_level5-10_b.tshark.json frame 134755, bag 0x12e2]. The other slots are free: any member near the bag may
 take them, and the bag drops with the team itself as its allowed looter
 (`NewAllowedLooterIIR [bag][class 0xDEA9][teamId]`, `GroupLootCodecTests.AllowedGroup_MatchesCapture`). The bag's own record names the
 team as its owner too (`ProtoLootBagIIR.owner_id`, `GroupLootCodecTests.GroupBagOwner_MatchesCapture`): without it
@@ -47,11 +49,13 @@ is left becomes anyone's. A slot everyone passed leaves the table and becomes fr
 full backpack (`InventoryFull` feedback), keeps the slot and takes it from the bag.
 
 `LootCharNeedGreedUpdateIIR`'s two flags are what the client's chat line reads (FUN_00729D10): `canNeed = 0` prints
-"could not roll need", `need = 0` "rolled greed", otherwise "rolled need". The server always sends `canNeed = 1`.
+"could not roll need", `need = 0` "rolled greed", otherwise "rolled need". Retail clears `canNeed` on about a third of
+its rolls on grounds the captures do not show; the server always sends `canNeed = 1`
+([gaps.md](../protocol/gaps.md#group-loot-every-mode-but-free-for-all-needgreed)).
 
 A member's take reaches the rest of the group bracketed by the looter, as retail sends it to a member who is not
 looting: `NewCurrentLooterIIR` (the taker), `LootRemoveItemsIIR`, `NewCurrentLooterIIR` (none). An emptied bag fades
-for everyone in range and, 3.4 s later, gets an `N3ToClientQuitIIR` to every player its record was sent to; without
+for everyone in range and, 3.7 s later, gets an `N3ToClientQuitIIR` to every player its record was sent to; without
 that the other members keep its sparkle and name.
 
 A raid's loot settings win over its team's.

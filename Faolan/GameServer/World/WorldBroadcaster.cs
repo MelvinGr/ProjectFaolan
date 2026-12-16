@@ -373,14 +373,17 @@ namespace Faolan.GameServer.World
 			}
 		}
 
-		/// <summary>How long after a loot bag's fade retail removes it: 3.38 s in the hoxxling gameplay capture.</summary>
-		public static readonly TimeSpan LootBagQuitDelay = TimeSpan.FromSeconds(3.4);
+		/// <summary>
+		///     How long after a loot bag's fade retail removes it: the median of the 1,703 fade-to-quit pairs in the corpus,
+		///     which cluster between 3.5 s (10th percentile) and 4.0 s (90th).
+		/// </summary>
+		public static readonly TimeSpan LootBagQuitDelay = TimeSpan.FromSeconds(3.7);
 
 		/// <summary>
 		///     Removes a faded loot bag from every client that holds it, <see cref="LootBagQuitDelay" /> after the fade:
 		///     the fade and the consumed visual alone leave the object, and with it the lootable sparkle and name, on every
 		///     client that did not loot it. [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 1548, the
-		///     bag's n3ToClientQuit 3.4 s after its fade at frame 1491]
+		///     bag's n3ToClientQuit after its fade at frame 1491]
 		/// </summary>
 		private void ScheduleLootBagQuit(WorldEntity bag)
 		{

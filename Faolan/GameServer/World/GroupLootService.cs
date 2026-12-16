@@ -88,6 +88,9 @@ namespace Faolan.GameServer.World
 			var group = new GroupLootBag(rules, eligible);
 			for (var pos = 0; pos < items.Count; pos++)
 			{
+				if (items[pos].Quality == null && items[pos].Type != ItemType.Quest)
+					_logger.LogWarning("Loot: item {Item} ({Name}) in bag 0x{Bag:X8} has no catalog quality; its slot is rolled as if at the threshold.", items[pos].Id, items[pos].Name, bag.Handle);
+
 				if (IsReserved(items[pos], rules))
 					group.Reserved[pos] = new ReservedSlot();
 			}
@@ -171,9 +174,10 @@ namespace Faolan.GameServer.World
 		/// <summary>c2s DoNeedGreedRollForItem: a Need or Greed press.</summary>
 		public Task HandleRoll(INetworkClient client, DoNeedGreedRollForItem request)
 		{
-			// The client's own class gate is what greys the Need button, and the server does not model which classes
-			// can use an item, so every press counts as made by someone who could have needed.
-			// [V0: which members retail lets roll Need on an item]
+			// Retail clears the roll line's canNeed on about a third of captured rolls, and the corpus does not say on
+			// what: the same character gets both values on the same item at the same level. The server sends the
+			// majority form, canNeed = 1, and so honours every Need press. The flag only changes the chat line: a roll
+			// with it clear still wins on its number. [V0: what retail's canNeed flag keys on]
 			return Vote(client, request.BagHandle, (int)request.ItemPos, new NeedGreedVote(false, request.Need, (uint)Random.Shared.Next(1, 101)));
 		}
 
@@ -353,8 +357,10 @@ namespace Faolan.GameServer.World
 		/// <summary>The bag as it stands, for the popup: its own inventory, less the slots already taken.</summary>
 		private static ProtoInventoryGame BagInventory(WorldEntity bag)
 		{
+			// A group bag's record is always one WithLootContents built; a popup listing an empty stand-in would show the
+			// members a different bag from the one they opened, so a missing blob throws.
 			if (!WorldObjectColumns.TryLocateContents(bag.SpawnBody, out var contents, out _) || contents.Inventory == null)
-				return new ProtoInventoryGame { InventoryId = new ProtoID32 { Type = 0x73, Instance = bag.Handle }, MaxSize = 10 };
+				throw new InvalidOperationException($"Group loot bag 0x{bag.Handle:X8} has no loot contents in its record.");
 
 			var source = contents.Inventory;
 			var inventory = new ProtoInventoryGame { InventoryId = source.InventoryId };

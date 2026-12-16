@@ -57,11 +57,13 @@ namespace Faolan.Core.Network.Codecs.World
 		///     (0xDEA9) and 611 none. [V2: xxx_rogue-assassin_login_level80_20260808-1612_a.tshark.json frame 38985, bag
 		///     0x1112 owned by team 0x005202F5]
 		/// </remarks>
-		/// <returns>The body unchanged when the contents blob cannot be located.</returns>
+		/// <exception cref="InvalidOperationException">The record carries no loot contents to stamp.</exception>
 		public static byte[] WithLootOwner(byte[] record, uint ownerClass, uint ownerInstance)
 		{
+			// The record is always one WithLootContents built, so a missing blob is a bug upstream. Shipping the record
+			// unchanged would lock every member out of the bag until the hold ends, so it throws instead.
 			if (!WorldObjectColumns.TryLocateContents(record, out var contents, out var contentsStart))
-				return record;
+				throw new InvalidOperationException("Loot bag record carries no contents blob to name an owner in.");
 
 			contents.OwnerId = new ProtoID32 { Type = ownerClass, Instance = ownerInstance };
 			return WithContents(record, contentsStart, contents);

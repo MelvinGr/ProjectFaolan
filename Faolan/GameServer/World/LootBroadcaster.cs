@@ -160,7 +160,7 @@ namespace Faolan.GameServer.World
 		///         Whether retail keeps a part-looted bag is not something the captures can settle: all 95 closes in
 		///         the corpus are of a bag that was just emptied - 89 following a loot-all, 6 following drags that took
 		///         what was there - and what they show, a fade about 0.2 s after the close and an n3ToClientQuit about
-		///         3.4 s after the fade, is the same empty-bag teardown <see cref="AfterLootTake" /> reproduces.
+		///         3.7 s after the fade, is the same empty-bag teardown <see cref="AfterLootTake" /> reproduces.
 		///     </para>
 		/// </remarks>
 		public Task CloseLootBag(INetworkClient client, uint bagHandle)
@@ -275,7 +275,7 @@ namespace Faolan.GameServer.World
 						deadNpc.Name, deadNpc.Position.Y, refused, MathF.Abs(refused - deadNpc.Position.Y), MaxLootGroundSnap);
 
 				var bag = await SpawnLootBagAt(deadNpc.MapId, deadNpc.InstanceId, dropPos, deadNpc.Rotation, items, cash, deadNpc.LastAttackerHandle ?? 0, deadNpc.Name, deadNpc.LootContainer,
-					deadNpc.NpcTemplateId, !questDrop);
+					deadNpc.NpcTemplateId);
 				_logger.LogInformation(
 					"Loot: {Name} 0x{Handle:X8} dropped bag 0x{Bag:X8} ({Items} items, {Cash} tin, looter 0x{Looter:X8}, quest={Quest}) on map {Map} at {Drop} (death spot {Death}).", deadNpc.Name,
 					deadNpc.Handle, bag?.Handle ?? 0, items.Count, cash, deadNpc.LastAttackerHandle, questDrop, deadNpc.MapId, dropPos, deadNpc.Position);
@@ -388,7 +388,7 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		/// <returns>The bag, or null when the map has no loot template.</returns>
 		private async Task<WorldEntity?> SpawnLootBagAt(uint mapId, uint instanceId, Vector3 position, Quaternion rotation, IReadOnlyList<uint> itemTemplates, uint cashTin, uint allowedLooterHandle,
-			string? lootSourceName = null, LootContainerTemplateId variant = LootContainerTemplateId.Bag, uint lootSourceTemplateId = 0, bool groupShared = true)
+			string? lootSourceName = null, LootContainerTemplateId variant = LootContainerTemplateId.Bag, uint lootSourceTemplateId = 0)
 		{
 			// The container variant: the default is the generic bag, while a boss or raid drop passes a bigger chest.
 			var template = LootContainerTemplate.Create(variant);
@@ -420,9 +420,11 @@ namespace Faolan.GameServer.World
 			bag.LootItems.AddRange(loot.Select(l => l.Id)); // exactly the displayed set, in the window's order
 			_sim.World.ZoneFor(mapId, instanceId).Add(bag);
 
-			// A quest mob's bag stays its killer's alone - the goal's item is theirs - while any other kill a group earned
-			// is the group's to split.
-			if (groupShared && _groupLoot.Attach(bag, loot, allowedLooterHandle) is { } group)
+			// Every kill a group earns is the group's bag, a quest mob's included: across the grouped captures 67 bags
+			// holding quest items name the team as allowed looter, and none of them a lone member. Quest items are
+			// never rolled (GroupLootService.IsReserved). [V2: Bshamcap_priest-bearshaman_login_level5-10_b.tshark.json
+			// frame 134755, bag 0x12e2 holding a Venom Gland, allowed looter the team]
+			if (_groupLoot.Attach(bag, loot, allowedLooterHandle) is { } group)
 			{
 				body = WorldBroadcastBodies.WithLootOwner(body, EntityClass.Team, group.Rules.GroupId);
 				bag.SpawnBody = body;

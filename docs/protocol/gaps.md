@@ -342,8 +342,13 @@ captured `TeamSetLootOption` is `00000000 01 00000002`). That flow is decoded an
 - [V0: group loot modes other than 0] No capture sets a loot mode other than 0 or turns need/greed off, and none
   shows a master looter (`TeamSetMasterLooter`, `MasterLooterOpenIIR`, the offer / answer / cancel-offer
   messages), so round robin and the master looter are not built and those requests are unhandled.
-- [V0: which members retail lets roll Need on an item] Every captured roll carries `canNeed = 1`; whether retail
-  clears it for an item the member cannot use is unobserved, so the server always grants Need.
+- [V0: what retail's canNeed flag keys on] Retail clears `canNeed` on 21 of the 61 captured roll lines (9 `01 01`,
+  31 `00 01`, 21 `00 00`, never `01 00`), and one cleared line answers a Need press: retail refused that Need and
+  rolled it as Greed. The item does not decide it: one character gets both values on Devilsmead at item level 30
+  within one session, and two members get different values on the same Scourgewater. Roll timing does not either.
+  The flag does not change who wins: a cleared roll of 53 beat a set one of 46 on bag 0x12dd slot 3
+  (Bshamcap_priest-bearshaman_login_level5-10_b.tshark.json frame 154074). The server sends `canNeed = 1` on every roll,
+  the majority form, and so grants every Need; it cannot reproduce retail's refusals yet.
 - [V0: retail's answer to opening another group's bag] No capture shows an outsider opening a group's bag; the
   server refuses silently.
 
