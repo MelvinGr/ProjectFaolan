@@ -247,14 +247,15 @@ namespace Faolan.GameServer.Wire
 		}
 
 		/// <summary>
-		///     The discovery's visual: <c>special_rezzpoint_player</c> started on the player, on its attractor and at no
-		///     offset (<see cref="StartParticleEffectActionCodec.RezzpointDiscovered" />).
+		///     A resurrection point's discovery visual: its effect started on the player, on attractor
+		///     <see cref="StartParticleEffectActionCodec.RezzpointAttractor" /> at angle 0 and no offset, as every captured
+		///     discovery sends it.
 		/// </summary>
-		internal static Task SendRespawnPointDiscoveredEffect(INetworkClient client)
+		internal static Task SendRespawnPointDiscoveredEffect(INetworkClient client, string effect)
 		{
 			var player = client.Session.Character.Id;
-			var effect = new StartParticleEffectAction(StartParticleEffectActionCodec.RezzpointDiscovered, Vector3.Zero, StartParticleEffectActionCodec.RezzpointAttractor);
-			var tail = StartParticleEffectActionCodec.Build(effect);
+			var action = new StartParticleEffectAction(effect, Vector3.Zero, StartParticleEffectActionCodec.RezzpointAttractor);
+			var tail = StartParticleEffectActionCodec.Build(action);
 			return WorldIir.Send(client, GameActionListCodec.Build(new GameActionListIIR(player, StartParticleEffectActionCodec.TypeId, GameActionInstanceId.Next(), tail)));
 		}
 

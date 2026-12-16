@@ -291,7 +291,7 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
-		public Task SendRespawnPointDiscoveredEffect(INetworkClient client)
+		public Task SendRespawnPointDiscoveredEffect(INetworkClient client, string effect)
 		{
 			return Task.CompletedTask;
 		}

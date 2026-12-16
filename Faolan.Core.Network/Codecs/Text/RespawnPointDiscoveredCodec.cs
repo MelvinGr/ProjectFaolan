@@ -1,3 +1,7 @@
+using System;
+using System.Globalization;
+using Faolan.Core.Extensions;
+
 namespace Faolan.Core.Network.Codecs.Text
 {
 	// The "resurrection point discovered" FIFO banner text - retail's toast when a player walks near a point they had
@@ -15,22 +19,56 @@ namespace Faolan.Core.Network.Codecs.Text
 	// capture-verbatim escaped form. Null omits the attribute - the area-name banner's nested `<localized>` has no key
 	// at all and renders, so it is not required for every string.
 	//
-	// A string codec, build-only: the client never sends this.
+	// A string codec. The client never sends this; Parse reads it back out of a capture, which is how the importer
+	// learns which point a discovery was (CaptureRespawnEffectImporter), and it throws on any other feedback string.
 	public static class RespawnPointDiscoveredCodec
 	{
+		private const string Head = "<remoteformat id=\"218327236\" category=\"100\" key=\"KsATGOK`H%9l@@z[1mo,\" knubot=\"0\"  >" +
+		                            "<parameter value=\"7;&lt;localized id=&quot;";
+		private const string AfterId = "&quot; category=&quot;270&quot; flags=&quot;&quot; ";
+		private const string KeyOpen = "key=&quot;";
+		private const string KeyClose = "&quot; ";
+		private const string Tail = "&gt;\" /></remoteformat>";
+
 		public static string Build(RespawnPointDiscovered value)
 		{
 			var key = value.NameKey == null
 				? ""
-				: $"key=&quot;{value.NameKey}&quot; ";
+				: $"{KeyOpen}{value.NameKey}{KeyClose}";
 
-			return "<remoteformat id=\"218327236\" category=\"100\" key=\"KsATGOK`H%9l@@z[1mo,\" knubot=\"0\"  >" +
-			       $"<parameter value=\"7;&lt;localized id=&quot;{value.PointId}&quot; category=&quot;270&quot; " + $"flags=&quot;&quot; {key}&gt;\" /></remoteformat>";
+			return $"{Head}{value.PointId}{AfterId}{key}{Tail}";
 		}
 
 		public static string Build(uint pointId, string? nameKey)
 		{
 			return Build(new RespawnPointDiscovered(pointId, nameKey));
+		}
+
+		public static RespawnPointDiscovered Parse(string xml)
+		{
+			if (!xml.StartsWith(Head, StringComparison.Ordinal))
+				throw new CodecParseException("not a resurrection-point discovery banner");
+
+			var idEnd = xml.IndexOf(AfterId, Head.Length, StringComparison.Ordinal);
+			if (idEnd < 0 || !uint.TryParse(xml.AsSpan(Head.Length, idEnd - Head.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var pointId))
+				throw new CodecParseException("discovery banner: no point id");
+
+			var rest = xml[(idEnd + AfterId.Length)..];
+			string? nameKey = null;
+			if (rest.StartsWith(KeyOpen, StringComparison.Ordinal))
+			{
+				var keyEnd = rest.IndexOf(KeyClose, KeyOpen.Length, StringComparison.Ordinal);
+				if (keyEnd < 0)
+					throw new CodecParseException("discovery banner: unterminated name key");
+
+				nameKey = rest[KeyOpen.Length..keyEnd];
+				rest = rest[(keyEnd + KeyClose.Length)..];
+			}
+
+			if (rest != Tail)
+				throw new CodecParseException("discovery banner: unexpected tail");
+
+			return new RespawnPointDiscovered(pointId, nameKey);
 		}
 	}
 

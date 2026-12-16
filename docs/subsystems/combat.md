@@ -317,9 +317,16 @@ three things in the same frame [V2: Hoxxling_mage-heraldofxotli_login_gameplay.t
    `typeFlags` = FIFO banner, footer 1, same framing as the area-name banner);
 2. the **spots re-send** above, with the new point now in the list, so the release screen has it next death;
 3. the **discovery effect**: a `GameActionListIIR` on the player's handle carrying a `StartParticleEffect` (0xCFF6)
-   that names `special_rezzpoint_player`, attractor 35, angle 0 and a zero offset, so it plays on the player
-   (`StartParticleEffectActionCodec.RezzpointDiscovered`). All 18 captured discoveries carry it
-   [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 12087 and 17755].
+   with attractor 35, angle 0 and a zero offset, so it plays on the player
+   [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 12087 and 17755]. **Which effect is the
+   point's own**, not a constant. Over the 49 discoveries in the corpus (19 points): 34 at 15 points name
+   `special_rezzpoint_player`; 12 at the two Khemi festival points (5022445 Safe Zone, 5027440 Needle of Set) name
+   the asset `special_rezzpoint_player.particleeffect`; and the 3 at the two guild-city points (3512713, 3529796)
+   start no effect at all, only the banner and the spots list
+   [V2: Captchabarb_rogue-barbarian_login_level27-29.tshark.json frame 88788].
+   The RDB's `resurrectionpoint` element names no effect, so the choice is harvested per point
+   (`RespawnPoint.DiscoveryEffect`, the `respawn-effects` module): "" where retail sends none, null where no capture
+   discovers the point, and both send nothing.
 
 The banner is sent with the **live** position to a **living** player and does not open the release screen (that is
 `SimpleCharKilledByUpdateIIR`'s job). `PlayerDeathService.DiscoverNearbyRespawnPoints` drives all three.

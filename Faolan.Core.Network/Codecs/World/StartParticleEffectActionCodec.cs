@@ -33,15 +33,12 @@ namespace Faolan.Core.Network.Codecs.World
 		public const uint TypeId = 0xCFF6;
 
 		/// <summary>
-		///     The effect retail starts on the player who discovers a resurrection point, in the frame after the
-		///     discovery banner and the <c>DispatchValidResurrectionSpots</c> list. All 18 captured discoveries carry it,
-		///     each with attractor <see cref="RezzpointAttractor" />, angle 0 and a zero offset, so the effect sits on the
-		///     player rather than at a world point. [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames
-		///     12087 and 17755]
+		///     The attractor of the effect retail starts on a player who discovers a resurrection point, after the
+		///     discovery banner and the <c>DispatchValidResurrectionSpots</c> list. Every one of the 46 captured discovery
+		///     effects names it, with angle 0 and a zero offset, so the effect sits on the player rather than at a world
+		///     point; the effect's name is the point's own (<c>RespawnPoint.DiscoveryEffect</c>).
+		///     [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 12087 and 17755]
 		/// </summary>
-		public const string RezzpointDiscovered = "special_rezzpoint_player";
-
-		/// <summary>The attractor every captured <see cref="RezzpointDiscovered" /> names.</summary>
 		public const uint RezzpointAttractor = 35;
 
 		private const uint Fixed0x2d6 = 0;

@@ -3942,6 +3942,10 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<bool>("AlwaysKnown")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("DiscoveryEffect")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<uint?>("DiscoveryRegionId")
                         .HasColumnType("INTEGER");
 
