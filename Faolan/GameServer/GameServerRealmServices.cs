@@ -132,6 +132,8 @@ namespace Faolan.GameServer
 			services.AddSingleton(sp => new QuestRewardService(sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<IQuestOutbound>(),
 				sp.GetRequiredService<IEconomyOutbound>(), sp.GetRequiredService<LevelUpService>().ApplyXp, sp.GetRequiredService<ILogger>()));
 			services.AddSingleton<DailyChallengeService>();
+			// The volcano's eruption after For the King: the cutscene service starts it when the scene ends.
+			services.AddSingleton<VolcanoEruptionService>();
 			// The in-world quest cutscenes: a reach goal's Play/Skip question and the scene that follows. Before the quest
 			// services, which ask it; it reaches the quest side only through the quest port.
 			services.AddSingleton<QuestCutsceneService>();

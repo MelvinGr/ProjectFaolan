@@ -42,7 +42,7 @@ namespace Faolan.GameServer.Scripting
 	///     one need not build it; the container always supplies it.
 	/// </param>
 	public sealed partial class QuestCutsceneService(WorldSimulation sim, IQuestOutbound quests, ILogger logger, NpcBroadcaster? sceneActors = null,
-		MountService? mounts = null)
+		MountService? mounts = null, VolcanoEruptionService? eruption = null)
 	{
 		// The scene-only actors each playing scene has spawned, by the scene's name for them. Written and read on the
 		// scene's zone loop only.
@@ -565,6 +565,10 @@ namespace Faolan.GameServer.Scripting
 				await ToViewers(zone, npc, MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.Position, MoveTaskNodes.Rotate(npc.Position, npc.Route.SpawnRotation))));
 
 			logger.LogInformation("Cutscene: '{Scene}' for {Player} {Why}; its {Count} actor(s) are home.", run.Scene.Name, client.Session.Character?.Name, why, actors.Count);
+
+			// A scene that timed out did not reach the end the eruption follows.
+			if (run.Scene.Erupts && why == "finished")
+				eruption?.StartAfterScene(client);
 		}
 
 		// A scene that does not play leaves the client waiting on what the scene would have sent (the dialogue it held

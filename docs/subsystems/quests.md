@@ -1196,6 +1196,25 @@ It differs from the first two in four ways:
   (`SceneQuit`). She stays held and out of view (`WorldEntity.SceneQuit`) until the scene ends 7 s after
   DownOnPlayer, when the client's camera hands back (`VolcanoCutsceneTests`).
 
+The volcano erupts once the scene has played to its end (`QuestCutscene.Erupts`), and keeps erupting until the player
+leaves map 4015. `VolcanoEruptionService` runs it per player from the same capture, frames 102537-105701; the timings
+and records are `VolcanoEruption`'s:
+
+- **Meteors.** 1.12 s after the camera hands back, the server starts client script 0x37E444
+  (`StartClientSideScryScriptWithParams`) in three phases, stopping the first two at retail's times. The third runs
+  until the player leaves, and is stopped before a teleport out. The client draws the meteors and reports no hits.
+- **Scorched Skin (193459) on the player.** It lands 4.287 s in and again every 14.5 s, wherever the player stands, and
+  ticks four times a second apart for 5% of max health (`StatDamage`, magnitude the player's level). Godmode skips the
+  damage; a death is an ordinary environmental one.
+- **Burning victims.** Retail does not damage NPCs a meteor lands near. It spawns nine scripted victims in four groups
+  as the player comes down the escape path, each group when the player comes within 15 units of where retail's player
+  stood as it appeared. Each victim appears burning (Volcanic Burn 3800370, no caster), flees two legs, plays emote
+  42026 3.25 s before its death, dies by script with no loot or credit, and is removed 20 s later. The five static
+  NPC placements the import had taken from these spawns are not in the seed.
+
+Every record is byte-exact against the capture (`VolcanoEruptionTests`). The 15-unit trigger radius is inferred. A
+Skip, or a login on the volcano after the scene, starts no eruption, because no capture shows either.
+
 ### A dialogue answer can play a scene
 
 Kira's Crypt (10223) has a scene with no question. Goal 317, "Investigate the crypt", is typed ReachArea, but retail
