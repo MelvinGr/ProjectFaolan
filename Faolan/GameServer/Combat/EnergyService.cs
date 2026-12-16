@@ -223,12 +223,21 @@ namespace Faolan.GameServer.Combat
 		///         re-sent while the client regenerates, so the last bar before a press understates the energy it starts from.
 		///     </para>
 		///     <para>
-		///         The spell is per archetype, and its RDB record states both moves (<c>--report spell-tooltip</c>): Melee
-		///         Dash 4934961 "Renews 33 percent of Current Energy ... 33 percent Stamina", Caster Dash 4934960 the same
-		///         with "Removes 33 percent of Mana". The cost is a third of the pool's max on every press, whether or not the
-		///         pool was full: 11682 of 35400 stamina, 31185 of 94500, 215259 of 652300 mana. No capture shows a caster
-		///         gaining energy (every caster press was at full energy), so a caster's energy record naming Caster Dash
-		///         follows the melee one by analogy.
+		///         The spell follows the stamina pool, not the archetype. Each spell's cost is gated on its own pool:
+		///         Melee Dash 4934961 on <c>PercentRemainingStamina</c> (stat 1356) at least 33, Caster Dash 4934960 on
+		///         <c>PercentRemainingMana</c> (1357) at least 33 (<c>SpellStatEffectCriteria</c>, operator 2). A class with
+		///         no stamina pool can only pass the second. In the corpus that is every necromancer, demonologist and
+		///         Priest of Mitra, whose stat lists carry <c>MaxStamina</c> 0 at every level from 1 to 80, and they are the
+		///         Caster Dash presses. A Herald of Xotli is a mage with a stamina pool, and retail answers its press with
+		///         Melee Dash and a stamina cost [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 5977 and
+		///         NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 272].
+		///     </para>
+		///     <para>
+		///         The cost is a third of the pool's max on every press, whether or not the pool was full: 4620 of 14000
+		///         stamina, 31185 of 94500, 215259 of 652300 mana. Every captured Caster Dash press was at full energy, so
+		///         no capture shows whether a caster's gain gets an energy record: a Caster Dash press tells the gain through
+		///         the sprint bar alone, and sends the energy record only once a capture shows one
+		///         (<c>docs/protocol/gaps.md</c>).
 		///     </para>
 		/// </remarks>
 		public async Task Dash(INetworkClient client)
@@ -253,18 +262,19 @@ namespace Faolan.GameServer.Combat
 			var gain = Math.Min(session.EnergyMax * DashPercent / 100, session.EnergyMax - Math.Min(session.Energy, session.EnergyMax));
 			session.Energy += gain;
 
-			var caster = ConanArchetypes.ArchetypeOf(character.Class) is ConanArchetype.Priest or ConanArchetype.Mage;
+			// Melee Dash needs a stamina pool to pass its 33 % stamina gate; without one, Caster Dash spends mana.
+			var vitals = entity.Vitals;
+			var caster = vitals.MaxStamina == 0;
 			var spell = caster ? CasterDashSpellId : MeleeDashSpellId;
 			var level = (uint)character.Level;
 
 			await SendSprintBar(client, session.Energy);
-			if (gain > 0)
+			if (gain > 0 && !caster)
 				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.SelfSpell(character.Id, (uint)CharacterStatId.Energy, session.Energy, (int)gain, spell, level)));
 			await client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
 				GameCharInterfaceMethods.DispatchLockTemplate, s => s.WriteArray(LockTemplateCodec.Build(DashTemplateId, DashLockSeconds))));
 
 			// The cost, on the x100 wire scale the pool records carry.
-			var vitals = entity.Vitals;
 			var (pool, current, max) = caster
 				? (CharacterStatId.ManaCurrent, vitals.Mana, vitals.MaxMana)
 				: (CharacterStatId.StaminaCurrent, vitals.Stamina, vitals.MaxStamina);

@@ -472,19 +472,29 @@ Retail answers 58 of the 63 captured presses in one frame, all addressed to the 
 
 1. `DispatchUpdateSprintbar` at the new energy.
 2. `StatDamageIIR` on `Energy` (0xF425C): the new energy and the change applied, `min(max/3, max - current)`; spell
-   Melee Dash 4934961 or Caster Dash 4934960, idx 1, magnitude the caster's level. **No record goes out when the
+   Melee Dash 4934961, idx 1, magnitude the caster's level. **No record goes out when the
    change is 0**: the 7 presses made at full energy carry only the other three messages
    [V2: NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 698]. The 49 full gains (4620 of a
    14000 pool, 4785 of 14500) never end at the max, and the two short ones (+2989, +1443) both land exactly on it.
 3. `DispatchLockTemplate` 4931272 (the Dash ability), 30 s.
-4. `StatDamageIIR` on `StaminaCurrent` (soldiers, rogues) or `ManaCurrent` (priests, mages): delta `-max/3`, x100,
-   whether or not the pool was full.
+4. `StatDamageIIR` on `StaminaCurrent` under Melee Dash, or on `ManaCurrent` under Caster Dash: delta `-max/3`,
+   x100, whether or not the pool was full.
+
+**The spell follows the stamina pool, not the archetype.** Melee Dash's cost is gated on `PercentRemainingStamina`
+(stat 1356) at least 33 and Caster Dash's on `PercentRemainingMana` (1357) at least 33 (`SpellStatEffectCriteria`,
+operator 2), so a character with no stamina pool can only take Caster Dash. In the corpus those are the necromancers,
+demonologists and Priests of Mitra, whose stat lists carry `MaxStamina` 0 at every captured level from 1 to 80
+[V2: NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 272]. A Herald of Xotli is a mage with a
+stamina pool, and its press gets Melee Dash and a 4620 stamina cost, a third of 14000
+[V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 5977]. `EnergyService.Dash` picks Caster Dash when
+the character's `MaxStamina` is 0.
 
 The sprint bar is not re-sent while the client regenerates, so the last bar before a press understates the energy it
 starts from; read the start energy off the energy record, not off that bar. The client then usually asks to sprint by
 itself (`SetSprintInputState 01 01` within ~0.3 s), which the ordinary sprint path grants; that is the speed half of
 Dash. The spell records state both thirds (`--report spell-tooltip --report-arg 4934961,4934960`). Every captured
-caster press was at full energy, so a caster's energy record naming Caster Dash follows the melee one by analogy.
+Caster Dash press was at full energy, so whether a caster's gain gets an energy record is not captured:
+`EnergyService.Dash` tells it through the sprint bar alone, `[V0: a Caster Dash energy record]`.
 
 Four presses outside any visible lock get no answer at all, so retail refuses a press on some condition besides the
 30 s lock: `[V0: what else makes retail ignore a Dash press]`.

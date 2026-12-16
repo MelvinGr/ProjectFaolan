@@ -700,3 +700,11 @@ this rank on its own.
 fall outside any visible 30 s lock (two multiclass level 21-80 sessions, frames 76840, 99094 and 99110, and a
 level-80 assassin session, frame 29207). A fifth, 0.8 s after an answered press, is the lock itself. Whatever the
 other refusal condition is, `EnergyService.Dash` refuses only inside its own lock.
+
+## Whether a Caster Dash press below full energy gets an energy record
+
+[V0: a Caster Dash energy record] All three captured Caster Dash presses (a level-80 necromancer twice, a level-80
+demonologist once) were at full energy, so each answer is the sprint bar, the lock and the mana cost. A Melee Dash press
+below full energy adds a `StatDamageIIR` on `Energy` naming Melee Dash; no capture shows whether a Caster Dash gain adds
+one naming Caster Dash. `EnergyService.Dash` sends it only for Melee Dash, and a caster's gain reaches the client
+through the sprint bar.
