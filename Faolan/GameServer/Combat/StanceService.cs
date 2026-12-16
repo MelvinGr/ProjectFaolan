@@ -243,13 +243,30 @@ namespace Faolan.GameServer.Combat
 		/// <summary>
 		///     Sheathes the player's weapon once their last fight is over: retail sends it ~0.1 s after dropping the
 		///     player's threat to 0 (Captchabarb_rogue-barbarian_create_level1-10 f4333 threat 0 -> f4378 sheathe). Nothing is sent for a sheathed
-		///     weapon.
+		///     weapon, nor for a dead player: their death puts the weapon away (<see cref="WeaponLostToDeath" />).
 		/// </summary>
 		public Task SheatheWeapon(WorldEntity player)
 		{
+			if (player.IsDead)
+			{
+				WeaponLostToDeath(player);
+				return Task.CompletedTask;
+			}
+
 			return player.WeaponDrawn
 				? SendCombatStance(player, false)
 				: Task.CompletedTask;
+		}
+
+		/// <summary>
+		///     A death puts the weapon away without a sheathe: retail follows the player's <c>LimboDeath</c> with the
+		///     threat drop and never a stance <c>Transition</c> (every player death in the corpus, e.g.
+		///     Captchabarb_rogue-barbarian_create_level1-10 f36877), and the first fight after the respawn is drawn
+		///     afresh by the server. Sending the sheathe plays its animation on the corpse.
+		/// </summary>
+		public static void WeaponLostToDeath(WorldEntity player)
+		{
+			player.WeaponDrawn = false;
 		}
 
 		/// <summary>

@@ -562,6 +562,9 @@ namespace Faolan.GameServer.World
 					// the spell named "Death Penalty N", so the live buff set is the death counter.
 					var penalty = DeathPenalty.NextTier(pair.Value.ActiveBuffs.Keys.Select(id => id >> 8));
 
+					// The death puts the weapon away with no sheathe sent, whatever killed the player.
+					StanceService.WeaponLostToDeath(pair.Value);
+
 					foreach (var buff in pair.Value.ActiveBuffs)
 						await _output.SendBuffRemoval(client, pair.Value.Handle, buff.Value.CasterHandle, buff.Key);
 					pair.Value.ActiveBuffs.Clear();

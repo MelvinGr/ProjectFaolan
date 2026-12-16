@@ -202,6 +202,11 @@ record a weapon drawn in a fight stays drawn. `StanceService.DrawWeapon` runs fr
 answers the toggle with the same record. The player entity's `WeaponDrawn` tracks the state, including the client's
 own `Transition` requests, so neither is sent twice.
 
+**A death is not sheathed.** Every player death in the corpus is the `LimboDeath` record and the threat drop to 0 with
+no stance `Transition` after it, and the first fight after the respawn gets a fresh server draw
+[V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frame 36877]. The death puts the weapon away: `StanceService.SheatheWeapon`
+sends nothing for a dead player, and `StanceService.WeaponLostToDeath` clears `WeaponDrawn` on the death tick.
+
 **What is class-independent and buildable, and what the server answers: retail re-pushes the rating quad.**
 Every press is followed by four `StatIIR` records on the player's own handle, in this order:
 
