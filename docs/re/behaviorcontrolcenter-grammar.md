@@ -217,8 +217,9 @@ The reader takes a base read, seven u32, then a count and a per-record loop. Dec
 ```
 
 so `len = 40 + 8*targets + 41*results` (+1 for Ranged). That accounts for **every** captured s2c attack tail.
-The middle is **8 words usually and 9 sometimes**, selected by its own second word — `1` → eight, `2`, `3` or `4` →
-nine. Without that selector a mis-sized middle puts the result count one word out and the length fits nothing. The
+The middle is **8 words usually and 9 sometimes**, selected by its own second word — `1` → eight, `2` through `10` →
+nine (11,756 nine-word melee acks across the corpus carry selectors 2–8 and 10). Without that selector a mis-sized
+middle puts the result count one word out and the length fits nothing. The
 41-byte result is
 `[u32 class][u32 handle][u32 lead][u8 marker][u32 resultType][u32 outcome][u32 k1][u32 damage][u32 k2][u32 trailer0][u32 trailer1]`.
 The marker is `0x06` on most results and `0x08` on some; `trailer0` is zero on most and a small value on some (`0x258`
@@ -248,7 +249,7 @@ the Command object, and `--report bcc-attack-tail` prints what 3,313 captured s2
 | word | Command slot | what the corpus shows |
 |---:|---|---|
 | 0 | `+0x164` | a **float**, 0.02–0.93, 322 distinct values, zero on 2,899 — the swing's charge |
-| 1 | `+0x144` | the **selector**: `1` ×3285, `2` ×19, `3` ×9. `> 1` inserts one extra word → `+0x148` |
+| 1 | `+0x144` | the **selector**: `1` ×3285, `2` ×19, `3` ×9. `> 1` inserts one extra word → `+0x148`, and every later word in this table moves down one |
 | 2 | bits → `+0x1A0` (b4), `+0x1A1` (b5), `+0x198` (b6) | `0x00` ×2692, `0x20` ×602, `0x30` ×18, `0x70` ×1 — **no other bit is ever set**, which is what confirms the split. **Bit 5 tracks the swing's arc** — see below |
 | 3 | `+0x19C` | zero on 3,312 of 3,313; one sighting of `0x6BE` |
 | 4 | `+0x44` | `0xC9`/`0xCA`/`0xCB` on 292 tails — the alphabet below, but **independent** of both word 5 and the result type (all nine combinations occur) |
@@ -257,6 +258,13 @@ the Command object, and `--report bcc-attack-tail` prints what 3,313 captured s2
 
 The bit split is not inferred from the values: the c2s writer (`FUN_01151030`) builds the same word as
 `+0x198 ? 0x40 : 0`, and `FUN_011516a0` (the copy) moves `+0x1A0`/`+0x1A1`/`+0x198` as three **bytes**.
+
+**A combo step's ack takes its request's selector.** The request's middle states the same selector, and retail's ack
+is that middle with `0x20` set on the flags word and nothing else changed: word 2 on 4,349 eight-word acks, word 3 on
+2,023 nine-word ones. A fatal nine-word ack puts its `0x30` on word 3 and the finisher pair on words 7/8 (165 acks). An
+ack whose selector disagrees with the request is dropped: the client applies none of its hit, shows no number for it, and
+never reports the combo complete, which is what a Cunning Strike II, Clobber or Stunning Punch finisher (selectors 2, 2,
+3) does when answered in the eight-word form [V3: BehaviorAcksTests.HitResultAck_OnANineWordCombo_EchoesTheRequestsMiddle].
 
 #### Word 2's bit 5 fires only on the three upper arcs
 
