@@ -242,6 +242,8 @@ namespace Faolan.GameServer.World
 				if (npc.ShowWhileQuestId is { } stagedFor)
 					entity.GateQuestIds = [stagedFor];
 				entity.ShowFromQuestId = npc.ShowFromQuestId;
+				// And a scene's actor that its goal brings out (Glath-Gorleg from Kira's Crypt).
+				entity.ShowFromGoalId = QuestCutsceneCatalog.RevealingGoal(mapId, npc.NpcTemplateId, npc.Position, QuestCutsceneService.ActorMatchRadius);
 
 				// And, separately, whether it stays dead. A story kill target must not respawn: killing Scavenger Tuut
 				// for Casilda's quest completes the goal and he should stay dead, retail solo-instancing him, so he

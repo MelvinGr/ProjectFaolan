@@ -9,6 +9,7 @@ using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Quest;
+using Faolan.Core.Progression;
 using Faolan.GameServer.Dialogue;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
@@ -120,7 +121,7 @@ namespace Faolan.GameServer.Quest
 
 		// NPC template id -> every quest whose goal targets it, cached the same way. This is the relation the marker
 		// rule is mostly about, and the giver map does not carry it.
-		private Dictionary<uint, uint[]> _goalTargets = null!;
+		private Dictionary<uint, QuestGoalTarget[]> _goalTargets = null!;
 
 		public QuestMarkerResolver(ICharacterQuestRepository quests, INpcRepository npcs, IWorldRepository world, ILogger logger)
 		{
@@ -340,7 +341,7 @@ namespace Faolan.GameServer.Quest
 			return _questGivers;
 		}
 
-		private async Task<Dictionary<uint, uint[]>> Targets()
+		private async Task<Dictionary<uint, QuestGoalTarget[]>> Targets()
 		{
 			if (_goalTargets != null)
 				return _goalTargets;
@@ -380,7 +381,16 @@ namespace Faolan.GameServer.Quest
 		/// </remarks>
 		private async Task<bool> ChainRunsThrough(QuestMarkerContext context, WorldEntity npc)
 		{
-			if (!(await Targets()).TryGetValue(npc.NpcTemplateId, out var targetingQuestIds))
+			if (!(await Targets()).TryGetValue(npc.NpcTemplateId, out var targets))
+				return false;
+
+			// Only a goal that sends the player to this NPC where it stands: a template can stand on several maps, and a
+			// talk goal pinned on another map is about that one. Mithrelle in the Tortage volcano shares her template with
+			// the line 379 "Talk to Mithrelle" goals on maps 4557 and 4562, which lit her silver for a level 15 player at
+			// the volcano. Retail sends her 0x00 throughout For the King (a level 20-21 barbarian capture, ten marker
+			// packets from frame 92368), though that player is outside the level band either way.
+			var targetingQuestIds = TargetingQuestsHere(targets, npc.MapId);
+			if (targetingQuestIds.Length == 0)
 				return false;
 
 			// "Begun" is per line and counts both states: a completed quest began its line just as much as a held one.
@@ -453,6 +463,12 @@ namespace Faolan.GameServer.Quest
 
 		// The lean form the live resolver runs on; the QuestDefinition overload above is the report's and the tests'
 		// entry point and delegates here, so there is exactly one rule.
+		/// <summary>The quests whose goal sends the player to this NPC on <paramref name="mapId" />, or pins no map.</summary>
+		public static uint[] TargetingQuestsHere(IEnumerable<QuestGoalTarget> targets, uint mapId)
+		{
+			return targets.Where(t => t.MapId is null || t.MapId == mapId).Select(t => t.QuestId).Distinct().ToArray();
+		}
+
 		public static bool LightsSilverByMembership(IEnumerable<QuestLineMembership?> throughQuests, ISet<uint> startedLines, uint playerLevel, bool applyLevelBand = true)
 		{
 			foreach (var def in throughQuests)
@@ -532,6 +548,38 @@ namespace Faolan.GameServer.Quest
 					entity.Knowledge.ActiveQuestIds.Add(quest.QuestId);
 				else if (quest.State == QuestState.Completed)
 					entity.Knowledge.CompletedQuestIds.Add(quest.QuestId); // drives "hide once done" NPC gating
+			}
+
+			await LoadSolvedSceneGoals(entity, characterId.Value, quests);
+		}
+
+		// The scene goals that reveal an actor (WorldEntity.ShowFromGoalId), solved: read for the quests that hold one,
+		// with the same split QuestProgressionService keeps - the primary goal in the quest's own progress, the others in
+		// their goal rows. A completed quest has solved them all.
+		private async Task LoadSolvedSceneGoals(WorldEntity entity, uint characterId, CharacterQuest[] quests)
+		{
+			entity.Knowledge.SolvedSceneGoalIds.Clear();
+			foreach (var scene in QuestCutsceneCatalog.Scenes.Values.Where(s => s.QuestId != 0 && s.Actors.Any(a => a.ShowsFromGoal)))
+			{
+				if (quests.FirstOrDefault(q => q.QuestId == scene.QuestId) is not { } quest)
+					continue;
+				if (quest.State == QuestState.Completed)
+				{
+					entity.Knowledge.SolvedSceneGoalIds.Add(scene.GoalId);
+					continue;
+				}
+
+				if (quest.State != QuestState.Active || await _world.GetQuestDefinition(scene.QuestId) is not { } def ||
+				    def.Goals.FirstOrDefault(g => g.GoalId == scene.GoalId) is not { } goal)
+					continue;
+
+				var primary = QuestProgress.InPlayOrder(def.Goals).FirstOrDefault()?.GoalId == goal.GoalId;
+				var solved = primary
+					? quest.GoalProgress >= Math.Max(quest.GoalRequired, 1)
+					: ((await _quests.GetCharacterQuestGoals(characterId, quest.QuestId)).FirstOrDefault(r => r.GoalId == goal.GoalId)?.Progress ?? 0) >=
+					  Math.Max(goal.RequiredCount, 1);
+				if (solved)
+					entity.Knowledge.SolvedSceneGoalIds.Add(scene.GoalId);
 			}
 		}
 

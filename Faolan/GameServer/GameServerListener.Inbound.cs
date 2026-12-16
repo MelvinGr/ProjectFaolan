@@ -165,7 +165,8 @@ namespace Faolan.GameServer
 					// The player picked a dialogue option. The pick is an ordinary Knubot record - KnubotBase header then
 					// the chosen option index - and the index selects the branch, so route to the child screen at the
 					// extended answer path (AdvanceConversation). An answer with no active conversation closes its window.
-					if (KnubotCodec.Parse(rawPayload.AsSpan(sizeof(uint))) is KnubotAnswerIIR pick)
+					// An answer that starts a quest cutscene (Nadini's Visions) holds the dialogue open for the scene instead.
+					if (KnubotCodec.Parse(rawPayload.AsSpan(sizeof(uint))) is KnubotAnswerIIR pick && !await _cutscenes.TryStartFromDialogue(client, pick.Index))
 						await _conversation.AdvanceConversation(client, pick.Index, pick.NpcHandle);
 
 					break;
@@ -968,6 +969,11 @@ namespace Faolan.GameServer
 
 						break;
 					}
+
+					// A quest scene that waits on the client's camera (Kira's Crypt) takes it as a cue, and it consumes the
+					// packet for the same reason the vista does: in-world, it must not re-arm the login follow-up.
+					if (_cutscenes.OnCinematic(client, entering))
+						break;
 
 					// 0x205F is the cinematic transition (its trailing byte is begin/end); the login flow happens to use it
 					// as its ready trigger, which makes "should this arm the follow-up?" a per-mode question rather than a

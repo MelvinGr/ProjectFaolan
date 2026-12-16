@@ -1410,6 +1410,13 @@ namespace Faolan.GameServer.Dialogue
 				? (IReadOnlySet<uint>)new HashSet<uint>()
 				: await UnavailableOffersFor(character, node, offered);
 
+			// A line that starts a quest scene (QuestCutsceneCatalog: Raboz's "I will.") keeps its window open: the scene
+			// sends the line's close when the client's camera takes over, 3.6 s later in retail, not with the line.
+			var scene = !hasAnswerList && resumeAfterSequence == null
+				? await _questProgression.DialogueSceneFor(client, node.NpcTemplateId, orderedPackets.SelectMany(p => p.Screens).Select(s => s.ScreenId))
+				: null;
+			Func<Task>? sceneClose = null;
+
 			foreach (var p in orderedPackets)
 			{
 				// Every conversation packet is stored structured: the importer requires a recognised SubOpcode, so the
@@ -1439,6 +1446,13 @@ namespace Faolan.GameServer.Dialogue
 				// The sender instance, which retail varies per conversation, is a stored column; the record body is built
 				// from the typed screen columns re-addressed to the live player and clicked NPC.
 				var senderInstance = p.SenderInstance ?? DefaultSenderInstance;
+				if (scene != null && subOp == ConversationSubOpcode.KnubotCloseChatWindow)
+				{
+					var close = BuildKnubotFromColumns(p, liveInstance, clickedNpcHandle, playerName, guildName, npcGuildName, playerSex, spent);
+					sceneClose = () => SendConstructedKnubot(client, senderInstance, liveInstance, close);
+					continue;
+				}
+
 				if (subOp == ConversationSubOpcode.SetDialogueCamera)
 					await SendDialogueCamera(client, senderInstance, liveInstance, clickedNpcHandle, CameraArgsOf(p));
 				else
@@ -1467,6 +1481,9 @@ namespace Faolan.GameServer.Dialogue
 
 			if ((grantDef != null || finishing != null) && !grantSent) // no AnswerList on this screen - send after the (terminal) screen
 				await SendGrant();
+
+			if (scene != null)
+				await _questProgression.PlayDialogueScene(client, scene, clickedNpcHandle, sceneClose ?? (() => Task.CompletedTask));
 
 			// A line that starts a client-side script ({gameactiononplayer StartClientSideScryScript ScriptID N}) gets the
 			// action right behind its screen, as retail sends it. The client runs the script and reports what it does:
@@ -1713,6 +1730,22 @@ namespace Faolan.GameServer.Dialogue
 		///     when the client ended the conversation by sending KnubotCloseChatWindow and no close should be echoed back.
 		/// </summary>
 		/// <remarks>Leaving the state set lets a stale conversation be re-entered.</remarks>
+		/// <summary>
+		///     A quest cutscene hands the dialogue it held open back: screen <paramref name="nodeId" /> is served into the
+		///     window still up, with no window-open and no camera shot of its own, as retail sends Nadini's next answers
+		///     after the Visions scene (an AnswerList alone, f86276). Nothing is sent once the player has closed the window.
+		/// </summary>
+		public async Task ResumeInOpenWindow(INetworkClient client, uint nodeId)
+		{
+			if (client.Session.ConversationNpcHandle is not { } npcHandle || await _database.GetConversationNode(nodeId) is not { } node)
+			{
+				_logger.LogInformation("Conversation: no open window to resume screen 0x{Node:X8} in; nothing sent.", nodeId);
+				return;
+			}
+
+			await ServeScreen(client, node, npcHandle, inOpenWindow: true);
+		}
+
 		public static void EndConversation(INetworkClient client)
 		{
 			client.Session.ConversationNodeId = null;

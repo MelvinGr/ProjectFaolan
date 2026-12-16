@@ -194,7 +194,13 @@ namespace Faolan.GameServer
 			services.AddSingleton<TravelOutbound>();
 			services.AddSingleton<ITravelOutbound>(sp => sp.GetRequiredService<TravelOutbound>());
 			services.AddSingleton<TravelService>();
-			services.AddSingleton<ConversationService>();
+			// Bind: a quest cutscene that holds a dialogue open hands it back through the conversation's own screen path.
+			services.AddSingleton(sp =>
+			{
+				var conversation = ActivatorUtilities.CreateInstance<ConversationService>(sp);
+				sp.GetRequiredService<QuestCutsceneService>().BindDialogueResume(conversation.ResumeInOpenWindow);
+				return conversation;
+			});
 			services.AddSingleton<QuestShareOutbound>();
 			services.AddSingleton<IQuestShareOutbound>(sp => sp.GetRequiredService<QuestShareOutbound>());
 			services.AddSingleton<QuestSharingService>();

@@ -647,6 +647,38 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     Plays a quest camera path on the object the player used: its <c>PlayActionAnim "action"</c>, then the
+		///     client script that runs the path, framed on the player, to everyone who sees the object - retail's
+		///     bystanders get both. The goal is the caller's (<see cref="QuestCameraPathCatalog" />).
+		/// </summary>
+		public async Task PlayCameraPath(INetworkClient client, uint handle, QuestCameraPath path)
+		{
+			var player = _sim.PlayerWorldEntity(client);
+			if (player == null || !_sim.World.ZoneForEntity(player).TryGetWorldObject(handle, out var live))
+				return;
+
+			var zone = _sim.World.ZoneForEntity(player);
+			await BroadcastToViewers(zone, live,
+				SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.PlayActionAnim(WorldObjectColumns.TypeTagForClass(live.SubOpcode), handle, "action")));
+			await BroadcastToViewers(zone, live, BuildCameraPathScript(client.Session.Character.Id, path));
+			_logger.LogInformation("Object: {Player} started camera path '{Path}' on '{Obj}' (goal {Goal} in {Seconds} s).", player.Name, path.PathName, live.Row.Name ?? "object",
+				path.GoalId, path.DurationSeconds);
+		}
+
+		/// <summary>The client script that plays a quest camera path, framed on the player who started it.</summary>
+		internal static byte[] BuildCameraPathScript(uint player, QuestCameraPath path)
+		{
+			var script = ScryScriptWithParamsCodec.Build(new ScryScriptWithParams(QuestCameraPathCatalog.ScriptId,
+			[
+				new ScryScriptParam("CameraPathName", path.PathName),
+				new ScryScriptParam("CameraPathDuration", path.DurationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+				new ScryScriptParam("MessageName", "PlayCameraPath"),
+				new ScryScriptParam("InstantTrigger", "1")
+			]));
+			return GameActionListCodec.Build(new GameActionListIIR(player, ScryScriptWithParamsCodec.StartTypeId, 0, script));
+		}
+
+		/// <summary>
 		///     Every player near enough to see the object gets it: a world object's state is the world's, not the
 		///     harvester's. Gated on world entry like the despawn path, because a still-loading client has no dynel to
 		///     change.
