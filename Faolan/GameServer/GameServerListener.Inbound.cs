@@ -843,8 +843,8 @@ namespace Faolan.GameServer
 				}
 
 				// 0x204D SetPassOnLootLevel(int i_Level): the "automatically pass on loot below this quality" setting.
-				// Captured values are -1 (off) and 3. Session-scoped: the server does not arbitrate loot rolls yet, so
-				// persisting it would store a setting nothing consults.
+				// Captured values are -1 (off) and 3. Logged only: group loot does not auto-pass on it, because no capture
+				// shows retail's auto-pass (docs/protocol/gaps.md, "Group loot").
 				case GameCharAgentMethods.SetPassOnLootLevel:
 				{
 					var passOnLootLevel = unchecked((int)body.ReadUInt32());
@@ -1122,6 +1122,21 @@ namespace Faolan.GameServer
 				case GameCharAgentMethods.FeatUntrainAnswer: // confirm-dialog answer -> reset if confirmed
 				{
 					await _feats.HandleFeatUntrainAnswer(client, packet, body);
+
+					break;
+				}
+
+				// The group-loot answers: the need/greed popup's three buttons.
+				case GameCharAgentMethods.DoNeedGreedRollForItem:
+				{
+					await _loot.HandleNeedGreedRoll(client, body);
+
+					break;
+				}
+
+				case GameCharAgentMethods.PassNeedGreedForItem:
+				{
+					await _loot.HandleNeedGreedPass(client, body);
 
 					break;
 				}

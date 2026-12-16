@@ -46,6 +46,15 @@ namespace Faolan.Core.Network.Server.CsPlayerAgent
 		uint? TeamIdOf(uint characterId);
 
 		/// <summary>
+		///     The loot rules of <paramref name="characterId" />'s group - its raid's when the team is in one - or null when
+		///     solo. A kill's bag is split by these, and they live with the roster.
+		/// </summary>
+		GroupLootRules? LootRulesOf(uint characterId)
+		{
+			return null;
+		}
+
+		/// <summary>
 		///     The started custom PvP match holding <paramref name="characterId" /> whose minigame map is
 		///     <paramref name="mapId" />, or null. The world entry asks this the same way it asks
 		///     <see cref="TeamIdOf" />: the match's id keys the match-owned playfield instance, so both sides land in
