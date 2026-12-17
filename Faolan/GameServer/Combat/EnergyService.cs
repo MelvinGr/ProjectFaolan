@@ -224,8 +224,9 @@ namespace Faolan.GameServer.Combat
 		///     </para>
 		///     <para>
 		///         The spell follows the stamina pool, not the archetype. Each spell's cost is gated on its own pool:
-		///         Melee Dash 4934961 on <c>PercentRemainingStamina</c> (stat 1356) at least 33, Caster Dash 4934960 on
-		///         <c>PercentRemainingMana</c> (1357) at least 33 (<c>SpellStatEffectCriteria</c>, operator 2). A class with
+		///         Melee Dash 4934961 on <c>PercentRemainingStamina</c> (stat 1356) more than 33, Caster Dash 4934960 on
+		///         <c>PercentRemainingMana</c> (1357) more than 33 (<c>SpellStatEffectCriteria</c> seq 0, operator 2,
+		///         <see cref="CriteriaOperator.Larger" />). A class with
 		///         no stamina pool can only pass the second. In the corpus that is every necromancer, demonologist and
 		///         Priest of Mitra, whose stat lists carry <c>MaxStamina</c> 0 at every level from 1 to 80, and they are the
 		///         Caster Dash presses. A Herald of Xotli is a mage with a stamina pool, and retail answers its press with
@@ -238,6 +239,12 @@ namespace Faolan.GameServer.Combat
 		///         no capture shows whether a caster's gain gets an energy record: a Caster Dash press tells the gain through
 		///         the sprint bar alone, and sends the energy record only once a capture shows one
 		///         (<c>docs/protocol/gaps.md</c>).
+		///     </para>
+		///     <para>
+		///         A press whose pool is not above 33 % is ignored: nothing is sent, no energy is granted and no lock
+		///         starts. Every captured cost record starts from 72 % of the pool or more, so no capture shows what retail
+		///         sends below the gate; retail is captured ignoring presses, so silence is a captured answer where a clamped
+		///         cost record is not (<c>docs/protocol/gaps.md</c>).
 		///     </para>
 		/// </remarks>
 		public async Task Dash(INetworkClient client)
@@ -255,6 +262,22 @@ namespace Faolan.GameServer.Combat
 				return;
 			}
 
+			// Melee Dash needs a stamina pool to pass its 33 % stamina gate; without one, Caster Dash spends mana.
+			var vitals = entity.Vitals;
+			var caster = vitals.MaxStamina == 0;
+			var spell = caster ? CasterDashSpellId : MeleeDashSpellId;
+			var level = (uint)character.Level;
+			var (pool, current, max) = caster
+				? (CharacterStatId.ManaCurrent, vitals.Mana, vitals.MaxMana)
+				: (CharacterStatId.StaminaCurrent, vitals.Stamina, vitals.MaxStamina);
+
+			// The spell's gate: the pool must be more than 33 % full. At or below it, ignore the press.
+			if ((ulong)current * 100 <= (ulong)max * DashPercent)
+			{
+				_logger.LogInformation("Dash: '{Name}' has {Pool} {Current}/{Max}, not above {Percent} % - ignored.", character.Name, pool, current, max, DashPercent);
+				return;
+			}
+
 			_dashReadyAt[character.Id] = now + (long)(DashLockSeconds * TimeProvider.System.TimestampFrequency);
 
 			EnsureEnergyLoop(client);
@@ -262,24 +285,15 @@ namespace Faolan.GameServer.Combat
 			var gain = Math.Min(session.EnergyMax * DashPercent / 100, session.EnergyMax - Math.Min(session.Energy, session.EnergyMax));
 			session.Energy += gain;
 
-			// Melee Dash needs a stamina pool to pass its 33 % stamina gate; without one, Caster Dash spends mana.
-			var vitals = entity.Vitals;
-			var caster = vitals.MaxStamina == 0;
-			var spell = caster ? CasterDashSpellId : MeleeDashSpellId;
-			var level = (uint)character.Level;
-
 			await SendSprintBar(client, session.Energy);
 			if (gain > 0 && !caster)
 				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.SelfSpell(character.Id, (uint)CharacterStatId.Energy, session.Energy, (int)gain, spell, level)));
 			await client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
 				GameCharInterfaceMethods.DispatchLockTemplate, s => s.WriteArray(LockTemplateCodec.Build(DashTemplateId, DashLockSeconds))));
 
-			// The cost, on the x100 wire scale the pool records carry.
-			var (pool, current, max) = caster
-				? (CharacterStatId.ManaCurrent, vitals.Mana, vitals.MaxMana)
-				: (CharacterStatId.StaminaCurrent, vitals.Stamina, vitals.MaxStamina);
+			// The cost, on the x100 wire scale the pool records carry. The gate above keeps it below the pool.
 			var cost = max * DashPercent;
-			var remaining = current * 100 > cost ? current * 100 - cost : 0;
+			var remaining = current * 100 - cost;
 			if (caster)
 				vitals.Mana = remaining / 100;
 			else

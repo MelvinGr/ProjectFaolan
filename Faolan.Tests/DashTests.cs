@@ -164,6 +164,41 @@ namespace Faolan.Tests
 			Assert.Equal(-215259, cost.Delta);
 		}
 
+		[Theory]
+		[InlineData(ConanClass.Barbarian, 297u, 900u)] // exactly 33 %: the gate is "more than"
+		[InlineData(ConanClass.Barbarian, 100u, 945u)]
+		[InlineData(ConanClass.Necromancer, 1980u, 6000u)]
+		public async Task Dash_WithThePoolNotAboveAThird_IsIgnored(ConanClass characterClass, uint current, uint max)
+		{
+			// Each spell's cost is gated on its pool being more than 33 % full; at or below that, the press is ignored: no
+			// energy, no lock, nothing sent. No capture shows a press below the gate (the lowest captured is 72 %).
+			var sim = TestWorld.Simulation();
+			var client = Place(sim, characterClass, 20);
+			var caster = characterClass == ConanClass.Necromancer;
+			var entity = sim.PlayerWorldEntity(client)!;
+			entity.Vitals = caster
+				? new EntityVitals { Health = 1000, MaxHealth = 1000, Mana = current, MaxMana = max }
+				: new EntityVitals { Health = 1000, MaxHealth = 1000, Stamina = current, MaxStamina = max };
+			client.Session.EnergyLoopActive = true;
+			client.Session.EnergyMax = 14000;
+			client.Session.Energy = 5000;
+
+			var energy = new EnergyService(null!, sim, NullLogger.Instance);
+			await energy.Dash(client);
+
+			Assert.Empty(client.Sent);
+			Assert.Equal(5000u, client.Session.Energy);
+			Assert.Equal(current, caster ? entity.Vitals.Mana : entity.Vitals.Stamina);
+
+			// No lock started: once the pool is back above a third, the next press is answered.
+			if (caster)
+				entity.Vitals.Mana = max;
+			else
+				entity.Vitals.Stamina = max;
+			await energy.Dash(client);
+			Assert.NotEmpty(client.Sent);
+		}
+
 		private static RecordingNetworkClient Place(WorldSimulation sim, ConanClass characterClass, ushort level)
 		{
 			var client = new RecordingNetworkClient(Player);

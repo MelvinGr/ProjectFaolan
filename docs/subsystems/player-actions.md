@@ -481,13 +481,18 @@ Retail answers 58 of the 63 captured presses in one frame, all addressed to the 
    x100, whether or not the pool was full.
 
 **The spell follows the stamina pool, not the archetype.** Melee Dash's cost is gated on `PercentRemainingStamina`
-(stat 1356) at least 33 and Caster Dash's on `PercentRemainingMana` (1357) at least 33 (`SpellStatEffectCriteria`,
-operator 2), so a character with no stamina pool can only take Caster Dash. In the corpus those are the necromancers,
+(stat 1356) more than 33 and Caster Dash's on `PercentRemainingMana` (1357) more than 33 (`SpellStatEffectCriteria`
+seq 0, operator 2 = `CriteriaOperator.Larger`), so a character with no stamina pool can only take Caster Dash. In the corpus those are the necromancers,
 demonologists and Priests of Mitra, whose stat lists carry `MaxStamina` 0 at every captured level from 1 to 80
 [V2: NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 272]. A Herald of Xotli is a mage with a
 stamina pool, and its press gets Melee Dash and a 4620 stamina cost, a third of 14000
 [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 5977]. `EnergyService.Dash` picks Caster Dash when
 the character's `MaxStamina` is 0.
+
+**A press whose pool is not above 33 % is ignored**: nothing is sent, no energy is granted and no lock starts. Every
+captured cost record starts from 72 % of the pool or more (57 of the 58 at 100 %), so what retail sends below the gate
+is not captured; it is captured ignoring presses, so `EnergyService.Dash` answers below the gate with silence,
+`[V0: whether the 33 % gate is how retail refuses a Dash press]`.
 
 The sprint bar is not re-sent while the client regenerates, so the last bar before a press understates the energy it
 starts from; read the start energy off the energy record, not off that bar. The client then usually asks to sprint by
