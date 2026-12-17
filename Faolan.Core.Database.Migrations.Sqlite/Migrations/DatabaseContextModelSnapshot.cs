@@ -15,7 +15,7 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
         // If you encounter a merge conflict in the line below, it means you need to
         // discard one of the migration branches and recreate its migrations on top of
         // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-        public override string LastMigrationId => "20261213211901_ConversationScreenTokenRoot";
+        public override string LastMigrationId => "20261217220409_CharacterIdHighWaterMark";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -1957,6 +1957,19 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         {
                             t.HasCheckConstraint("CK_Guild_GovernmentForm", "GovernmentForm IN (0, 1, 2, 3, 4, 5, 6)");
                         });
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.IdHighWaterMark", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasColumnType("TEXT");
+
+                    b.Property<uint>("LastIssued")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("IdHighWaterMarks");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.Item", b =>
