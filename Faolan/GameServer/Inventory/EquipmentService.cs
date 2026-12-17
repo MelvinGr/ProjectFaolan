@@ -36,9 +36,9 @@ namespace Faolan.GameServer.Inventory
 		}
 
 		/// <summary>
-		///     The worn cells a weapon-set swap trades, as (drawn, alternate) pairs: the main hands (6, 20), their vanity
-		///     overlays (1006, 1020) and the off hands (8, 21), with the off-hand vanity pair beside them. Listed in the
-		///     order retail re-stamps them after a swap: 6, 20, 1006, 1020, 8, 21 - the record ids it hands out climb in
+		///     The worn cells a weapon-set swap trades, as (drawn, alternate) pairs: exactly the main hands (6, 20), their
+		///     vanity overlays (1006, 1020) and the off hands (8, 21) - the cells retail re-stamps at a swap, and no others.
+		///     Listed in the order retail re-stamps them: 6, 20, 1006, 1020, 8, 21 - the record ids it hands out climb in
 		///     that order, skipping a value for each empty cell.
 		///     [V2: xxx_rogue-assassin_login_level80_20260720-1102 - 6, 20, 1006, 8, 21 then 6, 20, 1020, 8, 21]
 		/// </summary>
@@ -46,8 +46,7 @@ namespace Faolan.GameServer.Inventory
 		[
 			((int)CharacterEquipmentSlot.MainWeapon, (int)CharacterEquipmentSlot.RangedWeapon),
 			(VanityBase + (int)CharacterEquipmentSlot.MainWeapon, VanityBase + (int)CharacterEquipmentSlot.RangedWeapon),
-			((int)CharacterEquipmentSlot.OffHandWeapon, (int)CharacterEquipmentSlot.Ammo),
-			(VanityBase + (int)CharacterEquipmentSlot.OffHandWeapon, VanityBase + (int)CharacterEquipmentSlot.Ammo)
+			((int)CharacterEquipmentSlot.OffHandWeapon, (int)CharacterEquipmentSlot.Ammo)
 		];
 
 		// A vanity cell is 1000 + the base equip slot (CharacterEquipmentSlot).

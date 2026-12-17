@@ -170,8 +170,8 @@ to 20/21 and back (and the vanity overlays 1006/1020 with them), so nothing has 
 barbarian holding one two-hander in slot 6 has slot 20 re-stamped on the first press and slot 6 on the second
 [V2: Captchabarb_rogue-barbarian_login_level18-20.tshark.json frames 15123 and 15141]. The server persists the same
 exchange (`EquipmentService.PersistWeaponSetSwap`) and counts 6/8 in the gear maxima, which is what the client draws;
-the press itself is in [player-actions.md](player-actions.md#switch-weapons-0x103). `WorldEntryService` still resets a
-stored secondary `ActiveWeaponSet`, left from when the server kept a set flag, before it totals the gear.
+the press itself is in [player-actions.md](player-actions.md#switch-weapons-0x103). `WorldEntryService` resets a
+stored secondary `ActiveWeaponSet` to Primary before it totals the gear.
 
 4,022 of the 5,071 templates are equippable. `Placement` `0` on the other 1,049 is a statement, not a gap: they
 are keys, notes, pelts and crates.

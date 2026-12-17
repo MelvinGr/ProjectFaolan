@@ -7,22 +7,16 @@ using Faolan.Importer.Captures;
 
 namespace Faolan.Importer.Cli
 {
-	// `--report weapon-set-drawn`: does a captured spawn say which of the two weapon sets is drawn?
+	// `--report weapon-set-drawn`: does a captured spawn's worn list carry one weapon set or both?
 	//
-	// `Character.ActiveWeaponSet` is never set by the character importer, so every imported character gets the CLR
-	// default (Primary) - and it is load-bearing, because it decides which weapons `CharacterEquipment` counts toward
-	// the gear aggregate. `docs/rdb/client-data-tables.md` records it as *"not recoverable from the corpus: the swap
-	// is observable but a login carries no such event, and the client derives its own display from the equipment
-	// container"*.
-	//
-	// That is a claim about EVENTS, and there is a second place to look: the spawn record's own worn list. A spawn is
-	// what every other client renders the character from, and only the drawn set renders - so if the f23 list carried
-	// one set at a time it would state the answer without any event at all.
+	// A weapon-set swap trades the two sets' cells (6/8 <-> 20/21), so the drawn set is always the one in 6/8 and
+	// `Character.ActiveWeaponSet` stays Primary (`EquipmentService.PersistWeaponSetSwap`). A spawn is what every other
+	// client renders the character from, so its f23 worn list either holds just the drawn cells or the whole
+	// equipment container.
 	//
 	// The test needs no player identification and no per-capture reasoning: across every captured spawn, does any
-	// single record carry a PRIMARY weapon slot (6/8) and a SECONDARY one (20/21) at the same time? If none does, the
-	// list is the drawn set and the answer is on the wire. If some do, the list is the whole container and the
-	// existing claim stands.
+	// single record carry a PRIMARY weapon slot (6/8) and a SECONDARY one (20/21) at the same time? If some do, the
+	// list is the whole container, which is what the cell trade predicts: both sets are worn, only their cells differ.
 	public static partial class ReportCli
 	{
 		private static readonly uint[] PrimarySlots = [(uint)CharacterEquipmentSlot.MainWeapon, (uint)CharacterEquipmentSlot.OffHandWeapon];
