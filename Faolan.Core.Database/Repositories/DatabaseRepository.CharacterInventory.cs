@@ -57,6 +57,13 @@ namespace Faolan.Core.Database.Repositories
 		Task<bool> MoveCharacterItem(uint characterId, ContainerKind from, int fromSlot, ContainerKind to, int toSlot);
 
 		/// <summary>
+		///     Exchanges the two weapon sets in one transaction: each pair of <paramref name="pairs" /> trades its
+		///     occupants (an empty side takes the other's item). The instances move in place, like
+		///     <see cref="MoveCharacterItem" />.
+		/// </summary>
+		Task SwapEquippedSlots(uint characterId, IReadOnlyList<(int A, int B)> pairs);
+
+		/// <summary>
 		///     Marks one item instance bound to whoever holds it - the per-instance half of binding, set when a
 		///     bind-on-equip item is first worn. Returns false when the instance is gone or was already bound, so the
 		///     caller only announces a change that happened.
@@ -343,6 +350,39 @@ namespace Faolan.Core.Database.Repositories
 
 			await transaction.CommitAsync();
 			return true;
+		}
+
+		public async Task SwapEquippedSlots(uint characterId, IReadOnlyList<(int A, int B)> pairs)
+		{
+			var slots = pairs.SelectMany(p => new[] { p.A, p.B }).ToArray();
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var worn = await ctx.ItemInstances.Where(i => i.OwnerCharacterId == characterId && i.Container == ContainerKind.Equipped && slots.Contains(i.Slot)).ToListAsync();
+			if (worn.Count == 0)
+				return;
+
+			await using var transaction = await ctx.Database.BeginTransactionAsync();
+			foreach (var (a, b) in pairs)
+			{
+				var atA = worn.FirstOrDefault(i => i.Slot == a);
+				var atB = worn.FirstOrDefault(i => i.Slot == b);
+				if (atA == null && atB == null)
+					continue;
+
+				// The unique (owner, container, slot) index forbids two rows on one cell even mid-swap, so a full pair
+				// parks one side first, as MoveCharacterItem does.
+				if (atA != null && atB != null)
+				{
+					atA.Slot = ParkedSlot;
+					await ctx.SaveChangesAsync();
+				}
+
+				atB?.Slot = a;
+				await ctx.SaveChangesAsync();
+				atA?.Slot = b;
+				await ctx.SaveChangesAsync();
+			}
+
+			await transaction.CommitAsync();
 		}
 
 		public async Task<ItemInstance?> TransferCharacterItem(uint instanceId, uint toCharacterId, ContainerKind container, int slot)

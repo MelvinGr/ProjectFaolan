@@ -64,26 +64,11 @@ namespace Faolan.Core.Database.Tables
 		///         for that character is short, not because the curve is.
 		///     </para>
 		///     <para>
-		///         DemoL80's 177 is narrowed, and it is not one thing. <c>ActiveWeaponSet</c> is never set by the
-		///         character importer, so every imported character defaults to <c>Primary</c> - and DemoL80's
-		///         secondary set (Jagged Cut +12 Con and Fetish of Caged Fiends +35, against Mindraker's +34) is worth
-		///         13 more Constitution, i.e. 104 more health, taking the shortfall to 73. The remaining 73 is not
-		///         Constitution (73 is not a multiple of the health weight, 8): it is a flat <c>HealthMax</c> term our
-		///         item data does not carry. It is not the vanity slots (DemoL80's Canvas Belt +4 Con and Northfur
-		///         Cloak +23 Con would add 216, overshooting by 143; excluding them is right), and feats are ruled out
-		///         separately (DemoL80 trained none that grant <c>HealthMax</c>).
-		///     </para>
-		///     <para>
-		///         Which weapon set was drawn is not recoverable from a capture. The swap is observable (the server
-		///         stamps the newly-active main slot on a <c>SwitchWeaponsButton</c>) but a login carries no such
-		///         event, and the client derives its own display from the equipment container. The four stat ids
-		///         the client's registry names for it - <c>EquippedWeapons</c> (274), <c>WeaponItemType</c> (508),
-		///         <c>WeaponAnimSet</c> (615), <c>WeaponFlags</c> (863) - appear in no captured StatIIR
-		///         (<c>--report stat-series</c>), the spawn's own protobuf carries no weapon-set field, and the
-		///         equipment list cannot stand in for it: DemoL80's spawn lists slots <c>[6,20,21]</c>, i.e. both
-		///         sets at once (<c>--report weapon-set-drawn</c>; 138 of 10,990 captured spawns are like that). So
-		///         the 177 -&gt; 73 above is arithmetic that fits, not a measurement, and the default stays
-		///         <c>Primary</c>.
+		///         DemoL80's 177 is not the weapon sets: a Switch Weapons press trades the two sets' cells rather than
+		///         flipping a flag, so the drawn set is always the one in 6/8 and her secondary set rightly counts for
+		///         nothing. It is not the vanity slots either (her Canvas Belt +4 Con and Northfur Cloak +23 Con would
+		///         add 216, overshooting), and feats are ruled out separately (DemoL80 trained none that grant
+		///         <c>HealthMax</c>). The shortfall is item data we do not carry.
 		///     </para>
 		/// </remarks>
 		public static CharacterMaxStats For(ConanClass @class, ushort level, VitalAttributes attributes,

@@ -454,11 +454,6 @@ namespace Faolan.GameServer.World
 
 		public Vector3 Position { get; set; }
 
-		// A player's currently-drawn weapon set (Primary = equip slots 6/8, Secondary = 20/21). Toggled by the
-		// SwitchWeaponsButton action and seeded from Character.ActiveWeaponSet on world entry; the swap is relayed to
-		// viewers via the BCC behavior channel. Unused for NPCs (they carry a fixed loadout).
-		public WeaponSet ActiveWeaponSet { get; set; }
-
 		public bool Following => FollowTargetHandle != null;
 
 		// GM toggles on a player entity (.godmode / .invisible). GodMode: the player takes no damage from NPC swings.

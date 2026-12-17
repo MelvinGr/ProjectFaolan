@@ -1385,6 +1385,13 @@ namespace Faolan.GameServer
 							break;
 						}
 
+						// The Switch Weapons button: the two weapon sets trade places.
+						case StanceService.SwitchWeaponsAction:
+						{
+							await _stances.SwitchWeapons(client);
+							break;
+						}
+
 						// Dash: energy back, a stamina or mana cost and a 30 s lock; the client then sprints by itself.
 						case EnergyService.DashAction:
 						{

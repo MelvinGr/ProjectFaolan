@@ -94,7 +94,7 @@ rule above.
 | `0x06C` `0x06D` `0x070` `0x0F0` | melee combo inputs | [docs/subsystems/combos.md](combos.md) |
 | `0x0FC` | spellweave toggle — necromancer | see *per-class selectors* |
 | `0x0FF` | open Crafting → Recipes book | `…shops_open-crrafting-receipies` |
-| `0x103` | Switch Weapons — the weapon-set swap | answered by `BehaviorId.SwapAlternateEquipmentCommand` (46), accompanied by `DispatchSetItemStat` |
+| `0x103` | Switch Weapons — the weapon-set swap | answered by `BehaviorId.SwapAlternateEquipmentCommand` (46) and a `DispatchSetItemStat` per re-stamped weapon cell — see [Switch Weapons](#switch-weapons-0x103) |
 | `0x105` – `0x109` | pet commands — attack / defend / follow / assist / dismiss | `Abilities.Slot` 261–265; the behaviour-46 records around them are the neighbouring weapon swap, not their answer |
 | `0x10C` | spellweave toggle — demonologist | see *per-class selectors* |
 | `0x10D` | Mount Ability: Mammoth Charge | `Abilities.Slot` 269; sits either side of the `blue snow mamoth mount` annotation |
@@ -504,16 +504,35 @@ the `ManaCurrent` cost [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.
 Four presses outside any visible lock get no answer at all, so retail refuses a press on some condition besides the
 30 s lock: `[V0: what else makes retail ignore a Dash press]`.
 
+## Switch Weapons (`0x103`)
+
+Every captured press draws, in one frame, the player's own `SwapAlternateEquipmentCommand` record and then one
+`DispatchSetItemStat` per weapon cell that holds an item once the sets have traded places
+[V2: Character20035170_rogue-ranger_create_level1-5.tshark.json frames 24704-24705]:
+
+1. `BehaviorControlCenterIIR`, slot 46, form 4: the args prefix `{action, server command number, flags 8, status 0}`
+   and no tail. The action is the weapon's state, not the class's: 75108 with the weapon drawn (a press right after
+   attacking), 75123 with it sheathed (after a sheathe `Transition`), on the same barbarian in one session
+   [V2: Captchabarb_rogue-barbarian_login_level30-33.tshark.json frames 88693 and 97155]. It is relayed unchanged to
+   everyone who can see the player.
+2. `DispatchSetItemStat` `StaticInstance` (0x17) on the equipped container, in the order 6, 20, 1006, 1020, 8, 21,
+   for the cells holding an item after the swap: the two sets trade cells, so the stamps follow the items (6, 20, 21
+   then 6, 20, 8 for a ranger with a sword and off hand in 6/8 and a bow in 20). Retail's values come from a
+   server-wide counter; ours are the cell's address-derived record id.
+
+The client can also send the swap itself as a c2s `SwapAlternateEquipmentCommand` (form 3); retail echo-acks that
+and sends the same stamps [V2: xxx_mage-necromancer_login_level14-19_20260806-1749.tshark.json frames 589091-589105].
+
 ## Code
 
 - `GameServerListener.Inbound.cs` — the `PerformSpecialAction` routing. It answers the spellweave toggle, Path of
-  Asura, search, hide, rest, Blood Rage Stance and the combat toggle (the rating quad half of it); dash
+  Asura, search, hide, rest, Switch Weapons, Blood Rage Stance and the combat toggle (the rating quad half of it); dash
   (`EnergyService.Dash`); crouch is logged and dropped, because the corpus does not pin it.
-- `StanceService` — `PerformSearchStance` / `ToggleSneakHide` / `EnterBloodRage`; `GameWire.SendCombatRatings` — the
+- `StanceService` — `PerformSearchStance` / `ToggleSneakHide` / `EnterBloodRage` / `SwitchWeapons`; `GameWire.SendCombatRatings` — the
   rating quad.
 - `SpellProc` and `ProcService.OnWeaponHit` — a running buff's attack procs.
-- `BehaviorAnimations.SearchStance` / `SneakHideEnter` / `SneakHideExit` — the records, byte-exact
-  (`PlayerStanceCodecTests`).
+- `BehaviorAnimations.SearchStance` / `SneakHideEnter` / `SneakHideExit` / `WeaponSwap` — the records, byte-exact
+  (`PlayerStanceCodecTests`, `WeaponSetSwapTests`).
 - `StartingData.SearchStanceAction` / `SneakHideEnterAction` / `SneakHideExitAction` — the per-class animation.
 - `Ability.Slot` — the selector, from the ability's own grant.
 - `--report player-actions` — the census + per-selector spec this page is measured from.

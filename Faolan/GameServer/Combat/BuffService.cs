@@ -601,10 +601,8 @@ namespace Faolan.GameServer.Combat
 		///         more detail at the call site.
 		///     </para>
 		///     <para>
-		///         Wired into equip and unequip, but not into the weapon-set swap in <c>WorldBroadcaster</c>, which
-		///         changes <c>ActiveWeaponSet</c>: <c>GetEquippedStatItems(characterId, set)</c> is set-dependent, so
-		///         swapping sets changes the gear aggregate just as equipping does. That needs a seam from the
-		///         broadcaster back to here.
+		///         Wired into equip, unequip and the weapon-set swap (<c>StanceService.TradeWeaponSets</c>), which moves
+		///         a different set into the drawn cells 6/8 and so changes the aggregate just as equipping does.
 		///     </para>
 		/// </remarks>
 		public async Task RefreshStatBonuses(INetworkClient client)

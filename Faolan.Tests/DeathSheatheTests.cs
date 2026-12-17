@@ -17,7 +17,7 @@ namespace Faolan.Tests
 			player.Vitals.Health = 0;
 
 			// No dependency is touched: a send would reach the null simulation, broadcaster and stat repository.
-			var stances = new StanceService(null!, null!, null!, null!, NullLogger.Instance);
+			var stances = new StanceService(null!, null!, null!, null!, null!, NullLogger.Instance);
 			await stances.SheatheWeapon(player);
 
 			Assert.False(player.WeaponDrawn);
