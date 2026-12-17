@@ -241,6 +241,7 @@ namespace Faolan.GameServer
 			services.AddSingleton<MountService>();
 			services.AddSingleton(sp => new EnvironmentOutbound(sp.GetRequiredService<BuffService>(), sp.GetRequiredService<MountService>().Dismount));
 			services.AddSingleton<IEnvironmentOutbound>(sp => sp.GetRequiredService<EnvironmentOutbound>());
+			services.AddSingleton<WorldTrapService>();
 			services.AddSingleton<EnvironmentService>();
 
 			// The player stances (search, hide, rest, the weapon draw/sheathe); the tick draws and sheathes through it.

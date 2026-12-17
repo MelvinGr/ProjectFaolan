@@ -51,15 +51,6 @@ namespace Faolan.GameServer.Scripting
 		/// </summary>
 		internal const uint CapturedVictimDeathCounter = 2;
 
-		/// <summary>A self-inflicted kill's damage is five times the victim's health pool, on the slave and the player alike.</summary>
-		internal const uint SelfKillDamageFactor = 5;
-
-		/// <summary>The magnitude word both captured Decapitation hits carry.</summary>
-		internal const uint SelfKillMagnitude = 33;
-
-		/// <summary>The death-reason word both captured Decapitation hits carry.</summary>
-		internal const uint SelfKillDeathReason = 10;
-
 		// The spot scenes each character has seen, so crossing the spot again plays nothing - retail's player crossed it
 		// again with nothing played. Held for the server's lifetime, not persisted.
 		private readonly ConcurrentDictionary<(uint CharacterId, QuestGoalScene Scene), byte> _seen = new();
@@ -326,17 +317,14 @@ namespace Faolan.GameServer.Scripting
 		}
 
 		/// <summary>
-		///     A victim's death by his own spell, in retail's frame order: the hit (his whole pool five times over, death
-		///     reason 10), the cast on him, the death pose where he stands, and the death behaviour.
+		///     A victim's death by his own spell, in retail's frame order: the trap's hit (<see cref="WorldTrapService.BuildHit" />),
+		///     the death pose where he stands, and the death behaviour.
 		/// </summary>
 		internal static byte[][] BuildSelfKill(uint victim, uint healthPool, uint spellId, Vector3 at, uint deathCounter, uint deathBehaviorId, uint? deathActivationTime)
 		{
-			var hit = new StatDamageIIR(victim, 0x00, 0, StatDamages.HealthStatId, 2, -(int)(healthPool * SelfKillDamageFactor), 0, EntityClass.Character, victim, 1, spellId,
-				SelfKillMagnitude, DeathReason: SelfKillDeathReason);
 			return
 			[
-				StatDamageCodec.Build(hit),
-				GameActionListCodec.Build(victim, CastNanoActions.Cast(spellId), true),
+				..WorldTrapService.BuildHit(victim, healthPool, spellId),
 				MoveTaskCodec.Build(DeathSequence.Pose(victim, at)),
 				BehaviorControlCenterCodec.Build(DeathSequence.Bcc(victim, deathBehaviorId, deathCounter, deathActivationTime))
 			];

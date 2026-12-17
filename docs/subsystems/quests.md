@@ -1351,9 +1351,11 @@ server ends the script 16 s in. The scene's `Spot` and its timed `Beats` carry t
 - **It plays once per character, and only while the slave lives.** Retail's player crossed the spot again with the
   slave dead and nothing played. We hold the "seen" set in memory, so a server restart plays it again.
 - **The self-kill's hit is five times the victim's pool**, death reason 10, magnitude 33. The player's own death on
-  the same trap carries the same rule. The slave's death has no killer: no experience, no kill goal. His corpse runs the
-  ordinary fade and respawn but drops no bag, as retail's left none (`WorldEntity.DropsNoLoot`, the volcano victims'
-  mark). His respawn clears it, so a later ordinary kill of him drops as usual.
+  the same trap carries the same rule: the trap is `WorldTrapService`, which kills anyone who sprints into it, and
+  both deaths build their hit there ([`environmental-damage.md`](environmental-damage.md)). The slave's death has no
+  killer: no experience, no kill goal. His corpse runs the ordinary fade and respawn but drops no bag, as retail's
+  left none (`WorldEntity.DropsNoLoot`, the volcano victims' mark). His respawn clears it, so a later ordinary kill of
+  him drops as usual.
 - **A spot scene is never played on its goal's solve** (`QuestGoalSceneCatalog.For` skips it), since 14171 is solved
   much later.
 
