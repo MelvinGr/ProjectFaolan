@@ -95,6 +95,7 @@ namespace Faolan.Core.Database
 		DbSet<Mount> Mounts { get; }
 		DbSet<MountCreature> MountCreatures { get; }
 		DbSet<NameFilterTerm> NameFilterTerms { get; }
+		DbSet<IdHighWaterMark> IdHighWaterMarks { get; }
 		DbSet<NpcAmbientAnimation> NpcAmbientAnimations { get; }
 		DbSet<NpcFollowPair> NpcFollowPairs { get; }
 		DbSet<NpcChatter> NpcChatter { get; }
@@ -230,6 +231,7 @@ namespace Faolan.Core.Database
 		public DbSet<Mount> Mounts { get; set; }
 		public DbSet<MountCreature> MountCreatures { get; set; }
 		public DbSet<NameFilterTerm> NameFilterTerms { get; set; }
+		public DbSet<IdHighWaterMark> IdHighWaterMarks { get; set; }
 		public DbSet<NpcAmbientAnimation> NpcAmbientAnimations { get; set; }
 		public DbSet<NpcFollowPair> NpcFollowPairs { get; set; }
 		public DbSet<NpcChatter> NpcChatter { get; set; }

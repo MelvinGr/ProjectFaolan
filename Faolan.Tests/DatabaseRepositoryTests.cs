@@ -222,6 +222,48 @@ namespace Faolan.Tests
 			}
 		}
 
+		// The client keys its local per-character state (the Prefs/<account>/Char<id> UI folder) on the character id, so
+		// a new character that re-used a deleted one's id inherited its window layout. Deleting the newest character must
+		// not free its id.
+		[Fact]
+		public async Task CreateCharacter_AfterDeletingTheNewest_NeverReissuesItsId()
+		{
+			var dbPath = Path.Combine(Path.GetTempPath(), $"faolan-repo-{Guid.NewGuid():N}.db");
+			try
+			{
+				const uint accountId = 1;
+				const uint realmId = 1;
+				var ct = TestContext.Current.CancellationToken;
+
+				var (repo, factory) = NewRepo(dbPath);
+				await using (var ctx = await factory.CreateDbContextAsync(ct))
+				{
+					await ctx.Database.EnsureCreatedAsync(ct);
+					TestDb.SeedWorld(ctx, accountId, realmId);
+				}
+
+				var first = await Named(await repo.CreateCharacter(accountId, realmId), "Firsttest");
+				var second = await Named(await repo.CreateCharacter(accountId, realmId), "Secondtest");
+				Assert.True(second > first);
+
+				Assert.True(await repo.DeleteCharacter(second));
+				var third = await repo.CreateCharacter(accountId, realmId);
+
+				Assert.True(third.Id > second, $"0x{third.Id:X8} re-issued the deleted 0x{second:X8}");
+
+				async Task<uint> Named(Character character, string name)
+				{
+					await using var ctx = await factory.CreateDbContextAsync(ct);
+					await ctx.Characters.Where(c => c.Id == character.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Name, name), ct);
+					return character.Id;
+				}
+			}
+			finally
+			{
+				TestDb.Delete(dbPath);
+			}
+		}
+
 		[Fact]
 		public async Task CreateCharacter_SeedsDefaultMaxStats_AndLoadsThem()
 		{
