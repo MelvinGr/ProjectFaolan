@@ -1,11 +1,14 @@
 using System;
 using System.Linq;
+using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
+using Faolan.GameServer.Combat;
 using Faolan.GameServer.Scripting;
+using Faolan.GameServer.World;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -181,6 +184,27 @@ namespace Faolan.Tests
 				.ToListAsync(TestContext.Current.CancellationToken);
 			Assert.Contains(slaves, s => new System.Numerics.Vector3(s.PositionX, s.PositionY, s.PositionZ) is var at &&
 			                             (at - spot).Length() <= QuestGoalSceneService.VictimRange);
+		}
+
+		// The slave's corpse leaves no bag, as retail's left none: the corpse sequence skips the drop and keeps the fade
+		// and the quit. His respawn clears the mark, so an ordinary kill of him afterwards drops as any other's.
+		[Fact]
+		public void TheSlavesCorpse_DropsNoLootUntilHeRespawns()
+		{
+			var slave = WorldEntity.ForNpc(Slave, 3027, Vector3.Zero, Quaternion.Identity, "Slave", EntityVitals.FromMax(4605, 0, 4605));
+			var kill = Decapitation.Beats.Select(b => b.Action).OfType<SceneVictimSelfKill>().Single();
+			QuestGoalSceneService.MarkScriptedDeath(slave, slave.Vitals!, kill.At, out var pool);
+
+			Assert.Equal((4605u, true, kill.At), (pool, slave.IsDead, slave.Position));
+			Assert.Null(slave.TickCorpse(0.1));
+			Assert.Equal(CorpseStage.Fade, slave.TickCorpse(WorldEntity.CorpseFadeSeconds));
+			Assert.Equal(CorpseStage.Quit, slave.TickCorpse(WorldEntity.CorpseQuitDelaySeconds));
+
+			Assert.True(slave.TickRespawn(double.MaxValue));
+			Assert.False(slave.DropsNoLoot);
+			slave.Vitals!.Health = 0;
+			slave.MarkDead();
+			Assert.Equal(CorpseStage.Drop, slave.TickCorpse(0.1));
 		}
 
 		private const uint Slave = 0x0002B333;

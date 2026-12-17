@@ -12,6 +12,7 @@ using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Progression;
 using Faolan.Core.Protobuf;
+using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
 
@@ -232,15 +233,7 @@ namespace Faolan.GameServer.Scripting
 
 				case SceneVictimSelfKill kill when victim is { IsDead: false, Vitals: { } vitals }:
 				{
-					// The model follows: he dies where the run had him, at zero health, and the corpse runs the ordinary
-					// fade and respawn. No killer, so no experience and nobody's kill goal.
-					victim.ResetMoveStream();
-					victim.Position = kill.At;
-					victim.MoveFrom = kill.At;
-					var pool = vitals.MaxHealth;
-					vitals.Health = 0;
-					victim.MarkDead();
-					victim.InScene = false;
+					MarkScriptedDeath(victim, vitals, kill.At, out var pool);
 					await broadcaster.BroadcastEntityRecords(victim, BuildSelfKill(victim.Handle, pool, kill.SpellId, kill.At, ++victim.AttackSwingCounter, victim.DeathBehaviorId,
 						victim.DeathActivationTime));
 					logger.LogInformation("Scene: '{Scene}': {Victim} 0x{Handle:X8} dies by his own spell {Spell}.", scene.Name, victim.Name, victim.Handle, kill.SpellId);
@@ -266,6 +259,24 @@ namespace Faolan.GameServer.Scripting
 					await WorldIir.Send(client, BuildStopPlayerScript(self, script));
 					break;
 			}
+		}
+
+		/// <summary>
+		///     The model follows a victim's scripted death: he dies where the run had him, at zero health, and his corpse
+		///     runs the ordinary fade and respawn but drops no bag - retail's slave left none. No killer, so no experience
+		///     and nobody's kill goal.
+		/// </summary>
+		/// <param name="pool">His health pool before the death, which the hit is measured against.</param>
+		internal static void MarkScriptedDeath(WorldEntity victim, EntityVitals vitals, Vector3 at, out uint pool)
+		{
+			victim.ResetMoveStream();
+			victim.Position = at;
+			victim.MoveFrom = at;
+			pool = vitals.MaxHealth;
+			vitals.Health = 0;
+			victim.DropsNoLoot = true;
+			victim.MarkDead();
+			victim.InScene = false;
 		}
 
 		// A world object's change, to every entered player near it - the object's state is the world's.
