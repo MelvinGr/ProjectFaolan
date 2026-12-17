@@ -480,7 +480,6 @@ namespace Faolan.GameServer.Gm
 				["target"] = (client, _) => TargetInfoCommand(client),
 				["togglenpcgroup"] = (client, _) => ToggleNpcGroupCommand(client),
 				["graduatenpcgroup"] = GraduateNpcGroupCommand,
-				["weaponset"] = WeaponSetCommand,
 				// The retail client's own observability verbs, on the client's own grammar.
 				//
 				// `time` is not here on purpose. Retail's `/time` manipulates frame times (the deltatimer system); the
@@ -630,7 +629,6 @@ namespace Faolan.GameServer.Gm
 			["target"] = GmPrivileges.GetStats,
 			["togglenpcgroup"] = GmPrivileges.NpcCommands,
 			["graduatenpcgroup"] = GmPrivileges.NpcCommands,
-			["weaponset"] = GmPrivileges.Developer,
 			["waypoint"] = GmPrivileges.Developer,
 			["resist"] = GmPrivileges.SetStats,
 			["matchstart"] = GmPrivileges.Developer,
@@ -1647,36 +1645,6 @@ namespace Faolan.GameServer.Gm
 			await _agentServerDispatcher.SendSystemMessage(characterId,
 				$"Trained {ladder.Name} to {TradeskillLadder.RankName(wanted)} ({trainedCount} feat row(s) written). Reopen the crafting window to see the book.");
 			_logger.LogInformation("GM: {Character} trained {Profession} to {Rank}.", client.Session.Character.Name, ladder.Name, TradeskillLadder.RankName(wanted));
-		}
-
-		/// <summary>
-		///     `.weaponset [primary | secondary]` - the server-side test bootstrap for the SwitchWeaponsButton set switch.
-		///     No argument, or "swap"/"toggle", flips the active loadout; "primary"/"secondary" (or 1/2) forces one.
-		/// </summary>
-		/// <remarks>
-		///     Persists the set and mirrors it on the live entity so the login-time gear-stat aggregation, which counts
-		///     only the active set's weapons, uses it. This drives the model only - the cross-player swap relay needs the
-		///     real BCC payload, so exercise that with the retail weapon-swap key against a live viewer.
-		/// </remarks>
-		private async Task WeaponSetCommand(INetworkClient client, string arguments)
-		{
-			var characterId = client.Session.Character.Id;
-			var arg = (arguments ?? "").Trim();
-
-			WeaponSet set;
-			if (arg.Equals("secondary", StringComparison.OrdinalIgnoreCase) || arg == "2")
-				set = WeaponSet.Secondary;
-			else if (arg.Equals("primary", StringComparison.OrdinalIgnoreCase) || arg == "1")
-				set = WeaponSet.Primary;
-			else
-			{
-				var toggled = await _broadcaster.TogglePlayerWeaponSet(client);
-				await _agentServerDispatcher.SendSystemMessage(characterId, $"Weapon set toggled -> {toggled} (persisted).");
-				return;
-			}
-
-			await _broadcaster.SetPlayerWeaponSet(client, set);
-			await _agentServerDispatcher.SendSystemMessage(characterId, $"Weapon set -> {set} (persisted).");
 		}
 
 		private static float AreaDistanceSq(NpcSpawnArea a, Vector3 pos)

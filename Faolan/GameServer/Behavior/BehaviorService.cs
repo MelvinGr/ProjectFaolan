@@ -132,21 +132,20 @@ namespace Faolan.GameServer.Behavior
 
 			if (actionType == BehaviorId.SwapAlternateEquipmentCommand)
 			{
-				// SwitchWeaponsButton is the weapon-set switch (it toggles the two swappable loadouts), not a
-				// draw/sheathe: in the armed-and-unarmed capture a character wearing both sets presses it three times and
-				// the newly-active weapon main slot alternates 6->20->6. Echo-ack to self, toggle + persist the active
-				// set, then relay the swap behavior to nearby viewers so they re-render the drawn weapons (the
-				// cross-player render channel is the BCC command replication, Ghidra FUN_005e1c70 - the same path the
-				// combat swing/cast relay below uses; the SetItemStat retail also sends is owner-only inventory
-				// bookkeeping, so it is not broadcast).
+				// The client's own form of the weapon-set swap (the button's is PerformSpecialAction 0x103,
+				// StanceService.SwitchWeapons). Retail echo-acks it, then re-stamps the traded weapon cells; the record is
+				// relayed to nearby viewers so they re-render the drawn weapons (the cross-player render channel is the
+				// BCC command replication, Ghidra FUN_005e1c70 - the same path the combat swing/cast relay below uses;
+				// the SetItemStat stamps are owner-only inventory bookkeeping, so they are not broadcast).
+				// [V2: xxx_mage-necromancer_login_level14-19_20260806-1749 fr589091 c2s -> fr589101 ack + fr589105 stamps]
 				await CombatService.SendBehaviorEchoAck(client, rawPayload);
-				var activeSet = await _broadcaster.TogglePlayerWeaponSet(client);
+				await _stances.TradeWeaponSets(client);
 
 				var swapRelay = BehaviorAcks.Relay(client.Session.Account!.ClientInstance, rawPayload, CombatService.CommandNumber(client, rawPayload));
 				if (swapRelay != null)
 					await _broadcaster.BroadcastBehaviorToViewers(client, BehaviorControlCenterCodec.Build(swapRelay));
 
-				_logger.LogInformation("SwitchWeaponsButton -> weapon set {Set}. {Args}", activeSet, args);
+				_logger.LogInformation("SwapAlternateEquipmentCommand: weapon sets traded. {Args}", args);
 			}
 			else if (actionType == BehaviorId.Tradeskill)
 			{

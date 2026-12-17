@@ -149,11 +149,9 @@ namespace Faolan.Core.Database.Tables
 		public Sex Sex { get; set; } = Sex.Male;
 
 		/// <summary>
-		///     Which of the two swappable weapon loadouts (<c>WeaponSet.Primary</c> = equip slots 6/8, Secondary =
-		///     20/21) the character currently has drawn. Toggled by the SwitchWeaponsButton action (0x2E,
-		///     capture-confirmed as the set switch) and persisted so both the drawn set and the login-time gear-stat
-		///     aggregation (which counts only the active set's weapons, <c>CharacterEquipmentSlot.StatBearing</c>)
-		///     survive relog. Default Primary.
+		///     Which weapon cells the gear-stat aggregation counts (<c>WeaponSet.Primary</c> = equip slots 6/8). Always
+		///     Primary: a Switch Weapons press trades the two sets' cells (<c>EquipmentService.PersistWeaponSetSwap</c>),
+		///     so the drawn set is the one in 6/8, and world entry puts a stored Secondary back to Primary.
 		/// </summary>
 		public WeaponSet ActiveWeaponSet { get; set; }
 

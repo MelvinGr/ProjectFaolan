@@ -8,8 +8,11 @@ using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Codecs.Economy;
+using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
+using Faolan.GameServer.Inventory;
 using Faolan.GameServer.Wire;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
@@ -20,7 +23,7 @@ namespace Faolan.GameServer.Combat
 	///     The player stances - search, sneak/hide and the rest cast - which is what retail answers a
 	///     PerformSpecialAction press with.
 	/// </summary>
-	public sealed class StanceService(WorldSimulation simulation, WorldBroadcaster broadcaster, ICharacterStatRepository stats, BuffService buffs, ILogger logger)
+	public sealed class StanceService(WorldSimulation simulation, WorldBroadcaster broadcaster, ICharacterStatRepository stats, BuffService buffs, EquipmentService equipment, ILogger logger)
 	{
 		/// <summary>
 		///     The barbarian's Blood Rage Stance button (PerformSpecialAction 0x1A, <c>Abilities.Slot</c> 26 of ability
@@ -279,6 +282,51 @@ namespace Faolan.GameServer.Combat
 				await SendCombatStance(player, !player.WeaponDrawn);
 
 			await GameWire.SendCombatRatings(client);
+		}
+
+		/// <summary>The Switch Weapons button's PerformSpecialAction selector (<c>Abilities.Slot</c> 259, ability 3675584).</summary>
+		public const uint SwitchWeaponsAction = 0x103;
+
+		/// <summary>
+		///     The Switch Weapons button (PerformSpecialAction 0x103). Retail answers the press with the player's own
+		///     <c>SwapAlternateEquipmentCommand</c> record - which is what makes the client trade the two sets on screen -
+		///     followed by the re-stamped weapon cells, and relays the record to everyone who can see the player.
+		///     [V2: Character20035170_rogue-ranger_create_level1-5 fr24704 press -> fr24705 record + three DispatchSetItemStat]
+		/// </summary>
+		public async Task SwitchWeapons(INetworkClient client)
+		{
+			if (client.Session.Character is not { } character)
+				return;
+
+			var drawn = simulation.PlayerWorldEntity(client)?.WeaponDrawn ?? false;
+			var record = BehaviorControlCenterCodec.Build(BehaviorAnimations.WeaponSwap(character.Id, drawn, client.Session.Commands.Next()));
+			await WorldIir.Send(client, record);
+			await broadcaster.BroadcastBehaviorToViewers(client, record);
+			await TradeWeaponSets(client);
+		}
+
+		/// <summary>
+		///     The server's half of a weapon-set swap, shared by the button and the client's own c2s
+		///     <c>SwapAlternateEquipmentCommand</c>: the two sets trade cells, each weapon cell that now holds an item gets
+		///     its record id (<c>StaticInstance</c>) re-sent, and the gear aggregate is rebuilt, since the drawn weapons'
+		///     stats are the ones that count.
+		/// </summary>
+		/// <remarks>
+		///     Retail's re-stamped ids are fresh numbers from a server-wide counter. Ours are the address-derived record
+		///     id (<see cref="FullCharacterRoots.RecordId" />) of the item's new cell, the value a relog's snapshot sends
+		///     for it, since nothing on either side keys on it.
+		/// </remarks>
+		public async Task TradeWeaponSets(INetworkClient client)
+		{
+			var characterId = client.Session.Character.Id;
+			foreach (var slot in await equipment.PersistWeaponSetSwap(client))
+			{
+				var recordId = (uint)FullCharacterRoots.RecordId(characterId, ContainerKind.Equipped, (ulong)slot);
+				await client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), SetItemStatCodec.Method,
+					SetItemStatCodec.Build(SetItemStats.StaticInstance(ContainerKind.Equipped, characterId, (uint)slot, recordId))));
+			}
+
+			await buffs.RefreshStatBonuses(client);
 		}
 
 		/// <summary>

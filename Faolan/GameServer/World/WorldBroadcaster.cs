@@ -792,25 +792,6 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     Sets the player's active weapon set explicitly: the .weaponset GM bootstrap forces a set, where the live
-		///     SwitchWeaponsButton toggles through <see cref="TogglePlayerWeaponSet" />. Persists it and mirrors it on the
-		///     live entity.
-		/// </summary>
-		public async Task<WeaponSet> SetPlayerWeaponSet(INetworkClient client, WeaponSet set)
-		{
-			var player = _sim.PlayerWorldEntity(client);
-			player?.ActiveWeaponSet = set;
-
-			if (client.Session.Character is { } character)
-			{
-				character.ActiveWeaponSet = set;
-				await _database.SaveCharacterWeaponSet(character.Id, set);
-			}
-
-			return set;
-		}
-
-		/// <summary>
 		///     `.togglenpcgroup`: flips the dev spawn-area nameplate labels for this world host, then re-applies them to
 		///     every labelled NPC the caller already knows in their zone - pushing the area label when turning on, or
 		///     restoring the plain creature name (which matches the client's LDB name) when turning off - so the toggle is
@@ -837,25 +818,6 @@ namespace Faolan.GameServer.World
 			}
 
 			return (_debugAreaLabels, affected);
-		}
-
-		/// <summary>
-		///     Flips the player's active weapon loadout (Primary to Secondary and back), persists it so the drawn set and
-		///     the login-time gear-stat aggregation - which counts only the active set's weapons - survive a relog, and
-		///     mirrors it on the live entity.
-		/// </summary>
-		/// <remarks>
-		///     The SwitchWeaponsButton action (0x2E) is the set switch, not a draw or sheathe: the acting player's
-		///     newly-active weapon main slot alternates 6 and 20 in the captures. Defaults Primary to Secondary if the
-		///     player is not in the world yet.
-		/// </remarks>
-		/// <returns>The now-active set.</returns>
-		public Task<WeaponSet> TogglePlayerWeaponSet(INetworkClient client)
-		{
-			var current = _sim.PlayerWorldEntity(client)?.ActiveWeaponSet ?? client.Session.Character?.ActiveWeaponSet ?? WeaponSet.Primary;
-			return SetPlayerWeaponSet(client, current == WeaponSet.Primary
-				? WeaponSet.Secondary
-				: WeaponSet.Primary);
 		}
 
 		/// <summary>

@@ -35,6 +35,44 @@ namespace Faolan.GameServer.Inventory
 			_logger = logger;
 		}
 
+		/// <summary>
+		///     The worn cells a weapon-set swap trades, as (drawn, alternate) pairs: the main hands (6, 20), their vanity
+		///     overlays (1006, 1020) and the off hands (8, 21), with the off-hand vanity pair beside them. Listed in the
+		///     order retail re-stamps them after a swap: 6, 20, 1006, 1020, 8, 21 - the record ids it hands out climb in
+		///     that order, skipping a value for each empty cell.
+		///     [V2: xxx_rogue-assassin_login_level80_20260720-1102 - 6, 20, 1006, 8, 21 then 6, 20, 1020, 8, 21]
+		/// </summary>
+		private static readonly (int Drawn, int Alternate)[] WeaponSetPairs =
+		[
+			((int)CharacterEquipmentSlot.MainWeapon, (int)CharacterEquipmentSlot.RangedWeapon),
+			(VanityBase + (int)CharacterEquipmentSlot.MainWeapon, VanityBase + (int)CharacterEquipmentSlot.RangedWeapon),
+			((int)CharacterEquipmentSlot.OffHandWeapon, (int)CharacterEquipmentSlot.Ammo),
+			(VanityBase + (int)CharacterEquipmentSlot.OffHandWeapon, VanityBase + (int)CharacterEquipmentSlot.Ammo)
+		];
+
+		// A vanity cell is 1000 + the base equip slot (CharacterEquipmentSlot).
+		private const int VanityBase = 1000;
+
+		/// <summary>
+		///     Persists a Switch Weapons press: the two weapon sets trade cells, so the set drawn is always the one in 6/8.
+		///     That is retail's model, not a flag: a barbarian holding a single two-hander in slot 6 has slot 20 re-stamped
+		///     on the first press and slot 6 on the second, the item moving with each press, and nothing in a login says
+		///     which set is out because the drawn set is simply the one in the main cells.
+		///     [V2: Captchabarb_rogue-barbarian_login_level30-33 fr88693/fr88707 - 6, 20, 21 then 6, 20, 8]
+		/// </summary>
+		/// <returns>The weapon cells holding an item after the swap, in retail's re-stamp order.</returns>
+		public async Task<IReadOnlyList<int>> PersistWeaponSetSwap(INetworkClient client)
+		{
+			var characterId = client.Session.Character.Id;
+			await _database.SwapEquippedSlots(characterId, WeaponSetPairs);
+
+			var worn = (await _database.GetCharacterItems(characterId, ContainerKind.Equipped)).Select(i => i.Slot).ToHashSet();
+			var occupied = WeaponSetPairs.SelectMany(p => new[] { p.Drawn, p.Alternate }).Where(worn.Contains).ToArray();
+			_logger.LogInformation("Persisted WEAPON SWAP for character {CharacterId}: weapon cells now holding an item {Slots}.", characterId, string.Join(", ", occupied));
+
+			return occupied;
+		}
+
 		// Persists an item drop (DropItem - the client sends only the source side of ProtoMoveInventoryItemIIR) by
 		// clearing the source cell, so the dropped item does not reappear in the bag on relog. (Whether a ground
 		// loot bag spawns is a separate world-sim concern; this only removes it from the player's persisted bag.)

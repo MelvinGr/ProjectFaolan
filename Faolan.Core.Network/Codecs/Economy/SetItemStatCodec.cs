@@ -92,6 +92,16 @@ namespace Faolan.Core.Network.Codecs.Economy
 			return new SetItemStat(container, charInstance, slot, (uint)CharacterStatId.StackSize, size);
 		}
 
+		/// <summary>
+		///     A cell's record id (stat 0x17, <c>StaticInstance</c>) re-stamped: how retail follows a weapon-set swap, one
+		///     per weapon cell that holds an item once the two sets have traded places.
+		///     [V2: Character20035170_rogue-ranger_create_level1-5 fr24705 - <c>Equipped slot 6/20/8 StaticInstance</c> after a Switch Weapons press]
+		/// </summary>
+		public static SetItemStat StaticInstance(ContainerKind container, uint charInstance, uint slot, uint recordId)
+		{
+			return new SetItemStat(container, charInstance, slot, (uint)CharacterStatId.StaticInstance, recordId);
+		}
+
 		// Stat 0 is the entry's `Flags` word; bit 26 is "bound to whoever holds it".
 		private const uint FlagsStat = 0;
 		private const uint BoundFlag = 1u << 26;

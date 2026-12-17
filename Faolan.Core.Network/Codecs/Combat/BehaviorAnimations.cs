@@ -551,6 +551,27 @@ namespace Faolan.Core.Network.Codecs.Combat
 			return new BehaviorControlCenterIIR(caster, SeqBegin, 1, message.ToProtobuf(), tail.ToArray());
 		}
 
+		/// <summary>The weapon-set swap animation played with the weapon sheathed.</summary>
+		public const uint WeaponSwapSheathedAction = 75123;
+
+		/// <summary>The weapon-set swap animation played with the weapon drawn.</summary>
+		public const uint WeaponSwapDrawnAction = 75108;
+
+		/// <summary>
+		///     The weapon-set swap, retail's answer to the Switch Weapons button (PerformSpecialAction 0x103): slot
+		///     <c>BehaviorId.SwapAlternateEquipmentCommand</c>, form 4, the shared args prefix with flags 8 and no tail.
+		///     The animation is the weapon's state, not the class's: 75108 follows a fight (attacks just before the press),
+		///     75123 a sheathed weapon (a sheathe <c>Transition</c> before it), on the same barbarian in one session, and
+		///     the client picks the same pair for its own c2s form.
+		///     [V2: Captchabarb_rogue-barbarian_login_level30-33 fr88693 (75108, after Overhead Attack) and fr97155 (75123, after Transition
+		///     41952); Character20035170_rogue-ranger_create_level1-5 fr24694 - <c>08f3ca04 1863 2808 3000</c>, no tail]
+		/// </summary>
+		public static BehaviorControlCenterIIR WeaponSwap(uint actor, bool weaponDrawn, uint phase)
+		{
+			var message = ArgsPrefix(weaponDrawn ? WeaponSwapDrawnAction : WeaponSwapSheathedAction, phase, 0);
+			return new BehaviorControlCenterIIR(actor, SeqBegin, (uint)BehaviorId.SwapAlternateEquipmentCommand, message.ToProtobuf(), []);
+		}
+
 		/// <summary>
 		///     The search stance, retail's answer to PerformSpecialAction 0x064: slot BehaviorId.Search, form 4, flags 8,
 		///     activation 159. All of that is identical on both captured classes, which is why only
