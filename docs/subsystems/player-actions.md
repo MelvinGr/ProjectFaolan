@@ -521,7 +521,7 @@ Every captured press draws, in one frame, the player's own `SwapAlternateEquipme
    server-wide counter; ours are the cell's address-derived record id.
 
 The client can also send the swap itself as a c2s `SwapAlternateEquipmentCommand` (form 3); retail echo-acks that
-and sends the same stamps [V2: xxx_mage-necromancer_login_level14-19_20260806-1749.tshark.json frames 589091-589105].
+and sends the same stamps [V2: xxx_mage-necromancer_login_level14-19_20260806-1749_d.tshark.json frames 589091-589105].
 
 ## Code
 

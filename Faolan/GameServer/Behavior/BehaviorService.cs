@@ -137,7 +137,7 @@ namespace Faolan.GameServer.Behavior
 				// relayed to nearby viewers so they re-render the drawn weapons (the cross-player render channel is the
 				// BCC command replication, Ghidra FUN_005e1c70 - the same path the combat swing/cast relay below uses;
 				// the SetItemStat stamps are owner-only inventory bookkeeping, so they are not broadcast).
-				// [V2: xxx_mage-necromancer_login_level14-19_20260806-1749 fr589091 c2s -> fr589101 ack + fr589105 stamps]
+				// [V2: xxx_mage-necromancer_login_level14-19_20260806-1749_d fr589091 c2s -> fr589101 ack + fr589105 stamps]
 				await CombatService.SendBehaviorEchoAck(client, rawPayload);
 				await _stances.TradeWeaponSets(client);
 
