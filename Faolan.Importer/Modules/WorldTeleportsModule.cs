@@ -128,9 +128,9 @@ namespace Faolan.Importer.Modules
 		// map as confirming, and carries the localized key the box named it with.
 		//
 		// A link with no box does not clear a key - "this walk-through showed no box" and "this map never confirms" are
-		// different statements, and only `--mode overwrite` (which clears above) is entitled to the second. A conflict
-		// (two links to one map disagreeing on the key) would be the signal that this is per-door after all; none is
-		// observed, so the first key wins and the disagreement is logged rather than silently resolved.
+		// different statements, and the corpus has both on one door (Map.TravelConfirmKey lists them). A conflict (two
+		// links to one map disagreeing on the key) would mean the key is not the map's name after all; none is observed,
+		// so the first key wins and the disagreement is logged rather than silently resolved.
 		private static async Task<int> WriteTravelConfirmsAsync(ImportContext ctx, IReadOnlyList<TeleportLink> links)
 		{
 			var keys = new Dictionary<uint, ProtoDecryptionKey>();

@@ -225,10 +225,11 @@ the client does not ship are indistinguishable.
 ### The confirmation step
 
 Some destinations ask first: *"Do you want to travel to Ymir's Pass?"* — a `DispatchScryShowMessageBox` sent
-between the use and the teleport, whose answer drives the redirect. It is per destination map, not per
-door and not "the door crosses a map": half the captured walk-throughs raise no box at all, and the ones that
-do split cleanly by destination. `world-teleports` harvests it into `Map.TravelConfirmKey` alongside the
-destination; an empty key means the door teleports straight through. Full grammar in
+between the use and the teleport, whose answer drives the redirect. It is not "the door crosses a map": half
+the captured walk-throughs raise no box at all. Its key is the destination map's, and `world-teleports` harvests
+it into `Map.TravelConfirmKey` alongside the destination; an empty key means the door teleports straight
+through. The same door can box on one trip and not the next, on a condition the captures do not show, so a
+map with a key confirms every trip. Full grammar in
 [`scry-message-box.md`](scry-message-box.md).
 
 ## A door that moves nobody opens, then closes itself
