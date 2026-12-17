@@ -1330,6 +1330,32 @@ follows the successor's grant and the spent item as retail's does. The steps, in
   the location rule typed it ReachArea and it completed on approach. `SeedBlessedCavesAltar` makes it a use of the
   "Murder Weapon" object holding the Lotus (731190), which is what retail completes it on.
 
+A scene can also be tied to a spot rather than a solve. Walking down the Black Pyramid's first corridor while
+"[Halloween 2014] Thirst of the Serpent God" (19443) is active, the player is stopped and client script
+5027935 (`halloweencamerafordecap`) starts. The slave in the corridor runs for the far end, and the "XX Coin" trap
+under the floor kills him with his own Decapitation (3976932). The player is then put down facing the trap, and the
+server ends the script 16 s in. The scene's `Spot` and its timed `Beats` carry this:
+
+| at | beat | record |
+|---|---|---|
+| 0 s | the player stopped, the script started | `StopIIR`, `GameActionListIIR` `StartClientSideScryScript` |
+| 2.0 s | the slave's run, two legs as retail wrote them | `MoveTaskIIR` |
+| 4.8 s | his death: the hit, the cast on him, the pose, the death behaviour; the trap's particle effect | `StatDamageIIR`, `GameActionListIIR` `CastNano`, `MoveTaskIIR`, BCC `LimboDeath`, `SimpleDynelVisualChangeIIR` |
+| 5.1 s | the player put down facing the trap, where the client resumes | `StopIIR` |
+| 6.8 s | the trap's effect stopped | `SimpleDynelVisualChangeIIR` |
+| 16.0 s | the script stopped | `GameActionListIIR` `StopScryScript` |
+
+- **The spot is checked on every move**, beside the reach goals (`QuestGoalSceneService.CheckSpots`). It is the
+  cylinder between the player's last two positions before retail's stop. The gate is the quest being active: its
+  first goal, 14171, opens with the grant and is solved long after the scene.
+- **It plays once per character, and only while the slave lives.** Retail's player crossed the spot again with the
+  slave dead and nothing played. We hold the "seen" set in memory, so a server restart plays it again.
+- **The self-kill's hit is five times the victim's pool**, death reason 10, magnitude 33. The player's own death on
+  the same trap carries the same rule. The slave's death has no killer: no experience, no kill goal. His corpse runs the
+  ordinary fade and respawn.
+- **A spot scene is never played on its goal's solve** (`QuestGoalSceneCatalog.For` skips it), since 14171 is solved
+  much later.
+
 An NPC's use can play a scene too: using Nephtammon on Old Tarantia's square opens no window, and retail answers
 with script group 987809 (`tarantiarespondingcrowd_client`) and the message `PreacherCrowdInit` every time.
 `NpcUseSceneCatalog` holds it, and `BehaviorService` plays it ahead of the no-dialogue fallback. All of it is gated by

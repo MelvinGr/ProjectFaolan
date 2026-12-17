@@ -1420,6 +1420,11 @@ namespace Faolan.GameServer.Quest
 		/// </remarks>
 		public async Task CheckReachGoals(INetworkClient client, WorldEntity player, Vector3 position)
 		{
+			// A spot scene plays on arrival while its quest is active, whether or not the player has a reach goal left.
+			if (_goalScenes != null)
+				await _goalScenes.CheckSpots(client, player, position,
+					async questId => (await _database.GetCharacterQuests(client.Session.Character.Id, QuestState.Active)).Any(q => q.QuestId == questId));
+
 			var pending = player.Knowledge.PendingReachGoals ??= await LoadReachGoals(client.Session.Character.Id);
 			if (pending.Count == 0)
 				return;
