@@ -130,7 +130,9 @@ Two things about it are worth writing down:
   alone, with no `ScriptParams` behind it, so reading it as "the start with a zero length prefix" eats two bytes of the
   `ReadSubClass` trailer. The captured pair is 21 and 79 tail bytes.
 
-**One row of data is proven and only one** (`VistaCatalog`): the camera path, its duration, the scry script, the
-scene buff and the tag are per-object content, and the corpus holds one instance — the Old Tarantia Docks viewpoint,
-`WorldObjects` 1546994545 on map 2000. Its three RDB ids sit in one contiguous block with its display string (script
-4998682, buff 4998650, display 4998751), which is what a second vista's block would look like; nothing derives one.
+**`VistaCatalog` holds one row per vista a capture shows being used**: 13 of them, on City of Tortage (4020), White
+Sands Isle (10800), Old Tarantia (2000), the Acheronian ruins (4025) and Conall's Valley (1010), keyed by the object's
+55000 display id. Every one runs the same scry script (4998682), the same 40 s scene buff (4998650) and object-action
+slot 7. Only the camera path name, its duration and the achievement tag vary, and none of them is derivable: path
+names are numbered per playfield (`Vista_Path_N`, or `Vista_N` in later zones). A vista object with no captured use
+has no row, and its use falls through to the ordinary object-open path.

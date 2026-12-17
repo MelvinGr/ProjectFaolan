@@ -12,12 +12,21 @@ namespace Faolan.Core.Progression
 	///     for "interact with a viewpoint, watch the fly-through, get the achievement", and the achievement catalog is
 	///     full of the places it applies (711 "Conan's Tarantia", 712 "Avenue of Roses", ...).
 	///     <para>
-	///         Exactly one instance is captured, and the rest are not derivable. Every value below is read off that
-	///         one 50-second window and nothing generalises it: the camera path name, its duration, the scry script,
-	///         the cinematic buff and the tag are per-object content, and the corpus holds one of each. A second row
-	///         means a second capture, not an extrapolation - which is why this is a catalog of measured rows rather
-	///         than a rule, in the shape <see cref="HarvestCatalog" /> carries its one proven feat gate.
+	///         Across 13 captured vistas the scry script (<c>0x4C461A</c>), the scene buff (<c>0x4C45FA</c>, 4000
+	///         centiseconds) and the object-action slot (7) are identical. What differs per object is the camera path
+	///         name, its duration and the achievement tag, and none of those is derivable: path names are numbered per
+	///         playfield (<c>Vista_Path_N</c>, or <c>Vista_N</c> in later zones) and the durations are content. So this
+	///         is a catalog of measured rows rather than a rule, in the shape <see cref="HarvestCatalog" /> carries its
+	///         one proven feat gate, and a vista whose object no capture shows being used has no row.
 	///         [V2: NecroL80_mage-necromancer_login_gameplay_annotated_2.tshark.json frames 4021-4299]
+	///         [V2: Bshamcap_priest-bearshaman_login_level10.tshark.json Tortage Gate]
+	///         [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json White Sands]
+	///     </para>
+	///     <para>
+	///         Each row's tag is the <c>DispatchAddTag</c> that followed the client's cinematic exit, and in every case
+	///         it is the achievement of the same name. Visage of Acheron is the exception: it is captured only from a
+	///         character that received no tag, so its 694 is the same-named achievement, inside the 691-695 run of its
+	///         four Tortage neighbours.
 	///     </para>
 	///     <para>
 	///         Keyed by the object's LDB <see cref="DisplayCategory" /> display id, the same content identity
@@ -30,16 +39,47 @@ namespace Faolan.Core.Progression
 		/// <summary>The LDB category a world object's displayed name resolves through - the dynel/object name space.</summary>
 		public const uint DisplayCategory = 55000;
 
+		/// <summary>The client-side scry script every captured vista runs (RDB 4998682).</summary>
+		public const uint ScryScriptId = 0x004C461A;
+
+		/// <summary>The casterless scene buff every captured vista applies (RDB 4998650).</summary>
+		public const uint SceneBuffSpellBaseId = 0x004C45FA;
+
+		/// <summary>That buff's duration in every capture: 40 s, whatever the path's own length.</summary>
+		public const uint SceneBuffDurationCentiseconds = 4000;
+
+		/// <summary>The object-action slot every captured vista's feedback names (<c>startobjectaction(7)</c>).</summary>
+		public const uint ObjectActionIndex = 7;
+
 		/// <summary>
-		///     Every vista we hold measured data for. One row, and the gap is the point - see the class remarks.
+		///     Every vista we hold measured data for: the ones a capture shows being used. See the class remarks.
 		/// </summary>
-		public static readonly ImmutableDictionary<uint, AchievementVista> Vistas = new AchievementVista[]
+		public static readonly ImmutableDictionary<uint, AchievementVista> Vistas = new[]
 		{
-			// Old Tarantia Docks (map 2000, the object at 676.58 / 92.69 / 655.83). The three RDB ids sit in one
-			// contiguous content block with the display string - script 4998682, buff 4998650, display 4998751 - which
-			// is what a second vista's block would look like too.
-			new(4998751, "Old Tarantia Docks", 0x004C461A, "Vista_Path_6", 36, 0x004C45FA, 4000, 716, 7)
+			// City of Tortage (4020). Tortage Gate is the one beside the beach road's arrival point.
+			Vista(4998697, "Tortage Port", "Vista_Path_1", 20, 691),
+			Vista(4998703, "Tortage Keep", "Vista_Path_2", 37, 692),
+			Vista(4998711, "Tortage Gate", "Vista_Path_3", 18, 693),
+			Vista(4998712, "Visage of Acheron", "Vista_Path_4", 25, 694),
+			Vista(4998713, "Rum and Rumble", "Vista_Path_5", 26, 695),
+
+			// White Sands Isle (10800).
+			Vista(4998739, "Gorilla Island", "Vista_Path_5", 20, 701),
+			Vista(4998738, "Temple of the Black Ones", "Vista_Path_4", 29, 702),
+			Vista(4998737, "White Sands Peak", "Vista_Path_3", 28, 703),
+			Vista(4998736, "Secluded Cove", "Vista_Path_2", 27, 704),
+			Vista(4998735, "White Sands Beach", "Vista_Path_1", 32, 705),
+
+			// Old Tarantia (2000), the object at 676.58 / 92.69 / 655.83.
+			Vista(4998751, "Old Tarantia Docks", "Vista_Path_6", 36, 716),
+
+			// The Acheronian ruins (4025) and Conall's Valley (1010).
+			Vista(5032444, "The Inlet", "Vista_Path_1", 25, 4648),
+			Vista(5033423, "Overhang", "Vista_3", 41, 4750)
 		}.ToImmutableDictionary(v => v.DisplayId);
+
+		private static AchievementVista Vista(uint displayId, string name, string cameraPath, uint pathDurationSeconds, uint achievementTagId) =>
+			new(displayId, name, ScryScriptId, cameraPath, pathDurationSeconds, SceneBuffSpellBaseId, SceneBuffDurationCentiseconds, achievementTagId, ObjectActionIndex);
 
 		/// <summary>
 		///     The vista a world object is, or null when it is not one. Both halves of the display reference are
