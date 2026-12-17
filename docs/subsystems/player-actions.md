@@ -472,7 +472,7 @@ Retail answers 58 of the 63 captured presses in one frame, all addressed to the 
 
 1. `DispatchUpdateSprintbar` at the new energy.
 2. `StatDamageIIR` on `Energy` (0xF425C): the new energy and the change applied, `min(max/3, max - current)`; spell
-   Melee Dash 4934961, idx 1, magnitude the caster's level. **No record goes out when the
+   Melee Dash 4934961 or Caster Dash 4934960 (whichever was cast), idx 1, magnitude the caster's level. **No record goes out when the
    change is 0**: the 7 presses made at full energy carry only the other three messages
    [V2: NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 698]. The 49 full gains (4620 of a
    14000 pool, 4785 of 14500) never end at the max, and the two short ones (+2989, +1443) both land exactly on it.
@@ -497,9 +497,9 @@ is not captured; it is captured ignoring presses, so `EnergyService.Dash` answer
 The sprint bar is not re-sent while the client regenerates, so the last bar before a press understates the energy it
 starts from; read the start energy off the energy record, not off that bar. The client then usually asks to sprint by
 itself (`SetSprintInputState 01 01` within ~0.3 s), which the ordinary sprint path grants; that is the speed half of
-Dash. The spell records state both thirds (`--report spell-tooltip --report-arg 4934961,4934960`). Every captured
-Caster Dash press was at full energy, so whether a caster's gain gets an energy record is not captured:
-`EnergyService.Dash` tells it through the sprint bar alone, `[V0: a Caster Dash energy record]`.
+Dash. The spell records state both thirds (`--report spell-tooltip --report-arg 4934961,4934960`). Under Caster Dash
+the energy record is the same record naming 4934960 (+2970 of a 9000 pool, magnitude the caster's level), followed by
+the `ManaCurrent` cost [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json frame 28468].
 
 Four presses outside any visible lock get no answer at all, so retail refuses a press on some condition besides the
 30 s lock: `[V0: what else makes retail ignore a Dash press]`.

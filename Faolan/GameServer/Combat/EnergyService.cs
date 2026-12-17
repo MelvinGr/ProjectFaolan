@@ -235,10 +235,9 @@ namespace Faolan.GameServer.Combat
 		///     </para>
 		///     <para>
 		///         The cost is a third of the pool's max on every press, whether or not the pool was full: 4620 of 14000
-		///         stamina, 31185 of 94500, 215259 of 652300 mana. Every captured Caster Dash press was at full energy, so
-		///         no capture shows whether a caster's gain gets an energy record: a Caster Dash press tells the gain through
-		///         the sprint bar alone, and sends the energy record only once a capture shows one
-		///         (<c>docs/protocol/gaps.md</c>).
+		///         stamina, 31185 of 94500, 215259 of 652300 mana. The energy record names the spell that was cast: under
+		///         Caster Dash it is the same record naming 4934960, +2970 of a 9000 pool, followed by the mana cost
+		///         [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json frame 28468].
 		///     </para>
 		///     <para>
 		///         A press whose pool is not above 33 % is ignored: nothing is sent, no energy is granted and no lock
@@ -286,7 +285,7 @@ namespace Faolan.GameServer.Combat
 			session.Energy += gain;
 
 			await SendSprintBar(client, session.Energy);
-			if (gain > 0 && !caster)
+			if (gain > 0)
 				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.SelfSpell(character.Id, (uint)CharacterStatId.Energy, session.Energy, (int)gain, spell, level)));
 			await client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
 				GameCharInterfaceMethods.DispatchLockTemplate, s => s.WriteArray(LockTemplateCodec.Build(DashTemplateId, DashLockSeconds))));

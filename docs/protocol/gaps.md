@@ -697,9 +697,9 @@ this rank on its own.
 ## What else makes retail ignore a Dash press
 
 [V0: what else makes retail ignore a Dash press] Four `PerformSpecialAction 0x4E6` presses draw no answer at all and
-fall outside any visible 30 s lock (two multiclass level 21-80 sessions, frames 76840, 99094 and 99110, and a
-level-80 assassin session, frame 29207). A fifth, 0.8 s after an answered press, is the lock itself. Whatever the
-other refusal condition is, `EnergyService.Dash` refuses only inside its own lock.
+fall outside any visible 30 s lock (one multiclass level 21-80 capture, frames 76840, 99094 and 99110, and a
+level-80 assassin capture, frame 29207). A fifth, 0.8 s after an answered press, is the lock itself. Whatever the
+other refusal condition is, `EnergyService.Dash` refuses only inside its own lock and below the 33 % gate.
 
 ## Whether the 33 % gate is how retail refuses a Dash press
 
@@ -710,11 +710,3 @@ captured cost record starts from 72 % of the pool or more, so no capture shows a
 above; whether retail instead answers with a message, a partial answer or something else needs a capture of a press
 made with the pool at 33 % or less. The four unexplained presses are not this gate: the last stamina seen before
 each is well above 33 %.
-
-## Whether a Caster Dash press below full energy gets an energy record
-
-[V0: a Caster Dash energy record] All three captured Caster Dash presses (a level-80 necromancer twice, a level-80
-demonologist once) were at full energy, so each answer is the sprint bar, the lock and the mana cost. A Melee Dash press
-below full energy adds a `StatDamageIIR` on `Energy` naming Melee Dash; no capture shows whether a Caster Dash gain adds
-one naming Caster Dash. `EnergyService.Dash` sends it only for Melee Dash, and a caster's gain reaches the client
-through the sprint bar.

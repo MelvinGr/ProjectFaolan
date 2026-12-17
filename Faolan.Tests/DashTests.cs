@@ -84,26 +84,32 @@ namespace Faolan.Tests
 			Assert.Equal(246u, entity.Vitals.Mana);
 		}
 
+		// 15-17 barbarian login capture fr28468: a nearby level-15 caster's Caster Dash, energy 1460 -> 4430 of 9000.
+		private const string RetailCasterDashEnergy =
+			"e9f241840000c35000001234000000" + "114e000000000000000000000000000f425c0000000200000b9a000000000000c35000001234" +
+			"0000000100000000004b4d300000000f000000000000000000000000";
+
 		[Fact]
 		public async Task Dash_WithNoStaminaPool_SpendsManaUnderCasterDash()
 		{
 			// A necromancer has no stamina pool at any level (MaxStamina 0 in every captured stat list, 1 to 80), so only
-			// Caster Dash's mana gate can pass. Below full energy the gain goes out on the sprint bar alone: no capture
-			// shows a Caster Dash energy record.
+			// Caster Dash's mana gate can pass. The energy record names Caster Dash.
 			var sim = TestWorld.Simulation();
-			var client = Place(sim, ConanClass.Necromancer, 20);
+			var client = Place(sim, ConanClass.Necromancer, 15);
 			var entity = sim.PlayerWorldEntity(client)!;
 			entity.Vitals = new EntityVitals { Health = 1000, MaxHealth = 1000, Mana = 600, MaxMana = 600 };
 			client.Session.EnergyLoopActive = true;
 			client.Session.EnergyMax = 9000;
-			client.Session.Energy = 4000;
+			client.Session.Energy = 1460;
 
 			await new EnergyService(null!, sim, NullLogger.Instance).Dash(client);
 
-			Assert.Equal(3, client.Sent.Count);
-			Assert.Equal(SprintBarCodec.Build(6970u), Rpc.Parse(client.Sent[0]).Body.ToArray());
-			Assert.Equal(6970u, client.Session.Energy);
-			var cost = StatDamageCodec.Parse(Body(client.Sent[2]));
+			Assert.Equal(4, client.Sent.Count);
+			Assert.Equal(SprintBarCodec.Build(4430u), Rpc.Parse(client.Sent[0]).Body.ToArray());
+			AssertEndsWith(RetailCasterDashEnergy, client.Sent[1]);
+			Assert.Equal(LockTemplateCodec.Build(EnergyService.DashTemplateId, 30f), Rpc.Parse(client.Sent[2]).Body.ToArray());
+			Assert.Equal(4430u, client.Session.Energy);
+			var cost = StatDamageCodec.Parse(Body(client.Sent[3]));
 			Assert.Equal((uint)CharacterStatId.ManaCurrent, cost.StatId);
 			Assert.Equal(4934960u, cost.SpellBaseId);
 			Assert.Equal(-19800, cost.Delta);
