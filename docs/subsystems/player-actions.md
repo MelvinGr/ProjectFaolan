@@ -102,7 +102,7 @@ rule above.
 | `0x4E1` | Path of Asura (recall to the bound location) | behaviour 177216, slot 4 |
 | `0x4E2` | combat toggle (sheathe / draw) | behaviour id varies per class & weapon |
 | `0x4E4` | crouch — a toggle, same selector both ways | pressed to crouch and again to stand |
-| `0x4E6` | dash | answered by `DispatchUpdateSprintbar` |
+| `0x4E6` | dash | answered by the sprint bar, two `StatDamageIIR` and a 30 s lock - see [Dash](#dash-0x4e6) |
 
 `0x4E1` recalls to the bound location. The Totem of Origins is a different destination — the racial home
 city — and is an item use, not a `0x205A` selector. See `StartingData.RacialHomeMap`.
@@ -142,7 +142,7 @@ does nothing and says so, where a wrong id would silently open a trance on the w
 ### The combat toggle (`0x4E2`) is per weapon — not per class
 
 13 presses over 6 captures, answered by 15 player `Transition` records (`--report player-actions
---report-arg 4E2`) — far better evidenced than crouch (2 answers from 10 presses) or dash (1 from 7).
+--report-arg 4E2`) — far better evidenced than crouch (2 answers from 10 presses).
 
 **The record's 20-byte tail is a `(from, to)` stance pair, and the two action ids of a pair are its two
 directions.** Every sighting:
@@ -232,7 +232,9 @@ Two occasions, not the rule — most bursts follow neither, so `[V0: what else m
 
 ## The implemented stances
 
-Search, hide and rest are answered; crouch and dash are not, because the corpus does not pin either one. (`--report player-actions --report-arg 4E4 / 4E6`):
+Search, hide, rest and dash are answered; crouch is not, because the corpus does not pin it. Dash is answered by RPCs
+and stat records rather than a player BCC (see [Dash](#dash-0x4e6)), so the BCC tally below does not describe its
+answer. (`--report player-actions --report-arg 4E4 / 4E6`):
 
 | selector | presses | captures | answering player BCCs attributed |
 |---|---:|---:|---|
@@ -463,11 +465,50 @@ create burst carries Rest. Rest at 2 and Path of Asura at 4 hold for every class
 carry them (`DingGrantLevelTests`). Hide and Search keep the upper bound outside the barbarian and the bear shaman
 until a capture of another class's dings lands.
 
+## Dash (`0x4E6`)
+
+Retail answers 58 of the 63 captured presses in one frame, all addressed to the player
+[V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 34726-34736]:
+
+1. `DispatchUpdateSprintbar` at the new energy.
+2. `StatDamageIIR` on `Energy` (0xF425C): the new energy and the change applied, `min(max/3, max - current)`; spell
+   Melee Dash 4934961 or Caster Dash 4934960 (whichever was cast), idx 1, magnitude the caster's level. **No record goes out when the
+   change is 0**: the 7 presses made at full energy carry only the other three messages
+   [V2: NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 698]. The 49 full gains (4620 of a
+   14000 pool, 4785 of 14500) never end at the max, and the two short ones (+2989, +1443) both land exactly on it.
+3. `DispatchLockTemplate` 4931272 (the Dash ability), 30 s.
+4. `StatDamageIIR` on `StaminaCurrent` under Melee Dash, or on `ManaCurrent` under Caster Dash: delta `-max/3`,
+   x100, whether or not the pool was full.
+
+**The spell follows the stamina pool, not the archetype.** Melee Dash's cost is gated on `PercentRemainingStamina`
+(stat 1356) more than 33 and Caster Dash's on `PercentRemainingMana` (1357) more than 33 (`SpellStatEffectCriteria`
+seq 0, operator 2 = `CriteriaOperator.Larger`), so a character with no stamina pool can only take Caster Dash. In the corpus those are the necromancers,
+demonologists and Priests of Mitra, whose stat lists carry `MaxStamina` 0 at every captured level from 1 to 80
+[V2: NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 272]. A Herald of Xotli is a mage with a
+stamina pool, and its press gets Melee Dash and a 4620 stamina cost, a third of 14000
+[V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 5977]. `EnergyService.Dash` picks Caster Dash when
+the character's `MaxStamina` is 0.
+
+**A press whose pool is not above 33 % is ignored**: nothing is sent, no energy is granted and no lock starts. Every
+captured cost record starts from 72 % of the pool or more (57 of the 58 at 100 %), so what retail sends below the gate
+is not captured; it is captured ignoring presses, so `EnergyService.Dash` answers below the gate with silence,
+`[V0: whether the 33 % gate is how retail refuses a Dash press]`.
+
+The sprint bar is not re-sent while the client regenerates, so the last bar before a press understates the energy it
+starts from; read the start energy off the energy record, not off that bar. The client then usually asks to sprint by
+itself (`SetSprintInputState 01 01` within ~0.3 s), which the ordinary sprint path grants; that is the speed half of
+Dash. The spell records state both thirds (`--report spell-tooltip --report-arg 4934961,4934960`). Under Caster Dash
+the energy record is the same record naming 4934960 (+2970 of a 9000 pool, magnitude the caster's level), followed by
+the `ManaCurrent` cost [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json frame 28468].
+
+Four presses outside any visible lock get no answer at all, so retail refuses a press on some condition besides the
+30 s lock: `[V0: what else makes retail ignore a Dash press]`.
+
 ## Code
 
 - `GameServerListener.Inbound.cs` — the `PerformSpecialAction` routing. It answers the spellweave toggle, Path of
-  Asura, search, hide, rest, Blood Rage Stance and the combat toggle (the rating quad half of it); crouch and dash are logged and
-  dropped, because neither is pinned by the corpus.
+  Asura, search, hide, rest, Blood Rage Stance and the combat toggle (the rating quad half of it); dash
+  (`EnergyService.Dash`); crouch is logged and dropped, because the corpus does not pin it.
 - `StanceService` — `PerformSearchStance` / `ToggleSneakHide` / `EnterBloodRage`; `GameWire.SendCombatRatings` — the
   rating quad.
 - `SpellProc` and `ProcService.OnWeaponHit` — a running buff's attack procs.

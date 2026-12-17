@@ -693,3 +693,20 @@ level. It is state rather than a trained rank: the same Dark Templar at the same
 capture and `14400` an hour later in another. No buff, guild-city perk or other id in the list separates the 7 from
 the lists that match. The server keeps a stored rank above the schedule's, so it drops nothing; it cannot produce
 this rank on its own.
+
+## What else makes retail ignore a Dash press
+
+[V0: what else makes retail ignore a Dash press] Four `PerformSpecialAction 0x4E6` presses draw no answer at all and
+fall outside any visible 30 s lock (one multiclass level 21-80 capture, frames 76840, 99094 and 99110, and a
+level-80 assassin capture, frame 29207). A fifth, 0.8 s after an answered press, is the lock itself. Whatever the
+other refusal condition is, `EnergyService.Dash` refuses only inside its own lock and below the 33 % gate.
+
+## Whether the 33 % gate is how retail refuses a Dash press
+
+[V0: whether the 33 % gate is how retail refuses a Dash press] Each Dash spell's cost is gated on its pool being more
+than 33 % full (`SpellStatEffectCriteria` seq 0: Melee Dash on stat 1356, Caster Dash on 1357, operator 2). Every
+captured cost record starts from 72 % of the pool or more, so no capture shows a press below the gate.
+`EnergyService.Dash` ignores such a press (nothing sent, no lock), the answer retail is captured giving to the presses
+above; whether retail instead answers with a message, a partial answer or something else needs a capture of a press
+made with the pool at 33 % or less. The four unexplained presses are not this gate: the last stamina seen before
+each is well above 33 %.

@@ -261,6 +261,17 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     A pool moved by a spell the player cast on themselves, <paramref name="player" /> as both target and
+		///     caster: idx 1, school 0, and the caster's level in the magnitude word. Dash states its two moves this way
+		///     (15-17 barbarian capture fr83548: Melee Dash 4934961 at level 17, Energy +4620 to 10226 and StaminaCurrent
+		///     -31185 to 63315).
+		/// </summary>
+		public static StatDamageIIR SelfSpell(uint player, uint statId, uint statValue, int delta, uint spellBaseId, uint casterLevel)
+		{
+			return new StatDamageIIR(player, 0x00, statValue, statId, CasterCount, delta, (DamageSchool)0, EntityClass.Character, player, 1, spellBaseId, casterLevel);
+		}
+
+		/// <summary>
 		///     A spell or damage-over-time tick from <paramref name="caster" /> on <paramref name="target" />.
 		///     <paramref name="magnitude" /> is 1 on a combat tick (frame 6689) and the caster's level on the volcano's
 		///     Scorched Skin (21 on every tick of a level 21 player, a level 20-21 barbarian capture frame 102700).
