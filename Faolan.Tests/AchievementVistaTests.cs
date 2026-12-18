@@ -175,7 +175,7 @@ namespace Faolan.Tests
 		[Fact]
 		public void EveryRow_SharesTheSceneAndOwnsItsTag()
 		{
-			Assert.Equal(13, VistaCatalog.Vistas.Count);
+			Assert.Equal(12, VistaCatalog.Vistas.Count);
 			Assert.All(VistaCatalog.Vistas.Values, v =>
 			{
 				Assert.Equal(VistaCatalog.ScryScriptId, v.ScryScriptId);

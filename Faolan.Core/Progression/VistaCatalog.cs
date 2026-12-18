@@ -24,9 +24,9 @@ namespace Faolan.Core.Progression
 	///     </para>
 	///     <para>
 	///         Each row's tag is the <c>DispatchAddTag</c> that followed the client's cinematic exit, and in every case
-	///         it is the achievement of the same name. Visage of Acheron is the exception: it is captured only from a
-	///         character that received no tag, so its 694 is the same-named achievement, inside the 691-695 run of its
-	///         four Tortage neighbours.
+	///         it is the achievement of the same name. A vista whose use is captured but whose tag is not (one used by a
+	///         character that already held it, which gets no <c>DispatchAddTag</c>) has no row: the tag is a value it
+	///         would put on the wire, and the name match alone does not measure it.
 	///     </para>
 	///     <para>
 	///         Keyed by the object's LDB <see cref="DisplayCategory" /> display id, the same content identity
@@ -60,7 +60,6 @@ namespace Faolan.Core.Progression
 			Vista(4998697, "Tortage Port", "Vista_Path_1", 20, 691),
 			Vista(4998703, "Tortage Keep", "Vista_Path_2", 37, 692),
 			Vista(4998711, "Tortage Gate", "Vista_Path_3", 18, 693),
-			Vista(4998712, "Visage of Acheron", "Vista_Path_4", 25, 694),
 			Vista(4998713, "Rum and Rumble", "Vista_Path_5", 26, 695),
 
 			// White Sands Isle (10800).

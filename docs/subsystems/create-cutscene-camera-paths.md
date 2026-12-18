@@ -130,9 +130,9 @@ Two things about it are worth writing down:
   alone, with no `ScriptParams` behind it, so reading it as "the start with a zero length prefix" eats two bytes of the
   `ReadSubClass` trailer. The captured pair is 21 and 79 tail bytes.
 
-**`VistaCatalog` holds one row per vista a capture shows being used**: 13 of them, on City of Tortage (4020), White
-Sands Isle (10800), Old Tarantia (2000), the Acheronian ruins (4025) and Conall's Valley (1010), keyed by the object's
-55000 display id. Every one runs the same scry script (4998682), the same 40 s scene buff (4998650) and object-action
-slot 7. Only the camera path name, its duration and the achievement tag vary, and none of them is derivable: path
-names are numbered per playfield (`Vista_Path_N`, or `Vista_N` in later zones). A vista object with no captured use
-has no row, and its use falls through to the ordinary object-open path.
+**`VistaCatalog` holds one row per vista a capture shows being used and awarding its tag**: 12 of them, on City of
+Tortage (4020), White Sands Isle (10800), Old Tarantia (2000), the Acheronian ruins (4025) and Conall's Valley (1010),
+keyed by the object's 55000 display id. Every one runs the same scry script (4998682), the same 40 s scene buff
+(4998650) and object-action slot 7. Only the camera path name, its duration and the achievement tag vary, and none of
+them is derivable: path names are numbered per playfield (`Vista_Path_N`, or `Vista_N` in later zones). A vista object
+with no captured use or no captured tag has no row, and its use falls through to the ordinary object-open path.
