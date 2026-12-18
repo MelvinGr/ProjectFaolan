@@ -9,7 +9,13 @@ namespace Faolan.Importer.Extractors
 {
 	// One harvested formation-follow: a creature that retail bound to ANOTHER creature's movement, by name (the
 	// stable NpcTemplate join key - the wire handle is session-volatile), with the offset and slot it held.
-	public sealed record NpcFollowPair(string Follower, string Leader, float OffsetX, float OffsetY, float OffsetZ, uint Slot);
+	// The template ids are the two spawns' own (0 when the spawn carried none): a pair whose two ends share a name
+	// cannot be widened to that name's every type, so it binds only these.
+	public sealed record NpcFollowPair(string Follower, string Leader, float OffsetX, float OffsetY, float OffsetZ, uint Slot)
+	{
+		public uint FollowerTemplateId { get; init; }
+		public uint LeaderTemplateId { get; init; }
+	}
 
 	// Harvests NPC-follows-NPC from the captured mode-07 MoveTasks. The maintainer's annotation "giner &
 	// scruffy should be chasing each other" names an ambient behaviour we had nothing for; the wire turns out to be
@@ -28,10 +34,13 @@ namespace Faolan.Importer.Extractors
 		public static List<NpcFollowPair> Extract(IReadOnlyList<CapturedPacket> packets)
 		{
 			var handleName = new Dictionary<uint, string>();
+			var handleTemplate = new Dictionary<uint, uint>();
 			foreach (var e in NpcSpawnExtractor.Extract(packets))
 			{
 				if (!string.IsNullOrEmpty(e.Name))
 					handleName[e.Handle] = e.Name;
+				if (e.TemplateId != 0)
+					handleTemplate[e.Handle] = e.TemplateId;
 			}
 
 			var results = new List<NpcFollowPair>();
@@ -62,7 +71,11 @@ namespace Faolan.Importer.Extractors
 					BitConverter.UInt32BitsToSingle(move.Task.Formation6[2]),
 					BitConverter.UInt32BitsToSingle(move.Task.Formation6[3]),
 					BitConverter.UInt32BitsToSingle(move.Task.Formation6[4]),
-					move.Task.Formation6[5]));
+					move.Task.Formation6[5])
+				{
+					FollowerTemplateId = handleTemplate.GetValueOrDefault(move.Handle),
+					LeaderTemplateId = handleTemplate.GetValueOrDefault(move.Task.Formation6[1])
+				});
 			}
 
 			return results;

@@ -34,15 +34,14 @@ namespace Faolan.Importer.Modules
 			// (`Slave of Acheron` was captured behind both `Black Ring Hellsworn` and `Black Ring Defender`), and the
 			// table is keyed to hold all of them.
 			var harvested = ctx.Captures.SelectMany(c => NpcFollowPairExtractor.Extract(c.Packets))
-				.Select(p => (p.Follower, p.Leader))
+				.Select(p => p with { OffsetX = 0, OffsetY = 0, OffsetZ = 0, Slot = 0 })
 				.Distinct()
 				.ToList();
 
-			// name -> every template carrying it. A name can map to several templates (two "Nemedian Archer" types),
-			// and the binding is a property of the creature, so every matching type gets it.
+			// name -> every template carrying it, for the pairs whose captured template ids do not resolve.
 			var byName = (await ctx.Db.NpcTemplates.Where(t => t.Name != null).Select(t => new { t.TemplateId, t.Name }).ToListAsync())
 				.GroupBy(t => t.Name!, StringComparer.OrdinalIgnoreCase)
-				.ToDictionary(g => g.Key, g => g.Select(t => t.TemplateId).ToList(), StringComparer.OrdinalIgnoreCase);
+				.ToDictionary(g => g.Key, g => (IReadOnlyList<uint>)g.Select(t => t.TemplateId).ToList(), StringComparer.OrdinalIgnoreCase);
 
 			// A cutscene's escort walks in formation only inside its scene, which binds it itself (QuestCutsceneCatalog).
 			// Its formation is in the captures all the same - two Red Hand Sentries and Arias behind a third - and stored
@@ -50,26 +49,7 @@ namespace Faolan.Importer.Modules
 			// each other onto the harbour roofs. So a pair whose two ends are both cast in a scene is the scene's.
 			var sceneActors = QuestCutsceneCatalog.Scenes.Values.SelectMany(s => s.Actors).Select(a => a.NpcTemplateId).ToHashSet();
 
-			var wanted = new HashSet<(uint Follower, uint Leader)>();
-			var unresolved = 0;
-			foreach (var (follower, leader) in harvested)
-			{
-				if (!byName.TryGetValue(follower, out var followers) || !byName.TryGetValue(leader, out var leaders))
-				{
-					unresolved++;
-					continue;
-				}
-
-				if (followers.Any(sceneActors.Contains) && leaders.Any(sceneActors.Contains))
-					continue;
-
-				foreach (var f in followers)
-				foreach (var l in leaders)
-				{
-					if (f != l) // a creature does not follow itself; two templates sharing a name would say so
-						wanted.Add((f, l));
-				}
-			}
+			var (wanted, unresolved) = Resolve(harvested, byName, sceneActors);
 
 			// Delete+reinsert the harvested FOLLOWERS' rows - natural key, so a re-harvest must not churn ids. Only
 			// the followers this run saw are cleared, so a narrower corpus does not drop a pair captured earlier.
@@ -88,6 +68,60 @@ namespace Faolan.Importer.Modules
 			await ctx.Db.SaveChangesAsync();
 			return new ImportResult($"{harvested.Count} captured pair(s) -> {wanted.Count} template binding(s) over {touched.Count} follower type(s)"
 			                        + (unresolved > 0 ? $"; {unresolved} naming a creature not in the DB" : "") + ".");
+		}
+
+		/// <summary>The template bindings a set of captured follow pairs stands for.</summary>
+		/// <remarks>
+		///     A pair binds the two template ids its spawns carried whenever both are in the DB: the spawn names its own
+		///     type, so that is the creature the binding is a property of. The name is shared too widely to widen it -
+		///     placeholder names ("Halen van Dummy", "Nobleman") sit on dozens of unrelated templates, and binding every
+		///     one of them to every type of the leader's name would make one captured pair bind them all. Only a pair
+		///     whose ids do not resolve (a spawn without one, or a type not imported) falls back to the name, binding
+		///     every type of the follower's name to every type of the leader's; a fallback whose two names are equal
+		///     binds nothing, since it would bind each of that name's types to all the others.
+		/// </remarks>
+		/// <param name="byName">Every template id per creature name, case-insensitive.</param>
+		/// <param name="sceneActors">Template ids cast in a quest cutscene; a pair with both ends cast is the scene's.</param>
+		/// <returns>The (follower, leader) template bindings, and how many pairs bound nothing.</returns>
+		public static (HashSet<(uint Follower, uint Leader)> Wanted, int Unresolved) Resolve(IEnumerable<NpcFollowPair> harvested,
+			IReadOnlyDictionary<string, IReadOnlyList<uint>> byName, IReadOnlySet<uint> sceneActors)
+		{
+			var templateIds = byName.Values.SelectMany(ids => ids).ToHashSet();
+			var wanted = new HashSet<(uint Follower, uint Leader)>();
+			var unresolved = 0;
+			foreach (var pair in harvested)
+			{
+				if (!byName.TryGetValue(pair.Follower, out var followers) || !byName.TryGetValue(pair.Leader, out var leaders))
+				{
+					unresolved++;
+					continue;
+				}
+
+				if (followers.Any(sceneActors.Contains) && leaders.Any(sceneActors.Contains))
+					continue;
+
+				if (templateIds.Contains(pair.FollowerTemplateId) && templateIds.Contains(pair.LeaderTemplateId))
+				{
+					if (pair.FollowerTemplateId != pair.LeaderTemplateId) // a creature does not follow itself
+						wanted.Add((pair.FollowerTemplateId, pair.LeaderTemplateId));
+					continue;
+				}
+
+				if (string.Equals(pair.Follower, pair.Leader, StringComparison.OrdinalIgnoreCase))
+				{
+					unresolved++;
+					continue;
+				}
+
+				foreach (var f in followers)
+				foreach (var l in leaders)
+				{
+					if (f != l)
+						wanted.Add((f, l));
+				}
+			}
+
+			return (wanted, unresolved);
 		}
 	}
 }
