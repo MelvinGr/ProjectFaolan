@@ -87,12 +87,16 @@ namespace Faolan.Web.Components.Pages
 					_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
 					_weapons = await JS.InvokeAsync<IJSObjectReference>("import", "./js/weapons.js");
 					await _module.InvokeVoidAsync("initItemTooltips");
-					await _module.InvokeVoidAsync("placeStageWindows", "pose-window", "edit-window");
 
 					// Deep-link: ?char=<id> auto-loads that character once the viewer module is ready.
 					if (CharId is { } id && _characters?.FirstOrDefault(c => c.Id == id) is { } c)
 						await Select(c);
 				}
+
+				// Every render: a re-render puts the Pose/Edit windows' own anchors back, so they are placed on the stage
+				// again (a window the player dragged keeps its place).
+				if (_module != null)
+					await _module.InvokeVoidAsync("placeStageWindows", "pose-window", "edit-window");
 
 				// After an inventory page flip the new slots exist in the DOM — (re)render their item thumbnails.
 				if (_refreshThumbs && _module != null)

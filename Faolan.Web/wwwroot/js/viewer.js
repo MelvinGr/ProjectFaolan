@@ -488,7 +488,10 @@ export function buildPoseControls(canvasId, containerId)
 
 // Start the Pose and Edit windows on the character stage, either side of the head slot (Pose left, Edit right), their
 // title bars level with it, the way the game's equipment window frames them. They follow the stage as the layout
-// changes until the player drags one, which then stays where it was put.
+// changes until the player drags one, which then stays where it was put. Called after every render, because a re-render
+// puts a window's own anchors back.
+const draggedTo = new Map();
+
 export function placeStageWindows(leftId, rightId)
 {
 	const canvas = document.getElementById("char-canvas");
@@ -504,15 +507,27 @@ export function placeStageWindows(leftId, rightId)
 			return;
 
 		const mid = h.left + h.width / 2;
-		for (const [id, centre] of [[leftId, mid - c.width / 4], [rightId, mid + c.width / 4]])
+		for (const [id, centre, side] of [[leftId, mid - c.width / 4, -1], [rightId, mid + c.width / 4, 1]])
 		{
 			const win = document.getElementById(id);
-			if (!win || win.dataset.dragged)
+			if (!win)
 				continue;
+
+			const at = draggedTo.get(id);
+			if (at)
+			{
+				Object.assign(win.style, { left: at.left, top: at.top, right: "auto", bottom: "auto" });
+				continue;
+			}
 
 			const w = win.getBoundingClientRect();
 			const bar = win.querySelector(".win-bar")?.getBoundingClientRect().height ?? w.height;
-			const left = Math.min(Math.max(centre - w.width / 2, 8), window.innerWidth - w.width - 8);
+			// On a narrow stage, still keep each window on its own side of the head slot rather than over it.
+			const gap = 12;
+			const wanted = side < 0
+				? Math.min(centre - w.width / 2, h.left - gap - w.width)
+				: Math.max(centre - w.width / 2, h.right + gap);
+			const left = Math.min(Math.max(wanted, 8), window.innerWidth - w.width - 8);
 			win.style.left = left + "px";
 			win.style.top = Math.max(h.top + h.height / 2 - bar / 2, 8) + "px";
 			win.style.right = "auto";
@@ -550,7 +565,6 @@ export function makeDraggable(windowId, handleId)
 			if (e.target.closest("button, input, select, a"))
 				return;
 			dragging = true;
-			win.dataset.dragged = "1";
 			const r = win.getBoundingClientRect();
 			win.style.left = r.left + "px";
 			win.style.top = r.top + "px";
@@ -572,6 +586,7 @@ export function makeDraggable(windowId, handleId)
 				return;
 			win.style.left = (originX + e.clientX - startX) + "px";
 			win.style.top = (originY + e.clientY - startY) + "px";
+			draggedTo.set(windowId, { left: win.style.left, top: win.style.top });
 		});
 	const end = e =>
 	{
