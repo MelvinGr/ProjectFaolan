@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createHairSim } from "./hairsim.js";
 
 const states = new Map(); // canvasId -> { renderer, scene, camera, controls, model }
 if (typeof window !== "undefined")
@@ -72,6 +73,7 @@ function setup(canvas)
 		// An authentic ANIMSYS clip (if one is selected) drives the rig via its mixer; otherwise hold the bind+pose.
 		if (state.mixer)
 			state.mixer.update(dt);
+		state.hair?.step(dt);
 		renderer.render(scene, camera);
 	})();
 
@@ -170,6 +172,12 @@ export async function show(canvasId, url, keepCamera)
 		}
 	});
 
+	// The game's data is Direct3D left-handed and the glb carries it as-is, so in three.js's right-handed world the
+	// character is its own mirror image: rig_bone_RightHand, the right eye and a main-hand weapon all land on her left.
+	// Mirroring the root in X puts every side back where the game shows it; poses and clips act in bone space, so they
+	// carry over, and three.js flips the face winding for a negative-determinant transform.
+	model.scale.x = -1;
+
 	// Box3.setFromObject mis-measures a SkinnedMesh whose skeleton hasn't been posed yet (it collapsed our model to
 	// ~0.6 tall and framed the camera onto the legs). Union each mesh's POSITION-based geometry box instead.
 	model.updateWorldMatrix(true, true);
@@ -199,6 +207,9 @@ export async function show(canvasId, url, keepCamera)
 		}
 	});
 	applyPose(state); // re-apply the current pose across a reload
+	state.hair = state.skinned
+		? createHairSim(model)
+		: null;
 
 	state.scene.add(model);
 	state.model = model;
@@ -361,9 +372,13 @@ export function stopAnimation(canvasId)
 	return null;
 }
 
+// The clip a model loads in when the caller names none: the game's standing idle, rather than the bind pose's T-stance.
+const DefaultClip = "movement_idle";
+
 // Populate a <select> with the skeleton's authentic clips (/api/animations) and wire it to play the chosen one. The
-// first option is "none" (bind pose). Rebuilt on each character select; JS owns the element (no Blazor round-trip).
-export async function buildAnimationControls(canvasId, selectId, skeleton)
+// first option is "none" (bind pose); `defaultClip` (else DefaultClip) is selected and played when the list has it.
+// Rebuilt on each character select; JS owns the element (no Blazor round-trip).
+export async function buildAnimationControls(canvasId, selectId, skeleton, defaultClip)
 {
 	const sel = document.getElementById(selectId);
 	if (!sel)
@@ -394,8 +409,12 @@ export async function buildAnimationControls(canvasId, selectId, skeleton)
 		sel.append(o);
 	}
 
-	sel.value = "0";
+	// Several clip names share one rdbname, so the option is picked by name, not by value.
+	const idle = clips.find(c => c.name === (defaultClip ?? DefaultClip));
+	sel.selectedIndex = idle ? clips.indexOf(idle) + 1 : 0;
 	sel.onchange = () => playAnimation(canvasId, +sel.value);
+	if (idle)
+		await playAnimation(canvasId, idle.rdbname);
 }
 
 // Set one pose control to `deg` degrees (0 = rest). Driven by the per-joint sliders.
