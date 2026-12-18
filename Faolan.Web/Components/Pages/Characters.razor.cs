@@ -21,10 +21,10 @@ namespace Faolan.Web.Components.Pages
 		private const int InvPageSize = 24;
 		private static readonly string[] InvTabs = ["Normal", "Quest", "Resources"];
 
-		// Paper-doll equipment slots, arranged around the character preview in the AoC layout: Head centred above and
-		// Legs centred below, with armour columns flanking and a weapon/utility bar across the bottom.
-		private static readonly string[] LeftSlots = ["Neck", "Shoulder", "Cloak", "Chest", "Wrist"];
-		private static readonly string[] RightSlots = ["Hands", "Belt", "Boots", "Ring L", "Ring R"];
+		// Paper-doll equipment slots in the game's equipment window order: head above the figure, boots below, these two
+		// columns either side, and the weapon/utility bar across the bottom.
+		private static readonly string[] LeftSlots = ["Cloak", "Wrist", "Ring L", "Belt", "Legs"];
+		private static readonly string[] RightSlots = ["Neck", "Shoulder", "Hands", "Ring R", "Chest"];
 		private static readonly string[] WeaponSlots = ["Main Hand", "Off Hand", "Ranged", "Tokens", "Bag"];
 
 		// Which equipment slots are hidden from the 3D render (the per-slot paper-doll toggle). The animation
@@ -91,6 +91,11 @@ namespace Faolan.Web.Components.Pages
 					if (CharId is { } id && _characters?.FirstOrDefault(c => c.Id == id) is { } c)
 						await Select(c);
 				}
+
+				// Every render: a re-render puts the Pose/Edit windows' own anchors back, so they are placed on the stage
+				// again (a window the player dragged keeps its place).
+				if (_module != null)
+					await _module.InvokeVoidAsync("placeStageWindows", "pose-window", "edit-window");
 
 				// After an inventory page flip the new slots exist in the DOM — (re)render their item thumbnails.
 				if (_refreshThumbs && _module != null)

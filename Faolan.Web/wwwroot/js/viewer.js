@@ -10,11 +10,15 @@ if (typeof window !== "undefined")
 
 function setup(canvas)
 {
-	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+	// A canvas marked data-backdrop="css" draws on a transparent background with no floor grid, so the page's own
+	// backdrop shows behind the model (the character page's equipment window).
+	const cssBackdrop = canvas.dataset.backdrop === "css";
+	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: cssBackdrop });
 	renderer.setPixelRatio(window.devicePixelRatio);
 
 	const scene = new THREE.Scene();
-	scene.background = new THREE.Color(0x1b1d22);
+	if (!cssBackdrop)
+		scene.background = new THREE.Color(0x1b1d22);
 
 	const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 100);
 	camera.position.set(0, 1, 3);
@@ -33,7 +37,8 @@ function setup(canvas)
 	const rim = new THREE.DirectionalLight(0xffffff, 0.6);
 	rim.position.set(0, 2, -4);
 	scene.add(rim);
-	scene.add(new THREE.GridHelper(4, 8, 0x444444, 0x333333));
+	if (!cssBackdrop)
+		scene.add(new THREE.GridHelper(4, 8, 0x444444, 0x333333));
 
 	const state = { renderer, scene, camera, controls, model: null };
 	states.set(canvas.id, state);
@@ -481,6 +486,65 @@ export function buildPoseControls(canvasId, containerId)
 	host.append(reset);
 }
 
+// Start the Pose and Edit windows on the character stage, either side of the head slot (Pose left, Edit right), their
+// title bars level with it, the way the game's equipment window frames them. They follow the stage as the layout
+// changes until the player drags one, which then stays where it was put. Called after every render, because a re-render
+// puts a window's own anchors back.
+const draggedTo = new Map();
+
+export function placeStageWindows(leftId, rightId)
+{
+	const canvas = document.getElementById("char-canvas");
+	const slot = canvas?.closest(".equip-grid")?.querySelector(".center-slot.top");
+	if (!canvas || !slot)
+		return;
+
+	const place = () =>
+	{
+		const c = canvas.getBoundingClientRect();
+		const h = slot.getBoundingClientRect();
+		if (c.width === 0)
+			return;
+
+		const mid = h.left + h.width / 2;
+		for (const [id, centre, side] of [[leftId, mid - c.width / 4, -1], [rightId, mid + c.width / 4, 1]])
+		{
+			const win = document.getElementById(id);
+			if (!win)
+				continue;
+
+			const at = draggedTo.get(id);
+			if (at)
+			{
+				Object.assign(win.style, { left: at.left, top: at.top, right: "auto", bottom: "auto" });
+				continue;
+			}
+
+			const w = win.getBoundingClientRect();
+			const bar = win.querySelector(".win-bar")?.getBoundingClientRect().height ?? w.height;
+			// On a narrow stage, still keep each window on its own side of the head slot rather than over it.
+			const gap = 12;
+			const wanted = side < 0
+				? Math.min(centre - w.width / 2, h.left - gap - w.width)
+				: Math.max(centre - w.width / 2, h.right + gap);
+			const left = Math.min(Math.max(wanted, 8), window.innerWidth - w.width - 8);
+			win.style.left = left + "px";
+			win.style.top = Math.max(h.top + h.height / 2 - bar / 2, 8) + "px";
+			win.style.right = "auto";
+			win.style.bottom = "auto";
+		}
+	};
+
+	place();
+	if (!canvas.dataset.stageWindows)
+	{
+		canvas.dataset.stageWindows = "1";
+		new ResizeObserver(place).observe(canvas);
+		window.addEventListener("resize", place);
+		window.addEventListener("scroll", place, { passive: true });
+	}
+}
+
 // Make a floating window draggable by its title bar. Idempotent (guarded by a dataset flag) so it can be re-called
 // after each Blazor re-render. Switches the window to left/top positioning on first drag so it moves regardless of the
 // initial right-anchored CSS.
@@ -522,6 +586,7 @@ export function makeDraggable(windowId, handleId)
 				return;
 			win.style.left = (originX + e.clientX - startX) + "px";
 			win.style.top = (originY + e.clientY - startY) + "px";
+			draggedTo.set(windowId, { left: win.style.left, top: win.style.top });
 		});
 	const end = e =>
 	{
