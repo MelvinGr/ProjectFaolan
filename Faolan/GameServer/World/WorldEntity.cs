@@ -319,12 +319,19 @@ namespace Faolan.GameServer.World
 		///     A level change moves the class base (a level-6 Barbarian has 15 Strength where a level-5 one has 13), and
 		///     the next equip rebases off whatever is cached here, not off the database. Left at the world-entry level,
 		///     that equip lowers every pool below the client's own maximum, and regen then stops short of the bar.
+		///     <para>
+		///         The reseed also rebuilds the max pools from gear alone, so the pool bonuses the buff sync last applied
+		///         are forgotten here: the next sync then applies them again instead of reading them as unchanged.
+		///     </para>
 		/// </remarks>
 		public void RestateStatInputs(IReadOnlyDictionary<CharacterStatId, int> classBase, IReadOnlyDictionary<CharacterStatId, int> gearBonuses)
 		{
 			ClassBase = classBase;
 			GearBonuses = gearBonuses;
 			Attributes = VitalAttributes.From(classBase, gearBonuses);
+			BuffedStats.Remove(CharacterStatId.HealthMax);
+			BuffedStats.Remove(CharacterStatId.ManaMax);
+			BuffedStats.Remove(CharacterStatId.StaminaMax);
 		}
 
 		/// <summary>
