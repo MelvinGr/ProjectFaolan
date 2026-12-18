@@ -209,7 +209,8 @@ namespace Faolan.Web.Services
 
 			var (skinTint, hairTint, eyeTex, decals) = ResolveTexScripts(rdb, texRefs ?? []);
 
-			var glb = RdbAssetExtractor.BuildCharacterFromParts(rdb, bodyRm, headMeshes, hairRmId, skinTint, hairTint, eyeTex, decals, morphs, null, true);
+			var glb = RdbAssetExtractor.BuildCharacterFromParts(rdb, bodyRm, headMeshes, hairRmId, skinTint, hairTint, eyeTex, decals, morphs, null, true,
+				bodySkeletonId: AnimationCatalog.PlayerSkeleton(sex == Sex.Female));
 			return glb == null
 				? (null, $"Body RenderMesh {bodyRm} for {race} {sex} could not be built.")
 				: (glb, null);
@@ -414,6 +415,47 @@ namespace Faolan.Web.Services
 			{
 				if (worn.TryGetValue(slot, out var item))
 					result[label] = ItemInfo.From(item);
+			}
+
+			return result;
+		}
+
+		/// <summary>One held item and the attach points it shows at, drawn and put away.</summary>
+		public sealed record WeaponMount(string Slot, uint ItemId, string? Name, AttractorTable.Attractor Drawn, AttractorTable.Attractor Sheathed);
+
+		private IReadOnlyDictionary<int, AttractorTable.Attractor>? _attractors;
+
+		// The character's held items (main hand, off hand, ranged, ammo) that have a display model, each with the
+		// attractor the client hangs it from when drawn and when put away (WeaponAttachPoints, AttractorTable). The
+		// viewer loads each item's own model (/api/item/{id}/model.glb) and parents it to that bone.
+		public IReadOnlyList<WeaponMount> Weapons(uint characterId)
+		{
+			if (!RdbAvailable)
+				return [];
+
+			var rdb = Reader();
+			var attractors = _attractors ??= AttractorTable.LoadHumanoid(rdb);
+			using var db = _dbFactory.CreateDbContext();
+			var worn = WornBySlot(db, characterId);
+			var result = new List<WeaponMount>();
+			foreach (var (slot, label) in new[]
+					{
+						(CharacterEquipmentSlot.MainWeapon, "Main Hand"), (CharacterEquipmentSlot.OffHandWeapon, "Off Hand"),
+						(CharacterEquipmentSlot.RangedWeapon, "Ranged"), (CharacterEquipmentSlot.Ammo, "Ammo")
+					})
+			{
+				if (!worn.TryGetValue(slot, out var item) || DecryptTemplate(rdb, item) is not { Length: > 12 } template)
+					continue;
+
+				var fields = ItemTemplateProperties.Parse(template.AsSpan(12)).Fields;
+				if (WeaponAttachPoints.For((int)slot, fields) is not { } points || !attractors.TryGetValue(points.Drawn, out var drawn) ||
+					!attractors.TryGetValue(points.Sheathed, out var sheathed))
+					continue;
+
+				if (RdbAssetExtractor.ItemDisplayMeshIndex(rdb, item.Id, [item.Key.Key1, item.Key.Key2, item.Key.Key3, item.Key.Key4]) == null)
+					continue;
+
+				result.Add(new WeaponMount(label, item.Id, item.Name, drawn, sheathed));
 			}
 
 			return result;
@@ -808,7 +850,7 @@ namespace Faolan.Web.Services
 			if (bodyRm != 0 && headMeshes.Count > 0)
 			{
 				return RdbAssetExtractor.BuildCharacterFromParts(rdb, bodyRm, headMeshes, hairRmId, skinTint, hairTint, eyeTex, decals, morphs, equipMeshIndexIds, rig,
-					       fitHairRmId ?? hairRmId) ??
+					       fitHairRmId ?? hairRmId, AnimationCatalog.PlayerSkeleton(sex == Sex.Female)) ??
 				       BuildCharacter(race, sex, hairRmId);
 			}
 
