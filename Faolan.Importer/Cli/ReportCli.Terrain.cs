@@ -43,6 +43,19 @@ namespace Faolan.Importer.Cli
 				var heightmap = ReadResource(rdb, RdbHeightmap.ResourceType, mapId);
 				var collision = ReadResource(rdb, RdbCollisionMesh.ResourceType, mapId);
 				byte[] surface = [];
+
+				// A playfield with no 1066611 (Acheronian Ruins) still ships the bare ground as its tilemap's GHM1 grid;
+				// without it the map bakes collision only, and NavGrid, which plans only where there is a heightmap,
+				// lets every chaser fly at its target. Only alongside a collision mesh, though: GHM1 is the ground with
+				// nothing on it, so on its own it would put a walker under every building and bridge. On Skull Gate Pass
+				// (20010, no collision) every spawn stands 7-19u above it and `--report terrain-spawns` boxes all of
+				// them in; Khemi's festival and night variants (3010/3011) ship no collision either.
+				if (heightmap.Length == 0 && collision.Length > 0 && TilemapId(rdb, mapId) is var tilemap
+				    && RdbGroundGrid.TryToHeightmapBody(ReadResource(rdb, RdbGroundGrid.ResourceType, tilemap), out var ground))
+				{
+					heightmap = ground;
+					Console.WriteLine($"  map {mapId}: no 1066611 heightmap - using the GHM1 ground grid of tilemap {tilemap}.");
+				}
 				if (heightmap.Length == 0 && collision.Length == 0)
 				{
 					skipped++;
@@ -206,6 +219,27 @@ namespace Faolan.Importer.Cli
 			var stats = await SpawnAreaResolver.ResolveAsync(db, roamPaths, SpawnAreaResolver.LoadRaceNames(rdb));
 			Console.WriteLine($"resolved: name={stats.Name} containment={stats.Containment} id-propagation={stats.IdProp} race-unique={stats.RaceUnique}");
 			Console.WriteLine("after:\n" + await Tally());
+		}
+
+		// The tilemap a playfield draws its ground from (1070003 <tilemap ID>), which keys the GHM1 grid. The playfield's
+		// own id when its descriptor is unreadable.
+		private static uint TilemapId(RdbReader rdb, uint mapId)
+		{
+			if (!rdb.TryGet(PlayfieldDescriptionType, mapId, out var e) || !rdb.CanRead(e))
+				return mapId;
+
+			try
+			{
+				var xml = Encoding.Latin1.GetString(rdb.ReadDecompressed(e));
+				var m = Regex.Match(xml, "<tilemap[^>]*ID=\"(\\d+)\"");
+				return m.Success && uint.TryParse(m.Groups[1].Value, out var tilemap)
+					? tilemap
+					: mapId;
+			}
+			catch
+			{
+				return mapId;
+			}
 		}
 
 		// The playfield's world-unit width (1070003 <tilemap Width>), for the heightmap cell size. 0 if unavailable.
