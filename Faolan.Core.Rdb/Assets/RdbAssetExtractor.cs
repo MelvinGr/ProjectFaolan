@@ -111,9 +111,17 @@ namespace Faolan.Core.Rdb.Assets
 				var rm = headLocalRenderMeshIds[i];
 				if (i == 0)
 				{
-					// The head skin itself (largest mesh) - apply the skin tint.
+					// The head skin itself (largest mesh) - apply the skin tint, and its own MIXD normal map so it shades
+					// like the normal-mapped body and the neck join does not show as a lighting step.
 					if (ReadRenderMeshDirect(rdb, rm, skinTint) is { } headSkin)
-						headParts.AddRange(headSkin);
+					{
+						var headNormal = rdb.TryGet(RenderMeshType, rm, out var headEntry)
+							? BuildBodyNormal(rdb, rdb.ReadDecompressed(headEntry))
+							: null;
+						headParts.AddRange(headNormal == null
+							? headSkin
+							: headSkin.Select(s => s with { NormalPng = headNormal }));
+					}
 					continue;
 				}
 
