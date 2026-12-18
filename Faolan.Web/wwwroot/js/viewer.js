@@ -172,6 +172,12 @@ export async function show(canvasId, url, keepCamera)
 		}
 	});
 
+	// The game's data is Direct3D left-handed and the glb carries it as-is, so in three.js's right-handed world the
+	// character is its own mirror image: rig_bone_RightHand, the right eye and a main-hand weapon all land on her left.
+	// Mirroring the root in X puts every side back where the game shows it; poses and clips act in bone space, so they
+	// carry over, and three.js flips the face winding for a negative-determinant transform.
+	model.scale.x = -1;
+
 	// Box3.setFromObject mis-measures a SkinnedMesh whose skeleton hasn't been posed yet (it collapsed our model to
 	// ~0.6 tall and framed the camera onto the legs). Union each mesh's POSITION-based geometry box instead.
 	model.updateWorldMatrix(true, true);
