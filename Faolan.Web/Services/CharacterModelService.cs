@@ -163,10 +163,10 @@ namespace Faolan.Web.Services
 				? (BodyMorphDeformer.Morphs?)null
 				: new BodyMorphDeformer.Morphs(body.Arm, body.Chest, body.Bosom, body.Stomach, body.Arse, body.Thigh, body.Leg);
 
-			// CharacterBody.HeadMesh is stored in editor 2x units; the CHARACTERCREATOR head monsterdataid is
-			// HeadMesh/2.
+			// CharacterBody.HeadMesh is the CHARACTERCREATOR head monsterdataid itself: the game server decodes the
+			// editor's doubled ChangeHeadMesh on arrival, and the appearance choices list the same ids.
 			var headMonster = body is { HeadMesh: > 0 }
-				? body.HeadMesh / 2
+				? body.HeadMesh
 				: (uint?)null;
 
 			// No explicit overlay means dressing the character in their actual equipped gear, resolved from the item
@@ -181,7 +181,7 @@ namespace Faolan.Web.Services
 		// Build a character glb from an explicit appearance spec instead of the stored one - the live-preview path for
 		// the web appearance editor, which persists nothing and calls this on every control change. texRefs are the
 		// chosen *hairmesh_ and *texscript_ resource refs; morphs are the seven body-proportion sliders; headMonster is
-		// the CHARACTERCREATOR head monsterdataid (HeadMesh/2). Gear is omitted so skin and tattoos are visible.
+		// the CHARACTERCREATOR head monsterdataid (CharacterBody.HeadMesh). Gear is omitted so skin and tattoos are visible.
 		//
 		// Strict, with no fallbacks: a missing asset returns the reason in Error rather than silently substituting a
 		// default or local body, so the editor surfaces exactly what is unavailable, such as a CDN-only body.
@@ -263,9 +263,7 @@ namespace Faolan.Web.Services
 			var body = db.CharacterBodies.AsNoTracking().FirstOrDefault(b => b.CharacterId == characterId);
 			var resources = db.CharacterBodyResources.AsNoTracking().Where(r => r.CharacterId == characterId).Select(r => r.Ref).ToList();
 			var rdb = Reader();
-			var monsterId = body is { HeadMesh: > 0 }
-				? body.HeadMesh / 2
-				: 0;
+			var monsterId = body?.HeadMesh ?? 0;
 			var headMeshes = monsterId > 0
 				? RdbAssetExtractor.ResolveHeadMeshes(rdb, monsterId)
 				: [];
@@ -463,7 +461,7 @@ namespace Faolan.Web.Services
 		}
 
 		// The character's CURRENT appearance selections, to seed the editor when a character is opened: the 7 body
-		// morphs, the head (editor 2x units), and the chosen resource ref in each render-role category (or "" = none).
+		// morphs, the head monsterdataid, and the chosen resource ref in each render-role category (or "" = none).
 		public AppearanceCurrent GetCurrentAppearance(uint characterId)
 		{
 			using var db = _dbFactory.CreateDbContext();

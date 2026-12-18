@@ -724,13 +724,31 @@ namespace Faolan.Core.Rdb.Assets
 		}
 
 		// Resolve a CHARACTERCREATOR head monsterdataid to its component RenderMesh ids (head + eyes + lashes) via the
-		// MonsterData (1010201) record. Empty if missing/non-local. These meshes are head-local (seat at the neck).
+		// MonsterData (1010201) record. Empty if missing/non-local. These meshes are head-local (seat at the neck). A head
+		// <mesh> id is usually a RenderMesh per part, but may be one MESHINDEXFILE listing every part (the female
+		// "Beautiful" head 4378179 lists 4378084: lashes, head, eyes). Such a manifest is expanded into its parts, largest
+		// first, because BuildCharacterFromParts takes the first part as the head skin.
 		public static IReadOnlyList<uint> ResolveHeadMeshes(RdbReader rdb, uint monsterDataId)
 		{
 			if (!rdb.TryGet(MonsterDataFile.Type, monsterDataId, out var e) || !rdb.CanRead(e))
 				return [];
 
-			return MonsterDataFile.Parse(monsterDataId, rdb.ReadDecompressed(e)).MeshIds;
+			var meshes = new List<uint>();
+			foreach (var id in MonsterDataFile.Parse(monsterDataId, rdb.ReadDecompressed(e)).MeshIds)
+			{
+				if (rdb.TryGet(RenderMeshType, id, out var direct) && rdb.CanRead(direct))
+					meshes.Add(id);
+				else if (rdb.TryGet(MeshIndexFileType, id, out var idx) && rdb.CanRead(idx))
+				{
+					meshes.AddRange(MeshIndexFile.Parse(id, rdb.ReadDecompressed(idx)).RenderMeshParts
+						.OrderByDescending(p => p.Bounds is { } b
+							? (b.MaxX - b.MinX) * (b.MaxY - b.MinY) * (b.MaxZ - b.MinZ)
+							: 0f)
+						.Select(p => p.Id));
+				}
+			}
+
+			return meshes;
 		}
 
 		// Pick the skeleton that best fits a skinned mesh: among rigs whose bone names cover the mesh's whole bone palette
