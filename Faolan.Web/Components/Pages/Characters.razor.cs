@@ -141,6 +141,11 @@ namespace Faolan.Web.Components.Pages
 		///     Lists the characters whose name contains the search text (SQLite's LIKE: case-insensitive for ASCII),
 		///     exact and leading matches first. Two characters minimum, so one keystroke does not list the realm.
 		/// </summary>
+		/// <remarks>
+		///     The ranking runs in the query, before the limit, so an exact name is never among the rows left unfetched.
+		///     It runs on every keystroke: a reply for text the box no longer holds is dropped, so a slow earlier query
+		///     cannot replace a newer one's results.
+		/// </remarks>
 		private async Task Search()
 		{
 			var text = _search.Trim();
@@ -150,21 +155,22 @@ namespace Faolan.Web.Components.Pages
 				return;
 			}
 
-			var pattern = "%" + text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
+			var escaped = text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+			var contains = "%" + escaped + "%";
+			var leading = escaped + "%";
 			await using var db = await DbFactory.CreateDbContextAsync();
 			var found = await db.Characters.AsNoTracking()
-				.Where(c => c.Name != null && c.Name != "" && EF.Functions.Like(c.Name, pattern, @"\"))
-				.Take(SearchLimit * 4)
-				.ToListAsync();
-			_searchResults = found
-				.OrderBy(c => string.Equals(c.Name, text, StringComparison.OrdinalIgnoreCase)
+				.Where(c => c.Name != null && c.Name != "" && EF.Functions.Like(c.Name, contains, @"\"))
+				.OrderBy(c => EF.Functions.Like(c.Name!, escaped, @"\")
 					? 0
-					: c.Name!.StartsWith(text, StringComparison.OrdinalIgnoreCase)
+					: EF.Functions.Like(c.Name!, leading, @"\")
 						? 1
 						: 2)
-				.ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+				.ThenBy(c => c.Name!.ToLower())
 				.Take(SearchLimit)
-				.ToList();
+				.ToListAsync();
+			if (_search.Trim() == text)
+				_searchResults = found;
 		}
 
 		private async Task<Character?> FindCharacter(uint id)
