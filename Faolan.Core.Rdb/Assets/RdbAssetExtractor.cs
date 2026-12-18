@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -22,8 +23,10 @@ namespace Faolan.Core.Rdb.Assets
 		public const uint RenderMeshType = 1010001;
 		public const uint SkeletonType = 1010002;
 
-		// palette signature -> chosen skeleton id, so the per-mesh scan only happens once per distinct palette.
-		private static readonly Dictionary<string, uint> _skeletonForPalette = [];
+		// palette signature -> chosen skeleton id, so the per-mesh scan only happens once per distinct palette. Concurrent:
+		// Faolan.Web builds several models at once (the rigged character beside its slot thumbnails), and a plain
+		// Dictionary written from two requests corrupts and then throws on every later read.
+		private static readonly ConcurrentDictionary<string, uint> _skeletonForPalette = new ConcurrentDictionary<string, uint>();
 
 		// id -> the skeleton's bone names (built once from every local 1010002), to find rigs covering a mesh palette.
 		private static Dictionary<uint, HashSet<string>>? _skeletonNames;
@@ -80,7 +83,7 @@ namespace Faolan.Core.Rdb.Assets
 		// is the OPAQUE small part (the lashes are an alpha cutout), and the iris goes there.
 		public static byte[]? BuildCharacterFromParts(RdbReader rdb, uint bodyRenderMeshId, IReadOnlyList<uint> headLocalRenderMeshIds, uint? hairWorldRenderMeshId, Tint? skinTint = null,
 			Tint? hairTint = null, uint? eyeTextureId = null, IReadOnlyList<BodyDecal>? bodyDecals = null, BodyMorphDeformer.Morphs? morphs = null, IReadOnlyList<uint>? equipmentMeshIndexIds = null,
-			bool rig = false)
+			bool rig = false, uint? fitHairRenderMeshId = null)
 		{
 			// Static view uses the geometric morph here; the rig path reads the body un-morphed and applies the exact
 			// LBS morph (via the mesh skin weights + skeleton) once the skeleton is selected.
@@ -183,6 +186,15 @@ namespace Faolan.Core.Rdb.Assets
 					}
 				}
 
+				// Some worn pieces are rigid meshes with no skin of their own (the Violet Headgear bandana 720775). The glb
+				// carries a skeleton only when every part is skinned, so one rigid piece would leave the whole character
+				// unposable: bind each to the body bone nearest it instead, so it follows that bone.
+				for (var i = 0; i < all.Count; i++)
+				{
+					if (!all[i].IsSkinned && NearestBone(bodySkel, all[i]) is { } boneName)
+						all[i] = BindToBone(all[i], boneName);
+				}
+
 				var combined = new List<SkeletonReader.Bone>(bodySkel);
 				var bodyHeadPos = bodySkel.FirstOrDefault(b => b.Name == "rig_bone_Head")?.WorldPosition;
 
@@ -191,7 +203,23 @@ namespace Faolan.Core.Rdb.Assets
 				if (headParts is { Count: > 0 } && headParts.All(s => s.IsSkinned) && bodyHeadPos is { } bhp && SelectSkeletonForMesh(rdb, headParts) is { } headSkel &&
 				    headSkel.FirstOrDefault(b => b.Name == "rig_bone_Head") is { } headHeadBone)
 				{
+					// Then nudged so the scalp stays inside the hair, which the bone alignment alone leaves pushing through
+					// the back of some styles (hairstyle 3394702).
 					var seat = bhp - headHeadBone.WorldPosition;
+					// The fit is against the character's own hairstyle even when head gear hides or crops it
+					// (fitHairRenderMeshId), so the head does not move when a hat goes on and the scalp stays inside the
+					// hat as it does inside the hair.
+					var fitHair = fitHairRenderMeshId is { } fh && fh != hairWorldRenderMeshId
+						? ReadRenderMeshDirect(rdb, fh)
+						: hair;
+					if (fitHair is { Count: > 0 })
+					{
+						var hairSeat = SelectSkeletonForMesh(rdb, fitHair)?.FirstOrDefault(b => b.Name == "rig_bone_Head") is { } hh
+							? bhp - hh.WorldPosition
+							: Vector3.Zero;
+						seat += FitInsideHair(headParts[0], fitHair.Select(h => Translate(h, hairSeat.X, hairSeat.Y, hairSeat.Z)).ToList(), seat);
+					}
+
 					MountSubRig(combined, headSkel, "rig_bone_Head", "h:", seat);
 					var seatedParts = headParts.Select(s => Translate(s, seat.X, seat.Y, seat.Z)).ToList();
 					all.AddRange(StitchToNeck(seatedParts, all.Take(body.Count).ToList()).Select(s => PrefixPalette(s, "h:")));
@@ -848,6 +876,130 @@ namespace Faolan.Core.Rdb.Assets
 			_skeletonForPalette[sig] = bestId;
 			return LoadSkeleton(rdb, bestId);
 		}
+
+		/// <summary>
+		///     The nudge that keeps the scalp inside the hair. A head and a hairstyle are each placed by their own rig's
+		///     rig_bone_Head, and on some pairs the scalp then pushes through the back of the hair (hairstyle 3394702 by
+		///     about 2 cm). This tries offsets of up to 3 cm and keeps the one that leaves the fewest upper-head vertices
+		///     outside the hair, preferring the smallest move on a tie.
+		/// </summary>
+		private static Vector3 FitInsideHair(RenderMeshReader.SubMesh head, IReadOnlyList<RenderMeshReader.SubMesh> hair, Vector3 seat)
+		{
+			var tris = new List<(Vector3 A, Vector3 B, Vector3 C)>();
+			foreach (var h in hair)
+			{
+				Vector3 V(int i) => new(h.Positions[i * 3], h.Positions[i * 3 + 1], h.Positions[i * 3 + 2]);
+				for (var t = 0; t + 2 < h.Indices.Length; t += 3)
+					tris.Add((V(h.Indices[t]), V(h.Indices[t + 1]), V(h.Indices[t + 2])));
+			}
+
+			// The skull top: the head's vertices in its upper quarter, seated. The face below is not under the hair.
+			var verts = new List<Vector3>();
+			float lo = float.MaxValue, hi = float.MinValue;
+			for (var i = 1; i < head.Positions.Length; i += 3)
+			{
+				lo = MathF.Min(lo, head.Positions[i]);
+				hi = MathF.Max(hi, head.Positions[i]);
+			}
+
+			var cut = hi - (hi - lo) * 0.25f;
+			for (var i = 0; i < head.VertexCount; i++)
+			{
+				if (head.Positions[i * 3 + 1] >= cut)
+					verts.Add(new Vector3(head.Positions[i * 3], head.Positions[i * 3 + 1], head.Positions[i * 3 + 2]) + seat);
+			}
+
+			if (tris.Count == 0 || verts.Count == 0)
+				return Vector3.Zero;
+
+			var centre = verts.Aggregate(Vector3.Zero, (a, v) => a + v) / verts.Count - new Vector3(0, (hi - lo) * 0.125f, 0);
+			var best = Vector3.Zero;
+			var bestOut = int.MaxValue;
+			for (var dy = -0.02f; dy <= 0.0101f; dy += 0.005f)
+			{
+				for (var dz = -0.03f; dz <= 0.0301f; dz += 0.005f)
+				{
+					var d = new Vector3(0, dy, dz);
+					var outside = 0;
+					foreach (var v in verts)
+					{
+						var p = v + d;
+						var dir = p - (centre + d);
+						var dist = dir.Length();
+						if (dist < 1e-6f)
+							continue;
+
+						dir /= dist;
+						var nearest = float.MaxValue;
+						foreach (var (a, b, c) in tris)
+						{
+							if (RayHit(centre + d, dir, a, b, c) is { } h && h < nearest)
+								nearest = h;
+						}
+
+						if (nearest < dist)
+							outside++;
+					}
+
+					if (outside < bestOut || (outside == bestOut && d.LengthSquared() < best.LengthSquared()))
+						(best, bestOut) = (d, outside);
+				}
+			}
+
+			return best;
+		}
+
+		/// <summary>Möller-Trumbore: the distance along a ray to a triangle, either face, or null on a miss.</summary>
+		private static float? RayHit(Vector3 o, Vector3 dir, Vector3 a, Vector3 b, Vector3 c)
+		{
+			var e1 = b - a;
+			var e2 = c - a;
+			var p = Vector3.Cross(dir, e2);
+			var det = Vector3.Dot(e1, p);
+			if (MathF.Abs(det) < 1e-12f)
+				return null;
+
+			var inv = 1f / det;
+			var t = o - a;
+			var u = Vector3.Dot(t, p) * inv;
+			if (u < 0f || u > 1f)
+				return null;
+
+			var q = Vector3.Cross(t, e1);
+			var v = Vector3.Dot(dir, q) * inv;
+			if (v < 0f || u + v > 1f)
+				return null;
+
+			var dist = Vector3.Dot(e2, q) * inv;
+			return dist > 0f
+				? dist
+				: null;
+		}
+
+		/// <summary>The main-chain bone whose bind position lies closest to a sub-mesh's vertex centroid.</summary>
+		private static string? NearestBone(IReadOnlyList<SkeletonReader.Bone> skeleton, RenderMeshReader.SubMesh s)
+		{
+			if (s.VertexCount == 0)
+				return null;
+
+			var c = Vector3.Zero;
+			for (var i = 0; i < s.VertexCount; i++)
+				c += new Vector3(s.Positions[i * 3], s.Positions[i * 3 + 1], s.Positions[i * 3 + 2]);
+			c /= s.VertexCount;
+
+			return skeleton
+				.Where(b => BodyChainBone.IsMatch(b.Name))
+				.MinBy(b => Vector3.DistanceSquared(b.WorldPosition, c))?.Name;
+		}
+
+		/// <summary>
+		///     The bones a rigid worn piece may follow: the body's main chain. The skeleton also carries hair, cloak, robe
+		///     and weapon-holder bones that swing on their own, and a bandana whose centre lies behind the head is nearer
+		///     a ponytail bone (rig_bone_hair_mid02) than rig_bone_Head; bound there it floated off the head.
+		/// </summary>
+		private static readonly System.Text.RegularExpressions.Regex BodyChainBone = new(
+			"^rig_bone_(Hips|Spine\\d?|Neck|Head|(Left|Right)(Shoulder|Arm|Forearm|Hand|Upleg|Leg|Foot))$",
+			System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
 		// Make a static sub-mesh follow a single skeleton bone: bind every vertex 100% to that bone (palette slot 0). At
 		// rest the inverse-bind cancels the bone's bind transform so the geometry stays where it is; when the bone moves

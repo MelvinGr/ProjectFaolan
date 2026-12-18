@@ -173,9 +173,14 @@ namespace Faolan.Web.Services
 			// templates (ItemLookResolver). Worn armour meshes are authored in body bind-pose space, so they overlay in
 			// the static view and skin to the body skeleton in the rig path alike. hiddenSlots drops individual pieces,
 			// which is the viewer's per-slot show/hide toggle.
-			equipMeshIndexIds ??= ResolveEquippedMeshes(characterId, character.Sex, hiddenSlots);
+			var ownHairRmId = hairRmId;
+			if (equipMeshIndexIds == null)
+			{
+				equipMeshIndexIds = ResolveEquippedMeshes(characterId, character.Sex, hiddenSlots);
+				hairRmId = HairUnderHeadGear(db, characterId, hairRmId, hiddenSlots);
+			}
 
-			return BuildFromSpec(Reader(), character.Sex, character.Race, hairRmId, headMonster, morphs, resources, equipMeshIndexIds, rig);
+			return BuildFromSpec(Reader(), character.Sex, character.Race, hairRmId, headMonster, morphs, resources, equipMeshIndexIds, rig, ownHairRmId);
 		}
 
 		// Build a character glb from an explicit appearance spec instead of the stored one - the live-preview path for
@@ -310,6 +315,38 @@ namespace Faolan.Web.Services
 				.ToList();
 			var (skinTint, hairTint, eyeTex, decals) = ResolveTexScripts(rdb, resources);
 
+			// Each equipped item's field-9 worn meshes with their export paths, and which of them the gender pick keeps.
+			var worn = WornBySlot(db, characterId);
+			var want = character?.Sex == Sex.Female
+				? "Female"
+				: "Male";
+			var equipment = PaperDollSlots
+				.Where(p => worn.ContainsKey(p.Slot))
+				.Select(p =>
+				{
+					var item = worn[p.Slot];
+					var template = DecryptTemplate(rdb, item);
+					var meshes = template == null
+						? []
+						: ItemLookResolver.FromTemplate(rdb, template);
+					var picked = ItemLookResolver.SelectForGender(meshes, want);
+					return new
+					{
+						slot = p.Label,
+						itemId = item.Id,
+						name = item.Name,
+						meshes = meshes.Select(m => new
+							{
+								id = m.MeshIndexId,
+								source = m.SourcePath,
+								skinned = m.Skinned,
+								picked = picked.Contains(m.MeshIndexId)
+							})
+							.ToList()
+					};
+				})
+				.ToList();
+
 			return new
 			{
 				found = character != null,
@@ -333,7 +370,8 @@ namespace Faolan.Web.Services
 						: null,
 					eyeTexture = eyeTex,
 					bodyDecals = decals
-				}
+				},
+				equipment
 			};
 		}
 
@@ -608,6 +646,33 @@ namespace Faolan.Web.Services
 			return RdbAssetExtractor.RawText(Reader(), type, id);
 		}
 
+		/// <summary>
+		///     The hair a character shows under its worn head item, as the client decides it: the item's hair type (stat
+		///     47) looked up in <see cref="HairReplacementTable" />, which keeps the hair, swaps it for a cropped style,
+		///     or removes it (null). A hidden head slot, or a head item with no hair type, leaves the hair as it is.
+		/// </summary>
+		private uint? HairUnderHeadGear(DatabaseContext db, uint characterId, uint? hairRmId, IReadOnlySet<string>? hiddenSlots)
+		{
+			if (hairRmId is not { } hair || hiddenSlots?.Contains("Head") == true)
+				return hairRmId;
+
+			var rdb = Reader();
+			if (!WornBySlot(db, characterId).TryGetValue(CharacterEquipmentSlot.Head, out var item) || DecryptTemplate(rdb, item) is not { Length: > 12 } template ||
+				!ItemTemplateProperties.Parse(template.AsSpan(12)).Fields.TryGetValue(HairTypeStat, out var hairType))
+				return hair;
+
+			// Loaded once; a racing second load builds the same table.
+			_hairTable ??= HairReplacementTable.Load(rdb);
+			return _hairTable == null
+				? hair
+				: _hairTable.Resolve(hairType, hair);
+		}
+
+		/// <summary>Item stat 47, <c>hairtype</c>: which hair-replacement row a head item applies.</summary>
+		private const uint HairTypeStat = 47;
+
+		private HairReplacementTable? _hairTable;
+
 		// Resolve a character's worn armour MeshIndexFile ids from their equipped items. Each equipped item's
 		// decrypted template carries its worn mesh(es) in field 9 (ItemLookResolver); weapons/jewellery carry none.
 		// Male/female variants of one garment collapse to the character's sex. Login-independent - RDB + faolan.db only.
@@ -730,7 +795,7 @@ namespace Faolan.Web.Services
 		// itself falls back to the same-sex Aquilonian body), then build the glb; falls back to a bare body when parts
 		// are missing.
 		private byte[]? BuildFromSpec(RdbReader rdb, Sex sex, Race race, uint? hairRmId, uint? headMonster, BodyMorphDeformer.Morphs? morphs, IReadOnlyList<string>? texRefs,
-			IReadOnlyList<uint>? equipMeshIndexIds, bool rig)
+			IReadOnlyList<uint>? equipMeshIndexIds, bool rig, uint? fitHairRmId = null)
 		{
 			var bodyRm = BodyRenderMesh(rdb, race, sex);
 
@@ -742,7 +807,8 @@ namespace Faolan.Web.Services
 
 			if (bodyRm != 0 && headMeshes.Count > 0)
 			{
-				return RdbAssetExtractor.BuildCharacterFromParts(rdb, bodyRm, headMeshes, hairRmId, skinTint, hairTint, eyeTex, decals, morphs, equipMeshIndexIds, rig) ??
+				return RdbAssetExtractor.BuildCharacterFromParts(rdb, bodyRm, headMeshes, hairRmId, skinTint, hairTint, eyeTex, decals, morphs, equipMeshIndexIds, rig,
+					       fitHairRmId ?? hairRmId) ??
 				       BuildCharacter(race, sex, hairRmId);
 			}
 
