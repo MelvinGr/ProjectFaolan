@@ -45,10 +45,12 @@ namespace Faolan.Tests
 
 		private static RdbReader? OpenRdb()
 		{
-			var rdbDir = FaolanCommandLine.Build().ContentRdbDir;
+			// The configured CDN mirror rides along, as every reader's does, so a CDN-only clip set is not lost.
+			var config = FaolanCommandLine.Build();
+			var rdbDir = config.ContentRdbDir;
 			return string.IsNullOrEmpty(rdbDir) || !File.Exists(Path.Combine(rdbDir, "le.idx"))
 				? null
-				: new RdbReader(rdbDir);
+				: new RdbReader(rdbDir, config.CdnPublicAddress);
 		}
 	}
 }
