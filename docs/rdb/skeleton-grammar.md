@@ -32,7 +32,14 @@ gives anatomically-correct world positions — Hips y=1.057, Spine2 1.480, Neck 
 ANIMSYS is XML: `<animsys skeleton="ID">` + a list of `<attractor name=".." type="N"><relative bone="rig_bone_X">
 <translation>x y z</translation></relative></attractor>`. These are the named attach points — e.g. `ChestArmor` →
 `rig_bone_Spine2` + (0, 0.1, 0.13), `eyes` → `rig_bone_eye_right`. So an equipment mesh's world placement =
-attractor bone's world transform (from the skeleton above) ∘ the attractor's local offset.
+attractor bone's world transform (from the skeleton above) ∘ the attractor's local offset. The `<rotation>` is in
+degrees. An item names an attractor by its `type` number; the humanoid records (the ones carrying
+`rig_bone_blade_hip`) agree on the common types and differ only in which optional ones they define, which is why
+`AttractorTable` keeps the definition most records give per type. The weapon ones: 1 `RightHand` / 2 `LeftHand` /
+6 `LeftHandShield` on the hand bones, 11 `LeftHip` / 12 `RightHip` on the hip bones, 5 `Backpack`, 16
+`RightBackShoulder`, 127 `BowBack`, 129 `CrossBowBack`, 135 `JavelinBack` on `rig_bone_blade_back`, 103 `BackShield`
+on `rig_bone_shield_back` (ANIMSYS records 4916, 5899 among others).
+[V3: WeaponAttachPointTests.Parse_ReadsTypeBoneAndOffset]
 
 ## Using it for character assembly
 

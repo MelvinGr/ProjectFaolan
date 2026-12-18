@@ -84,4 +84,18 @@ FUN_0100d6c0; the Violet Headgear 873929 is type 1. [V3: HairReplacementTableTes
 to the nearest bone of the body's main chain (hips, spine, neck, head, arms, legs), since the glb only carries a
 skeleton when every part is skinned; hair, cloak and weapon-holder bones swing on their own and are never used.
 
-Weapons/held items and non-armour slots carry no field-9 armour mesh, so they are not auto-dressed.
+Weapons/held items and non-armour slots carry no field-9 armour mesh, so they are not dressed into the body.
+Held items are hung from the skeleton instead: the item's display model (template property field 12) is parented to
+an ANIMSYS attractor bone (`skeleton-grammar.md`). Which attractor, drawn and put away, comes from the item's own
+template stats the way the client's item holder reads them (FUN_01124b60, `WeaponAttachPoints`):
+
+| Slot | Drawn | Put away |
+| --- | --- | --- |
+| 6 main hand | stat 460, else 1 `RightHand` (`rig_bone_blade`) | stat 94, else 11 `LeftHip` (`rig_bone_offhand_hip`) |
+| 8 off hand | stat 461, else 2 `LeftHand` (`rig_bone_offhand`) | stat 95, else 12 `RightHip` (`rig_bone_blade_hip`) |
+| 20 ranged | stat 96 | stat 96 |
+| 21 ammo | stat 97 | stat 97 |
+
+The Faolan.Web viewer serves these as `/api/character/{id}/weapons` and its Sheathed/Drawn toggle moves the items
+between the two. Evidence: the client's FUN_01124b60; the Marlin Spike
+(3735601) carries 460=1 461=2 94=11 95=12. [V3: WeaponAttachPointTests.MainHand_UsesItsStatsElseTheRightHandAndLeftHip]

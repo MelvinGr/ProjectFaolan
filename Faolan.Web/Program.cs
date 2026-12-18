@@ -340,6 +340,9 @@ namespace Faolan.Web
 					: Results.File(glb, "model/gltf-binary");
 			});
 
+			// The character's held items and the bones they hang from drawn and sheathed, for the viewer's weapon toggle.
+			app.MapGet("/api/character/{id:long}/weapons", (long id, CharacterModelService models) => Results.Json(models.Weapons((uint)id)));
+
 			// An item's 3D display model for the equipment-slot thumbnails (404 when the item has no display mesh).
 			app.MapGet("/api/item/{itemId:long}/model.glb", (long itemId, HttpContext ctx, CharacterModelService models) =>
 			{

@@ -366,6 +366,25 @@
 	padding-top: .6rem;
 }
 
+.weapon-toggle {
+	align-self: center;
+	background: linear-gradient(#3a3d39, #262826);
+	border: 1px solid #5a5e58;
+	border-radius: 3px;
+	box-shadow: inset 0 1px 0 #fff2, 0 1px 2px #0008;
+	color: #d9cfa6;
+	cursor: pointer;
+	font-family: Cinzel, serif;
+	font-size: .8rem;
+	min-width: 6.5rem;
+	padding: .45rem .7rem;
+}
+
+.weapon-toggle:hover {
+	border-color: #b59a52;
+	color: #f0e2b0;
+}
+
 .equip-tip {
 	border-top: 1px solid var(--stone-dark);
 	color: #c9c2a8;

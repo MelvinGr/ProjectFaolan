@@ -419,6 +419,47 @@ namespace Faolan.Web.Services
 			return result;
 		}
 
+		/// <summary>One held item and the attach points it shows at, drawn and put away.</summary>
+		public sealed record WeaponMount(string Slot, uint ItemId, string? Name, AttractorTable.Attractor Drawn, AttractorTable.Attractor Sheathed);
+
+		private IReadOnlyDictionary<int, AttractorTable.Attractor>? _attractors;
+
+		// The character's held items (main hand, off hand, ranged, ammo) that have a display model, each with the
+		// attractor the client hangs it from when drawn and when put away (WeaponAttachPoints, AttractorTable). The
+		// viewer loads each item's own model (/api/item/{id}/model.glb) and parents it to that bone.
+		public IReadOnlyList<WeaponMount> Weapons(uint characterId)
+		{
+			if (!RdbAvailable)
+				return [];
+
+			var rdb = Reader();
+			var attractors = _attractors ??= AttractorTable.LoadHumanoid(rdb);
+			using var db = _dbFactory.CreateDbContext();
+			var worn = WornBySlot(db, characterId);
+			var result = new List<WeaponMount>();
+			foreach (var (slot, label) in new[]
+					{
+						(CharacterEquipmentSlot.MainWeapon, "Main Hand"), (CharacterEquipmentSlot.OffHandWeapon, "Off Hand"),
+						(CharacterEquipmentSlot.RangedWeapon, "Ranged"), (CharacterEquipmentSlot.Ammo, "Ammo")
+					})
+			{
+				if (!worn.TryGetValue(slot, out var item) || DecryptTemplate(rdb, item) is not { Length: > 12 } template)
+					continue;
+
+				var fields = ItemTemplateProperties.Parse(template.AsSpan(12)).Fields;
+				if (WeaponAttachPoints.For((int)slot, fields) is not { } points || !attractors.TryGetValue(points.Drawn, out var drawn) ||
+					!attractors.TryGetValue(points.Sheathed, out var sheathed))
+					continue;
+
+				if (RdbAssetExtractor.ItemDisplayMeshIndex(rdb, item.Id, [item.Key.Key1, item.Key.Key2, item.Key.Key3, item.Key.Key4]) == null)
+					continue;
+
+				result.Add(new WeaponMount(label, item.Id, item.Name, drawn, sheathed));
+			}
+
+			return result;
+		}
+
 		// The character's Equipped container (kind 101) as slot -> template. Vanity slots come back too; a caller that
 		// only wants the base slots simply doesn't ask for them (PaperDollSlots names none).
 		private static Dictionary<CharacterEquipmentSlot, Item> WornBySlot(DatabaseContext db, uint characterId)

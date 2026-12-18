@@ -166,6 +166,9 @@
 			{
 				@Slot(s, "wide")
 			}
+			<button class="weapon-toggle" title="Show the weapons drawn or sheathed" @onclick="ToggleWeaponsDrawn">
+				@(_weaponsDrawn ? "Drawn" : "Sheathed")
+			</button>
 		</div>
 		<div class="equip-tip">
 			@if (_selected != null)

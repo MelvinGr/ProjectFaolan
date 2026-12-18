@@ -39,6 +39,8 @@ namespace Faolan.Web.Components.Pages
 		private CharacterModelService.AppearanceOptions? _appOptions;
 		private Character? _selected;
 		private IJSObjectReference? _module;
+		private IJSObjectReference? _weapons;
+		private bool _weaponsDrawn;
 		private IReadOnlyDictionary<string, ItemInfo> _equipment = new Dictionary<string, ItemInfo>();
 		private IReadOnlyList<(ItemInfo Info, string Tab)> _inventory = [];
 		private IReadOnlyList<(string Name, byte Level, float Range, float SplashDamage)> _spells = [];
@@ -82,6 +84,7 @@ namespace Faolan.Web.Components.Pages
 				if (firstRender)
 				{
 					_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
+					_weapons = await JS.InvokeAsync<IJSObjectReference>("import", "./js/weapons.js");
 					await _module.InvokeVoidAsync("initItemTooltips");
 
 					// Deep-link: ?char=<id> auto-loads that character once the viewer module is ready.
@@ -259,6 +262,9 @@ namespace Faolan.Web.Components.Pages
 				try
 				{
 					await _module.InvokeVoidAsync("show", "char-canvas", url, keepCamera);
+					// The held weapons hang from the rig's bones, so they go on after each (re)build of the model.
+					if (_weapons != null)
+						await _weapons.InvokeAsync<int>("attachWeapons", "char-canvas", _selected.Id, _weaponsDrawn, _hiddenSlots.ToArray());
 				}
 				catch (JSDisconnectedException)
 				{
@@ -322,6 +328,20 @@ namespace Faolan.Web.Components.Pages
 				{
 					// The circuit is gone: there is no page left to build the controls on.
 				}
+			}
+		}
+
+		private async Task ToggleWeaponsDrawn()
+		{
+			_weaponsDrawn = !_weaponsDrawn;
+			try
+			{
+				if (_weapons != null)
+					await _weapons.InvokeVoidAsync("setWeaponsDrawn", "char-canvas", _weaponsDrawn);
+			}
+			catch (JSDisconnectedException)
+			{
+				// The circuit is gone: there is no page left to move the weapons on.
 			}
 		}
 
