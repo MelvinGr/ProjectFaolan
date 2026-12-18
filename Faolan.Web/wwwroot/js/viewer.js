@@ -10,11 +10,15 @@ if (typeof window !== "undefined")
 
 function setup(canvas)
 {
-	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+	// A canvas marked data-backdrop="css" draws on a transparent background with no floor grid, so the page's own
+	// backdrop shows behind the model (the character page's equipment window).
+	const cssBackdrop = canvas.dataset.backdrop === "css";
+	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: cssBackdrop });
 	renderer.setPixelRatio(window.devicePixelRatio);
 
 	const scene = new THREE.Scene();
-	scene.background = new THREE.Color(0x1b1d22);
+	if (!cssBackdrop)
+		scene.background = new THREE.Color(0x1b1d22);
 
 	const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 100);
 	camera.position.set(0, 1, 3);
@@ -33,7 +37,8 @@ function setup(canvas)
 	const rim = new THREE.DirectionalLight(0xffffff, 0.6);
 	rim.position.set(0, 2, -4);
 	scene.add(rim);
-	scene.add(new THREE.GridHelper(4, 8, 0x444444, 0x333333));
+	if (!cssBackdrop)
+		scene.add(new THREE.GridHelper(4, 8, 0x444444, 0x333333));
 
 	const state = { renderer, scene, camera, controls, model: null };
 	states.set(canvas.id, state);

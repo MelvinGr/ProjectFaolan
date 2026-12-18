@@ -23,8 +23,9 @@ namespace Faolan.Web.Components.Pages
 
 		// Paper-doll equipment slots, arranged around the character preview in the AoC layout: Head centred above and
 		// Legs centred below, with armour columns flanking and a weapon/utility bar across the bottom.
-		private static readonly string[] LeftSlots = ["Neck", "Shoulder", "Cloak", "Chest", "Wrist"];
-		private static readonly string[] RightSlots = ["Hands", "Belt", "Boots", "Ring L", "Ring R"];
+		// The game's equipment window order: head above the figure, boots below, these two columns either side.
+		private static readonly string[] LeftSlots = ["Cloak", "Wrist", "Ring L", "Belt", "Legs"];
+		private static readonly string[] RightSlots = ["Neck", "Shoulder", "Hands", "Ring R", "Chest"];
 		private static readonly string[] WeaponSlots = ["Main Hand", "Off Hand", "Ranged", "Tokens", "Bag"];
 
 		// Which equipment slots are hidden from the 3D render (the per-slot paper-doll toggle). The animation

@@ -151,7 +151,7 @@
 				}
 			</div>
 			<div class="equip-center">
-				<canvas id="char-canvas"></canvas>
+				<canvas id="char-canvas" data-backdrop="css"></canvas>
 			</div>
 			<div class="equip-col right">
 				@foreach (var s in RightSlots)
@@ -159,7 +159,7 @@
 					@Slot(s)
 				}
 			</div>
-			@Slot("Legs", "center-slot bottom")
+			@Slot("Boots", "center-slot bottom")
 		</div>
 		<div class="equip-bottom">
 			@foreach (var s in WeaponSlots)

@@ -257,9 +257,14 @@
 
 
 .equip-grid {
+	background: linear-gradient(#2a2d2b, #1d201f);
+	border: 1px solid #3b3f3b;
+	border-radius: 4px;
+	box-shadow: inset 0 0 0 1px #0008, inset 0 0 24px #0009;
 	display: grid;
 	flex: 1;
 	gap: .55rem;
+	padding: .6rem;
 	grid-template-areas: ".  top  ." "left center right" ".  bot  .";
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	grid-template-rows: auto minmax(0, 1fr) auto;
@@ -285,11 +290,14 @@
 
 .center-slot.bottom { grid-area: bot; }
 
+/* The game's mossy green backdrop behind the figure, darkening to the edges and the floor. */
 .equip-center {
-	background: radial-gradient(120% 90% at 50% 35%, #1c3b38 0%, #0e1d22 70%, #0a1014 100%);
-	border: 1px solid #2c4a48;
-	border-radius: 6px;
-	box-shadow: inset 0 0 30px #000c;
+	background:
+		radial-gradient(70% 55% at 50% 40%, #6f7f3a55 0%, transparent 70%),
+		linear-gradient(#3d4a22 0%, #33401d 45%, #232d15 80%, #161c0f 100%);
+	border: 3px solid #3a3d3a;
+	border-radius: 3px;
+	box-shadow: inset 0 0 0 1px #000, inset 0 0 40px #000c, 0 0 0 1px #555a55;
 	min-width: 0;
 	overflow: hidden;
 	position: relative;
@@ -302,17 +310,19 @@
 	width: 100%;
 }
 
+/* Square stone tiles with a bevelled frame, as in the game's equipment window. */
 .slot {
 	align-items: center;
-	background: linear-gradient(#2b2d33, #202229);
-	border: 2px solid #4b4636;
-	border-radius: 5px;
-	box-shadow: inset 0 1px 0 #ffffff14, inset 0 0 10px #0008;
+	background: radial-gradient(circle at 50% 45%, #3c3f3e 0%, #262928 75%);
+	border: 3px solid;
+	border-color: #6a6f6a #303331 #262827 #5a5f5a;
+	border-radius: 3px;
+	box-shadow: 0 0 0 1px #000, inset 0 0 12px #000a;
 	display: flex;
 	flex: 0 0 auto;
-	height: 52px;
+	height: 60px;
 	justify-content: center;
-	width: 52px;
+	width: 60px;
 }
 
 .slot:hover { border-color: #b89544; }
@@ -328,8 +338,8 @@
 }
 
 .slot.filled {
-	background: linear-gradient(#3a3526, #2a2619);
-	border-color: #b89544;
+	background: radial-gradient(circle at 50% 45%, #4a4434 0%, #2a2619 80%);
+	border-color: #c9a85a #6b5626 #5a4820 #b89544;
 }
 
 .slot span.item {
@@ -357,13 +367,19 @@
 
 .slot.has-img span { display: none; }
 
-.slot.wide { width: 64px; }
+.slot.wide { width: 60px; }
 
+/* The weapon bar: a darker stone band under the window, apart from the armour slots. */
 .equip-bottom {
+	background: linear-gradient(#1c1e1d, #141615);
+	border: 1px solid #3b3f3b;
+	border-radius: 4px;
+	box-shadow: inset 0 0 0 1px #0008;
 	display: flex;
 	gap: .55rem;
 	justify-content: center;
-	padding-top: .6rem;
+	margin-top: .5rem;
+	padding: .5rem;
 }
 
 .weapon-toggle {
