@@ -62,6 +62,34 @@
 	font-size: .75rem;
 }
 
+.roster .char-search {
+	background: linear-gradient(var(--field), var(--field-2));
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	box-sizing: border-box;
+	color: var(--text);
+	font: inherit;
+	font-size: .85rem;
+	margin-bottom: .5rem;
+	padding: .4rem .55rem;
+	width: 100%;
+}
+
+.roster .char-search:focus {
+	border-color: var(--gold-dim);
+	outline: none;
+}
+
+.roster .search-none {
+	color: var(--muted);
+	font-size: .8rem;
+	margin: 0 0 .6rem;
+}
+
+.roster ul + h2 {
+	margin-top: .9rem;
+}
+
 .roster .warn {
 	color: var(--danger);
 	font-size: .8rem;

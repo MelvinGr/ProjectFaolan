@@ -1,5 +1,6 @@
 @page "/characters"
 @using Faolan.Core.Database
+@using Faolan.Core.Database.Tables
 @using Faolan.Web.Services
 @using Microsoft.EntityFrameworkCore
 @rendermode InteractiveServer
@@ -13,28 +14,44 @@
 
 <div class="viewer-page">
 <aside class="roster">
-	<h2>Characters</h2>
+	<h2>Find a character</h2>
+	@* Anyone can look up any character by name; only its owner sees the inventory or can save appearance edits. *@
+	<input class="char-search" type="search" placeholder="Character name…" maxlength="32" aria-label="Search characters by name"
+	       @bind="_search" @bind:event="oninput" @bind:after="Search"/>
+	@if (_searchResults != null)
+	{
+		@if (_searchResults.Count == 0)
+		{
+			<p class="search-none">No character named like that.</p>
+		}
+		else
+		{
+			<ul>
+				@foreach (var c in _searchResults)
+				{
+					@RosterEntry(c)
+				}
+			</ul>
+		}
+	}
+
+	<h2>@(_accountId != null
+		    ? "Your characters"
+		    : "Characters")</h2>
 	@if (_characters == null)
 	{
 		<p>Loading…</p>
 	}
 	else if (_characters.Count == 0)
 	{
-		<p>No characters in the database.</p>
+		<p>No characters yet.</p>
 	}
 	else
 	{
 		<ul>
 			@foreach (var c in _characters)
 			{
-				<li>
-					<button class="@(c.Id == _selected?.Id
-						               ? "sel"
-						               : "")" @onclick="() => Select(c)">
-						<strong>@c.Name</strong>
-						<span>@c.Race @c.Sex · @c.Class</span>
-					</button>
-				</li>
+				@RosterEntry(c)
 			}
 		</ul>
 	}
@@ -427,6 +444,17 @@
 </div>
 
 @code {
+
+	// One character in the roster or the search results: name, then race, sex and class.
+	private RenderFragment RosterEntry(Character c) =>
+		@<li>
+			<button class="@(c.Id == _selected?.Id
+				               ? "sel"
+				               : "")" @onclick="() => Select(c)">
+				<strong>@c.Name</strong>
+				<span>@c.Race @c.Sex · @c.Class</span>
+			</button>
+		</li>;
 
 	// Renders one item slot, equipment or bag: a 3D thumbnail filled in by JS, the item name as the fallback label or
 	// the placeholder label when empty, a stack-count badge, and the data-* attributes the JS tooltip reads on hover.
