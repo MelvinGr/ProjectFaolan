@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -22,8 +23,10 @@ namespace Faolan.Core.Rdb.Assets
 		public const uint RenderMeshType = 1010001;
 		public const uint SkeletonType = 1010002;
 
-		// palette signature -> chosen skeleton id, so the per-mesh scan only happens once per distinct palette.
-		private static readonly Dictionary<string, uint> _skeletonForPalette = [];
+		// palette signature -> chosen skeleton id, so the per-mesh scan only happens once per distinct palette. Concurrent:
+		// Faolan.Web builds several models at once (the rigged character beside its slot thumbnails), and a plain
+		// Dictionary written from two requests corrupts and then throws on every later read.
+		private static readonly ConcurrentDictionary<string, uint> _skeletonForPalette = new ConcurrentDictionary<string, uint>();
 
 		// id -> the skeleton's bone names (built once from every local 1010002), to find rigs covering a mesh palette.
 		private static Dictionary<uint, HashSet<string>>? _skeletonNames;
@@ -181,6 +184,15 @@ namespace Faolan.Core.Rdb.Assets
 							};
 						}
 					}
+				}
+
+				// Some worn pieces are rigid meshes with no skin of their own (the Violet Headgear bandana 720775). The glb
+				// carries a skeleton only when every part is skinned, so one rigid piece would leave the whole character
+				// unposable: bind each to the body bone nearest it instead, so it follows that bone.
+				for (var i = 0; i < all.Count; i++)
+				{
+					if (!all[i].IsSkinned && NearestBone(bodySkel, all[i]) is { } boneName)
+						all[i] = BindToBone(all[i], boneName);
 				}
 
 				var combined = new List<SkeletonReader.Bone>(bodySkel);
@@ -847,6 +859,20 @@ namespace Faolan.Core.Rdb.Assets
 
 			_skeletonForPalette[sig] = bestId;
 			return LoadSkeleton(rdb, bestId);
+		}
+
+		/// <summary>The skeleton bone whose bind position lies closest to a sub-mesh's vertex centroid.</summary>
+		private static string? NearestBone(IReadOnlyList<SkeletonReader.Bone> skeleton, RenderMeshReader.SubMesh s)
+		{
+			if (s.VertexCount == 0)
+				return null;
+
+			var c = Vector3.Zero;
+			for (var i = 0; i < s.VertexCount; i++)
+				c += new Vector3(s.Positions[i * 3], s.Positions[i * 3 + 1], s.Positions[i * 3 + 2]);
+			c /= s.VertexCount;
+
+			return skeleton.MinBy(b => Vector3.DistanceSquared(b.WorldPosition, c))?.Name;
 		}
 
 		// Make a static sub-mesh follow a single skeleton bone: bind every vertex 100% to that bone (palette slot 0). At
