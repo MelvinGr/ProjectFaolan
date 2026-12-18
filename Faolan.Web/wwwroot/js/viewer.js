@@ -361,8 +361,12 @@ export function stopAnimation(canvasId)
 	return null;
 }
 
+// The clip a character loads in: the game's standing idle, rather than the bind pose's T-stance.
+const DefaultClip = "movement_idle";
+
 // Populate a <select> with the skeleton's authentic clips (/api/animations) and wire it to play the chosen one. The
-// first option is "none" (bind pose). Rebuilt on each character select; JS owns the element (no Blazor round-trip).
+// first option is "none" (bind pose); the idle clip is selected and played when the list has it. Rebuilt on each
+// character select; JS owns the element (no Blazor round-trip).
 export async function buildAnimationControls(canvasId, selectId, skeleton)
 {
 	const sel = document.getElementById(selectId);
@@ -394,8 +398,12 @@ export async function buildAnimationControls(canvasId, selectId, skeleton)
 		sel.append(o);
 	}
 
-	sel.value = "0";
+	// Several clip names share one rdbname, so the option is picked by name, not by value.
+	const idle = clips.find(c => c.name === DefaultClip);
+	sel.selectedIndex = idle ? clips.indexOf(idle) + 1 : 0;
 	sel.onchange = () => playAnimation(canvasId, +sel.value);
+	if (idle)
+		await playAnimation(canvasId, idle.rdbname);
 }
 
 // Set one pose control to `deg` degrees (0 = rest). Driven by the per-joint sliders.
