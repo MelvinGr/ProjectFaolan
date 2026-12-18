@@ -4,6 +4,8 @@ using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
+using Faolan.Core.Rdb.Assets;
 using Faolan.Core.Extensions;
 using Faolan.Web.Services;
 using Microsoft.AspNetCore.Components;
@@ -311,7 +313,9 @@ namespace Faolan.Web.Components.Pages
 					// Build the per-joint pose sliders + the authentic-animation dropdown (in the floating pose Window; the
 					// Window components self-register their own drag), then render a 3D thumbnail into each equipped slot.
 					await _module.InvokeVoidAsync("buildPoseControls", "char-canvas", "pose-controls");
-					await _module.InvokeVoidAsync("buildAnimationControls", "char-canvas", "anim-select");
+					// A character stands in its own sex's idle, from that sex's clip set.
+					var female = _selected.Sex == Sex.Female;
+					await _module.InvokeVoidAsync("buildAnimationControls", "char-canvas", "anim-select", AnimationCatalog.PlayerSkeleton(female), AnimationCatalog.PlayerIdle(female));
 					await _module.InvokeVoidAsync("populateItemThumbs");
 				}
 				catch (JSDisconnectedException)

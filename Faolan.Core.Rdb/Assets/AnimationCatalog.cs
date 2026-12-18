@@ -74,47 +74,90 @@ namespace Faolan.Core.Rdb.Assets
 		}
 
 		/// <summary>
-		///     The named clips available for a skeleton, sorted by name and de-duplicated by name, since the master
-		///     lists a few clip aliases that share an rdbname. Empty when the master catalog or the skeleton entry is
-		///     unavailable.
+		///     The skeleton whose ANIMSYS set holds a player character's own clips: 30677 for a woman, 9612 for a man.
+		///     The shared player rig (<see cref="RdbAssetExtractor.HumanoidSkeletonId" />) lists only a small male
+		///     combat set in the master catalog; each sex's full set, its standing idle included, is its own ANIMSYS
+		///     record (1010511:12520 and 1010511:12465, twins of the plain-text 1010200 records).
+		/// </summary>
+		public static uint PlayerSkeleton(bool female)
+		{
+			return female
+				? 30677u
+				: 9612u;
+		}
+
+		/// <summary>
+		///     The clip a player character stands in when nothing else plays. The female set names it
+		///     <c>female_movement_idle</c>, the clip every female weapon-draw blends its legs over (<c>baseanim</c>);
+		///     the male set's is the plain <c>movement_idle</c>, with no <c>male_</c> twin.
+		/// </summary>
+		public static string PlayerIdle(bool female)
+		{
+			return female
+				? "female_movement_idle"
+				: "movement_idle";
+		}
+
+		/// <summary>
+		///     The named clips available for a skeleton, sorted by name and de-duplicated by name, since a set lists a
+		///     few clip aliases that share an rdbname. They come from the skeleton's entry in the master catalog and
+		///     from every other ANIMSYS record declared for that skeleton. Empty when none is readable.
 		/// </summary>
 		public static IReadOnlyList<ClipInfo> ListClips(RdbReader rdb, uint skeletonId)
 		{
 			return _clipsBySkeleton.GetOrAdd(skeletonId, sk =>
 			{
-				if (!rdb.TryGet(AnimSysType, MasterId, out var e) || !rdb.CanRead(e))
-					return [];
-
-				var lmxb = new Lmxb(rdb.ReadDecompressed(e));
-				var skText = sk.ToString();
-				foreach (var animsys in lmxb.Children(lmxb.Root()))
+				var skText = sk.ToString(CultureInfo.InvariantCulture);
+				var clips = new List<ClipInfo>();
+				var seen = new HashSet<string>();
+				foreach (var e in rdb.EntriesOfType(AnimSysType))
 				{
-					if (lmxb.Attrs(animsys).GetValueOrDefault("skeleton") != skText)
+					if (!rdb.CanRead(e))
 						continue;
 
-					var clips = new List<ClipInfo>();
-					var seen = new HashSet<string>();
-					foreach (var group in lmxb.Children(animsys))
+					Lmxb lmxb;
+					try
 					{
-						foreach (var node in lmxb.Children(group))
-						{
-							if (lmxb.Name(node) != "animation")
-								continue;
-
-							var a = lmxb.Attrs(node);
-							if (a.TryGetValue("name", out var name) && a.TryGetValue("rdbname", out var rdbText) && uint.TryParse(rdbText, out var rid) && seen.Add(name))
-							{
-								float.TryParse(a.GetValueOrDefault("duration"), CultureInfo.InvariantCulture, out var dur);
-								clips.Add(new ClipInfo(name, rid, dur));
-							}
-						}
+						lmxb = new Lmxb(rdb.ReadDecompressed(e));
+					}
+					catch
+					{
+						continue;
 					}
 
-					return clips.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
+					// The master's root holds one animsys per skeleton; every other record is one animsys itself.
+					var root = lmxb.Root();
+					var sets = e.Id == MasterId
+						? lmxb.Children(root)
+						: [root];
+					foreach (var animsys in sets)
+					{
+						if (lmxb.Attrs(animsys).GetValueOrDefault("skeleton") == skText)
+							Collect(lmxb, animsys, clips, seen);
+					}
 				}
 
-				return [];
+				return clips.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
 			});
+		}
+
+		private static void Collect(Lmxb lmxb, Lmxb.Node animsys, List<ClipInfo> clips, HashSet<string> seen)
+		{
+			foreach (var group in lmxb.Children(animsys))
+			{
+				foreach (var node in lmxb.Children(group))
+				{
+					if (lmxb.Name(node) != "animation")
+						continue;
+
+					var a = lmxb.Attrs(node);
+					if (a.TryGetValue("name", out var name) && a.TryGetValue("rdbname", out var rdbText) && uint.TryParse(rdbText, out var rid) && seen.Add(name))
+					{
+						float.TryParse(a.GetValueOrDefault("duration"), CultureInfo.InvariantCulture, out var dur);
+						clips.Add(new ClipInfo(name, rid, dur));
+					}
+				}
+			}
 		}
 
 		/// <summary>
