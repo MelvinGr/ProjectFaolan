@@ -507,7 +507,7 @@ namespace Faolan.Core.Rdb.Assets
 				// alike. An authored normal is kept per vertex rather than per welded representative: it is already the
 				// same on the split copies of one point, and where it is not (the inside of the mouth) the split is
 				// deliberate.
-				var authored = UseAuthoredNormals(subs[si], acc, rep);
+				var authored = UseAuthoredNormals(subs[si]);
 				var n = new float[pos.Length];
 				for (var i = 0; i < pos.Length / 3; i++)
 				{
@@ -567,27 +567,48 @@ namespace Faolan.Core.Rdb.Assets
 
 		/// <summary>
 		///     Whether a sub-mesh's stored normals are its exporter's: a skinned part whose UBYTE4N NORMAL agrees with
-		///     the welded smooth normal on most vertices (median dot at least 0.9; a body and head measure 0.99). Props
-		///     and parts whose stored normal is something else keep the welded normal.
+		///     the faces around each vertex on most vertices (median dot at least 0.9). Props and parts whose stored
+		///     normal is something else keep the welded normal.
 		/// </summary>
-		private static bool UseAuthoredNormals(RenderMeshReader.SubMesh sub, float[] acc, int[] rep)
+		private static bool UseAuthoredNormals(RenderMeshReader.SubMesh sub)
 		{
 			if (!sub.IsSkinned || sub.Normals is not { } n || n.Length != sub.Positions.Length || n.Length == 0)
 				return false;
 
-			var dots = new float[n.Length / 3];
-			for (var i = 0; i < dots.Length; i++)
+			// Each stored normal is compared with the faces that use that very vertex, not with the sum welded by
+			// position. Double-sided cloth puts an outer and an inner layer over the same positions (the Faded Blue Vest,
+			// 295667): welding sums their opposite faces to about nothing, which rejected its correct stored normals and
+			// left the cancelled sums to fall back to straight up, lighting the vest grey with a black patch.
+			var own = new float[n.Length];
+			var (pos, idx) = (sub.Positions, sub.Indices);
+			for (var t = 0; t + 2 < idx.Length; t += 3)
 			{
-				var r = rep[i];
-				float ax = acc[r * 3], ay = acc[r * 3 + 1], az = acc[r * 3 + 2];
-				float la = MathF.Sqrt(ax * ax + ay * ay + az * az), ln = MathF.Sqrt(n[i * 3] * n[i * 3] + n[i * 3 + 1] * n[i * 3 + 1] + n[i * 3 + 2] * n[i * 3 + 2]);
-				dots[i] = la > 1e-8f && ln > 1e-8f
-					? (ax * n[i * 3] + ay * n[i * 3 + 1] + az * n[i * 3 + 2]) / (la * ln)
-					: 0f;
+				int a = idx[t], b = idx[t + 1], c = idx[t + 2];
+				float ex1 = pos[b * 3] - pos[a * 3], ey1 = pos[b * 3 + 1] - pos[a * 3 + 1], ez1 = pos[b * 3 + 2] - pos[a * 3 + 2];
+				float ex2 = pos[c * 3] - pos[a * 3], ey2 = pos[c * 3 + 1] - pos[a * 3 + 1], ez2 = pos[c * 3 + 2] - pos[a * 3 + 2];
+				float nx = ey1 * ez2 - ez1 * ey2, ny = ez1 * ex2 - ex1 * ez2, nz = ex1 * ey2 - ey1 * ex2;
+				foreach (var v in (ReadOnlySpan<int>)[a, b, c])
+				{
+					own[v * 3] += nx;
+					own[v * 3 + 1] += ny;
+					own[v * 3 + 2] += nz;
+				}
 			}
 
-			Array.Sort(dots);
-			return dots[dots.Length / 2] >= 0.9f;
+			var dots = new List<float>(n.Length / 3);
+			for (var i = 0; i < n.Length / 3; i++)
+			{
+				float ax = own[i * 3], ay = own[i * 3 + 1], az = own[i * 3 + 2];
+				float la = MathF.Sqrt(ax * ax + ay * ay + az * az), ln = MathF.Sqrt(n[i * 3] * n[i * 3] + n[i * 3 + 1] * n[i * 3 + 1] + n[i * 3 + 2] * n[i * 3 + 2]);
+				if (la > 1e-8f && ln > 1e-8f)
+					dots.Add((ax * n[i * 3] + ay * n[i * 3 + 1] + az * n[i * 3 + 2]) / (la * ln));
+			}
+
+			if (dots.Count == 0)
+				return false;
+
+			dots.Sort();
+			return dots[dots.Count / 2] >= 0.9f;
 		}
 
 		/// <summary>The welded vertices (representatives) on an edge used by exactly one triangle.</summary>
