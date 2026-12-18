@@ -13,8 +13,15 @@ namespace Faolan.Core.Rdb.Assets
 	///     The worn mesh is not the item's look-id (template offset 16 is a dye/appearance grouping that happens to
 	///     collide with unrelated resource ids). It is carried by field-id 9 inside the item template's trailing binary
 	///     sub-record: a byte-packed <c>... 09 00 00 00 &lt;meshIndexId u32&gt; ...</c> entry whose value resolves to a
-	///     MESHINDEXFILE (type 1010030) under <c>items\armor</c>. An item carries a field-9 entry per sex variant (plus any
-	///     gender-neutral pieces), so the caller filters by the character's sex via the mesh path.
+	///     MESHINDEXFILE (type 1010030). An item carries a field-9 entry per sex variant (plus any gender-neutral pieces),
+	///     so the caller filters by the character's sex via the mesh path.
+	///     <para>
+	///         The mesh's folder is not a filter. Most worn meshes are exported under <c>items\armor</c>, but outfits
+	///         also come from <c>items\social_npc</c> (the Faded Blue Vest 873941 is the pirate-sailor set 740315 /
+	///         295667), <c>items\social</c>, <c>items\weapon</c> (quivers), <c>items\underwear</c> and a few artists'
+	///         own folders. Across all 10,566 decryptable item templates every field-9 value that resolves to a
+	///         MESHINDEXFILE is such an item mesh; 453 items have only non-<c>armor</c> ones.
+	///     </para>
 	///     <para>
 	///         The client reads the same template, so this is authoritative, and it is fully offline: no login cache,
 	///         Preview.bin or live client is involved, and any character's real gear renders from faolan.db alone.
@@ -64,7 +71,7 @@ namespace Faolan.Core.Rdb.Assets
 				}
 
 				var src = mesh.SourceFile;
-				if (src == null || !src.Replace('/', '\\').ToLowerInvariant().Contains(@"items\armor"))
+				if (src == null)
 					continue;
 
 				result.Add(new WornMesh(meshId, src, mesh.Skinned));
