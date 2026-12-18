@@ -11,6 +11,7 @@ using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Codecs.Text;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Rdb;
+using Faolan.GameServer.Wire;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
 
@@ -594,9 +595,10 @@ namespace Faolan.GameServer.Combat
 		///         <c>CombatService.ReseedFromMaxStats</c> - that one is for a level change, where full pools are correct.
 		///     </para>
 		///     <para>
-		///         Nothing is pushed to the client. Retail's post-equip <c>0x96B8DC59</c> does carry the current pools
-		///         (<c>0x001B</c>, <c>0x01F8</c>, <c>0x01FA</c>, never a max - a level-up is the contrary case, with all
-		///         six), but the pool values here are wrong at the source, and emitting them makes the HUD render a mana
+		///         Nothing is pushed to the client except a current the shrink clamped down, which regen would never
+		///         restate since the pool is then at the server's max. Retail's post-equip <c>0x96B8DC59</c> does
+		///         carry the current pools (<c>0x001B</c>, <c>0x01F8</c>, <c>0x01FA</c>, never a max - a level-up is the
+		///         contrary case, with all six), but the pool values here are wrong at the source, and emitting them makes the HUD render a mana
 		///         bar an Assassin should not have. The recompute is the whole job until the values are right; there is
 		///         more detail at the call site.
 		///     </para>
@@ -616,9 +618,28 @@ namespace Faolan.GameServer.Combat
 			// Recompute the derived live fields off the new aggregate - max pools (which clamps current when a max
 			// shrinks), magic damage, the regen rates. The returned change list is deliberately discarded: it is what a
 			// buff change would push, and retail's post-equip update carries none of it.
+			var before = entity.Vitals is { } v ? (v.Health, v.Stamina, v.Mana) : default;
 			await _buffStats.Sync(entity);
 
-			// Nothing is pushed to the client here, on purpose - the internal recompute above is the whole job.
+			// A pool the shrink clamped is the one current that has to be told: regen never pushes a pool that is
+			// already at the server's max, so without this the client keeps the pre-clamp value for good (stamina
+			// sitting at 388 against a server max of 384). Only the lowered pools go out, which keeps the mana problem
+			// below out of it - an Assassin's unchanged mana is never restated.
+			if (entity.Vitals is { } after)
+			{
+				var clamped = new CharacterStatBlock();
+				if (after.Health < before.Health)
+					clamped.Set(CharacterStatId.HealthCurrent, after.Health);
+				if (after.Stamina < before.Stamina)
+					clamped.Set(CharacterStatId.StaminaCurrent, after.Stamina);
+				if (after.Mana < before.Mana)
+					clamped.Set(CharacterStatId.ManaCurrent, after.Mana);
+
+				if (clamped.Records.Count > 0)
+					await GameWire.SendStatUpdate(client, clamped, character.Id);
+			}
+
+			// Beyond a clamp, nothing is pushed to the client here, on purpose - the internal recompute is the job.
 			//
 			// Retail does send the current pools after an equip (0x001B, 0x01F8, 0x01FA, never a max - the client
 			// derives the max from the item itself). That is not done yet, because the values that would be sent are
