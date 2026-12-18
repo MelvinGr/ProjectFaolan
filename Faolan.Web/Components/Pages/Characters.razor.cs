@@ -46,6 +46,8 @@ namespace Faolan.Web.Components.Pages
 		private IReadOnlyList<(string Name, byte Level, float Range, float SplashDamage)> _spells = [];
 
 		private List<Character>? _characters;
+		private List<Character>? _searchResults;
+		private string _search = "";
 		private bool _ownsSelected;
 		private bool _refreshThumbs;
 		private int _eArm, _eChest, _eBosom, _eStomach, _eArse, _eThigh, _eLeg;
@@ -87,8 +89,9 @@ namespace Faolan.Web.Components.Pages
 					_weapons = await JS.InvokeAsync<IJSObjectReference>("import", "./js/weapons.js");
 					await _module.InvokeVoidAsync("initItemTooltips");
 
-					// Deep-link: ?char=<id> auto-loads that character once the viewer module is ready.
-					if (CharId is { } id && _characters?.FirstOrDefault(c => c.Id == id) is { } c)
+					// Deep-link: ?char=<id> auto-loads that character once the viewer module is ready - any character, so
+					// a player can share a link to theirs.
+					if (CharId is { } id && (_characters?.FirstOrDefault(c => c.Id == id) ?? await FindCharacter((uint)id)) is { } c)
 						await Select(c);
 				}
 
@@ -129,6 +132,51 @@ namespace Faolan.Web.Components.Pages
 
 			// Order by creation date client-side: SQLite can't ORDER BY a DateTimeOffset column.
 			_characters = (await query.ToListAsync()).OrderBy(c => c.CreationDate).ToList();
+		}
+
+		/// <summary>The most characters one search lists.</summary>
+		private const int SearchLimit = 25;
+
+		/// <summary>
+		///     Lists the characters whose name contains the search text (SQLite's LIKE: case-insensitive for ASCII),
+		///     exact and leading matches first. Two characters minimum, so one keystroke does not list the realm.
+		/// </summary>
+		/// <remarks>
+		///     The ranking runs in the query, before the limit, so an exact name is never among the rows left unfetched.
+		///     It runs on every keystroke: a reply for text the box no longer holds is dropped, so a slow earlier query
+		///     cannot replace a newer one's results.
+		/// </remarks>
+		private async Task Search()
+		{
+			var text = _search.Trim();
+			if (text.Length < 2)
+			{
+				_searchResults = null;
+				return;
+			}
+
+			var escaped = text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+			var contains = "%" + escaped + "%";
+			var leading = escaped + "%";
+			await using var db = await DbFactory.CreateDbContextAsync();
+			var found = await db.Characters.AsNoTracking()
+				.Where(c => c.Name != null && c.Name != "" && EF.Functions.Like(c.Name, contains, @"\"))
+				.OrderBy(c => EF.Functions.Like(c.Name!, escaped, @"\")
+					? 0
+					: EF.Functions.Like(c.Name!, leading, @"\")
+						? 1
+						: 2)
+				.ThenBy(c => c.Name!.ToLower())
+				.Take(SearchLimit)
+				.ToListAsync();
+			if (_search.Trim() == text)
+				_searchResults = found;
+		}
+
+		private async Task<Character?> FindCharacter(uint id)
+		{
+			await using var db = await DbFactory.CreateDbContextAsync();
+			return await db.Characters.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id && c.Name != null && c.Name != "");
 		}
 
 		private string BuildPreviewUrl()
@@ -294,7 +342,8 @@ namespace Faolan.Web.Components.Pages
 		// Persist the current edit state to the character (direct server-side service call - no open write endpoint).
 		private void SaveEdit()
 		{
-			if (_selected == null)
+			// The Save button is only rendered for the owner; this keeps the rule even for an event the page did not offer.
+			if (_selected == null || !_ownsSelected)
 				return;
 
 			var refs = new[] { _eHairStyle, _eHairColor, _eEyes, _eSkin, _eBodyTat, _eFaceTat }.Where(s => !string.IsNullOrEmpty(s)).ToList();
@@ -309,8 +358,15 @@ namespace Faolan.Web.Components.Pages
 			_selected = c;
 			_ownsSelected = _accountId is { } aid && c.AccountId == aid;
 			_hiddenSlots.Clear();
+			// Start from what the player hides in game: the helmet and cloak hide switches of their vanity mask.
+			if ((c.VanityShownMask & (1u << Character.VanityFilterHideHelmetSlot)) != 0)
+				_hiddenSlots.Add("Head");
+			if ((c.VanityShownMask & (1u << Character.VanityFilterHideCloakSlot)) != 0)
+				_hiddenSlots.Add("Cloak");
 			_equipment = Models.Equipment(c.Id);
-			_inventory = Models.Inventory(c.Id);
+			_inventory = _ownsSelected
+				? Models.Inventory(c.Id)
+				: [];
 			// Open on the first tab that actually has items (most characters only carry Normal).
 			_invTab = InvTabs.FirstOrDefault(t => _inventory.Any(i => i.Tab == t)) ?? "Normal";
 			_invPage = 0;
