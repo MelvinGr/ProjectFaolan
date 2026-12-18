@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Faolan.Core.Extensions;
 
 namespace Faolan.Core.Rdb.Assets
@@ -42,16 +43,17 @@ namespace Faolan.Core.Rdb.Assets
 			_replacements = replacements;
 		}
 
-		/// <summary>Reads both tables; null when the defaults table is unreadable.</summary>
-		public static HairReplacementTable? Load(RdbReader rdb)
+		/// <summary>Reads both tables, which every client install ships.</summary>
+		/// <exception cref="InvalidDataException">Either table is missing or unreadable.</exception>
+		public static HairReplacementTable Load(RdbReader rdb)
 		{
 			if (!rdb.TryGet(DefaultsType, 0, out var de) || !rdb.CanRead(de))
-				return null;
+				throw new InvalidDataException($"the hair-type defaults table {DefaultsType}:0 is missing or unreadable");
 
-			var replacements = rdb.TryGet(ReplacementsType, 0, out var re) && rdb.CanRead(re)
-				? rdb.ReadDecompressed(re)
-				: null;
-			return Parse(rdb.ReadDecompressed(de), replacements);
+			if (!rdb.TryGet(ReplacementsType, 0, out var re) || !rdb.CanRead(re))
+				throw new InvalidDataException($"the hair replacement table {ReplacementsType}:0 is missing or unreadable");
+
+			return Parse(rdb.ReadDecompressed(de), rdb.ReadDecompressed(re));
 		}
 
 		/// <summary>Parses the two decompressed records, each with its 12-byte RDB-Id header.</summary>

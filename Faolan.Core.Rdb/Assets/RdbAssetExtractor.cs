@@ -977,7 +977,7 @@ namespace Faolan.Core.Rdb.Assets
 		}
 
 		/// <summary>The main-chain bone whose bind position lies closest to a sub-mesh's vertex centroid.</summary>
-		private static string? NearestBone(IReadOnlyList<SkeletonReader.Bone> skeleton, RenderMeshReader.SubMesh s)
+		internal static string? NearestBone(IReadOnlyList<SkeletonReader.Bone> skeleton, RenderMeshReader.SubMesh s)
 		{
 			if (s.VertexCount == 0)
 				return null;

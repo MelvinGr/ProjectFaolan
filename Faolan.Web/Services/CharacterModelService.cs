@@ -15,6 +15,7 @@ using Faolan.Core.Rdb.Assets;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
 
 namespace Faolan.Web.Services
@@ -93,6 +94,7 @@ namespace Faolan.Web.Services
 		private readonly IDbContextFactory<DatabaseContext> _dbFactory;
 		private readonly IMemoryCache _cache;
 		private readonly Lock _gate = new Lock();
+		private readonly ILogger<CharacterModelService> _logger;
 		private readonly string _rdbDir;
 		private readonly string? _cdnUrl;
 
@@ -103,9 +105,10 @@ namespace Faolan.Web.Services
 
 		public bool RdbAvailable => Directory.Exists(_rdbDir) && File.Exists(Path.Combine(_rdbDir, "le.idx"));
 
-		public CharacterModelService(IConfiguration config, IDbContextFactory<DatabaseContext> dbFactory, IMemoryCache cache)
+		public CharacterModelService(IConfiguration config, IDbContextFactory<DatabaseContext> dbFactory, IMemoryCache cache, ILogger<CharacterModelService> logger)
 		{
 			_dbFactory = dbFactory;
+			_logger = logger;
 			_cache = cache;
 			_rdbDir = config.ContentRdbDir is { Length: > 0 } dir
 				? dir
@@ -661,11 +664,22 @@ namespace Faolan.Web.Services
 				!ItemTemplateProperties.Parse(template.AsSpan(12)).Fields.TryGetValue(HairTypeStat, out var hairType))
 				return hair;
 
-			// Loaded once; a racing second load builds the same table.
-			_hairTable ??= HairReplacementTable.Load(rdb);
-			return _hairTable == null
-				? hair
-				: _hairTable.Resolve(hairType, hair);
+			// Loaded once; a racing second load builds the same table. Without the tables the hair is drawn through the
+			// head gear, so that is logged rather than passed over.
+			if (_hairTable == null)
+			{
+				try
+				{
+					_hairTable = HairReplacementTable.Load(rdb);
+				}
+				catch (InvalidDataException ex)
+				{
+					_logger.LogWarning(ex, "Hair under head gear is not applied for character {CharacterId}: {Reason}", characterId, ex.Message);
+					return hair;
+				}
+			}
+
+			return _hairTable.Resolve(hairType, hair);
 		}
 
 		/// <summary>Item stat 47, <c>hairtype</c>: which hair-replacement row a head item applies.</summary>
