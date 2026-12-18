@@ -66,10 +66,36 @@ player who wants the DX10 client:
 { "Server": "play.example.org:7010", "DirectX10": true }
 ```
 
+## Passwords
+
+A client sends its password encrypted to the login server's DH public key, which the exe embeds
+([01-crypto.md](../protocol/01-crypto.md)). Retail's client carries Funcom's key, which a Faolan server cannot decrypt,
+so a server without `Server:PrivateKey` accepts every login on its account name alone: anyone who types another
+player's account name is in. A public server needs the key:
+
+1. `dotnet run --project Faolan -- --generate-login-key` prints a keypair. The private half goes into the server's
+   `Server:PrivateKey` (in `faolan.user.json`, never committed); restart the server.
+2. Build the exe with the public half:
+
+   ```powershell
+   dotnet publish Faolan.Play -c Release -r win-x64 -p:PlayFaolanServer=play.example.org:7010 -p:PlayFaolanLoginKey=<public key> -o publish
+   ```
+
+With a key, the exe being launched is the one file of the mirror that is a copy rather than a link: the copy carries
+the server's public key in its key slot (`ClientLoginKeySlot`, the same edit `Faolan.ClientLauncher --patch-login`
+makes), while the install's exe keeps Funcom's, so retail play is unaffected. The copy costs about 30 MB; it is
+remade after a Steam update, and replaced by a link again in a build without a key. `"LoginKey"` in
+`PlayFaolan.json` sets or replaces the key, so a rotated key needs no new build.
+
+Once the server holds a key it refuses every client without the matching one: the operator's own development clients
+need `Faolan.ClientLauncher --patch-login`, and players need the exe built with the new public key.
+
+A failed login counts towards the throttle (5 per account name in 15 minutes, `LoginThrottle`) whether the password
+was wrong or the account did not exist yet, so a player who tries to log in before registering can find the right
+password refused for a while. The throttle is in memory, and a server restart clears it.
+
 ## Limits
 
 - Windows only. A Linux player running the game under Proton would need the mirror built with the Wine prefix's
   tools; use `Faolan.ClientLauncher` there.
-- No password check: the launcher leaves the exe alone, so the client keeps retail's login key and the server must
-  run without `Server:PrivateKey` (it then accepts every client on its account name).
 - The CDN keys stay retail's. The client fetches streamed content from them as it does when playing retail.

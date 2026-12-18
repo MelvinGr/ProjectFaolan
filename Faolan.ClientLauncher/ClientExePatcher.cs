@@ -24,10 +24,6 @@ namespace Faolan.ClientLauncher
 		// null-terminated in a fixed 73-byte region (offset 0x1C4D4C0). See memory client_launcher_notes_url.
 		private static readonly byte[] OriginalNotesUrl = "http://msgs.ageofconan.com/launchernotes2.php?UniverseName=%s&Language=%s"u8.ToArray();
 
-		// The DH prime, as the exe stores it. NOT a patch target - it is the one OTHER 256-char hex string in the
-		// file, and the key slot is found by excluding it.
-		private static byte[] Prime => Encoding.ASCII.GetBytes(ClientLoginEncryption.PrimeHex);
-
 		public enum Result
 		{
 			Patched, // the key slot held some other key and was rewritten
@@ -65,33 +61,20 @@ namespace Faolan.ClientLauncher
 			return Result.Patched;
 		}
 
-		// Writes `newBytes` into every DH public-key slot in the exe.
-		//
-		// The slot is found by shape, never by the value retail ships: searching for retail's key would let an exe be
-		// patched exactly once, because after that it carries the server's key, so a second patch - which is what
-		// rotating the server key needs (`--generate-login-key`) - would find nothing and report NotFound.
-		//
-		// The shape is exact and read off the file: a NUL-delimited run of exactly 256 ASCII hex characters. There
-		// are precisely two such runs in AgeOfConan.exe (and in AgeOfConanDX10.exe) - the public key at 0x01bf6c18 and
-		// the DH prime 0x108 bytes after it - so "the 256-hex string that is not the prime" names the key slot whatever
-		// value is currently in it. Excluding the prime is the part that matters: it is the same width and the same
-		// alphabet, and overwriting it would break the handshake for every client, patched or not.
+		/// <summary>Writes <paramref name="newBytes" /> into the exe's DH public-key slot (<see cref="ClientLoginKeySlot" />).</summary>
 		public static Result PatchPublicKey(string exePath, byte[] newBytes)
 		{
 			var bytes = File.ReadAllBytes(exePath);
-			var slots = PublicKeySlots(bytes);
-			if (slots.Count == 0)
-				return Result.NotFound;
-
-			if (slots.All(at => bytes.AsSpan(at, newBytes.Length).SequenceEqual(newBytes)))
-				return Result.AlreadyDone;
-
-			foreach (var at in slots)
-				newBytes.CopyTo(bytes, at);
-
-			File.WriteAllBytes(exePath, bytes);
-
-			return Result.Patched;
+			switch (ClientLoginKeySlot.Write(bytes, newBytes))
+			{
+				case ClientLoginKeySlot.WriteResult.NoSlot:
+					return Result.NotFound;
+				case ClientLoginKeySlot.WriteResult.AlreadyThere:
+					return Result.AlreadyDone;
+				default:
+					File.WriteAllBytes(exePath, bytes);
+					return Result.Patched;
+			}
 		}
 
 		/// <summary>
@@ -142,36 +125,6 @@ namespace Faolan.ClientLauncher
 			}
 
 			return Result.NotFound;
-		}
-
-		// Every offset holding a DH public key: a maximal run of exactly PublicHexLength ASCII hex characters, NUL on
-		// both sides, that is not the prime.
-		private static List<int> PublicKeySlots(byte[] bytes)
-		{
-			var slots = new List<int>();
-			var prime = Prime;
-			for (var i = 0; i < bytes.Length; i++)
-			{
-				if (!IsHex(bytes[i]))
-					continue;
-
-				var start = i;
-				while (i < bytes.Length && IsHex(bytes[i]))
-					i++;
-
-				if (i - start != ClientLoginEncryption.PublicHexLength || start == 0 || bytes[start - 1] != 0 || i >= bytes.Length || bytes[i] != 0)
-					continue;
-
-				if (!bytes.AsSpan(start, prime.Length).SequenceEqual(prime))
-					slots.Add(start);
-			}
-
-			return slots;
-		}
-
-		private static bool IsHex(byte b)
-		{
-			return b is >= (byte)'0' and <= (byte)'9' or >= (byte)'a' and <= (byte)'f' or >= (byte)'A' and <= (byte)'F';
 		}
 
 		// A launcher-notes replacement is valid when it matches the client's fixed format contract: http:// only (the

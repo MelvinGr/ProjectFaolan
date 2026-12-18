@@ -630,6 +630,7 @@ Build it with your server's address and hand it out:
 dotnet publish Faolan.Play -c Release -r win-x64 -p:PlayFaolanServer=play.example.org:7010 -o publish
 ```
 
+Add `-p:PlayFaolanLoginKey=<public key>` when the server sets `Server:PrivateKey`, so players' passwords are checked.
 See `docs/tooling/play-faolan.md` for how it works and what the publish needs.
 
 ## Rebuild the game database

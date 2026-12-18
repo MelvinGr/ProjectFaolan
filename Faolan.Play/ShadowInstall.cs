@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.Versioning;
+using System.Text;
 using System.Text.RegularExpressions;
+using Faolan.Core.Crypt;
 
 namespace Faolan.Play
 {
@@ -31,6 +33,13 @@ namespace Faolan.Play
 	///         creates or replaces (its log, <c>shader.cache.local</c>) lands here instead, and is kept while it is newer
 	///         than the install's copy.
 	///     </para>
+	///     <para>
+	///         With a login key, the client exe being launched is the one file that is a copy rather than a link: the copy
+	///         carries the server's DH public key (<see cref="ClientLoginKeySlot" />), so the server can decrypt the login
+	///         block and check the password, while the install's exe keeps retail's key. The copy is remade when the
+	///         install's exe is newer (a Steam update), and is replaced by a link again once there is no key. The other
+	///         exe stays a link.
+	///     </para>
 	/// </remarks>
 	[SupportedOSPlatform("windows")]
 	internal sealed class ShadowInstall(string gameDir, Action<string> log)
@@ -40,6 +49,9 @@ namespace Faolan.Play
 
 		public const string ConfigName = "LocalConfig.xml";
 
+		/// <summary>The client exes: a launched one may be a patched copy, so neither follows the keep-newer rule.</summary>
+		private static readonly string[] ClientExeNames = ["AgeOfConan.exe", "AgeOfConanDX10.exe"];
+
 		private static readonly Regex UniverseAddrTag = new("(<UniverseAddr>)(.*?)(</UniverseAddr>)", RegexOptions.Singleline);
 
 		public string Folder { get; } = Path.Combine(gameDir, FolderName);
@@ -48,7 +60,9 @@ namespace Faolan.Play
 		///     Brings the mirror up to date with the install and writes its <c>LocalConfig.xml</c> pointing at
 		///     <paramref name="universeAddr" />.
 		/// </summary>
-		public void Refresh(string universeAddr)
+		/// <param name="clientExe">The exe about to be launched.</param>
+		/// <param name="loginKey">The server's DH public key to patch into that exe's copy, or null for none.</param>
+		public void Refresh(string universeAddr, string clientExe, string? loginKey)
 		{
 			Directory.CreateDirectory(Folder);
 
@@ -61,10 +75,13 @@ namespace Faolan.Play
 
 				mirrored.Add(entry.Name);
 				var link = Path.Combine(Folder, entry.Name);
+				var isClientExe = ClientExeNames.Contains(entry.Name, StringComparer.OrdinalIgnoreCase);
 				if (entry is DirectoryInfo)
 					MirrorDirectory(link, entry.FullName);
+				else if (loginKey != null && entry.Name.Equals(clientExe, StringComparison.OrdinalIgnoreCase))
+					PatchedCopy(link, entry.FullName, loginKey);
 				else
-					MirrorFile(link, entry.FullName);
+					MirrorFile(link, entry.FullName, !isClientExe);
 			}
 
 			// A junction whose directory left the install would dangle; files of our own are left alone, since the client
@@ -115,7 +132,7 @@ namespace Faolan.Play
 			NativeLinks.CreateJunction(link, target);
 		}
 
-		private void MirrorFile(string link, string target)
+		private void MirrorFile(string link, string target, bool keepNewer)
 		{
 			if (Directory.Exists(link))
 			{
@@ -130,7 +147,7 @@ namespace Faolan.Play
 
 				// The client replaces some files rather than rewriting them (its log, shader.cache.local), so its newer
 				// copy here is its own state, not a stale link: keep it. A Steam update leaves the install's copy newer.
-				if (File.GetLastWriteTimeUtc(link) > File.GetLastWriteTimeUtc(target))
+				if (keepNewer && File.GetLastWriteTimeUtc(link) > File.GetLastWriteTimeUtc(target))
 					return;
 
 				try
@@ -150,6 +167,43 @@ namespace Faolan.Play
 			}
 
 			NativeLinks.CreateHardLink(link, target);
+		}
+
+		/// <summary>
+		///     Makes <paramref name="copy" /> the install's exe with <paramref name="loginKey" /> in its key slot.
+		/// </summary>
+		/// <remarks>
+		///     The copy keeps the install's timestamp until the key is written, so a copy older than the install's exe
+		///     predates a Steam update and is remade. The client is not running at this point (Program checks), so the
+		///     file can be replaced.
+		/// </remarks>
+		private void PatchedCopy(string copy, string exe, string loginKey)
+		{
+			if (File.Exists(copy) && (NativeLinks.IsSameFile(copy, exe) || File.GetLastWriteTimeUtc(exe) > File.GetLastWriteTimeUtc(copy)))
+				File.Delete(copy);
+
+			if (!File.Exists(copy))
+			{
+				log($"copying {Path.GetFileName(exe)} to patch the login key");
+				File.Copy(exe, copy);
+			}
+
+			var bytes = File.ReadAllBytes(copy);
+			switch (ClientLoginKeySlot.Write(bytes, Encoding.ASCII.GetBytes(loginKey)))
+			{
+				case ClientLoginKeySlot.WriteResult.NoSlot:
+				{
+					File.Delete(copy);
+					throw new PlayException($"This version of {Path.GetFileName(exe)} has no login key to replace, so it cannot log in to this server with a password.");
+				}
+
+				case ClientLoginKeySlot.WriteResult.Written:
+				{
+					File.WriteAllBytes(copy, bytes);
+					log("login key patched");
+					break;
+				}
+			}
 		}
 
 		private void WriteConfig(string universeAddr)

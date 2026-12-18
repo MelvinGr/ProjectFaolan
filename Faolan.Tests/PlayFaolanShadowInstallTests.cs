@@ -1,6 +1,8 @@
 extern alias play;
 using System;
 using System.IO;
+using System.Text;
+using Faolan.Core.Crypt;
 using play::Faolan.Play;
 using Xunit;
 
@@ -143,11 +145,74 @@ namespace Faolan.Tests
 			Assert.Contains("patch2.example", config);
 		}
 
-		private ShadowInstall Refresh(string server = "play.example:7010")
+		[Fact]
+		public void ALoginKeyIsPatchedIntoACopyOfTheExeOnly()
+		{
+			Assert.SkipUnless(OperatingSystem.IsWindows(), "hard links and junctions are the Windows launcher's");
+
+			File.WriteAllBytes(Path.Combine(_game, "AgeOfConan.exe"), ExeWithKey('1'));
+			var shadow = Refresh(loginKey: Key('a'));
+
+			var copy = File.ReadAllBytes(Path.Combine(shadow.Folder, "AgeOfConan.exe"));
+			Assert.Equal(ExeWithKey('a'), copy);
+			Assert.Equal(ExeWithKey('1'), File.ReadAllBytes(Path.Combine(_game, "AgeOfConan.exe")));
+		}
+
+		[Fact]
+		public void TheExeIsALinkAgainOnceThereIsNoLoginKey()
+		{
+			Assert.SkipUnless(OperatingSystem.IsWindows(), "hard links and junctions are the Windows launcher's");
+
+			File.WriteAllBytes(Path.Combine(_game, "AgeOfConan.exe"), ExeWithKey('1'));
+			Refresh(loginKey: Key('a'));
+			var shadow = Refresh();
+
+			Assert.Equal(ExeWithKey('1'), File.ReadAllBytes(Path.Combine(shadow.Folder, "AgeOfConan.exe")));
+		}
+
+		[Fact]
+		public void TheCopyIsRemadeAfterASteamUpdate()
+		{
+			Assert.SkipUnless(OperatingSystem.IsWindows(), "hard links and junctions are the Windows launcher's");
+
+			var exe = Path.Combine(_game, "AgeOfConan.exe");
+			File.WriteAllBytes(exe, ExeWithKey('1'));
+			File.SetLastWriteTimeUtc(exe, DateTime.UtcNow.AddHours(-1));
+			var shadow = Refresh(loginKey: Key('a'));
+
+			// The update writes a new exe, retail's key in it, newer than the patched copy.
+			File.Delete(exe);
+			File.WriteAllBytes(exe, [.. ExeWithKey('2'), 0x42]);
+			File.SetLastWriteTimeUtc(exe, DateTime.UtcNow.AddHours(1));
+			Refresh(loginKey: Key('a'));
+
+			Assert.Equal([.. ExeWithKey('a'), 0x42], File.ReadAllBytes(Path.Combine(shadow.Folder, "AgeOfConan.exe")));
+		}
+
+		[Fact]
+		public void AnExeWithoutAKeySlotIsRefused()
+		{
+			Assert.SkipUnless(OperatingSystem.IsWindows(), "hard links and junctions are the Windows launcher's");
+
+			Assert.Throws<PlayException>(() => Refresh(loginKey: Key('a')));
+		}
+
+		private ShadowInstall Refresh(string server = "play.example:7010", string? loginKey = null)
 		{
 			var shadow = new ShadowInstall(_game, _ => { });
-			shadow.Refresh(server);
+			shadow.Refresh(server, "AgeOfConan.exe", loginKey);
 			return shadow;
+		}
+
+		private static string Key(char c)
+		{
+			return new string(c, ClientLoginEncryption.PublicHexLength);
+		}
+
+		/// <summary>An exe image as the client lays the two out: the key slot, then the DH prime, each NUL-delimited.</summary>
+		private static byte[] ExeWithKey(char c)
+		{
+			return [0x4D, 0x5A, 0, .. Encoding.ASCII.GetBytes(Key(c)), 0, .. Encoding.ASCII.GetBytes(ClientLoginEncryption.PrimeHex), 0];
 		}
 	}
 }

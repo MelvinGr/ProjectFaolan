@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
+using Faolan.Core.Crypt;
 
 namespace Faolan.Play
 {
@@ -14,20 +15,25 @@ namespace Faolan.Play
 	///     but the exe. A <c>PlayFaolan.json</c> beside it overrides that, for a server operator who hands out one build
 	///     to several servers or a player who wants a different one:
 	///     <code>{ "Server": "play.example.org:7010", "DirectX10": true }</code>
+	///     <para>
+	///         <see cref="LoginKey" /> is the server's DH public key (the <c>PlayFaolanLoginKey</c> property, or
+	///         <c>"LoginKey"</c> in the file). Set, the mirror's client carries it, so the server can check passwords;
+	///         empty, the client keeps retail's key and the server accepts any password.
+	///     </para>
 	/// </remarks>
-	internal sealed record PlaySettings(string Server, bool DirectX10)
+	internal sealed record PlaySettings(string Server, bool DirectX10, string? LoginKey)
 	{
 		public const string FileName = "PlayFaolan.json";
 
 		public static PlaySettings Load(string directory)
 		{
-			var server = typeof(PlaySettings).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-				.FirstOrDefault(a => a.Key == "PlayFaolanServer")?.Value ?? "127.0.0.1:7010";
+			var server = BuiltIn("PlayFaolanServer") ?? "127.0.0.1:7010";
+			var loginKey = BuiltIn("PlayFaolanLoginKey");
 			var dx10 = false;
 
 			var path = Path.Combine(directory, FileName);
 			if (!File.Exists(path))
-				return new PlaySettings(server, dx10);
+				return new PlaySettings(server, dx10, ValidKey(loginKey, "built-in login key"));
 
 			try
 			{
@@ -43,6 +49,8 @@ namespace Faolan.Play
 						server = s.Trim();
 					else if (property.NameEquals("DirectX10"))
 						dx10 = property.Value.GetBoolean();
+					else if (property.NameEquals("LoginKey"))
+						loginKey = property.Value.GetString();
 				}
 			}
 			catch (Exception e) when (e is JsonException or InvalidOperationException)
@@ -50,7 +58,28 @@ namespace Faolan.Play
 				throw new PlayException($"{FileName} could not be read: {e.Message}");
 			}
 
-			return new PlaySettings(server, dx10);
+			return new PlaySettings(server, dx10, ValidKey(loginKey, $"LoginKey in {FileName}"));
+		}
+
+		private static string? BuiltIn(string key)
+		{
+			return typeof(PlaySettings).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+				.FirstOrDefault(a => a.Key == key)?.Value is { Length: > 0 } value
+				? value.Trim()
+				: null;
+		}
+
+		/// <summary>The key itself, null when there is none; a malformed one is refused rather than patched in.</summary>
+		private static string? ValidKey(string? key, string source)
+		{
+			if (string.IsNullOrWhiteSpace(key))
+				return null;
+
+			key = key.Trim();
+			if (key.Length != ClientLoginEncryption.PublicHexLength || !key.All(Uri.IsHexDigit))
+				throw new PlayException($"The {source} is not a login key: it must be {ClientLoginEncryption.PublicHexLength} hexadecimal characters.");
+
+			return key;
 		}
 	}
 }
