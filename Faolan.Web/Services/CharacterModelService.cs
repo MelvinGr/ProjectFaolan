@@ -310,6 +310,38 @@ namespace Faolan.Web.Services
 				.ToList();
 			var (skinTint, hairTint, eyeTex, decals) = ResolveTexScripts(rdb, resources);
 
+			// Each equipped item's field-9 worn meshes with their export paths, and which of them the gender pick keeps.
+			var worn = WornBySlot(db, characterId);
+			var want = character?.Sex == Sex.Female
+				? "Female"
+				: "Male";
+			var equipment = PaperDollSlots
+				.Where(p => worn.ContainsKey(p.Slot))
+				.Select(p =>
+				{
+					var item = worn[p.Slot];
+					var template = DecryptTemplate(rdb, item);
+					var meshes = template == null
+						? []
+						: ItemLookResolver.FromTemplate(rdb, template);
+					var picked = ItemLookResolver.SelectForGender(meshes, want);
+					return new
+					{
+						slot = p.Label,
+						itemId = item.Id,
+						name = item.Name,
+						meshes = meshes.Select(m => new
+							{
+								id = m.MeshIndexId,
+								source = m.SourcePath,
+								skinned = m.Skinned,
+								picked = picked.Contains(m.MeshIndexId)
+							})
+							.ToList()
+					};
+				})
+				.ToList();
+
 			return new
 			{
 				found = character != null,
@@ -333,7 +365,8 @@ namespace Faolan.Web.Services
 						: null,
 					eyeTexture = eyeTex,
 					bodyDecals = decals
-				}
+				},
+				equipment
 			};
 		}
 

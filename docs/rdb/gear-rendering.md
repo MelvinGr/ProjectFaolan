@@ -35,9 +35,11 @@ is named by the item template itself, not by client code behind an indirect look
 - **The real mapping:** each equipped item's decrypted 1000020 template carries its worn armour meshindex(es)
   in a **byte-packed trailing sub-record tagged by field-id 9** — `... 09 00 00 00 <meshIndexId u32> ...`. The
   value resolves to a `MESHINDEXFILE` (1010030) under `items\armor`. A word-aligned template scan misses
-  it because the sub-record is UNALIGNED. An item may carry several field-9 entries: a male/female pair of one
-  garment (pick by character sex) OR distinct pieces (the Slave Manacles carry both the handcuff mesh `700842`
-  and a base cotton body `700815` — keep both).
+  it because the sub-record is UNALIGNED. An item carries a field-9 entry per sex variant: when one names the
+  character's sex in its export path, the other sex's are dropped (gender-neutral paths are kept). The names of a
+  pair need not match: the Slave Manacles carry `700842` (`0269_global_cloth_cotton_male_startup_with_handcuffs`)
+  and `700815` (`0270_set_global_cotton_female`), both wrist-only meshes (cluster `ItemWrist`) sized to their sex's
+  bind pose, so drawing both puts a second, male-sized cuff off a female hand.
 - Verified for **Darkandskiny** (Cimmerian female; Chest = Silver Gown 324139, Legs = Silver Bottom 324171,
   Wrist = Slave Manacles 3361557): field-9 yields exactly `{323713, 323725, 700842, 700815}`, matching the
   in-client capture. Generalises across plate/cloth/helms/boots (each gives its M+F variants); weapons carry no
