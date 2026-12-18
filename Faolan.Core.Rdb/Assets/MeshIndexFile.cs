@@ -44,6 +44,13 @@ namespace Faolan.Core.Rdb.Assets
 		/// </summary>
 		public bool Skinned { get; init; }
 
+		/// <summary>
+		///     Every geometry part the manifest lists, in record order, with its bounds. <see cref="RenderMeshId" /> is the
+		///     first; a multi-part model lists more (the female "Beautiful" head 4378084 lists lashes 4378081, head
+		///     4378064 and eyes 4378080).
+		/// </summary>
+		public IReadOnlyList<(uint Id, BoundingBox? Bounds)> RenderMeshParts { get; init; } = [];
+
 		public static MeshIndexFile Parse(uint id, ReadOnlySpan<byte> decompressed)
 		{
 			var text = Encoding.Latin1.GetString(decompressed);
@@ -77,9 +84,17 @@ namespace Faolan.Core.Rdb.Assets
 
 			var materials = (root.Element("Materials")?.Elements("Material") ?? []).Select(ParseMaterial).ToList();
 
+			var parts = root.Elements()
+				.Where(e => e.Name.LocalName is "RenderMesh" or "RenderSkinnedMesh")
+				.Select(e => (Id: ParseUintAttr(e, "file"), Bounds: BoundingBox.TryParse(e)))
+				.Where(p => p.Id != null)
+				.Select(p => (p.Id!.Value, p.Bounds))
+				.ToList();
+
 			return new MeshIndexFile(id, source, renderMeshId, bounds, collisionId, materials)
 			{
-				Skinned = skinned
+				Skinned = skinned,
+				RenderMeshParts = parts
 			};
 		}
 

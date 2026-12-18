@@ -33,7 +33,7 @@ namespace Faolan.Web.Components.Pages
 		// --- Appearance editor (floating window) -------------------------------------------------------------
 		// The pickable resources (loaded once) + the live edit state seeded from the character on select. Body
 		// morphs are the decoded signed slider values (the unit CharacterBody stores / BodyMorphDeformer takes);
-		// _eHead is editor-2x units. Preview is a strict ad-hoc build (no fallback) - _editError shows why it failed.
+		// _eHead is the head monsterdataid, as CharacterBody stores it. Preview is a strict ad-hoc build (no fallback) - _editError shows why it failed.
 		private CharacterModelService.AppearanceOptions? _appOptions;
 		private Character? _selected;
 		private IJSObjectReference? _module;
@@ -153,7 +153,7 @@ namespace Faolan.Web.Components.Pages
 			_eArse = (int)a.Arse;
 			_eThigh = (int)a.Thigh;
 			_eLeg = (int)a.Leg;
-			_eHead = a.HeadMesh / 2; // stored HeadMesh is editor-2x; the editor works in head monsterdataid units
+			_eHead = a.HeadMesh;
 			_eHairStyle = a.HairStyle;
 			_eHairColor = a.HairColor;
 			_eEyes = a.Eyes;
@@ -285,8 +285,7 @@ namespace Faolan.Web.Components.Pages
 				return;
 
 			var refs = new[] { _eHairStyle, _eHairColor, _eEyes, _eSkin, _eBodyTat, _eFaceTat }.Where(s => !string.IsNullOrEmpty(s)).ToList();
-			// Persist HeadMesh in the stored editor-2x units (the editor works in monsterdataid = HeadMesh/2).
-			var spec = new CharacterModelService.AppearanceSpec(_eArm, _eChest, _eBosom, _eStomach, _eArse, _eThigh, _eLeg, _eHead * 2, refs);
+			var spec = new CharacterModelService.AppearanceSpec(_eArm, _eChest, _eBosom, _eStomach, _eArse, _eThigh, _eLeg, _eHead, refs);
 			_editStatus = Models.SaveAppearance(_selected.Id, spec)
 				? "saved ✓"
 				: "save failed";
