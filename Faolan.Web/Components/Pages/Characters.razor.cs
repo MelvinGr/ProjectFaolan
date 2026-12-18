@@ -352,6 +352,11 @@ namespace Faolan.Web.Components.Pages
 			_selected = c;
 			_ownsSelected = _accountId is { } aid && c.AccountId == aid;
 			_hiddenSlots.Clear();
+			// Start from what the player hides in game: the helmet and cloak hide switches of their vanity mask.
+			if ((c.VanityShownMask & (1u << Character.VanityFilterHideHelmetSlot)) != 0)
+				_hiddenSlots.Add("Head");
+			if ((c.VanityShownMask & (1u << Character.VanityFilterHideCloakSlot)) != 0)
+				_hiddenSlots.Add("Cloak");
 			_equipment = Models.Equipment(c.Id);
 			_inventory = _ownsSelected
 				? Models.Inventory(c.Id)
