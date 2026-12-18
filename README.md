@@ -277,6 +277,8 @@ we've seen_, and names the gaps). Regenerate with
 
 - ✅ **Wireshark dissector** — full Conan-protocol decoding for capture analysis
 - ✅ **Client launcher** — drives the game client unattended, straight into the world
+- ✅ **Player launcher** — `PlayFaolan.exe`, one native exe a player drops into their Steam install to play on a
+  Faolan server, leaving the install untouched for retail ([docs](docs/tooling/play-faolan.md))
 - ✅ **Content-CDN mirror** — serves the client's streamed assets so it loads cleanly offline
 - ✅ **In-process MCP server** — live database + session inspection for tooling
 - ✅ **Client debug channels** — switches on the retail client's own logging, so it reports every stat it applies
@@ -620,6 +622,16 @@ dotnet run --project Faolan.ClientLauncher -- --console --patch-universeaddr -u 
 
 See `docs/tooling/client-launcher.md` for the full flag set and the loopback-capture testing workflow.
 
+For players, `Faolan.Play` builds `PlayFaolan.exe`: a single native exe that goes into the player's Steam Age of
+Conan folder and starts the game against your server without editing the install, so Steam still plays retail.
+Build it with your server's address and hand it out:
+
+```powershell
+dotnet publish Faolan.Play -c Release -r win-x64 -p:PlayFaolanServer=play.example.org:7010 -o publish
+```
+
+See `docs/tooling/play-faolan.md` for how it works and what the publish needs.
+
 ## Rebuild the game database
 
 `faolan.sql` is the game data the repository ships; the server builds `faolan.db` from it on first start. To rebuild
@@ -654,6 +666,7 @@ dotnet run --project Faolan.Importer -- --report terrain-export   # one <mapId>.
 | `Faolan.Importer/`       | CLI that (re)builds `faolan.db` from packet captures + the client RDB.                                                                                                                 |
 | `Faolan.Mcp/`            | The in-process MCP endpoint the server hosts when `Mcp:Enabled` is set: DB queries, live-session inspection and GM commands for tooling. A library, not an executable. |
 | `Faolan.ClientLauncher/` | Launches the game client unattended (patcher stand-in).                                                                                                                                |
+| `Faolan.Play/`           | `PlayFaolan.exe`, the player launcher: runs a Steam install's client against a Faolan server without editing the install.                                                              |
 | `Faolan.Web.Content/`    | Store-and-forward proxy for the client's content CDN (fixes the loading hang).                                                                                                         |
 | `Faolan.Wireshark/`      | A Wireshark/tshark C plugin that fully dissects the Conan protocol (the canonical capture tool).                                                                                       |
 | `Faolan.Web/`            | Blazor web app: public character/equipment 3D viewer + armory, plus admin/GM tools (live map radar, GM console, ban, mail) for GameMaster accounts, and for Administrators also account types, GM masks and three content editors — a generic `faolan.db` one plus purpose-built quest and spell screens. |

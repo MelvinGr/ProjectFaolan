@@ -1,0 +1,72 @@
+# PlayFaolan.exe - the player launcher
+
+`Faolan.Play` builds `PlayFaolan.exe`, the one file a server operator hands to players. A player drops it into their
+Steam Age of Conan folder and double-clicks it. The game starts against the Faolan server. The install is not edited,
+so starting the game from Steam still plays retail. `Faolan.ClientLauncher` is the developer tool; this is its
+player-facing sibling, with no options to learn and nothing to restore.
+
+The download is only our own code: a native exe of about 3 MB, with no .NET runtime to install, no game file, no
+patched copy of one and no Funcom artwork (the icon is `logo.ico`).
+
+## How it works
+
+The client loads `SelfConfig.xml`, `UniversalConfig.xml` and `LocalConfig.xml`, in that order, each through its
+resource search path, and the last file loaded wins a key. The search path's first entry is the current directory;
+the data root (`Data\`) and the sound and setup roots follow (`ResolveDataDirectories`, client `0xc34a20`;
+`ReloadConfigObject`, client `0xa7cf90`). The login server is `LocalConfig.xml`'s `<UniverseAddr>`. So a second
+`LocalConfig.xml` beside the install's cannot override it, but a client whose current directory holds a different
+one reads that one.
+
+`PlayFaolan.exe` therefore keeps a folder, `<game>\PlayFaolan\`, that mirrors the install and differs from it in one
+file (`ShadowInstall`):
+
+- every directory of the install is a **junction** there and every file a **hard link**. Neither needs
+  administrator rights or developer mode (a symbolic link would), neither costs disk space, and both need the folder
+  on the install's NTFS volume, which is why it sits inside the install;
+- its `LocalConfig.xml` is a copy of the install's with only `<UniverseAddr>` replaced, regenerated at every launch,
+  so a Steam update to the other keys carries over;
+- the mirror is refreshed at every launch. A Steam update replaces a file rather than rewriting it, which leaves the
+  old link behind; the refresh notices (the two names no longer share a file index) and relinks it. A junction whose
+  directory left the install is removed;
+- the client is started from the mirror, with the mirror as its working directory, and with the two flags that let it
+  run without the patcher: `-clienthash` (MD5 of the exe) and `-key` (a fresh `ClientLaunchToken`), as
+  [client-launcher.md](client-launcher.md) describes. Arguments given to `PlayFaolan.exe` are passed on.
+
+Run from a folder holding only `LocalConfig.xml`, the client starts but finds none of its interface text (the login
+buttons are blank), which is why the whole install is mirrored rather than just the data root.
+
+What the client writes through a link (preferences, logs, shader caches) lands in the install and is shared with
+retail play; a file it creates new lands in the mirror. `PlayFaolan\PlayFaolan.log` records the last launch.
+
+Removing it: delete `PlayFaolan.exe` and the `PlayFaolan` folder. Deleting a junction or a hard link deletes only the
+link, but a tool that follows links while deleting a tree would empty the install: delete the folder from Explorer,
+which removes a junction without entering it.
+
+## Building it for your server
+
+The server address is built into the exe, so players need nothing else. It is `Server:PublicAddress` and
+`Server:UniverseAgentPort` of the server's `faolan.json`, and it must be reachable from the players' machines along
+with the realm's ports (see the README's Configuration section).
+
+```powershell
+dotnet publish Faolan.Play -c Release -r win-x64 -p:PlayFaolanServer=play.example.org:7010 -o publish
+```
+
+The publish is a NativeAOT build, which needs the Visual Studio C++ build tools (the "Desktop development with C++"
+workload) and `vswhere.exe` on `PATH` (it lives in `C:\Program Files (x86)\Microsoft Visual Studio\Installer`). Ship
+`publish\PlayFaolan.exe`; the `.pdb` beside it is for debugging and stays home.
+
+A `PlayFaolan.json` beside the exe overrides the built-in settings, for one build shared by several servers or a
+player who wants the DX10 client:
+
+```json
+{ "Server": "play.example.org:7010", "DirectX10": true }
+```
+
+## Limits
+
+- Windows only. A Linux player running the game under Proton would need the mirror built with the Wine prefix's
+  tools; use `Faolan.ClientLauncher` there.
+- No password check: the launcher leaves the exe alone, so the client keeps retail's login key and the server must
+  run without `Server:PrivateKey` (it then accepts every client on its account name).
+- The CDN keys stay retail's. The client fetches streamed content from them as it does when playing retail.
