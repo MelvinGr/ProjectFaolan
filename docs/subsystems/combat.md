@@ -1153,11 +1153,18 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
 
 `NavGrid` plans only on a map whose terrain file has a heightmap. On any other map every step is open and level, so
 a chaser walks straight at its target at its own height. A playfield that ships no 1066611 heightmap but does ship a
-collision mesh (Acheronian Ruins 4025, Conall's Valley, Kheshatta, Kara Korum and about 100 more) gets its tilemap's
+collision mesh (53 of them, Acheronian Ruins 4025, Conall's Valley, Kheshatta and Kara Korum among them) gets its tilemap's
 GHM1 ground grid (`RdbGroundGrid`, RDB 1066604) baked in its place by `--report terrain-export`. GHM1 is bare ground,
 so a playfield with neither stays unplanned: on Skull Gate Pass (20010) every spawn stands 7-19u above it.
-`--report terrain-spawns` scores a bake against the NPC spawns: each of the 16 GHM1 maps with spawns stands 100% of them
-(rounded) at their placed height, and boxes in at most 1% (Kara Korum).
+A playfield's tilemap comes from its 1070003 descriptor and is never guessed: a playfield whose descriptor is unreadable
+or names no tilemap bakes collision only, and the export says so.
+
+`--report terrain-spawns` scores a bake against the NPC spawns. On the shipped seed, 13 of the 16 GHM1 maps with spawns
+stand 100% of them (rounded) at their placed height and box in none. The other three are Purple Lotus Swamp (3050: 96%
+stand, 4% boxed), Border Kingdoms, Cimmerian End (11040: 93%, 7%) and Border to Kush (13050, on 3050's tilemap: 89%,
+11%). Every one of their boxed spawns is placed 1.5-8.6u above the baked surface, so each step from its placed height is
+a drop deeper than a step allows. The report's `grounded` column scores them again from the standing height the world
+snaps an NPC to (5u): none is boxed on 11040 or 13050, and 2% on 3050, which are placed 8.6u up, past the snap.
 
 - **The walk surface** is `TerrainService.Step`: one short step lands at the standing height (`StandingHeight`, so a
   bridge deck or a rock keeps the walker on top), is refused for a rise over `MaxStepRise` or a drop over

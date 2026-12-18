@@ -50,12 +50,21 @@ namespace Faolan.Importer.Cli
 				// nothing on it, so on its own it would put a walker under every building and bridge. On Skull Gate Pass
 				// (20010, no collision) every spawn stands 7-19u above it and `--report terrain-spawns` boxes all of
 				// them in; Khemi's festival and night variants (3010/3011) ship no collision either.
-				if (heightmap.Length == 0 && collision.Length > 0 && TilemapId(rdb, mapId) is var tilemap
-				    && RdbGroundGrid.TryToHeightmapBody(ReadResource(rdb, RdbGroundGrid.ResourceType, tilemap), out var ground))
+				if (heightmap.Length == 0 && collision.Length > 0)
 				{
-					heightmap = ground;
-					Console.WriteLine($"  map {mapId}: no 1066611 heightmap - using the GHM1 ground grid of tilemap {tilemap}.");
+					// The grid is keyed by the tilemap the descriptor names, never guessed: a playfield's own id is not
+					// its tilemap's (Border to Kush 13050 draws on 3050), so without a readable ID the map bakes
+					// collision only and says why.
+					var (tilemap, unread) = TilemapId(rdb, mapId);
+					if (tilemap is not { } tilemapId)
+						Console.WriteLine($"  map {mapId}: no 1066611 heightmap and {unread} - no GHM1 ground grid, collision only.");
+					else if (RdbGroundGrid.TryToHeightmapBody(ReadResource(rdb, RdbGroundGrid.ResourceType, tilemapId), out var ground))
+					{
+						heightmap = ground;
+						Console.WriteLine($"  map {mapId}: no 1066611 heightmap - using the GHM1 ground grid of tilemap {tilemapId}.");
+					}
 				}
+
 				if (heightmap.Length == 0 && collision.Length == 0)
 				{
 					skipped++;
@@ -221,25 +230,29 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine("after:\n" + await Tally());
 		}
 
-		// The tilemap a playfield draws its ground from (1070003 <tilemap ID>), which keys the GHM1 grid. The playfield's
-		// own id when its descriptor is unreadable.
-		private static uint TilemapId(RdbReader rdb, uint mapId)
+		// The tilemap a playfield draws its ground from (1070003 <tilemap ID>), which keys the GHM1 grid; or null and why
+		// not, for the caller to report.
+		private static (uint? Tilemap, string Unread) TilemapId(RdbReader rdb, uint mapId)
 		{
-			if (!rdb.TryGet(PlayfieldDescriptionType, mapId, out var e) || !rdb.CanRead(e))
-				return mapId;
+			if (!rdb.TryGet(PlayfieldDescriptionType, mapId, out var e))
+				return (null, "no 1070003 playfield descriptor");
+			if (!rdb.CanRead(e))
+				return (null, "its 1070003 descriptor is not readable here");
 
+			string xml;
 			try
 			{
-				var xml = Encoding.Latin1.GetString(rdb.ReadDecompressed(e));
-				var m = Regex.Match(xml, "<tilemap[^>]*ID=\"(\\d+)\"");
-				return m.Success && uint.TryParse(m.Groups[1].Value, out var tilemap)
-					? tilemap
-					: mapId;
+				xml = Encoding.Latin1.GetString(rdb.ReadDecompressed(e));
 			}
-			catch
+			catch (Exception ex) when (ex is IOException or InvalidDataException)
 			{
-				return mapId;
+				return (null, $"its 1070003 descriptor failed to read ({ex.Message})");
 			}
+
+			var m = Regex.Match(xml, "<tilemap[^>]*ID=\"(\\d+)\"");
+			return m.Success && uint.TryParse(m.Groups[1].Value, out var tilemap)
+				? (tilemap, "")
+				: (null, "its 1070003 descriptor names no tilemap ID");
 		}
 
 		// The playfield's world-unit width (1070003 <tilemap Width>), for the heightmap cell size. 0 if unavailable.
