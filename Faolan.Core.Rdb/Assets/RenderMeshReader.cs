@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -271,9 +272,9 @@ namespace Faolan.Core.Rdb.Assets
 		///     <c>uv * c.Data.xy + c.Data.zw</c> (<c>TransformUVSamplers</c> in the client's Data/prog/modelutils.inc).
 		///     Bodies and heads store about 0.5/0.5, so the old fixed <c>* 0.5 + 0.5</c> fitted them; armour packed into
 		///     part of its atlas does not (the female cotton gown 323711 stores scale 0.995/0.467, offset 1.002/-0.529).
-		///     Every render mesh holds one section and at most one INF0 chunk. [V1: RDB 323711, 323724, 14583, 4378064]
+		///     Every render mesh holds one section and at most one INF0 chunk (evidence meshes 323711, 323724, 14583, 4378064).
 		/// </remarks>
-		private readonly record struct UvTransform(float ScaleU, float ScaleV, float OffsetU, float OffsetV)
+		internal readonly record struct UvTransform(float ScaleU, float ScaleV, float OffsetU, float OffsetV)
 		{
 			/// <summary>The mapping a mesh without an INF0 chunk gets: [-1,1] onto [0,1].</summary>
 			public static readonly UvTransform Default = new(0.5f, 0.5f, 0.5f, 0.5f);
@@ -281,16 +282,36 @@ namespace Faolan.Core.Rdb.Assets
 
 		private static readonly byte[] Inf0Tag = "INF0"u8.ToArray();
 
-		private static UvTransform ReadUvTransform(ReadOnlySpan<byte> blob)
+		/// <summary>
+		///     Reads the mesh's INF0 texture-coordinate range the way the client's FUN_00e51b40 does: versions 1 to 3 all
+		///     start with the four floats (version 2 adds two density floats after them, version 3 a vertex-lighting
+		///     texture), and the client skips any other version whole, as this does by keeping the default.
+		/// </summary>
+		/// <remarks>
+		///     Of the client's 50,921 readable render meshes, 45,541 carry a version-3 chunk, 4,060 a version-2 one and
+		///     1,320 none. A chunk too short for its four floats, or a scale that is zero or not finite, maps no texture
+		///     at all, so it throws rather than draw a plausible wrong texture; no client mesh has one.
+		/// </remarks>
+		/// <exception cref="InvalidDataException">The INF0 chunk is truncated or its range is unusable.</exception>
+		internal static UvTransform ReadUvTransform(ReadOnlySpan<byte> blob)
 		{
 			var at = blob.IndexOf(Inf0Tag);
-			if (at < 0 || at + 28 > blob.Length || blob.ReadU32Le(at + 4) != 3)
+			if (at < 0)
 				return UvTransform.Default;
 
-			var t = new UvTransform(blob.ReadF32Le(at + 12), blob.ReadF32Le(at + 16), blob.ReadF32Le(at + 20), blob.ReadF32Le(at + 24));
-			static bool Sane(float f, float max) => float.IsFinite(f) && MathF.Abs(f) <= max;
-			if (!(Sane(t.ScaleU, 64) && Sane(t.ScaleV, 64) && t.ScaleU != 0 && t.ScaleV != 0 && Sane(t.OffsetU, 64) && Sane(t.OffsetV, 64)))
+			if (at + 8 > blob.Length)
+				throw new InvalidDataException($"INF0 chunk at {at} is truncated before its version");
+
+			var version = blob.ReadU32Le(at + 4);
+			if (version is 0 or > 3)
 				return UvTransform.Default;
+
+			if (at + 28 > blob.Length)
+				throw new InvalidDataException($"INF0 version {version} chunk at {at} is truncated before its texture range");
+
+			var t = new UvTransform(blob.ReadF32Le(at + 12), blob.ReadF32Le(at + 16), blob.ReadF32Le(at + 20), blob.ReadF32Le(at + 24));
+			if (!(float.IsFinite(t.ScaleU) && float.IsFinite(t.ScaleV) && t.ScaleU != 0 && t.ScaleV != 0 && float.IsFinite(t.OffsetU) && float.IsFinite(t.OffsetV)))
+				throw new InvalidDataException($"INF0 version {version} texture range is unusable: scale {t.ScaleU}/{t.ScaleV}, offset {t.OffsetU}/{t.OffsetV}");
 
 			// The client samples with wrapping, so whole tiles of offset change nothing on screen; shift them away so
 			// the range starts in [0,1), which is what the CPU-side texture passes (atlas coverage, decals) index by.
