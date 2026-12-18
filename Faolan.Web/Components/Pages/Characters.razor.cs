@@ -21,9 +21,8 @@ namespace Faolan.Web.Components.Pages
 		private const int InvPageSize = 24;
 		private static readonly string[] InvTabs = ["Normal", "Quest", "Resources"];
 
-		// Paper-doll equipment slots, arranged around the character preview in the AoC layout: Head centred above and
-		// Legs centred below, with armour columns flanking and a weapon/utility bar across the bottom.
-		// The game's equipment window order: head above the figure, boots below, these two columns either side.
+		// Paper-doll equipment slots in the game's equipment window order: head above the figure, boots below, these two
+		// columns either side, and the weapon/utility bar across the bottom.
 		private static readonly string[] LeftSlots = ["Cloak", "Wrist", "Ring L", "Belt", "Legs"];
 		private static readonly string[] RightSlots = ["Neck", "Shoulder", "Hands", "Ring R", "Chest"];
 		private static readonly string[] WeaponSlots = ["Main Hand", "Off Hand", "Ranged", "Tokens", "Bag"];
