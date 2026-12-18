@@ -182,7 +182,7 @@ namespace Faolan.GameServer
 					sp.GetRequiredService<QuestProgressionService>(), sp.GetRequiredService<ILogger>(), sp.GetRequiredService<LevelUpService>(),
 					sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<FatalityService>(), sp.GetRequiredService<FactionService>(), sp.GetRequiredService<WorldBroadcaster>(),
 					sp.GetRequiredService<ICsPlayerAgentDispatcher>(), sp.GetRequiredService<SpellPoolEffects>(), sp.GetRequiredService<BuffTickService>(),
-					sp.GetRequiredService<DestructibleService>(), sp.GetRequiredService<IConfiguration>().ContentKillStreaks,
+					sp.GetRequiredService<DestructibleService>(), sp.GetRequiredService<BuffStatEffects>(), sp.GetRequiredService<IConfiguration>().ContentKillStreaks,
 					sp.GetRequiredService<PvpZoneRules>(), sp.GetRequiredService<ProcService>());
 				sp.GetRequiredService<LevelUpOutbound>().BindReseed(combat.ReseedFromMaxStats);
 				return combat;

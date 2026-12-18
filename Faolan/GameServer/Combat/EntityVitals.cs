@@ -340,6 +340,48 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     The currents that have dropped below <paramref name="before" />, and nothing else, stamped as pushed - what a
+		///     recompute that clamped a pool to a lowered max has to tell the client.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Regen never restates a pool already at the server's max, so a clamp nobody pushes leaves the client on
+		///         the pre-clamp value for good. Retail pushes it too: after an unequip the own-handle <c>0x96B8DC59</c>
+		///         carries the dropped current alone (a level 1-10 barbarian capture, unequip at frame 16988, stamina
+		///         30400 -&gt; 30200 at 16989).
+		///     </para>
+		///     <para>
+		///         The stamp is what keeps <see cref="ToChangedCurrentsBlock" /> honest afterwards. Without it, putting the
+		///         item back on and regenerating to the old value in one tick reads as "nothing moved" and is never
+		///         told. Only the pools in the block are stamped: one never pushed stays unstamped, so the first regen
+		///         push still restates it - and an unchanged pool (an Assassin's mana) is never restated here.
+		///     </para>
+		/// </remarks>
+		public CharacterStatBlock ToLoweredCurrentsBlock((uint Health, uint Stamina, uint Mana) before)
+		{
+			var block = new CharacterStatBlock();
+			if (Health < before.Health)
+			{
+				block.Set(CharacterStatId.HealthCurrent, Health);
+				_pushedHealth = Health;
+			}
+
+			if (Stamina < before.Stamina)
+			{
+				block.Set(CharacterStatId.StaminaCurrent, Stamina);
+				_pushedStamina = Stamina;
+			}
+
+			if (Mana < before.Mana)
+			{
+				block.Set(CharacterStatId.ManaCurrent, Mana);
+				_pushedMana = Mana;
+			}
+
+			return block;
+		}
+
+		/// <summary>
 		///     Forgets what was last pushed, so the next <see cref="ToChangedCurrentsBlock" /> restates every current.
 		///     Call it wherever the client's copy is reseeded from something other than a push - world entry, a
 		///     resurrection - because after that the record of what the client holds no longer describes its state.

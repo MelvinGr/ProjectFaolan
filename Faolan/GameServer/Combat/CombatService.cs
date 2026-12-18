@@ -102,6 +102,9 @@ namespace Faolan.GameServer.Combat
 		// whose action caused them. See WorldBroadcaster.BroadcastEntityRecords for the measurement behind that.
 		private readonly WorldBroadcaster _outbound;
 		private readonly BuffTickService _buffTicks;
+
+		// Re-applies the live buffs on top of a reseed (ReseedFromMaxStats).
+		private readonly BuffStatEffects _buffStats;
 		private readonly DestructibleService _destructibles;
 
 		// The spell's own stated hit, so a cast's damage is the spell's rather than the level's. Same catalog the
@@ -110,12 +113,14 @@ namespace Faolan.GameServer.Combat
 
 		public CombatService(WorldSimulation sim, ICatalogRepository catalog, ICharacterRepository characters, ICharacterStatRepository stats, QuestProgressionService questProgression, ILogger logger,
 			LevelUpService levelUp, AlternateAdvancementService alternateAdvancement, FatalityService fatality, FactionService factions, WorldBroadcaster outbound, ICsPlayerAgentDispatcher csPlayerAgent,
-			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, bool killStreaks, PvpZoneRules? pvpZones = null,
+			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, BuffStatEffects buffStats, bool killStreaks,
+			PvpZoneRules? pvpZones = null,
 			ProcService? procs = null)
 		{
 			_pvpZones = pvpZones;
 			_procs = procs;
 			_destructibles = destructibles;
+			_buffStats = buffStats;
 			_poolEffects = poolEffects;
 			_buffTicks = buffTicks;
 			_csPlayerAgent = csPlayerAgent;
@@ -253,6 +258,18 @@ namespace Faolan.GameServer.Combat
 			var vitals = _sim.GetOrAddPlayerVitals(client);
 
 			vitals.ReseedMaxFrom(seeded);
+
+			// The next buff or gear sync rebases off the entity's cached inputs, so they have to move with the reseed.
+			// The seed is gear-only, so the live buffs are folded back in at once - an attribute buff's share of the
+			// pools and of MagicDamageFor would otherwise be missing until the next buff or gear change - and the pools
+			// are refilled on the buffed maxima, as the reseed promises.
+			if (_sim.PlayerWorldEntity(client) is { } entity)
+			{
+				entity.RestateStatInputs(classBase, statBonuses);
+				await _buffStats.Sync(entity);
+				vitals.ReviveToFull();
+			}
+
 			return vitals;
 		}
 
