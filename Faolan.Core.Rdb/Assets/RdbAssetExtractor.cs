@@ -203,7 +203,17 @@ namespace Faolan.Core.Rdb.Assets
 				if (headParts is { Count: > 0 } && headParts.All(s => s.IsSkinned) && bodyHeadPos is { } bhp && SelectSkeletonForMesh(rdb, headParts) is { } headSkel &&
 				    headSkel.FirstOrDefault(b => b.Name == "rig_bone_Head") is { } headHeadBone)
 				{
+					// Then nudged so the scalp stays inside the hair, which the bone alignment alone leaves pushing through
+					// the back of some styles (hairstyle 3394702).
 					var seat = bhp - headHeadBone.WorldPosition;
+					if (hair is { Count: > 0 })
+					{
+						var hairSeat = SelectSkeletonForMesh(rdb, hair)?.FirstOrDefault(b => b.Name == "rig_bone_Head") is { } hh
+							? bhp - hh.WorldPosition
+							: Vector3.Zero;
+						seat += FitInsideHair(headParts[0], hair.Select(h => Translate(h, hairSeat.X, hairSeat.Y, hairSeat.Z)).ToList(), seat);
+					}
+
 					MountSubRig(combined, headSkel, "rig_bone_Head", "h:", seat);
 					var seatedParts = headParts.Select(s => Translate(s, seat.X, seat.Y, seat.Z)).ToList();
 					all.AddRange(StitchToNeck(seatedParts, all.Take(body.Count).ToList()).Select(s => PrefixPalette(s, "h:")));
@@ -861,7 +871,106 @@ namespace Faolan.Core.Rdb.Assets
 			return LoadSkeleton(rdb, bestId);
 		}
 
-		/// <summary>The skeleton bone whose bind position lies closest to a sub-mesh's vertex centroid.</summary>
+		/// <summary>
+		///     The nudge that keeps the scalp inside the hair. A head and a hairstyle are each placed by their own rig's
+		///     rig_bone_Head, and on some pairs the scalp then pushes through the back of the hair (hairstyle 3394702 by
+		///     about 2 cm). This tries offsets of up to 3 cm and keeps the one that leaves the fewest upper-head vertices
+		///     outside the hair, preferring the smallest move on a tie.
+		/// </summary>
+		private static Vector3 FitInsideHair(RenderMeshReader.SubMesh head, IReadOnlyList<RenderMeshReader.SubMesh> hair, Vector3 seat)
+		{
+			var tris = new List<(Vector3 A, Vector3 B, Vector3 C)>();
+			foreach (var h in hair)
+			{
+				Vector3 V(int i) => new(h.Positions[i * 3], h.Positions[i * 3 + 1], h.Positions[i * 3 + 2]);
+				for (var t = 0; t + 2 < h.Indices.Length; t += 3)
+					tris.Add((V(h.Indices[t]), V(h.Indices[t + 1]), V(h.Indices[t + 2])));
+			}
+
+			// The skull top: the head's vertices in its upper quarter, seated. The face below is not under the hair.
+			var verts = new List<Vector3>();
+			float lo = float.MaxValue, hi = float.MinValue;
+			for (var i = 1; i < head.Positions.Length; i += 3)
+			{
+				lo = MathF.Min(lo, head.Positions[i]);
+				hi = MathF.Max(hi, head.Positions[i]);
+			}
+
+			var cut = hi - (hi - lo) * 0.25f;
+			for (var i = 0; i < head.VertexCount; i++)
+			{
+				if (head.Positions[i * 3 + 1] >= cut)
+					verts.Add(new Vector3(head.Positions[i * 3], head.Positions[i * 3 + 1], head.Positions[i * 3 + 2]) + seat);
+			}
+
+			if (tris.Count == 0 || verts.Count == 0)
+				return Vector3.Zero;
+
+			var centre = verts.Aggregate(Vector3.Zero, (a, v) => a + v) / verts.Count - new Vector3(0, (hi - lo) * 0.125f, 0);
+			var best = Vector3.Zero;
+			var bestOut = int.MaxValue;
+			for (var dy = -0.02f; dy <= 0.0101f; dy += 0.005f)
+			{
+				for (var dz = -0.03f; dz <= 0.0301f; dz += 0.005f)
+				{
+					var d = new Vector3(0, dy, dz);
+					var outside = 0;
+					foreach (var v in verts)
+					{
+						var p = v + d;
+						var dir = p - (centre + d);
+						var dist = dir.Length();
+						if (dist < 1e-6f)
+							continue;
+
+						dir /= dist;
+						var nearest = float.MaxValue;
+						foreach (var (a, b, c) in tris)
+						{
+							if (RayHit(centre + d, dir, a, b, c) is { } h && h < nearest)
+								nearest = h;
+						}
+
+						if (nearest < dist)
+							outside++;
+					}
+
+					if (outside < bestOut || (outside == bestOut && d.LengthSquared() < best.LengthSquared()))
+						(best, bestOut) = (d, outside);
+				}
+			}
+
+			return best;
+		}
+
+		/// <summary>Möller-Trumbore: the distance along a ray to a triangle, either face, or null on a miss.</summary>
+		private static float? RayHit(Vector3 o, Vector3 dir, Vector3 a, Vector3 b, Vector3 c)
+		{
+			var e1 = b - a;
+			var e2 = c - a;
+			var p = Vector3.Cross(dir, e2);
+			var det = Vector3.Dot(e1, p);
+			if (MathF.Abs(det) < 1e-12f)
+				return null;
+
+			var inv = 1f / det;
+			var t = o - a;
+			var u = Vector3.Dot(t, p) * inv;
+			if (u < 0f || u > 1f)
+				return null;
+
+			var q = Vector3.Cross(t, e1);
+			var v = Vector3.Dot(dir, q) * inv;
+			if (v < 0f || u + v > 1f)
+				return null;
+
+			var dist = Vector3.Dot(e2, q) * inv;
+			return dist > 0f
+				? dist
+				: null;
+		}
+
+		/// <summary>The main-chain bone whose bind position lies closest to a sub-mesh's vertex centroid.</summary>
 		private static string? NearestBone(IReadOnlyList<SkeletonReader.Bone> skeleton, RenderMeshReader.SubMesh s)
 		{
 			if (s.VertexCount == 0)
@@ -872,8 +981,19 @@ namespace Faolan.Core.Rdb.Assets
 				c += new Vector3(s.Positions[i * 3], s.Positions[i * 3 + 1], s.Positions[i * 3 + 2]);
 			c /= s.VertexCount;
 
-			return skeleton.MinBy(b => Vector3.DistanceSquared(b.WorldPosition, c))?.Name;
+			return skeleton
+				.Where(b => BodyChainBone.IsMatch(b.Name))
+				.MinBy(b => Vector3.DistanceSquared(b.WorldPosition, c))?.Name;
 		}
+
+		/// <summary>
+		///     The bones a rigid worn piece may follow: the body's main chain. The skeleton also carries hair, cloak, robe
+		///     and weapon-holder bones that swing on their own, and a bandana whose centre lies behind the head is nearer
+		///     a ponytail bone (rig_bone_hair_mid02) than rig_bone_Head; bound there it floated off the head.
+		/// </summary>
+		private static readonly System.Text.RegularExpressions.Regex BodyChainBone = new(
+			"^rig_bone_(Hips|Spine\\d?|Neck|Head|(Left|Right)(Shoulder|Arm|Forearm|Hand|Upleg|Leg|Foot))$",
+			System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
 		// Make a static sub-mesh follow a single skeleton bone: bind every vertex 100% to that bone (palette slot 0). At
 		// rest the inverse-bind cancels the bone's bind transform so the geometry stays where it is; when the bone moves
