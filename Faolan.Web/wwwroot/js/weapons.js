@@ -13,12 +13,16 @@ function stateOf(canvasId)
 	return window.__faolanStates?.get(canvasId);
 }
 
-// The attach point's frame under its bone: the attractor's offset and rotation (degrees, XYZ) in bone space.
-function place(holder, model, attractor)
+// The attach point's frame under its bone: the attractor's offset and rotation (degrees, XYZ) in bone space. A rig
+// without that bone leaves the item unplaced, and says so, since nothing else would show why a weapon is missing.
+function place(holder, model, attractor, mount)
 {
 	const bone = model.getObjectByName(attractor.bone);
 	if (!bone)
+	{
+		console.warn(`weapons: item ${mount.itemId} (${mount.slot}) has no bone ${attractor.bone} on this rig`);
 		return false;
+	}
 
 	const [tx, ty, tz] = attractor.translation;
 	const [rx, ry, rz] = attractor.rotationDegrees;
@@ -62,8 +66,9 @@ export async function attachWeapons(canvasId, characterId, drawn, hidden)
 		{
 			gltf = await loader.loadAsync(`/api/item/${mount.itemId}/model.glb`);
 		}
-		catch
+		catch (e)
 		{
+			console.warn(`weapons: item ${mount.itemId} (${mount.slot}) model did not load`, e);
 			continue;
 		}
 
@@ -74,7 +79,7 @@ export async function attachWeapons(canvasId, characterId, drawn, hidden)
 		const holder = new THREE.Group();
 		holder.name = `weapon:${mount.slot}`;
 		holder.add(gltf.scene);
-		if (place(holder, model, state.weaponsDrawn ? mount.drawn : mount.sheathed))
+		if (place(holder, model, state.weaponsDrawn ? mount.drawn : mount.sheathed, mount))
 		{
 			state.weaponMounts.push({ holder, mount });
 			placed++;
@@ -95,6 +100,6 @@ export function setWeaponsDrawn(canvasId, drawn)
 	for (const { holder, mount } of state.weaponMounts)
 	{
 		holder.removeFromParent();
-		place(holder, state.model, state.weaponsDrawn ? mount.drawn : mount.sheathed);
+		place(holder, state.model, state.weaponsDrawn ? mount.drawn : mount.sheathed, mount);
 	}
 }

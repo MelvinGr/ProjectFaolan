@@ -83,7 +83,7 @@ namespace Faolan.Core.Rdb.Assets
 		// is the OPAQUE small part (the lashes are an alpha cutout), and the iris goes there.
 		public static byte[]? BuildCharacterFromParts(RdbReader rdb, uint bodyRenderMeshId, IReadOnlyList<uint> headLocalRenderMeshIds, uint? hairWorldRenderMeshId, Tint? skinTint = null,
 			Tint? hairTint = null, uint? eyeTextureId = null, IReadOnlyList<BodyDecal>? bodyDecals = null, BodyMorphDeformer.Morphs? morphs = null, IReadOnlyList<uint>? equipmentMeshIndexIds = null,
-			bool rig = false, uint? fitHairRenderMeshId = null)
+			bool rig = false, uint? fitHairRenderMeshId = null, uint? bodySkeletonId = null)
 		{
 			// Static view uses the geometric morph here; the rig path reads the body un-morphed and applies the exact
 			// LBS morph (via the mesh skin weights + skeleton) once the skeleton is selected.
@@ -163,7 +163,7 @@ namespace Faolan.Core.Rdb.Assets
 			// Rig: the body (+ worn gear) skin to their own bones. The HEAD carries its OWN facial rig (rig_bone_jaw/eye/
 			// ...), so mount that sub-rig on the body's Head bone (seated by translation, so it keeps its forward facing)
 			// and skin the SEATED head to it. Hair has no skin of its own, so bind it rigidly to the world Head bone.
-			if (rig && SelectSkeletonForMesh(rdb, all) is { } bodySkel)
+			if (rig && SelectSkeletonForMesh(rdb, all, bodySkeletonId) is { } bodySkel)
 			{
 				// Exact LBS body morph: displace the verts using their skin weights + the skeleton bone positions (replaces
 				// the geometric radial approximation; the head/neck verts morph consistently with the body). Applied to the
@@ -788,9 +788,18 @@ namespace Faolan.Core.Rdb.Assets
 			return meshes;
 		}
 
-		// Pick the skeleton that best fits a skinned mesh: among rigs whose bone names cover the mesh's whole bone palette
-		// (so no influence falls back to the root), the one whose bones sit closest to the vertices weighted to them.
-		public static IReadOnlyList<SkeletonReader.Bone>? SelectSkeletonForMesh(RdbReader rdb, IReadOnlyList<RenderMeshReader.SubMesh> subs)
+		/// <summary>
+		///     The skeleton a skinned mesh is rigged on: <paramref name="preferredId" /> when its bone names cover the mesh's
+		///     whole bone palette, else, among the rigs that cover it (so no influence falls back to the root), the one whose
+		///     bones sit closest to the vertices weighted to them.
+		/// </summary>
+		/// <remarks>
+		///     A player is rigged on their sex's own skeleton (<see cref="AnimationCatalog.PlayerSkeleton" />): it is the one
+		///     their clips animate and the one carrying the weapon holders (<c>rig_bone_blade</c>, <c>rig_bone_offhand</c>
+		///     and the hip and back holders). The best fit alone can land a geared male on a rig without them, and then no
+		///     held weapon has a bone to hang from.
+		/// </remarks>
+		public static IReadOnlyList<SkeletonReader.Bone>? SelectSkeletonForMesh(RdbReader rdb, IReadOnlyList<RenderMeshReader.SubMesh> subs, uint? preferredId = null)
 		{
 			// The mesh's bone palette + the weighted centroid of the vertices bound to each bone (by name).
 			var palette = new HashSet<string>();
@@ -832,10 +841,13 @@ namespace Faolan.Core.Rdb.Assets
 			if (palette.Count == 0)
 				return null;
 
+			var index = SkeletonNameIndex(rdb);
+			if (preferredId is { } pid && index.TryGetValue(pid, out var preferredNames) && palette.IsSubsetOf(preferredNames) && LoadSkeleton(rdb, pid) is { } preferred)
+				return preferred;
+
 			var centroid = wsum.ToDictionary(kv => kv.Key, kv => sum[kv.Key] / kv.Value);
 			var sig = string.Join('\n', palette.OrderBy(n => n, StringComparer.Ordinal));
 
-			var index = SkeletonNameIndex(rdb);
 			if (_skeletonForPalette.TryGetValue(sig, out var cached))
 				return LoadSkeleton(rdb, cached);
 

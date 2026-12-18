@@ -209,7 +209,8 @@ namespace Faolan.Web.Services
 
 			var (skinTint, hairTint, eyeTex, decals) = ResolveTexScripts(rdb, texRefs ?? []);
 
-			var glb = RdbAssetExtractor.BuildCharacterFromParts(rdb, bodyRm, headMeshes, hairRmId, skinTint, hairTint, eyeTex, decals, morphs, null, true);
+			var glb = RdbAssetExtractor.BuildCharacterFromParts(rdb, bodyRm, headMeshes, hairRmId, skinTint, hairTint, eyeTex, decals, morphs, null, true,
+				bodySkeletonId: AnimationCatalog.PlayerSkeleton(sex == Sex.Female));
 			return glb == null
 				? (null, $"Body RenderMesh {bodyRm} for {race} {sex} could not be built.")
 				: (glb, null);
@@ -849,7 +850,7 @@ namespace Faolan.Web.Services
 			if (bodyRm != 0 && headMeshes.Count > 0)
 			{
 				return RdbAssetExtractor.BuildCharacterFromParts(rdb, bodyRm, headMeshes, hairRmId, skinTint, hairTint, eyeTex, decals, morphs, equipMeshIndexIds, rig,
-					       fitHairRmId ?? hairRmId) ??
+					       fitHairRmId ?? hairRmId, AnimationCatalog.PlayerSkeleton(sex == Sex.Female)) ??
 				       BuildCharacter(race, sex, hairRmId);
 			}
 
