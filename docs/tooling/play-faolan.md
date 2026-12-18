@@ -26,8 +26,8 @@ file (`ShadowInstall`):
 - its `LocalConfig.xml` is a copy of the install's with only `<UniverseAddr>` replaced, regenerated at every launch,
   so a Steam update to the other keys carries over;
 - the mirror is refreshed at every launch. A Steam update replaces a file rather than rewriting it, which leaves the
-  old link behind; the refresh notices (the two names no longer share a file index) and relinks it. A junction whose
-  directory left the install is removed;
+  old link behind; the refresh notices (the two names no longer share a file index, and the install's copy is
+  newer) and relinks it. A junction whose directory left the install is removed;
 - the client is started from the mirror, with the mirror as its working directory, and with the two flags that let it
   run without the patcher: `-clienthash` (MD5 of the exe) and `-key` (a fresh `ClientLaunchToken`), as
   [client-launcher.md](client-launcher.md) describes. Arguments given to `PlayFaolan.exe` are passed on.
@@ -35,8 +35,11 @@ file (`ShadowInstall`):
 Run from a folder holding only `LocalConfig.xml`, the client starts but finds none of its interface text (the login
 buttons are blank), which is why the whole install is mirrored rather than just the data root.
 
-What the client writes through a link (preferences, logs, shader caches) lands in the install and is shared with
-retail play; a file it creates new lands in the mirror. `PlayFaolan\PlayFaolan.log` records the last launch.
+What the client writes into a linked file (preferences in the linked folders) lands in the install and is shared
+with retail play. A file it creates or replaces lands in the mirror instead: it rewrites `AgeOfConan.log` and
+`shader.cache.local` that way. The refresh keeps such a file while it is newer than the install's copy, so the client's
+own shader cache survives, and relinks it once a Steam update makes the install's copy newer.
+`PlayFaolan\PlayFaolan.log` records the last launch.
 
 Removing it: delete `PlayFaolan.exe` and the `PlayFaolan` folder. Deleting a junction or a hard link deletes only the
 link, but a tool that follows links while deleting a tree would empty the install: delete the folder from Explorer,

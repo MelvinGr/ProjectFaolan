@@ -98,6 +98,25 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void RefreshKeepsAFileTheClientReplacedInTheMirror()
+		{
+			Assert.SkipUnless(OperatingSystem.IsWindows(), "hard links and junctions are the Windows launcher's");
+
+			File.WriteAllText(Path.Combine(_game, "shader.cache.local"), "install cache");
+			File.SetLastWriteTimeUtc(Path.Combine(_game, "shader.cache.local"), DateTime.UtcNow.AddHours(-1));
+			var shadow = Refresh();
+
+			// The client writes a new file in place of the linked one.
+			var cache = Path.Combine(shadow.Folder, "shader.cache.local");
+			File.Delete(cache);
+			File.WriteAllText(cache, "client cache");
+			Refresh();
+
+			Assert.Equal("client cache", File.ReadAllText(cache));
+			Assert.Equal("install cache", File.ReadAllText(Path.Combine(_game, "shader.cache.local")));
+		}
+
+		[Fact]
 		public void RefreshDropsTheLinkOfAFolderTheGameRemoved()
 		{
 			Assert.SkipUnless(OperatingSystem.IsWindows(), "hard links and junctions are the Windows launcher's");

@@ -27,8 +27,9 @@ namespace Faolan.Play
 	///         install's own each time, so only <c>UniverseAddr</c> ever differs from it.
 	///     </para>
 	///     <para>
-	///         What the client writes through a link (preferences, logs, shader caches) lands in the install and is
-	///         shared with retail play. A file it creates new lands here, which is harmless.
+	///         What the client writes into a linked file lands in the install and is shared with retail play. A file it
+	///         creates or replaces (its log, <c>shader.cache.local</c>) lands here instead, and is kept while it is newer
+	///         than the install's copy.
 	///     </para>
 	/// </remarks>
 	[SupportedOSPlatform("windows")]
@@ -125,6 +126,11 @@ namespace Faolan.Play
 			if (File.Exists(link))
 			{
 				if (NativeLinks.IsSameFile(link, target))
+					return;
+
+				// The client replaces some files rather than rewriting them (its log, shader.cache.local), so its newer
+				// copy here is its own state, not a stale link: keep it. A Steam update leaves the install's copy newer.
+				if (File.GetLastWriteTimeUtc(link) > File.GetLastWriteTimeUtc(target))
 					return;
 
 				try
