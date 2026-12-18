@@ -1151,6 +1151,21 @@ straight line. 68% of those corners sit exactly on a half-unit grid (no endpoint
 corners recur across separate chases: a server-side nav graph. The client does not ship it (RDB 1000069, once a
 candidate, is an image set), so `NavGrid` plans its own on the same half-unit grid over the baked terrain.
 
+`NavGrid` plans only on a map whose terrain file has a heightmap. On any other map every step is open and level, so
+a chaser walks straight at its target at its own height. A playfield that ships no 1066611 heightmap but does ship a
+collision mesh (53 of them, Acheronian Ruins 4025, Conall's Valley, Kheshatta and Kara Korum among them) gets its tilemap's
+GHM1 ground grid (`RdbGroundGrid`, RDB 1066604) baked in its place by `--report terrain-export`. GHM1 is bare ground,
+so a playfield with neither stays unplanned: on Skull Gate Pass (20010) every spawn stands 7-19u above it.
+A playfield's tilemap comes from its 1070003 descriptor and is never guessed: a playfield whose descriptor is unreadable
+or names no tilemap bakes collision only, and the export says so.
+
+`--report terrain-spawns` scores a bake against the NPC spawns. On the shipped seed, 13 of the 16 GHM1 maps with spawns
+stand 100% of them (rounded) at their placed height and box in none. The other three are Purple Lotus Swamp (3050: 96%
+stand, 4% boxed), Border Kingdoms, Cimmerian End (11040: 93%, 7%) and Border to Kush (13050, on 3050's tilemap: 89%,
+11%). Every one of their boxed spawns is placed 1.5-8.6u above the baked surface, so each step from its placed height is
+a drop deeper than a step allows. The report's `grounded` column scores them again from the standing height the world
+snaps an NPC to (5u): none is boxed on 11040 or 13050, and 2% on 3050, which are placed 8.6u up, past the snap.
+
 - **The walk surface** is `TerrainService.Step`: one short step lands at the standing height (`StandingHeight`, so a
   bridge deck or a rock keeps the walker on top), is refused for a rise over `MaxStepRise` or a drop over
   `MaxStepDrop`, and is refused when the collision mesh crosses the walker's knee or chest along it. These limits are
@@ -1216,20 +1231,20 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
   bent records do. The client walks it the same way, and it keeps the stream and the server's model in step
   segment by segment.
 
-`--report chase-paths` replays the retail chase segments on the 12 maps with baked terrain through the planner:
+`--report chase-paths` replays the retail chase segments on the 30 maps with baked terrain through the planner:
 
 | | |
 |---|---|
-| straight retail segments the planner also walks straight | 5,768 of 5,953 (96.9%) |
-| ...of the other 185: routed round and reaching the end / ending short / no route | 173 / 6 / 6 |
-| bent retail segments whose straight line the planner also finds blocked | 835 of 1,282 (65.1%); line of sight alone: 27% |
-| ...of those, routes reaching the end | 827 (99.0%) |
-| our route length against retail's, reached routes | median 0.89, p90 0.97 |
-| a retail corner's distance from our route | median 1.25u, p90 3.04u |
-| straight-line check | median 0.04 ms, max 5.9 ms |
-| plan | median 2.5 ms, p99 41 ms, max 139 ms |
+| straight retail segments the planner also walks straight | 38,778 of 40,255 (96.3%) |
+| ...of the other 1,477: routed round and reaching the end / ending short / no route | 1,175 / 146 / 156 |
+| bent retail segments whose straight line the planner also finds blocked | 3,934 of 5,585 (70.4%) |
+| ...of those, routes reaching the end | 3,868 (98.3%) |
+| our route length against retail's, reached routes | median 0.88, p90 0.96 |
+| a retail corner's distance from our route | median 1.35u, p90 3.54u |
+| straight-line check | median 0.02 ms, max 2.5 ms |
+| plan | median 1.2 ms, p99 19 ms, max 152 ms |
 
-The 6 "ending short" are why a short route ends in a straight walk rather than a stand: our surface still blocks a
+Kara Korum (6200) is the weakest of them on straight segments, 388 of 516 (75%). The "ending short" segments are why a short route ends in a straight walk rather than a stand: our surface still blocks a
 few lines retail walked, and a chaser frozen there would be worse than one pressing on. The remaining gap - retail bends
 round things the walk surface does not see, and walks lines it thinks blocked - is the baked surface, not the planner.
 Its collision grid (`RdbCollisionMesh`) is 4u cells with per-triangle bounding boxes, which is what makes a half-unit

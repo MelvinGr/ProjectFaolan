@@ -770,6 +770,11 @@ namespace Faolan.Importer.Cli
 				ChasePaths(ctx.Captures);
 				return 0;
 			}),
+			new("terrain-spawns", "DB + baked terrain (--terrain-out to score a bake before installing it): per map, how many NPC spawns the walk surface stands where they are placed, and how many it boxes in.", Needs.None, async _ =>
+			{
+				await TerrainSpawns();
+				return 0;
+			}),
 			new("ranged-standoff", "", Needs.Captures, async ctx =>
 			{
 				RangedStandoff(ctx.Captures);
