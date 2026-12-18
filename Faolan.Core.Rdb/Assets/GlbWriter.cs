@@ -58,8 +58,10 @@ namespace Faolan.Core.Rdb.Assets
 			var materialKeys = new List<(byte[] Base, byte[]? Normal, RenderMeshReader.AlphaMode Alpha)>();
 			var materialOf = new Dictionary<(byte[], byte[]?, RenderMeshReader.AlphaMode), int>();
 
-			foreach (var sub in subs)
+			var subNormals = SmoothNormals(subs);
+			for (var si = 0; si < subs.Count; si++)
 			{
+				var sub = subs[si];
 				var idxAcc = AddAccessor(bin, bufferViews, accessors, ElementArrayBuffer, UInt, sub.Indices.Length, "SCALAR", w =>
 				{
 					foreach (var i in sub.Indices)
@@ -79,7 +81,7 @@ namespace Faolan.Core.Rdb.Assets
 				// browser's computeVertexNormals() facets the mesh because skinned bodies split vertices at every
 				// UV-island seam; welding by position re-fuses those seam-split vertices so curvature shades
 				// continuously.
-				var normals = SmoothNormals(sub.Positions, sub.Indices);
+				var normals = subNormals[si];
 				attributes["NORMAL"] = AddAccessor(bin, bufferViews, accessors, ArrayBuffer, Float, sub.VertexCount, "VEC3", w =>
 				{
 					foreach (var f in normals)
@@ -486,12 +488,97 @@ namespace Faolan.Core.Rdb.Assets
 		}
 
 		/// <summary>
-		///     Per-vertex smooth normals, area-weighted from face normals, with vertices welded by quantized position
-		///     so that the smoothing crosses UV-island seams, where the mesh duplicates a vertex with the same XYZ but
-		///     a different UV. Without the weld, seam-split vertices each keep only their own faces' normals and the
-		///     surface shades faceted.
+		///     Smooth normals for every sub-mesh. Each is smoothed on its own, except along a seam two parts share: a
+		///     vertex on the open edge of two or more sub-meshes at one position (the head's neck edge stitched onto the
+		///     body's neck opening) takes the sum over all of them, so both sides shade alike and the join does not
+		///     show as a crease.
 		/// </summary>
-		private static float[] SmoothNormals(float[] pos, int[] idx)
+		private static float[][] SmoothNormals(IReadOnlyList<RenderMeshReader.SubMesh> subs)
+		{
+			var faceSums = new (float[] Acc, int[] Rep)[subs.Count];
+			var seam = new Dictionary<(long, long, long), (float X, float Y, float Z, int Parts)>();
+			for (var si = 0; si < subs.Count; si++)
+			{
+				var (pos, idx) = (subs[si].Positions, subs[si].Indices);
+				var (acc, rep) = FaceSums(pos, idx);
+				faceSums[si] = (acc, rep);
+
+				foreach (var r in OpenEdgeVertices(rep, idx))
+				{
+					var key = (Q(pos[r * 3]), Q(pos[r * 3 + 1]), Q(pos[r * 3 + 2]));
+					seam.TryGetValue(key, out var sum);
+					seam[key] = (sum.X + acc[r * 3], sum.Y + acc[r * 3 + 1], sum.Z + acc[r * 3 + 2], sum.Parts + 1);
+				}
+			}
+
+			var result = new float[subs.Count][];
+			for (var si = 0; si < subs.Count; si++)
+			{
+				var pos = subs[si].Positions;
+				var (acc, rep) = faceSums[si];
+				var vc = pos.Length / 3;
+				var normals = new float[vc * 3];
+				for (var i = 0; i < vc; i++)
+				{
+					var r = rep[i];
+					float x = acc[r * 3], y = acc[r * 3 + 1], z = acc[r * 3 + 2];
+					if (seam.TryGetValue((Q(pos[r * 3]), Q(pos[r * 3 + 1]), Q(pos[r * 3 + 2])), out var shared) && shared.Parts > 1)
+						(x, y, z) = (shared.X, shared.Y, shared.Z);
+
+					var len = MathF.Sqrt(x * x + y * y + z * z);
+					if (len <= 1e-8f)
+					{
+						normals[i * 3 + 1] = 1f; // degenerate fallback (up)
+						continue;
+					}
+
+					normals[i * 3] = x / len;
+					normals[i * 3 + 1] = y / len;
+					normals[i * 3 + 2] = z / len;
+				}
+
+				result[si] = normals;
+			}
+
+			return result;
+		}
+
+		/// <summary>The welded vertices (representatives) on an edge used by exactly one triangle.</summary>
+		private static HashSet<int> OpenEdgeVertices(int[] rep, int[] idx)
+		{
+			var uses = new Dictionary<(int, int), int>();
+			for (var t = 0; t + 2 < idx.Length; t += 3)
+			{
+				for (var k = 0; k < 3; k++)
+				{
+					int a = rep[idx[t + k]], b = rep[idx[t + (k + 1) % 3]];
+					var e = a < b
+						? (a, b)
+						: (b, a);
+					uses[e] = uses.GetValueOrDefault(e) + 1;
+				}
+			}
+
+			var open = new HashSet<int>();
+			foreach (var ((a, b), n) in uses)
+			{
+				if (n == 1)
+				{
+					open.Add(a);
+					open.Add(b);
+				}
+			}
+
+			return open;
+		}
+
+		/// <summary>
+		///     Per-vertex area-weighted face-normal sums (unnormalized), kept on each welded representative, with
+		///     vertices welded by quantized position so that the smoothing crosses UV-island seams, where the mesh
+		///     duplicates a vertex with the same XYZ but a different UV. Without the weld, seam-split vertices each keep
+		///     only their own faces' normals and the surface shades faceted.
+		/// </summary>
+		private static (float[] Acc, int[] Rep) FaceSums(float[] pos, int[] idx)
 		{
 			var vc = pos.Length / 3;
 			var rep = new int[vc];
@@ -522,24 +609,7 @@ namespace Faolan.Core.Rdb.Assets
 				}
 			}
 
-			var normals = new float[vc * 3];
-			for (var i = 0; i < vc; i++)
-			{
-				var r = rep[i];
-				float x = acc[r * 3], y = acc[r * 3 + 1], z = acc[r * 3 + 2];
-				var len = MathF.Sqrt(x * x + y * y + z * z);
-				if (len <= 1e-8f)
-				{
-					normals[i * 3 + 1] = 1f; // degenerate fallback (up)
-					continue;
-				}
-
-				normals[i * 3] = x / len;
-				normals[i * 3 + 1] = y / len;
-				normals[i * 3 + 2] = z / len;
-			}
-
-			return normals;
+			return (acc, rep);
 		}
 
 		private static void WriteF32(Stream s, float v)

@@ -154,7 +154,7 @@ namespace Faolan.Core.Rdb.Assets
 					seated = seated.Select(s => Translate(s, hc.x - sc.x, 0, hc.z - sc.z)).ToList();
 				}
 
-				seatedHead.AddRange(seated);
+				seatedHead.AddRange(StitchToNeck(seated, body));
 			}
 
 			// Rig: the body (+ worn gear) skin to their own bones. The HEAD carries its OWN facial rig (rig_bone_jaw/eye/
@@ -193,7 +193,8 @@ namespace Faolan.Core.Rdb.Assets
 				{
 					var seat = bhp - headHeadBone.WorldPosition;
 					MountSubRig(combined, headSkel, "rig_bone_Head", "h:", seat);
-					all.AddRange(headParts.Select(s => PrefixPalette(Translate(s, seat.X, seat.Y, seat.Z), "h:")));
+					var seatedParts = headParts.Select(s => Translate(s, seat.X, seat.Y, seat.Z)).ToList();
+					all.AddRange(StitchToNeck(seatedParts, all.Take(body.Count).ToList()).Select(s => PrefixPalette(s, "h:")));
 				}
 				else
 					all.AddRange(seatedHead.Select(s => BindToBone(s, "rig_bone_Head"))); // no facial skin -> rigid head
@@ -1242,6 +1243,108 @@ namespace Faolan.Core.Rdb.Assets
 					});
 				}
 			}
+		}
+
+		// The head and the body are separate meshes whose neck edges are authored to meet, but a seated head lands a few
+		// millimetres off the body's neck opening (up to ~8 mm at the throat on the female body), which shows as a step.
+		// Every head vertex on an open edge within NeckSnap of the body's top opening is moved onto the nearest point
+		// of that opening, so the two edges coincide; GlbWriter then shades the shared edge as one surface.
+		private const float NeckSnap = 0.015f;
+
+		private static List<RenderMeshReader.SubMesh> StitchToNeck(IReadOnlyList<RenderMeshReader.SubMesh> head, IReadOnlyList<RenderMeshReader.SubMesh> body)
+		{
+			// The body's top opening: open edges near the top of the body.
+			var maxY = body.SelectMany(s => Enumerable.Range(0, s.Positions.Length / 3).Select(i => s.Positions[i * 3 + 1])).DefaultIfEmpty(0).Max();
+			var ring = new List<(Vector3 A, Vector3 B)>();
+			foreach (var s in body)
+			{
+				foreach (var (a, b) in OpenEdges(s))
+				{
+					if (a.Y >= maxY - 0.08f && b.Y >= maxY - 0.08f)
+						ring.Add((a, b));
+				}
+			}
+
+			if (ring.Count == 0)
+				return head.ToList();
+
+			var result = new List<RenderMeshReader.SubMesh>(head.Count);
+			foreach (var s in head)
+			{
+				var edgeVerts = OpenEdges(s).SelectMany(e => new[] { e.A, e.B }).Select(Key).ToHashSet();
+				var p = (float[])s.Positions.Clone();
+				for (var i = 0; i + 2 < p.Length; i += 3)
+				{
+					var v = new Vector3(p[i], p[i + 1], p[i + 2]);
+					if (!edgeVerts.Contains(Key(v)))
+						continue;
+
+					var best = v;
+					var bestD = NeckSnap;
+					foreach (var (a, b) in ring)
+					{
+						var ab = b - a;
+						var t = ab.LengthSquared() < 1e-12f
+							? 0f
+							: Math.Clamp(Vector3.Dot(v - a, ab) / ab.LengthSquared(), 0f, 1f);
+						var q = a + ab * t;
+						var d = Vector3.Distance(v, q);
+						if (d < bestD)
+						{
+							bestD = d;
+							best = q;
+						}
+					}
+
+					(p[i], p[i + 1], p[i + 2]) = (best.X, best.Y, best.Z);
+				}
+
+				result.Add(s with
+				{
+					Positions = p
+				});
+			}
+
+			return result;
+
+			static (long, long, long) Key(Vector3 v)
+			{
+				return ((long)MathF.Round(v.X * 10000), (long)MathF.Round(v.Y * 10000), (long)MathF.Round(v.Z * 10000));
+			}
+		}
+
+		// The edges of a mesh used by exactly one triangle, with vertices welded by position (UV seams duplicate a vertex,
+		// which would otherwise read as an open edge).
+		private static List<(Vector3 A, Vector3 B)> OpenEdges(RenderMeshReader.SubMesh s)
+		{
+			var pos = s.Positions;
+			var rep = new int[pos.Length / 3];
+			var byPos = new Dictionary<(long, long, long), int>();
+			for (var i = 0; i < rep.Length; i++)
+			{
+				var key = ((long)MathF.Round(pos[i * 3] * 10000), (long)MathF.Round(pos[i * 3 + 1] * 10000), (long)MathF.Round(pos[i * 3 + 2] * 10000));
+				if (!byPos.TryGetValue(key, out var r))
+					byPos[key] = r = i;
+				rep[i] = r;
+			}
+
+			var uses = new Dictionary<(int, int), int>();
+			for (var t = 0; t + 2 < s.Indices.Length; t += 3)
+			{
+				for (var k = 0; k < 3; k++)
+				{
+					int a = rep[s.Indices[t + k]], b = rep[s.Indices[t + (k + 1) % 3]];
+					var e = a < b
+						? (a, b)
+						: (b, a);
+					uses[e] = uses.GetValueOrDefault(e) + 1;
+				}
+			}
+
+			return uses.Where(kv => kv.Value == 1)
+				.Select(kv => (new Vector3(pos[kv.Key.Item1 * 3], pos[kv.Key.Item1 * 3 + 1], pos[kv.Key.Item1 * 3 + 2]),
+					new Vector3(pos[kv.Key.Item2 * 3], pos[kv.Key.Item2 * 3 + 1], pos[kv.Key.Item2 * 3 + 2])))
+				.ToList();
 		}
 
 		// Centroid of the body's top ring (near max-Y) = where the head's base should sit (the neck).
