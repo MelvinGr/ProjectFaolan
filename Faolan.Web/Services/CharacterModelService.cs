@@ -173,7 +173,11 @@ namespace Faolan.Web.Services
 			// templates (ItemLookResolver). Worn armour meshes are authored in body bind-pose space, so they overlay in
 			// the static view and skin to the body skeleton in the rig path alike. hiddenSlots drops individual pieces,
 			// which is the viewer's per-slot show/hide toggle.
-			equipMeshIndexIds ??= ResolveEquippedMeshes(characterId, character.Sex, hiddenSlots);
+			if (equipMeshIndexIds == null)
+			{
+				equipMeshIndexIds = ResolveEquippedMeshes(characterId, character.Sex, hiddenSlots);
+				hairRmId = HairUnderHeadGear(db, characterId, hairRmId, hiddenSlots);
+			}
 
 			return BuildFromSpec(Reader(), character.Sex, character.Race, hairRmId, headMonster, morphs, resources, equipMeshIndexIds, rig);
 		}
@@ -640,6 +644,33 @@ namespace Faolan.Web.Services
 		{
 			return RdbAssetExtractor.RawText(Reader(), type, id);
 		}
+
+		/// <summary>
+		///     The hair a character shows under its worn head item, as the client decides it: the item's hair type (stat
+		///     47) looked up in <see cref="HairReplacementTable" />, which keeps the hair, swaps it for a cropped style,
+		///     or removes it (null). A hidden head slot, or a head item with no hair type, leaves the hair as it is.
+		/// </summary>
+		private uint? HairUnderHeadGear(DatabaseContext db, uint characterId, uint? hairRmId, IReadOnlySet<string>? hiddenSlots)
+		{
+			if (hairRmId is not { } hair || hiddenSlots?.Contains("Head") == true)
+				return hairRmId;
+
+			var rdb = Reader();
+			if (!WornBySlot(db, characterId).TryGetValue(CharacterEquipmentSlot.Head, out var item) || DecryptTemplate(rdb, item) is not { Length: > 12 } template ||
+				!ItemTemplateProperties.Parse(template.AsSpan(12)).Fields.TryGetValue(HairTypeStat, out var hairType))
+				return hair;
+
+			// Loaded once; a racing second load builds the same table.
+			_hairTable ??= HairReplacementTable.Load(rdb);
+			return _hairTable == null
+				? hair
+				: _hairTable.Resolve(hairType, hair);
+		}
+
+		/// <summary>Item stat 47, <c>hairtype</c>: which hair-replacement row a head item applies.</summary>
+		private const uint HairTypeStat = 47;
+
+		private HairReplacementTable? _hairTable;
 
 		// Resolve a character's worn armour MeshIndexFile ids from their equipped items. Each equipped item's
 		// decrypted template carries its worn mesh(es) in field 9 (ItemLookResolver); weapons/jewellery carry none.
