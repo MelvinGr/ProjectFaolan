@@ -12,7 +12,7 @@ namespace Faolan.Core.Progression
 	///     for "interact with a viewpoint, watch the fly-through, get the achievement", and the achievement catalog is
 	///     full of the places it applies (711 "Conan's Tarantia", 712 "Avenue of Roses", ...).
 	///     <para>
-	///         Across 13 captured vistas the scry script (<c>0x4C461A</c>), the scene buff (<c>0x4C45FA</c>, 4000
+	///         Across 17 captured vistas the scry script (<c>0x4C461A</c>), the scene buff (<c>0x4C45FA</c>, 4000
 	///         centiseconds) and the object-action slot (7) are identical. What differs per object is the camera path
 	///         name, its duration and the achievement tag, and none of those is derivable: path names are numbered per
 	///         playfield (<c>Vista_Path_N</c>, or <c>Vista_N</c> in later zones) and the durations are content. So this
@@ -21,6 +21,7 @@ namespace Faolan.Core.Progression
 	///         [V2: NecroL80_mage-necromancer_login_gameplay_annotated_2.tshark.json frames 4021-4299]
 	///         [V2: Bshamcap_priest-bearshaman_login_level10.tshark.json Tortage Gate]
 	///         [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json White Sands]
+	///         [V2: Captchabarb_rogue-barbarian_login_level35_a.tshark.json frames 9767-10090 Stygian Biremes]
 	///     </para>
 	///     <para>
 	///         Each row's tag is the <c>DispatchAddTag</c> that followed the client's cinematic exit, and in every case
@@ -72,9 +73,17 @@ namespace Faolan.Core.Progression
 			// Old Tarantia (2000), the object at 676.58 / 92.69 / 655.83.
 			Vista(4998751, "Old Tarantia Docks", "Vista_Path_6", 36, 716),
 
-			// The Acheronian ruins (4025) and Conall's Valley (1010).
+			// The Acheronian Ruins (4025).
 			Vista(5032444, "The Inlet", "Vista_Path_1", 25, 4648),
-			Vista(5033423, "Overhang", "Vista_3", 41, 4750)
+			Vista(5032445, "Trail of Fire", "Vista_Path_2", 32, 4649),
+
+			// Conall's Valley (1010).
+			Vista(5033422, "The Bloody Gate", "Vista_2", 36, 4749),
+			Vista(5033423, "Overhang", "Vista_3", 41, 4750),
+			Vista(5033425, "Fool's Landing", "Vista_5", 44, 4752),
+
+			// Khemi (3000).
+			Vista(5034193, "Stygian Biremes", "Vista_3", 36, 4976)
 		}.ToImmutableDictionary(v => v.DisplayId);
 
 		private static AchievementVista Vista(uint displayId, string name, string cameraPath, uint pathDurationSeconds, uint achievementTagId) =>
