@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createHairSim } from "./hairsim.js";
 
 const states = new Map(); // canvasId -> { renderer, scene, camera, controls, model }
 if (typeof window !== "undefined")
@@ -72,6 +73,7 @@ function setup(canvas)
 		// An authentic ANIMSYS clip (if one is selected) drives the rig via its mixer; otherwise hold the bind+pose.
 		if (state.mixer)
 			state.mixer.update(dt);
+		state.hair?.step(dt);
 		renderer.render(scene, camera);
 	})();
 
@@ -199,6 +201,9 @@ export async function show(canvasId, url, keepCamera)
 		}
 	});
 	applyPose(state); // re-apply the current pose across a reload
+	state.hair = state.skinned
+		? createHairSim(model)
+		: null;
 
 	state.scene.add(model);
 	state.model = model;
