@@ -83,7 +83,7 @@ namespace Faolan.Core.Rdb.Assets
 		// is the OPAQUE small part (the lashes are an alpha cutout), and the iris goes there.
 		public static byte[]? BuildCharacterFromParts(RdbReader rdb, uint bodyRenderMeshId, IReadOnlyList<uint> headLocalRenderMeshIds, uint? hairWorldRenderMeshId, Tint? skinTint = null,
 			Tint? hairTint = null, uint? eyeTextureId = null, IReadOnlyList<BodyDecal>? bodyDecals = null, BodyMorphDeformer.Morphs? morphs = null, IReadOnlyList<uint>? equipmentMeshIndexIds = null,
-			bool rig = false)
+			bool rig = false, uint? fitHairRenderMeshId = null)
 		{
 			// Static view uses the geometric morph here; the rig path reads the body un-morphed and applies the exact
 			// LBS morph (via the mesh skin weights + skeleton) once the skeleton is selected.
@@ -206,12 +206,18 @@ namespace Faolan.Core.Rdb.Assets
 					// Then nudged so the scalp stays inside the hair, which the bone alignment alone leaves pushing through
 					// the back of some styles (hairstyle 3394702).
 					var seat = bhp - headHeadBone.WorldPosition;
-					if (hair is { Count: > 0 })
+					// The fit is against the character's own hairstyle even when head gear hides or crops it
+					// (fitHairRenderMeshId), so the head does not move when a hat goes on and the scalp stays inside the
+					// hat as it does inside the hair.
+					var fitHair = fitHairRenderMeshId is { } fh && fh != hairWorldRenderMeshId
+						? ReadRenderMeshDirect(rdb, fh)
+						: hair;
+					if (fitHair is { Count: > 0 })
 					{
-						var hairSeat = SelectSkeletonForMesh(rdb, hair)?.FirstOrDefault(b => b.Name == "rig_bone_Head") is { } hh
+						var hairSeat = SelectSkeletonForMesh(rdb, fitHair)?.FirstOrDefault(b => b.Name == "rig_bone_Head") is { } hh
 							? bhp - hh.WorldPosition
 							: Vector3.Zero;
-						seat += FitInsideHair(headParts[0], hair.Select(h => Translate(h, hairSeat.X, hairSeat.Y, hairSeat.Z)).ToList(), seat);
+						seat += FitInsideHair(headParts[0], fitHair.Select(h => Translate(h, hairSeat.X, hairSeat.Y, hairSeat.Z)).ToList(), seat);
 					}
 
 					MountSubRig(combined, headSkel, "rig_bone_Head", "h:", seat);

@@ -173,13 +173,14 @@ namespace Faolan.Web.Services
 			// templates (ItemLookResolver). Worn armour meshes are authored in body bind-pose space, so they overlay in
 			// the static view and skin to the body skeleton in the rig path alike. hiddenSlots drops individual pieces,
 			// which is the viewer's per-slot show/hide toggle.
+			var ownHairRmId = hairRmId;
 			if (equipMeshIndexIds == null)
 			{
 				equipMeshIndexIds = ResolveEquippedMeshes(characterId, character.Sex, hiddenSlots);
 				hairRmId = HairUnderHeadGear(db, characterId, hairRmId, hiddenSlots);
 			}
 
-			return BuildFromSpec(Reader(), character.Sex, character.Race, hairRmId, headMonster, morphs, resources, equipMeshIndexIds, rig);
+			return BuildFromSpec(Reader(), character.Sex, character.Race, hairRmId, headMonster, morphs, resources, equipMeshIndexIds, rig, ownHairRmId);
 		}
 
 		// Build a character glb from an explicit appearance spec instead of the stored one - the live-preview path for
@@ -794,7 +795,7 @@ namespace Faolan.Web.Services
 		// itself falls back to the same-sex Aquilonian body), then build the glb; falls back to a bare body when parts
 		// are missing.
 		private byte[]? BuildFromSpec(RdbReader rdb, Sex sex, Race race, uint? hairRmId, uint? headMonster, BodyMorphDeformer.Morphs? morphs, IReadOnlyList<string>? texRefs,
-			IReadOnlyList<uint>? equipMeshIndexIds, bool rig)
+			IReadOnlyList<uint>? equipMeshIndexIds, bool rig, uint? fitHairRmId = null)
 		{
 			var bodyRm = BodyRenderMesh(rdb, race, sex);
 
@@ -806,7 +807,8 @@ namespace Faolan.Web.Services
 
 			if (bodyRm != 0 && headMeshes.Count > 0)
 			{
-				return RdbAssetExtractor.BuildCharacterFromParts(rdb, bodyRm, headMeshes, hairRmId, skinTint, hairTint, eyeTex, decals, morphs, equipMeshIndexIds, rig) ??
+				return RdbAssetExtractor.BuildCharacterFromParts(rdb, bodyRm, headMeshes, hairRmId, skinTint, hairTint, eyeTex, decals, morphs, equipMeshIndexIds, rig,
+					       fitHairRmId ?? hairRmId) ??
 				       BuildCharacter(race, sex, hairRmId);
 			}
 
