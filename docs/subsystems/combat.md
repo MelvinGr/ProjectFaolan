@@ -1162,9 +1162,9 @@ or names no tilemap bakes collision only, and the export says so.
 `--report terrain-spawns` scores a bake against the NPC spawns. On the shipped seed, 13 of the 16 GHM1 maps with spawns
 stand 100% of them (rounded) at their placed height and box in none. The other three are Purple Lotus Swamp (3050: 96%
 stand, 4% boxed), Border Kingdoms, Cimmerian End (11040: 93%, 7%) and Border to Kush (13050, on 3050's tilemap: 89%,
-11%). Every one of their boxed spawns is placed 1.5-8.6u above the baked surface, so each step from its placed height is
+11%). Every one of their boxed spawns is placed 1.4-8.7u above the baked surface, so each step from its placed height is
 a drop deeper than a step allows. The report's `grounded` column scores them again from the standing height the world
-snaps an NPC to (5u): none is boxed on 11040 or 13050, and 2% on 3050, which are placed 8.6u up, past the snap.
+snaps an NPC to (5u): none is boxed on 11040 or 13050, and 2% on 3050, which are placed 7.5-8.7u up, past the snap.
 
 - **The walk surface** is `TerrainService.Step`: one short step lands at the standing height (`StandingHeight`, so a
   bridge deck or a rock keeps the walker on top), is refused for a rise over `MaxStepRise` or a drop over
@@ -1231,21 +1231,22 @@ snaps an NPC to (5u): none is boxed on 11040 or 13050, and 2% on 3050, which are
   bent records do. The client walks it the same way, and it keeps the stream and the server's model in step
   segment by segment.
 
-`--report chase-paths` replays the retail chase segments on the 30 maps with baked terrain through the planner:
+`--report chase-paths` replays the retail chase segments on the 31 maps with baked terrain through the planner:
 
 | | |
 |---|---|
-| straight retail segments the planner also walks straight | 38,778 of 40,255 (96.3%) |
-| ...of the other 1,477: routed round and reaching the end / ending short / no route | 1,175 / 146 / 156 |
-| bent retail segments whose straight line the planner also finds blocked | 3,934 of 5,585 (70.4%) |
-| ...of those, routes reaching the end | 3,868 (98.3%) |
+| straight retail segments the planner also walks straight | 39,346 of 40,821 (96.4%) |
+| ...of the other 1,475: routed round and reaching the end / ending short / no route | 1,186 / 141 / 148 |
+| bent retail segments whose straight line the planner also finds blocked | 3,982 of 5,659 (70.4%) |
+| ...of those, routes reaching the end | 3,916 (98.3%) |
 | our route length against retail's, reached routes | median 0.88, p90 0.96 |
 | a retail corner's distance from our route | median 1.35u, p90 3.54u |
-| straight-line check | median 0.02 ms, max 2.5 ms |
-| plan | median 1.2 ms, p99 19 ms, max 152 ms |
+| straight-line check | median 0.01 ms, max 15.3 ms |
+| plan | median 0.75 ms, p99 15 ms, max 100 ms |
 
-Kara Korum (6200) is the weakest of them on straight segments, 388 of 516 (75%). The "ending short" segments are why a short route ends in a straight walk rather than a stand: our surface still blocks a
-few lines retail walked, and a chaser frozen there would be worse than one pressing on. The remaining gap - retail bends
+Khemi (3000) is the weakest of them on straight segments, 94 of 176 (53%); of the maps on a GHM1 grid it is Kara Korum
+(6200), 413 of 516 (80%). The "ending short" segments are why a short route ends in a straight walk rather than a stand:
+our surface still blocks a few lines retail walked, and a chaser frozen there would be worse than one pressing on. The remaining gap - retail bends
 round things the walk surface does not see, and walks lines it thinks blocked - is the baked surface, not the planner.
 Its collision grid (`RdbCollisionMesh`) is 4u cells with per-triangle bounding boxes, which is what makes a half-unit
 step cheap enough for the tick.

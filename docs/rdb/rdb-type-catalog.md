@@ -173,7 +173,7 @@ fields (compressed on-disk bytes).
 | 1066601 | Terrain/streaming data (1066xxx)? | 409 | 158 | 251 | 209.7 KB |
 | 1066602 | Compressed streaming data (terrain?) | 127,843 | 30,729 | 97,114 | 4.1 GB |
 | 1066603 | PNG2 | 33,132 | 22,231 | 10,901 | 2.7 GB |
-| 1066604 | GHM1 ground height grid, by tilemap - DECODED: `"GHM1"[u32 nx][u32 nz][f32 scale]` then nx x nz u16 LE samples, row = z, column = x, one sample per tilemap-width/(nx-1) metres from the origin (Kheshatta: 1537x1537 at 1 m). Height is y = u16 x scale / 256 (scale = 3.0 on 3030 and 4040, 1.0 on 4025), median error 0.02-0.05 m against the imported NPC spawns of all three with no fitted parameter. The record does not always end at the samples: 60 of the 90 readable records (3030 among them) carry 8 more bytes, two f32 1.0, undecoded; 16 end exactly at the samples and 14 fit neither form. | 408 | 78 | 330 | 394.3 MB |
+| 1066604 | GHM1 ground height grid, by tilemap - DECODED (`RdbGroundGrid`): `"GHM1"[u32 nx][u32 nz][f32 scale]` then nx x nz u16 LE samples, row = z, column = x, one sample per tilemap-width/(nx-1) metres from the origin (Kheshatta: 1537x1537 at 1 m). Height is y = u16 x scale / 256 (scale = 3.0 on 3030 and 4040, 1.0 on 4025), median error 0.02-0.05 m against the imported NPC spawns of all three with no fitted parameter. The record does not always end at the samples: 60 of the 90 readable records (3030 among them) carry 8 more bytes, two f32 1.0, undecoded; 16 end exactly at the samples and 14 fit neither form. | 408 | 78 | 330 | 394.3 MB |
 | 1066606 | FCTX4 texture | 6,180 | 1,516 | 4,664 | 1.7 GB |
 | 1066609 | CTM1 collision/terrain mesh? | 372 | 76 | 296 | 27.9 MB |
 | 1066610 | FCTX5 texture | 126 | 65 | 61 | 139.7 MB |
