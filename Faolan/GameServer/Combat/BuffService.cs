@@ -621,23 +621,9 @@ namespace Faolan.GameServer.Combat
 			var before = entity.Vitals is { } v ? (v.Health, v.Stamina, v.Mana) : default;
 			await _buffStats.Sync(entity);
 
-			// A pool the shrink clamped is the one current that has to be told: regen never pushes a pool that is
-			// already at the server's max, so without this the client keeps the pre-clamp value for good (stamina
-			// sitting at 388 against a server max of 384). Only the lowered pools go out, which keeps the mana problem
-			// below out of it - an Assassin's unchanged mana is never restated.
-			if (entity.Vitals is { } after)
-			{
-				var clamped = new CharacterStatBlock();
-				if (after.Health < before.Health)
-					clamped.Set(CharacterStatId.HealthCurrent, after.Health);
-				if (after.Stamina < before.Stamina)
-					clamped.Set(CharacterStatId.StaminaCurrent, after.Stamina);
-				if (after.Mana < before.Mana)
-					clamped.Set(CharacterStatId.ManaCurrent, after.Mana);
-
-				if (clamped.Records.Count > 0)
-					await GameWire.SendStatUpdate(client, clamped, character.Id);
-			}
+			// A pool the shrink clamped is the one current that has to be told - see EntityVitals.ToLoweredCurrentsBlock.
+			if (entity.Vitals?.ToLoweredCurrentsBlock(before) is { Records.Count: > 0 } clamped)
+				await GameWire.SendStatUpdate(client, clamped, character.Id);
 
 			// Beyond a clamp, nothing is pushed to the client here, on purpose - the internal recompute is the job.
 			//
