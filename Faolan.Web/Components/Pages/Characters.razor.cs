@@ -87,6 +87,7 @@ namespace Faolan.Web.Components.Pages
 					_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
 					_weapons = await JS.InvokeAsync<IJSObjectReference>("import", "./js/weapons.js");
 					await _module.InvokeVoidAsync("initItemTooltips");
+					await _module.InvokeVoidAsync("placeStageWindows", "pose-window", "edit-window");
 
 					// Deep-link: ?char=<id> auto-loads that character once the viewer module is ready.
 					if (CharId is { } id && _characters?.FirstOrDefault(c => c.Id == id) is { } c)

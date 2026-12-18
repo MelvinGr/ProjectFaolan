@@ -486,6 +486,50 @@ export function buildPoseControls(canvasId, containerId)
 	host.append(reset);
 }
 
+// Start the Pose and Edit windows on the character stage, either side of the head slot (Pose left, Edit right), their
+// title bars level with it, the way the game's equipment window frames them. They follow the stage as the layout
+// changes until the player drags one, which then stays where it was put.
+export function placeStageWindows(leftId, rightId)
+{
+	const canvas = document.getElementById("char-canvas");
+	const slot = canvas?.closest(".equip-grid")?.querySelector(".center-slot.top");
+	if (!canvas || !slot)
+		return;
+
+	const place = () =>
+	{
+		const c = canvas.getBoundingClientRect();
+		const h = slot.getBoundingClientRect();
+		if (c.width === 0)
+			return;
+
+		const mid = h.left + h.width / 2;
+		for (const [id, centre] of [[leftId, mid - c.width / 4], [rightId, mid + c.width / 4]])
+		{
+			const win = document.getElementById(id);
+			if (!win || win.dataset.dragged)
+				continue;
+
+			const w = win.getBoundingClientRect();
+			const bar = win.querySelector(".win-bar")?.getBoundingClientRect().height ?? w.height;
+			const left = Math.min(Math.max(centre - w.width / 2, 8), window.innerWidth - w.width - 8);
+			win.style.left = left + "px";
+			win.style.top = Math.max(h.top + h.height / 2 - bar / 2, 8) + "px";
+			win.style.right = "auto";
+			win.style.bottom = "auto";
+		}
+	};
+
+	place();
+	if (!canvas.dataset.stageWindows)
+	{
+		canvas.dataset.stageWindows = "1";
+		new ResizeObserver(place).observe(canvas);
+		window.addEventListener("resize", place);
+		window.addEventListener("scroll", place, { passive: true });
+	}
+}
+
 // Make a floating window draggable by its title bar. Idempotent (guarded by a dataset flag) so it can be re-called
 // after each Blazor re-render. Switches the window to left/top positioning on first drag so it moves regardless of the
 // initial right-anchored CSS.
@@ -506,6 +550,7 @@ export function makeDraggable(windowId, handleId)
 			if (e.target.closest("button, input, select, a"))
 				return;
 			dragging = true;
+			win.dataset.dragged = "1";
 			const r = win.getBoundingClientRect();
 			win.style.left = r.left + "px";
 			win.style.top = r.top + "px";
