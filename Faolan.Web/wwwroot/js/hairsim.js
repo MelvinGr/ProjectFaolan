@@ -16,11 +16,12 @@ const SubStep = 1 / 120;
 const RootName = /(hair|sidebraid|braid|ponytail)_[a-z]*0?1$/i;
 
 // How strongly each chain holds its modelled shape (fraction of the gap closed per step). The ponytail hangs nearly
-// free; the strands framing the face keep most of their shape.
+// free (matched by eye against the client: it drops from the crown and rests just off the upper back); the strands
+// framing the face keep most of their shape.
 function stiffnessFor(name)
 {
 	if (/mid|ponytail/i.test(name))
-		return 0.01;
+		return 0.001;
 	if (/braid/i.test(name))
 		return 0.04;
 	return 0.08;
