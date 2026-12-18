@@ -1,10 +1,14 @@
 using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Faolan.Core.Database;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Progression;
 using Faolan.Tests.Support;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Faolan.Tests
@@ -22,7 +26,8 @@ namespace Faolan.Tests
 		private const uint ObjectClass = 0x0000C878;
 		private const uint ObjectHandle = 0x0000D970;
 
-		// The one row the corpus states. Everything else in the family is unmeasured - see the catalog.
+		// The vista whose whole sequence the goldens below are cut from. The other rows share everything here but the
+		// path, its duration and the tag - see the catalog.
 		private static AchievementVista Docks => VistaCatalog.Vistas[4998751];
 
 		// f4029 17:41:04.184 - the lid opens.
@@ -150,6 +155,57 @@ namespace Faolan.Tests
 			Assert.Same(Docks, VistaCatalog.VistaFor(VistaCatalog.DisplayCategory, Docks.DisplayId));
 			Assert.Null(VistaCatalog.VistaFor(50200, Docks.DisplayId));
 			Assert.Null(VistaCatalog.VistaFor(VistaCatalog.DisplayCategory, 4998750));
+		}
+
+		// The Tortage Gate viewpoint beside the beach road's arrival in the City of Tortage, from its own capture: the
+		// camera start on object 0xC878:0x1B3C7 and the DispatchAddTag 0x2B5 after the client's cinematic exit
+		// (Bshamcap_priest-bearshaman_login_level10).
+		[Fact]
+		public void TheTortageGateRow_BuildsItsCapturedCameraStart()
+		{
+			var gate = VistaCatalog.Vistas[4998711];
+			Assert.Equal(693u, gate.AchievementTagId);
+
+			var start = VistaScryActions.Start(gate.ScryScriptId, gate.CameraPath, gate.PathDurationSeconds, ObjectClass, 0x0001B3C7);
+			Assert.Equal("PathName=Vista_Path_3;PathDuration=18;Object=51320:111559", VistaScryActionCodec.Compose(start));
+		}
+
+		// Every captured vista shares the script, the buff and the action slot; only the path, its duration and the tag
+		// are per object, and no two objects share a tag.
+		[Fact]
+		public void EveryRow_SharesTheSceneAndOwnsItsTag()
+		{
+			Assert.Equal(12, VistaCatalog.Vistas.Count);
+			Assert.All(VistaCatalog.Vistas.Values, v =>
+			{
+				Assert.Equal(VistaCatalog.ScryScriptId, v.ScryScriptId);
+				Assert.Equal(VistaCatalog.SceneBuffSpellBaseId, v.BuffSpellBaseId);
+				Assert.Equal(VistaCatalog.SceneBuffDurationCentiseconds, v.BuffDurationCentiseconds);
+				Assert.Equal(VistaCatalog.ObjectActionIndex, v.ObjectActionIndex);
+			});
+			Assert.Equal(VistaCatalog.Vistas.Count, VistaCatalog.Vistas.Values.Select(v => v.AchievementTagId).Distinct().Count());
+		}
+
+		// A row only plays if its object is in the world and its tag is an achievement: each display id must be a shipped
+		// world object in the 55000 category carrying the row's name, and each tag the achievement of that name.
+		[Fact]
+		public async Task EveryRow_NamesAShippedObjectAndItsAchievement()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			foreach (var vista in VistaCatalog.Vistas.Values)
+			{
+				var names = await db.WorldObjects.AsNoTracking()
+					.Where(o => o.DisplayCategory == VistaCatalog.DisplayCategory && o.DisplayId == vista.DisplayId)
+					.Select(o => o.Name)
+					.ToListAsync(ct);
+				Assert.True(names.Count > 0, $"no shipped world object displays {vista.DisplayId} ({vista.Name})");
+				Assert.All(names, n => Assert.Equal(vista.Name, n?.Trim()));
+
+				var achievement = await db.Achievements.AsNoTracking().SingleOrDefaultAsync(a => a.Id == vista.AchievementTagId, ct);
+				Assert.Equal(vista.Name, achievement?.Name);
+			}
 		}
 
 		private static string Hex(byte[] record)
