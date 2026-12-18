@@ -26,10 +26,11 @@ namespace Faolan.GameServer.Scripting
 	//   4. …that gesture's blend later: the casterless scene buff, then `GameActionListIIR` 0xD00C, whose params name
 	//      the camera path, its duration and the object to attach to.
 	//   5. the client answers `CinematicTransition …01` and runs the camera itself; the lid shuts behind it.
-	//   6. the client answers `CinematicTransition …00` when it is out. Only then does the server close the scene:
-	//      `ScryScriptIIR "EndPath"`, `GameActionListIIR` 0xCFEF, the buff's end twin and `DispatchAddTag`.
+	//   6. the client answers `CinematicTransition …00` when it is out. Only then does the server close the scene, over
+	//      retail's 3.7 s: `ScryScriptIIR "EndPath"`, `GameActionListIIR` 0xCFEF, then `DispatchAddTag` and the buff's
+	//      end twin (see OnVistaCinematicLeft).
 	//
-	// Nothing here is on a timer except the gesture. `PathDuration` is told to the client and never read back: the
+	// The timers are the gesture and that closing spacing. `PathDuration` is told to the client and never read back: the
 	// scene ends when the client says it has left the cinematic, which is what handles a player who skips out early by
 	// construction. A client that never reports leaving simply never gets the tag, which is also retail - there is no
 	// server-side fallback in the capture.
@@ -92,25 +93,50 @@ namespace Faolan.GameServer.Scripting
 			await WorldIir.Send(client, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(scene.ObjectClass, scene.ObjectHandle, VistaClosedAnimation)));
 		}
 
-		// The client has left the cinematic: close the scene and award the achievement, in retail's order.
-		public async Task OnVistaCinematicLeft(INetworkClient client, ActiveVistaScene scene)
+		/// <summary>
+		///     The client has left the cinematic: close the scene and award the achievement, in retail's order and at
+		///     retail's spacing.
+		/// </summary>
+		/// <remarks>
+		///     Retail does not answer the exit at once. <c>EndPath</c> follows it by 2.1-2.9 s, the 0xCFEF stop follows
+		///     <c>EndPath</c> by 1.0-1.4 s, and the tag lands 0.04-0.33 s after that, ahead of the buff's end twin in
+		///     the same frame. The spacing matters: the client is still restoring its interface from the cinematic,
+		///     and an award sent inside that window shows its pop-up and drops it at once. Each step runs on the player's
+		///     zone loop, and not at all once they have left it.
+		///     [V2: Bshamcap_priest-bearshaman_login_level10.tshark.json frames 8254-8334]
+		///     [V2: NecroL80_mage-necromancer_login_gameplay_annotated_2.tshark.json frames 4265-4299]
+		///     [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json frames 42561-42623]
+		/// </remarks>
+		public Task OnVistaCinematicLeft(INetworkClient client, ActiveVistaScene scene)
 		{
 			var self = client.Session.Character.Id;
 			var vista = scene.Vista;
 			client.Session.ActiveVista = null;
 
-			await WorldIir.Send(client, ScryScriptCodec.Build(self, VistaEndPathStep));
-			await SendVistaAction(client, VistaScryActions.Stop(vista.ScryScriptId));
+			var stopAt = VistaEndPathDelay + VistaStopDelay;
+			Task.RunAfter(VistaEndPathDelay, () => sim.RunInZoneOf(client, () => WorldIir.Send(client, ScryScriptCodec.Build(self, VistaEndPathStep))), logger);
+			Task.RunAfter(stopAt, () => sim.RunInZoneOf(client, () => SendVistaAction(client, VistaScryActions.Stop(vista.ScryScriptId))), logger);
+			Task.RunAfter(stopAt + VistaAwardDelay, () => sim.RunInZoneOf(client, async () =>
+			{
+				var (granted, achievement) = await tags.GrantTag(client, vista.AchievementTagId);
 
-			// The buff's end twin: the same spell id with the end form selector and no data region at all.
-			await WorldIir.Send(client, MagicBuffCodec.Build(new MagicBuffIIR(self, 0x00, vista.BuffSpellBaseId, MagicBuffIds.FormEnd, null, [])));
+				// The buff's end twin: the same spell id with the end form selector and no data region at all.
+				await WorldIir.Send(client, MagicBuffCodec.Build(new MagicBuffIIR(self, 0x00, vista.BuffSpellBaseId, MagicBuffIds.FormEnd, null, [])));
 
-			var (granted, achievement) = await tags.GrantTag(client, vista.AchievementTagId);
-			logger.LogInformation("Vista: {Player} finished '{Vista}'; achievement {Tag} ({Name}) {Outcome}.", client.Session.Character.Name, vista.Name, vista.AchievementTagId,
-				achievement?.Name ?? "?", granted
-					? "awarded"
-					: "already held");
+				logger.LogInformation("Vista: {Player} finished '{Vista}'; achievement {Tag} ({Name}) {Outcome}.", client.Session.Character.Name, vista.Name,
+					vista.AchievementTagId, achievement?.Name ?? "?", granted
+						? "awarded"
+						: "already held");
+			}), logger);
+
+			return Task.CompletedTask;
 		}
+
+		// Retail's gaps after the client's cinematic exit, the middle of the three captured uses (see
+		// OnVistaCinematicLeft): exit to EndPath, EndPath to the stop, the stop to the award.
+		private static readonly TimeSpan VistaEndPathDelay = TimeSpan.FromSeconds(2.4);
+		private static readonly TimeSpan VistaStopDelay = TimeSpan.FromSeconds(1.04);
+		private static readonly TimeSpan VistaAwardDelay = TimeSpan.FromSeconds(0.32);
 
 		// One vista camera action, wrapped in the GameActionListIIR the client reads them out of. `field` is 0 and the
 		// element's seed is the template-loaded one: retail's vista is world content rather than a constructed action,
