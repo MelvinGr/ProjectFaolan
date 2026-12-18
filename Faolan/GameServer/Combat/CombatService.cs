@@ -253,6 +253,9 @@ namespace Faolan.GameServer.Combat
 			var vitals = _sim.GetOrAddPlayerVitals(client);
 
 			vitals.ReseedMaxFrom(seeded);
+
+			// The next buff or gear sync rebases off the entity's cached inputs, so they have to move with the reseed.
+			_sim.PlayerWorldEntity(client)?.RestateStatInputs(classBase, statBonuses);
 			return vitals;
 		}
 

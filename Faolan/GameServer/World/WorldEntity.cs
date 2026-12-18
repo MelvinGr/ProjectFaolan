@@ -312,6 +312,22 @@ namespace Faolan.GameServer.World
 		public VitalAttributes Attributes { get; set; }
 
 		/// <summary>
+		///     Restates the cached inputs the buff and gear syncs rebase this player's pools from: the class base, the gear
+		///     bonuses and the attribute scores they make. Call it wherever the pools are reseeded from the database.
+		/// </summary>
+		/// <remarks>
+		///     A level change moves the class base (a level-6 Barbarian has 15 Strength where a level-5 one has 13), and
+		///     the next equip rebases off whatever is cached here, not off the database. Left at the world-entry level,
+		///     that equip lowers every pool below the client's own maximum, and regen then stops short of the bar.
+		/// </remarks>
+		public void RestateStatInputs(IReadOnlyDictionary<CharacterStatId, int> classBase, IReadOnlyDictionary<CharacterStatId, int> gearBonuses)
+		{
+			ClassBase = classBase;
+			GearBonuses = gearBonuses;
+			Attributes = VitalAttributes.From(classBase, gearBonuses);
+		}
+
+		/// <summary>
 		///     The character's class, kept beside <see cref="Attributes" /> because both things that read the
 		///     attributes need it: the magic-damage scaling attribute is chosen by class, and the pool curve is keyed
 		///     on it. <c>ConanClass.Commoner</c> for NPCs, which takes the Wisdom branch and scores 0.
