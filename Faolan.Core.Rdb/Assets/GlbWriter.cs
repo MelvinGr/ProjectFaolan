@@ -77,10 +77,9 @@ namespace Faolan.Core.Rdb.Assets
 					}, Bounds(sub.Positions, 3))
 				};
 
-				// Always emit smooth normals welded by position. The RDB's packed UByte4N normals are ambiguous, and a
-				// browser's computeVertexNormals() facets the mesh because skinned bodies split vertices at every
-				// UV-island seam; welding by position re-fuses those seam-split vertices so curvature shades
-				// continuously.
+				// Skinned character meshes keep their authored normals (see SmoothNormals); everything else gets smooth
+				// normals welded by position, because a browser's computeVertexNormals() facets a mesh split at every
+				// UV-island seam and welding re-fuses those seam-split vertices so curvature shades continuously.
 				var normals = subNormals[si];
 				attributes["NORMAL"] = AddAccessor(bin, bufferViews, accessors, ArrayBuffer, Float, sub.VertexCount, "VEC3", w =>
 				{
@@ -488,26 +487,50 @@ namespace Faolan.Core.Rdb.Assets
 		}
 
 		/// <summary>
-		///     Smooth normals for every sub-mesh. Each is smoothed on its own, except along a seam two parts share: a
-		///     vertex on the open edge of two or more sub-meshes at one position (the head's neck edge stitched onto the
-		///     body's neck opening) takes the sum over all of them, so both sides shade alike and the join does not
-		///     show as a crease.
+		///     The vertex normal of every sub-mesh. A skinned character part (body, head, worn armour) keeps the normal
+		///     its exporter stored when that agrees with the welded smooth normal (<see cref="UseAuthoredNormals" />):
+		///     the client lights with it, and it carries what the triangles alone cannot, such as a smooth fall-off
+		///     from the jaw onto the neck where the head mesh ends on the body. Every other part is smoothed on its
+		///     own, welded by position. Along a seam two parts share, a vertex on the open edge of two or more
+		///     sub-meshes at one position (the head's neck edge stitched onto the body's neck opening) takes the sum
+		///     over all of them, so both sides shade alike and the join does not show as a crease.
 		/// </summary>
 		private static float[][] SmoothNormals(IReadOnlyList<RenderMeshReader.SubMesh> subs)
 		{
-			var faceSums = new (float[] Acc, int[] Rep)[subs.Count];
+			var own = new float[subs.Count][];
 			var seam = new Dictionary<(long, long, long), (float X, float Y, float Z, int Parts)>();
 			for (var si = 0; si < subs.Count; si++)
 			{
 				var (pos, idx) = (subs[si].Positions, subs[si].Indices);
 				var (acc, rep) = FaceSums(pos, idx);
-				faceSums[si] = (acc, rep);
+				// The part's own normal per vertex, unit length so a seam sum weighs a welded part and an authored part
+				// alike. An authored normal is kept per vertex rather than per welded representative: it is already the
+				// same on the split copies of one point, and where it is not (the inside of the mouth) the split is
+				// deliberate.
+				var authored = UseAuthoredNormals(subs[si], acc, rep);
+				var n = new float[pos.Length];
+				for (var i = 0; i < pos.Length / 3; i++)
+				{
+					var src = authored
+						? subs[si].Normals!
+						: acc;
+					var at = authored
+						? i
+						: rep[i];
+					float x = src[at * 3], y = src[at * 3 + 1], z = src[at * 3 + 2];
+					var len = MathF.Sqrt(x * x + y * y + z * z);
+					if (len > 1e-8f)
+						(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]) = (x / len, y / len, z / len);
+				}
 
+				own[si] = n;
+
+				// Open edges come from the welded mesh, so a UV-island split is not mistaken for a boundary.
 				foreach (var r in OpenEdgeVertices(rep, idx))
 				{
 					var key = (Q(pos[r * 3]), Q(pos[r * 3 + 1]), Q(pos[r * 3 + 2]));
 					seam.TryGetValue(key, out var sum);
-					seam[key] = (sum.X + acc[r * 3], sum.Y + acc[r * 3 + 1], sum.Z + acc[r * 3 + 2], sum.Parts + 1);
+					seam[key] = (sum.X + n[r * 3], sum.Y + n[r * 3 + 1], sum.Z + n[r * 3 + 2], sum.Parts + 1);
 				}
 			}
 
@@ -515,14 +538,13 @@ namespace Faolan.Core.Rdb.Assets
 			for (var si = 0; si < subs.Count; si++)
 			{
 				var pos = subs[si].Positions;
-				var (acc, rep) = faceSums[si];
+				var n = own[si];
 				var vc = pos.Length / 3;
 				var normals = new float[vc * 3];
 				for (var i = 0; i < vc; i++)
 				{
-					var r = rep[i];
-					float x = acc[r * 3], y = acc[r * 3 + 1], z = acc[r * 3 + 2];
-					if (seam.TryGetValue((Q(pos[r * 3]), Q(pos[r * 3 + 1]), Q(pos[r * 3 + 2])), out var shared) && shared.Parts > 1)
+					float x = n[i * 3], y = n[i * 3 + 1], z = n[i * 3 + 2];
+					if (seam.TryGetValue((Q(pos[i * 3]), Q(pos[i * 3 + 1]), Q(pos[i * 3 + 2])), out var shared) && shared.Parts > 1)
 						(x, y, z) = (shared.X, shared.Y, shared.Z);
 
 					var len = MathF.Sqrt(x * x + y * y + z * z);
@@ -541,6 +563,31 @@ namespace Faolan.Core.Rdb.Assets
 			}
 
 			return result;
+		}
+
+		/// <summary>
+		///     Whether a sub-mesh's stored normals are its exporter's: a skinned part whose UBYTE4N NORMAL agrees with
+		///     the welded smooth normal on most vertices (median dot at least 0.9; a body and head measure 0.99). Props
+		///     and parts whose stored normal is something else keep the welded normal.
+		/// </summary>
+		private static bool UseAuthoredNormals(RenderMeshReader.SubMesh sub, float[] acc, int[] rep)
+		{
+			if (!sub.IsSkinned || sub.Normals is not { } n || n.Length != sub.Positions.Length || n.Length == 0)
+				return false;
+
+			var dots = new float[n.Length / 3];
+			for (var i = 0; i < dots.Length; i++)
+			{
+				var r = rep[i];
+				float ax = acc[r * 3], ay = acc[r * 3 + 1], az = acc[r * 3 + 2];
+				float la = MathF.Sqrt(ax * ax + ay * ay + az * az), ln = MathF.Sqrt(n[i * 3] * n[i * 3] + n[i * 3 + 1] * n[i * 3 + 1] + n[i * 3 + 2] * n[i * 3 + 2]);
+				dots[i] = la > 1e-8f && ln > 1e-8f
+					? (ax * n[i * 3] + ay * n[i * 3 + 1] + az * n[i * 3 + 2]) / (la * ln)
+					: 0f;
+			}
+
+			Array.Sort(dots);
+			return dots[dots.Length / 2] >= 0.9f;
 		}
 
 		/// <summary>The welded vertices (representatives) on an edge used by exactly one triangle.</summary>
