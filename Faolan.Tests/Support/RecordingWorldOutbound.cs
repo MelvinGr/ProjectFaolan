@@ -270,9 +270,13 @@ namespace Faolan.Tests.Support
 
 		public List<(uint NpcHandle, uint TargetHandle, uint SpellBaseId, uint Counter, NpcCastPhase Phase)> CastAttacks { get; } = [];
 
+		/// <summary>The client each <see cref="CastAttacks" /> record went to, in the same order.</summary>
+		public List<INetworkClient> CastAttackRecipients { get; } = [];
+
 		public Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
 		{
 			CastAttacks.Add((npcHandle, targetHandle, cast.SpellBaseId, counter, phase));
+			CastAttackRecipients.Add(client);
 			return Task.CompletedTask;
 		}
 

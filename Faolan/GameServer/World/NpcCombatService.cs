@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
@@ -195,38 +196,63 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     A creature starts its kit's cast attack (<see cref="CreatureCastAttack" />) at the target player: the
-		///     <c>Magic:Attack</c> begin. The damage waits for <see cref="CompleteCastAttack" />.
+		///     <c>Magic:Attack</c> begin, to every player who can see the caster. The damage waits for
+		///     <see cref="CompleteCastAttack" />.
 		/// </summary>
-		public async Task BeginCastAttack(WorldEntity npc, WorldEntity target)
+		/// <remarks>
+		///     Every player near a caster sees its casts, whoever they are aimed at: a 24-player raid capture's client is
+		///     sent the begin and complete of every boss cast, most of them at other players. Sent to the target alone,
+		///     a cast at a groupmate plays on nobody else's screen.
+		/// </remarks>
+		/// <param name="nearby">The players in the caster's interest range; those who know its handle are sent the record.</param>
+		public async Task BeginCastAttack(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby)
 		{
-			if (npc.CastInFlight is not { } inFlight || target.Client is not { } client)
+			if (npc.CastInFlight is not { } inFlight)
 				return;
 
-			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, inFlight.Cast, inFlight.Counter, NpcCastPhase.Begin);
+			await SendCastPhase(npc, target, nearby, inFlight, NpcCastPhase.Begin);
 		}
 
 		/// <summary>
 		///     A creature's cast attack is called off before it lands: the <c>Magic:Attack</c> abort, which closes the
-		///     cast on the target's client.
+		///     cast on every client that was sent its begin.
 		/// </summary>
-		public async Task AbortCastAttack(WorldEntity npc, WorldEntity target)
+		public async Task AbortCastAttack(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby)
 		{
-			if (npc.CastResolved is not { } called || target.Client is not { } client)
+			if (npc.CastResolved is not { } called)
 				return;
 
-			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, called.Cast, called.Counter, NpcCastPhase.Abort);
+			await SendCastPhase(npc, target, nearby, called, NpcCastPhase.Abort);
 		}
 
 		/// <summary>
-		///     A creature's cast attack lands: the <c>Magic:Attack</c> complete, then the health record naming the
-		///     ability.
+		///     One phase of a cast to everyone who can see the caster, and to the player it is aimed at whatever they
+		///     know. A viewer who was never sent the caster's spawn is skipped.
+		/// </summary>
+		private async Task SendCastPhase(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby, PendingCast cast, NpcCastPhase phase)
+		{
+			var sent = new HashSet<uint>();
+			foreach (var viewer in nearby.Prepend(target))
+			{
+				if (viewer.Client is not { } client || !sent.Add(viewer.Handle))
+					continue;
+				if (!ReferenceEquals(viewer, target) && !viewer.Knowledge.Known.Contains(npc.Handle))
+					continue;
+
+				await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, cast.Cast, cast.Counter, phase);
+			}
+		}
+
+		/// <summary>
+		///     A creature's cast attack lands: the <c>Magic:Attack</c> complete to every player who can see the caster,
+		///     then the health record naming the ability to the player it hit.
 		/// </summary>
 		/// <remarks>
 		///     Retail sends exactly those two records for a Poison Spit hit and no <c>DamageResultIIR</c>, so no floating
 		///     number is pushed here. The magnitude is the melee-scaled NPC damage mitigated as magic, the interim
 		///     <see cref="ApplyNpcCast" /> uses; the spell's own damage is not decoded.
 		/// </remarks>
-		public async Task CompleteCastAttack(WorldEntity npc, WorldEntity target)
+		public async Task CompleteCastAttack(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby)
 		{
 			var client = target.Client;
 			var character = client?.Session.Character;
@@ -239,7 +265,7 @@ namespace Faolan.GameServer.World
 			if (vitals.IsDead)
 				return;
 
-			await _output.SendNpcCastAttack(client!, npc.Handle, target.Handle, cast, landed.Counter, NpcCastPhase.Complete);
+			await SendCastPhase(npc, target, nearby, landed, NpcCastPhase.Complete);
 			if (target.GodMode)
 				return;
 

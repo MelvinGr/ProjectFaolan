@@ -809,21 +809,21 @@ namespace Faolan.GameServer.World
 						case WorldTickEffectType.NpcCastAttackBegin:
 						{
 							if (NpcAutoAttackEnabled)
-								await _npcCombat.BeginCastAttack(effect.Entity, effect.Target!);
+								await _npcCombat.BeginCastAttack(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
 							break;
 						}
 
 						case WorldTickEffectType.NpcCastAttackComplete:
 						{
 							if (NpcAutoAttackEnabled)
-								await _npcCombat.CompleteCastAttack(effect.Entity, effect.Target!);
+								await _npcCombat.CompleteCastAttack(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
 							break;
 						}
 
 						case WorldTickEffectType.NpcCastAttackAbort:
 						{
 							// Not gated on NpcAutoAttackEnabled: a begin already went out, and only the abort closes it.
-							await _npcCombat.AbortCastAttack(effect.Entity, effect.Target!);
+							await _npcCombat.AbortCastAttack(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
 							break;
 						}
 
@@ -1136,6 +1136,12 @@ namespace Faolan.GameServer.World
 			public TickAccumulator InterestSweep { get; } = new TickAccumulator(InterestSweepIntervalSeconds);
 			public TickAccumulator AmbientMaintain { get; } = new TickAccumulator(AmbientMaintainIntervalSeconds);
 			public TickMetrics Metrics { get; } = new TickMetrics(1.0 / BaseTickSeconds);
+		}
+
+		/// <summary>The players within <see cref="PlayerInterestRange" /> of an entity: who may be shown what it does.</summary>
+		private List<WorldEntity> NearbyPlayers(WorldEntity entity)
+		{
+			return World.ZoneForEntity(entity).PlayersInRange(entity.Position, PlayerInterestRange).ToList();
 		}
 	}
 }
