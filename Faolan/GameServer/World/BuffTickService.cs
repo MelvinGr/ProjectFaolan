@@ -8,6 +8,7 @@ using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Text;
+using Faolan.Core.Rdb;
 using Faolan.GameServer.Combat;
 using Microsoft.Extensions.Logging;
 
@@ -337,7 +338,8 @@ namespace Faolan.GameServer.World
 		/// </param>
 		public async Task<int> ApplyAreaEffect(INetworkClient client, uint sourceHandle, uint casterHandle, SpellAreaEffect area)
 		{
-			var victims = await _output.ApplySpellArea(client, sourceHandle, area.EffectSpellId, area.RadiusMetres, area.MaxTargets);
+			var cone = area.Kind == GameActionTypes.ConeFormula ? CombatTargeting.SpellConeHalfAngleDegrees : (float?)null;
+			var victims = await _output.ApplySpellArea(client, sourceHandle, area.EffectSpellId, area.RadiusMetres, area.MaxTargets, cone);
 			foreach (var handle in victims)
 				await ApplyEffectToEntity(client, handle, casterHandle, area.EffectSpellId);
 

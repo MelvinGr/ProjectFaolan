@@ -52,6 +52,19 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     What the subject was carrying when this landing began, by wire id, with each entry's caster handle; null
+		///     where the caller took none.
+		/// </summary>
+		/// <remarks>
+		///     A rank table's gates ask what was running before the cast, not what the cast has put there so far: read
+		///     live, a walk that has just landed a rung would see it and climb again. For the same reason a landing rung
+		///     ends only rungs listed here, never one this walk has itself applied - Weakened Protection (3803427) lands
+		///     3803428 and then 3803449 of one ladder, and retail lets 3803428 run its full 1 s. The caster handle is what
+		///     an operator 94 gate and a per-caster ladder's end compare against.
+		/// </remarks>
+		public IReadOnlyDictionary<uint, uint>? RunningAtStart { get; init; }
+
+		/// <summary>
 		///     Whether the cap stopped this walk short. The caller logs it naming the carrier, so the spell that hit it
 		///     can be looked at rather than inferred.
 		/// </summary>

@@ -88,9 +88,9 @@ namespace Faolan.GameServer.World
 			return _buffs.ApplySpell(client, self, self, wireSpellId);
 		}
 
-		public Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets)
+		public Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets, float? coneHalfAngleDegrees = null)
 		{
-			return _combat.ApplySpellArea(client, sourceHandle, effectSpellId, radius, maxTargets);
+			return _combat.ApplySpellArea(client, sourceHandle, effectSpellId, radius, maxTargets, coneHalfAngleDegrees);
 		}
 
 		public Task BroadcastCorpseFade(WorldEntity npc)

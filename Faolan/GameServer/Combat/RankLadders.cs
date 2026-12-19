@@ -10,11 +10,18 @@ namespace Faolan.GameServer.Combat
 	/// </summary>
 	/// <remarks>
 	///     <para>
-	///         An edge links to another when one of its <c>MustHavePassiveAbilityRunning</c> gates names the other's
+	///         An edge links to another when one of its spell-running gates (<c>MustHavePassiveAbilityRunning</c>, or
+	///         operator 94 for the subject's buffs - <see cref="CriteriaEvaluator.IsSpellRunningGate" />) names the other's
 	///         target (a gate naming the edge's own target, the top rung's refresh, is not a link). A ladder is a
 	///         connected group of linked edges that forms one line: every rung names at most one rung below it, and at
 	///         most one rung above names it. The edges of a ladder are alternatives, of which one lands per walk, and the
 	///         rung that lands ends the rank below it. Every other edge, gated or not, lands as before.
+	///     </para>
+	///     <para>
+	///         A ladder linked by operator 94 is per caster: its gates read the caster's own rungs on the subject, and a
+	///         landing rung ends only those, leaving another player's stack of the same ladder alone
+	///         (<see cref="CriteriaEvaluator.SpellRunningOperator" /> carries the counts). A 91 ladder reads and ends the
+	///         subject's bar whoever cast the rung.
 	///     </para>
 	///     <para>
 	///         Retail's wire bears both halves out across the corpus timelines: in 85 ladders, a rung landing while
@@ -40,6 +47,9 @@ namespace Faolan.GameServer.Combat
 		/// <summary>Each ladder's edge targets: the only spells a landing rung of that ladder may end.</summary>
 		private readonly List<IReadOnlySet<uint>> _rungs = [];
 
+		/// <summary>Whether each ladder is linked by operator 94, so reads and ends only the caster's own rungs.</summary>
+		private readonly List<bool> _perCaster = [];
+
 		/// <summary>The ladders a rung has landed from during this walk.</summary>
 		private readonly HashSet<int> _landed = [];
 
@@ -51,6 +61,7 @@ namespace Faolan.GameServer.Combat
 
 			var below = new List<int>[count];
 			var above = new List<int>[count];
+			var linksPerCaster = new bool[count];
 			for (var i = 0; i < count; i++)
 			{
 				below[i] = [];
@@ -60,9 +71,8 @@ namespace Faolan.GameServer.Combat
 			for (var i = 0; i < count; i++)
 			{
 				var gates = edges[i].Run
-					.Where(c => (CriteriaOperator)c.Operator == CriteriaOperator.MustHavePassiveAbilityRunning)
-					.Select(c => c.Value)
-					.ToHashSet();
+					.Where(c => CriteriaEvaluator.IsSpellRunningGate(c.Operator))
+					.ToLookup(c => c.Value, c => c.Operator);
 				for (var j = 0; j < count; j++)
 				{
 					if (j == i || edges[j].Target == edges[i].Target || !gates.Contains(edges[j].Target))
@@ -70,6 +80,8 @@ namespace Faolan.GameServer.Combat
 
 					below[i].Add(j);
 					above[j].Add(i);
+					if (gates[edges[j].Target].Contains(CriteriaEvaluator.SpellRunningOperator))
+						linksPerCaster[i] = true;
 				}
 			}
 
@@ -97,6 +109,7 @@ namespace Faolan.GameServer.Combat
 
 				var ladder = _rungs.Count;
 				_rungs.Add(group.Select(e => edges[e].Target).ToHashSet());
+				_perCaster.Add(group.Any(e => linksPerCaster[e]));
 				foreach (var edge in group)
 					_ladderOf[edge] = ladder;
 			}
@@ -121,6 +134,15 @@ namespace Faolan.GameServer.Combat
 		public IReadOnlySet<uint> RungsBeside(int edge)
 		{
 			return _ladderOf[edge] >= 0 ? _rungs[_ladderOf[edge]] : NoRungs;
+		}
+
+		/// <summary>
+		///     Whether the ladder edge <paramref name="edge" /> is a rung of is linked by operator 94, so that a landing rung
+		///     ends only the caster's own rungs on the subject; false for a 91 ladder, and for an edge that is not a rung.
+		/// </summary>
+		public bool IsPerCaster(int edge)
+		{
+			return _ladderOf[edge] >= 0 && _perCaster[_ladderOf[edge]];
 		}
 
 		/// <summary>Records that edge <paramref name="edge" /> landed, which closes its ladder for the rest of the walk.</summary>
