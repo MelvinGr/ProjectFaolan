@@ -1134,7 +1134,8 @@ namespace Faolan.GameServer.World
 					if (inCombat)
 					{
 						e.BossFight = new BossFight();
-						QueueBossStep(e, new BossStep.Speak(bossScript.PullLine));
+						if (bossScript.PullLine is { } pullLine)
+							QueueBossStep(e, new BossStep.Speak(pullLine));
 					}
 					else if (e.BossFight != null)
 					{
@@ -1305,8 +1306,8 @@ namespace Faolan.GameServer.World
 			// anywhere for any other cast on itself (a tactic, a summon, a storm aimed at a spot of the room).
 			static float CastReach(CreatureCastAttack cast)
 			{
-				if (!cast.OnSelf)
-					return cast.Range;
+				if (!cast.OnSelf || cast.LandsOnTarget)
+					return cast.Range > 0 ? cast.Range : float.MaxValue;
 
 				return cast is { Area: > 0, AreaCenter: null } ? cast.Area : float.MaxValue;
 			}

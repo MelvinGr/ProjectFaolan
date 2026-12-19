@@ -44,6 +44,14 @@ namespace Faolan.GameServer.World
 		/// <summary>A fixed point the area is centred on, for a cast aimed at a spot of the room rather than at anyone.</summary>
 		public Vector3? AreaCenter { get; init; }
 
+		/// <summary>
+		///     A cast <see cref="OnSelf" /> whose effect lands on its target rather than round the caster: retail's begin
+		///     names the caster, and what it sends - an orb, a pool, a void - comes down on the player it is fighting.
+		///     Retail carries that effect on a creature of its own; here it is the one hit, on the target or the
+		///     <see cref="Area" /> round it.
+		/// </summary>
+		public bool LandsOnTarget { get; init; }
+
 		/// <summary>The spell the health record names, when the hit is the cast's effect spell rather than the cast itself.</summary>
 		public uint? HitSpellId { get; init; }
 
@@ -348,6 +356,278 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack Fireball = new(CreatureCastAction, 4989744, 45f, 420, 0)
 			{ Damage = 5771, School = DamageSchool.Fire, IntervalSeconds = 5.1, FirstSeconds = 17.1, MaxCasts = 2 };
 
+		/// <summary>The cast animation the T6 raid bosses' Magic:Attack begins carry: the Avatar of Yig, the Yothians, The Whisperer, Igneous, Ethram-Fal.</summary>
+		public const uint RaidCreatureCastAction = 230513;
+
+		// The Slithering Chaos (map 3078). Every value below is read off one level 80 capture of a full clear, the way
+		// the Chamber's are: spell, animation, cast time and lead from the Magic:Attack begin, IntervalSeconds the median
+		// between one caster's begins, FirstSeconds the first begin after its pull, Damage the median health record on a
+		// player, the area from how many players one cast's records name at once. The Avatar's casts at a target lead
+		// with 270 and its casts on itself with 0. [V2: a level 80 Slithering Chaos capture, map 3078.]
+
+		/// <summary>The Avatar of Yig's swing, a cast at its target (4928683: range 1.5, cast 1.5 s): back to back, a median 2,468.</summary>
+		public static readonly CreatureCastAttack AvatarAttack = new(RaidCreatureCastAction, 4928683, 1.5f, 150, 0, 270)
+			{ Damage = 2468, School = DamageSchool.Crushing, IntervalSeconds = 1.5 };
+
+		/// <summary>The Avatar's Smite (4928684: range 100, cast 3 s): a median 3,335 in its first form (19.1 s apart, from 2 s in).</summary>
+		public static readonly CreatureCastAttack AvatarSmite = new(RaidCreatureCastAction, 4928684, 100f, 300, 0, 270)
+			{ Damage = 3335, School = DamageSchool.Electrical, IntervalSeconds = 19.1, FirstSeconds = 2.2 };
+
+		/// <summary>
+		///     The Avatar's Abject Darkness (4928687), on itself: it drops a void on a player (an Avatar of Yig type 21307
+		///     that casts 4928685, AreaRadius 3), whose effect (4928686) is a median 809 unholy. 20.6 s apart from 11 s in,
+		///     in its first form. Only the void's first pulse is dealt.
+		/// </summary>
+		public static readonly CreatureCastAttack AbjectDarkness = new(RaidCreatureCastAction, 4928687, 0f, 0, 20.0, 0)
+		{
+			OnSelf = true, LandsOnTarget = true, Area = 3f, HitSpellId = 4928686, Damage = 809, School = DamageSchool.Unholy, IntervalSeconds = 20.6,
+			FirstSeconds = 11.3
+		};
+
+		/// <summary>The Avatar's Eradicate (4928708: cast 5 s), on itself: 26.6 s apart from 17 s in; no health record names it.</summary>
+		public static readonly CreatureCastAttack Eradicate = new(RaidCreatureCastAction, 4928708, 20f, 500, 20.0, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 26.6, FirstSeconds = 17.3 };
+
+		/// <summary>The Avatar's Primacy (4928764), on itself: 30.1 s apart from 8 s in; no health record names its effect.</summary>
+		public static readonly CreatureCastAttack Primacy = new(RaidCreatureCastAction, 4928764, 20f, 250, 25.0, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 30.1, FirstSeconds = 8.1 };
+
+		/// <summary>The Avatar's Undertow (4938416: cast 4 s), on itself, 15 s in; no health record names it.</summary>
+		public static readonly CreatureCastAttack Undertow = new(RaidCreatureCastAction, 4938416, 0f, 400, 30.0, 0)
+			{ OnSelf = true, Damage = 0, FirstSeconds = 15.1 };
+
+		/// <summary>The Avatar's Spines of Set (4928905), on itself, 30 s in; no health record names its effect.</summary>
+		public static readonly CreatureCastAttack SpinesOfSet = new(RaidCreatureCastAction, 4928905, 20f, 250, 25.0, 0)
+			{ OnSelf = true, Damage = 0, FirstSeconds = 29.7 };
+
+		/// <summary>
+		///     The Avatar's Resplendent Beam (4928820: range 100, cast 10 s), at a player: 23.8 s apart from 47 s in; its
+		///     effect (4928821) names up to five players in one second, a median 829.
+		/// </summary>
+		public static readonly CreatureCastAttack ResplendentBeam = new(RaidCreatureCastAction, 4928820, 100f, 1000, 15.0)
+			{ Area = 5f, HitSpellId = 4928821, Damage = 829, IntervalSeconds = 23.8, FirstSeconds = 47.4 };
+
+		/// <summary>The Avatar's last form's swing (5064683: range 1.5, cast 1.5 s): back to back, a median 2,380.</summary>
+		public static readonly CreatureCastAttack AvatarFinalAttack = new(RaidCreatureCastAction, 5064683, 1.5f, 150, 0, 270)
+			{ Damage = 2380, School = DamageSchool.Crushing, IntervalSeconds = 1.5 };
+
+		/// <summary>The last form's Smite (5064684): 5.5 s apart from 10 s in; all ten of its health records carry 0.</summary>
+		public static readonly CreatureCastAttack AvatarFinalSmite = new(RaidCreatureCastAction, 5064684, 100f, 300, 0, 270)
+			{ Damage = 0, IntervalSeconds = 5.5, FirstSeconds = 10.2 };
+
+		/// <summary>The last form's Primacy (4928994), on itself: 71.6 s apart from 6 s in.</summary>
+		public static readonly CreatureCastAttack FinalPrimacy = new(RaidCreatureCastAction, 4928994, 20f, 250, 35.0, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 71.6, FirstSeconds = 6.1 };
+
+		/// <summary>The last form's Spines of Set (4928995), on itself: 70.8 s apart from 16 s in.</summary>
+		public static readonly CreatureCastAttack FinalSpinesOfSet = new(RaidCreatureCastAction, 4928995, 20f, 250, 35.0, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 70.8, FirstSeconds = 16.2 };
+
+		/// <summary>The last form's Rapture (4928993: cast 5 s), on itself: 70.8 s apart from 25 s in; no health record names its effect.</summary>
+		public static readonly CreatureCastAttack Rapture = new(RaidCreatureCastAction, 4928993, 20f, 500, 35.0, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 70.8, FirstSeconds = 24.8 };
+
+		/// <summary>The last form's second Abject Darkness (4930583: cast 1 s), on itself: 72.1 s apart from 35 s in.</summary>
+		public static readonly CreatureCastAttack AbjectDarknessBurst = new(RaidCreatureCastAction, 4930583, 0f, 100, 0, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 72.1, FirstSeconds = 35.0 };
+
+		/// <summary>
+		///     The last form's Baptism by Fire (4930609), at a player: 15.3 s apart from 39 s in. The burn lands from the
+		///     Bombardment helpers the room spawns, which are not scripted.
+		/// </summary>
+		public static readonly CreatureCastAttack BaptismByFire = new(RaidCreatureCastAction, 4930609, 20f, 0, 15.0)
+			{ Damage = 0, IntervalSeconds = 15.3, FirstSeconds = 38.6 };
+
+		/// <summary>
+		///     The last form's The Horror of Yig (5064685: range 8, cast 1.5 s, AreaRadius 10), at its target: back to
+		///     back from 39 s in; its effect (5064848) names up to five players at once, a median 540.
+		/// </summary>
+		public static readonly CreatureCastAttack HorrorOfYig = new(RaidCreatureCastAction, 5064685, 8f, 150, 0, 270)
+			{ Area = 10f, HitSpellId = 5064848, Damage = 540, School = DamageSchool.Electrical, IntervalSeconds = 1.5, FirstSeconds = 38.7 };
+
+		/// <summary>The Apostles of Yig's Castigate (4932901: range 14, cast 3 s): 9.5 s apart, a median 3,425 holy.</summary>
+		public static readonly CreatureCastAttack Castigate = new(CreatureCastAction, 4932901, 14f, 300, 3.0)
+			{ Damage = 3425, School = DamageSchool.Holy, IntervalSeconds = 9.5 };
+
+		/// <summary>The Disciples of Yig's Censure (4932897: range 10, cast 2 s): 7.3 s apart, a median 4,354 fire.</summary>
+		public static readonly CreatureCastAttack Censure = new(CreatureCastAction, 4932897, 10f, 200, 1.5)
+			{ Damage = 4354, School = DamageSchool.Fire, IntervalSeconds = 7.3 };
+
+		/// <summary>
+		///     The Zealots of Yig's Tempest (4932898: cast 3.5 s, AreaRadius 5), on itself: 7.4 s apart; its effect
+		///     (4932899) a median 3,843 on up to three players.
+		/// </summary>
+		public static readonly CreatureCastAttack Tempest = new(CreatureCastAction, 4932898, 10f, 350, 8.0)
+			{ OnSelf = true, Area = 5f, HitSpellId = 4932899, Damage = 3843, School = DamageSchool.Crushing, IntervalSeconds = 7.4 };
+
+		// The Palace of Cetriss (map 3082), read the same way off one level 80 clear captured in three parts. Every cast
+		// here leads with 45. [V2: a level 80 Palace of Cetriss capture in three parts, map 3082.]
+
+		/// <summary>
+		///     The Acid-Hide Yothian's Shed Skin (5051665: cast 3 s), on itself: 21.7 s apart from 12 s in. It leaves an
+		///     Acid Pool (an Acid-Hide Yothian type 22230 casting 5051624, AreaRadius 7) whose effect (5051625) is a
+		///     median 2,213 poison; only its first pulse is dealt, round the Yothian.
+		/// </summary>
+		public static readonly CreatureCastAttack AcidShedSkin = new(RaidCreatureCastAction, 5051665, 6f, 300, 17.5)
+			{ OnSelf = true, Area = 7f, HitSpellId = 5051625, Damage = 2213, School = DamageSchool.Poison, IntervalSeconds = 21.7, FirstSeconds = 11.7 };
+
+		/// <summary>The Char-Hide Yothian's Shed Skin (5051666): the same, leaving a Fire Pool (5051628), a median 1,747 fire.</summary>
+		public static readonly CreatureCastAttack FireShedSkin = new(RaidCreatureCastAction, 5051666, 6f, 300, 17.5)
+			{ OnSelf = true, Area = 7f, HitSpellId = 5051628, Damage = 1747, School = DamageSchool.Fire, IntervalSeconds = 21.7, FirstSeconds = 11.4 };
+
+		/// <summary>The Whisperer's Charge Orbs (5051678: cast 2.84 s), on itself: 7.5 s apart from 10 s in; 2 health records over 53 casts.</summary>
+		public static readonly CreatureCastAttack ChargeOrbs = new(RaidCreatureCastAction, 5051678, 0f, 284, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 7.5, FirstSeconds = 10.1 };
+
+		/// <summary>
+		///     The Whisperer's Acid Laced Orb (5051599: cast 1.5 s), on itself: 14.5 s apart from 13 s in. The orb (a
+		///     Whisperer type 22232) flies at a player and lands once (5051613), a median 1,750 poison.
+		/// </summary>
+		public static readonly CreatureCastAttack AcidLacedOrb = new(RaidCreatureCastAction, 5051599, 10f, 150, 10.0)
+		{
+			OnSelf = true, LandsOnTarget = true, HitSpellId = 5051613, Damage = 1750, School = DamageSchool.Poison, IntervalSeconds = 14.5,
+			FirstSeconds = 13.1
+		};
+
+		/// <summary>The Whisperer's Flame Laced Orb (5051600): 14.4 s apart from 23 s in; its orb lands (5051618) a median 2,590 fire.</summary>
+		public static readonly CreatureCastAttack FlameLacedOrb = new(RaidCreatureCastAction, 5051600, 10f, 150, 10.0)
+		{
+			OnSelf = true, LandsOnTarget = true, HitSpellId = 5051618, Damage = 2590, School = DamageSchool.Fire, IntervalSeconds = 14.4,
+			FirstSeconds = 23.3
+		};
+
+		/// <summary>The Whisperer's Chaos Laced Orb (5051601): 7.6 s apart from 132 s in; its orb (type 22234) lands (5051620) a median 2,147.</summary>
+		public static readonly CreatureCastAttack ChaosLacedOrb = new(RaidCreatureCastAction, 5051601, 10f, 150, 5.0)
+		{
+			OnSelf = true, LandsOnTarget = true, HitSpellId = 5051620, Damage = 2147, School = DamageSchool.Crushing, IntervalSeconds = 7.6,
+			FirstSeconds = 132.1
+		};
+
+		/// <summary>The Whisperer's Whispers from Yuggoth (5051603: cast 5 s), on itself: 45.3 s apart from 26 s in; no health record names it.</summary>
+		public static readonly CreatureCastAttack WhispersFromYuggoth = new(RaidCreatureCastAction, 5051603, 0f, 500, 40.0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 45.3, FirstSeconds = 25.6 };
+
+		/// <summary>The Whisperer's Bad Omens (4989030: range 20, cast 2 s), at a player, back to back from 596 s in: a median 2,805 unholy.</summary>
+		public static readonly CreatureCastAttack BadOmens = new(RaidCreatureCastAction, 4989030, 20f, 200, 0)
+			{ Damage = 2805, School = DamageSchool.Unholy, IntervalSeconds = 2.0, FirstSeconds = 596.2 };
+
+		/// <summary>The Emerald Leviathan's The Light Fantastic (5051985: cast 2 s), on itself: at the pull, then 43.6 s apart.</summary>
+		public static readonly CreatureCastAttack TheLightFantastic = new(RaidCreatureCastAction, 5051985, 0f, 200, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 43.6, FirstSeconds = 0.1 };
+
+		/// <summary>The Leviathan's The Color of Magic (5052013: cast 8 s), on itself: 43.8 s apart from 20 s in.</summary>
+		public static readonly CreatureCastAttack TheColorOfMagic = new(RaidCreatureCastAction, 5052013, 0f, 800, 35.0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 43.8, FirstSeconds = 20.4 };
+
+		/// <summary>The Leviathan's Bioengineering (5052072: cast 1 s), on itself: 21.9 s apart from 35 s in.</summary>
+		public static readonly CreatureCastAttack Bioengineering = new(RaidCreatureCastAction, 5052072, 0f, 100, 20.0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 21.9, FirstSeconds = 34.9 };
+
+		/// <summary>The Leviathan's Alchemy (5052078: cast 3 s), on itself: 44 s apart from 73 s in.</summary>
+		public static readonly CreatureCastAttack Alchemy = new(RaidCreatureCastAction, 5052078, 4f, 300, 35.0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 44.0, FirstSeconds = 73.5 };
+
+		/// <summary>
+		///     Igneous's Burning Sands (5052210: AreaRadius 100), on itself: 32 s apart from 16 s in; its effect (5052211)
+		///     a median 681 fire on up to 23 players at once.
+		/// </summary>
+		public static readonly CreatureCastAttack BurningSands = new(RaidCreatureCastAction, 5052210, 200f, 100, 30.0)
+			{ OnSelf = true, Area = 100f, HitSpellId = 5052211, Damage = 681, School = DamageSchool.Fire, IntervalSeconds = 32.0, FirstSeconds = 16.3 };
+
+		/// <summary>Lady Zelandra's Total Domination (5052275: cast 1.93 s), on herself, once, at the pull.</summary>
+		public static readonly CreatureCastAttack TotalDomination = new(HumanoidCastAction, 5052275, 10f, 193, 0)
+			{ OnSelf = true, Damage = 0, MaxCasts = 1 };
+
+		/// <summary>Lady Zelandra's Grip of Bel (5052277: range 30, cast 1.6 s): 23.9 s apart from 3 s in; no health record names it.</summary>
+		public static readonly CreatureCastAttack GripOfBel = new(HumanoidCastAction, 5052277, 30f, 160, 0)
+			{ Damage = 0, IntervalSeconds = 23.9, FirstSeconds = 3.2 };
+
+		/// <summary>
+		///     Lady Zelandra's Flames of Bel (5052278: range 30, cast 10.5 s), at a player: 23.5 s apart from 5.5 s in; its
+		///     effect (5052414) a median 2,586 fire.
+		/// </summary>
+		public static readonly CreatureCastAttack FlamesOfBel = new(HumanoidCastAction, 5052278, 30f, 1050, 0)
+			{ HitSpellId = 5052414, Damage = 2586, School = DamageSchool.Fire, IntervalSeconds = 23.5, FirstSeconds = 5.5 };
+
+		/// <summary>Lady Zelandra's Derketo's Ruin (5052279: range 50, cast 4.5 s): 49.6 s apart from 16 s in; no health record names it.</summary>
+		public static readonly CreatureCastAttack DerketosRuin = new(HumanoidCastAction, 5052279, 50f, 450, 0)
+			{ Damage = 0, IntervalSeconds = 49.6, FirstSeconds = 16.1 };
+
+		/// <summary>Lady Zelandra's Phase (5052317: cast 3.04 s), on herself: 47.9 s apart from 35 s in.</summary>
+		public static readonly CreatureCastAttack ZelandraPhase = new(HumanoidCastAction, 5052317, 10f, 304, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 47.9, FirstSeconds = 34.6 };
+
+		/// <summary>
+		///     Lady Zelandra's Rupture (5052286: cast 12.5 s, AreaRadius 200), on herself: 52 s apart from 38 s in; its
+		///     effect (5052287) lands on all 24 players, a median 2,236 unholy.
+		/// </summary>
+		public static readonly CreatureCastAttack Rupture = new(HumanoidCastAction, 5052286, 200f, 1250, 0)
+			{ OnSelf = true, Area = 200f, HitSpellId = 5052287, Damage = 2236, School = DamageSchool.Unholy, IntervalSeconds = 52.0, FirstSeconds = 37.6 };
+
+		/// <summary>
+		///     Heng Shih's Hammer and Anvil (5052343: range 3.5, cast 8 s, AreaRadius 6), on himself: 33.9 s apart from 20 s
+		///     in; its Anvil (5052351) a median 4,400 crushing.
+		/// </summary>
+		public static readonly CreatureCastAttack HammerAndAnvil = new(HumanoidCastAction, 5052343, 3.5f, 800, 20.0)
+			{ OnSelf = true, Area = 6f, HitSpellId = 5052351, Damage = 4400, School = DamageSchool.Crushing, IntervalSeconds = 33.9, FirstSeconds = 20.1 };
+
+		/// <summary>Neesa's Shuriken Blades (5052356: cast 5 s), on herself: 30.8 s apart from 11 s in; no health record names it.</summary>
+		public static readonly CreatureCastAttack ShurikenBlades = new(HumanoidCastAction, 5052356, 0f, 500, 25.0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 30.8, FirstSeconds = 10.6 };
+
+		/// <summary>Neesa's Shadow Visage (5052353: cast 2 s), on herself, on the animation 177217: at the pull, then 28 s apart.</summary>
+		public static readonly CreatureCastAttack ShadowVisage = new(177217, 5052353, 0f, 200, 25.0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 28.0 };
+
+		/// <summary>Cetriss's Call of the Infinite (5052697: cast 2.5 s), on himself: 2 s in, then 100 s apart.</summary>
+		public static readonly CreatureCastAttack CallOfTheInfinite = new(HumanoidCastAction, 5052697, 200f, 250, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 100.0, FirstSeconds = 2.0 };
+
+		/// <summary>Cetriss's Dark Spear (5052659: range 22, cast 2 s), at a player: back to back from 7 s in, a median 1,457 unholy.</summary>
+		public static readonly CreatureCastAttack DarkSpear = new(HumanoidCastAction, 5052659, 22f, 200, 0)
+			{ Damage = 1457, School = DamageSchool.Unholy, IntervalSeconds = 2.0, FirstSeconds = 6.7 };
+
+		/// <summary>Cetriss's Lost Souls (5052737: cast 2.5 s), on himself: 50.9 s apart from 27 s in.</summary>
+		public static readonly CreatureCastAttack LostSouls = new(HumanoidCastAction, 5052737, 200f, 250, 30.0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 50.9, FirstSeconds = 27.0 };
+
+		/// <summary>Cetriss's Manifestation of Infinity (5052690), on himself: 107.9 s apart from 60 s in.</summary>
+		public static readonly CreatureCastAttack ManifestationOfInfinity = new(HumanoidCastAction, 5052690, 200f, 0, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 107.9, FirstSeconds = 59.8 };
+
+		/// <summary>
+		///     Ethram-Fal's Viscous Seed (5054492: cast 2.5 s, AreaRadius 50), on himself: at the pull, then 39.4 s apart;
+		///     its effect (5054495) a median 3,625 poison on up to 21 players.
+		/// </summary>
+		public static readonly CreatureCastAttack ViscousSeed = new(RaidCreatureCastAction, 5054492, 100f, 250, 45.0)
+			{ OnSelf = true, Area = 50f, HitSpellId = 5054495, Damage = 3625, School = DamageSchool.Poison, IntervalSeconds = 39.4 };
+
+		/// <summary>Ethram-Fal's swing, a cast at his target (5054767: range 20, cast 2.17 s): back to back from 5 s in, a median 3,149.</summary>
+		public static readonly CreatureCastAttack EthramFalAttack = new(RaidCreatureCastAction, 5054767, 20f, 217, 0)
+			{ Damage = 3149, School = DamageSchool.Crushing, IntervalSeconds = 2.2, FirstSeconds = 4.8 };
+
+		/// <summary>
+		///     Ethram-Fal's Affliction (5054122: cast 6 s, AreaRadius 200), on himself: 39.3 s apart from 11 s in; its
+		///     effect (5054139) a median 2,854 unholy on up to 17 players.
+		/// </summary>
+		public static readonly CreatureCastAttack Affliction = new(RaidCreatureCastAction, 5054122, 200f, 600, 30.0)
+			{ OnSelf = true, Area = 200f, HitSpellId = 5054139, Damage = 2854, School = DamageSchool.Unholy, IntervalSeconds = 39.3, FirstSeconds = 11.4 };
+
+		/// <summary>Ethram-Fal's Living Lotus (5054457: cast 2.5 s), on himself: 40 s apart from 20 s in.</summary>
+		public static readonly CreatureCastAttack LivingLotus = new(RaidCreatureCastAction, 5054457, 10f, 250, 35.0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 40.0, FirstSeconds = 19.6 };
+
+		/// <summary>Ethram-Fal's Lotus Regression (5054461: range 100, cast 2 s), at a player: 39.4 s apart from 33 s in; no health record names it.</summary>
+		public static readonly CreatureCastAttack LotusRegression = new(RaidCreatureCastAction, 5054461, 100f, 200, 30.0)
+			{ Damage = 0, IntervalSeconds = 39.4, FirstSeconds = 33.1 };
+
+		/// <summary>
+		///     Ethram-Fal's Syphon (5054597: cast 15.5 s, AreaRadius 200), on himself, once a fight, 102 to 133 s in; its
+		///     effect (5054598) ticks on all 24 players, a median 542 poison. Only its first tick is dealt.
+		/// </summary>
+		public static readonly CreatureCastAttack Syphon = new(RaidCreatureCastAction, 5054597, 10f, 1550, 0)
+			{ OnSelf = true, Area = 200f, HitSpellId = 5054598, Damage = 542, School = DamageSchool.Poison, FirstSeconds = 101.7, MaxCasts = 1 };
+
 		/// <summary>The Chill Crawlers' spots: four come with each Summon Worms, one at each.</summary>
 		private static readonly Vector3[] ChillCrawlerSpots =
 			[new(780f, 149f, 697f), new(800f, 148f, 688f), new(797f, 149f, 670f), new(776f, 149f, 672f)];
@@ -398,6 +678,65 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		private static readonly CreatureKit BlackDragon = new(true, false, 0, [FuneralFlamesOpener, Fireball, DarkFlames, Shockwave, FuneralFlames]);
 
+		/// <summary>
+		///     The Zealot of Yig standing at (297.2, 177.9, 304.6) in the Slithering Chaos: Tempest, and the Avatar of Yig's
+		///     first form (21306) appears at (287.3, 177.9, 305.6) when it dies - 6 s after, in the capture; that Avatar is
+		///     never in the room before it.
+		/// </summary>
+		private static readonly CreatureKit HallZealot = new(false, false, 0, [Tempest])
+		{
+			Script = new BossScript(null, [],
+				DeathSpawn: new BossDeathSpawn(21306, new Vector3(287.31f, 177.9f, 305.59f), new Quaternion(0f, -0.334f, 0f, -0.9426f)))
+		};
+
+		/// <summary>The Avatar of Yig's first form (21306): its swing is a cast, with Smite, the voids and Eradicate.</summary>
+		private static readonly CreatureKit AvatarFirstForm = new(false, false, 0,
+			[AvatarSmite, AvatarAttack with { FirstSeconds = 5.3 }, AbjectDarkness, Eradicate]);
+
+		/// <summary>
+		///     The Avatar of Yig standing at (364.9, 173.8, 201.0) from the start (21311). Its last form (21319) appears at (405.8, 173.9,
+		///     261.2) when it dies - 11 s after, in the capture. Its swing and three tactics change spell ids about 54 s
+		///     into its fight (5064640, 5065077, 5065078, 5065082); only the opening set is kept.
+		/// </summary>
+		private static readonly CreatureKit AvatarSecondForm = new(false, false, 0,
+		[
+			AvatarAttack, AbjectDarkness with { IntervalSeconds = 23.2, FirstSeconds = 6.5 }, Primacy, Undertow, SpinesOfSet,
+			AvatarSmite with { Damage = 4238, IntervalSeconds = 8.7, FirstSeconds = 33.7 }, ResplendentBeam
+		])
+		{
+			Script = new BossScript(null, [],
+				DeathSpawn: new BossDeathSpawn(21319, new Vector3(405.8f, 173.9f, 261.2f), new Quaternion(0f, 0.7071f, 0f, -0.7071f)))
+		};
+
+		/// <summary>The Avatar of Yig's last form (21319), the raid's end.</summary>
+		private static readonly CreatureKit AvatarLastForm = new(false, false, 0,
+		[
+			AvatarFinalAttack, AbjectDarkness with { IntervalSeconds = 29.8, FirstSeconds = 3.0 }, FinalPrimacy, AvatarFinalSmite,
+			FinalSpinesOfSet, Rapture, AbjectDarknessBurst, BaptismByFire, HorrorOfYig
+		]);
+
+		/// <summary>
+		///     Lady Zelandra, fought with Heng Shih and Neesa: "npc_specific_stock_10" on the pull. Retail ends the fight
+		///     short of the three's deaths, and Cetriss comes after the Aquilonian Envoy's lines; here her death ends it,
+		///     and Cetriss (22216) appears at (334.4, 95.4, 206.5).
+		/// </summary>
+		private static readonly CreatureKit Zelandra = new(false, false, 0,
+			[TotalDomination, GripOfBel, FlamesOfBel, DerketosRuin, ZelandraPhase, Rupture])
+		{
+			Script = new BossScript(10, [], DeathSpawn: new BossDeathSpawn(22216, new Vector3(334.37f, 95.37f, 206.53f), Quaternion.Identity))
+				{ Voice = BossVoice.NpcSpecific }
+		};
+
+		/// <summary>
+		///     Cetriss: a caster that never swings, with Dark Spear back to back. Ethram-Fal (22217) appears at
+		///     (252.1, 81.8, 303.9) in the frame after his death.
+		/// </summary>
+		private static readonly CreatureKit Cetriss = new(false, true, 0, [CallOfTheInfinite, DarkSpear, LostSouls, ManifestationOfInfinity])
+		{
+			Script = new BossScript(null, [],
+				DeathSpawn: new BossDeathSpawn(22217, new Vector3(252.09f, 81.83f, 303.88f), new Quaternion(0f, 0.9968f, 0f, 0.0793f)))
+		};
+
 		/// <summary>Every cast attack in the catalog, for the test that holds them to the spell rows.</summary>
 		public static IReadOnlyList<CreatureCastAttack> AllCasts { get; } =
 		[
@@ -405,7 +744,13 @@ namespace Faolan.GameServer.World
 			SlaversBackhand, HopelessReality, Skullsplitter, Kneebreaker, TacticDefense, TacticProvoke, TacticFrenzy, SummonWorms,
 			HypothermicTouch, IceStorm, JusticeOfYun, WatchfulEyeOfYun, GenerosityOfYun, DreamsOfYun, WrathOfTheEntity, ProjectingImage,
 			AcquiringTargets, EntityPhotonBeam, KnockoutCleave, TotalKnockout, Vaporize, SilenceOfTheVoid, HolyRadiance, AidOfYag,
-			PredatoryTorment, FuneralFlamesOpener, FuneralFlames, DarkFlames, Shockwave, Fireball
+			PredatoryTorment, FuneralFlamesOpener, FuneralFlames, DarkFlames, Shockwave, Fireball,
+			AvatarAttack, AvatarSmite, AbjectDarkness, Eradicate, Primacy, Undertow, SpinesOfSet, ResplendentBeam, AvatarFinalAttack,
+			AvatarFinalSmite, FinalPrimacy, FinalSpinesOfSet, Rapture, AbjectDarknessBurst, BaptismByFire, HorrorOfYig, Castigate, Censure,
+			Tempest, AcidShedSkin, FireShedSkin, ChargeOrbs, AcidLacedOrb, FlameLacedOrb, ChaosLacedOrb, WhispersFromYuggoth, BadOmens,
+			TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy, BurningSands, TotalDomination, GripOfBel, FlamesOfBel, DerketosRuin,
+			ZelandraPhase, Rupture, HammerAndAnvil, ShurikenBlades, ShadowVisage, CallOfTheInfinite, DarkSpear, LostSouls,
+			ManifestationOfInfinity, ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon
 		];
 
 		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new()
@@ -433,7 +778,30 @@ namespace Faolan.GameServer.World
 			[21043] = new(false, false, 0, [SilenceOfTheVoid, Vaporize]), // Xenomaster of Yag: melee, a bolt and a nova
 			[21044] = new(false, false, 0, [AidOfYag, HolyRadiance]), // Vivifier of Yag: melee and a holy burst
 			[21034] = new(false, false, 0, [PredatoryTorment]), // Summoned Chill Crawler
-			[21508] = BlackDragon
+			[21508] = BlackDragon,
+			// The Slithering Chaos (map 3078).
+			[22781] = HallZealot,
+			[22778] = new(false, false, 0, [Tempest]), // Zealot of Yig
+			[21179] = new(false, false, 0, [Tempest]), // Zealot of Yig
+			[22779] = new(false, false, 0, [Castigate]), // Apostle of Yig
+			[22785] = new(false, false, 0, [Castigate]), // Apostle of Yig
+			[21176] = new(false, false, 0, [Castigate]), // Apostle of Yig
+			[22780] = new(false, false, 0, [Censure]), // Disciple of Yig
+			[21178] = new(false, false, 0, [Censure]), // Disciple of Yig
+			[21306] = AvatarFirstForm,
+			[21311] = AvatarSecondForm,
+			[21319] = AvatarLastForm,
+			// The Palace of Cetriss (map 3082).
+			[22210] = new(false, false, 0, [AcidShedSkin]), // Acid-Hide Yothian
+			[22209] = new(false, false, 0, [FireShedSkin]), // Char-Hide Yothian
+			[22211] = new(false, false, 0, [ChargeOrbs, AcidLacedOrb, FlameLacedOrb, WhispersFromYuggoth, ChaosLacedOrb, BadOmens]), // The Whisperer
+			[22212] = new(false, false, 0, [TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy]), // Emerald Leviathan
+			[22213] = new(false, false, 0, [BurningSands]), // Igneous
+			[21862] = Zelandra,
+			[21861] = new(false, false, 0, [HammerAndAnvil]), // Heng Shih
+			[21863] = new(false, false, 0, [ShadowVisage, ShurikenBlades]), // Neesa
+			[22216] = Cetriss,
+			[22217] = new(false, false, 0, [ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon]) // Ethram-Fal
 		};
 
 		/// <summary>

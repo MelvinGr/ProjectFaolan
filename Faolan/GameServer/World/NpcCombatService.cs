@@ -232,7 +232,8 @@ namespace Faolan.GameServer.World
 		///     number is pushed here. A cast with a measured <see cref="CreatureCastAttack.Damage" /> deals that; any
 		///     other deals the melee-scaled NPC damage mitigated as magic, the interim <see cref="ApplyNpcCast" /> uses.
 		///     A cast with an <see cref="CreatureCastAttack.Area" /> hits every living player within it; any other hits its
-		///     target, and a cast on the caster itself with no area hits no one.
+		///     target, and a cast on the caster itself with no area hits no one unless it
+		///     <see cref="CreatureCastAttack.LandsOnTarget" />.
 		/// </remarks>
 		public async Task CompleteCastAttack(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby)
 		{
@@ -249,12 +250,13 @@ namespace Faolan.GameServer.World
 		/// <summary>Who a landed cast hits; see <see cref="CompleteCastAttack" />.</summary>
 		internal static IEnumerable<WorldEntity> Victims(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby, CreatureCastAttack cast)
 		{
+			var roundCaster = cast is { OnSelf: true, LandsOnTarget: false };
 			if (cast.Area <= 0)
-				return cast.OnSelf ? [] : [target];
+				return roundCaster ? [] : [target];
 
 			// Players, and the performers of the ritual that brought this creature in: the Black Dragon's flames kill
 			// the Dragon Cultists round it and touch no other creature, the pets and guards beside them included.
-			var centre = cast.AreaCenter ?? (cast.OnSelf ? npc.Position : target.Position);
+			var centre = cast.AreaCenter ?? (roundCaster ? npc.Position : target.Position);
 			return nearby.Where(p => (p.IsPlayer || p.RitualFor == npc.Handle) && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, centre) <= cast.Area);
 		}
 

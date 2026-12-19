@@ -13,15 +13,39 @@ namespace Faolan.GameServer.World
 	///     <c>StockConversationService</c> answers. Retail sends every client the start once per player in the zone,
 	///     framed to that player.
 	/// </remarks>
-	/// <param name="PullLine">The stock phrase number it speaks on its pull (<c>{stock_1NN}</c> is <c>100 + NN</c>).</param>
+	/// <param name="PullLine">
+	///     The stock phrase it speaks on its pull, or null for a boss retail never heard speak: <c>{stock_1NN}</c> is
+	///     <c>100 + NN</c> in the <see cref="BossVoice.Stockphrase" /> voice, <c>npc_specific_stock_NN</c> in the
+	///     <see cref="BossVoice.NpcSpecific" /> one.
+	/// </param>
 	/// <param name="Lines">The lines it speaks once each, a set time into the fight.</param>
 	/// <param name="Wave">The adds it brings in on a timer, or null.</param>
 	/// <param name="WipeLine">The line it speaks when the fight ends with it alive, or null.</param>
 	/// <param name="DeathSpawn">The boss that appears when this one dies, or null.</param>
-	public sealed record BossScript(byte PullLine, IReadOnlyList<BossLine> Lines, BossWave? Wave = null, byte? WipeLine = null, BossDeathSpawn? DeathSpawn = null)
+	public sealed record BossScript(byte? PullLine, IReadOnlyList<BossLine> Lines, BossWave? Wave = null, byte? WipeLine = null, BossDeathSpawn? DeathSpawn = null)
 	{
 		/// <summary>The scry script that plays a boss's stock phrase: <c>SourceChar</c>, <c>StockphraseNr</c>, <c>Use3DVoice</c>.</summary>
 		public const uint StockphraseScriptId = 0x004143BB;
+
+		/// <summary>
+		///     The scry script that plays one of the speaker's own stock phrases: <c>SoundSourceNPC</c>,
+		///     <c>Stockphrase1=npc_specific_stock_NN</c>. [V1: a level 80 Palace of Cetriss raid capture, map 3082,
+		///     frame 66026.]
+		/// </summary>
+		public const uint NpcSpecificStockphraseScriptId = 0x0030E428;
+
+		/// <summary>Which of the two stock-phrase scripts its lines go out as.</summary>
+		public BossVoice Voice { get; init; } = BossVoice.Stockphrase;
+	}
+
+	/// <summary>The scry script a boss's lines are started with: retail uses one or the other per raid.</summary>
+	public enum BossVoice
+	{
+		/// <summary><see cref="BossScript.StockphraseScriptId" />, the line by number: the Chamber of Lost Dreams.</summary>
+		Stockphrase,
+
+		/// <summary><see cref="BossScript.NpcSpecificStockphraseScriptId" />, the line by name: the Palace of Cetriss.</summary>
+		NpcSpecific
 	}
 
 	/// <summary>A creature that appears where it stands, once, the moment the boss dies: the next boss of the raid.</summary>

@@ -418,7 +418,7 @@ namespace Faolan.GameServer.World
 			switch (step)
 			{
 				case BossStep.Speak speak:
-					await SpeakBossLine(boss, speak.Stockphrase);
+					await SpeakBossLine(boss, script.Voice, speak.Stockphrase);
 					break;
 				case BossStep.Wave wave when script.Wave is { } adds:
 					await SpawnBossWave(boss, adds, wave.Ordinal);
@@ -441,27 +441,33 @@ namespace Faolan.GameServer.World
 		///     one burst), each framed to that player's handle; the client plays the phrase once and asks for its text
 		///     (<c>PlayStockphraseAsSubtitle</c>). [V2: a level 80 conqueror raid capture, map 6427, frames 3084-3126.]
 		/// </remarks>
-		private async Task SpeakBossLine(WorldEntity boss, byte stockphrase)
+		private async Task SpeakBossLine(WorldEntity boss, BossVoice voice, byte stockphrase)
 		{
 			var zone = _sim.World.ZoneForEntity(boss);
 			var players = zone.PlayersInRange(boss.Position, float.MaxValue).Where(p => p.Client != null).ToList();
-			var records = players.Select(p => BossLineRecord(p.Handle, boss.Handle, stockphrase)).ToList();
+			var records = players.Select(p => BossLineRecord(p.Handle, boss.Handle, stockphrase, voice)).ToList();
 			foreach (var player in players)
 			foreach (var record in records)
 				await WorldIir.Send(player.Client!, record);
 
-			_logger.LogInformation("Boss: {Name} speaks {{stock_{Line}}} to {Count} player(s) on map {Map}.", boss.Name, 100 + stockphrase, players.Count, zone.MapId);
+			_logger.LogInformation("Boss: {Name} speaks {Voice} line {Line} to {Count} player(s) on map {Map}.", boss.Name, voice, stockphrase, players.Count, zone.MapId);
 		}
 
 		/// <summary>The record that has a client play a boss's stock phrase: <see cref="SpeakBossLine" />.</summary>
-		internal static byte[] BossLineRecord(uint player, uint boss, byte stockphrase)
+		internal static byte[] BossLineRecord(uint player, uint boss, byte stockphrase, BossVoice voice = BossVoice.Stockphrase)
 		{
-			var start = ScryScriptWithParamsCodec.Build(new ScryScriptWithParams(BossScript.StockphraseScriptId,
-			[
-				ScryScriptParam.Entity("SourceChar", EntityClass.Character, boss),
-				new ScryScriptParam("StockphraseNr", stockphrase.ToString(CultureInfo.InvariantCulture)),
-				new ScryScriptParam("Use3DVoice", "0")
-			]));
+			var start = ScryScriptWithParamsCodec.Build(voice == BossVoice.NpcSpecific
+				? new ScryScriptWithParams(BossScript.NpcSpecificStockphraseScriptId,
+				[
+					ScryScriptParam.Entity("SoundSourceNPC", EntityClass.Character, boss),
+					new ScryScriptParam("Stockphrase1", "npc_specific_stock_" + stockphrase.ToString("00", CultureInfo.InvariantCulture))
+				])
+				: new ScryScriptWithParams(BossScript.StockphraseScriptId,
+				[
+					ScryScriptParam.Entity("SourceChar", EntityClass.Character, boss),
+					new ScryScriptParam("StockphraseNr", stockphrase.ToString(CultureInfo.InvariantCulture)),
+					new ScryScriptParam("Use3DVoice", "0")
+				]));
 			return GameActionListCodec.Build(new GameActionListIIR(player, ScryScriptWithParamsCodec.StartTypeId, 0, start));
 		}
 

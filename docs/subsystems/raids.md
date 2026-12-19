@@ -132,8 +132,8 @@ would be inventing a channel retail does not have.
 
 ## Raid bosses: Chamber of Lost Dreams
 
-The Chamber of Lost Dreams (map 6427) is the one raid instance captured: a 24-player raid on Saddur, Strom,
-Mithrelle, Lu Zhi and The Entity. Each boss is a creature kit (`CreatureKits`) with a `BossScript`, and every value
+The Chamber of Lost Dreams (map 6427) is a 24-player raid on Saddur, Strom, Mithrelle, Lu Zhi and The Entity, captured
+once. Each boss is a creature kit (`CreatureKits`) with a `BossScript`, and every value
 in them is read off that capture; the kits' doc comments give the sample each one rests on.
 
 **Casts.** A boss's casts are `CreatureCastAttack`s like any creature's, with what a boss needs on top:
@@ -143,6 +143,9 @@ in them is read off that capture; the kits' doc comments give the sample each on
 - an **area** (`Area`): every living player within the radius takes the hit. Centred on the boss for a burst
   (Hopeless Reality, Knockout Cleave, Silence of the Void), on the target for a splash (Wrath of the Entity), or on a
   fixed spot of the room (`AreaCenter`, Mithrelle's Ice Storm);
+- an effect that **lands on the target** (`LandsOnTarget`) from a cast on itself: the begin names the boss, and what
+  it sends lands on the player it is fighting. Retail carries such an effect on a creature of its own (The
+  Whisperer's orbs, the Avatar of Yig's voids); here it is the one hit, on the target or the area round it;
 - the **health record's spell** (`HitSpellId`) where the hit is the cast's effect spell, and its **school**;
 - the **damage** (`Damage`), the median health record the capture shows on a level 80 player, in place of the
   melee-scaled interim the other creature casts deal; 0 for a cast that deals none;
@@ -177,6 +180,53 @@ Not scripted: The Entity's second phase (two Mental Projections, a pair of Photo
 `{stock_125}` line), the line it sends one or two players on the pull (`{stock_128}`), Lu Zhi's line to an approaching
 player (`{stock_116}`), the bosses' buffs on themselves (the casts go out; the buff records do not), and a boss
 coming back with a new handle after a wipe, as retail's do.
+
+## Raid bosses: the Slithering Chaos and the Palace of Cetriss
+
+The two level 80 T6 raids are scripted the same way, from one full clear of each: the Slithering Chaos (map 3078) in
+one capture, the Palace of Cetriss (map 3082) in three. Every value is in the kits' doc comments. The raids' bosses
+cast on the animation 230513 (`CreatureKits.RaidCreatureCastAction`), the Palace's humanoids on 52738; the Avatar of
+Yig's casts lead with 270 at a target and 0 on itself, every other one with 45.
+
+**Lines.** The Slithering Chaos's bosses speak none. The Palace's speak by name rather than by number
+(`BossVoice.NpcSpecific`): the scry script `0x30E428` started with
+`SoundSourceNPC=50000:<boss handle>;Stockphrase1=npc_specific_stock_<nn>`, sent the same way, once per player in the
+room to every client; byte-exact in `T6RaidBossTests`.
+
+**The chain.** Each raid's next boss comes in on a death (`BossScript.DeathSpawn`), and none of them stands in the
+room before:
+
+| dies | comes | where |
+| --- | --- | --- |
+| the Zealot of Yig at (297.2, 177.9, 304.6) | the Avatar of Yig's first form (21306) | (287.3, 177.9, 305.6) |
+| the Avatar of Yig at (364.9, 173.8, 201.0) (21311) | its last form (21319) | (405.8, 173.9, 261.2) |
+| Lady Zelandra | Cetriss (22216) | (334.4, 95.4, 206.5) |
+| Cetriss | Ethram-Fal (22217) | (252.1, 81.8, 303.9) |
+
+Retail brings the Avatar's forms in 6 and 11 s after the death; here they come at once. Lady Zelandra, Heng Shih and
+Neesa do not die in retail: their fight ends short of it, Zelandra and the Aquilonian Envoy speak, and Cetriss comes
+two and a half minutes after the fight ends. Here Zelandra's death stands in for that end.
+
+| boss | casts kept |
+| --- | --- |
+| Avatar of Yig, first form | its swing as a cast, Smite, Abject Darkness (a void on a player), Eradicate |
+| Avatar of Yig at (364.9, 173.8, 201.0) | its swing, Abject Darkness, Primacy, Undertow, Spines of Set, Smite, Resplendent Beam |
+| Avatar of Yig, last form | its swing, Abject Darkness twice, Primacy, Smite, Spines of Set, Rapture, Baptism by Fire, The Horror of Yig |
+| Zealots, Apostles, Disciples of Yig | Tempest, Castigate, Censure |
+| the Yothians | Shed Skin, with the pool it leaves dealt once round the Yothian |
+| The Whisperer | Charge Orbs, the Acid, Flame and Chaos Laced Orbs (on a player), Whispers from Yuggoth, Bad Omens from 596 s |
+| Emerald Leviathan | The Light Fantastic, The Color of Magic, Bioengineering, Alchemy |
+| Igneous | Burning Sands |
+| Lady Zelandra, Heng Shih, Neesa | Total Domination, Grip and Flames of Bel, Derketo's Ruin, Phase, Rupture; Hammer and Anvil; Shadow Visage, Shuriken Blades |
+| Cetriss | Call of the Infinite, Dark Spear, Lost Souls, Manifestation of Infinity |
+| Ethram-Fal | Viscous Seed, his swing as a cast, Affliction, Living Lotus, Lotus Regression, Syphon |
+
+Not scripted: the helper creatures the rooms spawn, whose own casts deal much of these fights' damage (the Yothians'
+breath lanes and the Acidic Meltdown and Charred stacks, the Leviathan's Light Fantastic beams, spores and miasma,
+Igneous's Stone Coats and Brittle Backs and its Visceratus adds, the Avatar's tracers, Luminescent Foci and Light Beam
+Casters, Cetriss's Faceless God copies and Memories of the Dark Pharaoh, Ethram-Fal's lotus adds); the Avatar's
+change of spells about 54 s into its second fight; the Yothians' Devour and Berserk; The Whisperer's lines; the three
+lines that close the Zelandra fight and the Envoy's four; The Avatar's Treasures chests; and the raid loot tables.
 
 ## World boss: the Black Dragon
 
