@@ -160,6 +160,22 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     Whether a spell states a health hit of its own - a negative health pool row, flat or percent. A channelled
+		///     area castable that states none (Waves of Flame) did all its damage through its areas; one that does
+		///     (Grip of Death, three health hits beside its 5 m area) still lands them on its target.
+		/// </summary>
+		public async Task<bool> StatesOwnHit(uint spellId, uint casterLevel)
+		{
+			return StatesHit(await _poolEffects.ForSpellBase(spellId, casterLevel));
+		}
+
+		/// <summary>The rule of <see cref="StatesOwnHit" /> over the effects themselves.</summary>
+		public static bool StatesHit(IReadOnlyList<SpellPoolEffects.PoolEffect> effects)
+		{
+			return effects.Any(e => e.Pool == CharacterStatId.HealthCurrent && e.Amount < 0);
+		}
+
+		/// <summary>
 		///     The damage-half of a spell's stated pool effects, as a pure function of them - split from its caller so
 		///     the rule is testable against the shipped catalog without a world, a client or a database.
 		/// </summary>
@@ -187,7 +203,8 @@ namespace Faolan.GameServer.Combat
 
 			// A spell that states a hit below one point still states one: 0 here hands the caller's `20 + level*5`
 			// placeholder a spell whose own number is a fraction, which is how a level-5 Demonologist's Incinerate splash
-			// hit for 45 beside a 39-46 point Fires of Gehenna. A landed hit is at least the 1 the client can show.
+			// hit for 45 beside a 39-46 point Fires of Gehenna. Retail lands the fraction itself (Incinerate (1)'s splash
+			// sends -20 and -27 hundredths); rounding up to 1 is a limit of this server's whole-point health pools.
 			return statesDamage ? Math.Max(1, total) : total;
 		}
 

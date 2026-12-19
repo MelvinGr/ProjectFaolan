@@ -12,6 +12,7 @@ using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Protocol;
 using Faolan.Core.Protobuf;
+using Faolan.Core.Rdb;
 using Faolan.GameServer.Wire;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
@@ -44,6 +45,7 @@ namespace Faolan.GameServer.Combat
 		private readonly World.WorldBroadcaster _broadcaster;
 		private readonly CombatService _combat;
 		private readonly ICatalogRepository _database;
+		private readonly ICharacterProgressionRepository _progression;
 		private readonly ILogger _logger;
 		private readonly WorldSimulation _sim;
 
@@ -65,12 +67,13 @@ namespace Faolan.GameServer.Combat
 		// The pet-point cap, checked at a summon's begin.
 		private readonly PetService _pets;
 
-		public CastService(ICatalogRepository database, WorldSimulation sim, BuffTickService buffTicks, CombatService combat, BuffService buffs,
+		public CastService(ICatalogRepository database, ICharacterProgressionRepository progression, WorldSimulation sim, BuffTickService buffTicks, CombatService combat, BuffService buffs,
 			SpellEffectService spellEffects, SpellModifierService spellModifiers, SpellAreaCatalog spellAreas, ProcService procs, PetService pets, ILogger logger, WorldBroadcaster broadcaster)
 		{
 			_procs = procs;
 			_pets = pets;
 			_database = database;
+			_progression = progression;
 			_sim = sim;
 			_buffTicks = buffTicks;
 			_combat = combat;
@@ -183,8 +186,11 @@ namespace Faolan.GameServer.Combat
 			var castModifiers = await _spellModifiers.For(client.Session.Character.Id, _sim.PlayerWorldEntity(client), spellId);
 			var castMs = castModifiers.Apply(spell?.CastTime ?? 0, CharacterStatId.CastingTimeSeconds);
 
-			var channelAreas = !isGroundCast && castMs > 0 && spell is { ChannelingIntervalMs: > 0 }
-				? ChannelledAreas(await _spellAreas.InstantAreas(spellId))
+			// The channel interval takes the same modifiers: `Ring of Fire` shortens Waves of Flame's by up to 0.5 s
+			// (stat 447) beside up to 5 s off its cast time (stat 294).
+			var channelIntervalMs = castModifiers.Apply((int)(spell?.ChannelingIntervalMs ?? 0), CharacterStatId.ChannelingInterval);
+			var channelAreas = !isGroundCast && castMs > 0 && channelIntervalMs > 0
+				? ChannelledAreas(await AreasThatHold(client, await _spellAreas.InstantAreas(spellId)))
 				: Array.Empty<SpellAreaEffect>();
 
 			if (castMs == 0)
@@ -206,9 +212,10 @@ namespace Faolan.GameServer.Combat
 
 			// A channelled self-centred area (Waves of Flame's cone, Thunderclap, Let Them Burn) ticks the same way: the
 			// spell's own areas re-applied every channel interval for as long as the channel runs, rather than once when
-			// it completes. Resolve then leaves those areas, and the single-target hit, alone.
+			// it completes. Resolve then leaves those areas alone, and the single-target hit too unless the castable
+			// states one of its own.
 			if (channelAreas.Count > 0)
-				WorkLoop.Spawn(() => ChannelAreas(client, casterHandle, spellId, channelAreas, castMs, (int)spell!.ChannelingIntervalMs, castToken), _logger, "Area channel");
+				WorkLoop.Spawn(() => ChannelAreas(client, casterHandle, spellId, channelAreas, castMs, channelIntervalMs, castToken), _logger, "Area channel");
 
 			// Resolve the effect after the cast time, on the caster's zone loop. A caster who logged out during the cast
 			// resolves nothing: no damage, XP or loot for a session that has gone.
@@ -301,17 +308,18 @@ namespace Faolan.GameServer.Combat
 				// Applied through the simulation rather than straight at CombatService: an area is the damage and the
 				// effect itself landing on each victim, and the buff registry that second half writes to belongs to the
 				// world model.
-				var instantAreas = channelAreas.Count > 0 ? Array.Empty<SpellAreaEffect>() : await _spellAreas.InstantAreas(spellId);
+				var instantAreas = channelAreas.Count > 0 ? Array.Empty<SpellAreaEffect>() : await AreasThatHold(client, await _spellAreas.InstantAreas(spellId));
 				foreach (var area in instantAreas)
 				{
 					var hit = await _buffTicks.ApplyAreaEffect(client, casterHandle, casterHandle, area);
 					_logger.LogInformation("Cast {Spell} applied area effect {Effect} to {Hit} target(s) within {Radius}m.", spellId, area.EffectSpellId, hit, area.RadiusMetres);
 				}
 
-				// A channelled area spell did its damage over the channel; its castable states no hit of its own, and
-				// resolving one here landed a placeholder hit on the selected target as the channel ended.
+				// A channelled area spell did its damage over the channel. Waves of Flame's castable states no hit of its
+				// own, and resolving one there landed a placeholder hit on the selected target as the channel ended; Grip
+				// of Death (3047249) states three health hits beside its 5 m area, and those still land on its target.
 				var offensive = targetHandle != 0 && targetHandle != casterHandle;
-				if (offensive && channelAreas.Count == 0)
+				if (offensive && (channelAreas.Count == 0 || await _combat.StatesOwnHit(spellId, client.Session.Character.Level)))
 					await _combat.ResolveOffensiveCast(client, casterHandle, targetHandle, spellId, modifiers: castModifiers);
 
 				// The procs the caster's feats hang off this spell's line - a Cast trigger on any cast ("after casting
@@ -321,27 +329,60 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     The client cancelled an in-flight cast (it moved, or the player pressed escape): invalidate the pending
-		///     resolve and drop the client's cast bar.
+		///     The areas a channelled cast ticks: the instant areas whose criteria hold (<see cref="AreasThatHold" />)
+		///     that reach anyone at all.
 		/// </summary>
-		/// <summary>
-		///     The areas a channelled cast ticks: one per effect spell and kind, the widest where a rank states the same
-		///     effect twice. `Waves of Flame (Rank 4)` carries its cone at 5 m and at 8 m; applying both would hit
-		///     everything inside 5 m twice a tick.
-		/// </summary>
-		internal static IReadOnlyList<SpellAreaEffect> ChannelledAreas(IReadOnlyList<SpellAreaEffect> instant)
+		internal static IReadOnlyList<SpellAreaEffect> ChannelledAreas(IReadOnlyList<SpellAreaEffect> holding)
 		{
-			return instant
-				.Where(a => a.RadiusMetres > 0)
-				.GroupBy(a => (a.EffectSpellId, a.Kind))
-				.Select(g => g.MaxBy(a => a.RadiusMetres)!)
-				.ToList();
+			return holding.Where(a => a.RadiusMetres > 0).ToList();
+		}
+
+		/// <summary>
+		///     The areas whose own criteria hold for the caster. A spell that states one effect twice states two
+		///     alternatives: `Waves of Flame (Rank 4)` carries its cone at 5 m under <c>101 Ring of Fire</c> (not running)
+		///     and at 8 m under <c>91 Ring of Fire</c> (running), so the 8 m cone needs the feat.
+		/// </summary>
+		/// <remarks>
+		///     A passive is running for the caster when it is on the caster's buff bar or is a spell the caster knows:
+		///     <c>Ring of Fire</c> (4282304) is a spell its feat teaches, and is not a buff.
+		/// </remarks>
+		private async Task<IReadOnlyList<SpellAreaEffect>> AreasThatHold(INetworkClient client, IReadOnlyList<SpellAreaEffect> areas)
+		{
+			if (areas.Count == 0)
+				return areas;
+
+			var runs = new List<(SpellAreaEffect Area, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)>(areas.Count);
+			var gated = false;
+			foreach (var area in areas)
+			{
+				var run = await _spellAreas.CriteriaFor(area);
+				gated |= run.Count > 0;
+				runs.Add((area, run));
+			}
+
+			if (!gated)
+				return areas;
+
+			var caster = _sim.PlayerWorldEntity(client);
+			var known = (await _progression.GetCharacterSpells(client.Session.Character.Id)).Select(s => s.SpellId).ToHashSet();
+			var running = caster?.ActiveBuffs.Keys.Select(id => id >> 8).ToHashSet() ?? [];
+			running.UnionWith(known);
+			var feats = caster?.TrainedFeats ?? new HashSet<uint>();
+
+			return AreasThatHold(runs, running.Contains, feats.Contains, stat => caster != null && caster.BuffedStats.TryGetValue(stat, out var v) ? (int)v : null);
+		}
+
+		/// <summary>The criteria half of <see cref="AreasThatHold(INetworkClient, IReadOnlyList{SpellAreaEffect})" />, without a world.</summary>
+		internal static IReadOnlyList<SpellAreaEffect> AreasThatHold(IReadOnlyList<(SpellAreaEffect Area, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)> runs,
+			Func<uint, bool> hasRunning, Func<uint, bool> hasFeat, Func<CharacterStatId, int?> stat)
+		{
+			return runs.Where(r => CriteriaEvaluator.Permits(r.Run, stat, stat, out _, hasRunning, hasFeat)).Select(r => r.Area).ToList();
 		}
 
 		/// <summary>
 		///     Ticks a channelled cast's areas: every <paramref name="intervalMs" /> (the spell's RDB field 447
-		///     <c>ChannelingInterval</c>) the areas are applied afresh, from wherever the caster stands and faces then.
-		///     `Waves of Flame (Rank 1)` is a 5 s channel at 1 s, so five cones.
+		///     <c>ChannelingInterval</c>, after the caster's modifiers) the areas are applied afresh, from wherever the
+		///     caster stands and faces then, up to but not at the channel's end (<see cref="ChannelTicks" />).
 		/// </summary>
 		/// <remarks>
 		///     Each tick is the area's effect spell landing whole - its own stated hit, not the channel's total split
@@ -351,7 +392,7 @@ namespace Faolan.GameServer.Combat
 		private async Task ChannelAreas(INetworkClient client, uint casterHandle, uint spellId, IReadOnlyList<SpellAreaEffect> areas, int channelMs, int intervalMs,
 			uint castToken)
 		{
-			var ticks = Math.Max(1, channelMs / intervalMs);
+			var ticks = ChannelTicks(channelMs, intervalMs);
 			for (var tick = 0; tick < ticks; tick++)
 			{
 				await Task.Delay(intervalMs);
@@ -370,6 +411,22 @@ namespace Faolan.GameServer.Combat
 			}
 		}
 
+		/// <summary>
+		///     How many times a channel ticks: once per interval strictly before its end, which belongs to the completion
+		///     alone. `Waves of Flame (Rank 1)` is a 5 s channel at 1 s and retail ticks it four times, then completes at
+		///     5 s (the two full channels in the beach-to-Tortage demonologist capture: fr9240 begin, ticks fr9249, 9255,
+		///     9257, 9279, complete fr9283; fr9764 begin, ticks fr9771, 9779, 9789, 9806, complete fr9813). A Rank 4 cut to
+		///     5 s at 0.5 s by `Ring of Fire` ticks nine times, the most any captured Rank 4 channel shows.
+		/// </summary>
+		internal static int ChannelTicks(int channelMs, int intervalMs)
+		{
+			return channelMs <= 0 || intervalMs <= 0 ? 0 : (channelMs - 1) / intervalMs;
+		}
+
+		/// <summary>
+		///     The client cancelled an in-flight cast (it moved, or the player pressed escape): invalidate the pending
+		///     resolve and drop the client's cast bar.
+		/// </summary>
 		private async Task Cancel(INetworkClient client, byte[] rawPayload, CommandMessage args)
 		{
 			client.Session.ActiveCastToken++; // a pending Resolve() now sees a mismatched token and aborts

@@ -1952,13 +1952,25 @@ begin×2 / cancel×1; every cast in the ice-strike/casilda/casting captures is b
   `GroundAoeRadiusUnits` (5 m, where the client's own radius distribution centres) stands in.
 - **Channelled self-centred area:** a cast with a cast time and a channel interval whose castable carries area
   elements (`Waves of Flame`, `Thunderclap`, `Let Them Burn`, `Parasitic Soul Swarm`) applies those areas every
-  `ChannelingIntervalMs` for as long as the channel runs (`CastService.ChannelAreas`), from where the caster stands
-  and faces at each tick; an interrupt stops it. Each tick lands the area's effect spell whole - `Waves of Flame
-  (Rank 1)` is a 5 s channel at 1 s, so five hits of `1136241`'s stated damage on everything in the cone. The
-  completion then leaves those areas and the single-target hit alone: the castable states no hit of its own, and
-  resolving one put a placeholder hit on the selected target as the channel ended. A rank stating the same effect
-  twice ticks the wider one (`Waves of Flame (Rank 4)` states its cone at 5 m and 8 m).
-  [V3: ChannelledAreaTests.ARankStatingItsConeTwice_TicksTheWiderOnce]
+  `ChannelingIntervalMs` (after the caster's cast modifiers, stat 447) while the channel runs
+  (`CastService.ChannelAreas`), from where the caster stands and faces at each tick; an interrupt stops it. The
+  channel's end belongs to the completion alone, so it ticks once per interval strictly before it
+  (`CastService.ChannelTicks`): `Waves of Flame (Rank 1)` is a 5 s channel at 1 s and retail ticks it four times,
+  then completes at 5 s (the beach-to-Tortage demonologist capture, both full channels: begins fr9240 and fr9764,
+  four ticks each, completes fr9283 and fr9813). Each tick lands the area's effect spell whole. The completion
+  leaves those areas alone, and the single-target hit too unless the castable states one of its own: Waves of
+  Flame's castable states none, while `Grip of Death` (3047249) states three health hits beside its 5 m area
+  (`CombatService.StatesOwnHit`).
+  [V3: ChannelledAreaTests.TheChannelEnd_IsTheCompletionsAlone]
+
+  An area is applied only when its own criteria hold (`CastService.AreasThatHold`), and one effect stated twice is
+  two alternatives: `Waves of Flame (Rank 4)` states its cone at 5 m under operator 101 on `Ring of Fire`
+  (4282304, not running) and at 8 m under operator 91 on it (running), and `Petrifying Gaze` (4379678) states the
+  same pair. `Ring of Fire` is a spell its feat teaches, so a passive counts as running for the caster when it is
+  on their buff bar or is a spell they know. The same feat shortens the cast (stat 294, up to -5 s) and the
+  interval (stat 447, up to -0.5 s): a fully trained Rank 4 is a 5 s channel at 0.5 s, nine ticks, the most any
+  captured Rank 4 channel shows.
+  [V3: ChannelledAreaTests.RingOfFire_PicksTheWiderCone]
 - **Cones:** a `ConeFormula` area keeps only what is inside its arc in front of the source
   (`CombatTargeting.SpellConeHalfAngleDegrees`). The arc is the element's key 213 and is not imported; 45 degrees
   either side is what every `Waves of Flame` rank states (213 = 90), and a cone with another arc takes it too.
@@ -2214,7 +2226,9 @@ nothing", not "this spell does nothing".
 **A hit stated below one point is still a stated hit, of 1.** The rows are hundredths, so `Intense Heat` (1136581,
 Incinerate's splash) at `-42 .. -275` over levels 20-100 is 0.42 at level 5 and divides to 0. Read as "states
 nothing", it took the placeholder and a level-5 splash hit for 45 beside a 39-46 point `Fires of Gehenna (Rank 1)`.
-`StatedHit` decides "states a hit" from the stored sign, before the division.
+`StatedHit` decides "states a hit" from the stored sign, before the division. Retail lands the fraction itself
+(Incinerate (1)'s splash sends -20 and -27 hundredths); rounding up to 1 is a limit of this server's whole-point
+health pools, not something the client asks for.
 [V3: SpellStatedDamageTests.ASubPointStatedHit_IsOnePoint_NotThePlaceholder]
 
 **A periodic row is the DoT engine's**, and it is excluded from the instant path: the period is what separates two

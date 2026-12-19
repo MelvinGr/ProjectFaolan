@@ -791,6 +791,15 @@ namespace Faolan.GameServer.Combat
 				.Distinct();
 		}
 
+		// The spell bases the subject carries right now, for a walk's RunningAtStart. Null when the subject does not
+		// resolve, so the gates fall back to reading the live registry (which then answers false for it too).
+		private IReadOnlySet<uint>? RunningOn(INetworkClient client, uint handle)
+		{
+			return SubjectEntity(client, handle) is { } subject
+				? subject.ActiveBuffs.Keys.Select(id => id >> 8).ToHashSet()
+				: null;
+		}
+
 		/// <summary>
 		///     Walks the `CastNano` (53051) chain - "when this spell lands, also run X", on the same subject.
 		/// </summary>
@@ -815,15 +824,6 @@ namespace Faolan.GameServer.Combat
 		///         unwired, because a delayed single run needs a one-shot timer the tick does not have.
 		///     </para>
 		/// </remarks>
-		// The spell bases the subject carries right now, for a walk's RunningAtStart. Null when the subject does not
-		// resolve, so the gates fall back to reading the live registry (which then answers false for it too).
-		private IReadOnlySet<uint>? RunningOn(INetworkClient client, uint handle)
-		{
-			return SubjectEntity(client, handle) is { } subject
-				? subject.ActiveBuffs.Keys.Select(id => id >> 8).ToHashSet()
-				: null;
-		}
-
 		private async Task ApplyChainedSpells(INetworkClient client, uint applyTo, uint applyFrom, uint carrierBase, SpellChainWalk chain)
 		{
 			var subject = SubjectEntity(client, applyTo);

@@ -155,5 +155,18 @@ namespace Faolan.Tests
 			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out var unevaluated));
 			Assert.Equal(1, unevaluated);
 		}
+
+		// Operator 101 is 91's negation: Waves of Flame (Rank 4)'s 5 m cone holds only while Ring of Fire is not running.
+		[Fact]
+		public void SpellNotRunningOperator_IsTheNegation()
+		{
+			var gate = new[] { new ItemTemplateStatModifiers.Criterion(0, 0, 26), new ItemTemplateStatModifiers.Criterion(0, 4282304, CriteriaEvaluator.SpellNotRunningOperator) };
+
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out var none, _ => false));
+			Assert.Equal(0, none);
+			Assert.False(CriteriaEvaluator.Permits(gate, Sheet(), null, out _, s => s == 4282304));
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out var unevaluated));
+			Assert.Equal(1, unevaluated);
+		}
 	}
 }

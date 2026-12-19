@@ -160,6 +160,12 @@ namespace Faolan.Core.Rdb
 							continue;
 						}
 
+						if (c.Operator == SpellNotRunningOperator && hasRunning != null)
+						{
+							stack.Push(!hasRunning(c.Value));
+							continue;
+						}
+
 						unevaluated++;
 						stack.Push(true);
 						continue;
@@ -195,6 +201,20 @@ namespace Faolan.Core.Rdb
 		///     n+1 requires stack n on the target), the same rank-table shape operator 91 gates on the caster.
 		/// </remarks>
 		public const uint SpellRunningOperator = 94;
+
+		/// <summary>
+		///     Operator 101: the subject is <em>not</em> carrying the spell named in <c>value</c> - the negation of
+		///     <see cref="CriteriaOperator.MustHavePassiveAbilityRunning" />.
+		/// </summary>
+		/// <remarks>
+		///     Unnamed in the client, like <see cref="SpellRunningOperator" />; the reading rests on the catalog. Of its 1558
+		///     sightings in the spell-element criteria, 702 sit on an element whose sibling gates the same value on operator
+		///     91, which makes the pair two alternatives: <c>Waves of Flame (Rank 4)</c> (1148662) states its cone at 5 m
+		///     under <c>101 Ring of Fire</c> and at 8 m under <c>91 Ring of Fire</c> (4282304, "increasing the damage dealt
+		///     and the size of the cone"), and <c>Petrifying Gaze</c> (4379678) states the same pair. The commonest
+		///     multi-operator run, <c>100 91 101 4</c>, reads "has A and not B".
+		/// </remarks>
+		public const uint SpellNotRunningOperator = 101;
 
 		/// <summary>
 		///     Whether an operator asks "is the subject carrying spell <c>value</c>" - <c>MustHavePassiveAbilityRunning</c>

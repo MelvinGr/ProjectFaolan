@@ -180,6 +180,8 @@ namespace Faolan.GameServer.Combat
 		///         centiseconds: the shipped -900..100 is -9.00 s..+1.00 s, and the client divides the same field by
 		///         100 with no unit suffix.</item>
 		///         <item><c>8 Duration</c> to <c>DurationMs</c> is <c>field * 10</c>, same reading.</item>
+		///         <item><c>447 ChannelingInterval</c> to <c>ChannelingIntervalMs</c> is <c>field * 10</c> as well:
+		///         <c>Ring of Fire</c>'s -10..-50 is -0.1 s..-0.5 s off Waves of Flame's 1 s.</item>
 		///         <item><c>129</c>/<c>147</c>: the columns store the field raw as hundredths of a percent and the
 		///         client draws <c>field / 100</c> with a <c>%</c>, so a modifier of 2750 is +27.50% and needs no
 		///         conversion at all.</item>
@@ -225,6 +227,7 @@ namespace Faolan.GameServer.Combat
 			{
 				CharacterStatId.CastingTimeSeconds => 10,
 				CharacterStatId.Duration => 10,
+				CharacterStatId.ChannelingInterval => 10,
 				_ => 1
 			};
 		}
