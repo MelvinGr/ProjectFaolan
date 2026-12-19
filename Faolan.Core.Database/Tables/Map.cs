@@ -69,6 +69,18 @@ namespace Faolan.Core.Database.Tables
 		// they behave as "not imported" for every class either way and the flag costs nothing if the inference is wrong.
 		public bool ClassSpecific { get; set; }
 
+		/// <summary>
+		///     Whether a creature killed on this map stays dead for the life of the zone copy: a placed spawn does not
+		///     respawn and an ambient pool is filled once and never topped up.
+		/// </summary>
+		/// <remarks>
+		///     Set on Tortage Island (4010), the solo beach playfield. Across seven retail captures, about 246 kills there
+		///     were never followed by a new entity at the dead one's spot (the same scan finds City of Tortage's pirates
+		///     returning at 0.0 u); a kill there is progress through the opening, not a farm. Every other map keeps the
+		///     default respawn.
+		/// </remarks>
+		public bool NpcsStayDead { get; set; }
+
 		[MaxLength(128)]
 		public string Name { get; set; } = null!;
 
