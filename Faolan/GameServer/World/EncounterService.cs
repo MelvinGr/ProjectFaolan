@@ -412,6 +412,13 @@ namespace Faolan.GameServer.World
 		/// <summary>Carries out one step of a raid boss's script (<see cref="BossScript" />).</summary>
 		public async Task RunBossStep(WorldEntity boss, BossStep step)
 		{
+			// A cast's summon needs no script: any creature whose kit has the cast leaves it.
+			if (step is BossStep.Summon summon)
+			{
+				await SpawnCastSummon(boss, summon.What, summon.Position);
+				return;
+			}
+
 			if (boss.Kit?.Script is not { } script)
 				return;
 
@@ -425,6 +432,9 @@ namespace Faolan.GameServer.World
 					break;
 				case BossStep.Wave wave when script.Wave is { } adds:
 					await SpawnBossWave(boss, adds, wave.Ordinal);
+					break;
+				case BossStep.Hazard hazard when hazard.Index < script.Hazards.Count:
+					await SpawnBossWave(boss, script.Hazards[hazard.Index], hazard.Ordinal);
 					break;
 				case BossStep.Reset:
 					await ClearBossAdds(boss);
@@ -516,6 +526,11 @@ namespace Faolan.GameServer.World
 
 				var add = await BuildHostileFromType(zone, type, health, level, position, rotation);
 				add.WaveOf = boss.Handle;
+				if (wave.LifetimeSeconds is { } lifetime)
+				{
+					add.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(lifetime);
+					add.AuraCooldown = add.Kit?.Aura?.FirstSeconds ?? 0;
+				}
 				if (boss.AggroTarget is { } target)
 				{
 					add.LastAttackerHandle = target.Handle;
@@ -526,6 +541,38 @@ namespace Faolan.GameServer.World
 			}
 
 			_logger.LogInformation("Boss: {Name} brings in wave {Wave} ({Count} add(s)) on map {Map}.", boss.Name, ordinal + 1, wave.TemplateIds.Count, zone.MapId);
+		}
+
+		/// <summary>
+		///     The creature a landed cast leaves (<see cref="CastSummon" />): hostile, standing where the cast put it, facing
+		///     the way its caster faces, and gone when its lifetime is up. It counts among the caster's adds, so a wipe
+		///     takes it away too.
+		/// </summary>
+		private async Task SpawnCastSummon(WorldEntity caster, CastSummon summon, Vector3 spot)
+		{
+			if (caster.IsDead)
+				return;
+
+			var zone = _sim.World.ZoneForEntity(caster);
+			var type = await _database.GetNpcByTemplateId(summon.TemplateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				_logger.LogWarning("Boss: {Name}'s cast leaves type {Type}, which has no usable stat core - not spawned.", caster.Name, summon.TemplateId);
+				return;
+			}
+
+			var y = _sim.Terrain?.StandingHeight(zone.MapId, spot.X, spot.Z, spot.Y, MinionGroundTolerance) ?? spot.Y;
+			var helper = await BuildHostileFromType(zone, type, health, level, spot with { Y = y }, caster.Rotation);
+			helper.WaveOf = caster.Handle;
+			helper.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(summon.LifetimeSeconds);
+			helper.AuraCooldown = helper.Kit?.Aura?.FirstSeconds ?? 0;
+			if (caster.AggroTarget is { } target)
+			{
+				helper.LastAttackerHandle = target.Handle;
+				helper.LastCombatAt = DateTimeOffset.UtcNow;
+			}
+
+			zone.Add(helper);
 		}
 
 		/// <summary>The fight ended with the boss alive: its living adds leave with it.</summary>

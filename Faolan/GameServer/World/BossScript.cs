@@ -39,6 +39,12 @@ namespace Faolan.GameServer.World
 		/// <summary>Which of the two stock-phrase scripts its lines go out as.</summary>
 		public BossVoice Voice { get; init; } = BossVoice.Stockphrase;
 
+		/// <summary>
+		///     The creatures the room brings in on the fight's clock beside the boss's adds: pools, falling rocks, the
+		///     things that hurt whoever stands near them. Each is a wave of its own, with its own clock and lifetime.
+		/// </summary>
+		public IReadOnlyList<BossWave> Hazards { get; init; } = [];
+
 		/// <summary>The line it says to each player who comes near before the pull, or null.</summary>
 		public BossApproach? Approach { get; init; }
 	}
@@ -82,6 +88,29 @@ namespace Faolan.GameServer.World
 	/// <param name="Line">The line the boss speaks with each wave, or null.</param>
 	public sealed record BossWave(IReadOnlyList<uint> TemplateIds, IReadOnlyList<Vector3> Spots, bool RotateSpots, double FirstSeconds, double IntervalSeconds, byte? Line = null)
 	{
+		/// <summary>How long a creature of the wave stands before it fades, or null for an add that stays until killed.</summary>
+		public double? LifetimeSeconds { get; init; }
+
+		/// <summary>How many waves come in at most, or null for as long as the fight lasts.</summary>
+		public int? MaxWaves { get; init; }
+
+		/// <summary>
+		///     Waves that come in bursts: <see cref="BurstCount" /> of them <paramref name="IntervalSeconds" /> apart,
+		///     the next burst opening <see cref="BurstEverySeconds" /> after the last one opened. 0 for even waves.
+		/// </summary>
+		public int BurstCount { get; init; }
+
+		/// <summary>From the first wave of one burst to the first of the next; see <see cref="BurstCount" />.</summary>
+		public double BurstEverySeconds { get; init; }
+
+		/// <summary>How far into the fight wave <paramref name="wave" /> (0 for the first) comes in.</summary>
+		public double TimeOf(int wave)
+		{
+			return BurstCount > 0
+				? FirstSeconds + wave / BurstCount * BurstEverySeconds + wave % BurstCount * IntervalSeconds
+				: FirstSeconds + wave * IntervalSeconds;
+		}
+
 		/// <summary>Where wave <paramref name="wave" />'s add <paramref name="index" /> appears.</summary>
 		public Vector3 SpotFor(int wave, int index)
 		{
@@ -95,6 +124,9 @@ namespace Faolan.GameServer.World
 		/// <summary>Speak a line.</summary>
 		public sealed record Speak(byte Stockphrase) : BossStep;
 
+		/// <summary>Bring in wave <paramref name="Ordinal" /> of the script's hazard <paramref name="Index" /> (<see cref="BossScript.Hazards" />).</summary>
+		public sealed record Hazard(int Index, int Ordinal) : BossStep;
+
 		/// <summary>Speak the approach line to one player (<see cref="BossScript.Approach" />).</summary>
 		public sealed record SpeakTo(uint Player, byte Stockphrase) : BossStep;
 
@@ -103,6 +135,9 @@ namespace Faolan.GameServer.World
 
 		/// <summary>The fight is over with the boss alive: take its adds away.</summary>
 		public sealed record Reset : BossStep;
+
+		/// <summary>A landed cast leaves a creature (<see cref="CreatureCastAttack.Summon" />) at <paramref name="Position" />.</summary>
+		public sealed record Summon(CastSummon What, Vector3 Position) : BossStep;
 
 		/// <summary>The boss died: bring in what its death brings.</summary>
 		public sealed record Died : BossStep;
@@ -124,6 +159,9 @@ namespace Faolan.GameServer.World
 		/// <summary>How many waves have come in.</summary>
 		public int WavesSent { get; set; }
 
+		/// <summary>How many waves of each of the script's hazards have come in, by its index.</summary>
+		public Dictionary<int, int> HazardsSent { get; } = [];
+
 		/// <summary>Advances the clock and queues every line and wave now due onto <paramref name="pending" />.</summary>
 		public void Advance(BossScript script, double deltaSeconds, Queue<BossStep> pending)
 		{
@@ -131,10 +169,19 @@ namespace Faolan.GameServer.World
 			while (LinesSpoken < script.Lines.Count && script.Lines[LinesSpoken].AtSeconds <= Seconds)
 				pending.Enqueue(new BossStep.Speak(script.Lines[LinesSpoken++].Stockphrase));
 
+			for (var i = 0; i < script.Hazards.Count; i++)
+			{
+				var hazard = script.Hazards[i];
+				var sent = HazardsSent.GetValueOrDefault(i);
+				while ((hazard.MaxWaves is not { } max || sent < max) && hazard.TimeOf(sent) <= Seconds)
+					pending.Enqueue(new BossStep.Hazard(i, sent++));
+				HazardsSent[i] = sent;
+			}
+
 			if (script.Wave is not { } wave)
 				return;
 
-			while (wave.FirstSeconds + WavesSent * wave.IntervalSeconds <= Seconds)
+			while ((wave.MaxWaves is not { } most || WavesSent < most) && wave.TimeOf(WavesSent) <= Seconds)
 			{
 				if (wave.Line is { } line)
 					pending.Enqueue(new BossStep.Speak(line));

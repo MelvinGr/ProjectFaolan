@@ -630,6 +630,9 @@ namespace Faolan.GameServer.World
 		/// <summary>The players who have heard the boss's approach line and have not since gone out of its reach.</summary>
 		public HashSet<uint> ApproachHeard { get; } = [];
 
+		/// <summary>Seconds until the kit's <see cref="CreatureKit.Aura" /> next lands.</summary>
+		public double AuraCooldown { get; set; }
+
 		/// <summary>Which of its kit's cast sets this creature is on (<see cref="CreatureKit.CastsIn" />): 0 until its fight moves it on.</summary>
 		public int KitPhase { get; set; }
 

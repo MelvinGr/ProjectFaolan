@@ -159,6 +159,12 @@ namespace Faolan.GameServer.World
 		// docs/rdb/client-tweak-table.md). Its two timer siblings are the two constants below.
 		public const float NpcLeashRange = 45f;
 
+		/// <summary>
+		///     How far from its caster a summon placed at players (<see cref="CastSummonPlace.Players" />) looks for them:
+		///     the raid rooms' span.
+		/// </summary>
+		public const float SummonPlayerReach = 60f;
+
 		// How long a mob remembers who hit it, with no further hits: while this holds, its attacker is still its target
 		// even from outside aggro range, so a mob shot from range chases the shooter. Retail's own number:
 		// `AIDefaults_IrritationForgetPeriod` 4 (RDB 1000516) - "irritation" is the client's word for the hate an
@@ -636,6 +642,18 @@ namespace Faolan.GameServer.World
 				// is the arrival itself - one line per player per approach, addressed at them by name.
 				if (entity.Presentation.GreetingLines is { Length: > 0 })
 					DetectGreetings(zone, entity);
+
+				// A creature's aura lands on the players round it while it fights, and for its whole life on a creature a
+				// cast left behind.
+				if (entity.Kit?.Aura is { } aura && (entity.InCombat || entity.DespawnAt != null))
+				{
+					entity.AuraCooldown -= deltaSeconds;
+					if (entity.AuraCooldown <= 0)
+					{
+						entity.AuraCooldown += aura.CycleSeconds;
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcAuraPulse));
+					}
+				}
 
 				// A raid boss's line to each player who comes near it, before its fight.
 				if (entity.Kit?.Script?.Approach is { } approach && entity.BossFight == null)
@@ -1128,8 +1146,12 @@ namespace Faolan.GameServer.World
 				// Each cast starts a fight on its FirstSeconds cooldown: a creature's opener comes as retail times it
 				// after the pull, not the moment it engages. A cast still cooling from the last fight keeps its clock.
 				if (inCombat && e.Kit is { } kit)
+				{
 					foreach (var cast in kit.Casts)
 						e.CastCooldowns.TryAdd(cast, cast.FirstSeconds);
+					if (kit.Aura is { } aura && e.DespawnAt == null)
+						e.AuraCooldown = aura.FirstSeconds;
+				}
 
 				// A raid boss's pull starts its fight and its pull line. The fight ending with the boss alive - the raid
 				// dead or led off - takes its adds away and puts every cast back on its opener, so the next pull plays
@@ -1278,6 +1300,9 @@ namespace Faolan.GameServer.World
 					e.CastInFlight = null;
 					e.CastResolved = inFlight;
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackComplete, aimedAt));
+					if (inFlight.Cast.Summon is { } summon)
+						foreach (var spot in SummonSpots(z, e, aimedAt, inFlight.Cast, summon))
+							QueueBossStep(e, new BossStep.Summon(summon, spot));
 					return true;
 				}
 
@@ -1307,12 +1332,34 @@ namespace Faolan.GameServer.World
 				if (next == null)
 					return false;
 
-				e.CastCooldowns[next] = next.CycleSeconds;
 				e.CastsMade[next] = e.CastsMade.GetValueOrDefault(next) + 1;
+				e.CastCooldowns[next] = next.CooldownAfter(e.CastsMade[next]);
 				e.CastGapRemaining = kit.CastGapSeconds;
 				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, next) { SecondsToLand = next.CastSeconds };
 				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));
 				return true;
+			}
+
+			// Where a landed cast's summons appear: see CastSummonPlace.
+			static IEnumerable<Vector3> SummonSpots(Zone z, WorldEntity caster, WorldEntity target, CreatureCastAttack cast, CastSummon summon)
+			{
+				switch (summon.Place)
+				{
+					case CastSummonPlace.Target:
+						return [target.Position];
+					case CastSummonPlace.Players:
+						return z.PlayersInRange(caster.Position, SummonPlayerReach, caster.Handle)
+							.Where(p => p.Vitals is not { IsDead: true })
+							.OrderBy(_ => Random.Shared.Next())
+							.Take(summon.Count)
+							.Select(p => p.Position)
+							.ToList();
+					case CastSummonPlace.Spots when summon.Spots.Count > 0:
+						var first = (caster.CastsMade.GetValueOrDefault(cast) - 1) * summon.Count;
+						return Enumerable.Range(first, summon.Count).Select(i => summon.Spots[i % summon.Spots.Count]).ToList();
+					default:
+						return [caster.Position];
+				}
 			}
 
 			// How near the target must be for a cast to be worth beginning: its range for a cast at the target; for a

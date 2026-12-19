@@ -247,6 +247,23 @@ namespace Faolan.GameServer.World
 				await LandCastHit(npc, victim, cast, nearby);
 		}
 
+		/// <summary>
+		///     A creature's aura landing (<see cref="CreatureKit.Aura" />): its health record on every living player within
+		///     the aura's radius, with no cast record.
+		/// </summary>
+		public async Task PulseAura(WorldEntity npc, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.Kit?.Aura is not { } aura || npc.IsDead)
+				return;
+
+			var victims = nearby.Where(p => p.IsPlayer && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, npc.Position) <= aura.Area)
+				.OrderBy(p => WorldState.HorizontalDistance(p.Position, npc.Position))
+				.Take(aura.MaxTargets ?? int.MaxValue)
+				.ToList();
+			foreach (var victim in victims)
+				await LandCastHit(npc, victim, aura, nearby);
+		}
+
 		/// <summary>Who a landed cast hits; see <see cref="CompleteCastAttack" />.</summary>
 		internal static IEnumerable<WorldEntity> Victims(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby, CreatureCastAttack cast)
 		{

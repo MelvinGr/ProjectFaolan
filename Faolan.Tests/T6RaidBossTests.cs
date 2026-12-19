@@ -120,17 +120,105 @@ namespace Faolan.Tests
 			Assert.Equal([target], NpcCombatService.Victims(boss, target, [target, nearBoss], CreatureKits.AcidLacedOrb).ToList());
 		}
 
+		// Abject Darkness hurts no one itself: it leaves a void where the player it is fighting stands.
 		[Fact]
-		public void AVoidCastOnItself_HitsThePlayersRoundTheTarget()
+		public void AbjectDarkness_LeavesAVoidWhereItsTargetStands()
 		{
-			var boss = Boss(AvatarFirstForm);
-			var target = Player(2, 20f);
-			var beside = Player(3, 22f);
-			var nearBoss = Player(4, 1f);
+			var (world, boss, player) = Fight(AvatarFirstForm, playerDistance: 1f);
 
-			var hit = NpcCombatService.Victims(boss, target, [target, beside, nearBoss], CreatureKits.AbjectDarkness).ToList();
+			var summons = new List<BossStep.Summon>();
+			for (var t = 0; t < 40; t++)
+			{
+				world.Tick(0.5);
+				while (boss.BossSteps.TryDequeue(out var step))
+					if (step is BossStep.Summon summon)
+						summons.Add(summon);
+			}
 
-			Assert.Equal([target, beside], hit);
+			Assert.Contains(summons, s => s.What.TemplateId == 21307 && s.Position == player.Position);
+			Assert.Equal(0, CreatureKits.AbjectDarkness.Damage);
+		}
+
+		// A creature a cast left behind pulses its aura for its whole life, fighting or not: an Acid Pool every 0.5 s
+		// from 0.7 s after it appears.
+		[Fact]
+		public void APool_PulsesEveryHalfSecond()
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(3082);
+			var pool = WorldEntity.ForNpc(1, 3082, Vector3.Zero, Quaternion.Identity, "Acid Pool", EntityVitals.FromMax(500, 0, 500), 22230);
+			pool.DespawnAt = DateTimeOffset.UtcNow.AddMinutes(1);
+			pool.AuraCooldown = pool.Kit!.Aura!.FirstSeconds;
+			zone.Add(pool);
+
+			var pulses = Enumerable.Range(0, 10).Sum(_ => world.Tick(0.5).Count(e => e.Type == WorldTickEffectType.NpcAuraPulse && e.Entity == pool));
+
+			Assert.Equal(9, pulses); // 1.0, 1.5 ... 5.0 s
+		}
+
+		// The Yothians breathe three times 13.4 s apart, then wait for the next burst 153 s after the last one opened.
+		[Fact]
+		public void TheYothiansBreath_ComesInBurstsOfThree()
+		{
+			var breath = CreatureKits.AcidBreath;
+
+			Assert.Equal(13.4, breath.CooldownAfter(1), 3);
+			Assert.Equal(13.4, breath.CooldownAfter(2), 3);
+			Assert.Equal(153.0 - 2 * 13.4, breath.CooldownAfter(3), 3);
+		}
+
+		// Igneous's clock: six pairs of sand storms only, and Visceratus in threes 27 s apart, 166 s between threes.
+		[Fact]
+		public void IgneousHazards_FollowTheCapturedClock()
+		{
+			var script = CreatureKits.For(22213)!.Script!;
+			var steps = new Queue<BossStep>();
+
+			new BossFight().Advance(script, 1000, steps);
+
+			Assert.Equal(6, steps.OfType<BossStep.Hazard>().Count(h => h.Index == 2));
+			var visceratus = script.Hazards[3];
+			Assert.Equal([287.3, 314.3, 341.3, 453.3], Enumerable.Range(0, 4).Select(i => Math.Round(visceratus.TimeOf(i), 1)));
+		}
+
+		// A kit's casts are static fields: one declared below the kit that lists it is still null when the kit is built.
+		[Theory]
+		[InlineData(22210u)]
+		[InlineData(22209u)]
+		[InlineData(22212u)]
+		[InlineData(22213u)]
+		[InlineData(21863u)]
+		[InlineData(Cetriss)]
+		[InlineData(EthramFal)]
+		[InlineData(AvatarFirstForm)]
+		[InlineData(AvatarSecondForm)]
+		[InlineData(AvatarLastForm)]
+		public void EveryRaidKit_HasAllItsCasts(uint template)
+		{
+			var kit = CreatureKits.For(template)!;
+
+			Assert.All(kit.Casts.Concat(kit.Phases.SelectMany(p => p.Casts)), Assert.NotNull);
+		}
+
+		// Every creature these raids' bosses bring in - a helper a cast leaves, a hazard on the fight's clock, what a death
+		// brings - is a type the shipped database can build.
+		[Fact]
+		public async Task EverySummonedType_HasAStatCore()
+		{
+			uint[] bosses = [HallZealot, AvatarFirstForm, AvatarSecondForm, AvatarLastForm, 22210, 22209, TheWhisperer, 22212, 22213, 21863, CourtyardLotus, Cetriss, EthramFal];
+			var ids = bosses.Select(t => CreatureKits.For(t)!)
+				.SelectMany(k => k.Casts.Concat(k.Phases.SelectMany(p => p.Casts)).Select(c => c.Summon?.TemplateId)
+					.Concat(k.Script?.DeathSpawns?.Select(d => (uint?)d.TemplateId) ?? [])
+					.Concat(k.Script?.Hazards.SelectMany(h => h.TemplateIds).Select(t => (uint?)t) ?? []))
+				.OfType<uint>()
+				.Distinct()
+				.ToList();
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var built = await db.NpcStatCores.Where(c => ids.Contains(c.NpcTemplateId) && c.Health != null && c.Level != null)
+				.Select(c => c.NpcTemplateId).ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Empty(ids.Except(built));
 		}
 
 		[Fact]

@@ -75,6 +75,28 @@ namespace Faolan.GameServer.World
 		///     that never comes back. Null for a cast that repeats for as long as the fight lasts.
 		/// </summary>
 		public int? MaxCasts { get; init; }
+
+		/// <summary>
+		///     Casts that come in bursts: <see cref="BurstCount" /> of them <see cref="IntervalSeconds" /> apart, the
+		///     next burst opening <see cref="BurstEverySeconds" /> after the last one opened. 0 for a cast that repeats
+		///     evenly.
+		/// </summary>
+		public int BurstCount { get; init; }
+
+		/// <summary>From the first cast of one burst to the first of the next; see <see cref="BurstCount" />.</summary>
+		public double BurstEverySeconds { get; init; }
+
+		/// <summary>The most players an aura lands on at once, nearest first; null for every player in its radius.</summary>
+		public int? MaxTargets { get; init; }
+
+		/// <summary>The creature the cast leaves behind when it lands, or null.</summary>
+		public CastSummon? Summon { get; init; }
+
+		/// <summary>The cooldown the cast goes on after its <paramref name="made" />-th begin.</summary>
+		public double CooldownAfter(int made)
+		{
+			return BurstCount > 0 && made % BurstCount == 0 ? BurstEverySeconds - (BurstCount - 1) * CycleSeconds : CycleSeconds;
+		}
 	}
 
 	/// <summary>
@@ -105,6 +127,15 @@ namespace Faolan.GameServer.World
 		public BossScript? Script { get; init; }
 
 		/// <summary>
+		///     What the creature does to every living player round it, with no cast to see: each
+		///     <see cref="CreatureCastAttack.IntervalSeconds" /> the health record of <see cref="CreatureCastAttack.HitSpellId" />
+		///     (else its spell) lands on each player within <see cref="CreatureCastAttack.Area" />, from
+		///     <see cref="CreatureCastAttack.FirstSeconds" /> after the pull, or after it appears for a creature left by a
+		///     cast. Null for a creature with none.
+		/// </summary>
+		public CreatureCastAttack? Aura { get; init; }
+
+		/// <summary>
 		///     The cast sets a raid boss moves on to as its fight goes on, in order; empty for a creature whose
 		///     <see cref="Casts" /> serve the whole fight.
 		/// </summary>
@@ -121,6 +152,36 @@ namespace Faolan.GameServer.World
 		{
 			return Phases.Count(p => p.AtSeconds <= fightSeconds);
 		}
+	}
+
+	/// <summary>Where a <see cref="CastSummon" /> puts the creature it leaves.</summary>
+	public enum CastSummonPlace
+	{
+		/// <summary>Where the caster stands.</summary>
+		Caster,
+
+		/// <summary>Where the player it is fighting stands.</summary>
+		Target,
+
+		/// <summary>Where <see cref="CastSummon.Count" /> players near the caster stand, a different one each.</summary>
+		Players,
+
+		/// <summary>At the summon's spots in turn, one cast to the next.</summary>
+		Spots
+	}
+
+	/// <summary>
+	///     A creature a cast leaves behind when it lands - a pool, a breath lane, a void - that stands for
+	///     <paramref name="LifetimeSeconds" /> and then fades. Its own kit (<see cref="CreatureKit.Aura" />, its casts) is
+	///     what hurts. It belongs to the caster: a wipe takes it away with the caster's other adds.
+	/// </summary>
+	public sealed record CastSummon(uint TemplateId, CastSummonPlace Place, double LifetimeSeconds)
+	{
+		/// <summary>The spots it appears at in turn, for <see cref="CastSummonPlace.Spots" />.</summary>
+		public IReadOnlyList<Vector3> Spots { get; init; } = [];
+
+		/// <summary>How many one cast leaves: at that many players, or at that many spots in turn.</summary>
+		public int Count { get; init; } = 1;
 	}
 
 	/// <summary>
@@ -399,14 +460,14 @@ namespace Faolan.GameServer.World
 			{ Damage = 3335, School = DamageSchool.Electrical, IntervalSeconds = 19.1, FirstSeconds = 2.2 };
 
 		/// <summary>
-		///     The Avatar's Abject Darkness (4928687), on itself: it drops a void on a player (an Avatar of Yig type 21307
-		///     that casts 4928685, AreaRadius 3), whose effect (4928686) is a median 809 unholy. 20.6 s apart from 11 s in,
-		///     in its first form. Only the void's first pulse is dealt.
+		///     The Avatar's Abject Darkness (4928687), on itself: it drops a void on the player it is fighting (an Avatar
+		///     of Yig type 21307, <see cref="AvatarVoid" />) that stands 47.6 s. 20.6 s apart from 11 s in, in its first
+		///     form.
 		/// </summary>
 		public static readonly CreatureCastAttack AbjectDarkness = new(RaidCreatureCastAction, 4928687, 0f, 0, 20.0, 0)
 		{
-			OnSelf = true, LandsOnTarget = true, Area = 3f, HitSpellId = 4928686, Damage = 809, School = DamageSchool.Unholy, IntervalSeconds = 20.6,
-			FirstSeconds = 11.3
+			OnSelf = true, LandsOnTarget = true, Damage = 0, IntervalSeconds = 20.6, FirstSeconds = 11.3,
+			Summon = new CastSummon(21307, CastSummonPlace.Target, 47.6)
 		};
 
 		/// <summary>The Avatar's Eradicate (4928708: cast 5 s), on itself: 26.6 s apart from 17 s in; no health record names it.</summary>
@@ -472,11 +533,12 @@ namespace Faolan.GameServer.World
 			{ OnSelf = true, Damage = 0, IntervalSeconds = 72.1, FirstSeconds = 35.0 };
 
 		/// <summary>
-		///     The last form's Baptism by Fire (4930609), at a player: 15.3 s apart from 39 s in. The burn lands from the
-		///     Bombardment helpers the room spawns, which are not scripted.
+		///     The last form's Baptism by Fire (4930609), at a player: 15.3 s apart from 39 s in. It leaves a Bombardment
+		///     (an Avatar of Yig type 22776, <see cref="AvatarBombardment" />) where the player stood, whose burn lands
+		///     4.5 s later.
 		/// </summary>
 		public static readonly CreatureCastAttack BaptismByFire = new(RaidCreatureCastAction, 4930609, 20f, 0, 15.0)
-			{ Damage = 0, IntervalSeconds = 15.3, FirstSeconds = 38.6 };
+			{ Damage = 0, IntervalSeconds = 15.3, FirstSeconds = 38.6, Summon = new CastSummon(22776, CastSummonPlace.Target, 13.1) };
 
 		/// <summary>
 		///     The last form's The Horror of Yig (5064685: range 8, cast 1.5 s, AreaRadius 10), at its target: back to
@@ -505,15 +567,32 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     The Acid-Hide Yothian's Shed Skin (5051665: cast 3 s), on itself: 21.7 s apart from 12 s in. It leaves an
-		///     Acid Pool (an Acid-Hide Yothian type 22230 casting 5051624, AreaRadius 7) whose effect (5051625) is a
-		///     median 2,213 poison; only its first pulse is dealt, round the Yothian.
+		///     Acid Pool where it stands (an Acid-Hide Yothian type 22230, <see cref="AcidPool" />) for 27.9 s.
 		/// </summary>
 		public static readonly CreatureCastAttack AcidShedSkin = new(RaidCreatureCastAction, 5051665, 6f, 300, 17.5)
-			{ OnSelf = true, Area = 7f, HitSpellId = 5051625, Damage = 2213, School = DamageSchool.Poison, IntervalSeconds = 21.7, FirstSeconds = 11.7 };
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 21.7, FirstSeconds = 11.7, Summon = new CastSummon(22230, CastSummonPlace.Caster, 27.9) };
 
-		/// <summary>The Char-Hide Yothian's Shed Skin (5051666): the same, leaving a Fire Pool (5051628), a median 1,747 fire.</summary>
+		/// <summary>The Char-Hide Yothian's Shed Skin (5051666): the same, leaving a Fire Pool (type 22228, <see cref="FirePool" />) for 29.3 s.</summary>
 		public static readonly CreatureCastAttack FireShedSkin = new(RaidCreatureCastAction, 5051666, 6f, 300, 17.5)
-			{ OnSelf = true, Area = 7f, HitSpellId = 5051628, Damage = 1747, School = DamageSchool.Fire, IntervalSeconds = 21.7, FirstSeconds = 11.4 };
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 21.7, FirstSeconds = 11.4, Summon = new CastSummon(22228, CastSummonPlace.Caster, 29.3) };
+
+		/// <summary>
+		///     The Acid-Hide Yothian's Acid Breath (5051661: range 6, cast 2 s), on itself: three 13.4 s apart, a burst
+		///     every 153 s from 133 s in. Each leaves a breath lane (an Acid-Hide Yothian type 22231) at x 332 on the
+		///     north side of the hall, then the south, in turn.
+		/// </summary>
+		public static readonly CreatureCastAttack AcidBreath = new(RaidCreatureCastAction, 5051661, 6f, 200, 0)
+		{
+			OnSelf = true, Damage = 0, IntervalSeconds = 13.4, FirstSeconds = 132.7, BurstCount = 3, BurstEverySeconds = 153.0,
+			Summon = new CastSummon(22231, CastSummonPlace.Spots, 9.1) { Spots = [new Vector3(332f, 87.3f, 173f), new Vector3(332f, 87.3f, 145f)] }
+		};
+
+		/// <summary>The Char-Hide Yothian's Fire Breath (5051662): the same, its lanes (type 22229) at x 352, south first.</summary>
+		public static readonly CreatureCastAttack FireBreath = new(RaidCreatureCastAction, 5051662, 6f, 200, 0)
+		{
+			OnSelf = true, Damage = 0, IntervalSeconds = 13.4, FirstSeconds = 131.4, BurstCount = 3, BurstEverySeconds = 153.0,
+			Summon = new CastSummon(22229, CastSummonPlace.Spots, 8.8) { Spots = [new Vector3(352f, 87.3f, 145f), new Vector3(352f, 87.3f, 173f)] }
+		};
 
 		/// <summary>The Whisperer's Charge Orbs (5051678: cast 2.84 s), on itself: 7.5 s apart from 10 s in; 2 health records over 53 casts.</summary>
 		public static readonly CreatureCastAttack ChargeOrbs = new(RaidCreatureCastAction, 5051678, 0f, 284, 0)
@@ -551,21 +630,48 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack BadOmens = new(RaidCreatureCastAction, 4989030, 20f, 200, 0)
 			{ Damage = 2805, School = DamageSchool.Unholy, IntervalSeconds = 2.0, FirstSeconds = 596.2 };
 
-		/// <summary>The Emerald Leviathan's The Light Fantastic (5051985: cast 2 s), on itself: at the pull, then 43.6 s apart.</summary>
+		/// <summary>
+		///     The Emerald Leviathan's The Light Fantastic (5051985: cast 2 s), on itself: at the pull, then 43.6 s apart.
+		///     It leaves an emitter where the Leviathan stands (type 22253, <see cref="LightFantasticEmitter" />) for 33.8 s.
+		/// </summary>
 		public static readonly CreatureCastAttack TheLightFantastic = new(RaidCreatureCastAction, 5051985, 0f, 200, 0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 43.6, FirstSeconds = 0.1 };
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 43.6, FirstSeconds = 0.1, Summon = new CastSummon(22253, CastSummonPlace.Caster, 33.8) };
 
-		/// <summary>The Leviathan's The Color of Magic (5052013: cast 8 s), on itself: 43.8 s apart from 20 s in.</summary>
+		/// <summary>
+		///     The Leviathan's The Color of Magic (5052013: cast 8 s), on itself: 43.8 s apart from 20 s in. It drops beams
+		///     on players (type 22254, <see cref="ColorOfMagicBeam" />), two to four a cast in the capture, three here.
+		/// </summary>
 		public static readonly CreatureCastAttack TheColorOfMagic = new(RaidCreatureCastAction, 5052013, 0f, 800, 35.0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 43.8, FirstSeconds = 20.4 };
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 43.8, FirstSeconds = 20.4, Summon = new CastSummon(22254, CastSummonPlace.Players, 8.1) { Count = 3 } };
 
-		/// <summary>The Leviathan's Bioengineering (5052072: cast 1 s), on itself: 21.9 s apart from 35 s in.</summary>
+		/// <summary>
+		///     The Leviathan's Bioengineering (5052072: cast 1 s), on itself: 21.9 s apart from 35 s in. It grows spores
+		///     (type 22257, <see cref="BioModifiedSpore" />) at the room's four spore beds, two a cast in turn.
+		/// </summary>
 		public static readonly CreatureCastAttack Bioengineering = new(RaidCreatureCastAction, 5052072, 0f, 100, 20.0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 21.9, FirstSeconds = 34.9 };
+			{
+				OnSelf = true, Damage = 0, IntervalSeconds = 21.9, FirstSeconds = 34.9,
+				Summon = new CastSummon(22257, CastSummonPlace.Spots, 21.3)
+				{
+					Count = 2,
+					Spots = [new Vector3(179f, 129.9f, 177f), new Vector3(172f, 129.9f, 148f), new Vector3(130f, 129.9f, 177f), new Vector3(128f, 129.9f, 146f)]
+				}
+			};
 
-		/// <summary>The Leviathan's Alchemy (5052078: cast 3 s), on itself: 44 s apart from 73 s in.</summary>
+		/// <summary>
+		///     The Leviathan's Alchemy (5052078: cast 3 s), on itself: 44 s apart from 73 s in. It leaves an Emerald
+		///     Leviathan where it stands (type 22258, <see cref="AlchemicalLeviathan" />) for 136.5 s.
+		/// </summary>
 		public static readonly CreatureCastAttack Alchemy = new(RaidCreatureCastAction, 5052078, 4f, 300, 35.0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 44.0, FirstSeconds = 73.5 };
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 44.0, FirstSeconds = 73.5, Summon = new CastSummon(22258, CastSummonPlace.Caster, 136.5) };
+
+		/// <summary>
+		///     The Amplified Light the four emitters at the Leviathan room's corners (type 22255) cast: 117.5 s apart from
+		///     109 s into the Leviathan's fight, its effect (5052004) a median 2,075 poison on every player in the room. Cast
+		///     here by the Leviathan, since the emitters stand outside any fight.
+		/// </summary>
+		public static readonly CreatureCastAttack AmplifiedLight = new(RaidCreatureCastAction, 5052003, 0f, 0, 0)
+			{ OnSelf = true, Area = 200f, HitSpellId = 5052004, Damage = 2075, School = DamageSchool.Poison, IntervalSeconds = 117.5, FirstSeconds = 109.2 };
 
 		/// <summary>
 		///     Igneous's Burning Sands (5052210: AreaRadius 100), on itself: 32 s apart from 16 s in; its effect (5052211)
@@ -611,13 +717,19 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack HammerAndAnvil = new(HumanoidCastAction, 5052343, 3.5f, 800, 20.0)
 			{ OnSelf = true, Area = 6f, HitSpellId = 5052351, Damage = 4400, School = DamageSchool.Crushing, IntervalSeconds = 33.9, FirstSeconds = 20.1 };
 
-		/// <summary>Neesa's Shuriken Blades (5052356: cast 5 s), on herself: 30.8 s apart from 11 s in; no health record names it.</summary>
+		/// <summary>
+		///     Neesa's Shuriken Blades (5052356: cast 5 s), on herself: 30.8 s apart from 11 s in. It leaves whirling blades
+		///     where her target stands (a Neesa type 22273, <see cref="NeesaBlades" />) for 75.9 s.
+		/// </summary>
 		public static readonly CreatureCastAttack ShurikenBlades = new(HumanoidCastAction, 5052356, 0f, 500, 25.0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 30.8, FirstSeconds = 10.6 };
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 30.8, FirstSeconds = 10.6, Summon = new CastSummon(22273, CastSummonPlace.Target, 75.9) };
 
-		/// <summary>Neesa's Shadow Visage (5052353: cast 2 s), on herself, on the animation 177217: at the pull, then 28 s apart.</summary>
+		/// <summary>
+		///     Neesa's Shadow Visage (5052353: cast 2 s), on herself, on the animation 177217: at the pull, then 28 s apart.
+		///     It sends a shadow of her to her target (a Neesa type 22272, <see cref="NeesaShadow" />) that strikes once.
+		/// </summary>
 		public static readonly CreatureCastAttack ShadowVisage = new(177217, 5052353, 0f, 200, 25.0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 28.0 };
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 28.0, Summon = new CastSummon(22272, CastSummonPlace.Target, 14.1) };
 
 		/// <summary>Cetriss's Call of the Infinite (5052697: cast 2.5 s), on himself: 2 s in, then 100 s apart.</summary>
 		public static readonly CreatureCastAttack CallOfTheInfinite = new(HumanoidCastAction, 5052697, 200f, 250, 0)
@@ -653,13 +765,22 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack Affliction = new(RaidCreatureCastAction, 5054122, 200f, 600, 30.0)
 			{ OnSelf = true, Area = 200f, HitSpellId = 5054139, Damage = 2854, School = DamageSchool.Unholy, IntervalSeconds = 39.3, FirstSeconds = 11.4 };
 
-		/// <summary>Ethram-Fal's Living Lotus (5054457: cast 2.5 s), on himself: 40 s apart from 20 s in.</summary>
+		/// <summary>
+		///     Ethram-Fal's Living Lotus (5054457: cast 2.5 s), on himself: 40 s apart from 20 s in. It grows Lotus Spores
+		///     (type 22297, <see cref="LotusSpore" />) at the two beds east of the lotus, for 37.2 s.
+		/// </summary>
 		public static readonly CreatureCastAttack LivingLotus = new(RaidCreatureCastAction, 5054457, 10f, 250, 35.0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 40.0, FirstSeconds = 19.6 };
+			{
+				OnSelf = true, Damage = 0, IntervalSeconds = 40.0, FirstSeconds = 19.6,
+				Summon = new CastSummon(22297, CastSummonPlace.Spots, 37.2) { Count = 2, Spots = [new Vector3(277f, 81f, 267f), new Vector3(277f, 81f, 285f)] }
+			};
 
-		/// <summary>Ethram-Fal's Lotus Regression (5054461: range 100, cast 2 s), at a player: 39.4 s apart from 33 s in; no health record names it.</summary>
+		/// <summary>
+		///     Ethram-Fal's Lotus Regression (5054461: range 100, cast 2 s), at a player: 39.4 s apart from 33 s in. A
+		///     mortar (an Emerald Lotus type 22348, <see cref="LotusMortar" />) comes down where the player stood.
+		/// </summary>
 		public static readonly CreatureCastAttack LotusRegression = new(RaidCreatureCastAction, 5054461, 100f, 200, 30.0)
-			{ Damage = 0, IntervalSeconds = 39.4, FirstSeconds = 33.1 };
+			{ Damage = 0, IntervalSeconds = 39.4, FirstSeconds = 33.1, Summon = new CastSummon(22348, CastSummonPlace.Target, 5.2) };
 
 		/// <summary>
 		///     Ethram-Fal's Syphon (5054597: cast 15.5 s, AreaRadius 200), on himself, once a fight, 102 to 133 s in; its
@@ -772,7 +893,8 @@ namespace Faolan.GameServer.World
 		/// <summary>The Avatar of Yig's last form (21319), the raid's end: its Treasures (22784) appear where it falls.</summary>
 		private static readonly CreatureKit AvatarLastForm = new(false, false, 0,
 		[
-			AvatarFinalAttack, AbjectDarkness with { IntervalSeconds = 29.8, FirstSeconds = 3.0 }, FinalPrimacy, AvatarFinalSmite,
+			AvatarFinalAttack, AbjectDarkness with { IntervalSeconds = 29.8, FirstSeconds = 3.0, Summon = new CastSummon(21310, CastSummonPlace.Target, 67.7) },
+			FinalPrimacy, AvatarFinalSmite,
 			FinalSpinesOfSet, Rapture, AbjectDarknessBurst, BaptismByFire, HorrorOfYig
 		])
 		{
@@ -825,13 +947,207 @@ namespace Faolan.GameServer.World
 		};
 
 		/// <summary>
+		///     The Surge of Chaos the Faceless God statues round Cetriss's hall cast (5052648: range 200, AreaRadius 200):
+		///     88.1 s apart, from 11 s after Cetriss's pull, its effect (5052667) a median 2,689 unholy on everyone in the
+		///     hall. Cast here by Cetriss.
+		/// </summary>
+		public static readonly CreatureCastAttack SurgeOfChaos = new(HumanoidCastAction, 5052648, 200f, 0, 0)
+			{ OnSelf = true, Area = 200f, HitSpellId = 5052667, Damage = 2689, School = DamageSchool.Unholy, IntervalSeconds = 88.1, FirstSeconds = 11.0 };
+
+		/// <summary>The statues' Surge of Madness (5052657): 83.7 s apart from 26 s in, its effect (5052673) a median 5,339 unholy.</summary>
+		public static readonly CreatureCastAttack SurgeOfMadness = new(HumanoidCastAction, 5052657, 200f, 0, 0)
+			{ OnSelf = true, Area = 200f, HitSpellId = 5052673, Damage = 5339, School = DamageSchool.Unholy, IntervalSeconds = 83.7, FirstSeconds = 26.3 };
+
+		/// <summary>
 		///     Cetriss: a caster that never swings, with Dark Spear back to back. Ethram-Fal (22217) appears at
 		///     (252.1, 81.8, 303.9) in the frame after his death.
+		///     <para>
+		///         The Faceless God statues round his hall do much of the hurting, and here Cetriss carries it: their
+		///         Writhing Chaos (5052586) every 3 s on the 10 players nearest, a median 86 unholy, and their two Surges.
+		///         From the pull the hall brings Faceless God wails (22280) in bursts of five 10 s apart every 105 s, and the
+		///         two Faceless Forms (22285 at (329, 95, 205), 22284 at (340, 95, 205)), each twice 33 s apart every 260 s,
+		///         whose 13 s cast kills unless the raid kills the form first. [V2: the Palace capture's third part, the
+		///         Aquilonian Envoy's handle turning into Cetriss and pulled at 1542.0.]
+		///     </para>
 		/// </summary>
-		private static readonly CreatureKit Cetriss = new(false, true, 0, [CallOfTheInfinite, DarkSpear, LostSouls, ManifestationOfInfinity])
+		private static readonly CreatureKit Cetriss = new(false, true, 0, [CallOfTheInfinite, DarkSpear, LostSouls, ManifestationOfInfinity, SurgeOfChaos, SurgeOfMadness])
 		{
+			Aura = Pulse(5052585, 5052586, 200f, 86, DamageSchool.Unholy, 3.0, 3.0) with { MaxTargets = 10 },
 			Script = new BossScript(null, [],
 				DeathSpawns: [new BossDeathSpawn(22217, new Vector3(252.09f, 81.83f, 303.88f), new Quaternion(0f, 0.9968f, 0f, 0.0793f))])
+			{
+				Hazards =
+				[
+					new BossWave([22280],
+						[
+							new Vector3(325f, 94f, 223f), new Vector3(350f, 94f, 231f), new Vector3(316f, 95f, 235f), new Vector3(330f, 94f, 240f),
+							new Vector3(348f, 94f, 234f), new Vector3(328f, 94f, 221f)
+						], true, 27.0, 10.0) { LifetimeSeconds = 37.3, BurstCount = 5, BurstEverySeconds = 105.0 },
+					new BossWave([22285], [new Vector3(329f, 95f, 205f)], false, 30.0, 33.0) { LifetimeSeconds = 16.6, BurstCount = 2, BurstEverySeconds = 260.0 },
+					new BossWave([22284], [new Vector3(340f, 95f, 205f)], false, 136.0, 33.0) { LifetimeSeconds = 16.6, BurstCount = 2, BurstEverySeconds = 260.0 }
+				]
+			}
+		};
+
+
+		// The raids' helpers: the creatures a boss's cast or the fight's clock brings in, whose own aura or cast does
+		// the hurting. Each aura is read off its helper type's health records in the four T6 captures: the spell those
+		// records name, the median hit, the median gap between two hits on one player (the pulse), the first hit after
+		// the helper appears, and the spell's AreaRadius (else the spread of the players one pulse names). A helper that
+		// lands once has a pulse longer than its life. [V2: the level 80 Slithering Chaos capture and the three-part
+		// Palace of Cetriss capture.]
+
+		/// <summary>A helper that stands where it was put and never swings: its aura or its casts are all it does.</summary>
+		private static CreatureKit Hazard(CreatureCastAttack aura)
+		{
+			return new CreatureKit(true, true, 0, []) { Aura = aura };
+		}
+
+		/// <summary>An aura: <paramref name="hitSpell" />'s health record, <paramref name="damage" /> each pulse.</summary>
+		private static CreatureCastAttack Pulse(uint spell, uint hitSpell, float area, int damage, DamageSchool school, double intervalSeconds, double firstSeconds)
+		{
+			return new CreatureCastAttack(RaidCreatureCastAction, spell, 0f, 0, 0)
+				{ Area = area, HitSpellId = hitSpell, Damage = damage, School = school, IntervalSeconds = intervalSeconds, FirstSeconds = firstSeconds };
+		}
+
+		/// <summary>The Avatar's void (21307): 0.5 s pulses of Abject Darkness (4928686) within 3, a median 441 unholy.</summary>
+		private static readonly CreatureKit AvatarVoid = Hazard(Pulse(4928685, 4928686, 3f, 441, DamageSchool.Unholy, 0.5, 2.0));
+
+		/// <summary>The last form's void (21310): the same pulse, a median 1,022 unholy (4928891).</summary>
+		private static readonly CreatureKit AvatarLastVoid = Hazard(Pulse(4928890, 4928891, 3f, 1022, DamageSchool.Unholy, 0.5, 2.0));
+
+		/// <summary>A Bombardment (22776): Baptism by Fire (4930610) within 3, 4.5 s after it lands, 12,523 fire.</summary>
+		private static readonly CreatureKit AvatarBombardment = Hazard(Pulse(5064738, 4930610, 3f, 12523, DamageSchool.Fire, 30.0, 4.5));
+
+		/// <summary>An Acid Pool (22230): 0.5 s pulses (5051625) within 7, a median 2,213 poison.</summary>
+		private static readonly CreatureKit AcidPool = Hazard(Pulse(5051624, 5051625, 7f, 2213, DamageSchool.Poison, 0.5, 0.7));
+
+		/// <summary>A Fire Pool (22228): 0.5 s pulses (5051628) within 7, a median 1,747 fire.</summary>
+		private static readonly CreatureKit FirePool = Hazard(Pulse(5051627, 5051628, 7f, 1747, DamageSchool.Fire, 0.5, 0.8));
+
+		/// <summary>An acid breath lane (22231): Acid Breath (5051786) within 15, 7.8 s after it appears, a median 2,331 poison.</summary>
+		private static readonly CreatureKit AcidBreathLane = Hazard(Pulse(5051664, 5051786, 15f, 2331, DamageSchool.Poison, 30.0, 7.8));
+
+		/// <summary>A fire breath lane (22229): Fire Breath (5051785) within 15, 7.8 s after it appears, a median 4,460 fire.</summary>
+		private static readonly CreatureKit FireBreathLane = Hazard(Pulse(5051663, 5051785, 15f, 4460, DamageSchool.Fire, 30.0, 7.8));
+
+		/// <summary>
+		///     The Light Fantastic's emitter (22253): Emerald Light (5051998) every 6 s, a median 709 poison on the 8 players
+		///     nearest it (7.5 a pulse in the capture).
+		/// </summary>
+		private static readonly CreatureKit LightFantasticEmitter = Hazard(Pulse(5051996, 5051998, 200f, 709, DamageSchool.Poison, 6.0, 1.2) with { MaxTargets = 8 });
+
+		/// <summary>A Color of Magic beam (22254): Emerald Light (5052021) within 4, 8 s after it lands, a median 4,665 poison.</summary>
+		private static readonly CreatureKit ColorOfMagicBeam = Hazard(Pulse(5052014, 5052021, 4f, 4665, DamageSchool.Poison, 30.0, 8.0));
+
+		/// <summary>A Bio-Modified Lotus Spore (22257): Lotus Miasma (5052115) each second within 5, a median 306 poison.</summary>
+		private static readonly CreatureKit BioModifiedSpore = Hazard(Pulse(5052074, 5052115, 5f, 306, DamageSchool.Poison, 1.0, 4.4));
+
+		/// <summary>The Alchemy's Emerald Leviathan (22258): Lotus Miasma (5052115) each second within 5, a median 595 poison.</summary>
+		private static readonly CreatureKit AlchemicalLeviathan = Hazard(Pulse(5052079, 5052115, 5f, 595, DamageSchool.Poison, 1.0, 0.3));
+
+		/// <summary>Igneous's rock rising at the north wall (22263): Born from the Dragon's Spine (5052184) within 3, a median 1,971 crushing.</summary>
+		private static readonly CreatureKit RisingRockNorth = Hazard(Pulse(5052237, 5052184, 3f, 1971, DamageSchool.Crushing, 5.0, 1.0));
+
+		/// <summary>The rock rising in the middle (22264): the same, a median 1,579.</summary>
+		private static readonly CreatureKit RisingRockMiddle = Hazard(Pulse(5052237, 5052184, 3f, 1579, DamageSchool.Crushing, 5.0, 1.0));
+
+		/// <summary>The rock rising at the south wall (22265): the same, a median 1,420.</summary>
+		private static readonly CreatureKit RisingRockSouth = Hazard(Pulse(5052237, 5052184, 3f, 1420, DamageSchool.Crushing, 5.0, 1.0));
+
+		/// <summary>A Stone Spear (22266): 0.8 s pulses (5052203) within 2, a median 1,645 crushing.</summary>
+		private static readonly CreatureKit StoneSpear = Hazard(Pulse(5052203, 5052203, 2f, 1645, DamageSchool.Crushing, 0.8, 1.0));
+
+		/// <summary>A Brittle Back sand storm (22267): Sand Storm (5052207) each second within 5, a median 2,450 fire.</summary>
+		private static readonly CreatureKit SandStorm = Hazard(Pulse(5052207, 5052207, 5f, 2450, DamageSchool.Fire, 1.0, 1.2));
+
+		/// <summary>A Faceless God's wail (22280): Wail of Chaos (5052580) each second within 3, a median 768 unholy.</summary>
+		private static readonly CreatureKit FacelessWail = Hazard(Pulse(5052579, 5052580, 3f, 768, DamageSchool.Unholy, 1.0, 5.3));
+
+		/// <summary>
+		///     A Faceless Form's Consuming Madness (5052742: range 40, cast 13 s), at a player: it kills, unless the raid
+		///     kills the form first. 2.3 s after it appears, then 14 s apart.
+		/// </summary>
+		public static readonly CreatureCastAttack ConsumingMadness = new(HumanoidCastAction, 5052742, 40f, 1300, 0)
+			{ Damage = 4482972, School = DamageSchool.Generic, IntervalSeconds = 14.0, FirstSeconds = 2.3 };
+
+		/// <summary>The other Faceless Form's Consuming Chaos (5052741): the same, 3.1 s after it appears, then 12.6 s apart.</summary>
+		public static readonly CreatureCastAttack ConsumingChaos = new(HumanoidCastAction, 5052741, 40f, 1300, 0)
+			{ Damage = 4482972, School = DamageSchool.Generic, IntervalSeconds = 12.6, FirstSeconds = 3.1 };
+
+		/// <summary>Neesa's blades (22273): Shuriken Blades (5052358) each 0.5 s within 3, a median 3,743 piercing.</summary>
+		private static readonly CreatureKit NeesaBlades = Hazard(Pulse(5052358, 5052358, 3f, 3743, DamageSchool.Piercing, 0.5, 14.2));
+
+		/// <summary>
+		///     Neesa's shadow's Shadow Strikes (5052354: cast 3 s, AreaRadius 5), on itself, once, 0.9 s after it appears:
+		///     its effect (5052355) a median 3,324 unholy.
+		/// </summary>
+		public static readonly CreatureCastAttack ShadowStrikes = new(HumanoidCastAction, 5052354, 0f, 300, 0)
+			{ OnSelf = true, Area = 5f, HitSpellId = 5052355, Damage = 3324, School = DamageSchool.Unholy, FirstSeconds = 0.9, MaxCasts = 1 };
+
+		/// <summary>Neesa's shadow (22272): it strikes once round itself.</summary>
+		private static readonly CreatureKit NeesaShadow = new(true, true, 0, [ShadowStrikes]);
+
+		/// <summary>A Lotus Spore (22297): Lotus Miasma (5052115) each second within 5, a median 329 poison.</summary>
+		private static readonly CreatureKit LotusSpore = Hazard(Pulse(5052074, 5052115, 5f, 329, DamageSchool.Poison, 1.0, 15.8));
+
+		/// <summary>A lotus mortar (22348): Mortar (5054565) within 5, 3.2 s after it lands, a median 3,549 poison.</summary>
+		private static readonly CreatureKit LotusMortar = Hazard(Pulse(5054563, 5054565, 5f, 3549, DamageSchool.Poison, 30.0, 3.2));
+
+		/// <summary>
+		///     A Corroding Spore Cloud (22292) at the edge of Ethram-Fal's hall: its effect (5054571) every 3.9 s within 4, a
+		///     median 2,722 poison, from 10.7 s after it appears.
+		/// </summary>
+		private static readonly CreatureKit CorrodingSporeCloud = Hazard(Pulse(5054571, 5054571, 4f, 2722, DamageSchool.Poison, 3.9, 10.7));
+
+		/// <summary>
+		///     Igneous (22213), with the room's clock: rocks rising in pairs at three points of the two side walls every
+		///     28 s from 25 s in; Stone Spears in two diamonds of four every 26.7 s from 161 s; Brittle Back sand storms in
+		///     pairs at the south wall every 27.4 s from 37 s, six times; then from 287 s Visceratus (22268) and two more
+		///     sand storms, three times 27 s apart, the next three 166 s after the first. [V2: the Palace capture's
+		///     second part, Igneous pulled at 272.7.]
+		/// </summary>
+		private static readonly CreatureKit Igneous = new(false, false, 0, [BurningSands])
+		{
+			Script = new BossScript(null, [])
+			{
+				Hazards =
+				[
+					new BossWave([22263, 22263, 22264, 22264, 22265, 22265],
+						[
+							new Vector3(424f, 60f, 348f), new Vector3(384f, 60f, 351f), new Vector3(422f, 60f, 380f), new Vector3(390f, 60f, 380f),
+							new Vector3(421f, 60f, 322f), new Vector3(388f, 60f, 322f)
+						], false, 25.3, 28.0) { LifetimeSeconds = 15.0 },
+					new BossWave([22266, 22266, 22266, 22266, 22266, 22266, 22266, 22266],
+						[
+							new Vector3(430f, 60f, 314f), new Vector3(433f, 60f, 311f), new Vector3(430f, 60f, 308f), new Vector3(427f, 60f, 311f),
+							new Vector3(376f, 60f, 313f), new Vector3(379f, 60f, 310f), new Vector3(376f, 60f, 307f), new Vector3(373f, 60f, 310f)
+						], false, 161.3, 26.7) { LifetimeSeconds = 2.6 },
+					new BossWave([22267, 22267], [new Vector3(386f, 60f, 394f), new Vector3(420f, 60f, 394f)], false, 37.3, 27.4)
+						{ LifetimeSeconds = 102.4, MaxWaves = 6 },
+					new BossWave([22268, 22268, 22267, 22267], [new Vector3(386f, 60f, 394f), new Vector3(418f, 60f, 393f), new Vector3(378f, 60f, 394f), new Vector3(426f, 60f, 393f)],
+						false, 287.3, 27.0) { BurstCount = 3, BurstEverySeconds = 166.0 }
+				]
+			}
+		};
+
+		/// <summary>
+		///     Ethram-Fal (22217), with Corroding Spore Clouds (22292) at the six beds along the hall's south edge every
+		///     14.3 s from 11 s in, each for 15.3 s. [V2: the Palace capture's third part, Ethram-Fal pulled at 2640.9.]
+		/// </summary>
+		private static readonly CreatureKit EthramFal = new(false, false, 0, [ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon])
+		{
+			Script = new BossScript(null, [])
+			{
+				Hazards =
+				[
+					new BossWave([22292, 22292, 22292, 22292, 22292, 22292],
+						[
+							new Vector3(272f, 82f, 319f), new Vector3(280f, 82f, 322f), new Vector3(224f, 82f, 320f), new Vector3(265f, 82f, 321f),
+							new Vector3(231f, 82f, 320f), new Vector3(236f, 82f, 326f)
+						], false, 11.1, 14.3) { LifetimeSeconds = 15.3 }
+				]
+			}
 		};
 
 		/// <summary>Every cast attack in the catalog, for the test that holds them to the spell rows.</summary>
@@ -848,7 +1164,8 @@ namespace Faolan.GameServer.World
 			Tempest, AcidShedSkin, FireShedSkin, ChargeOrbs, AcidLacedOrb, FlameLacedOrb, ChaosLacedOrb, WhispersFromYuggoth, BadOmens,
 			TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy, BurningSands, TotalDomination, GripOfBel, FlamesOfBel, DerketosRuin,
 			ZelandraPhase, Rupture, HammerAndAnvil, ShurikenBlades, ShadowVisage, CallOfTheInfinite, DarkSpear, LostSouls,
-			ManifestationOfInfinity, ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon
+			ManifestationOfInfinity, ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon, AcidBreath, FireBreath, AmplifiedLight,
+			ConsumingMadness, ConsumingChaos, ShadowStrikes, SurgeOfChaos, SurgeOfMadness
 		];
 
 		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new()
@@ -887,23 +1204,49 @@ namespace Faolan.GameServer.World
 			[22780] = new(false, false, 0, [Censure]), // Disciple of Yig
 			[21178] = new(false, false, 0, [Censure]), // Disciple of Yig
 			[21306] = AvatarFirstForm,
+			[21307] = AvatarVoid,
+			[21310] = AvatarLastVoid,
+			[22776] = AvatarBombardment,
 			[21311] = AvatarSecondForm,
 			[21319] = AvatarLastForm,
 			// The Palace of Cetriss (map 3082).
-			[22210] = new(false, false, 0, [AcidShedSkin]), // Acid-Hide Yothian
-			[22209] = new(false, false, 0, [FireShedSkin]), // Char-Hide Yothian
+			[22210] = new(false, false, 0, [AcidShedSkin, AcidBreath]) // Acid-Hide Yothian: its Acidic Meltdown each second round it
+				{ Aura = Pulse(5051633, 5051633, 10f, 156, DamageSchool.Poison, 1.0, 1.0) },
+			[22209] = new(false, false, 0, [FireShedSkin, FireBreath]) // Char-Hide Yothian: its Charred each second round it
+				{ Aura = Pulse(5051640, 5051640, 10f, 148, DamageSchool.Fire, 1.0, 1.0) },
+			[22230] = AcidPool,
+			[22228] = FirePool,
+			[22231] = AcidBreathLane,
+			[22229] = FireBreathLane,
 			[22211] = Whisperer,
-			[22212] = new(false, false, 0, [TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy]), // Emerald Leviathan
-			[22213] = new(false, false, 0, [BurningSands]), // Igneous
+			[22212] = new(false, false, 0, [TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy, AmplifiedLight]), // Emerald Leviathan
+			[22253] = LightFantasticEmitter,
+			[22254] = ColorOfMagicBeam,
+			[22257] = BioModifiedSpore,
+			[22258] = AlchemicalLeviathan,
+			[22213] = Igneous,
+			[22263] = RisingRockNorth,
+			[22264] = RisingRockMiddle,
+			[22265] = RisingRockSouth,
+			[22266] = StoneSpear,
+			[22267] = SandStorm,
 			[21862] = Zelandra,
 			[21861] = new(false, false, 0, [HammerAndAnvil]), // Heng Shih
 			[21863] = new(false, false, 0, [ShadowVisage, ShurikenBlades]), // Neesa
+			[22273] = NeesaBlades,
+			[22272] = NeesaShadow,
 			[22270] = CourtyardLotus,
 			[22782] = TreasureChest, // The Avatar's Treasures
 			[22783] = TreasureChest,
 			[22784] = TreasureChest,
 			[22216] = Cetriss,
-			[22217] = new(false, false, 0, [ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon]) // Ethram-Fal
+			[22280] = FacelessWail,
+			[22285] = new(true, true, 0, [ConsumingMadness]), // Faceless Form
+			[22284] = new(true, true, 0, [ConsumingChaos]), // Faceless Form
+			[22217] = EthramFal,
+			[22297] = LotusSpore,
+			[22348] = LotusMortar,
+			[22292] = CorrodingSporeCloud
 		};
 
 		/// <summary>
@@ -916,7 +1259,9 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public static IEnumerable<uint> SummonedTemplateIds => ByTemplate.Values
 			.SelectMany(k => new[] { k.Summon?.TemplateId }.Concat(k.Script?.DeathSpawns?.Select(d => (uint?)d.TemplateId) ?? [])
-				.Concat(k.Script?.Wave?.TemplateIds.Select(t => (uint?)t) ?? []))
+				.Concat(k.Script?.Wave?.TemplateIds.Select(t => (uint?)t) ?? [])
+				.Concat(k.Script?.Hazards.SelectMany(h => h.TemplateIds).Select(t => (uint?)t) ?? [])
+				.Concat(k.Casts.Concat(k.Phases.SelectMany(p => p.Casts)).Select(c => c.Summon?.TemplateId)))
 			.OfType<uint>()
 			.Distinct();
 

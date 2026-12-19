@@ -145,12 +145,21 @@ in them is read off that capture; the kits' doc comments give the sample each on
   fixed spot of the room (`AreaCenter`, Mithrelle's Ice Storm);
 - an effect that **lands on the target** (`LandsOnTarget`) from a cast on itself: the begin names the boss, and what
   it sends lands on the player it is fighting. Retail carries such an effect on a creature of its own (The
-  Whisperer's orbs, the Avatar of Yig's voids); here it is the one hit, on the target or the area round it;
+  Whisperer's orbs); here it is the one hit, on the target or the area round it;
+- a creature the cast **leaves behind** (`Summon`, a `CastSummon`): a pool, a void, a beam, at the caster, its
+  target, a number of players near it, or fixed spots in turn, standing for a lifetime and then fading. It counts among
+  the caster's adds, so a wipe takes it away;
+- casts that come in **bursts** (`BurstCount`, `BurstEverySeconds`): a few close together, then a long wait;
 - the **health record's spell** (`HitSpellId`) where the hit is the cast's effect spell, and its **school**;
 - the **damage** (`Damage`), the median health record the capture shows on a level 80 player, in place of the
   melee-scaled interim the other creature casts deal; 0 for a cast that deals none;
 - the **cadence**: `IntervalSeconds` is the median between one boss's begins of the spell (retail's bosses cast on
   their own timers, longer than cast time plus recast), and `FirstSeconds` the first begin after the pull.
+
+A kit can also carry an **aura** (`CreatureKit.Aura`): with no cast record, its health record lands every
+`IntervalSeconds` on each living player within its `Area` (the nearest `MaxTargets`, when set), from `FirstSeconds`
+after the pull, or after it appears for a creature a cast or the fight's clock left. This is how a pool, a void or a
+breath lane hurts: the helper stands where it was put, never swings, and pulses.
 
 Every player near a caster is sent each phase of every creature cast, not only the player it is aimed at: the raid
 capture's client was sent every boss cast, whoever it targeted.
@@ -232,23 +241,39 @@ Treasures left no bag in reach of the capture and drop nothing.
 
 | boss | casts kept |
 | --- | --- |
-| Avatar of Yig, first form | its swing as a cast, Smite, Abject Darkness (a void on a player), Eradicate |
+| Avatar of Yig, first form | its swing as a cast, Smite, Abject Darkness, Eradicate |
 | Avatar of Yig at (364.9, 173.8, 201.0) | its swing, Abject Darkness, Primacy, Undertow, Spines of Set, Smite, Resplendent Beam |
 | Avatar of Yig, last form | its swing, Abject Darkness twice, Primacy, Smite, Spines of Set, Rapture, Baptism by Fire, The Horror of Yig |
 | Zealots, Apostles, Disciples of Yig | Tempest, Castigate, Censure |
-| the Yothians | Shed Skin, with the pool it leaves dealt once round the Yothian |
+| the Yothians | Shed Skin, Acid and Fire Breath |
 | The Whisperer | Charge Orbs, the Acid, Flame and Chaos Laced Orbs (on a player), Whispers from Yuggoth, Bad Omens from 596 s |
-| Emerald Leviathan | The Light Fantastic, The Color of Magic, Bioengineering, Alchemy |
+| Emerald Leviathan | The Light Fantastic, The Color of Magic, Bioengineering, Alchemy, the corner emitters' Amplified Light |
 | Igneous | Burning Sands |
 | Lady Zelandra, Heng Shih, Neesa | Total Domination, Grip and Flames of Bel, Derketo's Ruin, Phase, Rupture; Hammer and Anvil; Shadow Visage, Shuriken Blades |
-| Cetriss | Call of the Infinite, Dark Spear, Lost Souls, Manifestation of Infinity |
+| Cetriss | Call of the Infinite, Dark Spear, Lost Souls, Manifestation of Infinity, the statues' Surges of Chaos and Madness |
 | Ethram-Fal | Viscous Seed, his swing as a cast, Affliction, Living Lotus, Lotus Regression, Syphon |
 
-Not scripted: the helper creatures the rooms spawn, whose own casts deal much of these fights' damage (the Yothians'
-breath lanes and the Acidic Meltdown and Charred stacks, the Leviathan's Light Fantastic beams, spores and miasma,
-Igneous's Stone Coats and Brittle Backs and its Visceratus adds, the Avatar's tracers, Luminescent Foci and Light Beam
-Casters, Cetriss's Faceless God copies and Memories of the Dark Pharaoh, Ethram-Fal's lotus adds); the Yothians' Devour and Berserk; the three
-lines that close the Zelandra fight and the Envoy's four.
+**Helpers.** Much of these fights' damage comes from creatures the boss's casts or the room's clock bring in, each with
+its own aura or cast (`CreatureKits`, with the measured values on each kit):
+
+| fight | what a cast leaves (`Summon`) | what the fight's clock brings (`BossScript.Hazards`) | auras on the boss |
+| --- | --- | --- | --- |
+| the Avatar of Yig | voids at the target (Abject Darkness; the last form's stronger ones), Bombardments at the target (Baptism by Fire) | | |
+| the Yothians | a pool where the Yothian stands (Shed Skin); breath lanes at two spots of the hall in turn, three a burst (Acid and Fire Breath) | | Acidic Meltdown, Charred |
+| Emerald Leviathan | an emitter (The Light Fantastic), beams on three players (The Color of Magic), spores at four beds (Bioengineering), an Emerald Leviathan (Alchemy) | | |
+| Igneous | | rocks rising at the walls, Stone Spears, Brittle Back sand storms, Visceratus | |
+| Neesa | blades at her target (Shuriken Blades), a shadow that strikes once (Shadow Visage) | | |
+| Cetriss | | Faceless God wails in bursts of five, the two Faceless Forms whose 13 s cast kills unless they die first | the statues' Writhing Chaos |
+| Ethram-Fal | Lotus Spores at two beds (Living Lotus), a mortar at the target (Lotus Regression) | Corroding Spore Clouds at six beds | |
+
+Retail casts some of this from creatures that stand outside any fight: the Leviathan room's four corner emitters and
+Cetriss's Faceless God statues. Here the boss casts their Amplified Light, Surges and Writhing Chaos. The Writhing
+Madness that follows Cetriss's Mask of Madness and the Wail of Madness are folded into their Chaos twins.
+
+Not scripted: the Avatar's tracers, Luminescent Foci and Light Beam Casters, and its Eradicate helper, whose effects
+name no health record or whose trigger the capture does not show; the Memories of the Dark Pharaoh; Ethram-Fal's Seeds
+of Life, Augmented Lotus Fiends and the lotus copies that cast his Viscous Seed and Syphon; the Yothians' Devour and
+Berserk; the three lines that close the Zelandra fight and the Envoy's four.
 
 ## World boss: the Black Dragon
 
