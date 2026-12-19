@@ -809,11 +809,19 @@ namespace Faolan.GameServer.World
 		/// <summary>
 		///     The Whisperer: its orbs, and the Desert Raider Sagaris (22235), who carries the Yothians' loot, comes in at
 		///     (309.1, 87.9, 179.9) 1.3 s after its death.
+		///     <para>
+		///         Before the pull it says "npc_specific_stock_02" to each player who comes near: 21 players heard it 5.5 to
+		///         8.4 s (a median 7.2 s) after first coming within 50 units, and two heard it again on coming back. 279.4 s
+		///         into its fight it says "npc_specific_stock_01" to the room.
+		///     </para>
 		/// </summary>
 		private static readonly CreatureKit Whisperer = new(false, false, 0, [ChargeOrbs, AcidLacedOrb, FlameLacedOrb, WhispersFromYuggoth, ChaosLacedOrb, BadOmens])
 		{
-			Script = new BossScript(null, [],
+			Script = new BossScript(null, [new BossLine(1, 279.4)],
 				DeathSpawns: [new BossDeathSpawn(22235, new Vector3(309.14f, 87.88f, 179.88f), new Quaternion(0f, 0.6934f, 0f, 0.7206f))])
+			{
+				Voice = BossVoice.NpcSpecific, Approach = new BossApproach(2, 50f, 7.2, 60f)
+			}
 		};
 
 		/// <summary>

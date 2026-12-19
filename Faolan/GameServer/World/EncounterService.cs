@@ -420,6 +420,9 @@ namespace Faolan.GameServer.World
 				case BossStep.Speak speak:
 					await SpeakBossLine(boss, script.Voice, speak.Stockphrase);
 					break;
+				case BossStep.SpeakTo speakTo:
+					await SpeakBossLineTo(boss, script.Voice, speakTo.Player, speakTo.Stockphrase);
+					break;
 				case BossStep.Wave wave when script.Wave is { } adds:
 					await SpawnBossWave(boss, adds, wave.Ordinal);
 					break;
@@ -452,6 +455,21 @@ namespace Faolan.GameServer.World
 				await WorldIir.Send(player.Client!, record);
 
 			_logger.LogInformation("Boss: {Name} speaks {Voice} line {Line} to {Count} player(s) on map {Map}.", boss.Name, voice, stockphrase, players.Count, zone.MapId);
+		}
+
+		/// <summary>
+		///     Speaks a boss's line to one player: the one record naming that player goes to everyone in the zone, as
+		///     retail sends it, and only that player's client plays it.
+		/// </summary>
+		private async Task SpeakBossLineTo(WorldEntity boss, BossVoice voice, uint listener, byte stockphrase)
+		{
+			var zone = _sim.World.ZoneForEntity(boss);
+			var record = BossLineRecord(listener, boss.Handle, stockphrase, voice);
+			var players = zone.PlayersInRange(boss.Position, float.MaxValue).Where(p => p.Client != null).ToList();
+			foreach (var player in players)
+				await WorldIir.Send(player.Client!, record);
+
+			_logger.LogInformation("Boss: {Name} speaks {Voice} line {Line} to player 0x{Player:X8} on map {Map}.", boss.Name, voice, stockphrase, listener, zone.MapId);
 		}
 
 		/// <summary>The record that has a client play a boss's stock phrase: <see cref="SpeakBossLine" />.</summary>

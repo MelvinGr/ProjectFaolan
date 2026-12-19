@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
+using Faolan.Core.Extensions;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Microsoft.EntityFrameworkCore;
@@ -143,6 +144,52 @@ namespace Faolan.Tests
 				.First();
 
 			Assert.Equal(CreatureKits.ViscousSeed.SpellBaseId, first);
+		}
+
+		// The Whisperer speaks its approach line to a player who has stood within 50 units for 7.2 s, once, and again
+		// after the player has left beyond 60 and come back.
+		[Fact]
+		public void TheWhisperer_SpeaksToEachPlayerWhoComesNear()
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(3082);
+			var boss = Boss(TheWhisperer);
+			zone.Add(boss);
+			var near = Player(2, 40f);
+			var far = Player(3, 55f);
+			zone.Add(near);
+			zone.Add(far);
+
+			var spoken = new List<BossStep>();
+			for (var t = 0; t < 20; t++)
+			{
+				world.Tick(0.5);
+				while (boss.BossSteps.TryDequeue(out var step))
+					spoken.Add(step);
+			}
+
+			Assert.Equal([new BossStep.SpeakTo(2, 2)], spoken);
+
+			near.Position = new Vector3(70f, 0, 0);
+			world.Tick(0.5);
+			near.Position = new Vector3(40f, 0, 0);
+			for (var t = 0; t < 20; t++)
+			{
+				world.Tick(0.5);
+				while (boss.BossSteps.TryDequeue(out var step))
+					spoken.Add(step);
+			}
+
+			Assert.Equal(2, spoken.Count(s => s == new BossStep.SpeakTo(2, 2)));
+		}
+
+		[Fact]
+		public void TheWhisperersApproachLine_IsTheNpcSpecificRecordNamingThePlayer()
+		{
+			var record = EncounterService.BossLineRecord(0x12fa48a, 399923, 2, BossVoice.NpcSpecific);
+
+			Assert.True(record.AsSpan().IndexOf("SoundSourceNPC=50000:399923;Stockphrase1=npc_specific_stock_02"u8) >= 0);
+			Assert.Equal(0x012fa48au, record.ReadU32Be(8)); // the listener the record names
 		}
 
 		// 54.1 s into its fight the second Avatar swings and casts its tactics as a second set of spells, and casts no

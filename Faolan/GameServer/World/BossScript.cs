@@ -38,6 +38,9 @@ namespace Faolan.GameServer.World
 
 		/// <summary>Which of the two stock-phrase scripts its lines go out as.</summary>
 		public BossVoice Voice { get; init; } = BossVoice.Stockphrase;
+
+		/// <summary>The line it says to each player who comes near before the pull, or null.</summary>
+		public BossApproach? Approach { get; init; }
 	}
 
 	/// <summary>The scry script a boss's lines are started with: retail uses one or the other per raid.</summary>
@@ -55,6 +58,14 @@ namespace Faolan.GameServer.World
 	///     creature the raid kills for its loot (the Avatar's Treasures).
 	/// </summary>
 	public sealed record BossDeathSpawn(uint TemplateId, Vector3 Position, Quaternion Rotation);
+
+	/// <summary>
+	///     A line a boss says to each player who comes near it before the pull: once <paramref name="AfterSeconds" />
+	///     have passed with the player inside <paramref name="Radius" />, and again after the player has gone beyond
+	///     <paramref name="ForgetRadius" /> and come back. The record names that player, and only that player's client
+	///     plays it.
+	/// </summary>
+	public sealed record BossApproach(byte Line, float Radius, double AfterSeconds, float ForgetRadius);
 
 	/// <summary>A line spoken once, <paramref name="AtSeconds" /> into the fight.</summary>
 	public sealed record BossLine(byte Stockphrase, double AtSeconds);
@@ -83,6 +94,9 @@ namespace Faolan.GameServer.World
 	{
 		/// <summary>Speak a line.</summary>
 		public sealed record Speak(byte Stockphrase) : BossStep;
+
+		/// <summary>Speak the approach line to one player (<see cref="BossScript.Approach" />).</summary>
+		public sealed record SpeakTo(uint Player, byte Stockphrase) : BossStep;
 
 		/// <summary>Bring in the wave with this ordinal (0 for the first).</summary>
 		public sealed record Wave(int Ordinal) : BossStep;

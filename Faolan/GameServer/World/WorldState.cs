@@ -637,6 +637,10 @@ namespace Faolan.GameServer.World
 				if (entity.Presentation.GreetingLines is { Length: > 0 })
 					DetectGreetings(zone, entity);
 
+				// A raid boss's line to each player who comes near it, before its fight.
+				if (entity.Kit?.Script?.Approach is { } approach && entity.BossFight == null)
+					DetectApproaches(zone, entity, approach);
+
 				// Companion follow: a "released" NPC (e.g. Casilda after her rescue) follows its leader - step toward
 				// them and broadcast a MoveTask each step (ungated; not combat), the server-driven incremental
 				// follow retail uses. Takes priority over patrol/aggro/leash. Clears when the leader leaves the zone
@@ -1360,6 +1364,38 @@ namespace Faolan.GameServer.World
 				// Forget anyone who has left the band (or the zone entirely), so their next approach greets again.
 				e.Presentation.GreetedPlayers.RemoveWhere(handle => !z.TryGet(handle, out var p)
 				                                       || Vector3.Distance(p.Position, e.Position) > GreetingForgetRange);
+			}
+
+			// Counts how long each player has stood within the boss's approach radius, speaks its approach line to a
+			// player once that time is up, and forgets a player who goes beyond the forget radius, so a return hears it
+			// again.
+			void DetectApproaches(Zone z, WorldEntity e, BossApproach approach)
+			{
+				foreach (var player in z.PlayersInRange(e.Position, approach.Radius, e.Handle))
+				{
+					if (player.Vitals is { IsDead: true } || e.ApproachHeard.Contains(player.Handle))
+						continue;
+
+					var inside = e.ApproachSeconds.GetValueOrDefault(player.Handle) + deltaSeconds;
+					if (inside < approach.AfterSeconds)
+					{
+						e.ApproachSeconds[player.Handle] = inside;
+						continue;
+					}
+
+					e.ApproachSeconds.Remove(player.Handle);
+					e.ApproachHeard.Add(player.Handle);
+					QueueBossStep(e, new BossStep.SpeakTo(player.Handle, approach.Line));
+				}
+
+				foreach (var handle in e.ApproachSeconds.Keys.Concat(e.ApproachHeard).ToList())
+				{
+					if (z.TryGet(handle, out var p) && Vector3.Distance(p.Position, e.Position) <= approach.ForgetRadius)
+						continue;
+
+					e.ApproachSeconds.Remove(handle);
+					e.ApproachHeard.Remove(handle);
+				}
 			}
 
 			// Moves `e` toward (dx,dz), stopping `stopShort` of it, as a stream of retail-sized walk segments (up to

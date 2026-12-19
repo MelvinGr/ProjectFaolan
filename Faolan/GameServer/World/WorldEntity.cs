@@ -621,6 +621,15 @@ namespace Faolan.GameServer.World
 		/// <summary>How many times this life has begun each of its kit's casts, for a cast with a <see cref="CreatureCastAttack.MaxCasts" />.</summary>
 		public Dictionary<CreatureCastAttack, int> CastsMade { get; } = [];
 
+		/// <summary>
+		///     A raid boss's approach line (<see cref="BossScript.Approach" />): how long each player has been near it
+		///     without hearing the line, by player handle.
+		/// </summary>
+		public Dictionary<uint, double> ApproachSeconds { get; } = [];
+
+		/// <summary>The players who have heard the boss's approach line and have not since gone out of its reach.</summary>
+		public HashSet<uint> ApproachHeard { get; } = [];
+
 		/// <summary>Which of its kit's cast sets this creature is on (<see cref="CreatureKit.CastsIn" />): 0 until its fight moves it on.</summary>
 		public int KitPhase { get; set; }
 
