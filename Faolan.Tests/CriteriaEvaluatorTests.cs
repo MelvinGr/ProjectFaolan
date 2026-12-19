@@ -168,5 +168,18 @@ namespace Faolan.Tests
 			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out var unevaluated));
 			Assert.Equal(1, unevaluated);
 		}
+
+		// Selector 18 points a running-gate at the target when the caller can answer for it, and at the caster otherwise.
+		[Fact]
+		public void TargetSelector_PointsRunningGatesAtTheTarget()
+		{
+			var gate = new[] { new ItemTemplateStatModifiers.Criterion(0, 0, 18), new ItemTemplateStatModifiers.Criterion(0, 4882958, 91) };
+
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out _, _ => false, null, s => s == 4882958));
+			Assert.False(CriteriaEvaluator.Permits(gate, Sheet(), null, out _, s => s == 4882958, null, _ => false));
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out _, s => s == 4882958));
+			var self = new[] { new ItemTemplateStatModifiers.Criterion(0, 0, 100), new ItemTemplateStatModifiers.Criterion(0, 4882958, 91) };
+			Assert.False(CriteriaEvaluator.Permits(self, Sheet(), null, out _, _ => false, null, _ => true));
+		}
 	}
 }

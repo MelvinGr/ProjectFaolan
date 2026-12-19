@@ -98,7 +98,9 @@ reads it as "the subject carries this spell", the target-side twin of `91`. `101
 (`CriteriaEvaluator.SpellNotRunningOperator`, "the subject does not carry this spell"): of its 1,558 sightings,
 702 sit on an element whose sibling gates the same value on `91`, which makes the pair two alternatives
 (`Waves of Flame (Rank 4)`'s 5 m and 8 m cones on `Ring of Fire`), and the commonest multi-operator run it is in,
-`100 91 101 4`, reads "has A and not B".
+`100 91 101 4`, reads "has A and not B". After selector `18` the three running-gates (`91`, `94`, `101`) read the
+target when the caller can answer for it (`CriteriaEvaluator.Permits`' `targetHasRunning`): `Rebuke`'s second
+stage is gated `18, 91 4882958, 91 4887864, 3`, on the mob it is cast at.
 
 **Four observed operators are values the client rejects** — `7`, `8`, `44` and `84` fall to the
 `e_Operator_Illegal` default, and each occurs exactly once in the whole catalog. A single sighting of a value

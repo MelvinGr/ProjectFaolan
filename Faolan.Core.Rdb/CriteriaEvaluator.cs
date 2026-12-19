@@ -49,8 +49,15 @@ namespace Faolan.Core.Rdb
 		///     Whether the subject has trained a feat (wire id) - what <c>HasFeat</c> / <c>HasNotFeat</c> ask. Null means
 		///     the caller cannot answer, and both operators then fall through to the unevaluated path.
 		/// </param>
+		/// <param name="targetHasRunning">
+		///     The same question as <paramref name="hasRunning" />, asked of the target: what a running-gate reads once
+		///     selector 18 has made the target the subject (<c>Rebuke</c>'s second stage is gated
+		///     <c>18, 91 4882958, 91 4887864, Or</c>). Null keeps every running-gate on <paramref name="hasRunning" />,
+		///     which is what a caller whose subject and target are one entity passes.
+		/// </param>
 		public static bool Permits(IReadOnlyList<ItemTemplateStatModifiers.Criterion> criteria, Func<CharacterStatId, int?> caster,
-			Func<CharacterStatId, int?>? target, out int unevaluated, Func<uint, bool>? hasRunning = null, Func<uint, bool>? hasFeat = null)
+			Func<CharacterStatId, int?>? target, out int unevaluated, Func<uint, bool>? hasRunning = null, Func<uint, bool>? hasFeat = null,
+			Func<uint, bool>? targetHasRunning = null)
 		{
 			unevaluated = 0;
 			if (criteria.Count == 0)
@@ -58,6 +65,7 @@ namespace Faolan.Core.Rdb
 
 			target ??= caster;
 			var subject = caster;
+			var running = hasRunning;
 			var stack = new Stack<bool>();
 
 			foreach (var c in criteria)
@@ -94,8 +102,8 @@ namespace Faolan.Core.Rdb
 					// whether the subject is carrying it. It is what a rank table's edges are gated on - each edge
 					// requires the rank below it - so without this one case a ten-edge ladder reads as ten
 					// unconditional alternatives and the walk picks whichever it reaches first.
-					case CriteriaOperator.MustHavePassiveAbilityRunning when hasRunning != null:
-						stack.Push(hasRunning(c.Value));
+					case CriteriaOperator.MustHavePassiveAbilityRunning when running != null:
+						stack.Push(running(c.Value));
 						continue;
 
 					// ---- the feat operators ----
@@ -148,21 +156,26 @@ namespace Faolan.Core.Rdb
 					default:
 						// A selector re-points the subject and pushes nothing - it is not a condition, so it must not
 						// contribute a stack entry.
+						//
+						// Selector 18 is the target (the client's code dynamic-casts the target, else the user); the
+						// stat comparisons keep reading the caster, as they always have, and only the running-gates
+						// follow it, and only when the caller can answer for the target.
 						if (SubjectSelectors.Contains(c.Operator))
 						{
 							subject = caster;
+							running = c.Operator == TargetSelector && targetHasRunning != null ? targetHasRunning : hasRunning;
 							continue;
 						}
 
-						if (c.Operator == SpellRunningOperator && hasRunning != null)
+						if (c.Operator == SpellRunningOperator && running != null)
 						{
-							stack.Push(hasRunning(c.Value));
+							stack.Push(running(c.Value));
 							continue;
 						}
 
-						if (c.Operator == SpellNotRunningOperator && hasRunning != null)
+						if (c.Operator == SpellNotRunningOperator && running != null)
 						{
-							stack.Push(!hasRunning(c.Value));
+							stack.Push(!running(c.Value));
 							continue;
 						}
 
@@ -187,6 +200,9 @@ namespace Faolan.Core.Rdb
 		///     (<c>docs/re/criteria-operators.tsv</c>). They are why half the catalog's criteria carry no operand.
 		/// </summary>
 		private static readonly HashSet<uint> SubjectSelectors = [18, 19, 26, 100, 116];
+
+		/// <summary>The subject selector that names the target rather than the user.</summary>
+		private const uint TargetSelector = 18;
 
 		/// <summary>
 		///     Operator 94: the subject is carrying the spell named in <c>value</c> - the same question as

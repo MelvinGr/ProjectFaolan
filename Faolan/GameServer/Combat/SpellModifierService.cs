@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Rdb;
 using Faolan.GameServer.World;
 
 namespace Faolan.GameServer.Combat
@@ -31,26 +32,34 @@ namespace Faolan.GameServer.Combat
 	{
 		private readonly ICatalogRepository _catalog;
 		private readonly ICharacterStatRepository _stats;
+		private readonly PassiveSpells _passives;
 		private readonly SemaphoreSlim _lock = new SemaphoreSlim(1, 1);
 
-		// carrier spell -> its modifier rows, and line -> member spells, both resolved once.
+		// carrier spell -> its modifier rows, line -> member spells, and (carrier, sequence) -> the row's condition run,
+		// all resolved once.
 		private Dictionary<uint, SpellSpellStatModifier[]>? _byCarrier;
 		private Dictionary<uint, uint[]>? _lineMembers;
+		private Dictionary<(uint SpellId, int Sequence), ItemTemplateStatModifiers.Criterion[]>? _criteria;
 
-		public SpellModifierService(ICatalogRepository catalog, ICharacterStatRepository stats)
+		public SpellModifierService(ICatalogRepository catalog, ICharacterStatRepository stats, PassiveSpells passives)
 		{
 			_catalog = catalog;
 			_stats = stats;
+			_passives = passives;
 		}
 
 		/// <summary>
 		///     The effective modifiers on <paramref name="spellId" /> for this caster: their trained feats, plus every
-		///     live buff whose spell states a modifier aimed at it.
+		///     live buff and known passive whose spell states a modifier aimed at it.
 		/// </summary>
 		/// <param name="activeBuffWireIds">
 		///     The wire ids the buff registry is keyed by ((base &lt;&lt; 8) | rank); the catalog is keyed by the base.
 		/// </param>
-		public async Task<SpellModifiers> For(uint characterId, IEnumerable<uint> activeBuffWireIds, uint spellId)
+		/// <param name="trainedFeats">
+		///     The caster's trained feats (wire ids), for the <c>HasFeat</c> / <c>HasNotFeat</c> gates that pick a
+		///     passive's row for the trained rank. Null leaves those gates unevaluated, which lets every row through.
+		/// </param>
+		public async Task<SpellModifiers> For(uint characterId, IEnumerable<uint> activeBuffWireIds, uint spellId, IReadOnlySet<uint>? trainedFeats = null)
 		{
 			await EnsureCatalog();
 
@@ -63,14 +72,18 @@ namespace Faolan.GameServer.Combat
 				if (Targets(row.SpellId, row.SpellLineId, spellId))
 					Fold(absolute, percent, row.StatId, row.Value, row.PercentHundredths);
 
-			// The buff half, off the same catalog every cast reads.
-			foreach (var wireId in activeBuffWireIds)
+			// The spell half, off the same catalog every cast reads: every live buff, and every passive the caster
+			// knows. A passive is never on the buff bar (`Ring of Fire` is a spell its feat teaches), so reading only
+			// the bar never reached its rows.
+			var carriers = activeBuffWireIds.Select(id => id >> 8).ToHashSet();
+			carriers.UnionWith(await _passives.KnownBy(characterId));
+			foreach (var carrier in carriers)
 			{
-				if (!_byCarrier!.TryGetValue(wireId >> 8, out var rows))
+				if (!_byCarrier!.TryGetValue(carrier, out var rows))
 					continue;
 
 				foreach (var row in rows)
-					if (Targets(row.TargetSpellId, row.TargetSpellLineId, spellId))
+					if (Targets(row.TargetSpellId, row.TargetSpellLineId, spellId) && Holds(row, carriers, trainedFeats))
 						Fold(absolute, percent, row.StatId, row.Value, row.PercentHundredths);
 			}
 
@@ -82,7 +95,16 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		public Task<SpellModifiers> For(uint characterId, WorldEntity? entity, uint spellId)
 		{
-			return For(characterId, entity?.ActiveBuffs.Keys ?? [], spellId);
+			return For(characterId, entity?.ActiveBuffs.Keys ?? [], spellId, entity?.TrainedFeats);
+		}
+
+		// Whether a row's own conditions hold. A passive states one row per feat rank and gates each on
+		// `HasFeat <rank n>, HasNotFeat <rank n+1>`: `Ring of Fire`'s five -10..-50 rows on stat 447 would fold to
+		// -150 and take Waves of Flame's 1 s interval to nothing, where the trained rank's row is the one that applies.
+		private bool Holds(SpellSpellStatModifier row, IReadOnlySet<uint> running, IReadOnlySet<uint>? trainedFeats)
+		{
+			return !_criteria!.TryGetValue((row.SpellId, row.Sequence), out var run) ||
+				CriteriaEvaluator.Permits(run, _ => null, null, out _, running.Contains, trainedFeats == null ? null : trainedFeats.Contains);
 		}
 
 		// Whether a modifier row aims at `spellId`. Exactly one of the two target columns is set - the kind says which
@@ -110,7 +132,7 @@ namespace Faolan.GameServer.Combat
 
 		private async Task EnsureCatalog()
 		{
-			if (_byCarrier != null && _lineMembers != null)
+			if (_byCarrier != null && _lineMembers != null && _criteria != null)
 				return;
 
 			await _lock.WaitAsync();
@@ -123,6 +145,11 @@ namespace Faolan.GameServer.Combat
 				_lineMembers ??= (await _catalog.GetSpellLineMembers())
 					.GroupBy(x => x.Line)
 					.ToDictionary(g => g.Key, g => g.Select(x => x.SpellId).ToArray());
+
+				_criteria ??= (await _catalog.GetSpellStatModifierCriteria())
+					.GroupBy(c => (c.SpellId, c.Sequence))
+					.ToDictionary(g => g.Key, g => g.OrderBy(c => c.Pos)
+						.Select(c => new ItemTemplateStatModifiers.Criterion(c.CriterionId, c.Value, c.Operator)).ToArray());
 			}
 			finally
 			{
@@ -181,7 +208,7 @@ namespace Faolan.GameServer.Combat
 		///         100 with no unit suffix.</item>
 		///         <item><c>8 Duration</c> to <c>DurationMs</c> is <c>field * 10</c>, same reading.</item>
 		///         <item><c>447 ChannelingInterval</c> to <c>ChannelingIntervalMs</c> is <c>field * 10</c> as well:
-		///         the shipped feat modifiers state -10..-50, which is -0.1 s..-0.5 s.</item>
+		///         <c>Ring of Fire</c>'s -10..-50 is -0.1 s..-0.5 s off Waves of Flame's 1 s.</item>
 		///         <item><c>129</c>/<c>147</c>: the columns store the field raw as hundredths of a percent and the
 		///         client draws <c>field / 100</c> with a <c>%</c>, so a modifier of 2750 is +27.50% and needs no
 		///         conversion at all.</item>

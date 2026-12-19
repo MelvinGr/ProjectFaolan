@@ -714,7 +714,8 @@ namespace Faolan.Core.Rdb
 		///     One parsed kind-53054/53062 element. <paramref name="TargetId" /> is a <c>Spell.Id</c> under 53054 and
 		///     a <c>Spell.GuiStackingLine</c> under 53062 - the kind is what says which.
 		/// </summary>
-		public readonly record struct SpellStatModifier(uint Kind, uint TargetId, CharacterStatId Stat, int? Value, int? PercentHundredths);
+		public readonly record struct SpellStatModifier(uint Kind, uint TargetId, CharacterStatId Stat, int? Value, int? PercentHundredths,
+			IReadOnlyList<Criterion>? Criteria = null);
 
 		/// <summary>The kind that scopes a stat modifier to one spell - its target is a <c>Spell.Id</c>.</summary>
 		public const uint SpellStatModifierKind = 53054;
@@ -792,7 +793,7 @@ namespace Faolan.Core.Rdb
 				}
 
 				mods.Add(new SpellStatModifier(e.Kind, target.Value, (CharacterStatId)stat.Value,
-					value == 0 ? null : (int)value.Value, amount == 0 ? null : (int)amount.Value));
+					value == 0 ? null : (int)value.Value, amount == 0 ? null : (int)amount.Value, [.. e.Criteria]));
 			}
 
 			return mods;

@@ -45,7 +45,7 @@ namespace Faolan.GameServer.Combat
 		private readonly World.WorldBroadcaster _broadcaster;
 		private readonly CombatService _combat;
 		private readonly ICatalogRepository _database;
-		private readonly ICharacterProgressionRepository _progression;
+		private readonly PassiveSpells _passives;
 		private readonly ILogger _logger;
 		private readonly WorldSimulation _sim;
 
@@ -67,13 +67,13 @@ namespace Faolan.GameServer.Combat
 		// The pet-point cap, checked at a summon's begin.
 		private readonly PetService _pets;
 
-		public CastService(ICatalogRepository database, ICharacterProgressionRepository progression, WorldSimulation sim, BuffTickService buffTicks, CombatService combat, BuffService buffs,
+		public CastService(ICatalogRepository database, PassiveSpells passives, WorldSimulation sim, BuffTickService buffTicks, CombatService combat, BuffService buffs,
 			SpellEffectService spellEffects, SpellModifierService spellModifiers, SpellAreaCatalog spellAreas, ProcService procs, PetService pets, ILogger logger, WorldBroadcaster broadcaster)
 		{
 			_procs = procs;
 			_pets = pets;
 			_database = database;
-			_progression = progression;
+			_passives = passives;
 			_sim = sim;
 			_buffTicks = buffTicks;
 			_combat = combat;
@@ -186,10 +186,11 @@ namespace Faolan.GameServer.Combat
 			var castModifiers = await _spellModifiers.For(client.Session.Character.Id, _sim.PlayerWorldEntity(client), spellId);
 			var castMs = castModifiers.Apply(spell?.CastTime ?? 0, CharacterStatId.CastingTimeSeconds);
 
-			// The channel interval takes the same modifiers as the cast time: stat 447 beside stat 294.
+			// The channel interval takes the same modifiers as the cast time: stat 447 beside stat 294. `Ring of Fire`
+			// states both, -0.1..-0.5 s and -1..-5 s by trained rank.
 			var channelIntervalMs = castModifiers.Apply((int)(spell?.ChannelingIntervalMs ?? 0), CharacterStatId.ChannelingInterval);
 			var channelAreas = !isGroundCast && castMs > 0 && channelIntervalMs > 0
-				? ChannelledAreas(await AreasThatHold(client, await _spellAreas.InstantAreas(spellId)))
+				? ChannelledAreas(await AreasThatHold(client, targetHandle, await _spellAreas.InstantAreas(spellId)))
 				: Array.Empty<SpellAreaEffect>();
 
 			if (castMs == 0)
@@ -307,7 +308,7 @@ namespace Faolan.GameServer.Combat
 				// Applied through the simulation rather than straight at CombatService: an area is the damage and the
 				// effect itself landing on each victim, and the buff registry that second half writes to belongs to the
 				// world model.
-				var instantAreas = channelAreas.Count > 0 ? Array.Empty<SpellAreaEffect>() : await _spellAreas.InstantAreas(spellId);
+				var instantAreas = channelAreas.Count > 0 ? Array.Empty<SpellAreaEffect>() : await AreasThatHold(client, targetHandle, await _spellAreas.InstantAreas(spellId));
 				foreach (var area in instantAreas)
 				{
 					var hit = await _buffTicks.ApplyAreaEffect(client, casterHandle, casterHandle, area);
@@ -337,24 +338,25 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     The channelled areas whose own criteria hold for the caster. A spell that states one effect twice states
-		///     two alternatives: `Waves of Flame (Rank 4)` carries its cone at 5 m under <c>101 Ring of Fire</c> (not
+		///     The areas whose own criteria hold for this cast. A spell that states one effect twice states two
+		///     alternatives: `Waves of Flame (Rank 4)` carries its cone at 5 m under <c>101 Ring of Fire</c> (not
 		///     running) and at 8 m under <c>91 Ring of Fire</c> (running), so the 8 m cone needs the feat.
 		/// </summary>
 		/// <remarks>
 		///     <para>
-		///         Every gate is answered from the caster. That holds for a self-centred channel, which has no target,
-		///         and is why only channelled areas are filtered here: an instant area can gate on its target
-		///         (<c>Rebuke</c>'s second stage, behind selector 18) and lands ungated, as it always has.
+		///         A running-gate behind selector 18 reads the cast's target, and every other gate the caster.
+		///         <c>Rebuke</c>'s second stage (4887864) is gated <c>18, 91 4882958, 91 4887864, Or</c>: retail lands it
+		///         once the mob carries the first stage (Priest of Mitra create-to-level-5 capture: 4882958 onto the mob
+		///         at fr7021, then fr7216 removes it and applies 4887864). A cast with no other target is its own target.
 		///     </para>
 		///     <para>
-		///         A passive is running for the caster when it is on the caster's buff bar or is a spell the caster
-		///         knows: <c>Ring of Fire</c> (4282304) is a spell its feat teaches, and is not a buff. A known spell is
-		///         not always a running one - a castable buff such as <c>Storm Blood</c> is known while down - so a
-		///         channel gated on one would read it as up.
+		///         For the caster, a spell is running when it is on their buff bar or is a passive they know
+		///         (<see cref="PassiveSpells" />): <c>Ring of Fire</c> is a spell its feat teaches, never a buff, while a
+		///         castable they know, such as <c>Storm Blood</c>, runs only while its buff is up (<c>Life of Set</c>'s
+		///         3770009 area needs it not running).
 		///     </para>
 		/// </remarks>
-		private async Task<IReadOnlyList<SpellAreaEffect>> AreasThatHold(INetworkClient client, IReadOnlyList<SpellAreaEffect> areas)
+		private async Task<IReadOnlyList<SpellAreaEffect>> AreasThatHold(INetworkClient client, uint targetHandle, IReadOnlyList<SpellAreaEffect> areas)
 		{
 			if (areas.Count == 0)
 				return areas;
@@ -372,19 +374,25 @@ namespace Faolan.GameServer.Combat
 				return areas;
 
 			var caster = _sim.PlayerWorldEntity(client);
-			var known = (await _progression.GetCharacterSpells(client.Session.Character.Id)).Select(s => s.SpellId).ToHashSet();
 			var running = caster?.ActiveBuffs.Keys.Select(id => id >> 8).ToHashSet() ?? [];
-			running.UnionWith(known);
+			running.UnionWith(await _passives.KnownBy(client.Session.Character.Id));
 			var feats = caster?.TrainedFeats ?? new HashSet<uint>();
 
-			return AreasThatHold(runs, running.Contains, feats.Contains, stat => caster != null && caster.BuffedStats.TryGetValue(stat, out var v) ? (int)v : null);
+			var target = caster;
+			if (caster != null && targetHandle != 0 && targetHandle != client.Session.Character.Id && _sim.World.ZoneForEntity(caster).TryGet(targetHandle, out var other))
+				target = other;
+
+			var targetRunning = target == caster ? running : target!.ActiveBuffs.Keys.Select(id => id >> 8).ToHashSet();
+
+			return AreasThatHold(runs, running.Contains, targetRunning.Contains, feats.Contains,
+				stat => caster != null && caster.BuffedStats.TryGetValue(stat, out var v) ? (int)v : null);
 		}
 
-		/// <summary>The criteria half of <see cref="AreasThatHold(INetworkClient, IReadOnlyList{SpellAreaEffect})" />, without a world.</summary>
+		/// <summary>The criteria half of <see cref="AreasThatHold(INetworkClient, uint, IReadOnlyList{SpellAreaEffect})" />, without a world.</summary>
 		internal static IReadOnlyList<SpellAreaEffect> AreasThatHold(IReadOnlyList<(SpellAreaEffect Area, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)> runs,
-			Func<uint, bool> hasRunning, Func<uint, bool> hasFeat, Func<CharacterStatId, int?> stat)
+			Func<uint, bool> casterRunning, Func<uint, bool> targetRunning, Func<uint, bool> hasFeat, Func<CharacterStatId, int?> stat)
 		{
-			return runs.Where(r => CriteriaEvaluator.Permits(r.Run, stat, stat, out _, hasRunning, hasFeat)).Select(r => r.Area).ToList();
+			return runs.Where(r => CriteriaEvaluator.Permits(r.Run, stat, stat, out _, casterRunning, hasFeat, targetRunning)).Select(r => r.Area).ToList();
 		}
 
 		/// <summary>
@@ -423,8 +431,9 @@ namespace Faolan.GameServer.Combat
 		///     How many times a channel ticks: once per interval strictly before its end, which belongs to the completion
 		///     alone. `Waves of Flame (Rank 1)` is a 5 s channel at 1 s and retail ticks it four times, then completes at
 		///     5 s (the two full channels in the beach-to-Tortage demonologist capture: fr9240 begin, ticks fr9249, 9255,
-		///     9257, 9279, complete fr9283; fr9764 begin, ticks fr9771, 9779, 9789, 9806, complete fr9813). A 10 s Rank 4
-		///     at 1 s ticks nine times, the most any captured Rank 4 channel shows.
+		///     9257, 9279, complete fr9283; fr9764 begin, ticks fr9771, 9779, 9789, 9806, complete fr9813). A Rank 4 that a
+		///     fully trained `Ring of Fire` cuts to 5 s at 0.5 s ticks nine times, the most any captured Rank 4 channel
+		///     shows.
 		/// </summary>
 		internal static int ChannelTicks(int channelMs, int intervalMs)
 		{

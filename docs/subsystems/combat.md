@@ -1963,19 +1963,26 @@ begin×2 / cancel×1; every cast in the ice-strike/casilda/casting captures is b
   (`CombatService.StatesOwnHit`).
   [V3: ChannelledAreaTests.TheChannelEnd_IsTheCompletionsAlone]
 
-  A channelled area is applied only when its own criteria hold (`CastService.AreasThatHold`), and one effect
-  stated twice is two alternatives: `Waves of Flame (Rank 4)` states its cone at 5 m under operator 101 on `Ring of
-  Fire` (4282304, not running) and at 8 m under operator 91 on it (running), and `Petrifying Gaze` (4379678) states
-  the same pair. The gates are answered from the caster, so only channelled areas are filtered: an instant area
-  can gate on its target (`Rebuke`'s second stage, 4887864, behind selector 18) and lands ungated. `Ring of Fire`
-  is a spell its feat teaches, so a passive counts as running for the caster when it is on their buff bar or is a
-  spell they know.
+  A cast's areas, instant and channelled, apply only when their own criteria hold (`CastService.AreasThatHold`),
+  and one effect stated twice is two alternatives: `Waves of Flame (Rank 4)` states its cone at 5 m under
+  operator 101 on `Ring of Fire` (4282304, not running) and at 8 m under operator 91 on it (running), and
+  `Petrifying Gaze` (4379678) states the same pair. A running-gate behind selector 18 reads the cast's target and
+  every other gate the caster: `Rebuke`'s second stage (4887864) is gated `18, 91 4882958, 91 4887864, Or` and
+  lands once the target carries either stage, as retail's does (Priest of Mitra create-to-level-5 capture, fr7021
+  then fr7216). For the caster a spell runs when it is on their buff bar or is a passive they know
+  (`PassiveSpells`: no cast, a 10 ms duration, no mana, no recast, the shape of the 113 feat-taught passives).
+  Knowing a castable is not having it up: `Life of Set`'s 3770009 area needs `Storm Blood` (3074161, a 10 s buff)
+  not running, and the 4-hour Mitra prayers run only while their buff is.
+  [V3: ChannelledAreaTests.RingOfFire_PicksTheWiderCone] [V3: AreaCriteriaTests.Rebuke_SecondStage_ReadsTheTarget]
+  [V3: AreaCriteriaTests.LifeOfSet_NeedsStormBloodDown]
 
-  The channel interval takes the caster's cast modifiers (stat 447) as the cast time takes stat 294. `Ring of
-  Fire` states both (up to -0.5 s and -5 s) but reaches neither: it is not a buff and its feats carry no
-  `FeatSpellStatModifiers` rows, so a trained Rank 4 still channels 10 s at 1 s, nine ticks, the most any captured
+  The channel interval takes the caster's cast modifiers (stat 447) as the cast time takes stat 294, and a known
+  passive's modifier rows reach the cast (`SpellModifierService`). `Ring of Fire` states one row per feat rank on
+  each stat, row n gated `93 HasFeat <rank n>, 103 HasNotFeat <rank n+1>, 4 And` on wire feats 1100600..1100604
+  (`SpellSpellStatModifierCriterion`), so only the trained rank's row applies: -0.1..-0.5 s off the interval and
+  -1..-5 s off the cast. A fully trained Rank 4 is a 5 s channel at 0.5 s, nine ticks, the most any captured
   Rank 4 channel shows.
-  [V3: ChannelledAreaTests.RingOfFire_PicksTheWiderCone]
+  [V3: AreaCriteriaTests.RingOfFire_TheTrainedRanksRowAlone_Holds]
 - **Cones:** a `ConeFormula` area keeps only what is inside its arc in front of the source
   (`CombatTargeting.SpellConeHalfAngleDegrees`). The arc is the element's key 213 and is not imported; 45 degrees
   either side is what every `Waves of Flame` rank states (213 = 90), and a cone with another arc takes it too.

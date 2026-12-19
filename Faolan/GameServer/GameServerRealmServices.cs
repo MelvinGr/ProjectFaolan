@@ -156,6 +156,7 @@ namespace Faolan.GameServer
 			services.AddSingleton<DestructibleService>();
 
 			// --- spells, buffs, combat --------------------------------------------------------------------------
+			services.AddSingleton<PassiveSpells>();
 			services.AddSingleton<SpellModifierService>();
 			services.AddSingleton<BuffStatEffects>();
 			services.AddSingleton<SpellPoolEffects>();
