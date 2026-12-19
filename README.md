@@ -405,6 +405,9 @@ account starts without one. To give it one:
   dotnet run --project Faolan.Web
   ```
 
+  Accounts can carry an email address (at `/register` or on `/account`), which `/forgot` mails a reset link to once
+  `Smtp` is configured. To put the site on a public URL, see `docs/tooling/web-hosting.md`.
+
 - **Password checking** works like this:
   1. Generate a keypair with the command below.
   2. Put the private half in `faolan.user.json` as `Server:PrivateKey`, then restart the server.
@@ -580,6 +583,8 @@ catalog's — `--help` on any of the executables lists the same values for the s
 | `Mcp` `{ Enabled, Port }` | the in-process MCP endpoint the game server hosts: off by default, port 7099 |
 | `Cdn` `{ Store, ListenAddress, ListenPort, PublicAddress }` | the `Faolan.Web.Content` mirror's store dir + the interface it binds; `PublicAddress` is the address written into the patch config it serves back — **required by the mirror**, which will not start without it, since it is not the bind address and cannot be derived — **and the address every mirror CLIENT dials** — the importer's on-demand RDB fetches and `Faolan.Web`'s viewer, so a mirror on another box is this one key |
 | `Log` `{ File, PacketBytes }` | log-file path; whether packet log lines include the raw byte dump |
+| `Smtp` `{ Host, Port, StartTls, UserName, Password, From }` | the mail server `Faolan.Web` sends password-reset links through (default port 587 with STARTTLS). Unset `Host` means no mail: only staff can hand out a reset link, from the account's admin page. Keep `Password` in `faolan.user.json` or the environment |
+| `Web` `{ PublicUrl, ForwardedHeaders, KeysDir }` | hosting `Faolan.Web` for the public: the URL reset links point at, trusting `X-Forwarded-*` from a proxy on this machine, and where the cookie and reset-link signing keys are kept. See `docs/tooling/web-hosting.md` |
 | `Account` `{ Premium, PremiumCharSlots, FreeCharSlots }` | subscription state advertised to every account in the character list (default: premium, 10 slots / 4 free) |
 
 **One name per setting, whatever the input method.** A key is spelled the same in `faolan.json`, in the

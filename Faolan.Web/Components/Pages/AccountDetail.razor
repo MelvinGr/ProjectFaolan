@@ -4,6 +4,7 @@
 @rendermode InteractiveServer
 @inject AccountAdminService AdminSvc
 @inject LiveSessionService Live
+@inject PasswordResetService Resets
 @inherits AdminPage
 
 <PageTitle>Account — Admin</PageTitle>
@@ -72,6 +73,9 @@
 				<div class="row">
 					<span class="k">Last IP</span><span class="v mono">@(_account.LastIp ?? "—")</span>
 				</div>
+				<div class="row">
+					<span class="k">Email</span><span class="v">@(_account.Email ?? "—")</span>
+				</div>
 				<div class="row actions">
 					@if (_account.State == AccountState.Banned)
 					{
@@ -81,7 +85,15 @@
 					{
 						<button class="abtn ban" disabled="@_isSelf" @onclick="() => SetBan(true)">Ban account</button>
 					}
+					<button class="abtn preset" @onclick="MakeResetLink">Password reset link</button>
 				</div>
+				@if (_resetLink != null)
+				{
+					<div class="row reset-link">
+						<span class="k">Hand this to the player (one use, @PasswordResetService.LinkLifetime.TotalMinutes.ToString("0") minutes)</span>
+						<input class="mono" readonly value="@_resetLink" onfocus="this.select()"/>
+					</div>
+				}
 			</div>
 
 			<div class="card gm">

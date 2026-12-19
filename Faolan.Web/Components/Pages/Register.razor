@@ -7,6 +7,7 @@
 	<form method="post" action="/auth/register">
 		<input name="username" placeholder="Username" autocomplete="username" required autofocus/>
 		<input name="password" type="password" placeholder="Password" autocomplete="new-password" required/>
+		<input name="email" type="email" placeholder="Email (optional, for password resets)" autocomplete="email"/>
 		<button class="btn primary" type="submit">Register</button>
 	</form>
 	@if (Error == "taken")
@@ -16,6 +17,10 @@
 	else if (Error == "busy")
 	{
 		<p class="err">Too many sign-ins at once. Try again in a moment.</p>
+	}
+	else if (Error == "email")
+	{
+		<p class="err">That email address does not look right.</p>
 	}
 	else if (Error == "throttled")
 	{
