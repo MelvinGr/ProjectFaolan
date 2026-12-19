@@ -377,6 +377,29 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     A scripted behaviour an NPC plays on the server's word: no target, no duration, no tail. The Dragon Cultists'
+		///     ritual is one - the <c>BccAction</c> 41413 they take it up with, then the <c>Emote</c> 220047 every step of it
+		///     - and the Black Dragon's arrival another (<c>BccAction</c> 16984). Byte-exact against frames 43858, 44763 and
+		///     46648 of the Tarantia world boss capture.
+		/// </summary>
+		/// <param name="actor">The NPC.</param>
+		/// <param name="behavior">The behaviour class: <see cref="BehaviorId.BccAction" /> or <see cref="BehaviorId.Emote" />.</param>
+		/// <param name="actionId">The action or emote id.</param>
+		/// <param name="tick">The NPC's behaviour counter.</param>
+		public static BehaviorControlCenterIIR ScriptedBehavior(uint actor, BehaviorId behavior, uint actionId, uint tick)
+		{
+			var args = new CommandMessage
+			{
+				BccActionId = actionId,
+				CommandqueueServerId = tick,
+				Flags = 0x18,
+				ExecutionStatus = 0
+			}.ToProtobuf();
+
+			return new BehaviorControlCenterIIR(actor, SeqBegin, (uint)behavior, args, []);
+		}
+
+		/// <summary>
 		///     The NPC counter-attack animation ack - see docs/subsystems/combat.md. Structurally the same record as the
 		///     player's targeted-hit attack ack with the roles swapped: the top-level actor is the NPC, args.Target and the
 		///     result-block target are the player it hit, and the args carry no Mode field (that one is player-only, and is

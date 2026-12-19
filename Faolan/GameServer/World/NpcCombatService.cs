@@ -242,8 +242,8 @@ namespace Faolan.GameServer.World
 			var cast = landed.Cast;
 			await SendCastPhase(npc, target, nearby, landed, NpcCastPhase.Complete);
 
-			foreach (var victim in Victims(npc, target, nearby, cast))
-				await LandCastHit(npc, victim, cast);
+			foreach (var victim in Victims(npc, target, nearby, cast).ToList())
+				await LandCastHit(npc, victim, cast, nearby);
 		}
 
 		/// <summary>Who a landed cast hits; see <see cref="CompleteCastAttack" />.</summary>
@@ -252,8 +252,37 @@ namespace Faolan.GameServer.World
 			if (cast.Area <= 0)
 				return cast.OnSelf ? [] : [target];
 
+			// Players, and the performers of the ritual that brought this creature in: the Black Dragon's flames kill
+			// the Dragon Cultists round it and touch no other creature, the pets and guards beside them included.
 			var centre = cast.AreaCenter ?? (cast.OnSelf ? npc.Position : target.Position);
-			return nearby.Where(p => p.IsPlayer && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, centre) <= cast.Area);
+			return nearby.Where(p => (p.IsPlayer || p.RitualFor == npc.Handle) && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, centre) <= cast.Area);
+		}
+
+		/// <summary>
+		///     A landed cast's hit on a creature: the health it takes, to every player who can see it, and its death when the
+		///     hit empties it. No player killed it, so it gives no experience and drops no bag, and its corpse fades as
+		///     any other. The captured cultists take no other record for a hit [V2: the Tarantia world boss capture, frame 46762].
+		/// </summary>
+		private async Task LandCastHitOnNpc(WorldEntity npc, WorldEntity victim, CreatureCastAttack cast, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (victim.Vitals is not { IsDead: false } vitals || cast.Damage is not ({ } damage and > 0))
+				return;
+
+			vitals.ApplyHealthDelta(-damage);
+			foreach (var viewer in nearby)
+			{
+				if (viewer.Client is { } client && viewer.Knowledge.Known.Contains(victim.Handle))
+					await _output.SendStatDamage(client, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId);
+			}
+
+			if (!vitals.IsDead)
+				return;
+
+			victim.DropsNoLoot = true;
+			victim.MarkDead();
+			await _buffTicks.EndBuffsOnDeath(victim);
+			await _output.BroadcastNpcDeath(victim);
+			_logger.LogInformation("Combat: {Npc} 0x{Handle:X8} was killed by {Caster}'s cast attack.", victim.Name, victim.Handle, npc.Name);
 		}
 
 		// One phase of a cast to everyone who can see the caster, and to the player it is aimed at whatever they know.
@@ -273,8 +302,14 @@ namespace Faolan.GameServer.World
 		}
 
 		// The health a landed cast takes from one player, and the record naming it.
-		private async Task LandCastHit(WorldEntity npc, WorldEntity victim, CreatureCastAttack cast)
+		private async Task LandCastHit(WorldEntity npc, WorldEntity victim, CreatureCastAttack cast, IReadOnlyList<WorldEntity> nearby)
 		{
+			if (!victim.IsPlayer)
+			{
+				await LandCastHitOnNpc(npc, victim, cast, nearby);
+				return;
+			}
+
 			var client = victim.Client;
 			var character = client?.Session.Character;
 			if (character == null || cast.Damage == 0)

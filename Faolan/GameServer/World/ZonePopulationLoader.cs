@@ -142,8 +142,12 @@ namespace Faolan.GameServer.World
 			var triggerSpawned = (await _npcs.GetNpcAmbushes(mapId)).Select(a => a.NpcTemplateId)
 				.Concat(encounters.Values.Select(e => e.BossNpcTemplateId))
 				.Concat(CreatureKits.SummonedTemplateIds)
+				.Concat(WorldBossEvents.TemplateIds)
 				.ToHashSet();
 			var zone = _sim.World.ZoneFor(mapId, instanceId);
+			// A world boss's summoning runs in each copy of its map, on that copy's tick (WorldBossRun).
+			if (WorldBossEvents.ForMap(mapId) is { } worldBoss)
+				zone.WorldBoss ??= new WorldBossRun(worldBoss);
 			// Whether a kill here is for good (the Tortage beach): every placement then fades after death instead of
 			// reviving, and the ambient pools are filled once and not replenished.
 			var staysDead = (await _world.GetMap(mapId))?.NpcsStayDead == true;

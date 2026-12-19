@@ -178,6 +178,48 @@ Not scripted: The Entity's second phase (two Mental Projections, a pair of Photo
 player (`{stock_116}`), the bosses' buffs on themselves (the casts go out; the buff records do not), and a boss
 coming back with a new handle after a wipe, as retail's do.
 
+## World boss: the Black Dragon
+
+The Black Dragon (type 21508, level 80, 20,125,000 health) is the world boss of the Tarantia Noble District (map 2010),
+captured once with 165 players on it. It is open-world, not an instance: `WorldBossEvents.BlackDragon` holds the
+summoning, and `CreatureKits` the dragon's casts. Every value is read off that capture.
+
+**The summoning** (`WorldBossRun`, one per copy of the map, advanced by the zone tick and carried out by
+`EncounterService.RunWorldBossStep`):
+
+| at | what | record |
+| --- | --- | --- |
+| 0 s | four Dragon Cultists (type 21520, neutral, 9,210 health) appear on fixed spots in a ring north of the dragon's spot | spawn |
+| 0.3 s | each takes up the ritual | `BccAction` 41413 |
+| 60.3 s, then every 60.5 s, five times | each performs the ritual | `Emote` 220047 |
+| 304.2 s | the Black Dragon lands, hostile, at (876.2, 177.9, 707.8) | spawn |
+| 304.4 s | its arrival | `BccAction` 16984 |
+
+The next summoning is armed once the dragon has left the world (its corpse faded). How retail schedules it was not
+captured: the run waits `IntervalMinutes` (120), and the GM command `.worldboss start` begins one at once.
+
+**The fight.** The dragon is rooted (283 of its 289 stops are at one spot). Its casts, timed from its arrival:
+
+| spell | first | then | hit |
+| --- | --- | --- | --- |
+| Funeral Flames (action 66779, the opener) | 2.0 s | once | 1,911 fire to every target within 25 m |
+| Fireball | 17.1 s | once more, 5.1 s later | 5,771 fire to its target |
+| Dark Flames | 36.2 s | every 42.8 s | 3,175 fire within 25 m |
+| Shockwave | 46.5 s | every 63.9 s | 1,251 crushing within 40 m |
+| Funeral Flames | 56.2 s | every 42.8 s | 1,911 fire within 25 m |
+
+Its area casts strike players and its own cultists (`WorldEntity.RitualFor`) and no other creature, pets and guards
+beside them included. A cultist they kill dies as a player's kill does (target drop, death pose, `LimboDeath`), with
+no bag and no experience; in the capture all four are dead 63 s after the dragon lands.
+
+`Mini-Pet: Black Dragon` (type 21562) shares the boss's name, so a summon spell resolving its creature by name skips
+the world boss types (`PetService`), and the importer keeps a creature named like a vanity summon when it has no
+owner (`SpellEffectsModule`).
+
+Not modelled: the dragon's melee (Crushing, every 2-3 s), the instant spell 4990162 it casts twice early on,
+Shockwave's 4 s follow-up effect (spell 5028450), and the cultists' corpses fading 31 s after death rather than on the
+usual timer. `WorldBossEventTests` pins the clock, the records and the cultists' deaths.
+
 ## Gates
 
 `RaidBossTests` pins the bosses' line record, waves, openers, wipe, death spawn and area targeting.

@@ -480,6 +480,7 @@ namespace Faolan.GameServer.Gm
 				["target"] = (client, _) => TargetInfoCommand(client),
 				["togglenpcgroup"] = (client, _) => ToggleNpcGroupCommand(client),
 				["graduatenpcgroup"] = GraduateNpcGroupCommand,
+				["worldboss"] = WorldBossCommand,
 				// The retail client's own observability verbs, on the client's own grammar.
 				//
 				// `time` is not here on purpose. Retail's `/time` manipulates frame times (the deltatimer system); the
@@ -629,6 +630,7 @@ namespace Faolan.GameServer.Gm
 			["target"] = GmPrivileges.GetStats,
 			["togglenpcgroup"] = GmPrivileges.NpcCommands,
 			["graduatenpcgroup"] = GmPrivileges.NpcCommands,
+			["worldboss"] = GmPrivileges.NpcCommands,
 			["waypoint"] = GmPrivileges.Developer,
 			["resist"] = GmPrivileges.SetStats,
 			["matchstart"] = GmPrivileges.Developer,
@@ -1574,6 +1576,33 @@ namespace Faolan.GameServer.Gm
 		// resolves to an RDB spawn area shows that area's "group | tier xN" over its head (pushed via SetNameIIR, since
 		// the client draws NPC names from the template LDB and ignores the spawn name). Pairs with .setnpcgroup: read
 		// the area off the nameplate, assign with .setnpcgroup. Off by default; the toggle re-applies to nearby NPCs now.
+		/// <summary>
+		///     `.worldboss [start]` - the caller's map's world boss summoning (<see cref="WorldBossRun" />): with no argument,
+		///     how long until the next one; `start` begins it now. Its retail trigger was not captured, so this is how a
+		///     summoning is called up outside the schedule.
+		/// </summary>
+		private async Task WorldBossCommand(INetworkClient client, string arguments)
+		{
+			var characterId = client.Session.Character.Id;
+			var player = _simulation.PlayerWorldEntity(client);
+			if (player == null || _simulation.World.ZoneForEntity(player).WorldBoss is not { } run)
+			{
+				await _agentServerDispatcher.SendSystemMessage(characterId, "No world boss is summoned on this map.");
+				return;
+			}
+
+			var start = arguments.Trim().Equals("start", StringComparison.OrdinalIgnoreCase);
+			if (start && run.StartNow())
+			{
+				await _agentServerDispatcher.SendSystemMessage(characterId, $"The {run.Event.Name}'s summoning begins: it arrives in {run.Event.BossSeconds:F0}s.");
+				return;
+			}
+
+			await _agentServerDispatcher.SendSystemMessage(characterId, run.SecondsToSummoning is { } seconds
+				? $"The {run.Event.Name}'s next summoning is in {TimeSpan.FromSeconds(seconds):hh\\:mm\\:ss}. `.worldboss start` begins it now."
+				: $"The {run.Event.Name}'s summoning is under way{(run.Boss is { } boss ? $" (boss 0x{boss:X8})" : string.Empty)}.");
+		}
+
 		private async Task ToggleNpcGroupCommand(INetworkClient client)
 		{
 			var (on, affected) = await _broadcaster.ToggleAreaLabels(client);

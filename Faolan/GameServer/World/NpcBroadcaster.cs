@@ -443,6 +443,32 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     An NPC struck down by no player - a creature's spell killed it - dies for everyone who can see it: it drops
+		///     its target, freezes in the death pose and plays its death behaviour, the three records a player's kill
+		///     sends (CombatService.OnNpcKilled). The Dragon Cultists the Black Dragon's flames kill carry exactly these
+		///     [V2: the Tarantia world boss capture, frame 50021].
+		/// </summary>
+		public async Task BroadcastNpcDeath(WorldEntity npc)
+		{
+			ArgumentNullException.ThrowIfNull(npc);
+			byte[][] records =
+			[
+				LookAtCodec.Build(LookAts.DropTarget(npc.Handle)),
+				MoveTaskCodec.Build(DeathSequence.Pose(npc.Handle, npc.Position)),
+				BehaviorControlCenterCodec.Build(DeathSequence.Bcc(npc.Handle, npc.DeathBehaviorId, ++npc.AttackSwingCounter, npc.DeathActivationTime))
+			];
+
+			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client == null || !viewer.Knowledge.Known.Contains(npc.Handle))
+					continue;
+
+				foreach (var record in records)
+					await WorldIir.Send(viewer.Client, record);
+			}
+		}
+
+		/// <summary>
 		///     The companion-follow step, in the shape retail sends it: a mode-04 list whose second child binds the task
 		///     to the leader, rather than the bare path <see cref="BroadcastNpcMove" /> sends for a chase.
 		/// </summary>

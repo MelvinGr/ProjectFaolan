@@ -611,10 +611,15 @@ namespace Faolan.GameServer.World
 		public PendingCast? CastResolved { get; set; }
 
 		/// <summary>
-		///     Seconds until each of the kit's casts may begin again, by spell base id. Absent or at or below zero means
-		///     ready; the most negative is the longest overdue, which is cast first.
+		///     Seconds until each of the kit's casts may begin again. Keyed by the cast rather than its spell, because a
+		///     kit may cast one spell two ways: the Black Dragon opens with Funeral Flames on one animation and repeats it
+		///     on another, each on its own clock. Absent or at or below zero means ready; the most negative is the longest
+		///     overdue, which is cast first.
 		/// </summary>
-		public Dictionary<uint, double> CastCooldowns { get; } = [];
+		public Dictionary<CreatureCastAttack, double> CastCooldowns { get; } = [];
+
+		/// <summary>How many times this life has begun each of its kit's casts, for a cast with a <see cref="CreatureCastAttack.MaxCasts" />.</summary>
+		public Dictionary<CreatureCastAttack, int> CastsMade { get; } = [];
 
 		/// <summary>Seconds until any cast may begin again: the kit's <see cref="CreatureKit.CastGapSeconds" />.</summary>
 		public double CastGapRemaining { get; set; }
@@ -636,6 +641,12 @@ namespace Faolan.GameServer.World
 
 		/// <summary>The boss whose wave brought this add in, or null. A reset of that boss's fight takes the add away.</summary>
 		public uint? WaveOf { get; set; }
+
+		/// <summary>
+		///     The world boss this creature's ritual brought in, or null. The boss's flames strike the ritual's
+		///     performers as they strike players: the Dragon Cultists die to the Black Dragon they summon.
+		/// </summary>
+		public uint? RitualFor { get; set; }
 
 		// Dead = has vitals and they hit zero. A dead entity is excluded from combat and counts down to respawn.
 		public bool IsDead => Vitals?.IsDead == true;

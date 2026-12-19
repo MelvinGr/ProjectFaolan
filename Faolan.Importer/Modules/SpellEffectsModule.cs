@@ -154,15 +154,21 @@ namespace Faolan.Importer.Modules
 		//
 		//   Pet: · Undead Minion: · Summon Horde: · Deathless Acolyte: · Dread Archmage: · (bare `Demon *`)
 		//        combat pets - they exist only while summoned, and must never become scenery
-		//   Companion:
+		//   Companion: · Mini-Pet:
 		//        a vanity follower modelled on an NPC that stands in the world - `Companion: Courtesan`,
-		//        `Companion: Drunk Pirate`, `Companion: Snake Charmer`, `Companion: Wolf Pict Warrior`
+		//        `Companion: Drunk Pirate`, `Companion: Snake Charmer`, `Companion: Wolf Pict Warrior`,
+		//        `Mini-Pet: Black Dragon` (a level-5 copy of the Tarantia world boss)
 		//
 		// `Companion: Casilda` is the one that cost us: the beach's chained Casilda is the NPC the whole Tortage
 		// rescue chain hangs off, and the flat roster deleted her placement for 10 days because a
 		// vanity spell shares her name. She is not a pet - freeing her makes her follow.
 		//
-		// A name is exempted only when every summon spell naming it is a `Companion:`. `Chicken` is both
+		// The world boss is why `Mini-Pet:` is exempt: the level-80 Black Dragon (21508) that the Dragon Cultists
+		// summon in the Tarantia Noble District shares the vanity pet's name, and under the name net its sighting is
+		// dropped and its type never harvested. A vanity follower does not need this net: all 32 captured sightings
+		// of a mini-pet carry the owner-binding (`PetOwner` or a PetIIR) that `SummonedHandles` already reads.
+		//
+		// A name is exempted only when every summon spell naming it is a vanity one. `Chicken` is both
 		// `Companion: Chicken` and `Pet: Chicken`, so it stays excluded - one vanity spell cannot vouch for a
 		// creature a hunter also summons.
 		//
@@ -192,9 +198,15 @@ namespace Faolan.Importer.Modules
 			return summons
 				.Where(x => x.Pet.Length > 0)
 				.GroupBy(x => x.Pet.ToLowerInvariant())
-				.Where(g => g.Any(x => !(x.SpellName ?? string.Empty).StartsWith("Companion: ", StringComparison.Ordinal)))
+				.Where(g => g.Any(x => !IsVanitySummon(x.SpellName)))
 				.Select(g => g.Key)
 				.ToHashSet();
+		}
+
+		// A vanity follower's summon spell, by retail's naming convention; see SummonOnlyCreatureNames.
+		private static bool IsVanitySummon(string? spellName)
+		{
+			return spellName != null && (spellName.StartsWith("Companion: ", StringComparison.Ordinal) || spellName.StartsWith("Mini-Pet: ", StringComparison.Ordinal));
 		}
 
 		// The pet a summon spell is named after: the part of the spell name after the first ": ", or the whole name

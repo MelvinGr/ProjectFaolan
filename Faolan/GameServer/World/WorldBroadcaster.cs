@@ -1232,5 +1232,10 @@ namespace Faolan.GameServer.World
 		{
 			return _encounters.RunBossStep(boss, step);
 		}
+
+		public Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
+		{
+			return _encounters.RunWorldBossStep(zone, run, step);
+		}
 	}
 }

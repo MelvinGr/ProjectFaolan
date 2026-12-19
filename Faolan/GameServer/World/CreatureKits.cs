@@ -61,6 +61,12 @@ namespace Faolan.GameServer.World
 
 		/// <summary>How long after the pull its first begin comes: the cooldown it starts a fight on.</summary>
 		public double FirstSeconds { get; init; }
+
+		/// <summary>
+		///     How many times one life casts it, when retail stops: an opener cast once, or a pair at the start of a fight
+		///     that never comes back. Null for a cast that repeats for as long as the fight lasts.
+		/// </summary>
+		public int? MaxCasts { get; init; }
 	}
 
 	/// <summary>
@@ -305,6 +311,43 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack PredatoryTorment = new(66779, 4857503, 5f, 0, 0)
 			{ Damage = 275, School = DamageSchool.Piercing, IntervalSeconds = 60.0 };
 
+		/// <summary>
+		///     The Black Dragon's opening Funeral Flames (4989739: cast 7 s, AreaRadius 25), on the creature cast's
+		///     sibling animation 66779: once, 2 s after it appears [V2: the Tarantia world boss capture, frame 46660].
+		///     Its effect (5028461) lands on everyone round it for a median 1,911 fire.
+		/// </summary>
+		public static readonly CreatureCastAttack FuneralFlamesOpener = new(66779, 4989739, 30f, 700, 30.0)
+			{ OnSelf = true, Area = 25f, HitSpellId = 5028461, Damage = 1911, School = DamageSchool.Fire, FirstSeconds = 2.0, MaxCasts = 1 };
+
+		/// <summary>
+		///     The Black Dragon's Funeral Flames, after the opener: 15 more begins 42.8 s apart from 56 s in, each a
+		///     median 1,911 fire on up to 14 players.
+		/// </summary>
+		public static readonly CreatureCastAttack FuneralFlames = new(CreatureCastAction, 4989739, 30f, 700, 30.0)
+			{ OnSelf = true, Area = 25f, HitSpellId = 5028461, Damage = 1911, School = DamageSchool.Fire, IntervalSeconds = 42.8, FirstSeconds = 56.2 };
+
+		/// <summary>
+		///     The Black Dragon's Dark Flames (4989735: cast 3 s, AreaRadius 25): 16 begins 42.8 s apart from 36 s in; its
+		///     effect (4989737) lands on up to 25 players round it for a median 3,175 fire.
+		/// </summary>
+		public static readonly CreatureCastAttack DarkFlames = new(CreatureCastAction, 4989735, 30f, 300, 30.0)
+			{ OnSelf = true, Area = 25f, HitSpellId = 4989737, Damage = 3175, School = DamageSchool.Fire, IntervalSeconds = 42.8, FirstSeconds = 36.2 };
+
+		/// <summary>
+		///     The Black Dragon's Shockwave (4990160: cast 2.4 s, AreaRadius 40): 11 begins 63.9 s apart from 46 s in;
+		///     its effect (4990161) lands on up to 16 players for a median 1,251 crushing. The 4 s effect (5028450) it
+		///     also leaves on two of them is not applied.
+		/// </summary>
+		public static readonly CreatureCastAttack Shockwave = new(CreatureCastAction, 4990160, 30f, 240, 60.0)
+			{ OnSelf = true, Area = 40f, HitSpellId = 4990161, Damage = 1251, School = DamageSchool.Crushing, IntervalSeconds = 63.9, FirstSeconds = 46.5 };
+
+		/// <summary>
+		///     The Black Dragon's Fireball (4989744: range 45, cast 4.2 s): a pair 5.1 s apart, 17 s after it appears and
+		///     never again; the two hits were 7,050 and 4,491 fire.
+		/// </summary>
+		public static readonly CreatureCastAttack Fireball = new(CreatureCastAction, 4989744, 45f, 420, 0)
+			{ Damage = 5771, School = DamageSchool.Fire, IntervalSeconds = 5.1, FirstSeconds = 17.1, MaxCasts = 2 };
+
 		/// <summary>The Chill Crawlers' spots: four come with each Summon Worms, one at each.</summary>
 		private static readonly Vector3[] ChillCrawlerSpots =
 			[new(780f, 149f, 697f), new(800f, 148f, 688f), new(797f, 149f, 670f), new(776f, 149f, 672f)];
@@ -349,6 +392,12 @@ namespace Faolan.GameServer.World
 		private static readonly CreatureKit Entity = new(true, true, 0, [ProjectingImage, AcquiringTargets, EntityPhotonBeam, WrathOfTheEntity])
 			{ Script = new BossScript(23, [], new BossWave([21042, 21043, 21044], YagSpots, true, 1.0, 124.5, 27), 29) };
 
+		/// <summary>
+		///     The Black Dragon, the Tarantia Noble District world boss: it fights where it lands, swinging at whoever is
+		///     on it and casting its flames round itself (<see cref="WorldBossEvents.BlackDragon" />).
+		/// </summary>
+		private static readonly CreatureKit BlackDragon = new(true, false, 0, [FuneralFlamesOpener, Fireball, DarkFlames, Shockwave, FuneralFlames]);
+
 		/// <summary>Every cast attack in the catalog, for the test that holds them to the spell rows.</summary>
 		public static IReadOnlyList<CreatureCastAttack> AllCasts { get; } =
 		[
@@ -356,7 +405,7 @@ namespace Faolan.GameServer.World
 			SlaversBackhand, HopelessReality, Skullsplitter, Kneebreaker, TacticDefense, TacticProvoke, TacticFrenzy, SummonWorms,
 			HypothermicTouch, IceStorm, JusticeOfYun, WatchfulEyeOfYun, GenerosityOfYun, DreamsOfYun, WrathOfTheEntity, ProjectingImage,
 			AcquiringTargets, EntityPhotonBeam, KnockoutCleave, TotalKnockout, Vaporize, SilenceOfTheVoid, HolyRadiance, AidOfYag,
-			PredatoryTorment
+			PredatoryTorment, FuneralFlamesOpener, FuneralFlames, DarkFlames, Shockwave, Fireball
 		];
 
 		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new()
@@ -383,7 +432,8 @@ namespace Faolan.GameServer.World
 			[21042] = new(false, false, 0, [TotalKnockout, KnockoutCleave]), // Apotheosis of Yag: melee and two cleaves
 			[21043] = new(false, false, 0, [SilenceOfTheVoid, Vaporize]), // Xenomaster of Yag: melee, a bolt and a nova
 			[21044] = new(false, false, 0, [AidOfYag, HolyRadiance]), // Vivifier of Yag: melee and a holy burst
-			[21034] = new(false, false, 0, [PredatoryTorment]) // Summoned Chill Crawler
+			[21034] = new(false, false, 0, [PredatoryTorment]), // Summoned Chill Crawler
+			[21508] = BlackDragon
 		};
 
 		/// <summary>

@@ -473,6 +473,11 @@ namespace Faolan.GameServer.World
 
 			var chatterDue = zone.Chatter.Advance(deltaSeconds, out _);
 
+			// The map's world boss summoning: its steps are carried out after the tick (WorldSimulation.TickZone). Its
+			// boss has left the world once its corpse has faded out.
+			if (zone.WorldBoss is { } worldBoss)
+				worldBoss.Advance(deltaSeconds, worldBoss.Boss is not { } boss || !zone.TryGet(boss, out _));
+
 			foreach (var entity in zone.Entities)
 			{
 				if (entity.IsLoot)
@@ -549,6 +554,7 @@ namespace Faolan.GameServer.World
 					{
 						entity.MinionsSummoned = false; // a new life calls its minions afresh, with every cast ready
 						entity.CastCooldowns.Clear();
+						entity.CastsMade.Clear();
 						entity.CastGapRemaining = 0;
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcRespawned));
 					}
@@ -1118,7 +1124,7 @@ namespace Faolan.GameServer.World
 				// after the pull, not the moment it engages. A cast still cooling from the last fight keeps its clock.
 				if (inCombat && e.Kit is { } kit)
 					foreach (var cast in kit.Casts)
-						e.CastCooldowns.TryAdd(cast.SpellBaseId, cast.FirstSeconds);
+						e.CastCooldowns.TryAdd(cast, cast.FirstSeconds);
 
 				// A raid boss's pull starts its fight and its pull line. The fight ending with the boss alive - the raid
 				// dead or led off - takes its adds away and puts every cast back on its opener, so the next pull plays
@@ -1134,6 +1140,7 @@ namespace Faolan.GameServer.World
 					{
 						e.BossFight = null;
 						e.CastCooldowns.Clear();
+						e.CastsMade.Clear();
 						if (bossScript.WipeLine is { } wipeLine)
 							QueueBossStep(e, new BossStep.Speak(wipeLine));
 						QueueBossStep(e, new BossStep.Reset());
@@ -1274,8 +1281,8 @@ namespace Faolan.GameServer.World
 				var overdue = double.MaxValue;
 				foreach (var cast in kit.Casts)
 				{
-					var cooldown = e.CastCooldowns.GetValueOrDefault(cast.SpellBaseId);
-					if (cooldown > 0 || targetDistance > CastReach(cast) || cooldown >= overdue)
+					var cooldown = e.CastCooldowns.GetValueOrDefault(cast);
+					if (cooldown > 0 || targetDistance > CastReach(cast) || cooldown >= overdue || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast))
 						continue;
 
 					next = cast;
@@ -1285,7 +1292,8 @@ namespace Faolan.GameServer.World
 				if (next == null)
 					return false;
 
-				e.CastCooldowns[next.SpellBaseId] = next.CycleSeconds;
+				e.CastCooldowns[next] = next.CycleSeconds;
+				e.CastsMade[next] = e.CastsMade.GetValueOrDefault(next) + 1;
 				e.CastGapRemaining = kit.CastGapSeconds;
 				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, next) { SecondsToLand = next.CastSeconds };
 				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));

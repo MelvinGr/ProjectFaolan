@@ -124,6 +124,23 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public List<WorldBossStep> WorldBossSteps { get; } = [];
+
+		public Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
+		{
+			WorldBossSteps.Add(step);
+			return Task.CompletedTask;
+		}
+
+		/// <summary>The NPCs whose death a creature's spell caused, in order.</summary>
+		public List<uint> NpcDeaths { get; } = [];
+
+		public Task BroadcastNpcDeath(WorldEntity npc)
+		{
+			NpcDeaths.Add(npc.Handle);
+			return Task.CompletedTask;
+		}
+
 		public Task SummonMinions(WorldEntity summoner, WorldEntity target)
 		{
 			Summons.Add((summoner.Handle, target.Handle));

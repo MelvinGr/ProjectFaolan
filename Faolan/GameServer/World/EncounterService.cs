@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
@@ -308,6 +309,106 @@ namespace Faolan.GameServer.World
 			_logger.LogInformation("Summon: {Name} called {Count} {Minion} on map {Map}.", summoner.Name, summon.Count, type.Name, zone.MapId);
 		}
 
+		/// <summary>Carries out one step of a world boss's summoning (<see cref="WorldBossRun" />).</summary>
+		public async Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
+		{
+			var worldBoss = run.Event;
+			switch (step)
+			{
+				case WorldBossStep.SpawnHeralds:
+					await SpawnHeralds(zone, run);
+					break;
+				case WorldBossStep.HeraldsIntro:
+					foreach (var herald in LivingHeralds(zone, run))
+						await BroadcastBehavior(zone, herald, BehaviorId.BccAction, worldBoss.HeraldIntroAction);
+					break;
+				case WorldBossStep.Ritual:
+					foreach (var herald in LivingHeralds(zone, run))
+						await BroadcastBehavior(zone, herald, BehaviorId.Emote, worldBoss.RitualEmote);
+					break;
+				case WorldBossStep.SpawnBoss:
+					await SpawnWorldBoss(zone, run);
+					break;
+				case WorldBossStep.BossIntro when run.Boss is { } handle && zone.TryGet(handle, out var boss) && !boss.IsDead:
+					await BroadcastBehavior(zone, boss, BehaviorId.BccAction, worldBoss.BossIntroAction);
+					break;
+			}
+		}
+
+		/// <summary>
+		///     The heralds on their spots, each built from its type as it stands (the Dragon Cultists are neutral). A herald
+		///     the last summoning left standing goes first, so a summoning never doubles them.
+		/// </summary>
+		private async Task SpawnHeralds(Zone zone, WorldBossRun run)
+		{
+			foreach (var leftover in LivingHeralds(zone, run).ToList())
+			{
+				await _broadcastDespawn(leftover);
+				_sim.World.Remove(leftover);
+			}
+
+			run.Heralds.Clear();
+			foreach (var placement in run.Event.Heralds)
+			{
+				var type = await _database.GetNpcByTemplateId(placement.TemplateId);
+				if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+				{
+					_logger.LogWarning("World boss: {Boss}'s herald type {Type} has no usable stat core - not spawned.", run.Event.Name, placement.TemplateId);
+					continue;
+				}
+
+				var herald = await BuildFromType(zone, type, health, level, placement.Position, placement.Rotation, false);
+				zone.Add(herald);
+				run.Heralds.Add(herald.Handle);
+			}
+
+			_logger.LogInformation("World boss: {Count} herald(s) begin summoning the {Boss} on map {Map}.", run.Heralds.Count, run.Event.Name, zone.MapId);
+		}
+
+		/// <summary>The boss lands on its spot, hostile, and its heralds become the first its flames strike.</summary>
+		private async Task SpawnWorldBoss(Zone zone, WorldBossRun run)
+		{
+			var placement = run.Event.Boss;
+			var type = await _database.GetNpcByTemplateId(placement.TemplateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				// The run then finds no boss in the world and waits out its interval again.
+				_logger.LogWarning("World boss: the {Boss}'s type {Type} has no usable stat core - not spawned.", run.Event.Name, placement.TemplateId);
+				return;
+			}
+
+			var boss = await BuildFromType(zone, type, health, level, placement.Position, placement.Rotation, true);
+			zone.Add(boss);
+			run.Boss = boss.Handle;
+			foreach (var herald in LivingHeralds(zone, run))
+				herald.RitualFor = boss.Handle;
+
+			_logger.LogInformation("World boss: the {Boss} 0x{Handle:X8} arrives on map {Map}.", run.Event.Name, boss.Handle, zone.MapId);
+		}
+
+		private static IEnumerable<WorldEntity> LivingHeralds(Zone zone, WorldBossRun run)
+		{
+			foreach (var handle in run.Heralds)
+			{
+				if (zone.TryGet(handle, out var herald) && !herald.IsDead)
+					yield return herald;
+			}
+		}
+
+		/// <summary>
+		///     A scripted behaviour to everyone who has been sent the NPC. It goes out a fraction of a second after the
+		///     spawn, as retail's does, so a viewer that has the spawn but has not yet built it still plays it.
+		/// </summary>
+		private static async Task BroadcastBehavior(Zone zone, WorldEntity npc, BehaviorId behavior, uint actionId)
+		{
+			var record = BehaviorControlCenterCodec.Build(BehaviorAnimations.ScriptedBehavior(npc.Handle, behavior, actionId, npc.NextBehaviorPhase()));
+			foreach (var viewer in zone.PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client != null && viewer.Knowledge.Known.Contains(npc.Handle))
+					await WorldIir.Send(viewer.Client, record);
+			}
+		}
+
 		/// <summary>Carries out one step of a raid boss's script (<see cref="BossScript" />).</summary>
 		public async Task RunBossStep(WorldEntity boss, BossStep step)
 		{
@@ -444,7 +545,16 @@ namespace Faolan.GameServer.World
 		/// <summary>
 		///     A hostile NPC built whole from its type, as an ambusher or a summoned minion is: no placement, no respawn.
 		/// </summary>
-		private async Task<WorldEntity> BuildHostileFromType(Zone zone, NpcTemplate type, uint health, uint level, Vector3 position, Quaternion rotation)
+		private Task<WorldEntity> BuildHostileFromType(Zone zone, NpcTemplate type, uint health, uint level, Vector3 position, Quaternion rotation)
+		{
+			return BuildFromType(zone, type, health, level, position, rotation, true);
+		}
+
+		/// <summary>
+		///     An NPC built whole from its type: no placement, no respawn. Hostile, it attacks on arrival; otherwise it
+		///     keeps the disposition its type states.
+		/// </summary>
+		private async Task<WorldEntity> BuildFromType(Zone zone, NpcTemplate type, uint health, uint level, Vector3 position, Quaternion rotation, bool hostile)
 		{
 			var handle = _handles.Next();
 			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, type.Name, VitalsFromWireHealth(health, type.StatCore), type.TemplateId);
@@ -455,8 +565,10 @@ namespace Faolan.GameServer.World
 			// The tier words the kill's experience and AA pay read (KillExperienceRules, AlternateAdvancementRules).
 			entity.NpcType = type.StatCore?.NpcType;
 			entity.NpcFlags = type.StatCore?.NpcFlags;
-			entity.Disposition = WorldEntity.DispositionHostile; // it is there to fight - it attacks on arrival
-			entity.Hostile = true;
+			entity.Disposition = hostile
+				? WorldEntity.DispositionHostile // it is there to fight - it attacks on arrival
+				: type.StatCore?.Disposition ?? WorldEntity.DispositionFriendly;
+			entity.Hostile = entity.Disposition == WorldEntity.DispositionHostile;
 			entity.LootContainer = type.LootContainerTemplateId;
 			entity.SpawnBody = NpcSpawnBuilder.BuildFromType(type, handle, position, rotation, zone.PlayfieldToken,
 				normalsetOverride: zone.IsEpic ? EpicDecorations.NormalsetFor(type.StatCore) : null);
