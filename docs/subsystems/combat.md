@@ -3179,15 +3179,29 @@ The operator is `MustHavePassiveAbilityRunning` (91), whose operand is a **spell
 rank below it. A debuff ladder states the same gate with operator **94** behind the target selector 18: the
 Demonologist's `Incinerate` (carrier 1148652) climbs stacks 1-5 on the mob, each requiring the stack below. 94 is
 unnamed in the client; all 73 of its sightings in the spell-element criteria follow selector 18 and every one of
-its 38 values is a spell, so `CriteriaEvaluator.SpellRunningOperator` reads it as 91 does. Unevaluated, every first
-cast went straight to stack 5.
+its 38 values is a spell, so `CriteriaEvaluator.SpellRunningOperator` reads it as "the subject carries this spell".
+Unevaluated, every first cast went straight to stack 5.
 [V3: RankTableLadderTests.Incinerate_ClimbsOneStackPerCast]
 
+**94 is per caster; 91 is not.** Over the corpus timelines, a 94-gated rung landing ends the same player's other
+rung of its ladder on that target 1219 times and keeps it never, but ends another player's rung only 76 times and
+keeps it 1841 times; a 91-gated rung ends a rung from anyone else 2278 times against 1. So 94 reads "the subject
+carries this spell **from me**": a player with no Incinerate on a mob lands stack 1 beside another player's stack
+(Spicytruffle_mage-demonologist_login_level80_a fr54235, the other stack 5 up until fr54388). A ladder linked by 94
+(`RankLadders.IsPerCaster`) reads its gates from the caster's own rungs and ends only those. Two players on the
+*same* rung still share one entry, because a mob's `ActiveBuffs` is keyed by spell id.
+[V3: RankLadderCasterTests.AnotherCastersStack_StaysUp_AndMineStartsAtOne]
+
 The gates read what the subject carried **when the landing began** (`SpellChainWalk.RunningAtStart`), not what the
-walk has put there so far: `Fires of Gehenna (Rank 1)` lands `Incinerate (1)` as its own effect spell and then
-chains the ladder, which read live would see its own stack 1 and climb to 2 on the first cast. A rung that lands
-ends every other rung of its ladder (`RankLadders.RungsBeside`) the subject carries, on a mob as on the player, so a mob at
-stack 5 carries one Incinerate and one splash aura rather than five. Read in the order the record stores them — highest rank first — and taking the first that passes,
+walk has put there so far, and a rung that lands ends every other rung of its ladder (`RankLadders.RungsBeside`)
+that was up then, on a mob as on the player, so a mob at stack 5 carries one Incinerate and one splash aura rather
+than five. A rung the same walk has applied stays: `Weakened Protection` (3803427) lands 3803428 and then 3803449
+of one ladder, and retail lets 3803428 run its full 1 s (4490 of 4524 landings end 0.3 to 1.5 s later).
+[V3: RankLadderCasterTests.ARungThisWalkLanded_IsNotEndedByTheNext]
+A castable whose chain climbs a ladder its own effect spell is a rung of leaves that rung to the ladder:
+`Fires of Gehenna (Rank 1)` names `Incinerate (1)` as its effect and chains the ladder, and retail never sends a
+stray stack 1 beside the climb (xxx_mage-demo_login_play_beach-to-enter-tortage_city fr4783: end (2), apply (3)).
+[V3: RankLadderCasterTests.MyStack_ClimbsByOne_WithNoStrayFirstStack] Read in the order the record stores them — highest rank first — and taking the first that passes,
 the table is a **one-rank-per-proc upgrade ladder**: nothing running gives rank 1, rank 5 running gives rank 6.
 
 **The top edge ORs in itself, and nothing else in the table does.** That single asymmetry is what makes a

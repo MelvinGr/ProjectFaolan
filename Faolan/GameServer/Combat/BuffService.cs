@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -55,6 +56,12 @@ namespace Faolan.GameServer.Combat
 
 		// The `CastNano` chain edges - "when this spell lands, also run X".
 		private readonly SpellAreaCatalog _spellAreas;
+
+		/// <summary>How many chain edges <see cref="ChainClimbsLadderOf" /> follows: Fires of Gehenna's ladder is one edge down.</summary>
+		private const int LadderSearchDepth = 3;
+
+		/// <summary><see cref="ChainClimbsLadderOf" />'s answers, which depend on the catalog alone.</summary>
+		private readonly ConcurrentDictionary<(uint Carrier, uint Spell), bool> _climbsLadder = new();
 		private readonly WorldSimulation _sim;
 
 		// The registry of buffs on mobs, which the world tick expires and a kill ends.
@@ -153,6 +160,17 @@ namespace Faolan.GameServer.Combat
 			// would build a zero-duration record that renders no icon and tracks no buff.
 			if (spell is { DurationMs: 0, EffectSpell: > 0 } && await _catalog.GetSpell(spell.EffectSpell) is { } effect)
 			{
+				// A castable whose chain climbs a ladder its own effect spell is a rung of leaves the rung to the ladder.
+				// `Fires of Gehenna (Rank 1)` names `Incinerate (1)` as its effect and chains the Incinerate ladder
+				// (1148652); retail never sends a stray stack 1 beside the climb (xxx_mage-demo_login_play_beach-to-enter-
+				// tortage_city fr4783: end (2), apply (3), nothing else).
+				if (await ChainClimbsLadderOf(spell.Id, effect.Id))
+				{
+					_logger.LogDebug("Cast {Cast} ('{Name}') chains a ladder its effect spell {Effect} is a rung of; the ladder picks the rung.", spell.Id, spell.Name, effect.Id);
+					await ApplyChainedSpells(client, applyTo, applyFrom, spell.Id, chain);
+					return;
+				}
+
 				var effectWireId = effect.Id << 8;
 				_logger.LogInformation("Cast {Cast} ('{Name}') carries no effect of its own; applying its effect spell {Effect} ('{EffectName}').", spell.Id, spell.Name, effect.Id, effect.Name);
 				await SendMagicBuffIir(client, applyTo, applyFrom, effectWireId, MagicBuffDatas.ApplyNow(effect.Id, effect.DurationMs / 10, CasterLevel(client), CasterIsPlayer(client, applyFrom)));
@@ -772,20 +790,27 @@ namespace Faolan.GameServer.Combat
 		///     The subject is the player or a mob alike. A debuff ladder climbs on its victim - Incinerate's five stacks
 		///     on the mob - and left in place each rank below keeps its own countdown, damage-over-time and splash aura,
 		///     so a mob at stack 5 burned and splashed for all five at once. Every other rung goes, not only the one the
-		///     gates name: a castable can land rung 1 as its own effect spell beside the rung its chain selects
-		///     (Fires of Gehenna Rank 1 lands Incinerate (1) and chains the Incinerate ladder), and that stray rank is
-		///     named by no gate of the rung landing.
+		///     gates name: over the corpus timelines a landing rung ends the subject's other rungs of its ladder 15,203
+		///     times against 55. On a per-caster (operator 94) ladder that is the caster's own rungs only, and on any
+		///     ladder only rungs up when the landing began.
 		/// </remarks>
+		/// <param name="caster">
+		///     For a per-caster (operator 94) ladder, the caster whose rungs alone are ended; null ends a rung whoever cast it.
+		/// </param>
 		/// <param name="rungs">The targets of the landing edge's own ladder (<see cref="RankLadders.RungsBeside" />).</param>
-		private async Task EndReplacedRungs(INetworkClient client, uint applyTo, uint landing, IReadOnlySet<uint> rungs)
+		/// <param name="before">
+		///     The walk's <see cref="SpellChainWalk.RunningAtStart" />: only a rung up when the landing began is ended, never
+		///     one this walk has applied. Null leaves that filter off.
+		/// </param>
+		private async Task EndReplacedRungs(INetworkClient client, uint applyTo, uint? caster, uint landing, IReadOnlySet<uint> rungs,
+			IReadOnlyDictionary<uint, uint>? before)
 		{
 			if (SubjectEntity(client, applyTo) is not { } subject)
 				return;
 
-			foreach (var wireId in subject.ActiveBuffs.Keys.ToArray())
+			foreach (var (wireId, buff) in subject.ActiveBuffs.ToArray())
 			{
-				var spellBase = wireId >> 8;
-				if (spellBase == landing || !rungs.Contains(spellBase))
+				if (!IsReplacedRung(wireId, buff.CasterHandle, caster, landing, rungs, before))
 					continue;
 
 				// The player's own registry is removed from inside SendBuffRemoval as well; a mob's entry is the world
@@ -809,13 +834,67 @@ namespace Faolan.GameServer.Combat
 				.Distinct();
 		}
 
-		// The spell bases the subject carries right now, for a walk's RunningAtStart. Null when the subject does not
-		// resolve, so the gates fall back to reading the live registry (which then answers false for it too).
-		private IReadOnlySet<uint>? RunningOn(INetworkClient client, uint handle)
+		/// <summary>
+		///     Whether a landing rung ends the subject's buff <paramref name="wireId" />: another rung of the same ladder,
+		///     up when the landing began, and for a per-caster ladder cast by <paramref name="caster" />.
+		/// </summary>
+		internal static bool IsReplacedRung(uint wireId, uint buffCaster, uint? caster, uint landing, IReadOnlySet<uint> rungs,
+			IReadOnlyDictionary<uint, uint>? before)
+		{
+			var spellBase = wireId >> 8;
+			return spellBase != landing
+			       && rungs.Contains(spellBase)
+			       && (before == null || before.ContainsKey(wireId))
+			       && (caster == null || buffCaster == caster);
+		}
+
+		// What the subject carries right now, wire id to caster handle, for a walk's RunningAtStart. Null when the subject
+		// does not resolve, so the gates fall back to reading the live registry (which then answers false for it too).
+		private IReadOnlyDictionary<uint, uint>? RunningOn(INetworkClient client, uint handle)
 		{
 			return SubjectEntity(client, handle) is { } subject
-				? subject.ActiveBuffs.Keys.Select(id => id >> 8).ToHashSet()
+				? subject.ActiveBuffs.ToDictionary(b => b.Key, b => b.Value.CasterHandle)
 				: null;
+		}
+
+		/// <summary>
+		///     Whether a ladder reachable through <paramref name="carrierBase" />'s chain, within a few edges, has
+		///     <paramref name="spellBase" /> as a rung.
+		/// </summary>
+		private async Task<bool> ChainClimbsLadderOf(uint carrierBase, uint spellBase)
+		{
+			if (_climbsLadder.TryGetValue((carrierBase, spellBase), out var known))
+				return known;
+
+			var found = false;
+			var visited = new HashSet<uint> { carrierBase };
+			var frontier = new List<uint> { carrierBase };
+			for (var depth = 0; depth < LadderSearchDepth && frontier.Count > 0 && !found; depth++)
+			{
+				var next = new List<uint>();
+				foreach (var node in frontier)
+				{
+					var links = await _spellAreas.ChainedSpells(node);
+					var runs = new List<(uint Target, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)>(links.Count);
+					foreach (var link in links)
+						runs.Add((link.EffectSpellId, await _spellAreas.CriteriaFor(link)));
+
+					var ladders = new RankLadders(runs);
+					for (var edge = 0; edge < links.Count; edge++)
+					{
+						if (ladders.IsRung(edge) && links[edge].EffectSpellId == spellBase)
+							found = true;
+
+						if (visited.Add(links[edge].EffectSpellId))
+							next.Add(links[edge].EffectSpellId);
+					}
+				}
+
+				frontier = next;
+			}
+
+			_climbsLadder[(carrierBase, spellBase)] = found;
+			return found;
 		}
 
 		/// <summary>
@@ -872,7 +951,8 @@ namespace Faolan.GameServer.Combat
 				// proc'd it.
 				var conditions = runs[edge].Run;
 				var unevaluated = 0;
-				if (conditions.Count > 0 && !CriteriaEvaluator.Permits(conditions, SubjectStat, SubjectStat, out unevaluated, HasRunning, subject is { IsPlayer: true } ? HasFeat : null))
+				if (conditions.Count > 0 && !CriteriaEvaluator.Permits(conditions, SubjectStat, SubjectStat, out unevaluated, HasRunning, subject is { IsPlayer: true } ? HasFeat : null,
+					    hasOwnRunning: HasOwnRunning))
 				{
 					_logger.LogDebug("Spell {Carrier}'s edge to {Chained} is gated by {Count} criteria that do not hold on 0x{Target:X8} - not applied.",
 						carrierBase, link.EffectSpellId, conditions.Count, applyTo);
@@ -897,7 +977,8 @@ namespace Faolan.GameServer.Combat
 				// (Captchabarb_rogue-barbarian_login_level15-17 fr3930, fr3974). Outside a ladder a
 				// MustHavePassiveAbilityRunning gate is a precondition, and the spell it names stays running.
 				if (ladders.IsRung(edge))
-					await EndReplacedRungs(client, applyTo, link.EffectSpellId, ladders.RungsBeside(edge));
+					await EndReplacedRungs(client, applyTo, ladders.IsPerCaster(edge) ? applyFrom : null, link.EffectSpellId, ladders.RungsBeside(edge),
+						chain.RunningAtStart);
 
 				_logger.LogDebug("Spell {Carrier} chains {Chained} onto 0x{Target:X8}.", carrierBase, link.EffectSpellId, applyTo);
 				await ApplySpell(client, applyTo, applyFrom, link.EffectSpellId << 8, chain);
@@ -922,19 +1003,22 @@ namespace Faolan.GameServer.Combat
 			// where letting the condition through unevaluated would put the whole ladder back on arrival order.
 			bool HasRunning(uint spellBase)
 			{
+				return Carries(spellBase, null);
+			}
+
+			// Operator 94's question: the subject carries the spell from this caster (CriteriaEvaluator.SpellRunningOperator).
+			bool HasOwnRunning(uint spellBase)
+			{
+				return Carries(spellBase, applyFrom);
+			}
+
+			// Read from the walk's snapshot where there is one, so a rung this walk has landed does not count.
+			bool Carries(uint spellBase, uint? caster)
+			{
 				if (chain.RunningAtStart is { } before)
-					return before.Contains(spellBase);
+					return before.Any(b => b.Key >> 8 == spellBase && (caster == null || b.Value == caster));
 
-				if (subject == null)
-					return false;
-
-				foreach (var wireId in subject.ActiveBuffs.Keys)
-				{
-					if (wireId >> 8 == spellBase)
-						return true;
-				}
-
-				return false;
+				return subject != null && subject.ActiveBuffs.Any(b => b.Key >> 8 == spellBase && (caster == null || b.Value.CasterHandle == caster));
 			}
 
 			// The subject's sheet for the comparison operators, on the same null-means-unevaluated contract
