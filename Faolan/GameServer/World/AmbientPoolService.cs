@@ -63,7 +63,11 @@ namespace Faolan.GameServer.World
 		///     Build this zone's pools from its resolved spawn areas and fill each to its <c>MaxCount</c>. Nothing is
 		///     streamed: this runs on first entry to the zone, before anyone is watching it.
 		/// </summary>
-		public async Task LoadAsync(uint mapId, uint instanceId, Zone zone)
+		/// <param name="fillOnce">
+		///     The map's creatures stay dead (<c>Map.NpcsStayDead</c>): the pools are filled now and never registered for
+		///     <see cref="Replenish" />, so a killed member is not replaced.
+		/// </param>
+		public async Task LoadAsync(uint mapId, uint instanceId, Zone zone, bool fillOnce = false)
 		{
 			var clock = System.Diagnostics.Stopwatch.StartNew();
 			var areas = await _database.GetResolvedSpawnAreas(mapId);
@@ -115,7 +119,8 @@ namespace Faolan.GameServer.World
 				}
 			}
 
-			_pools[(mapId, instanceId)] = pools;
+			if (!fillOnce)
+				_pools[(mapId, instanceId)] = pools;
 			if (spawned > 0)
 				_logger.LogInformation("World: +{Count} ambient NPC(s) across {Pools} spawn-area pool(s) on map {Map} in {Ms} ms.", spawned, pools.Count, mapId, clock.ElapsedMilliseconds);
 		}

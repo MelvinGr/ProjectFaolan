@@ -144,6 +144,9 @@ namespace Faolan.GameServer.World
 				.Concat(CreatureKits.SummonedTemplateIds)
 				.ToHashSet();
 			var zone = _sim.World.ZoneFor(mapId, instanceId);
+			// Whether a kill here is for good (the Tortage beach): every placement then fades after death instead of
+			// reviving, and the ambient pools are filled once and not replenished.
+			var staysDead = (await _world.GetMap(mapId))?.NpcsStayDead == true;
 
 			// The map's RDB spawn areas, so each NPC carries its area label ready for the live .togglenpcgroup toggle.
 			// Computed at load - a cheap query stored as a string - so the toggle is instant and also catches NPCs that
@@ -250,7 +253,7 @@ namespace Faolan.GameServer.World
 				// despawns after death instead of reviving, while his loot bag - the quest key - is a separate entity
 				// and still drops. This is not implied by the visibility gate: a quest-only target on a repeatable
 				// quest is gated and must come back.
-				if (_storyKillTargets.Contains(npc.NpcTemplateId))
+				if (staysDead || _storyKillTargets.Contains(npc.NpcTemplateId))
 					entity.Route.NoRespawn = true;
 
 				// Attach this NPC's captured route, linked by exact spawn position, replaying the captured MoveTask
@@ -451,7 +454,7 @@ namespace Faolan.GameServer.World
 
 			BindFormationFollowers(zone, followers);
 
-			await _ambient.LoadAsync(mapId, instanceId, zone);
+			await _ambient.LoadAsync(mapId, instanceId, zone, staysDead);
 
 			_logger.LogInformation("World: loaded {Count} NPC(s) into map {Map} instance 0x{Instance:X8} ({Raw} DB rows, no runtime dedup) in {Ms} ms.", zone.Count, mapId, instanceId, npcs.Length, clock.ElapsedMilliseconds);
 			if (unpaced > 0)

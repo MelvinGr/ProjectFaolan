@@ -150,6 +150,11 @@ A linked spawn is a member of that area's POOL: it renders with its captured
 appearance, the pool owns its respawn, and it counts toward `MaxCount` so the pool tops up only the deficit. That
 is what stops a captured NPC and an ambient one of the same creature standing in the same spot.
 
+On a map flagged `Map.NpcsStayDead` the pools are filled once when the zone loads and never topped up, and every
+placed spawn fades after death instead of respawning. Tortage Island (4010), the solo beach, is the one such map:
+across seven retail captures about 246 kills there were never followed by a new entity at the dead one's spot,
+while the same scan on City of Tortage (4020) finds the Brutal and Tortage Pirates returning at 0.0 u.
+
 **Two things it deliberately does NOT do**:
 
 * **It does not SNAP.** Nothing rewrites a captured position onto the RDB point. The captured coordinate is
