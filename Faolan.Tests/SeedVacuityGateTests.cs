@@ -42,6 +42,7 @@ namespace Faolan.Tests
 			["StackingGrantTests.cs"] = "seeds its own Character and the stacks in its bag, then grants onto them",
 			["QuestSpentItemTests.cs"] = "seeds its own Character, quest and quest-bag items, then completes the quest",
 			["CharacterEquipmentStatSlotsTests.cs"] = "seeds its own character and equips it",
+			["PassiveSpellCatalogTests.cs"] = "seeds its own character and the spells it knows, then reads the catalog's passives",
 			["WeaponSetSwapTests.cs"] = "seeds its own character and its two weapon sets, then swaps them",
 			["EquippedStatItemsDuplicateTests.cs"] = "seeds its own character and equips it",
 			["SocketedGemStatsTests.cs"] = "seeds its own character and sockets a gem into its item",

@@ -140,7 +140,8 @@ data comes from.
 
   The same two kinds appear on **spell** records too, and the spell-sourced half is `SpellSpellStatModifier`
   — one mechanism with two sources, sharing this parser and the `SpellModifierService` consumer. See
-  [spell-stat-effects.md](../rdb/spell-stat-effects.md).
+  [spell-stat-effects.md](../rdb/spell-stat-effects.md). The spell half keeps each element's criteria (`SpellSpellStatModifierCriterion`), because a passive states one
+  row per feat rank and only its `HasFeat` / `HasNotFeat` gates say which rank's row applies (`Ring of Fire`).
   | `FeatSpellGrant` | 53019 | 1,510 | a spell the feat teaches |
 
   All three resolve completely against the shipped catalogs — 1,510/1,510 grants and 485/485 line targets and

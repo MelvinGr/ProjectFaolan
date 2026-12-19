@@ -66,6 +66,7 @@ namespace Faolan.Core.Database.Repositories
 		Task<SpellProc[]> GetSpellProcs();
 		Task<SpellAreaEffectCriterion[]> GetSpellAreaEffectCriteria();
 		Task<SpellSpellStatModifier[]> GetSpellStatModifiers();
+		Task<SpellSpellStatModifierCriterion[]> GetSpellStatModifierCriteria();
 		Task<(uint Line, uint SpellId)[]> GetSpellLineMembers();
 		Task<SpellStatEffect[]> GetSpellStatEffects();
 		Task<ILookup<(uint SpellId, uint Sequence), SpellStatEffectCriterion>> GetSpellStatEffectCriteria();
@@ -615,6 +616,14 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.SpellSpellStatModifiers.AsNoTracking().OrderBy(m => m.SpellId).ThenBy(m => m.Sequence).ToArrayAsync();
+		}
+
+		/// <summary>The conditions on those modifiers, in wire order - read whole beside them, for the same cache.</summary>
+		public async Task<SpellSpellStatModifierCriterion[]> GetSpellStatModifierCriteria()
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.SpellSpellStatModifierCriteria.AsNoTracking()
+				.OrderBy(c => c.SpellId).ThenBy(c => c.Sequence).ThenBy(c => c.Pos).ToArrayAsync();
 		}
 
 		/// <summary>

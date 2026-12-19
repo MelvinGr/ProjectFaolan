@@ -952,7 +952,7 @@ namespace Faolan.GameServer.Combat
 				var conditions = runs[edge].Run;
 				var unevaluated = 0;
 				if (conditions.Count > 0 && !CriteriaEvaluator.Permits(conditions, SubjectStat, SubjectStat, out unevaluated, HasRunning, subject is { IsPlayer: true } ? HasFeat : null,
-					    HasOwnRunning))
+					    hasOwnRunning: HasOwnRunning))
 				{
 					_logger.LogDebug("Spell {Carrier}'s edge to {Chained} is gated by {Count} criteria that do not hold on 0x{Target:X8} - not applied.",
 						carrierBase, link.EffectSpellId, conditions.Count, applyTo);

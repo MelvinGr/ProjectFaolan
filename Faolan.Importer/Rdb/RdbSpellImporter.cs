@@ -790,10 +790,16 @@ namespace Faolan.Importer.Rdb
 			// the spell-scoped stat modifiers, on the same delete-then-insert scoped to every record parsed and
 			// for the same reason - keying the delete off the RESULTS would let a spell whose modifier list becomes
 			// empty keep its old rows for ever.
+			// Their criteria go explicitly, for the reason the effect criteria above do: a delete-then-add of one key
+			// collapses to an UPDATE, and the FK cascade never fires.
+			var staleModCriteria = await db.SpellSpellStatModifierCriteria.Where(c => affected.Contains(c.SpellId)).ToListAsync();
+			if (staleModCriteria.Count > 0)
+				db.SpellSpellStatModifierCriteria.RemoveRange(staleModCriteria);
 			var staleMods = await db.SpellSpellStatModifiers.Where(m => affected.Contains(m.SpellId)).ToListAsync();
 			if (staleMods.Count > 0)
 				db.SpellSpellStatModifiers.RemoveRange(staleMods);
 			var spellModRows = 0;
+			var pendingModCriteria = new List<SpellSpellStatModifierCriterion>();
 			foreach (var (carrierId, list) in spellStatModifiers)
 				for (var i = 0; i < list.Count; i++)
 				{
@@ -812,6 +818,22 @@ namespace Faolan.Importer.Rdb
 						EffectKind = list[i].Kind
 					});
 					spellModRows++;
+
+					// A passive's per-rank rows are told apart only by these (`Ring of Fire`: HasFeat rank n, HasNotFeat
+					// rank n+1). Collected and written after the modifiers, like the effect criteria.
+					var run = list[i].Criteria ?? [];
+					for (var c = 0; c < run.Count; c++)
+					{
+						pendingModCriteria.Add(new SpellSpellStatModifierCriterion
+						{
+							SpellId = carrierId,
+							Sequence = i,
+							Pos = (uint)c,
+							CriterionId = run[c].Id,
+							Value = run[c].Value,
+							Operator = run[c].Operator
+						});
+					}
 				}
 			var areaRows = 0;
 			var chainRows = 0;
@@ -966,7 +988,9 @@ namespace Faolan.Importer.Rdb
 			// The effects now exist, so their conditions can reference them.
 			db.SpellStatEffectCriteria.AddRange(pendingCriteria);
 			db.SpellAreaEffectCriteria.AddRange(pendingAreaCriteria);
+			db.SpellSpellStatModifierCriteria.AddRange(pendingModCriteria);
 			await db.SaveChangesAsync();
+			logger?.LogInformation("RdbSpellImporter: {Rows} spell stat-modifier CRITERIA.", pendingModCriteria.Count);
 			var criterionRows = pendingCriteria.Count;
 			var areaCriterionRows = pendingAreaCriteria.Count;
 

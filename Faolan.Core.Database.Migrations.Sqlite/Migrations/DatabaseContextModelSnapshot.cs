@@ -15,7 +15,7 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
         // If you encounter a merge conflict in the line below, it means you need to
         // discard one of the migration branches and recreate its migrations on top of
         // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-        public override string LastMigrationId => "20261219012751_MapNpcsStayDead";
+        public override string LastMigrationId => "20261219070640_SpellStatModifierCriteria";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -4332,6 +4332,31 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.ToTable("SpellSpellStatModifiers");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellSpellStatModifierCriterion", b =>
+                {
+                    b.Property<uint>("SpellId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Pos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("CriterionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Operator")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Value")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SpellId", "Sequence", "Pos");
+
+                    b.ToTable("SpellSpellStatModifierCriteria");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.SpellStatEffect", b =>
                 {
                     b.Property<uint>("SpellId")
@@ -6573,6 +6598,17 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .IsRequired();
 
                     b.Navigation("Spell");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellSpellStatModifierCriterion", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.SpellSpellStatModifier", "Modifier")
+                        .WithMany()
+                        .HasForeignKey("SpellId", "Sequence")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Modifier");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.SpellStatEffect", b =>

@@ -139,6 +139,8 @@ namespace Faolan.Core.Database
 		DbSet<SpellAreaEffect> SpellAreaEffects { get; }
 		DbSet<SpellProc> SpellProcs { get; }
 		DbSet<SpellSpellStatModifier> SpellSpellStatModifiers { get; }
+
+		DbSet<SpellSpellStatModifierCriterion> SpellSpellStatModifierCriteria { get; }
 		DbSet<StockPhrase> StockPhrases { get; }
 		DbSet<TradepostListing> TradepostListings { get; }
 		DbSet<WorldObject> WorldObjects { get; }
@@ -275,6 +277,8 @@ namespace Faolan.Core.Database
 		public DbSet<SpellAreaEffect> SpellAreaEffects { get; set; }
 		public DbSet<SpellProc> SpellProcs { get; set; }
 		public DbSet<SpellSpellStatModifier> SpellSpellStatModifiers { get; set; }
+
+		public DbSet<SpellSpellStatModifierCriterion> SpellSpellStatModifierCriteria { get; set; }
 		public DbSet<StockPhrase> StockPhrases { get; set; }
 		public DbSet<TradepostListing> TradepostListings { get; set; }
 		public DbSet<WorldObject> WorldObjects { get; set; }
@@ -400,6 +404,7 @@ namespace Faolan.Core.Database
 			// A criterion belongs to its effect, so a re-harvest that drops the effect drops its conditions with it.
 			modelBuilder.Entity<SpellStatEffect>().HasMany<SpellStatEffectCriterion>().WithOne(c => c.Effect).OnDelete(DeleteBehavior.Cascade);
 			modelBuilder.Entity<SpellAreaEffect>().HasMany<SpellAreaEffectCriterion>().WithOne(c => c.Effect).OnDelete(DeleteBehavior.Cascade);
+			modelBuilder.Entity<SpellSpellStatModifier>().HasMany<SpellSpellStatModifierCriterion>().WithOne(c => c.Modifier).OnDelete(DeleteBehavior.Cascade);
 			modelBuilder.Entity<Spell>().HasMany<SpellAreaEffect>().WithOne(a => a.Spell).OnDelete(DeleteBehavior.Cascade);
 			modelBuilder.Entity<Spell>().HasMany<SpellEffect>().WithOne(e => e.Spell).OnDelete(DeleteBehavior.Cascade);
 
