@@ -232,6 +232,12 @@ namespace Faolan.Core.Rdb
 		public static readonly HashSet<int> TextKeys = [KeyEventString, KeyEventString2];
 
 		/// <summary>
+		///     <c>ConeFormula</c>: the area kind that selects only the arc in front of the source - key 213 the arc in
+		///     degrees, key 11 the radius (<c>docs/rdb/spell-tooltip.md</c>).
+		/// </summary>
+		public const uint ConeFormula = 53259;
+
+		/// <summary>
 		///     The kinds whose <see cref="KeyRadius" /> is a spell's area of effect - the elements that select the
 		///     targets an area spell lands on, and so the one place the client states an AoE's blast radius. Every one
 		///     of them pairs the radius with the thing to apply inside it: <c>KeySpell</c> for the five formula kinds

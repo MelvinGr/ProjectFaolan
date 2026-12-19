@@ -10,7 +10,8 @@ namespace Faolan.GameServer.Combat
 	/// </summary>
 	/// <remarks>
 	///     <para>
-	///         An edge links to another when one of its <c>MustHavePassiveAbilityRunning</c> gates names the other's
+	///         An edge links to another when one of its spell-running gates (<c>MustHavePassiveAbilityRunning</c>, or
+	///         operator 94 for the subject's buffs - <see cref="CriteriaEvaluator.IsSpellRunningGate" />) names the other's
 	///         target (a gate naming the edge's own target, the top rung's refresh, is not a link). A ladder is a
 	///         connected group of linked edges that forms one line: every rung names at most one rung below it, and at
 	///         most one rung above names it. The edges of a ladder are alternatives, of which one lands per walk, and the
@@ -60,7 +61,7 @@ namespace Faolan.GameServer.Combat
 			for (var i = 0; i < count; i++)
 			{
 				var gates = edges[i].Run
-					.Where(c => (CriteriaOperator)c.Operator == CriteriaOperator.MustHavePassiveAbilityRunning)
+					.Where(c => CriteriaEvaluator.IsSpellRunningGate(c.Operator))
 					.Select(c => c.Value)
 					.ToHashSet();
 				for (var j = 0; j < count; j++)
