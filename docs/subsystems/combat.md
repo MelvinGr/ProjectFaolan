@@ -3043,6 +3043,15 @@ the mob, plus a tracked `ActiveBuff` carrying its duration and DoT.
 `onDamaged` as a targeted cast's does, and it names the player as the caster even when the area radiates from an
 infected mob. Sent after the death records, the client was told a corpse took damage after its death pose, and the
 splashed mob stood at 0 health with its hostility gone; named after the emitting mob, it reads as a mob-on-mob hit.
+The same number goes to every other player who can see the victim (`WorldBroadcaster.BroadcastHitToOtherViewers`),
+for every spell and damage-over-time hit, not only area ones. Retail relays it: across the multi-player dumps a
+bystander receives other players' `StatDamageIIR` on NPCs (419 naming another character as caster in one demonologist
+dump), and the client applies its delta to the target's bar itself, so it is the bar as well as the number there.
+
+**A player in an area is a victim when the caster may fight them**, the same `MayFight` rule a targeted hit meets: a
+PvP zone or a minigame opponent, never a groupmate, and never the caster, even when the area radiates from a mob
+they infected. NPCs still need `Hostile`. This holds for the self-centred areas (`ApplySpellArea`, so a channelled
+`Waves of Flame` cone) and the ground blast alike. The effect record itself still lands only on NPCs.
 
 **The second job is worthless without a tick behind it.** `TickBuffExpiry`, `TickDots` and `TickAuras` all
 walk `Players`, so a buff sitting on a mob needs its own tick to expire it, bleed it or emit its areas.

@@ -996,14 +996,29 @@ namespace Faolan.GameServer.Combat
 			//
 			// A cone (`ConeFormula`) is the same circle cut to the arc in front of the source, read off its facing at
 			// this moment, so a channelled cone follows the caster as they turn.
+			//
+			// A player in the area is a victim when the caster may fight them - the same `MayFight` rule a targeted hit
+			// meets (a PvP zone, a minigame opponent, never a groupmate), so Waves of Flame burns an enemy player in
+			// the cone and spares everyone else. The caster is never their own victim, even when the area radiates from
+			// a mob they infected.
 			var facing = CombatTargeting.Facing(source);
-			var inRange = zone
-				.EntitiesInRange(source.Position, radius, sourceHandle)
-				.Where(e => e is { IsPlayer: false, Hostile: true, IsDead: false })
-				.Where(e => coneHalfAngleDegrees is not { } half || CombatTargeting.IsInFrontOf(source.Position, facing, e.Position, half))
-				.Select(e => e.Handle);
+			var victims = new List<uint>();
+			foreach (var e in zone.EntitiesInRange(source.Position, radius, sourceHandle))
+			{
+				if (maxTargets > 0 && victims.Count >= maxTargets)
+					break;
 
-			var victims = (maxTargets > 0 ? inRange.Take((int)maxTargets) : inRange).ToList();
+				if (e.IsDead || e.Handle == player.Handle)
+					continue;
+
+				if (coneHalfAngleDegrees is { } half && !CombatTargeting.IsInFrontOf(source.Position, facing, e.Position, half))
+					continue;
+
+				if (e.IsPlayer ? !await MayFight(client, e) : !e.Hostile)
+					continue;
+
+				victims.Add(e.Handle);
+			}
 
 			// The number rides the damage funnel's onDamaged, as a targeted cast's does, so it lands ahead of the vitals
 			// and death records. Sent after them, the client is told a corpse took damage after its death pose, and the
@@ -1079,13 +1094,17 @@ namespace Faolan.GameServer.Combat
 			// The same gate melee splash uses (CombatTargeting.CleaveTargets) - "vendors standing nearby must never
 			// take splash" applies no less to a blast than to a sword. `Hostile` rather than "not friendly": neutral
 			// (disposition 2) covers 386 templates, 279 of them yellow-name civilians, and a blast dropped in a town
-			// centre must spare them as a swing does. `IsDead` keeps corpses from taking ticks.
-			var victims = _sim
-				.World.ZoneForEntity(player)
-				.EntitiesInRange(target, radius, casterHandle)
-				.Where(e => e is { IsPlayer: false, Hostile: true, IsDead: false })
-				.Select(e => e.Handle)
-				.ToList();
+			// centre must spare them as a swing does. `IsDead` keeps corpses from taking ticks. A player is a victim
+			// when the caster may fight them, as in ApplySpellArea.
+			var victims = new List<uint>();
+			foreach (var e in _sim.World.ZoneForEntity(player).EntitiesInRange(target, radius, casterHandle))
+			{
+				if (e.IsDead || e.Handle == player.Handle)
+					continue;
+
+				if (e.IsPlayer ? await MayFight(client, e) : e.Hostile)
+					victims.Add(e.Handle);
+			}
 
 			// The number goes through onDamaged so it precedes the death records (see ApplySpellArea).
 			foreach (var handle in victims)
@@ -1591,8 +1610,16 @@ namespace Faolan.GameServer.Combat
 		///     this class treats it as one (`GetSpell(spellId)`, `MagicDamageFor(spellId)`). Shifting it again hands the
 		///     client an id it cannot load ("Resource 1040005:14321 does not exist in any available RDB sources"), and
 		///     the spell's own GameActions - the recast setter among them - are lost with it.
+		///     <para>
+		///         The same record goes to every other player who can see the target. Retail relays it: across the
+		///         multi-player dumps a bystander receives other players' spell and DoT StatDamage on NPCs (the
+		///         <c>Spicytruffle</c> demonologist dump carries 419 naming another character as the caster, the
+		///         <c>NecroL80</c> dumps a groupmate's 32-point ticks on a mob). The client applies its delta to the
+		///         target's health itself, so this one record is both the number and the bar on a bystander's screen;
+		///         sent to the caster alone, everyone else saw the mob untouched until it died.
+		///     </para>
 		/// </remarks>
-		private Task SendSpellDamageNumber(INetworkClient client, uint npcHandle, uint casterHandle, int damage, uint spellId)
+		private async Task SendSpellDamageNumber(INetworkClient client, uint npcHandle, uint casterHandle, int damage, uint spellId)
 		{
 			// A PvP target is asked for first, and quietly: ResolveNpcVitals refuses a player entity by design and
 			// reports it as a targeting bug, so going through it for a legal opponent would log an error on every
@@ -1602,9 +1629,15 @@ namespace Faolan.GameServer.Combat
 			// Only ever reached from ApplyNpcDamage's onDamaged, which already resolved the same handle - so a null
 			// here means the target vanished between the hit and its number, and a floating number read off nothing
 			// is worse than none.
-			return vitals == null
-				? Task.CompletedTask
-				: SendStatDamage(client, npcHandle, vitals.Health, -damage, SpellDamageStatId, casterHandle, spellId); // already a base id - see the remarks
+			if (vitals == null)
+				return;
+
+			var record = StatDamageRecord(npcHandle, vitals.Health, -damage, SpellDamageStatId, casterHandle, spellId); // already a base id - see the remarks
+			await SendWorldPacket(client, record);
+
+			var attacker = _sim.PlayerWorldEntity(client);
+			if (attacker != null && _sim.World.ZoneForEntity(attacker).TryGet(npcHandle, out var target))
+				await _outbound.BroadcastHitToOtherViewers(target, attacker, record);
 		}
 
 		// The hit side of a punch: DamageResultIIR + the target's live-vitals application (the retail post-ack pair of
