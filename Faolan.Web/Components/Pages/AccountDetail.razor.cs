@@ -13,6 +13,7 @@ namespace Faolan.Web.Components.Pages
 
 		private bool _isSelf;
 		private string? _notice;
+		private string? _resetLink;
 
 		[Parameter]
 		public int Id { get; set; }
@@ -20,6 +21,17 @@ namespace Faolan.Web.Components.Pages
 		protected override async Task LoadAsync()
 		{
 			await Reload();
+		}
+
+		/// <summary>
+		///     A reset link for the player who cannot get one by mail: no address on file, or no SMTP server set up.
+		/// </summary>
+		private async Task MakeResetLink()
+		{
+			_resetLink = await Resets.CreateLinkAsync((uint)Id, Nav.BaseUri);
+			_notice = _resetLink == null
+				? "Account not found."
+				: null;
 		}
 
 		private async Task ChangeType(ChangeEventArgs e)

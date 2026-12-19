@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.RateLimiting;
 using System.Threading.Tasks;
@@ -6,6 +7,8 @@ using Faolan.Core.Crypt;
 using Faolan.Core.Database.Extensions;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
+using Faolan.Core;
+using Faolan.Core.Cli;
 using Faolan.Core.Enums;
 using Faolan.Core.Helpers;
 using Faolan.Core.Rdb.Assets;
@@ -16,7 +19,9 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -29,6 +34,7 @@ namespace Faolan.Web
 	public class Program
 	{
 		private const string RegisterRateLimit = "register";
+		private const string ForgotRateLimit = "forgot";
 
 		public static int Main(string[] args)
 		{
@@ -73,6 +79,23 @@ namespace Faolan.Web
 			// In-game mail (read/compose) directly against the shared Mail table.
 			builder.Services.AddScoped<MailService>();
 
+			// Password resets: signed links, the SMTP mail that carries them, and the password change itself.
+			builder.Services.AddSingleton<PasswordResetService>();
+
+			// The keys that sign the auth cookie and the reset links. Kept in Web:KeysDir when it is set (relative to
+			// faolan.json, like the database), so a restart or a recreated container does not sign everyone out and
+			// spend every link in flight.
+			var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Faolan.Web");
+			if (builder.Configuration.WebKeysDir is { Length: > 0 } keysDir)
+				dataProtection.PersistKeysToFileSystem(new DirectoryInfo(Path.GetFullPath(keysDir, Global.ConfigDirectory)));
+
+			// Behind a reverse proxy or tunnel on this machine, the connection comes from loopback; these headers carry
+			// the visitor's address and scheme instead. Only loopback proxies are believed (the options' default), so
+			// a visitor cannot forge an address by sending the header themselves.
+			var forwardedHeaders = builder.Configuration.WebForwardedHeaders;
+			if (forwardedHeaders)
+				builder.Services.Configure<ForwardedHeadersOptions>(o => o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+
 			// Identity Core (UserManager only — no SignInManager/cookie schema) over the game's Accounts table via a
 			// custom store. UserManager handles register (CreateAsync) and login (CheckPasswordAsync); the password
 			// hasher delegates to the shared PasswordHashing format so the game-server login stays compatible, and
@@ -97,8 +120,8 @@ namespace Faolan.Web
 			builder.Services.AddScoped<IPasswordHasher<Account>, AccountPasswordHasher>();
 
 			// Failed sign-ins per account name and per address, the same rule the game's UniverseAgent applies
-			// (LoginThrottle). Counted by the address the connection comes from: nothing here reads forwarded headers,
-			// so behind a reverse proxy every visitor would share the proxy's count.
+			// (LoginThrottle). Counted by the address the connection comes from, which behind a reverse proxy is the
+			// proxy's unless Web:ForwardedHeaders is on.
 			builder.Services.AddSingleton(new LoginThrottle(TimeProvider.System));
 
 			// Registration is limited by request rate instead: it has no failure to count, and unlimited it lets one
@@ -108,13 +131,21 @@ namespace Faolan.Web
 			{
 				o.OnRejected = (context, _) =>
 				{
-					context.HttpContext.Response.Redirect("/register?error=throttled");
+					context.HttpContext.Response.Redirect(context.HttpContext.Request.Path.StartsWithSegments("/auth/forgot")
+						? "/forgot?error=throttled"
+						: "/register?error=throttled");
 					return ValueTask.CompletedTask;
 				};
 				o.AddPolicy(RegisterRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "", _ => new FixedWindowRateLimiterOptions
 				{
 					PermitLimit = 5,
 					Window = TimeSpan.FromHours(1)
+				}));
+				// Reset requests send mail to whoever the account names, so one address cannot flood an inbox.
+				o.AddPolicy(ForgotRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "", _ => new FixedWindowRateLimiterOptions
+				{
+					PermitLimit = 5,
+					Window = TimeSpan.FromMinutes(15)
 				}));
 			});
 
@@ -138,6 +169,10 @@ namespace Faolan.Web
 
 			var app = builder.Build();
 
+			// First, so everything after it - HTTPS redirection, the throttles, the reset links - sees the visitor.
+			if (forwardedHeaders)
+				app.UseForwardedHeaders();
+
 			if (!app.Environment.IsDevelopment())
 			{
 				app.UseExceptionHandler("/Error", true);
@@ -155,10 +190,13 @@ namespace Faolan.Web
 			// Auth form posts, via Identity's UserManager (hashing + legacy-plaintext auto-rehash). Antiforgery
 			// disabled here to keep the simple HTML forms.
 			app
-				.MapPost("/auth/register", async (HttpContext ctx, UserManager<Account> users, [FromForm] string username, [FromForm] string password) =>
+				.MapPost("/auth/register", async (HttpContext ctx, UserManager<Account> users, [FromForm] string username, [FromForm] string password, [FromForm] string? email) =>
 				{
 					if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
 						return Results.Redirect("/register?error=invalid");
+
+					if (!PasswordResetService.IsAcceptableEmail(email))
+						return Results.Redirect("/register?error=email");
 
 					var account = new Account
 					{
@@ -166,7 +204,10 @@ namespace Faolan.Web
 						Type = WebAccountType.Normal,
 						State = AccountState.Active,
 						CreationDate = DateTimeOffset.UtcNow,
-						LastIpAddress = ""
+						LastIpAddress = "",
+						Email = string.IsNullOrWhiteSpace(email)
+							? null
+							: email.Trim()
 					};
 					// CreateAsync hashes the password, so it takes a hashing slot like a sign-in (PasswordHashGate).
 					var (ran, result) = await PasswordHashGate.Shared.TryRunAsync(() => users.CreateAsync(account, password), ctx.RequestAborted);
@@ -220,6 +261,86 @@ namespace Faolan.Web
 
 					await SignIn(ctx, account);
 					return Results.Redirect("/characters");
+				})
+				.DisableAntiforgery();
+
+			// Forgotten password: mail a reset link to the account named, by user name or by address. The answer is the
+			// same whether or not one matched.
+			app
+				.MapPost("/auth/forgot", async (HttpContext ctx, PasswordResetService resets, [FromForm] string? name) =>
+				{
+					if (!resets.CanMail)
+						return Results.Redirect("/forgot?error=nomail");
+
+					await resets.RequestAsync(name ?? "", RequestBase(ctx));
+					return Results.Redirect("/forgot?sent=1");
+				})
+				.DisableAntiforgery()
+				.RequireRateLimiting(ForgotRateLimit);
+
+			// A reset link redeemed: the new password replaces the old, which spends the link.
+			app
+				.MapPost("/auth/reset", async (HttpContext ctx, PasswordResetService resets, LoginThrottle throttle, [FromForm] string? token, [FromForm] string? password, [FromForm] string? confirm) =>
+				{
+					var back = $"/reset?token={Uri.EscapeDataString(token ?? "")}";
+					if (string.IsNullOrEmpty(password))
+						return Results.Redirect(back + "&error=empty");
+					if (password != confirm)
+						return Results.Redirect(back + "&error=mismatch");
+
+					var account = await resets.RedeemAsync(token);
+					if (account == null)
+						return Results.Redirect("/reset?error=expired");
+
+					// Hashing the new password takes a slot like a sign-in (PasswordHashGate).
+					if (!(await PasswordHashGate.Shared.TryRunAsync(() => resets.SetPasswordAsync(account.Id, password), ctx.RequestAborted)).Ran)
+						return Results.Redirect(back + "&error=busy");
+
+					// The owner proved themselves another way, so the guesses against the old password stop counting.
+					throttle.RecordSuccess(account.UserName);
+					return Results.Redirect("/login?reset=1");
+				})
+				.DisableAntiforgery();
+
+			// A signed-in player's own password change. The current password is asked for, so a borrowed session
+			// cannot take the account over.
+			app
+				.MapPost("/auth/password", async (HttpContext ctx, UserManager<Account> users, PasswordResetService resets, [FromForm] string? current, [FromForm] string? password, [FromForm] string? confirm) =>
+				{
+					if (await SignedInAccount(ctx, users) is not { } account)
+						return Results.Redirect("/login");
+					if (string.IsNullOrEmpty(password))
+						return Results.Redirect("/account?pw=empty");
+					if (password != confirm)
+						return Results.Redirect("/account?pw=mismatch");
+					// Both the check and the new hash take a slot like a sign-in (PasswordHashGate).
+					var (ran, ok) = await PasswordHashGate.Shared.TryRunAsync(async () => await users.CheckPasswordAsync(account, current ?? "") && await resets.SetPasswordAsync(account.Id, password), ctx.RequestAborted);
+					if (!ran)
+						return Results.Redirect("/account?pw=busy");
+
+					return Results.Redirect(ok
+						? "/account?pw=ok"
+						: "/account?pw=wrong");
+				})
+				.DisableAntiforgery();
+
+			// A signed-in player's reset address. Behind the current password too: whoever controls the address controls
+			// the account.
+			app
+				.MapPost("/auth/email", async (HttpContext ctx, UserManager<Account> users, PasswordResetService resets, [FromForm] string? current, [FromForm] string? email) =>
+				{
+					if (await SignedInAccount(ctx, users) is not { } account)
+						return Results.Redirect("/login");
+					if (!PasswordResetService.IsAcceptableEmail(email))
+						return Results.Redirect("/account?mail=invalid");
+					var (ran, matches) = await PasswordHashGate.Shared.TryRunAsync(() => users.CheckPasswordAsync(account, current ?? ""), ctx.RequestAborted);
+					if (!ran)
+						return Results.Redirect("/account?mail=busy");
+					if (!matches)
+						return Results.Redirect("/account?mail=wrong");
+
+					await resets.SetEmailAsync(account.Id, email);
+					return Results.Redirect("/account?mail=ok");
 				})
 				.DisableAntiforgery();
 
@@ -437,6 +558,20 @@ namespace Faolan.Web
 			{
 				ctx.Response.Headers.CacheControl = "public, max-age=86400, immutable";
 			}
+		}
+
+		// The site as this request reached it, for links when Web:PublicUrl is unset.
+		private static string RequestBase(HttpContext ctx)
+		{
+			return $"{ctx.Request.Scheme}://{ctx.Request.Host}{ctx.Request.PathBase}";
+		}
+
+		// The signed-in account, read fresh, or null when signed out or gone.
+		private static async Task<Account?> SignedInAccount(HttpContext ctx, UserManager<Account> users)
+		{
+			return ctx.User.Identity?.IsAuthenticated == true && ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is { } id
+				? await users.FindByIdAsync(id)
+				: null;
 		}
 
 		// Issue the auth cookie for an account (see AccountPrincipal for its claims and the re-check that keeps them true).
