@@ -145,6 +145,25 @@ namespace Faolan.Tests
 			Assert.Equal(CreatureKits.ViscousSeed.SpellBaseId, first);
 		}
 
+		// 54.1 s into its fight the second Avatar swings and casts its tactics as a second set of spells, and casts no
+		// more Smites; its voids go on through the switch on the clock they started on.
+		[Fact]
+		public void TheSecondAvatar_MovesOnToItsLaterCastsMidFight()
+		{
+			var (world, _, _) = Fight(AvatarSecondForm, playerDistance: 1f);
+			var begun = new List<(double At, uint Spell)>();
+			for (var t = 0.5; t <= 90; t += 0.5)
+				begun.AddRange(world.Tick(0.5).Where(e => e.Type == WorldTickEffectType.NpcCastAttackBegin).Select(e => (t, e.Entity.CastInFlight!.Cast.SpellBaseId)));
+
+			Assert.Contains(begun, b => b is { Spell: 4928683, At: < 54.1 }); // the opening swing
+			Assert.DoesNotContain(begun, b => b is { Spell: 4928683, At: > 54.6 });
+			Assert.DoesNotContain(begun, b => b is { Spell: 5064640, At: < 54.1 });
+			Assert.Contains(begun, b => b.Spell == 5064640);
+			Assert.DoesNotContain(begun, b => b is { Spell: 4928684, At: > 54.6 }); // no Smite after the switch
+			Assert.Contains(begun, b => b.Spell == 5065082); // the later Undertow
+			Assert.Contains(begun, b => b is { Spell: 4928687, At: > 54.1 }); // the voids go on
+		}
+
 		private static WorldEntity Boss(uint template)
 		{
 			return WorldEntity.ForNpc(1, 3082, Vector3.Zero, Quaternion.Identity, "Boss", EntityVitals.FromMax(500, 0, 500), template);

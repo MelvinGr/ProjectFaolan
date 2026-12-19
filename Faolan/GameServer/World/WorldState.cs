@@ -555,6 +555,7 @@ namespace Faolan.GameServer.World
 						entity.MinionsSummoned = false; // a new life calls its minions afresh, with every cast ready
 						entity.CastCooldowns.Clear();
 						entity.CastsMade.Clear();
+						entity.KitPhase = 0;
 						entity.CastGapRemaining = 0;
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcRespawned));
 					}
@@ -1142,6 +1143,7 @@ namespace Faolan.GameServer.World
 						e.BossFight = null;
 						e.CastCooldowns.Clear();
 						e.CastsMade.Clear();
+						e.KitPhase = 0;
 						if (bossScript.WipeLine is { } wipeLine)
 							QueueBossStep(e, new BossStep.Speak(wipeLine));
 						QueueBossStep(e, new BossStep.Reset());
@@ -1275,12 +1277,20 @@ namespace Faolan.GameServer.World
 					return true;
 				}
 
+				// A boss's fight moving it on to a later cast set: a cast new to the set opens on its own clock.
+				if (kit.PhaseAt(e.BossFight?.Seconds ?? 0) is var phase && phase > e.KitPhase)
+				{
+					e.KitPhase = phase;
+					foreach (var cast in kit.CastsIn(phase).Except(kit.CastsIn(phase - 1)))
+						e.CastCooldowns[cast] = cast.FirstSeconds;
+				}
+
 				if (e.CastGapRemaining > 0)
 					return false;
 
 				CreatureCastAttack? next = null;
 				var overdue = double.MaxValue;
-				foreach (var cast in kit.Casts)
+				foreach (var cast in kit.CastsIn(e.KitPhase))
 				{
 					var cooldown = e.CastCooldowns.GetValueOrDefault(cast);
 					if (cooldown > 0 || targetDistance > CastReach(cast) || cooldown >= overdue || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast))

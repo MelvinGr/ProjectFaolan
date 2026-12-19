@@ -103,7 +103,32 @@ namespace Faolan.GameServer.World
 
 		/// <summary>The raid boss's script - its lines and add waves - or null for every other creature.</summary>
 		public BossScript? Script { get; init; }
+
+		/// <summary>
+		///     The cast sets a raid boss moves on to as its fight goes on, in order; empty for a creature whose
+		///     <see cref="Casts" /> serve the whole fight.
+		/// </summary>
+		public IReadOnlyList<CreatureKitPhase> Phases { get; init; } = [];
+
+		/// <summary>The casts of phase <paramref name="phase" />: 0 is the opening <see cref="Casts" />, n the n-th of <see cref="Phases" />.</summary>
+		public IReadOnlyList<CreatureCastAttack> CastsIn(int phase)
+		{
+			return phase == 0 ? Casts : Phases[phase - 1].Casts;
+		}
+
+		/// <summary>How many of <see cref="Phases" /> a fight <paramref name="fightSeconds" /> old has reached.</summary>
+		public int PhaseAt(double fightSeconds)
+		{
+			return Phases.Count(p => p.AtSeconds <= fightSeconds);
+		}
 	}
+
+	/// <summary>
+	///     A raid boss's later cast set: from <paramref name="AtSeconds" /> after the pull its casts are these. A cast the
+	///     set shares with the one before keeps its clock; one new to it starts on its own
+	///     <see cref="CreatureCastAttack.FirstSeconds" />, counted from the switch.
+	/// </summary>
+	public sealed record CreatureKitPhase(double AtSeconds, IReadOnlyList<CreatureCastAttack> Casts);
 
 	/// <summary>
 	///     The creature kits read off retail captures, by NPC template id.
@@ -407,6 +432,21 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack ResplendentBeam = new(RaidCreatureCastAction, 4928820, 100f, 1000, 15.0)
 			{ Area = 5f, HitSpellId = 4928821, Damage = 829, IntervalSeconds = 23.8, FirstSeconds = 47.4 };
 
+		/// <summary>
+		///     The second Avatar's swing once its fight moves on (5064640: the same range 1.5 and cast 1.5 s as
+		///     <see cref="AvatarAttack" />): back to back from the switch, a median 2,468.
+		/// </summary>
+		public static readonly CreatureCastAttack AvatarLaterAttack = AvatarAttack with { SpellBaseId = 5064640 };
+
+		/// <summary>The second Avatar's later Undertow (5065082: cast 4 s), on itself, 1.5 s after the switch.</summary>
+		public static readonly CreatureCastAttack LaterUndertow = Undertow with { SpellBaseId = 5065082, FirstSeconds = 1.5 };
+
+		/// <summary>The second Avatar's later Primacy (5065077), on itself, 14.6 s after the switch.</summary>
+		public static readonly CreatureCastAttack LaterPrimacy = Primacy with { SpellBaseId = 5065077, FirstSeconds = 14.6 };
+
+		/// <summary>The second Avatar's later Spines of Set (5065078), on itself, 29.3 s after the switch.</summary>
+		public static readonly CreatureCastAttack LaterSpinesOfSet = SpinesOfSet with { SpellBaseId = 5065078, FirstSeconds = 29.3 };
+
 		/// <summary>The Avatar's last form's swing (5064683: range 1.5, cast 1.5 s): back to back, a median 2,380.</summary>
 		public static readonly CreatureCastAttack AvatarFinalAttack = new(RaidCreatureCastAction, 5064683, 1.5f, 150, 0, 270)
 			{ Damage = 2380, School = DamageSchool.Crushing, IntervalSeconds = 1.5 };
@@ -700,18 +740,27 @@ namespace Faolan.GameServer.World
 				DeathSpawns: [new BossDeathSpawn(22782, new Vector3(287.31f, 177.9f, 305.59f), new Quaternion(0f, -0.334f, 0f, -0.9426f))])
 		};
 
+		/// <summary>The second Avatar's voids: 23.2 s apart from 6.5 s in, through both its cast sets.</summary>
+		private static readonly CreatureCastAttack SecondFormVoids = AbjectDarkness with { IntervalSeconds = 23.2, FirstSeconds = 6.5 };
+
 		/// <summary>
 		///     The Avatar of Yig standing at (364.9, 173.8, 201.0) from the start (21311). Its Treasures (22783) appear at
 		///     (360.2, 174.5, 198.1) in the frame of its death, and its last form (21319) at (405.8, 173.9, 261.2), 11 s
-		///     after in the capture. Its swing and three tactics change spell ids about 54 s
-		///     into its fight (5064640, 5065077, 5065078, 5065082); only the opening set is kept.
+		///     after in the capture.
+		///     <para>
+		///         54.1 s into its fight its swing, Undertow, Primacy and Spines of Set move to a second set of spells with
+		///         the same reach and timing, and it casts no more Smites; the voids and the beam go on as they were. Its
+		///         health reaches no client, so the capture can place the switch only in time, 62 % of the way through an
+		///         86.6 s fight, and the switch here is on the fight's clock.
+		///     </para>
 		/// </summary>
 		private static readonly CreatureKit AvatarSecondForm = new(false, false, 0,
 		[
-			AvatarAttack, AbjectDarkness with { IntervalSeconds = 23.2, FirstSeconds = 6.5 }, Primacy, Undertow, SpinesOfSet,
-			AvatarSmite with { Damage = 4238, IntervalSeconds = 8.7, FirstSeconds = 33.7 }, ResplendentBeam
+			AvatarAttack, SecondFormVoids, Primacy, Undertow, SpinesOfSet, AvatarSmite with { Damage = 4238, IntervalSeconds = 8.7, FirstSeconds = 33.7 },
+			ResplendentBeam
 		])
 		{
+			Phases = [new CreatureKitPhase(54.1, [AvatarLaterAttack, SecondFormVoids, LaterPrimacy, LaterUndertow, LaterSpinesOfSet, ResplendentBeam])],
 			Script = new BossScript(null, [],
 				DeathSpawns:
 				[
@@ -785,7 +834,8 @@ namespace Faolan.GameServer.World
 			HypothermicTouch, IceStorm, JusticeOfYun, WatchfulEyeOfYun, GenerosityOfYun, DreamsOfYun, WrathOfTheEntity, ProjectingImage,
 			AcquiringTargets, EntityPhotonBeam, KnockoutCleave, TotalKnockout, Vaporize, SilenceOfTheVoid, HolyRadiance, AidOfYag,
 			PredatoryTorment, FuneralFlamesOpener, FuneralFlames, DarkFlames, Shockwave, Fireball,
-			AvatarAttack, AvatarSmite, AbjectDarkness, Eradicate, Primacy, Undertow, SpinesOfSet, ResplendentBeam, AvatarFinalAttack,
+			AvatarAttack, AvatarSmite, AbjectDarkness, Eradicate, Primacy, Undertow, SpinesOfSet, ResplendentBeam, AvatarLaterAttack,
+			LaterUndertow, LaterPrimacy, LaterSpinesOfSet, AvatarFinalAttack,
 			AvatarFinalSmite, FinalPrimacy, FinalSpinesOfSet, Rapture, AbjectDarknessBurst, BaptismByFire, HorrorOfYig, Castigate, Censure,
 			Tempest, AcidShedSkin, FireShedSkin, ChargeOrbs, AcidLacedOrb, FlameLacedOrb, ChaosLacedOrb, WhispersFromYuggoth, BadOmens,
 			TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy, BurningSands, TotalDomination, GripOfBel, FlamesOfBel, DerketosRuin,

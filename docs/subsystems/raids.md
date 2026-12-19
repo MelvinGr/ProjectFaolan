@@ -210,6 +210,13 @@ Retail brings the Avatar's later forms in 6 and 11 s after the death, Cetriss 97
 Envoy has spoken; here they come at once. Lady Zelandra, Heng Shih and Neesa do not die in retail: their fight ends
 short of it, and the raid then kills The Emerald Lotus.
 
+**A change of spells.** 54.1 s into its fight the second Avatar of Yig (21311) swings, and casts Undertow, Primacy
+and Spines of Set, as a second set of spells (5064640, 5065082, 5065077, 5065078) with the same reach and timing, and
+casts no more Smites; its voids and Resplendent Beam go on as before. A kit's `Phases` carry this: each is a cast set
+that takes over a set time after the pull, a cast it shares with the set before keeping its clock and a new one opening
+on its own `FirstSeconds`, counted from the switch. The Avatar's health reaches no client, so the capture can place the
+switch only in time (62 % of the way through an 86.6 s fight), and the switch here is on the fight's clock.
+
 **Loot.** These raids' loot is in a bag left by a creature the raid kills after the fight, or by the boss itself: the
 Avatar's Treasures (a chest that takes the raid's blows and never strikes back), Desert Raider Sagaris for the Yothians
 and The Whisperer, The Emerald Lotus for the courtyard's three, and the Emerald Leviathan, Igneous, Cetriss and
@@ -234,8 +241,7 @@ Treasures left no bag in reach of the capture and drop nothing.
 Not scripted: the helper creatures the rooms spawn, whose own casts deal much of these fights' damage (the Yothians'
 breath lanes and the Acidic Meltdown and Charred stacks, the Leviathan's Light Fantastic beams, spores and miasma,
 Igneous's Stone Coats and Brittle Backs and its Visceratus adds, the Avatar's tracers, Luminescent Foci and Light Beam
-Casters, Cetriss's Faceless God copies and Memories of the Dark Pharaoh, Ethram-Fal's lotus adds); the Avatar's
-change of spells about 54 s into its second fight; the Yothians' Devour and Berserk; The Whisperer's lines; the three
+Casters, Cetriss's Faceless God copies and Memories of the Dark Pharaoh, Ethram-Fal's lotus adds); the Yothians' Devour and Berserk; The Whisperer's lines; the three
 lines that close the Zelandra fight and the Envoy's four.
 
 ## World boss: the Black Dragon

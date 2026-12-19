@@ -621,6 +621,9 @@ namespace Faolan.GameServer.World
 		/// <summary>How many times this life has begun each of its kit's casts, for a cast with a <see cref="CreatureCastAttack.MaxCasts" />.</summary>
 		public Dictionary<CreatureCastAttack, int> CastsMade { get; } = [];
 
+		/// <summary>Which of its kit's cast sets this creature is on (<see cref="CreatureKit.CastsIn" />): 0 until its fight moves it on.</summary>
+		public int KitPhase { get; set; }
+
 		/// <summary>Seconds until any cast may begin again: the kit's <see cref="CreatureKit.CastGapSeconds" />.</summary>
 		public double CastGapRemaining { get; set; }
 
