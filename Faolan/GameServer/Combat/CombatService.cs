@@ -166,6 +166,7 @@ namespace Faolan.GameServer.Combat
 		public static int StatedHit(IReadOnlyList<SpellPoolEffects.PoolEffect> effects, uint casterLevel, int rollPercent)
 		{
 			var total = 0;
+			var statesDamage = false;
 			foreach (var effect in effects)
 			{
 				// `max` only matters to a percent-of-pool effect, and a percent of the target's pool is not a number
@@ -174,12 +175,20 @@ namespace Faolan.GameServer.Combat
 				if (effect.Pool != CharacterStatId.HealthCurrent || effect.IsPercent)
 					continue;
 
+				// The sign is the stored amount's, read before the hundredths division: `Intense Heat` states -42 (0.42
+				// points), which divides to 0 and would otherwise read as "states nothing".
+				if (effect.Amount < 0)
+					statesDamage = true;
+
 				var rolled = effect.Rolled(0, casterLevel, rollPercent);
 				if (rolled < 0)
 					total += -rolled;
 			}
 
-			return total;
+			// A spell that states a hit below one point still states one: 0 here hands the caller's `20 + level*5`
+			// placeholder a spell whose own number is a fraction, which is how a level-5 Demonologist's Incinerate splash
+			// hit for 45 beside a 39-46 point Fires of Gehenna. A landed hit is at least the 1 the client can show.
+			return statesDamage ? Math.Max(1, total) : total;
 		}
 
 		/// <summary>
@@ -953,7 +962,7 @@ namespace Faolan.GameServer.Combat
 		///         That split keeps the buff registry with the world model, which owns it.
 		///     </para>
 		/// </remarks>
-		public async Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets)
+		public async Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets, float? coneHalfAngleDegrees = null)
 		{
 			var player = _sim.PlayerWorldEntity(client);
 			if (player == null || radius <= 0)
@@ -984,18 +993,26 @@ namespace Faolan.GameServer.Combat
 			// none, so everything in range is hit - not "nothing", which is what treating 0 as the cap would mean.
 			// Same gate as melee splash and the ground blast: `Hostile`, not merely "not friendly", or an aura sweeps
 			// up neutral bystanders (yellow-name civilians) that a sword swing beside them would spare.
+			//
+			// A cone (`ConeFormula`) is the same circle cut to the arc in front of the source, read off its facing at
+			// this moment, so a channelled cone follows the caster as they turn.
+			var facing = CombatTargeting.Facing(source);
 			var inRange = zone
 				.EntitiesInRange(source.Position, radius, sourceHandle)
 				.Where(e => e is { IsPlayer: false, Hostile: true, IsDead: false })
+				.Where(e => coneHalfAngleDegrees is not { } half || CombatTargeting.IsInFrontOf(source.Position, facing, e.Position, half))
 				.Select(e => e.Handle);
 
 			var victims = (maxTargets > 0 ? inRange.Take((int)maxTargets) : inRange).ToList();
 
+			// The number rides the damage funnel's onDamaged, as a targeted cast's does, so it lands ahead of the vitals
+			// and death records. Sent after them, the client is told a corpse took damage after its death pose, and the
+			// victim stood at 0 health with its hostility gone. It names the player as the caster even when the area
+			// radiates from an infected mob: the player is who the kill is credited to, and a StatDamage naming another
+			// NPC as the source is a mob-on-mob hit as far as the client is concerned.
 			foreach (var handle in victims)
-			{
-				await ApplyDamage(client, handle, damage, $"area effect {effectSpellId} from 0x{sourceHandle:X8}");
-				await SendSpellDamageNumber(client, handle, sourceHandle, damage, effectSpellId);
-			}
+				await ApplyDamage(client, handle, damage, $"area effect {effectSpellId} from 0x{sourceHandle:X8}",
+					() => SendSpellDamageNumber(client, handle, player.Handle, damage, effectSpellId));
 
 			return victims;
 		}
@@ -1070,11 +1087,10 @@ namespace Faolan.GameServer.Combat
 				.Select(e => e.Handle)
 				.ToList();
 
+			// The number goes through onDamaged so it precedes the death records (see ApplySpellArea).
 			foreach (var handle in victims)
-			{
-				await ApplyDamage(client, handle, tickDamage, $"AoE spell {spellId} from 0x{casterHandle:X8} at {target}");
-				await SendSpellDamageNumber(client, handle, casterHandle, tickDamage, spellId);
-			}
+				await ApplyDamage(client, handle, tickDamage, $"AoE spell {spellId} from 0x{casterHandle:X8} at {target}",
+					() => SendSpellDamageNumber(client, handle, casterHandle, tickDamage, spellId));
 
 			return victims.Count;
 		}

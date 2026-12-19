@@ -140,8 +140,9 @@ namespace Faolan.GameServer.Combat
 		{
 			var spell = await _catalog.GetSpell(spellId) ?? await _catalog.GetSpell(spellId >> 8);
 
-			// Seed the walk with the record that is landing here, so an edge pointing back at it terminates.
-			chain ??= new SpellChainWalk();
+			// Seed the walk with the record that is landing here, so an edge pointing back at it terminates. An original
+			// landing also snapshots what the subject carries, which is what a rank table's gates read.
+			chain ??= new SpellChainWalk { RunningAtStart = RunningOn(client, applyTo) };
 			chain.TryEnter(spell?.Id ?? spellId >> 8);
 
 			// A cast spell can carry no effect of its own and name a separate record that is the actual buff - the
@@ -745,27 +746,36 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Ends, on the player's own bar, the rank a ladder rung replaces: each spell the landing edge's
-		///     <c>MustHavePassiveAbilityRunning</c> gates name that is another rung of the same ladder, other than the rung
-		///     landing. A gate naming anything else is a precondition the edge leaves running. A rung re-applied over itself
-		///     is the ordinary same-id refresh <see cref="SendMagicBuffIir" /> already handles.
+		///     Ends, on the subject's bar, the ranks a landing ladder rung replaces: each other rung of the same ladder the
+		///     subject carries, other than the rung landing. A rung re-applied over itself is the ordinary same-id refresh
+		///     <see cref="SendMagicBuffIir" /> already handles.
 		/// </summary>
+		/// <remarks>
+		///     The subject is the player or a mob alike. A debuff ladder climbs on its victim - Incinerate's five stacks
+		///     on the mob - and left in place each rank below keeps its own countdown, damage-over-time and splash aura,
+		///     so a mob at stack 5 burned and splashed for all five at once. Every other rung goes, not only the one the
+		///     gates name: a castable can land rung 1 as its own effect spell beside the rung its chain selects
+		///     (Fires of Gehenna Rank 1 lands Incinerate (1) and chains the Incinerate ladder), and that stray rank is
+		///     named by no gate of the rung landing.
+		/// </remarks>
 		/// <param name="rungs">The targets of the landing edge's own ladder (<see cref="RankLadders.RungsBeside" />).</param>
-		private async Task EndReplacedRungs(INetworkClient client, uint applyTo, IReadOnlyList<ItemTemplateStatModifiers.Criterion> conditions, uint landing,
-			IReadOnlySet<uint> rungs)
+		private async Task EndReplacedRungs(INetworkClient client, uint applyTo, uint landing, IReadOnlySet<uint> rungs)
 		{
-			if (_sim.PlayerWorldEntity(client) is not { } player || player.Handle != applyTo)
+			if (SubjectEntity(client, applyTo) is not { } subject)
 				return;
 
-			foreach (var rung in RungsReplaced(conditions, landing, rungs))
+			foreach (var wireId in subject.ActiveBuffs.Keys.ToArray())
 			{
-				foreach (var wireId in player.ActiveBuffs.Keys)
-				{
-					if (wireId >> 8 != rung || !player.ActiveBuffs.TryRemove(wireId, out var replaced))
-						continue;
+				var spellBase = wireId >> 8;
+				if (spellBase == landing || !rungs.Contains(spellBase))
+					continue;
 
-					await SendBuffRemoval(client, applyTo, replaced.CasterHandle, wireId);
-				}
+				// The player's own registry is removed from inside SendBuffRemoval as well; a mob's entry is the world
+				// tick's, so it is taken out here, as SendMagicBuffIir's mob re-apply does.
+				if (!subject.ActiveBuffs.TryRemove(wireId, out var replaced))
+					continue;
+
+				await SendBuffRemoval(client, applyTo, replaced.CasterHandle, wireId);
 			}
 		}
 
@@ -776,7 +786,7 @@ namespace Faolan.GameServer.Combat
 		internal static IEnumerable<uint> RungsReplaced(IReadOnlyList<ItemTemplateStatModifiers.Criterion> conditions, uint landing, IReadOnlySet<uint> rungs)
 		{
 			return conditions
-				.Where(gate => (CriteriaOperator)gate.Operator == CriteriaOperator.MustHavePassiveAbilityRunning && gate.Value != landing && rungs.Contains(gate.Value))
+				.Where(gate => CriteriaEvaluator.IsSpellRunningGate(gate.Operator) && gate.Value != landing && rungs.Contains(gate.Value))
 				.Select(gate => gate.Value)
 				.Distinct();
 		}
@@ -805,6 +815,15 @@ namespace Faolan.GameServer.Combat
 		///         unwired, because a delayed single run needs a one-shot timer the tick does not have.
 		///     </para>
 		/// </remarks>
+		// The spell bases the subject carries right now, for a walk's RunningAtStart. Null when the subject does not
+		// resolve, so the gates fall back to reading the live registry (which then answers false for it too).
+		private IReadOnlySet<uint>? RunningOn(INetworkClient client, uint handle)
+		{
+			return SubjectEntity(client, handle) is { } subject
+				? subject.ActiveBuffs.Keys.Select(id => id >> 8).ToHashSet()
+				: null;
+		}
+
 		private async Task ApplyChainedSpells(INetworkClient client, uint applyTo, uint applyFrom, uint carrierBase, SpellChainWalk chain)
 		{
 			var subject = SubjectEntity(client, applyTo);
@@ -860,7 +879,7 @@ namespace Faolan.GameServer.Combat
 				// (Captchabarb_rogue-barbarian_login_level15-17 fr3930, fr3974). Outside a ladder a
 				// MustHavePassiveAbilityRunning gate is a precondition, and the spell it names stays running.
 				if (ladders.IsRung(edge))
-					await EndReplacedRungs(client, applyTo, conditions, link.EffectSpellId, ladders.RungsBeside(edge));
+					await EndReplacedRungs(client, applyTo, link.EffectSpellId, ladders.RungsBeside(edge));
 
 				_logger.LogDebug("Spell {Carrier} chains {Chained} onto 0x{Target:X8}.", carrierBase, link.EffectSpellId, applyTo);
 				await ApplySpell(client, applyTo, applyFrom, link.EffectSpellId << 8, chain);
@@ -885,6 +904,9 @@ namespace Faolan.GameServer.Combat
 			// where letting the condition through unevaluated would put the whole ladder back on arrival order.
 			bool HasRunning(uint spellBase)
 			{
+				if (chain.RunningAtStart is { } before)
+					return before.Contains(spellBase);
+
 				if (subject == null)
 					return false;
 

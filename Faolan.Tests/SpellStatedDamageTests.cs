@@ -107,6 +107,17 @@ namespace Faolan.Tests
 			]));
 		}
 
+		// A hit stated below one point is still a stated hit. `Intense Heat` (1136581), Incinerate's splash, states
+		// -42..-275 hundredths over levels 20-100: 0.42 at level 5, which divides to 0. Read as "states nothing" it took
+		// the `20 + level*5` placeholder and splashed for 45 beside a 39-46 point Fires of Gehenna.
+		[Fact]
+		public void ASubPointStatedHit_IsOnePoint_NotThePlaceholder()
+		{
+			Assert.Equal(1, CombatService.StatedHit(Catalog(1136581), 5, 50));
+			Assert.Equal(1, Damage(1136581, 5));
+			Assert.True(Damage(1136581, 5) < Damage(1148653, 5), "the splash must hit for less than Fires of Gehenna (Rank 1) itself");
+		}
+
 		// The population, so a regression in the import cannot leave every one of the assertions above passing over
 		// an empty catalog while the live server is back on the flat placeholder for everything.
 		[Fact]

@@ -92,7 +92,9 @@ The switch is `CMP ESI,0x3f7 / CMP ESI,0xc8 / MOVZX EDX,byte [ESI + 0x6e67d0] / 
 **About 60 branches carry no string of their own and are left unnamed** — including the `92 / 94 / 95 / 96 /
 97 / 101 / 102` cluster, which is clearly one family (every branch of it builds a refusal line prefixed
 `CriteriaTarget` or `CriteriaYou`) but whose members are told apart only by which container helper they call.
-They are numbers in the TSV rather than invented names.
+They are numbers in the TSV rather than invented names. One of them is evaluated by meaning rather than by name:
+`94` always follows the target selector and always names a spell, so `CriteriaEvaluator.SpellRunningOperator`
+reads it as "the subject carries this spell", the target-side twin of `91`.
 
 **Four observed operators are values the client rejects** — `7`, `8`, `44` and `84` fall to the
 `e_Operator_Illegal` default, and each occurs exactly once in the whole catalog. A single sighting of a value

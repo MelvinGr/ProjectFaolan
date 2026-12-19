@@ -247,6 +247,12 @@ namespace Faolan.Core.Rdb
 		///     <c>AreaKnockback</c> (a displacement, not the damage area) and <c>TimedEffect</c> (a duration kind that
 		///     happens to carry one).
 		/// </remarks>
+		/// <summary>
+		///     <c>ConeFormula</c>: the area kind that selects only the arc in front of the source - key 213 the arc in
+		///     degrees, key 11 the radius (<c>docs/rdb/spell-tooltip.md</c>).
+		/// </summary>
+		public const uint ConeFormula = 53259;
+
 		public static readonly HashSet<uint> AreaTargetKinds =
 		[
 			53018, // AreaRangeFormula        [88 Spell, 2, 11 Radius]

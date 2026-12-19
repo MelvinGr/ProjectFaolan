@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Constants;
@@ -182,6 +183,10 @@ namespace Faolan.GameServer.Combat
 			var castModifiers = await _spellModifiers.For(client.Session.Character.Id, _sim.PlayerWorldEntity(client), spellId);
 			var castMs = castModifiers.Apply(spell?.CastTime ?? 0, CharacterStatId.CastingTimeSeconds);
 
+			var channelAreas = !isGroundCast && castMs > 0 && spell is { ChannelingIntervalMs: > 0 }
+				? ChannelledAreas(await _spellAreas.InstantAreas(spellId))
+				: Array.Empty<SpellAreaEffect>();
+
 			if (castMs == 0)
 			{
 				await Resolve();
@@ -198,6 +203,12 @@ namespace Faolan.GameServer.Combat
 			// bumped. The complete-ack and mana still fire from Resolve at the channel's end.
 			if (isGroundCast)
 				WorkLoop.Spawn(() => _combat.ChannelGroundAoe(client, casterHandle, groundTarget, spellId, castMs, castToken), _logger, "Ground AoE channel");
+
+			// A channelled self-centred area (Waves of Flame's cone, Thunderclap, Let Them Burn) ticks the same way: the
+			// spell's own areas re-applied every channel interval for as long as the channel runs, rather than once when
+			// it completes. Resolve then leaves those areas, and the single-target hit, alone.
+			if (channelAreas.Count > 0)
+				WorkLoop.Spawn(() => ChannelAreas(client, casterHandle, spellId, channelAreas, castMs, (int)spell!.ChannelingIntervalMs, castToken), _logger, "Area channel");
 
 			// Resolve the effect after the cast time, on the caster's zone loop. A caster who logged out during the cast
 			// resolves nothing: no damage, XP or loot for a session that has gone.
@@ -290,14 +301,17 @@ namespace Faolan.GameServer.Combat
 				// Applied through the simulation rather than straight at CombatService: an area is the damage and the
 				// effect itself landing on each victim, and the buff registry that second half writes to belongs to the
 				// world model.
-				foreach (var area in await _spellAreas.InstantAreas(spellId))
+				var instantAreas = channelAreas.Count > 0 ? Array.Empty<SpellAreaEffect>() : await _spellAreas.InstantAreas(spellId);
+				foreach (var area in instantAreas)
 				{
 					var hit = await _buffTicks.ApplyAreaEffect(client, casterHandle, casterHandle, area);
 					_logger.LogInformation("Cast {Spell} applied area effect {Effect} to {Hit} target(s) within {Radius}m.", spellId, area.EffectSpellId, hit, area.RadiusMetres);
 				}
 
+				// A channelled area spell did its damage over the channel; its castable states no hit of its own, and
+				// resolving one here landed a placeholder hit on the selected target as the channel ended.
 				var offensive = targetHandle != 0 && targetHandle != casterHandle;
-				if (offensive)
+				if (offensive && channelAreas.Count == 0)
 					await _combat.ResolveOffensiveCast(client, casterHandle, targetHandle, spellId, modifiers: castModifiers);
 
 				// The procs the caster's feats hang off this spell's line - a Cast trigger on any cast ("after casting
@@ -310,6 +324,52 @@ namespace Faolan.GameServer.Combat
 		///     The client cancelled an in-flight cast (it moved, or the player pressed escape): invalidate the pending
 		///     resolve and drop the client's cast bar.
 		/// </summary>
+		/// <summary>
+		///     The areas a channelled cast ticks: one per effect spell and kind, the widest where a rank states the same
+		///     effect twice. `Waves of Flame (Rank 4)` carries its cone at 5 m and at 8 m; applying both would hit
+		///     everything inside 5 m twice a tick.
+		/// </summary>
+		internal static IReadOnlyList<SpellAreaEffect> ChannelledAreas(IReadOnlyList<SpellAreaEffect> instant)
+		{
+			return instant
+				.Where(a => a.RadiusMetres > 0)
+				.GroupBy(a => (a.EffectSpellId, a.Kind))
+				.Select(g => g.MaxBy(a => a.RadiusMetres)!)
+				.ToList();
+		}
+
+		/// <summary>
+		///     Ticks a channelled cast's areas: every <paramref name="intervalMs" /> (the spell's RDB field 447
+		///     <c>ChannelingInterval</c>) the areas are applied afresh, from wherever the caster stands and faces then.
+		///     `Waves of Flame (Rank 1)` is a 5 s channel at 1 s, so five cones.
+		/// </summary>
+		/// <remarks>
+		///     Each tick is the area's effect spell landing whole - its own stated hit, not the channel's total split
+		///     into parts, because the cone re-casts the effect every interval. Stops when the cast is interrupted
+		///     (<c>ActiveCastToken</c> bumped) or the player disconnects, as <c>CombatService.ChannelGroundAoe</c> does.
+		/// </remarks>
+		private async Task ChannelAreas(INetworkClient client, uint casterHandle, uint spellId, IReadOnlyList<SpellAreaEffect> areas, int channelMs, int intervalMs,
+			uint castToken)
+		{
+			var ticks = Math.Max(1, channelMs / intervalMs);
+			for (var tick = 0; tick < ticks; tick++)
+			{
+				await Task.Delay(intervalMs);
+				if (client.IsStopped || client.Session.ActiveCastToken != castToken)
+					return;
+
+				await _sim.RunInZoneOf(client, async () =>
+				{
+					foreach (var area in areas)
+					{
+						var hit = await _buffTicks.ApplyAreaEffect(client, casterHandle, casterHandle, area);
+						_logger.LogDebug("Channel {Spell} tick {Tick}/{Ticks}: area effect {Effect} hit {Hit} target(s) within {Radius}m.", spellId, tick + 1, ticks,
+							area.EffectSpellId, hit, area.RadiusMetres);
+					}
+				});
+			}
+		}
+
 		private async Task Cancel(INetworkClient client, byte[] rawPayload, CommandMessage args)
 		{
 			client.Session.ActiveCastToken++; // a pending Resolve() now sees a mismatched token and aborts

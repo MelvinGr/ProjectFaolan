@@ -142,5 +142,18 @@ namespace Faolan.Tests
 			Assert.False(CriteriaEvaluator.Permits(criteria, sheet, null, out var unevaluated));
 			Assert.Equal(0, unevaluated); // a selector is handled, not "unknown"
 		}
+
+		// Operator 94 asks whether the selected subject carries a spell, as 91 does; with no reader it stays unevaluated.
+		[Fact]
+		public void SpellRunningOperator_ReadsTheSubjectsBuffs()
+		{
+			var gate = new[] { new ItemTemplateStatModifiers.Criterion(0, 0, 18), new ItemTemplateStatModifiers.Criterion(0, 1148647, CriteriaEvaluator.SpellRunningOperator) };
+
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out var none, s => s == 1148647));
+			Assert.Equal(0, none);
+			Assert.False(CriteriaEvaluator.Permits(gate, Sheet(), null, out _, _ => false));
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out var unevaluated));
+			Assert.Equal(1, unevaluated);
+		}
 	}
 }

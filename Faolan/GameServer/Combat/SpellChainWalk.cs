@@ -52,6 +52,17 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     The spell bases the subject was carrying when this landing began, or null where the caller took none.
+		/// </summary>
+		/// <remarks>
+		///     A rank table's gates ask what was running before the cast, not what the cast has put there so far. A
+		///     castable can land a rung itself and then chain the table: `Fires of Gehenna (Rank 1)` lands
+		///     `Incinerate (1)` as its effect spell and then chains 1148652, whose stack-2 rung is gated on stack 1
+		///     running. Read live, the first cast would see its own stack 1 and climb straight to 2.
+		/// </remarks>
+		public IReadOnlySet<uint>? RunningAtStart { get; init; }
+
+		/// <summary>
 		///     Whether the cap stopped this walk short. The caller logs it naming the carrier, so the spell that hit it
 		///     can be looked at rather than inferred.
 		/// </summary>

@@ -154,6 +154,12 @@ namespace Faolan.Core.Rdb
 							continue;
 						}
 
+						if (c.Operator == SpellRunningOperator && hasRunning != null)
+						{
+							stack.Push(hasRunning(c.Value));
+							continue;
+						}
+
 						unevaluated++;
 						stack.Push(true);
 						continue;
@@ -175,5 +181,28 @@ namespace Faolan.Core.Rdb
 		///     (<c>docs/re/criteria-operators.tsv</c>). They are why half the catalog's criteria carry no operand.
 		/// </summary>
 		private static readonly HashSet<uint> SubjectSelectors = [18, 19, 26, 100, 116];
+
+		/// <summary>
+		///     Operator 94: the subject is carrying the spell named in <c>value</c> - the same question as
+		///     <see cref="CriteriaOperator.MustHavePassiveAbilityRunning" />, asked of the selected subject.
+		/// </summary>
+		/// <remarks>
+		///     Unnamed in the client (one of the <c>92/94/95/96/97/101/102</c> "you/target requirement" family, whose
+		///     branches carry no string of their own), so it is a constant here rather than a <c>CriteriaOperator</c>
+		///     member, which holds only names the client states. The reading rests on the catalog: all 73 of its
+		///     sightings in the spell-element criteria are preceded by subject selector 18 (the target), and every one
+		///     of the 38 distinct values is a spell id. It gates the Demonologist's Incinerate ladder (1148652: stack
+		///     n+1 requires stack n on the target), the same rank-table shape operator 91 gates on the caster.
+		/// </remarks>
+		public const uint SpellRunningOperator = 94;
+
+		/// <summary>
+		///     Whether an operator asks "is the subject carrying spell <c>value</c>" - <c>MustHavePassiveAbilityRunning</c>
+		///     or <see cref="SpellRunningOperator" />. A rank table's edges are gated on one of the two.
+		/// </summary>
+		public static bool IsSpellRunningGate(uint op)
+		{
+			return op == (uint)CriteriaOperator.MustHavePassiveAbilityRunning || op == SpellRunningOperator;
+		}
 	}
 }

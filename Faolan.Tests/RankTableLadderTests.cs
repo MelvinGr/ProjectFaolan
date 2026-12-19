@@ -99,6 +99,41 @@ namespace Faolan.Tests
 			return landed;
 		}
 
+		// The Demonologist's Incinerate ladder (carrier 1148652), verbatim from the shipped rows. Its gates are operator
+		// 94, the subject-side twin of 91: each stack requires the stack below on the mob, the top ORs in itself, and the
+		// base rung is gated on the unnamed operator 97. Let through unevaluated, 94 sent every first cast to stack 5.
+		private const uint TargetRunning = CriteriaEvaluator.SpellRunningOperator;
+		private const uint Stack5 = 1148651, Stack4 = 1148650, Stack3 = 1148649, Stack2 = 1148648, Stack1 = 1148647;
+
+		private static readonly (uint Target, ItemTemplateStatModifiers.Criterion[] Run)[] IncinerateTable =
+		[
+			(Stack5, [C(0, Selector), C(Stack5, TargetRunning), C(0, Selector), C(Stack4, TargetRunning), C(0, Or)]),
+			(Stack4, [C(0, Selector), C(Stack3, TargetRunning)]),
+			(Stack3, [C(0, Selector), C(Stack2, TargetRunning)]),
+			(Stack2, [C(0, Selector), C(Stack1, TargetRunning)]),
+			(Stack1, [C(0, Selector), C(566, 97)])
+		];
+
+		[Theory]
+		[InlineData(new uint[0], Stack1)]
+		[InlineData(new[] { Stack1 }, Stack2)]
+		[InlineData(new[] { Stack2 }, Stack3)]
+		[InlineData(new[] { Stack4 }, Stack5)]
+		[InlineData(new[] { Stack5 }, Stack5)] // at the cap it refreshes
+		public void Incinerate_ClimbsOneStackPerCast(uint[] running, uint expected)
+		{
+			Assert.Equal([expected], Walk(IncinerateTable, running.ToHashSet()));
+		}
+
+		[Fact]
+		public void Incinerate_IsOneLadder_OfAllFiveStacks()
+		{
+			var ladders = new RankLadders(Edges(IncinerateTable));
+
+			Assert.Equal(1, ladders.Count);
+			Assert.Equal(new HashSet<uint> { Stack1, Stack2, Stack3, Stack4, Stack5 }, ladders.RungsBeside(0));
+		}
+
 		// The walk stops taking rungs once one lands because the edges form a ladder, which it reads off the gates
 		// themselves rather than a stacking line: the Blood Rage ranks carry none, and every lower rank landed beside the
 		// chosen one until this held (one icon per rank on the bar).

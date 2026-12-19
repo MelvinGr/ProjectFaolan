@@ -386,7 +386,7 @@ namespace Faolan.GameServer.World
 		///     The victim handles rather than a count: the caller has to put the effect itself on each victim, so it
 		///     needs to know who they were.
 		/// </returns>
-		Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets);
+		Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets, float? coneHalfAngleDegrees = null);
 
 		/// <summary>
 		///     The ApplySpell (<c>MagicBuffIIR</c>) carrier for a buff landing on someone other than the caster - the
