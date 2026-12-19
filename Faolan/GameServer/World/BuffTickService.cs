@@ -445,6 +445,27 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     Registers a timed effect that another player has landed on a player, onto the victim's own bar, so the
+		///     victim's expiry sweep (<see cref="TickBuffExpiry" />) ends it and their death strip clears it.
+		/// </summary>
+		/// <remarks>
+		///     A player's registry is their entity's <c>ActiveBuffs</c>, which <c>BuffService.SendMagicBuffIir</c> fills
+		///     only when the record lands on the casting client's own player. A PvP debuff lands on someone else's player,
+		///     so without this entry nothing ever sends its end twin: the icon counts to 0 and stays, survives the
+		///     victim's death, and every recast adds another icon beside it. The caster is kept as the entry's caster, so
+		///     the end twin mirrors the apply and <c>ShouldPersistBuff</c> never carries it across a relog.
+		/// </remarks>
+		/// <returns>True when the effect was registered; false for a non-player or an instant.</returns>
+		public static bool TrackPlayerEffect(WorldEntity victim, uint casterHandle, uint wireId, uint durationMs)
+		{
+			if (!victim.IsPlayer || durationMs == 0)
+				return false;
+
+			victim.ActiveBuffs[wireId] = new ActiveBuff(wireId, casterHandle, DateTimeOffset.UtcNow, durationMs / 1000f);
+			return true;
+		}
+
+		/// <summary>
 		///     Ends every buff a dying non-player entity carries: each one's end twin goes to its caster (and the viewers
 		///     who see them), and the entity leaves the registry.
 		/// </summary>

@@ -518,6 +518,12 @@ namespace Faolan.GameServer.Combat
 				// mob still carrying its Spiritual Wrack ends the old one in the same frame as it applies the new.
 				await SendBuffRemoval(client, applyTo, mobPrevious.CasterHandle, spellId);
 			}
+			else if (SubjectEntity(client, applyTo) is { IsPlayer: true } victim && victim.ActiveBuffs.TryRemove(spellId, out var victimPrevious))
+			{
+				// The same rule on another player (PvP). The end twin goes out through the victim's own client, which
+				// relays it to everyone who sees them - the caster included.
+				await SendBuffRemoval(PlayerClient(victim) ?? client, applyTo, victimPrevious.CasterHandle, spellId);
+			}
 
 			// The ApplySpell carrier body - the same layout for player and NPC casts (NpcSpellCastCodecTests). Built
 			// once so the identical bytes go to the caster and to nearby viewers below.
@@ -569,8 +575,20 @@ namespace Faolan.GameServer.Combat
 			// its corpse.
 			if (entity.Handle != applyTo)
 			{
-				if (SubjectEntity(client, applyTo) is { IsPlayer: false } target)
-					_buffTicks.TrackEffect(target, applyFrom, spellId, durationMs);
+				switch (SubjectEntity(client, applyTo))
+				{
+					case { IsPlayer: false } target:
+						_buffTicks.TrackEffect(target, applyFrom, spellId, durationMs);
+						break;
+
+					// Landing on another player: their own bar takes it, so their expiry sweep ends it and their death
+					// strips it. The debuff's stat deltas come onto the victim's stats, synced through their client.
+					case { IsPlayer: true } victim when PlayerClient(victim) is { } victimClient:
+						if (BuffTickService.TrackPlayerEffect(victim, applyFrom, spellId, durationMs))
+							await SyncBuffStats(victimClient);
+						break;
+				}
+
 				return;
 			}
 
@@ -951,6 +969,18 @@ namespace Faolan.GameServer.Combat
 				: _sim.World.ZoneForEntity(player).TryGet(handle, out var other)
 					? other
 					: null;
+		}
+
+		/// <summary>The connected client playing <paramref name="player" />, or null when nobody is.</summary>
+		private INetworkClient? PlayerClient(WorldEntity player)
+		{
+			foreach (var pair in _sim.Players)
+			{
+				if (ReferenceEquals(pair.Value, player))
+					return pair.Key;
+			}
+
+			return null;
 		}
 
 		private async Task SendShieldBuff(INetworkClient client, uint self, uint spellBase)

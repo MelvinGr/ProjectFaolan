@@ -230,6 +230,31 @@ namespace Faolan.Tests
 			Assert.Empty(mob.ActiveBuffs);
 		}
 
+		// PvP: a debuff another player lands on a player goes onto the victim's own bar, so the victim's expiry sweep
+		// sends its end twin. Untracked, the icon counted to 0 and stuck, and outlived the victim's death.
+		[Fact]
+		public async Task APlayerDebuffOnAnotherPlayer_ExpiresOnTheVictimsSweep()
+		{
+			var (buffs, sim, output, _, _, _) = Harness();
+			const uint victimHandle = 0x01316e69;
+			var victimClient = new RecordingNetworkClient(victimHandle);
+			var victim = new WorldEntity(victimHandle, MapId, true, "Victim", victimClient);
+			sim.Players[victimClient] = victim;
+			sim.World.Place(victim, MapId, Vector3.Zero, Quaternion.Identity);
+
+			Assert.True(BuffTickService.TrackPlayerEffect(victim, PlayerHandle, EffectWireId, 15000));
+			Assert.False(BuffTickService.TrackPlayerEffect(victim, PlayerHandle, EffectWireId + 0x100, 0)); // an instant has no lifetime
+			var tracked = Assert.Single(victim.ActiveBuffs);
+			Assert.Equal(PlayerHandle, tracked.Value.CasterHandle);
+
+			victim.ActiveBuffs[EffectWireId] = tracked.Value with { AppliedAt = DateTimeOffset.UtcNow.AddSeconds(-20) };
+			await buffs.TickBuffExpiry(new Zone(MapId));
+
+			var removal = Assert.Single(output.Removals);
+			Assert.Equal((victimHandle, PlayerHandle, EffectWireId), removal);
+			Assert.Empty(victim.ActiveBuffs);
+		}
+
 		// A debuff whose caster has gone still leaves with the mob, but there is no client to send its end to.
 		[Fact]
 		public async Task AKill_DropsABuffWhoseCasterIsGone_WithoutATwin()
