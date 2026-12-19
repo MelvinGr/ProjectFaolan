@@ -426,6 +426,11 @@ namespace Faolan.GameServer.World
 			return _broadcaster.SummonMinions(summoner, target);
 		}
 
+		public Task RunBossStep(WorldEntity boss, BossStep step)
+		{
+			return _broadcaster.RunBossStep(boss, step);
+		}
+
 		// The tick's seam onto the buff stat engine (expiry and death clear), with the same body as the listener's own
 		// calls.
 		public Task SyncBuffStats(INetworkClient client)

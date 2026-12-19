@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
@@ -8,6 +10,8 @@ using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Spawn;
+using Faolan.Core.Network.Codecs.World;
+using Faolan.Core.Network.Constants;
 using Faolan.GameServer.Combat;
 using Microsoft.Extensions.Logging;
 
@@ -302,6 +306,132 @@ namespace Faolan.GameServer.World
 			}
 
 			_logger.LogInformation("Summon: {Name} called {Count} {Minion} on map {Map}.", summoner.Name, summon.Count, type.Name, zone.MapId);
+		}
+
+		/// <summary>Carries out one step of a raid boss's script (<see cref="BossScript" />).</summary>
+		public async Task RunBossStep(WorldEntity boss, BossStep step)
+		{
+			if (boss.Kit?.Script is not { } script)
+				return;
+
+			switch (step)
+			{
+				case BossStep.Speak speak:
+					await SpeakBossLine(boss, speak.Stockphrase);
+					break;
+				case BossStep.Wave wave when script.Wave is { } adds:
+					await SpawnBossWave(boss, adds, wave.Ordinal);
+					break;
+				case BossStep.Reset:
+					await ClearBossAdds(boss);
+					break;
+				case BossStep.Died when script.DeathSpawn is { } next:
+					await SpawnNextBoss(boss, next);
+					break;
+			}
+		}
+
+		/// <summary>
+		///     A boss's line, to every player in its zone: the stock-phrase scry script, framed once to each player in the
+		///     zone and sent to every one of them, as retail sends it.
+		/// </summary>
+		/// <remarks>
+		///     Retail's raid capture shows each client the same start once per player in the room (19 to 24 records in
+		///     one burst), each framed to that player's handle; the client plays the phrase once and asks for its text
+		///     (<c>PlayStockphraseAsSubtitle</c>). [V2: a level 80 conqueror raid capture, map 6427, frames 3084-3126.]
+		/// </remarks>
+		private async Task SpeakBossLine(WorldEntity boss, byte stockphrase)
+		{
+			var zone = _sim.World.ZoneForEntity(boss);
+			var players = zone.PlayersInRange(boss.Position, float.MaxValue).Where(p => p.Client != null).ToList();
+			var records = players.Select(p => BossLineRecord(p.Handle, boss.Handle, stockphrase)).ToList();
+			foreach (var player in players)
+			foreach (var record in records)
+				await WorldIir.Send(player.Client!, record);
+
+			_logger.LogInformation("Boss: {Name} speaks {{stock_{Line}}} to {Count} player(s) on map {Map}.", boss.Name, 100 + stockphrase, players.Count, zone.MapId);
+		}
+
+		/// <summary>The record that has a client play a boss's stock phrase: <see cref="SpeakBossLine" />.</summary>
+		internal static byte[] BossLineRecord(uint player, uint boss, byte stockphrase)
+		{
+			var start = ScryScriptWithParamsCodec.Build(new ScryScriptWithParams(BossScript.StockphraseScriptId,
+			[
+				ScryScriptParam.Entity("SourceChar", EntityClass.Character, boss),
+				new ScryScriptParam("StockphraseNr", stockphrase.ToString(CultureInfo.InvariantCulture)),
+				new ScryScriptParam("Use3DVoice", "0")
+			]));
+			return GameActionListCodec.Build(new GameActionListIIR(player, ScryScriptWithParamsCodec.StartTypeId, 0, start));
+		}
+
+		/// <summary>
+		///     A boss's wave: its adds at the wave's spots, each handed the player the boss is fighting so it engages on its
+		///     first tick, as the captured adds do (each pulled within a second of appearing).
+		/// </summary>
+		private async Task SpawnBossWave(WorldEntity boss, BossWave wave, int ordinal)
+		{
+			if (boss.IsDead)
+				return;
+
+			var zone = _sim.World.ZoneForEntity(boss);
+			for (var i = 0; i < wave.TemplateIds.Count; i++)
+			{
+				var type = await _database.GetNpcByTemplateId(wave.TemplateIds[i]);
+				if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+				{
+					_logger.LogWarning("Boss: {Name}'s wave calls type {Type}, which has no usable stat core - not spawned.", boss.Name, wave.TemplateIds[i]);
+					continue;
+				}
+
+				var spot = wave.SpotFor(ordinal, i);
+				var y = _sim.Terrain?.StandingHeight(zone.MapId, spot.X, spot.Z, spot.Y, MinionGroundTolerance) ?? spot.Y;
+				var position = spot with { Y = y };
+				var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(boss.Position.X - spot.X, boss.Position.Z - spot.Z));
+
+				var add = await BuildHostileFromType(zone, type, health, level, position, rotation);
+				add.WaveOf = boss.Handle;
+				if (boss.AggroTarget is { } target)
+				{
+					add.LastAttackerHandle = target.Handle;
+					add.LastCombatAt = DateTimeOffset.UtcNow;
+				}
+
+				zone.Add(add);
+			}
+
+			_logger.LogInformation("Boss: {Name} brings in wave {Wave} ({Count} add(s)) on map {Map}.", boss.Name, ordinal + 1, wave.TemplateIds.Count, zone.MapId);
+		}
+
+		/// <summary>The fight ended with the boss alive: its living adds leave with it.</summary>
+		private async Task ClearBossAdds(WorldEntity boss)
+		{
+			var zone = _sim.World.ZoneForEntity(boss);
+			foreach (var add in zone.Entities.Where(e => e.WaveOf == boss.Handle && !e.IsDead).ToList())
+			{
+				await _broadcastDespawn(add);
+				_sim.World.Remove(add);
+			}
+		}
+
+		/// <summary>
+		///     The boss a boss's death brings in, unless one is already standing in the zone (a boss that respawned and
+		///     died again does not bring a second).
+		/// </summary>
+		private async Task SpawnNextBoss(WorldEntity boss, BossDeathSpawn next)
+		{
+			var zone = _sim.World.ZoneForEntity(boss);
+			if (zone.Entities.Any(e => e.NpcTemplateId == next.TemplateId && !e.IsDead))
+				return;
+
+			var type = await _database.GetNpcByTemplateId(next.TemplateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				_logger.LogWarning("Boss: {Name}'s death calls type {Type}, which has no usable stat core - nothing spawned.", boss.Name, next.TemplateId);
+				return;
+			}
+
+			zone.Add(await BuildHostileFromType(zone, type, health, level, next.Position, next.Rotation));
+			_logger.LogInformation("Boss: {Name}'s death brings in {Next} on map {Map}.", boss.Name, type.Name, zone.MapId);
 		}
 
 		// Two summoned Lesser Feeders stand about 2 units apart at 15 units out: some 8 degrees of arc.

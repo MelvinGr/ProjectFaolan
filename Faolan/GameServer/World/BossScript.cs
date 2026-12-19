@@ -1,0 +1,102 @@
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace Faolan.GameServer.World
+{
+	/// <summary>
+	///     What a raid boss does in a fight beyond its casts: the lines it speaks and the adds it brings in, on the
+	///     fight's clock.
+	/// </summary>
+	/// <remarks>
+	///     A line is a client-side scry script the server starts on every player in the zone, naming the boss and the
+	///     stock phrase; each client then asks for the phrase's text (<c>PlayStockphraseAsSubtitle</c>), which
+	///     <c>StockConversationService</c> answers. Retail sends every client the start once per player in the zone,
+	///     framed to that player.
+	/// </remarks>
+	/// <param name="PullLine">The stock phrase number it speaks on its pull (<c>{stock_1NN}</c> is <c>100 + NN</c>).</param>
+	/// <param name="Lines">The lines it speaks once each, a set time into the fight.</param>
+	/// <param name="Wave">The adds it brings in on a timer, or null.</param>
+	/// <param name="WipeLine">The line it speaks when the fight ends with it alive, or null.</param>
+	/// <param name="DeathSpawn">The boss that appears when this one dies, or null.</param>
+	public sealed record BossScript(byte PullLine, IReadOnlyList<BossLine> Lines, BossWave? Wave = null, byte? WipeLine = null, BossDeathSpawn? DeathSpawn = null)
+	{
+		/// <summary>The scry script that plays a boss's stock phrase: <c>SourceChar</c>, <c>StockphraseNr</c>, <c>Use3DVoice</c>.</summary>
+		public const uint StockphraseScriptId = 0x004143BB;
+	}
+
+	/// <summary>A creature that appears where it stands, once, the moment the boss dies: the next boss of the raid.</summary>
+	public sealed record BossDeathSpawn(uint TemplateId, Vector3 Position, Quaternion Rotation);
+
+	/// <summary>A line spoken once, <paramref name="AtSeconds" /> into the fight.</summary>
+	public sealed record BossLine(byte Stockphrase, double AtSeconds);
+
+	/// <summary>
+	///     Adds that come in on the fight's clock: the first wave <paramref name="FirstSeconds" /> into it, then one every
+	///     <paramref name="IntervalSeconds" />.
+	/// </summary>
+	/// <param name="TemplateIds">The types one wave brings.</param>
+	/// <param name="Spots">
+	///     Where they appear. With <paramref name="RotateSpots" /> the whole wave appears at one spot, the next wave at
+	///     the next; without, the add at index i appears at spot i.
+	/// </param>
+	/// <param name="Line">The line the boss speaks with each wave, or null.</param>
+	public sealed record BossWave(IReadOnlyList<uint> TemplateIds, IReadOnlyList<Vector3> Spots, bool RotateSpots, double FirstSeconds, double IntervalSeconds, byte? Line = null)
+	{
+		/// <summary>Where wave <paramref name="wave" />'s add <paramref name="index" /> appears.</summary>
+		public Vector3 SpotFor(int wave, int index)
+		{
+			return RotateSpots ? Spots[wave % Spots.Count] : Spots[index % Spots.Count];
+		}
+	}
+
+	/// <summary>One thing a boss's fight asks the broadcaster to do this tick.</summary>
+	public abstract record BossStep
+	{
+		/// <summary>Speak a line.</summary>
+		public sealed record Speak(byte Stockphrase) : BossStep;
+
+		/// <summary>Bring in the wave with this ordinal (0 for the first).</summary>
+		public sealed record Wave(int Ordinal) : BossStep;
+
+		/// <summary>The fight is over with the boss alive: take its adds away.</summary>
+		public sealed record Reset : BossStep;
+
+		/// <summary>The boss died: bring in what its death brings.</summary>
+		public sealed record Died : BossStep;
+	}
+
+	/// <summary>
+	///     A raid boss's fight in progress: its clock and what of the script has run. Created on the pull, dropped when
+	///     the fight ends. The steps it queues wait on the boss (<see cref="WorldEntity.BossSteps" />), which outlives the
+	///     fight, so a reset or a death queued as the fight ends still reaches the broadcaster.
+	/// </summary>
+	public sealed class BossFight
+	{
+		/// <summary>Seconds since the pull.</summary>
+		public double Seconds { get; set; }
+
+		/// <summary>How many of the script's timed lines have been spoken.</summary>
+		public int LinesSpoken { get; set; }
+
+		/// <summary>How many waves have come in.</summary>
+		public int WavesSent { get; set; }
+
+		/// <summary>Advances the clock and queues every line and wave now due onto <paramref name="pending" />.</summary>
+		public void Advance(BossScript script, double deltaSeconds, Queue<BossStep> pending)
+		{
+			Seconds += deltaSeconds;
+			while (LinesSpoken < script.Lines.Count && script.Lines[LinesSpoken].AtSeconds <= Seconds)
+				pending.Enqueue(new BossStep.Speak(script.Lines[LinesSpoken++].Stockphrase));
+
+			if (script.Wave is not { } wave)
+				return;
+
+			while (wave.FirstSeconds + WavesSent * wave.IntervalSeconds <= Seconds)
+			{
+				if (wave.Line is { } line)
+					pending.Enqueue(new BossStep.Speak(line));
+				pending.Enqueue(new BossStep.Wave(WavesSent++));
+			}
+		}
+	}
+}

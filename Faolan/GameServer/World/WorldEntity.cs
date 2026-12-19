@@ -625,6 +625,18 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public bool MinionsSummoned { get; set; }
 
+		/// <summary>
+		///     A raid boss's fight in progress (<see cref="CreatureKit.Script" />): set on the pull, cleared when the fight
+		///     ends in a reset or its death.
+		/// </summary>
+		public BossFight? BossFight { get; set; }
+
+		/// <summary>The boss's script steps the tick has queued for the broadcaster, oldest first.</summary>
+		public Queue<BossStep> BossSteps { get; } = new();
+
+		/// <summary>The boss whose wave brought this add in, or null. A reset of that boss's fight takes the add away.</summary>
+		public uint? WaveOf { get; set; }
+
 		// Dead = has vitals and they hit zero. A dead entity is excluded from combat and counts down to respawn.
 		public bool IsDead => Vitals?.IsDead == true;
 

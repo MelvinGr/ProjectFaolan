@@ -76,6 +76,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		Task SummonMinions(WorldEntity summoner, WorldEntity target);
 
+		/// <summary>Carry out one step of a raid boss's script (<see cref="BossScript" />): a line, a wave, a reset or its death.</summary>
+		Task RunBossStep(WorldEntity boss, BossStep step);
+
 		/// <summary>
 		///     Broadcast an NPC's tick step - its MoveTask transform - to the players who can see it, whether it is
 		///     chasing a target or returning home.

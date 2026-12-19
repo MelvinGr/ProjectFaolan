@@ -116,6 +116,14 @@ namespace Faolan.Tests.Support
 
 		public List<(uint Summoner, uint Target)> Summons { get; } = [];
 
+		public List<(uint Boss, BossStep Step)> BossSteps { get; } = [];
+
+		public Task RunBossStep(WorldEntity boss, BossStep step)
+		{
+			BossSteps.Add((boss.Handle, step));
+			return Task.CompletedTask;
+		}
+
 		public Task SummonMinions(WorldEntity summoner, WorldEntity target)
 		{
 			Summons.Add((summoner.Handle, target.Handle));

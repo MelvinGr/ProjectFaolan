@@ -27,6 +27,7 @@ namespace Faolan.GameServer.World
 		NpcCastAttackComplete, // ...and the cast lands: the Magic:Attack complete and the damage, naming the ability
 		NpcCastAttackAbort, // ...or it is called off before it lands (the caster disengaged or died): the Magic:Attack abort to the player it was aimed at (Target)
 		NpcSummonMinions, // a creature (Entity) engaged a player (Target) for the first time this life: spawn its kit's minions on that player
+		BossScriptSteps, // a raid boss (Entity) has script steps waiting (Entity.BossSteps): its lines, its waves, the reset or death that ends the fight
 		NpcPatrol, // a patrolling NPC (Entity) should re-issue its patrol route so it keeps walking its loop
 		NpcFollow, // a companion NPC (Entity) stepped toward the player it follows (Target); broadcast its MoveTask, ungated because this is not combat
 		NpcAmbientAnimation, // the NPC (Entity) performs one of its creature's ambient idle animations (Entity.Presentation.AmbientAnimationPicked): a BehaviorId.Emote record

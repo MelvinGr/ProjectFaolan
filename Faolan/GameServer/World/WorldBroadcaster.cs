@@ -1227,5 +1227,10 @@ namespace Faolan.GameServer.World
 		{
 			return _encounters.SummonMinions(summoner, target);
 		}
+
+		public Task RunBossStep(WorldEntity boss, BossStep step)
+		{
+			return _encounters.RunBossStep(boss, step);
+		}
 	}
 }

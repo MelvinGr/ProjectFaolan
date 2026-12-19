@@ -4,8 +4,9 @@ A raid is the team system one level up: a set of teams rather than a set of char
 that — its leader is a team, its roster messages carry whole teams, and the two messages that have no team
 counterpart (move a member between teams, swap two members) exist precisely because a team has no sub-teams.
 
-**Nothing on this page was observed.** A sweep of all 120 dumps finds zero raid traffic of any kind — no
-captured session ever formed a raid. Every method, parameter list and
+**The roster messages were not observed against these layouts.** One raid capture (a level 80 raid in the
+Chamber of Lost Dreams) carries `RaidAcceptInvite`, `DispatchRaidInvite` and `DispatchYouJoinedRaid`, and no other
+roster message; the codecs below have not been checked against those bytes. Every method, parameter list and
 body layout here comes from the client: `docs/re/aoc-client-rpc-methods.json` for the signatures and the
 `CSPlayerInterfaceDispatch_t` readers for the bodies. That is why the page keeps saying which reader; a raid message
 is only as good as the function that reads it. The gaps are registered in
@@ -129,8 +130,57 @@ Two rules are the raid's own:
 There is no `~Raid` chat channel. Only `~Guild` and `~Team` appear anywhere in the corpus, so adding one
 would be inventing a channel retail does not have.
 
+## Raid bosses: Chamber of Lost Dreams
+
+The Chamber of Lost Dreams (map 6427) is the one raid instance captured: a 24-player raid on Saddur, Strom,
+Mithrelle, Lu Zhi and The Entity. Each boss is a creature kit (`CreatureKits`) with a `BossScript`, and every value
+in them is read off that capture; the kits' doc comments give the sample each one rests on.
+
+**Casts.** A boss's casts are `CreatureCastAttack`s like any creature's, with what a boss needs on top:
+
+- a cast **on itself** (`OnSelf`): the `Magic:Attack` begin and complete name the boss. Strom's three tactics, Lu
+  Zhi's buffs, Mithrelle's Summon Worms;
+- an **area** (`Area`): every living player within the radius takes the hit. Centred on the boss for a burst
+  (Hopeless Reality, Knockout Cleave, Silence of the Void), on the target for a splash (Wrath of the Entity), or on a
+  fixed spot of the room (`AreaCenter`, Mithrelle's Ice Storm);
+- the **health record's spell** (`HitSpellId`) where the hit is the cast's effect spell, and its **school**;
+- the **damage** (`Damage`), the median health record the capture shows on a level 80 player, in place of the
+  melee-scaled interim the other creature casts deal; 0 for a cast that deals none;
+- the **cadence**: `IntervalSeconds` is the median between one boss's begins of the spell (retail's bosses cast on
+  their own timers, longer than cast time plus recast), and `FirstSeconds` the first begin after the pull.
+
+Every player near a caster is sent each phase of every creature cast, not only the player it is aimed at: the raid
+capture's client was sent every boss cast, whoever it targeted.
+
+**Lines.** A boss's line is the client-side scry script `0x4143BB` started with
+`SourceChar=50000:<boss handle>;StockphraseNr=<n>;Use3DVoice=0`. Retail sends every client in the room the start once
+per player in the room, each framed to that player; the client then asks for `{stock_1nn}`
+(`PlayStockphraseAsSubtitle`), which `StockConversationService` answers. The record is byte-exact against the
+capture (`RaidBossTests`).
+
+| boss | pull | later lines | adds |
+| --- | --- | --- | --- |
+| Saddur | `{stock_121}` | | |
+| Strom | `{stock_120}` | `{stock_124}` 98 s in | |
+| Mithrelle | `{stock_118}` | | four Summoned Chill Crawlers 3 s in and every 51.5 s, one at each of four spots |
+| Lu Zhi | `{stock_122}` | | |
+| The Entity | `{stock_123}` | `{stock_127}` with each wave; `{stock_129}` when the raid is beaten | an Apotheosis, a Xenomaster and a Vivifier of Yag 1 s in and every 124.5 s, each wave at the next of three spots |
+
+**The fight's life.** The pull (the boss's first engagement) starts a `BossFight` on the boss and speaks the pull
+line; the zone tick advances its clock and queues the lines and waves due, which `EncounterService.RunBossStep`
+carries out. Wave adds are engaged on the boss's target the moment they appear. A fight that ends with the boss alive
+speaks the wipe line, takes the boss's living adds away and puts its casts back on their openers. Lu Zhi is not in the
+room until Mithrelle dies: retail spawns him in the frame after her death, and so does `BossScript.DeathSpawn`. The
+adds and Lu Zhi are in `CreatureKits.SummonedTemplateIds`, so a stored placement of one is skipped at zone load.
+
+Not scripted: The Entity's second phase (two Mental Projections, a pair of Photon Beam casters at its feet, its
+`{stock_125}` line), the line it sends one or two players on the pull (`{stock_128}`), Lu Zhi's line to an approaching
+player (`{stock_116}`), the bosses' buffs on themselves (the casts go out; the buff records do not), and a boss
+coming back with a new handle after a wipe, as retail's do.
+
 ## Gates
 
+`RaidBossTests` pins the bosses' line record, waves, openers, wipe, death spawn and area targeting.
 `RaidCodecTests` pins each raid body against the captured team bytes it is made of, plus round-trips for `cMatch`
 and the three c2s shapes with no team twin. `RaidServiceTests` pins the state machine — including that a real
 raid's `cMatch` round-trips through its own codec, which is what would catch a list frame or a field width going
