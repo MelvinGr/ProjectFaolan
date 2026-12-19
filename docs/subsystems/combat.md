@@ -1970,7 +1970,8 @@ begin×2 / cancel×1; every cast in the ice-strike/casilda/casting captures is b
   every other gate the caster: `Rebuke`'s second stage (4887864) is gated `18, 91 4882958, 91 4887864, Or` and
   lands once the target carries either stage, as retail's does (Priest of Mitra create-to-level-5 capture, fr7021
   then fr7216). For the caster a spell runs when it is on their buff bar or is a passive they know
-  (`PassiveSpells`: no cast, a 10 ms duration, no mana, no recast, the shape of the 113 feat-taught passives).
+  (`PassiveSpells`: no cast, a 10 ms duration and no mana, the shape of 113 feat-taught spells). The rule does
+  not read the recast: 83 of the 113 state one, `Ring of Fire`'s 60 s among them.
   Knowing a castable is not having it up: `Life of Set`'s 3770009 area needs `Storm Blood` (3074161, a 10 s buff)
   not running, and the 4-hour Mitra prayers run only while their buff is.
   [V3: ChannelledAreaTests.RingOfFire_PicksTheWiderCone] [V3: AreaCriteriaTests.Rebuke_SecondStage_ReadsTheTarget]

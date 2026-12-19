@@ -74,11 +74,11 @@ namespace Faolan.Tests
 		}
 
 		// Knowing Storm Blood is not having it up: it is a castable (500 ms cast, 10 s buff), so only the buff bar
-		// says it runs. Ring of Fire is a passive (no cast, 10 ms, no mana, no recast) and runs once known.
+		// says it runs. Ring of Fire is a passive (no cast, 10 ms, no mana) and runs once known, whatever its recast.
 		[Fact]
 		public void OnlyAPassive_RunsByBeingKnown()
 		{
-			Assert.True(PassiveSpells.IsPassive(new Spell { Id = 4282304, CastTime = 0, DurationMs = 10 }));
+			Assert.True(PassiveSpells.IsPassive(new Spell { Id = 4282304, CastTime = 0, DurationMs = 10, RecastCentiseconds = 6000 }));
 			Assert.False(PassiveSpells.IsPassive(new Spell { Id = 3074161, CastTime = 500, DurationMs = 10000 }));
 			Assert.False(PassiveSpells.IsPassive(new Spell { Id = 197064, CastTime = 1000, DurationMs = 14400000, ManaCost = 2, RecastCentiseconds = 1000 }));
 			Assert.False(PassiveSpells.IsPassive(new Spell { Id = 279212, CastTime = 0, DurationMs = 0, ManaCost = 8, RecastCentiseconds = 800 }));

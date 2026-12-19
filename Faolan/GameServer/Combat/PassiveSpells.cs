@@ -14,10 +14,11 @@ namespace Faolan.GameServer.Combat
 	/// <remarks>
 	///     <para>
 	///         A passive is taught by a feat and never cast or put on the buff bar. <c>Ring of Fire</c> (4282304) is
-	///         the case: cast time 0 and a 10 ms duration, and 113 of the feat-taught spells share exactly that
-	///         shape, none of them with a mana cost or a recast. A castable a character knows is not running while it
-	///         is down - <c>Storm Blood</c> (500 ms cast, 10 s buff), the 4-hour Mitra prayers - so knowing a spell
-	///         counts only for a passive.
+	///         the case: cast time 0, a 10 ms duration and no mana cost, the shape of 113 feat-taught spells. A recast
+	///         does not separate them: 83 of the 113 state one, <c>Ring of Fire</c>'s own 6000 among them, so the
+	///         rule does not read it. A castable a character knows is not running while it is down - <c>Storm Blood</c>
+	///         (500 ms cast, 10 s buff), the 4-hour Mitra prayers - so knowing a spell counts only for a passive. No
+	///         <c>ClassSpells</c> row has the passive shape.
 	///     </para>
 	///     <para>
 	///         The test per spell is cached for the process: the catalog is the importer's, and a cast asks it for
@@ -42,7 +43,7 @@ namespace Faolan.GameServer.Combat
 		/// <summary>The passive rule over one catalog row.</summary>
 		public static bool IsPassive(Spell spell)
 		{
-			return spell.CastTime == 0 && spell.DurationMs is > 0 and <= PassiveDurationMs && spell.ManaCost == 0 && spell.RecastCentiseconds == 0;
+			return spell.CastTime == 0 && spell.DurationMs is > 0 and <= PassiveDurationMs && spell.ManaCost == 0;
 		}
 
 		/// <summary>The passives among the spells <paramref name="characterId" /> knows.</summary>
