@@ -291,8 +291,15 @@ namespace Faolan.GameServer.Progression
 		private async Task GrantCastabilityFor(Character character)
 		{
 			var fullScaffold = PlayerSpawnScaffoldRows.FullSkillIdsFor(character.Class);
-			if (fullScaffold != null)
-				await _progression.EnsureCharacterSkills(character.Id, fullScaffold);
+			if (fullScaffold == null)
+				return;
+
+			// The scaffold is a high-level captured character's list, so the schedule's later feats are cut to the level
+			// reached: the client fills the combo book from a feat in this list whatever the level, and an uncut list
+			// hands a level-5 Assassin its level-20 combos.
+			var schedule = (await _catalog.GetClassAutotrainSchedules()).GetValueOrDefault(character.Class) ?? [];
+			var notYet = PlayerSpawnScaffoldRows.ScheduledAbove(schedule, character.Level);
+			await _progression.EnsureCharacterSkills(character.Id, fullScaffold.Where(id => !notYet.Contains(id)));
 		}
 
 		// Pushes a 0x96B8DC59 stat block to the player, addressed to their own handle (shared wire builder on

@@ -101,8 +101,9 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		///     A spell's in-client usability is gated on the character carrying the matching ability or skill scaffold entry,
 		///     and that spell-to-ability mapping is server-side, so a working character's whole scaffold is replicated, which
 		///     makes every class spell the character has learned castable. This is the ability and skill list, not the feat
-		///     tree: feats ride a separate record (FeatIIR, its own id space). It over-grants, having no per-level breakdown,
-		///     and covers only the classes with a high-level capture.
+		///     tree: feats ride a separate record (FeatIIR, its own id space). It has no per-level breakdown of its own: the
+		///     level-up grant cuts the schedule's later feats out with <see cref="ScheduledAbove" />. It covers only the
+		///     classes with a high-level capture.
 		///     <para>
 		///         Two bands a capture does carry are deliberately absent, because they are facts about the character that was
 		///         captured rather than content of its class: the class-progression entry, which is that character's level and
@@ -613,13 +614,19 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		///     Casting Concentration (83xx) and the 3050xx and 3051xx feats share base index 83, which is why a
 		///     barbarian's 8305 gives way to 305101 at level 5. The class-progression entry and the archetype ability
 		///     ride the schedule too and are left out here, because <see cref="TryApplyFrom" /> derives both on its own.
+		///     <para>
+		///         A stored schedule feat the class only reaches above <paramref name="level" /> is dropped. The client acts
+		///         on a feat in this list whatever the character's level (it fills the combo book from it), so a stored
+		///         level-20 feat on a level-5 character hands it level-20 combos.
+		///     </para>
 		/// </remarks>
 		public static IEnumerable<ScaffoldSkill> WithClassAutotrain(IEnumerable<ScaffoldSkill> stored, IEnumerable<ClassAutotrainFeat> autotrain, ushort level)
 		{
 			var schedule = autotrain.Where(f => !IsClassProgressionId(f.FeatId) && !IsArchetypeSkillId(f.FeatId)).ToList();
 			var lineOf = schedule.Where(f => f.BaseIndex != null).GroupBy(f => f.FeatId).ToDictionary(g => g.Key, g => g.First().BaseIndex!.Value);
 
-			var skills = stored.ToList();
+			var notYet = ScheduledAbove(schedule, level);
+			var skills = stored.Where(s => !notYet.Contains(s.Id)).ToList();
 			foreach (var feat in schedule.Where(f => f.Level <= level))
 			{
 				if (skills.All(s => s.Id != feat.FeatId))
@@ -628,6 +635,15 @@ namespace Faolan.Core.Network.Codecs.Spawn
 
 			var highestOnLine = skills.Where(s => lineOf.ContainsKey(s.Id)).GroupBy(s => lineOf[s.Id]).ToDictionary(g => g.Key, g => g.Max(s => s.Id));
 			return skills.Where(s => !lineOf.TryGetValue(s.Id, out var line) || highestOnLine[line] == s.Id);
+		}
+
+		/// <summary>
+		///     The feat ids the class's auto-train schedule first grants above <paramref name="level" />: the ones a
+		///     character at that level must not carry yet. An id the schedule does not list is never in the set.
+		/// </summary>
+		public static HashSet<uint> ScheduledAbove(IEnumerable<ClassAutotrainFeat> autotrain, ushort level)
+		{
+			return autotrain.GroupBy(f => f.FeatId).Where(g => g.Min(f => f.Level) > level).Select(g => g.Key).ToHashSet();
 		}
 
 		/// <summary>
