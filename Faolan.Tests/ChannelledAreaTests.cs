@@ -66,7 +66,7 @@ namespace Faolan.Tests
 		}
 
 		// The channel's end belongs to the completion: retail ticks a 5 s, 1 s channel four times and completes at 5 s.
-		// A Rank 4 that `Ring of Fire` cuts to 5 s at 0.5 s ticks nine times; Grip of Death's 12.5 s at 2 s six.
+		// A 10 s Rank 4 at 1 s ticks nine times, as would a 5 s channel at 0.5 s; Grip of Death's 12.5 s at 2 s six.
 		[Theory]
 		[InlineData(5000, 1000, 4)]
 		[InlineData(10000, 1000, 9)]

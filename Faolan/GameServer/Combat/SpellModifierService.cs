@@ -181,7 +181,7 @@ namespace Faolan.GameServer.Combat
 		///         100 with no unit suffix.</item>
 		///         <item><c>8 Duration</c> to <c>DurationMs</c> is <c>field * 10</c>, same reading.</item>
 		///         <item><c>447 ChannelingInterval</c> to <c>ChannelingIntervalMs</c> is <c>field * 10</c> as well:
-		///         <c>Ring of Fire</c>'s -10..-50 is -0.1 s..-0.5 s off Waves of Flame's 1 s.</item>
+		///         the shipped feat modifiers state -10..-50, which is -0.1 s..-0.5 s.</item>
 		///         <item><c>129</c>/<c>147</c>: the columns store the field raw as hundredths of a percent and the
 		///         client draws <c>field / 100</c> with a <c>%</c>, so a modifier of 2750 is +27.50% and needs no
 		///         conversion at all.</item>

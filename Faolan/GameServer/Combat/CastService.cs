@@ -186,8 +186,7 @@ namespace Faolan.GameServer.Combat
 			var castModifiers = await _spellModifiers.For(client.Session.Character.Id, _sim.PlayerWorldEntity(client), spellId);
 			var castMs = castModifiers.Apply(spell?.CastTime ?? 0, CharacterStatId.CastingTimeSeconds);
 
-			// The channel interval takes the same modifiers: `Ring of Fire` shortens Waves of Flame's by up to 0.5 s
-			// (stat 447) beside up to 5 s off its cast time (stat 294).
+			// The channel interval takes the same modifiers as the cast time: stat 447 beside stat 294.
 			var channelIntervalMs = castModifiers.Apply((int)(spell?.ChannelingIntervalMs ?? 0), CharacterStatId.ChannelingInterval);
 			var channelAreas = !isGroundCast && castMs > 0 && channelIntervalMs > 0
 				? ChannelledAreas(await AreasThatHold(client, await _spellAreas.InstantAreas(spellId)))
@@ -308,7 +307,7 @@ namespace Faolan.GameServer.Combat
 				// Applied through the simulation rather than straight at CombatService: an area is the damage and the
 				// effect itself landing on each victim, and the buff registry that second half writes to belongs to the
 				// world model.
-				var instantAreas = channelAreas.Count > 0 ? Array.Empty<SpellAreaEffect>() : await AreasThatHold(client, await _spellAreas.InstantAreas(spellId));
+				var instantAreas = channelAreas.Count > 0 ? Array.Empty<SpellAreaEffect>() : await _spellAreas.InstantAreas(spellId);
 				foreach (var area in instantAreas)
 				{
 					var hit = await _buffTicks.ApplyAreaEffect(client, casterHandle, casterHandle, area);
@@ -338,13 +337,22 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     The areas whose own criteria hold for the caster. A spell that states one effect twice states two
-		///     alternatives: `Waves of Flame (Rank 4)` carries its cone at 5 m under <c>101 Ring of Fire</c> (not running)
-		///     and at 8 m under <c>91 Ring of Fire</c> (running), so the 8 m cone needs the feat.
+		///     The channelled areas whose own criteria hold for the caster. A spell that states one effect twice states
+		///     two alternatives: `Waves of Flame (Rank 4)` carries its cone at 5 m under <c>101 Ring of Fire</c> (not
+		///     running) and at 8 m under <c>91 Ring of Fire</c> (running), so the 8 m cone needs the feat.
 		/// </summary>
 		/// <remarks>
-		///     A passive is running for the caster when it is on the caster's buff bar or is a spell the caster knows:
-		///     <c>Ring of Fire</c> (4282304) is a spell its feat teaches, and is not a buff.
+		///     <para>
+		///         Every gate is answered from the caster. That holds for a self-centred channel, which has no target,
+		///         and is why only channelled areas are filtered here: an instant area can gate on its target
+		///         (<c>Rebuke</c>'s second stage, behind selector 18) and lands ungated, as it always has.
+		///     </para>
+		///     <para>
+		///         A passive is running for the caster when it is on the caster's buff bar or is a spell the caster
+		///         knows: <c>Ring of Fire</c> (4282304) is a spell its feat teaches, and is not a buff. A known spell is
+		///         not always a running one - a castable buff such as <c>Storm Blood</c> is known while down - so a
+		///         channel gated on one would read it as up.
+		///     </para>
 		/// </remarks>
 		private async Task<IReadOnlyList<SpellAreaEffect>> AreasThatHold(INetworkClient client, IReadOnlyList<SpellAreaEffect> areas)
 		{
@@ -415,8 +423,8 @@ namespace Faolan.GameServer.Combat
 		///     How many times a channel ticks: once per interval strictly before its end, which belongs to the completion
 		///     alone. `Waves of Flame (Rank 1)` is a 5 s channel at 1 s and retail ticks it four times, then completes at
 		///     5 s (the two full channels in the beach-to-Tortage demonologist capture: fr9240 begin, ticks fr9249, 9255,
-		///     9257, 9279, complete fr9283; fr9764 begin, ticks fr9771, 9779, 9789, 9806, complete fr9813). A Rank 4 cut to
-		///     5 s at 0.5 s by `Ring of Fire` ticks nine times, the most any captured Rank 4 channel shows.
+		///     9257, 9279, complete fr9283; fr9764 begin, ticks fr9771, 9779, 9789, 9806, complete fr9813). A 10 s Rank 4
+		///     at 1 s ticks nine times, the most any captured Rank 4 channel shows.
 		/// </summary>
 		internal static int ChannelTicks(int channelMs, int intervalMs)
 		{

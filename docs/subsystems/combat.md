@@ -1963,13 +1963,18 @@ begin×2 / cancel×1; every cast in the ice-strike/casilda/casting captures is b
   (`CombatService.StatesOwnHit`).
   [V3: ChannelledAreaTests.TheChannelEnd_IsTheCompletionsAlone]
 
-  An area is applied only when its own criteria hold (`CastService.AreasThatHold`), and one effect stated twice is
-  two alternatives: `Waves of Flame (Rank 4)` states its cone at 5 m under operator 101 on `Ring of Fire`
-  (4282304, not running) and at 8 m under operator 91 on it (running), and `Petrifying Gaze` (4379678) states the
-  same pair. `Ring of Fire` is a spell its feat teaches, so a passive counts as running for the caster when it is
-  on their buff bar or is a spell they know. The same feat shortens the cast (stat 294, up to -5 s) and the
-  interval (stat 447, up to -0.5 s): a fully trained Rank 4 is a 5 s channel at 0.5 s, nine ticks, the most any
-  captured Rank 4 channel shows.
+  A channelled area is applied only when its own criteria hold (`CastService.AreasThatHold`), and one effect
+  stated twice is two alternatives: `Waves of Flame (Rank 4)` states its cone at 5 m under operator 101 on `Ring of
+  Fire` (4282304, not running) and at 8 m under operator 91 on it (running), and `Petrifying Gaze` (4379678) states
+  the same pair. The gates are answered from the caster, so only channelled areas are filtered: an instant area
+  can gate on its target (`Rebuke`'s second stage, 4887864, behind selector 18) and lands ungated. `Ring of Fire`
+  is a spell its feat teaches, so a passive counts as running for the caster when it is on their buff bar or is a
+  spell they know.
+
+  The channel interval takes the caster's cast modifiers (stat 447) as the cast time takes stat 294. `Ring of
+  Fire` states both (up to -0.5 s and -5 s) but reaches neither: it is not a buff and its feats carry no
+  `FeatSpellStatModifiers` rows, so a trained Rank 4 still channels 10 s at 1 s, nine ticks, the most any captured
+  Rank 4 channel shows.
   [V3: ChannelledAreaTests.RingOfFire_PicksTheWiderCone]
 - **Cones:** a `ConeFormula` area keeps only what is inside its arc in front of the source
   (`CombatTargeting.SpellConeHalfAngleDegrees`). The arc is the element's key 213 and is not imported; 45 degrees
