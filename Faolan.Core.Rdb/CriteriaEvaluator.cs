@@ -49,9 +49,16 @@ namespace Faolan.Core.Rdb
 		///     Whether the subject has trained a feat (wire id) - what <c>HasFeat</c> / <c>HasNotFeat</c> ask. Null means
 		///     the caller cannot answer, and both operators then fall through to the unevaluated path.
 		/// </param>
+		/// <param name="hasOwnRunning">
+		///     Whether the subject carries a given spell <em>from the caster</em> - what <see cref="SpellRunningOperator" />
+		///     asks. Null falls back to <paramref name="hasRunning" />, for a caller with no caster to tell apart.
+		/// </param>
 		public static bool Permits(IReadOnlyList<ItemTemplateStatModifiers.Criterion> criteria, Func<CharacterStatId, int?> caster,
-			Func<CharacterStatId, int?>? target, out int unevaluated, Func<uint, bool>? hasRunning = null, Func<uint, bool>? hasFeat = null)
+			Func<CharacterStatId, int?>? target, out int unevaluated, Func<uint, bool>? hasRunning = null, Func<uint, bool>? hasFeat = null,
+			Func<uint, bool>? hasOwnRunning = null)
 		{
+			hasOwnRunning ??= hasRunning;
+
 			unevaluated = 0;
 			if (criteria.Count == 0)
 				return true;
@@ -154,9 +161,9 @@ namespace Faolan.Core.Rdb
 							continue;
 						}
 
-						if (c.Operator == SpellRunningOperator && hasRunning != null)
+						if (c.Operator == SpellRunningOperator && hasOwnRunning != null)
 						{
-							stack.Push(hasRunning(c.Value));
+							stack.Push(hasOwnRunning(c.Value));
 							continue;
 						}
 
@@ -189,8 +196,9 @@ namespace Faolan.Core.Rdb
 		private static readonly HashSet<uint> SubjectSelectors = [18, 19, 26, 100, 116];
 
 		/// <summary>
-		///     Operator 94: the subject is carrying the spell named in <c>value</c> - the same question as
-		///     <see cref="CriteriaOperator.MustHavePassiveAbilityRunning" />, asked of the selected subject.
+		///     Operator 94: the subject is carrying the spell named in <c>value</c>, cast by the caster asking - the
+		///     per-caster twin of <see cref="CriteriaOperator.MustHavePassiveAbilityRunning" />, which reads the subject's
+		///     bar whoever put the spell there.
 		/// </summary>
 		/// <remarks>
 		///     Unnamed in the client (one of the <c>92/94/95/96/97/101/102</c> "you/target requirement" family, whose
@@ -199,6 +207,12 @@ namespace Faolan.Core.Rdb
 		///     sightings in the spell-element criteria are preceded by subject selector 18 (the target), and every one
 		///     of the 38 distinct values is a spell id. It gates the Demonologist's Incinerate ladder (1148652: stack
 		///     n+1 requires stack n on the target), the same rank-table shape operator 91 gates on the caster.
+		///     <para />
+		///     The caster half rests on the corpus timelines: a 94-gated rung landing ends the caster's own other rung on
+		///     that target 1219 times and never keeps it, but ends another player's rung only 76 times and keeps it 1841
+		///     times, while a 91-gated rung ends a rung from anyone else 2278 times against 1. A player with no Incinerate
+		///     on a mob lands stack 1 beside another player's stack (Spicytruffle_mage-demonologist_login_level80_a
+		///     fr54235, with the capturing player's stack 5 up until fr54388).
 		/// </remarks>
 		public const uint SpellRunningOperator = 94;
 

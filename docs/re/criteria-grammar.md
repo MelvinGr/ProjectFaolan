@@ -94,7 +94,8 @@ The switch is `CMP ESI,0x3f7 / CMP ESI,0xc8 / MOVZX EDX,byte [ESI + 0x6e67d0] / 
 `CriteriaTarget` or `CriteriaYou`) but whose members are told apart only by which container helper they call.
 They are numbers in the TSV rather than invented names. One of them is evaluated by meaning rather than by name:
 `94` always follows the target selector and always names a spell, so `CriteriaEvaluator.SpellRunningOperator`
-reads it as "the subject carries this spell", the target-side twin of `91`. `101` is read as `91`'s negation
+reads it as "the subject carries this spell, cast by the caster asking", the target-side, per-caster twin of `91`
+(whose bar reading ignores who cast the spell; the counts are in `docs/subsystems/combat.md`). `101` is read as `91`'s negation
 (`CriteriaEvaluator.SpellNotRunningOperator`, "the subject does not carry this spell"): of its 1,558 sightings,
 702 sit on an element whose sibling gates the same value on `91`, which makes the pair two alternatives
 (`Waves of Flame (Rank 4)`'s 5 m and 8 m cones on `Ring of Fire`), and the commonest multi-operator run it is in,
