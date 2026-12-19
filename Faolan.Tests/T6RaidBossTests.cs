@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
+using Faolan.Core.Database;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Faolan.Tests
@@ -19,6 +22,9 @@ namespace Faolan.Tests
 		private const uint AvatarSecondForm = 21311;
 		private const uint AvatarLastForm = 21319;
 		private const uint LadyZelandra = 21862;
+		private const uint TheWhisperer = 22211;
+		private const uint DesertRaiderSagaris = 22235;
+		private const uint CourtyardLotus = 22270;
 		private const uint Cetriss = 22216;
 		private const uint EthramFal = 22217;
 
@@ -57,12 +63,39 @@ namespace Faolan.Tests
 
 		[Theory]
 		[InlineData(HallZealot, AvatarFirstForm)]
+		[InlineData(AvatarFirstForm, 22782u)] // the Avatar's Treasures
+		[InlineData(AvatarSecondForm, 22783u)]
 		[InlineData(AvatarSecondForm, AvatarLastForm)]
-		[InlineData(LadyZelandra, Cetriss)]
+		[InlineData(AvatarLastForm, 22784u)]
+		[InlineData(TheWhisperer, DesertRaiderSagaris)]
+		[InlineData(CourtyardLotus, Cetriss)]
 		[InlineData(Cetriss, EthramFal)]
-		public void EachDeath_BringsInTheNextBoss(uint dies, uint comes)
+		public void EachDeath_BringsInWhatComesNext(uint dies, uint comes)
 		{
-			Assert.Equal(comes, CreatureKits.For(dies)!.Script!.DeathSpawn!.TemplateId);
+			Assert.Contains(comes, CreatureKits.For(dies)!.Script!.DeathSpawns!.Select(d => d.TemplateId));
+		}
+
+		[Fact]
+		public void ATreasureChest_NeverStrikesBack()
+		{
+			var kit = CreatureKits.For(22784)!;
+
+			Assert.True(kit.Rooted);
+			Assert.True(kit.StandOff);
+			Assert.Empty(kit.Casts);
+		}
+
+		// Every item a boss's bag holds is one the shipped database knows, or the bag would spawn with a hole in it.
+		[Fact]
+		public async Task EveryBossBagItem_IsAShippedItem()
+		{
+			uint[] carriers = [22783, 22784, DesertRaiderSagaris, 22212, 22213, CourtyardLotus, Cetriss, EthramFal];
+			var ids = carriers.SelectMany(t => BossLoot.For(t)!).Distinct().ToList();
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var known = await db.Items.Where(i => ids.Contains(i.Id)).Select(i => i.Id).ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Equal(ids.Order(), known.Order());
 		}
 
 		[Fact]
@@ -70,9 +103,10 @@ namespace Faolan.Tests
 		{
 			var summoned = CreatureKits.SummonedTemplateIds.ToHashSet();
 
-			Assert.Subset(summoned, new HashSet<uint> { AvatarFirstForm, AvatarLastForm, Cetriss, EthramFal });
+			Assert.Subset(summoned, new HashSet<uint> { AvatarFirstForm, AvatarLastForm, Cetriss, EthramFal, DesertRaiderSagaris, 22782, 22783, 22784 });
 			Assert.DoesNotContain(AvatarSecondForm, summoned);
 			Assert.DoesNotContain(LadyZelandra, summoned);
+			Assert.DoesNotContain(CourtyardLotus, summoned);
 		}
 
 		[Fact]

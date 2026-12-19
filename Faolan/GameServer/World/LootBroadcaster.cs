@@ -207,6 +207,13 @@ namespace Faolan.GameServer.World
 				items = [lootGoalItem!.Value];
 				cash = 0;
 			}
+			else if (BossLoot.For(deadNpc.NpcTemplateId) is { } bossBag)
+			{
+				// A raid boss, or the creature that carries its loot, always leaves its captured bag, with coins as
+				// any bag of items may carry.
+				items = [.. bossBag];
+				cash = LootResolver.RollCash(Random.Shared.NextDouble(), deadNpc.Level);
+			}
 			else
 			{
 				var dropsContents = LootResolver.RollsDrop(Random.Shared.NextDouble());

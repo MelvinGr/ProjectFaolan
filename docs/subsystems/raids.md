@@ -193,19 +193,29 @@ Yig's casts lead with 270 at a target and 0 on itself, every other one with 45.
 `SoundSourceNPC=50000:<boss handle>;Stockphrase1=npc_specific_stock_<nn>`, sent the same way, once per player in the
 room to every client; byte-exact in `T6RaidBossTests`.
 
-**The chain.** Each raid's next boss comes in on a death (`BossScript.DeathSpawn`), and none of them stands in the
-room before:
+**The chain.** Each raid's next boss, and the creature that carries a fight's loot, comes in on a death
+(`BossScript.DeathSpawns`), and none of them stands in the room before:
 
 | dies | comes | where |
 | --- | --- | --- |
 | the Zealot of Yig at (297.2, 177.9, 304.6) | the Avatar of Yig's first form (21306) | (287.3, 177.9, 305.6) |
-| the Avatar of Yig at (364.9, 173.8, 201.0) (21311) | its last form (21319) | (405.8, 173.9, 261.2) |
-| Lady Zelandra | Cetriss (22216) | (334.4, 95.4, 206.5) |
+| the Avatar's first form | the Avatar's Treasures (22782) | where it fell |
+| the Avatar of Yig at (364.9, 173.8, 201.0) (21311) | the Avatar's Treasures (22783); its last form (21319) | (360.2, 174.5, 198.1); (405.8, 173.9, 261.2) |
+| the Avatar's last form | the Avatar's Treasures (22784) | where it fell |
+| The Whisperer | Desert Raider Sagaris (22235) | (309.1, 87.9, 179.9) |
+| The Emerald Lotus at (251.6, 52.4, 399.6) (22270) | Cetriss (22216) | (334.4, 95.4, 206.5) |
 | Cetriss | Ethram-Fal (22217) | (252.1, 81.8, 303.9) |
 
-Retail brings the Avatar's forms in 6 and 11 s after the death; here they come at once. Lady Zelandra, Heng Shih and
-Neesa do not die in retail: their fight ends short of it, Zelandra and the Aquilonian Envoy speak, and Cetriss comes
-two and a half minutes after the fight ends. Here Zelandra's death stands in for that end.
+Retail brings the Avatar's later forms in 6 and 11 s after the death, Cetriss 97 s after the Lotus, once the Aquilonian
+Envoy has spoken; here they come at once. Lady Zelandra, Heng Shih and Neesa do not die in retail: their fight ends
+short of it, and the raid then kills The Emerald Lotus.
+
+**Loot.** These raids' loot is in a bag left by a creature the raid kills after the fight, or by the boss itself: the
+Avatar's Treasures (a chest that takes the raid's blows and never strikes back), Desert Raider Sagaris for the Yothians
+and The Whisperer, The Emerald Lotus for the courtyard's three, and the Emerald Leviathan, Igneous, Cetriss and
+Ethram-Fal themselves. Each leaves the bag the capture shows it leaving (`BossLoot`), whole, in place of the map's random
+pool, with coins rolled as for any bag of items; each was captured once, so the bag does not vary. The Avatar's first
+Treasures left no bag in reach of the capture and drop nothing.
 
 | boss | casts kept |
 | --- | --- |
@@ -226,7 +236,7 @@ breath lanes and the Acidic Meltdown and Charred stacks, the Leviathan's Light F
 Igneous's Stone Coats and Brittle Backs and its Visceratus adds, the Avatar's tracers, Luminescent Foci and Light Beam
 Casters, Cetriss's Faceless God copies and Memories of the Dark Pharaoh, Ethram-Fal's lotus adds); the Avatar's
 change of spells about 54 s into its second fight; the Yothians' Devour and Berserk; The Whisperer's lines; the three
-lines that close the Zelandra fight and the Envoy's four; The Avatar's Treasures chests; and the raid loot tables.
+lines that close the Zelandra fight and the Envoy's four.
 
 ## World boss: the Black Dragon
 

@@ -136,7 +136,7 @@ namespace Faolan.Tests
 
 			Assert.Null(boss.BossFight);
 			Assert.Equal([new BossStep.Died()], boss.BossSteps);
-			Assert.Equal(20933u, CreatureKits.For(Mithrelle)!.Script!.DeathSpawn!.TemplateId); // Lu Zhi
+			Assert.Equal(20933u, CreatureKits.For(Mithrelle)!.Script!.DeathSpawns!.Single().TemplateId); // Lu Zhi
 		}
 
 		[Fact]

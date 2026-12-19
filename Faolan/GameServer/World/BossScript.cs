@@ -21,8 +21,10 @@ namespace Faolan.GameServer.World
 	/// <param name="Lines">The lines it speaks once each, a set time into the fight.</param>
 	/// <param name="Wave">The adds it brings in on a timer, or null.</param>
 	/// <param name="WipeLine">The line it speaks when the fight ends with it alive, or null.</param>
-	/// <param name="DeathSpawn">The boss that appears when this one dies, or null.</param>
-	public sealed record BossScript(byte? PullLine, IReadOnlyList<BossLine> Lines, BossWave? Wave = null, byte? WipeLine = null, BossDeathSpawn? DeathSpawn = null)
+	/// <param name="DeathSpawns">
+	///     What appears when this one dies, or null: the next boss, the chest that holds the loot, or both.
+	/// </param>
+	public sealed record BossScript(byte? PullLine, IReadOnlyList<BossLine> Lines, BossWave? Wave = null, byte? WipeLine = null, IReadOnlyList<BossDeathSpawn>? DeathSpawns = null)
 	{
 		/// <summary>The scry script that plays a boss's stock phrase: <c>SourceChar</c>, <c>StockphraseNr</c>, <c>Use3DVoice</c>.</summary>
 		public const uint StockphraseScriptId = 0x004143BB;
@@ -48,7 +50,10 @@ namespace Faolan.GameServer.World
 		NpcSpecific
 	}
 
-	/// <summary>A creature that appears where it stands, once, the moment the boss dies: the next boss of the raid.</summary>
+	/// <summary>
+	///     A creature that appears where it stands, once, the moment the boss dies: the next boss of the raid, or the
+	///     creature the raid kills for its loot (the Avatar's Treasures).
+	/// </summary>
 	public sealed record BossDeathSpawn(uint TemplateId, Vector3 Position, Quaternion Rotation);
 
 	/// <summary>A line spoken once, <paramref name="AtSeconds" /> into the fight.</summary>

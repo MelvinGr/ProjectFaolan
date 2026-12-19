@@ -426,8 +426,9 @@ namespace Faolan.GameServer.World
 				case BossStep.Reset:
 					await ClearBossAdds(boss);
 					break;
-				case BossStep.Died when script.DeathSpawn is { } next:
-					await SpawnNextBoss(boss, next);
+				case BossStep.Died when script.DeathSpawns is { } next:
+					foreach (var spawn in next)
+						await SpawnNextBoss(boss, spawn);
 					break;
 			}
 		}

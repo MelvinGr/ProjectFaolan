@@ -653,7 +653,7 @@ namespace Faolan.GameServer.World
 		private static readonly CreatureKit Mithrelle = new(false, true, 0, [SummonWorms, IceStorm, HypothermicTouch])
 		{
 			Script = new BossScript(18, [], new BossWave([21034, 21034, 21034, 21034], ChillCrawlerSpots, false, 3.0, 51.5),
-				DeathSpawn: new BossDeathSpawn(20933, new Vector3(836.1f, 148.6f, 526.7f), new Quaternion(0.0343f, -0.0254f, -0.0266f, 0.9987f)))
+				DeathSpawns: [new BossDeathSpawn(20933, new Vector3(836.1f, 148.6f, 526.7f), new Quaternion(0.0343f, -0.0254f, -0.0266f, 0.9987f))])
 		};
 
 		/// <summary>
@@ -686,16 +686,24 @@ namespace Faolan.GameServer.World
 		private static readonly CreatureKit HallZealot = new(false, false, 0, [Tempest])
 		{
 			Script = new BossScript(null, [],
-				DeathSpawn: new BossDeathSpawn(21306, new Vector3(287.31f, 177.9f, 305.59f), new Quaternion(0f, -0.334f, 0f, -0.9426f)))
+				DeathSpawns: [new BossDeathSpawn(21306, new Vector3(287.31f, 177.9f, 305.59f), new Quaternion(0f, -0.334f, 0f, -0.9426f))])
 		};
 
-		/// <summary>The Avatar of Yig's first form (21306): its swing is a cast, with Smite, the voids and Eradicate.</summary>
+		/// <summary>
+		///     The Avatar of Yig's first form (21306): its swing is a cast, with Smite, the voids and Eradicate. The Avatar's
+		///     Treasures (22782) appear where it falls, in the frame of its death.
+		/// </summary>
 		private static readonly CreatureKit AvatarFirstForm = new(false, false, 0,
-			[AvatarSmite, AvatarAttack with { FirstSeconds = 5.3 }, AbjectDarkness, Eradicate]);
+			[AvatarSmite, AvatarAttack with { FirstSeconds = 5.3 }, AbjectDarkness, Eradicate])
+		{
+			Script = new BossScript(null, [],
+				DeathSpawns: [new BossDeathSpawn(22782, new Vector3(287.31f, 177.9f, 305.59f), new Quaternion(0f, -0.334f, 0f, -0.9426f))])
+		};
 
 		/// <summary>
-		///     The Avatar of Yig standing at (364.9, 173.8, 201.0) from the start (21311). Its last form (21319) appears at (405.8, 173.9,
-		///     261.2) when it dies - 11 s after, in the capture. Its swing and three tactics change spell ids about 54 s
+		///     The Avatar of Yig standing at (364.9, 173.8, 201.0) from the start (21311). Its Treasures (22783) appear at
+		///     (360.2, 174.5, 198.1) in the frame of its death, and its last form (21319) at (405.8, 173.9, 261.2), 11 s
+		///     after in the capture. Its swing and three tactics change spell ids about 54 s
 		///     into its fight (5064640, 5065077, 5065078, 5065082); only the opening set is kept.
 		/// </summary>
 		private static readonly CreatureKit AvatarSecondForm = new(false, false, 0,
@@ -705,26 +713,58 @@ namespace Faolan.GameServer.World
 		])
 		{
 			Script = new BossScript(null, [],
-				DeathSpawn: new BossDeathSpawn(21319, new Vector3(405.8f, 173.9f, 261.2f), new Quaternion(0f, 0.7071f, 0f, -0.7071f)))
+				DeathSpawns:
+				[
+					new BossDeathSpawn(22783, new Vector3(360.2f, 174.53f, 198.1f), new Quaternion(-0.0335f, -0.626f, 0.0093f, -0.7791f)),
+					new BossDeathSpawn(21319, new Vector3(405.8f, 173.9f, 261.2f), new Quaternion(0f, 0.7071f, 0f, -0.7071f))
+				])
 		};
 
-		/// <summary>The Avatar of Yig's last form (21319), the raid's end.</summary>
+		/// <summary>The Avatar of Yig's last form (21319), the raid's end: its Treasures (22784) appear where it falls.</summary>
 		private static readonly CreatureKit AvatarLastForm = new(false, false, 0,
 		[
 			AvatarFinalAttack, AbjectDarkness with { IntervalSeconds = 29.8, FirstSeconds = 3.0 }, FinalPrimacy, AvatarFinalSmite,
 			FinalSpinesOfSet, Rapture, AbjectDarknessBurst, BaptismByFire, HorrorOfYig
-		]);
+		])
+		{
+			Script = new BossScript(null, [],
+				DeathSpawns: [new BossDeathSpawn(22784, new Vector3(402.1f, 174.51f, 261.05f), new Quaternion(0f, 0.7071f, 0f, -0.7071f))])
+		};
 
 		/// <summary>
 		///     Lady Zelandra, fought with Heng Shih and Neesa: "npc_specific_stock_10" on the pull. Retail ends the fight
-		///     short of the three's deaths, and Cetriss comes after the Aquilonian Envoy's lines; here her death ends it,
-		///     and Cetriss (22216) appears at (334.4, 95.4, 206.5).
+		///     short of the three's deaths; the raid then kills The Emerald Lotus for the loot.
 		/// </summary>
 		private static readonly CreatureKit Zelandra = new(false, false, 0,
 			[TotalDomination, GripOfBel, FlamesOfBel, DerketosRuin, ZelandraPhase, Rupture])
 		{
-			Script = new BossScript(10, [], DeathSpawn: new BossDeathSpawn(22216, new Vector3(334.37f, 95.37f, 206.53f), Quaternion.Identity))
-				{ Voice = BossVoice.NpcSpecific }
+			Script = new BossScript(10, []) { Voice = BossVoice.NpcSpecific }
+		};
+
+		/// <summary>
+		///     The Avatar's Treasures: a chest the raid kills for its loot. It neither moves nor strikes back; retail's
+		///     takes 4.6 million health of the raid's blows and locks on to one of them.
+		/// </summary>
+		private static readonly CreatureKit TreasureChest = new(true, true, 0, []);
+
+		/// <summary>
+		///     The Emerald Lotus at (251.6, 52.4, 399.6) (22270), which the raid kills once the courtyard's three are
+		///     beaten: it holds their loot, and Cetriss (22216) comes after it, at (334.4, 95.4, 206.5) - 97 s after its
+		///     death in the capture, once the Aquilonian Envoy has spoken.
+		/// </summary>
+		private static readonly CreatureKit CourtyardLotus = new(true, true, 0, [])
+		{
+			Script = new BossScript(null, [], DeathSpawns: [new BossDeathSpawn(22216, new Vector3(334.37f, 95.37f, 206.53f), Quaternion.Identity)])
+		};
+
+		/// <summary>
+		///     The Whisperer: its orbs, and the Desert Raider Sagaris (22235), who carries the Yothians' loot, comes in at
+		///     (309.1, 87.9, 179.9) 1.3 s after its death.
+		/// </summary>
+		private static readonly CreatureKit Whisperer = new(false, false, 0, [ChargeOrbs, AcidLacedOrb, FlameLacedOrb, WhispersFromYuggoth, ChaosLacedOrb, BadOmens])
+		{
+			Script = new BossScript(null, [],
+				DeathSpawns: [new BossDeathSpawn(22235, new Vector3(309.14f, 87.88f, 179.88f), new Quaternion(0f, 0.6934f, 0f, 0.7206f))])
 		};
 
 		/// <summary>
@@ -734,7 +774,7 @@ namespace Faolan.GameServer.World
 		private static readonly CreatureKit Cetriss = new(false, true, 0, [CallOfTheInfinite, DarkSpear, LostSouls, ManifestationOfInfinity])
 		{
 			Script = new BossScript(null, [],
-				DeathSpawn: new BossDeathSpawn(22217, new Vector3(252.09f, 81.83f, 303.88f), new Quaternion(0f, 0.9968f, 0f, 0.0793f)))
+				DeathSpawns: [new BossDeathSpawn(22217, new Vector3(252.09f, 81.83f, 303.88f), new Quaternion(0f, 0.9968f, 0f, 0.0793f))])
 		};
 
 		/// <summary>Every cast attack in the catalog, for the test that holds them to the spell rows.</summary>
@@ -794,12 +834,16 @@ namespace Faolan.GameServer.World
 			// The Palace of Cetriss (map 3082).
 			[22210] = new(false, false, 0, [AcidShedSkin]), // Acid-Hide Yothian
 			[22209] = new(false, false, 0, [FireShedSkin]), // Char-Hide Yothian
-			[22211] = new(false, false, 0, [ChargeOrbs, AcidLacedOrb, FlameLacedOrb, WhispersFromYuggoth, ChaosLacedOrb, BadOmens]), // The Whisperer
+			[22211] = Whisperer,
 			[22212] = new(false, false, 0, [TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy]), // Emerald Leviathan
 			[22213] = new(false, false, 0, [BurningSands]), // Igneous
 			[21862] = Zelandra,
 			[21861] = new(false, false, 0, [HammerAndAnvil]), // Heng Shih
 			[21863] = new(false, false, 0, [ShadowVisage, ShurikenBlades]), // Neesa
+			[22270] = CourtyardLotus,
+			[22782] = TreasureChest, // The Avatar's Treasures
+			[22783] = TreasureChest,
+			[22784] = TreasureChest,
 			[22216] = Cetriss,
 			[22217] = new(false, false, 0, [ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon]) // Ethram-Fal
 		};
@@ -813,7 +857,7 @@ namespace Faolan.GameServer.World
 		///     in the room until its fight puts it there.
 		/// </remarks>
 		public static IEnumerable<uint> SummonedTemplateIds => ByTemplate.Values
-			.SelectMany(k => new[] { k.Summon?.TemplateId, k.Script?.DeathSpawn?.TemplateId }
+			.SelectMany(k => new[] { k.Summon?.TemplateId }.Concat(k.Script?.DeathSpawns?.Select(d => (uint?)d.TemplateId) ?? [])
 				.Concat(k.Script?.Wave?.TemplateIds.Select(t => (uint?)t) ?? []))
 			.OfType<uint>()
 			.Distinct();
