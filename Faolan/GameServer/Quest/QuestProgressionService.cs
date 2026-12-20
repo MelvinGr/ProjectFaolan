@@ -71,10 +71,15 @@ namespace Faolan.GameServer.Quest
 		// against - see DailyChallengeService for why the hook is the chain end rather than every stage.
 		private readonly DailyChallengeService _dailyChallenges;
 
+		// A satisfied goal may have a scene behind it (QuestGoalSceneCatalog). Optional: a headless run plays none.
+		private readonly QuestGoalSceneService? _goalScenes;
+
 		public QuestProgressionService(IDatabaseRepository database, IQuestOutbound outbound, IEconomyOutbound economy, TortageIntroService tortageIntro,
-			IChatServerDispatcher agents, QuestRewardService rewards, DailyChallengeService dailyChallenges, QuestCutsceneService cutscenes, ILogger logger)
+			IChatServerDispatcher agents, QuestRewardService rewards, DailyChallengeService dailyChallenges, QuestCutsceneService cutscenes, ILogger logger,
+			QuestGoalSceneService? goalScenes = null)
 		{
 			_cutscenes = cutscenes;
+			_goalScenes = goalScenes;
 			_database = database;
 			_outbound = outbound;
 			_economy = economy;
@@ -1322,6 +1327,7 @@ namespace Faolan.GameServer.Quest
 			await _database.SetCharacterQuest(character.Id, quest.QuestId, QuestState.Active, required, quest.GoalRequired, quest.GoalTargetName);
 			_outbound.ForgetQuestMarkers(character.Id);
 			await _outbound.SendQuestGoal(client, quest.QuestId, goalId, QuestGoalUpdate.Satisfied);
+			_goalScenes?.Queue(client, quest.QuestId, goalId);
 			await _outbound.SendQuestIir(client, quest.QuestId, QuestCodec.StateActive);
 			await _agents.SendSystemMessage(character.Id, $"Objective complete ({required}/{required}). Return to the quest giver.");
 		}
@@ -1372,12 +1378,15 @@ namespace Faolan.GameServer.Quest
 
 			if (satisfied && closesPhase)
 				await _outbound.SendQuestGoal(client, questId, goalId, QuestGoalUpdate.Advanced);
+			if (satisfied)
+				_goalScenes?.Queue(client, questId, goalId);
 		}
 
 		// The shared head of every completion: QuestGoal (the goal is met), then QuestIIR active(2) then completed(4).
 		private async Task SendStageCompletion(INetworkClient client, uint questId, uint goalId)
 		{
 			await _outbound.SendQuestGoal(client, questId, goalId, QuestGoalUpdate.Satisfied);
+			_goalScenes?.Queue(client, questId, goalId); // runs once this burst is done, behind the successor and spent item
 			await _outbound.SendQuestIir(client, questId, QuestCodec.StateActive);
 			await _outbound.SendQuestIir(client, questId, QuestCodec.StateCompleted);
 		}

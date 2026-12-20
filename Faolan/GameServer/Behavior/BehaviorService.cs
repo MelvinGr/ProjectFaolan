@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core;
+using Faolan.Core.Progression;
 using Faolan.Core.Constants;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
@@ -67,13 +68,17 @@ namespace Faolan.GameServer.Behavior
 		/// </summary>
 		private const ushort CompletionReportForm = 0x0002;
 
+		// An NPC whose use plays a client scene rather than opening a dialogue (NpcUseSceneCatalog).
+		private readonly QuestGoalSceneService _goalScenes;
+
 		public BehaviorService(IChatServerDispatcher agentServerDispatcher, WorldBroadcaster broadcaster, BuffService buffs, CastService cast, CombatService combat,
 			ComboFinisher comboFinisher, ComboService combos, ConversationService conversation, EconomyOutbound economyOutbound,
 			EquipmentService equipment, ItemUseService itemUse, LootService loot, MountService mounts,
 			QuestProgressionService questProgression, ShopService shop, StanceService stances, WorldSimulation simulation, TeleportService teleport, TradeService trade,
 			TradepostService tradepost, TradeskillService tradeskill, TravelOutbound travelOutbound, VistaService vista, WorldObjectService worldObjects,
-			ILogger logger, IDatabaseRepository database)
+			ILogger logger, IDatabaseRepository database, QuestGoalSceneService goalScenes)
 		{
+			_goalScenes = goalScenes;
 			_stances = stances;
 			_agentServerDispatcher = agentServerDispatcher;
 			_broadcaster = broadcaster;
@@ -821,6 +826,16 @@ namespace Faolan.GameServer.Behavior
 			// the dialogue triggers a second time. A non-greeting click with nothing to absorb is a no-op.
 			if (args.CommandqueueServerId != 0)
 				return;
+
+			// An NPC whose use plays a scene opens no window: retail answers with the use's echo and the scene's records
+			// (Nephtammon, NpcUseSceneCatalog).
+			if (_simulation.PlayerWorldEntity(client) is { } user && _simulation.World.ZoneForEntity(user).TryGet(npcHandle, out var used) && used is { IsPlayer: false } &&
+			    NpcUseSceneCatalog.For(used.NpcTemplateId) != null)
+			{
+				await CombatService.SendBehaviorEchoAck(client, rawPayload);
+				await _goalScenes.TryPlayUse(client, used);
+				return;
+			}
 
 			// Beach login with no captured node for this (Mode, Field3): close the chat window so the
 			// client doesn't hang waiting for a reply (the "advance a step -> chat locks, can't ESC"

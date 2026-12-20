@@ -96,6 +96,13 @@ namespace Faolan.GameServer
 						break;
 					}
 
+					// A goal scene's closing cue (Thut-Shotan's knockout sends "End"), which moves the player on.
+					if (client.Session.QuestGoalScene != null)
+					{
+						_goalScenes.OnScript(client, body);
+						break;
+					}
+
 					await _createFlow.HandleCommandPacket(client, packet, body);
 					break;
 				}

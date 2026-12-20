@@ -1304,6 +1304,37 @@ The same script with the same path also turned up next to Captain Redrik's note 
 player's crane use in view: retail sends the script to bystanders, framed on the user. Redrik's hand-in is dialogue
 and a trade, with no camera.
 
+### A goal's solve can carry a scene behind it
+
+Some goals end in a scene that neither asks Play or Skip nor holds the goal back. The goal is solved by its own
+trigger (a dialogue's `{resolvegoal}`, an object's use), and in that same frame, behind the completion burst, retail
+starts the scene. `QuestGoalSceneCatalog` holds the measured ones, keyed by goal, and `QuestGoalSceneService` plays
+them: `QuestProgressionService` queues every satisfied goal, and the scene runs once the solving work is done, so it
+follows the successor's grant and the spent item as retail's does. The steps, in retail's order:
+
+| step | record | shipped on |
+|---|---|---|
+| a scry event raised on an NPC, addressed to the player | `GameActionListIIR` `SendScryEvent`, framed on the NPC (`ScryEventActionCodec`) | Thut-Shotan `Knockout` (19439/14166), the Victim of the Night `death` (19440/14168) |
+| a client script on the player | `GameActionListIIR` `StartClientSideScryScript`, template-loaded | 5027510 `copy_of_halloween2014knockout` |
+| a script group on the player | `ScryScriptIIR` `StartScriptGroupOnClient` | 3804489 `blessedcavecampath` ("Blood Corruption", 13666/5997) |
+| the player stopped, the NPC's emote | `StopIIR`, a BCC slot-5 registration | the knockout |
+| the move on, after the client's cue | `ScriptMessage "End"` from the client, then a teleport 7.4 s later | the knockout, into the Black Pyramid (Upper Floors) |
+
+- **The event is keyed by the goal, not by the NPC.** `NpcScriptEvents` holds every event an NPC fires, and
+  `ConversationService` fires those on any close of its window: Thut-Shotan's goodbye must not knock the player out.
+- **The key-39 word is per event, not a counter.** Every captured `Knockout` and `combat` carries 0x961, the one
+  `death` 0x962.
+- **A scene with an exit does not wait forever.** The cue routes to `QuestGoalSceneService.OnScript` while the
+  session holds the scene; without it the player is still moved on 45 s after the start.
+- **The altar goal is a use, not a reach.** "Use the Lotus on the Altar" (13666/5997) stands on its own marker, so
+  the location rule typed it ReachArea and it completed on approach. `SeedBlessedCavesAltar` makes it a use of the
+  "Murder Weapon" object holding the Lotus (731190), which is what retail completes it on.
+
+An NPC's use can play a scene too: using Nephtammon on Old Tarantia's square opens no window, and retail answers
+with script group 987809 (`tarantiarespondingcrowd_client`) and the message `PreacherCrowdInit` every time.
+`NpcUseSceneCatalog` holds it, and `BehaviorService` plays it ahead of the no-dialogue fallback. All of it is gated by
+`QuestGoalSceneTests` against the captured bodies.
+
 ## Wiring is bootstrap-only
 
 The harvested goal carries the wire fields; the *server trigger* fields (`GoalType`, `TargetName`,
