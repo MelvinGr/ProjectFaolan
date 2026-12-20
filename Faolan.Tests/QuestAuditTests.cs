@@ -16,8 +16,8 @@ namespace Faolan.Tests
 		// Quests per code at the last fix. Lower a number when a fix lands; never raise one to make a run pass.
 		private static readonly Dictionary<string, int> Ceiling = new()
 		{
-			["offer-unreachable"] = 24,
-			["offer-shown-while-active"] = 16,
+			["offer-unreachable"] = 11,
+			["offer-shown-while-active"] = 14,
 			["partly-wired"] = 16,
 			["no-live-goals"] = 10,
 			["turnin-same-phase"] = 1,
