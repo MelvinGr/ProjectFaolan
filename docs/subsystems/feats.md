@@ -405,12 +405,14 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
   arrives as the `SkillIIR` record rather than the RPC, and is implemented — see [`skillpoints.md`](skillpoints.md).
   `DoSkillSellback` remains a debug-log stub because its refund amount is unrecoverable without a capture.
 - The skills scaffold (`CharacterSkill`) is imported per captured char by `CaptureCharacterImporter` (via
-  `PlayerSpawnScaffoldRows.ExtractTo`) and hand-transcribed per class in `PlayerSpawnScaffoldRows.FullSkillIdsFor`
-  (from Necro/Demo/Assassin/Herald high-level captures). On level-up / a GM command, the class scaffold is granted so
-  learned spells become castable. **This is skills, not feats** — it just happens to share the `0x3F1`-list shape.
-- **What a transcribed scaffold may carry is the class's content, never the captured player's own state.** A
-  captured id list mixes the two, and granting it wholesale states one player's facts about everybody else. Two bands
-  are therefore held out of `FullSkillIdsFor`:
+  `PlayerSpawnScaffoldRows.ExtractTo`). A level-up stores nothing in it: the class's own lines are derived at spawn
+  from the character's class and level (below). **This is skills, not feats** — it just happens to share the
+  `0x3F1`-list shape.
+- **A captured scaffold is the captured player's own state, never a class's.** A captured id list mixes class
+  content with that player's facts, and replaying it onto another character states one player's facts about
+  everybody else: a high-level list carries that player's level, ranks, trained professions, bought
+  alternate-advancement perks and unlocks. So nothing replays one. What such a list carries, and where each part
+  comes from instead:
   - **The class-progression entry**, which is the character's **level**. Every class has exactly one 80-long
     progression run in `FeatIdMaps` (`MaxRank >= 79`), and a character carries **exactly one** id from its own run, at
     `base + (level - 1)` — measured across five captured spawns at four levels: two fresh at rank 0, Hoxxling at
@@ -451,17 +453,17 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
     their class, each a rank a rogue class has by that level, and one of them back on the scheduled rank at the same
     level an hour later
     [V0: why a bystander's spawn can carry Hide in Shadows a rank ahead of its class's schedule]. Open work tracked
-    in #120. The level-up path still stores a captured level-80 scaffold for four classes, whose ranks outrank the
-    derivation; open work tracked in #121.
+    in #120. The level-up path adds no skill rows of its own, so the derivation is the only source of a class line.
   - **The tradeskill profession rungs**, which are what that player had **trained** (`.tradeskill` →
     `AddCharacterFeats`, [tradeskill-recipes.md](tradeskill-recipes.md)). The
     captured Necromancer's were `Weaponsmith`/`Armorsmith Grandmaster` and four Masters; the Demonologist's eight more at its own ranks; the Assassin's a lone
     `Mining Apprentice`.
 
-  Replaying either shows in-client: a level-2 Necromancer relogging after a ding renders a level-80 attribute
-  sheet (Str 71 / Int 231 / Con 61, health max 984) **and** a Grandmaster smith's crafting tab. Gated by
-  `PlayerSpawnScaffoldRowsTests.ClassProgressionEntry_IsTheCharactersLevel` and
-  `FullSkillScaffold_CarriesNoCapturedCharactersOwnState`.
+  Replaying them shows in-client: a level-2 Necromancer relogging after a ding renders a level-80 attribute
+  sheet (Str 71 / Int 231 / Con 61, health max 984) **and** a Grandmaster smith's crafting tab, and a level-5
+  Assassin given a level-23 list shows that level's combos (Swift Strikes II, Grim Corruption II, Cunning Strike VI),
+  which the client builds from the class feats in the list. Gated by
+  `PlayerSpawnScaffoldRowsTests.ClassProgressionEntry_IsTheCharactersLevel`.
 - **The level-up path trains no feat.** A spell learned on a ding does not bring its teaching feat with it: the
   feats that teach level-granted spells are auto-trained by the client itself (see the autotrain section at the end
   of this page), and a progression track (the bases whose low digits run past `FeatIdMap.MaxRank`, e.g. the twelve
@@ -656,8 +658,7 @@ level up during a capture (Blablabla, Blablatest, Stihetfv) end with an empty fe
 
 **And sending one is not merely redundant.** `FeatHolder::TrainFeat` (`FUN_01135e20`, `Feat\FeatHolder.cpp:74`)
 refuses a class feat outright, asserting `pcFeat->GetCategory() != e_ClassFeat` and logging *"Character:%d called
-TrainFeat on class feat : %d ( will break feats! )"*. So `LevelUpService.GrantCastabilityFor` trains nothing; it grants
-the class skill scaffold and nothing else, and `GetAutotrainedFeatWireIds` (the client's flag — the
+TrainFeat on class feat : %d ( will break feats! )"*. So the level-up path trains none, and `GetAutotrainedFeatWireIds` (the client's flag — the
 `Feat.AutomaticUnlockCategory` proxy disagrees with it on 204 of 9,907 rows) is what the budget exempts. The spellbook offer is unaffected — `--report spell-grant-check` is unchanged at 97/96/5 matched,
 EXTRA 0, DROPPED 0.
 

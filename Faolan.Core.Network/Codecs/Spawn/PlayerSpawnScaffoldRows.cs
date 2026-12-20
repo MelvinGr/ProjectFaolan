@@ -93,58 +93,6 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		private const uint ClassProgressionLevels = 80;
 
 		/// <summary>
-		///     The full ability and skill scaffold a high-level character of the class carries, harvested from the captured
-		///     retail characters (a level-80 Necromancer and Demonologist, a level-23 Assassin and a level-24 Herald). Ids
-		///     are ascending, which the wire and the codec require.
-		/// </summary>
-		/// <remarks>
-		///     A spell's in-client usability is gated on the character carrying the matching ability or skill scaffold entry,
-		///     and that spell-to-ability mapping is server-side, so a working character's whole scaffold is replicated, which
-		///     makes every class spell the character has learned castable. This is the ability and skill list, not the feat
-		///     tree: feats ride a separate record (FeatIIR, its own id space). It has no per-level breakdown of its own: the
-		///     level-up grant cuts the schedule's later feats out with <see cref="ScheduledAbove" />. It covers only the
-		///     classes with a high-level capture.
-		///     <para>
-		///         Two bands a capture does carry are deliberately absent, because they are facts about the character that was
-		///         captured rather than content of its class: the class-progression entry, which is that character's level and
-		///         is derived per character in <see cref="TryApplyFrom" />; and the tradeskill profession rungs, which are
-		///         what that player had trained. A profession is bought by training it, so a level-2 character has none, and
-		///         granting a captured player's makes every character that dings a grandmaster smith on its next relog.
-		///         The same holds for what the player bought or unlocked: the alternate-advancement perks (14xxxxx), the
-		///         Destiny Quest entries, Basic Riding and Mammoth Abilities are not on the class's auto-train schedule and
-		///         are absent too, so every id left is a schedule feat the level-up grant can cut to the level reached.
-		///     </para>
-		///     <para>
-		///         A captured character legitimately keeps both in its own extracted rows (<see cref="ExtractTo" />), which is
-		///         where TradeskillService reads the imported characters' professions from. What is wrong is replaying them as
-		///         the class's.
-		///     </para>
-		/// </remarks>
-		private static readonly Dictionary<ConanClass, uint[]> FullSkillIdsByClass = new Dictionary<ConanClass, uint[]>
-		{
-			[ConanClass.Necromancer] =
-			[
-				4100, 7002, 8909, 13603, 18502, 86200, 86507, 301403, 302303, 302603, 303103, 304503, 304803, 304903, 305102, 305403, 305702, 306902, 307802, 308102, 308402, 313104,
-				328908, 329400, 330400, 331300, 1445000
-			],
-			[ConanClass.Demonologist] =
-			[
-				4400, 7002, 8909, 13603, 18502, 104600, 301403, 302303, 302603, 303103, 304503, 304803, 304903, 305102, 305403, 305702, 306902, 307802, 308102, 308402, 313704,
-				328908, 329400, 330400, 331300, 1445000
-			],
-			[ConanClass.Assassin] =
-			[
-				3400, 13603, 14101, 14801, 15000, 16707, 160300, 165600, 301200, 302100, 302900, 304600, 305101, 305200, 305500, 307600, 307900, 308200, 309100, 318100, 328703,
-				328902, 329302, 330400, 331300
-			],
-			[ConanClass.HeraldOfXotli] =
-			[
-				4300, 7700, 13603, 14101, 18502, 114900, 117801, 119000, 300300, 301200, 302100, 302400, 302900, 304300, 304600, 305101, 305200, 305500, 307600, 307900, 308200, 328703,
-				328902, 330400, 331300
-			]
-		};
-
-		/// <summary>
 		///     The base feats common to every captured fresh list, used for a class with no captured fresh list of its own.
 		/// </summary>
 		/// <remarks>
@@ -453,18 +401,6 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		}
 
 		/// <summary>
-		///     The full high-level feat scaffold for a class, harvested from a captured retail character, or null when there
-		///     is no high-level capture for that class. Used on level-up to make the class's learned spells castable through
-		///     the feat-presence gate; see <see cref="FullSkillIdsByClass" />. Ids are ascending.
-		/// </summary>
-		public static uint[]? FullSkillIdsFor(ConanClass @class)
-		{
-			return FullSkillIdsByClass.TryGetValue(@class, out var ids)
-				? ids
-				: null;
-		}
-
-		/// <summary>
 		///     The class-progression scaffold entry for a character at <paramref name="level" />: the wire feat that is its
 		///     level, and through FeatIdMaps its class and level attribute base. Null for a class with no run in the table,
 		///     which is no class today; it stays nullable so an unknown ConanClass drops the entry rather than fabricating an
@@ -617,19 +553,13 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		///     Casting Concentration (83xx) and the 3050xx and 3051xx feats share base index 83, which is why a
 		///     barbarian's 8305 gives way to 305101 at level 5. The class-progression entry and the archetype ability
 		///     ride the schedule too and are left out here, because <see cref="TryApplyFrom" /> derives both on its own.
-		///     <para>
-		///         A stored schedule feat the class only reaches above <paramref name="level" /> is dropped. The client acts
-		///         on a feat in this list whatever the character's level (it fills the combo book from it), so a stored
-		///         level-20 feat on a level-5 character hands it level-20 combos.
-		///     </para>
 		/// </remarks>
 		public static IEnumerable<ScaffoldSkill> WithClassAutotrain(IEnumerable<ScaffoldSkill> stored, IEnumerable<ClassAutotrainFeat> autotrain, ushort level)
 		{
 			var schedule = autotrain.Where(f => !IsClassProgressionId(f.FeatId) && !IsArchetypeSkillId(f.FeatId)).ToList();
 			var lineOf = schedule.Where(f => f.BaseIndex != null).GroupBy(f => f.FeatId).ToDictionary(g => g.Key, g => g.First().BaseIndex!.Value);
 
-			var notYet = ScheduledAbove(schedule, level);
-			var skills = stored.Where(s => !notYet.Contains(s.Id)).ToList();
+			var skills = stored.ToList();
 			foreach (var feat in schedule.Where(f => f.Level <= level))
 			{
 				if (skills.All(s => s.Id != feat.FeatId))
@@ -638,15 +568,6 @@ namespace Faolan.Core.Network.Codecs.Spawn
 
 			var highestOnLine = skills.Where(s => lineOf.ContainsKey(s.Id)).GroupBy(s => lineOf[s.Id]).ToDictionary(g => g.Key, g => g.Max(s => s.Id));
 			return skills.Where(s => !lineOf.TryGetValue(s.Id, out var line) || highestOnLine[line] == s.Id);
-		}
-
-		/// <summary>
-		///     The feat ids the class's auto-train schedule first grants above <paramref name="level" />: the ones a
-		///     character at that level must not carry yet. An id the schedule does not list is never in the set.
-		/// </summary>
-		public static HashSet<uint> ScheduledAbove(IEnumerable<ClassAutotrainFeat> autotrain, ushort level)
-		{
-			return autotrain.GroupBy(f => f.FeatId).Where(g => g.Min(f => f.Level) > level).Select(g => g.Key).ToHashSet();
 		}
 
 		/// <summary>

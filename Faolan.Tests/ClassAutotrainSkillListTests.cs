@@ -120,37 +120,5 @@ namespace Faolan.Tests
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 			return await db.FeatIdMaps.AsNoTracking().ToDictionaryAsync(m => m.WireFeatId, m => m.BaseIndex);
 		}
-
-		// The level-up grant's captured list may hold only the class's own auto-train feats, since that is all the level
-		// cut can place. A bought or unlocked feat (an alternate-advancement perk, Destiny Quest, Basic Riding) has no
-		// schedule level, so it would reach every character of the class at its first ding.
-		[Theory, InlineData(ConanClass.Necromancer), InlineData(ConanClass.Demonologist), InlineData(ConanClass.Assassin), InlineData(ConanClass.HeraldOfXotli)]
-		public async Task FullSkillScaffold_HoldsOnlyTheClassScheduleFeats(ConanClass @class)
-		{
-			var schedules = await new DatabaseRepository(new TestDb.ContextFactory(TestDb.ReadOnly(TestDb.GameDatabase))).GetClassAutotrainSchedules();
-			var onSchedule = schedules[@class].Select(f => f.FeatId).ToHashSet();
-
-			Assert.DoesNotContain(PlayerSpawnScaffoldRows.FullSkillIdsFor(@class)!, id => !onSchedule.Contains(id));
-		}
-
-		// A level-5 assassin carrying the level-23 capture's list (what the uncut level-up grant stored) loses every
-		// schedule feat above 5, the Dual Dagger combo feat at 20 among them: the client fills the combo book from it.
-		// Face Stab's Assassin Stances (165600) is the schedule's own level-5 grant and stays.
-		[Fact]
-		public async Task StoredFeatsAboveTheLevel_AreDropped()
-		{
-			var schedules = await new DatabaseRepository(new TestDb.ContextFactory(TestDb.ReadOnly(TestDb.GameDatabase))).GetClassAutotrainSchedules();
-			var stored = PlayerSpawnScaffoldRows.FullSkillIdsFor(ConanClass.Assassin)!.Select(id => new ScaffoldSkill(id, 0)).Append(new ScaffoldSkill(900100, 3));
-
-			var derived = PlayerSpawnScaffoldRows.WithClassAutotrain(stored, schedules[ConanClass.Assassin], 5).Select(s => s.Id).ToList();
-
-			Assert.DoesNotContain(160300u, derived);
-			Assert.DoesNotContain(16707u, derived);
-			Assert.DoesNotContain(14101u, derived);
-			Assert.Contains(165600u, derived);
-			Assert.Contains(900100u, derived);
-			var notYet = PlayerSpawnScaffoldRows.ScheduledAbove(schedules[ConanClass.Assassin], 5);
-			Assert.DoesNotContain(derived, notYet.Contains);
-		}
 	}
 }
