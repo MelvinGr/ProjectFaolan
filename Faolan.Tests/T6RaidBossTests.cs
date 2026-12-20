@@ -107,6 +107,19 @@ namespace Faolan.Tests
 			Assert.Empty(kit.Casts);
 		}
 
+		// Every item a boss's bag holds is one the shipped database knows, or the bag would spawn with a hole in it.
+		[Fact]
+		public async Task EveryBossBagItem_IsAShippedItem()
+		{
+			uint[] carriers = [22783, 22784, DesertRaiderSagaris, 22212, 22213, CourtyardLotus, Cetriss, EthramFal];
+			var ids = carriers.SelectMany(t => BossLoot.For(t)!).Distinct().ToList();
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var known = await db.Items.Where(i => ids.Contains(i.Id)).Select(i => i.Id).ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Equal(ids.Order(), known.Order());
+		}
+
 		[Fact]
 		public void TheBossesADeathBrings_StandNowhereUntilThen()
 		{
@@ -267,6 +280,27 @@ namespace Faolan.Tests
 			var kit = CreatureKits.For(template)!;
 
 			Assert.All(kit.Casts.Concat(kit.Phases.SelectMany(p => p.Casts)), Assert.NotNull);
+		}
+
+		// Every creature these raids' bosses bring in - a helper a cast leaves, a hazard on the fight's clock, what a death
+		// brings - is a type the shipped database can build.
+		[Fact]
+		public async Task EverySummonedType_HasAStatCore()
+		{
+			uint[] bosses = [HallZealot, AvatarFirstForm, AvatarSecondForm, AvatarLastForm, 22210, 22209, TheWhisperer, 22212, 22213, 21863, CourtyardLotus, Cetriss, EthramFal];
+			var ids = bosses.Select(t => CreatureKits.For(t)!)
+				.SelectMany(k => k.Casts.Concat(k.Phases.SelectMany(p => p.Casts)).Select(c => c.Summon?.TemplateId)
+					.Concat(k.Script?.DeathSpawns?.Select(d => (uint?)d.TemplateId) ?? [])
+					.Concat(k.Script?.Hazards.SelectMany(h => h.TemplateIds).Select(t => (uint?)t) ?? []))
+				.OfType<uint>()
+				.Distinct()
+				.ToList();
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var built = await db.NpcStatCores.Where(c => ids.Contains(c.NpcTemplateId) && c.Health != null && c.Level != null)
+				.Select(c => c.NpcTemplateId).ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Empty(ids.Except(built));
 		}
 
 		[Fact]
