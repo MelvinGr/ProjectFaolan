@@ -14,11 +14,16 @@ namespace Faolan.Core.Database.Tables
 	///         completed and on none after it (a level 1-10 barbarian capture: present through frame 8916, 10915 completes
 	///         at frame 33493, absent from every later menu). His greetings gated on later quests were captured from a
 	///         player who had not finished 10915, so they carry the option; this row withdraws it from a player who has.
-	///     </para>
-	///     <para>
-	///         The quest state is part of the key, so one option can leave with a quest held in either state: Padraig's
-	///         "Is there something you need, Padraig?" (10414) leaves once The Innkeeper's Rage (12945) is granted, active
-	///         or completed (a 10-13 barbarian capture never sees it again after the grant, frame 86081), as two rows.
+	///         Delia's "You took something from Raboz." (2304) likewise leaves once the West Wall Guard step (10215) is
+	///         completed, where a 13-15 barbarian capture's next greeting offers the shirts hand-in instead (frame 77026);
+	///         a requirement row holds it back until that step is taken. Her shirts hand-in (2307) does the same for the
+	///         next step (10216). Padraig's "Is there something you need, Padraig?" (10414) leaves with The Innkeeper's
+	///         Rage (12945) held in either state, one row per state: his greetings are stored ungated, and retail never
+	///         offers it again after the grant (a 10-13 barbarian capture, frame 86081). Redrik's "I have a note from
+	///         Turach." and the Buccaneer's ore crate line leave once their Legendary Turach step (10163, 10289) is done.
+	///         The beach Blacksmith's "Greetings to you, as well. How are you?" leaves once Dead Men's Tools (14020) is
+	///         completed: it opens that quest's pitch, and his one captured variant replaces it with the next turn-in, so
+	///         <c>ConversationService.SpentOffers</c> has no pure subset to drop it by.
 	///     </para>
 	///     <para>
 	///         Authored from the captures rather than harvested, so a conversations re-import leaves it alone. Served by

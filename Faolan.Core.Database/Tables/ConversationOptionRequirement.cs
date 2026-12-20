@@ -22,7 +22,11 @@ namespace Faolan.Core.Database.Tables
 	///         is granted in all three captures that reach the gate: every capture walks straight from his stonebrick hand-in
 	///         to Laranga. So does Ninus, whom every capture meets past the gate. Night Tina's
 	///         "Arias never made it to the harbor." waits for Spirited Away (11177), granted as the Arias scene completes
-	///         Paranoia. The Guard (10286) cannot mark the gate: it is
+	///         Paranoia, and her "Nadini sent me to talk to you." for the rogue's Awakening I (11317), which Nadini grants
+	///         when she sends the player to her. Her "You need something, Tina?" waits for Gaining Strength II (14395),
+	///         granted as the volcano escape (Escaping Lava, 12796) completes Letter to the King II, and her "Arias sent a
+	///         letter to King Conan." for A Letter to the King (12702) past its goal, Redrik taking the letter. The Guard (10286)
+	///         cannot mark the gate: it is
 	///         held active from Turach's hand-in to Laranga.
 	///     </para>
 	///     <para>
