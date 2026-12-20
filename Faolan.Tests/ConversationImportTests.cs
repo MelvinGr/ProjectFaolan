@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Importer.Captures;
 using Faolan.Importer.Extractors;
@@ -240,6 +241,30 @@ namespace Faolan.Tests
 				Assert.Equal(1, result.Entries);
 				Assert.Equal(0, duplicates);
 				Assert.Equal(MapId, await db.ConversationEntries.AsNoTracking().Select(e => e.MapId).SingleAsync(ct));
+			});
+		}
+
+		// A branch gated on the player's archetype was authored: the harvest never states the gate, so the same branch
+		// comes back under its ungated id. Adding it would open the archetype's answer to everyone.
+		[Fact]
+		public async Task AnAppendLeavesAPlayerGatedBranchAlone()
+		{
+			await WithDatabase(async db =>
+			{
+				await ConversationImportOps.ImportConversations(db, [Walk(""), Walk("0")]);
+				var edge = await db.ConversationEdges.SingleAsync(TestContext.Current.CancellationToken);
+				db.ConversationEdges.Remove(edge);
+				await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+				edge.ConditionArchetype = ConanArchetype.Priest;
+				edge.Id = edge.ComputeId();
+				db.ConversationEdges.Add(edge);
+				await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+				var result = await ConversationImportOps.AppendConversations(db, [Walk(""), Walk("0")]);
+
+				Assert.Equal(0, result.Edges);
+				Assert.Equal(ConanArchetype.Priest, (await db.ConversationEdges.SingleAsync(TestContext.Current.CancellationToken)).ConditionArchetype);
+				Assert.Contains(result.Report, l => l.Contains("race, archetype or sex"));
 			});
 		}
 

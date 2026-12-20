@@ -203,6 +203,20 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     The abort echo: the request echoed under its command number like <see cref="EchoAck" />, carried at seq 0x0007.
+		/// </summary>
+		/// <remarks>
+		///     Retail answers a talk click (UseCharacter on an NPC) with the begin and this abort back to back, ahead of the
+		///     dialogue window, then commits the client's seq-0x0002 follow-up (play2 capture frames 298 -> 300 begin, abort
+		///     -> 304 -> 307 commit). Left unanswered, the client keeps the interaction pending and re-sends it later, which
+		///     re-opens the conversation wherever the player has walked to.
+		/// </remarks>
+		public static BehaviorControlCenterIIR AbortEcho(byte[] rawPayload, uint instance, uint phase)
+		{
+			return Ack(ParseRequest(rawPayload), instance, phase, null, AbortSeq);
+		}
+
+		/// <summary>
 		///     The channel-complete ack: the same echo emitted as form 0x000A instead of following the request's own seq
 		///     progression. It closes the cast bar at the end of a server-timed channel - a spell cast, and both directions of
 		///     the mount toggle.

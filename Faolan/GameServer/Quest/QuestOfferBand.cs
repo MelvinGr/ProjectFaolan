@@ -11,9 +11,10 @@ namespace Faolan.GameServer.Quest
 	/// <remarks>
 	///     Measured over every quest a conversation granted in the shared corpus (<c>--report quest-offer-levels</c>):
 	///     the chain-start quests with a captured line, outside a Destiny line, were granted at most
-	///     <see cref="AbovePlayer" /> levels above the player (Donus's Staying Alive, 10346, level 21, at level 18), and
-	///     no offer of one further up was ever shown. The band is the observed edge; the real cutoff lies somewhere above
-	///     it. It is wider than the quest marker's (<see cref="QuestMarkerResolver.LitBandBelowPlayer" />), which is a
+	///     <see cref="AbovePlayer" /> levels above the player (The Architect's Devilish Designs, 15012, level 37, offered
+	///     on seven screens and granted at level 29; next furthest Donus's Staying Alive, 10346, level 21, at level 18),
+	///     and no offer of one further up was ever shown. The band is the observed edge; the real cutoff lies somewhere
+	///     above it. It is wider than the quest marker's (<see cref="QuestMarkerResolver.LitBandBelowPlayer" />), which is a
 	///     separate measurement of a separate signal.
 	///     <para>
 	///         Three kinds of quest are never held back, because retail offers each of them far above the player:
@@ -35,7 +36,7 @@ namespace Faolan.GameServer.Quest
 	public static class QuestOfferBand
 	{
 		/// <summary>The most levels above the player retail was seen offering a quest this band judges.</summary>
-		public const int AbovePlayer = 3;
+		public const int AbovePlayer = 8;
 
 		/// <summary>Whether a quest of <paramref name="questLevel" /> is further above the player than retail offers.</summary>
 		public static bool Above(uint playerLevel, uint questLevel)

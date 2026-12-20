@@ -163,6 +163,40 @@ namespace Faolan.Tests
 			Assert.Empty(ConversationService.SpentOffers(Greeting, [QuestOption, TellMeOption, 0], Sassan, new HashSet<uint> { 10238 }));
 		}
 
+		// Retail serves Sassan's greeting line without 14510 once his quest is completed, so the completed offer goes.
+		[Fact]
+		public void ACompletedOffer_GoesWhereRetailServedTheLineWithoutIt()
+		{
+			var held = new HashSet<uint> { SassansHut };
+			var spent = ConversationService.SpentOffers(Greeting, [QuestOption, TellMeOption, 0], Sassan, held, held,
+				"50002:23584,50001:14510,50001:14517,50001:0", ["50002:23584,50001:14510,50001:14517,50001:0", "50002:23584,50001:14517,50001:0"]);
+
+			Assert.Equal([QuestOption], spent);
+		}
+
+		// Sancha's "Find the Missing Girl" path is on her greeting again once 13034 is completed: no captured screen with
+		// that line goes without it, so it stays. While the quest is active it goes regardless.
+		[Fact]
+		public void ACompletedOffer_StaysWhereRetailNeverDroppedIt_ButAnActiveOneGoes()
+		{
+			var held = new HashSet<uint> { SassansHut };
+			string[] keys = ["50002:23584,50001:14510,50001:14517,50001:0"];
+
+			Assert.Empty(ConversationService.SpentOffers(Greeting, [QuestOption, TellMeOption, 0], Sassan, held, held, keys[0], keys));
+			Assert.Equal([QuestOption], ConversationService.SpentOffers(Greeting, [QuestOption, TellMeOption, 0], Sassan, held, new HashSet<uint>(), keys[0], keys));
+		}
+
+		// A same-line screen that offers another option in the offer's place is the line at another quest state, not the
+		// line with the offer dropped: Sancha's 16898 carries 10373, 10382 or 10472 beside 10370 by state.
+		[Fact]
+		public void ACompletedOffer_StaysWhereTheSameLineOnlySwapsItForAnotherOption()
+		{
+			var held = new HashSet<uint> { SassansHut };
+			string[] keys = ["50002:23584,50001:14510,50001:14517,50001:0", "50002:23584,50001:99999,50001:14517,50001:0"];
+
+			Assert.Empty(ConversationService.SpentOffers(Greeting, [QuestOption, TellMeOption, 0], Sassan, held, held, keys[0], keys));
+		}
+
 		// A branch that grants a held quest and another that is not held still has something to give.
 		[Fact]
 		public void ABranchThatStillGrantsSomething_IsKept()
@@ -188,8 +222,8 @@ namespace Faolan.Tests
 			Assert.Empty(ConversationService.SpentOffers(1, [7, 0], graph, new HashSet<uint> { 100 }));
 		}
 
-		// An offer is left off when its quest is more than three levels above the player (QuestOfferBand.Above).
-		// Idogbe's level 7 and 8 quests are both offered to a level 5 player.
+		// An offer is left off when its quest is more than eight levels above the player (QuestOfferBand.Above). Idogbe's
+		// screen, with its two offers' quests put at levels 18 and 17: both are offered to a level 10 player.
 		[Fact]
 		public void AnOfferPastTheOfferBand_IsLeftOff()
 		{
@@ -202,12 +236,12 @@ namespace Faolan.Tests
 				[4] = [Edge(0, 5)],
 				[5] = []
 			};
-			var levels = new Dictionary<uint, uint> { [14792] = 8, [14795] = 7 };
+			var levels = new Dictionary<uint, uint> { [14792] = 18, [14795] = 17 };
 			uint[] offered = [blockade, thoughtful, tellMe, 0];
 
-			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, levels, 5));
-			Assert.Equal(new HashSet<uint> { blockade }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 4));
-			Assert.Equal(new HashSet<uint> { blockade, thoughtful }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 3));
+			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, levels, 10));
+			Assert.Equal(new HashSet<uint> { blockade }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 9));
+			Assert.Equal(new HashSet<uint> { blockade, thoughtful }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 8));
 			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, new Dictionary<uint, uint>(), 1)); // unknown level never hides
 		}
 

@@ -90,6 +90,9 @@ namespace Faolan.Importer.Extractors
 
 		// The Knubot conversation-display response sub-opcodes - the family KnubotCodec parses (642CD3D6 echo excluded:
 		// it is a generic interact ack, not a screen).
+		/// <summary>The phase of the client's own talk click (UseCharacter); its follow-up is 0x0002, the server's replies 0x0004 and up.</summary>
+		private const ushort TalkClickSeq = 0x0003;
+
 		private static readonly HashSet<uint> ResponseSubOpcodes = [.. KnubotCodec.HandledTypes.Select(t => (uint)t)];
 
 		public static List<ConversationWalk> Extract(IReadOnlyList<CapturedPacket> packets)
@@ -185,6 +188,19 @@ namespace Faolan.Importer.Extractors
 			// Keyed by the clicked handle, which is the specific NPC the player re-approached.
 			var greeted = new HashSet<uint>();
 			var instanceRepeat = false;
+			// Whether the active instance's walk has fallen out of step with its screens. A lossy capture can carry the
+			// player's picks ahead of the screens they answer (the client's answers in one burst, then the server's
+			// screens in another), and every reply after that point would be collected into one screen and filed under
+			// the wrong pick: Turach and Tina were harvested that way, one screen re-opening the chat window halfway and
+			// another re-showing a greeting under a quest gate that outranked the clean branch. A pick arriving while the
+			// collected screen offers no option is that signature: a screen always ends in its answer list, so there is
+			// nothing yet to have picked from. The screens collected before it are sound and kept; the rest of the
+			// instance is dropped, because which pick each later reply belongs to cannot be read off the wire.
+			var desynced = false;
+			// Whether the active instance's chat window is up: opened and not yet closed.
+			var windowOpen = false;
+			// Whether the screen being collected has its answer list yet.
+			var listed = false;
 			// The playfield the player is on, and the one they were on when the active instance opened. One NPC type can
 			// stand on several maps and say different things on each (Tina by day and by night), so the map is part of
 			// what a greeting is. Cleared, never kept, on a map change that will not parse or is an epic copy - the same
@@ -227,6 +243,20 @@ namespace Faolan.Importer.Extractors
 					if (field3 != 0)
 						continue; // a non-greeting TalkToNpc (retransmit / options re-request) - not an instance boundary
 
+					// Only the click itself (phase 0x0003) opens a conversation. A refused click's phase-0x0002 follow-up
+					// carries no server id either, and taken for a greeting it reset the instance after the screen had
+					// arrived: a double click on Tina (Hoxxling gameplay2, frames 9215 and 9218, the second refused with a
+					// phase 0x0005 status 4) emptied her greeting, and the pick that followed had nothing to pick from.
+					if (interact.Seq != TalkClickSeq)
+						continue;
+
+					// A repeat click on the NPC whose window is already up is refused by retail (phase 0x0005, status 4)
+					// and opens nothing: Cuirach (Captchabarb level22-23, frame 7427) took two more clicks after his
+					// greeting had arrived. Only the same NPC, so a capture that lost a close does not swallow every
+					// later conversation.
+					if (active && windowOpen && parsedNpc == npc)
+						continue;
+
 					// A greeting opens a new conversation instance: flush the previous one's last screen, then reset.
 					Flush();
 					active = true;
@@ -240,12 +270,15 @@ namespace Faolan.Importer.Extractors
 					instance = interact.Actor;
 					path = "";
 					screen = [];
+					listed = false;
 					grant = 0;
 					parentContentKey = "";
 					optionId = 0;
 					instanceContext = currentQuest; // the quest active when the player opened this conversation
 					instanceQuests = [with(questStates)];
 					instanceRepeat = !greeted.Add(npc);
+					desynced = false;
+					windowOpen = false;
 				}
 				else if (p is { IsDownload: true, IsIirCarrier: true, SubOpcode: ConversationScreenDecoder.OpenChatWindow } && !active)
 				{
@@ -276,12 +309,15 @@ namespace Faolan.Importer.Extractors
 					npc = 0;
 					path = "";
 					screen = [p.Bytes];
+					listed = false;
 					grant = 0;
 					parentContentKey = "";
 					optionId = 0;
 					instanceContext = currentQuest;
 					instanceQuests = [with(questStates)];
 					instanceRepeat = false; // a server-opened window is an EVENT, not a greeting the player repeated
+					desynced = false;
+					windowOpen = true;
 				}
 				// The player picked option `idx`: the current screen is complete (emit it), and the responses that
 				// follow belong to the child screen reached by that option. Selected by the record's type rather
@@ -299,6 +335,8 @@ namespace Faolan.Importer.Extractors
 					var columnized = ConversationGraph.Columnize(screen);
 					var offered = ConversationGraph.OptionIdsOf(columnized);
 					var named = idx < offered.Count;
+					if (!listed)
+						desynced = true;
 					Flush();
 					parentContentKey = named ? ConversationGraph.ContentKeyOf(columnized) : "";
 					optionId = named ? offered[(int)idx] : 0;
@@ -306,6 +344,7 @@ namespace Faolan.Importer.Extractors
 						? idx.ToString()
 						: $"{path}>{idx}";
 					screen = [];
+					listed = false;
 					grant = 0;
 				}
 				else if (p is { IsDownload: true, IsIirCarrier: true, SubOpcode: QuestCodec.Opcode })
@@ -354,6 +393,12 @@ namespace Faolan.Importer.Extractors
 							questsSeen.Add(questId);
 					}
 				}
+				else if (p is { IsDownload: false, IsIirCarrier: true, SubOpcode: ConversationScreenDecoder.CloseChatWindow })
+				{
+					// The player closed the window (Escape, walking off): retail sends no close of its own then, so this is
+					// the only sign the window is down. The instance stays open for its own boundary - the next greeting.
+					windowOpen = false;
+				}
 				else if (p is { IsDownload: true, IsIirCarrier: true, SubOpcode: ConversationScreenDecoder.CloseChatWindow } && active)
 				{
 					// The window CLOSES: the instance is over. The close packet is part of the exchange, so it joins the
@@ -368,11 +413,26 @@ namespace Faolan.Importer.Extractors
 					screen.Add(p.Bytes);
 					Flush();
 					active = false;
+					windowOpen = false;
 					screen = [];
+					listed = false;
 				}
 				else if (p.IsDownload && active && (p.WireOpcode == CapturedPacket.Wire(GameCharInterfaceMethods.DispatchSetDialogueCamera) || (p.IsIirCarrier && ResponseSubOpcodes.Contains(p.SubOpcode))))
 				{
+					// The other half of the desync rule: a line or a window open arriving after the screen's answer list,
+					// with no pick between them. A screen ends in its answer list, so the next reply belongs to a pick the
+					// capture lost - no clean capture carries one. The screen up to its answer list is sound and kept.
+					if (p.IsIirCarrier && p.SubOpcode is ConversationScreenDecoder.AppendText or ConversationScreenDecoder.OpenChatWindow && listed && !desynced)
+					{
+						Flush();
+						desynced = true;
+					}
+
 					screen.Add(p.Bytes);
+					if (p.IsIirCarrier && p.SubOpcode == ConversationScreenDecoder.OpenChatWindow)
+						windowOpen = true;
+					if (p.IsIirCarrier && p.SubOpcode == ConversationScreenDecoder.AnswerList)
+						listed = true;
 					if (serverInitiated && serverNpcTemplate == 0)
 						serverNpcTemplate = NpcTemplateFromText(p);
 				}
@@ -383,7 +443,7 @@ namespace Faolan.Importer.Extractors
 
 			void Flush()
 			{
-				if (!active || screen.Count == 0)
+				if (!active || screen.Count == 0 || desynced)
 					return;
 
 				// A server-opened instance is named through its template (there is no clicked handle); a player-opened
@@ -518,7 +578,7 @@ namespace Faolan.Importer.Extractors
 
 		public static List<ConversationWalk> Merge(IEnumerable<ConversationWalk> all)
 		{
-			var best = new Dictionary<(string, uint, string, uint?, QuestState?, uint?, bool?, uint?), (int score, ConversationWalk entry)>();
+			var best = new Dictionary<(string, uint, string, uint?, QuestState?, uint?, bool?, uint?, string, uint), (int score, ConversationWalk entry)>();
 			foreach (var e in all)
 			{
 				var identity = WalkIdentity(e);
@@ -531,7 +591,11 @@ namespace Faolan.Importer.Extractors
 				// RequiresRepeatGreeting likewise: a first-meeting welcome and its terse repeat are one screen at one
 				// answer path with the same quest state, so without it the packet-count tiebreak drops one of them.
 				// And the map, for the same reason: one NPC type on two maps has a greeting per map.
-				var key = (identity, e.TypeId, e.AnswerPath, e.ConditionQuestId, e.ConditionQuestState, e.TriggerWorldObjectId, e.RequiresRepeatGreeting, e.MapId);
+				// And the screen it was picked from with the option picked: the answer path counts answer POSITIONS, so
+				// two different screens' first answers share one, and keyed on the path alone the reply to one is lost
+				// (Ossian's 6674 out of 10964 lost its "10972" reply to another screen's first answer).
+				var key = (identity, e.TypeId, e.AnswerPath, e.ConditionQuestId, e.ConditionQuestState, e.TriggerWorldObjectId, e.RequiresRepeatGreeting, e.MapId,
+					e.ParentContentKey, e.OptionId);
 				var score = e.Packets.Count;
 				if (!best.TryGetValue(key, out var cur) || score > cur.score)
 				{

@@ -1701,6 +1701,18 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     The abort twin of <see cref="SendBehaviorEchoAck" /> under the same command number: see
+		///     <c>BehaviorAcks.AbortEcho</c>. No-op for a malformed (too-short) payload.
+		/// </summary>
+		public static Task SendBehaviorAbortEcho(INetworkClient client, byte[] rawPayload)
+		{
+			if (rawPayload.Length < 26)
+				return Task.CompletedTask;
+
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.AbortEcho(rawPayload, client.Session.Character.Id, CommandNumber(client, rawPayload))));
+		}
+
+		/// <summary>
 		///     The channel-complete twin of <see cref="SendBehaviorEchoAck" />: the record that closes the cast bar when
 		///     a server-timed channel ends (a spell cast, both directions of the mount toggle). Same request echo,
 		///     emitted as form 0x000A - see <c>BehaviorAcks.ChannelCompleteAck</c> for why callers must not reach that

@@ -810,16 +810,23 @@ namespace Faolan.GameServer.Behavior
 				return;
 			}
 
-			// Real branching dialogue: replay the captured conversation node for whichever NPC/node
-			// the client asked for, re-addressed to the clicked NPC.
-			if (await _conversation.TryReplayConversation(client, args.CommandqueueServerId, npcHandle))
-				return;
-
-			// Only a greeting click (Field3 == 0) may open a dialogue. The client fires a second TalkToNpc with
-			// Field3 != 0 the same instant it opens one (retail answers it with a bare ack); if that duplicate is not
-			// absorbed above (no active conversation - e.g. right after a close) it must not re-open the greeting, or
-			// the dialogue triggers a second time. A non-greeting click with nothing to absorb is a no-op.
+			// The client's follow-up to a talk click (Field3 != 0, seq 0x0002) is committed and opens nothing: retail
+			// answers it with the commit (play2 capture frame 304 -> 307), and re-opening the greeting here would trigger
+			// the dialogue a second time.
 			if (args.CommandqueueServerId != 0)
+			{
+				await CombatService.SendBehaviorEchoAck(client, rawPayload);
+				return;
+			}
+
+			// A talk click is answered with the begin and the abort ahead of the dialogue window (play2 capture frame
+			// 298 -> 300). Unanswered, the client keeps the interaction pending and re-sends it later, re-opening the
+			// conversation wherever the player has walked to.
+			await CombatService.SendBehaviorEchoAck(client, rawPayload);
+			await CombatService.SendBehaviorAbortEcho(client, rawPayload);
+
+			// Real branching dialogue: replay the captured conversation node for the clicked NPC.
+			if (await _conversation.TryReplayConversation(client, args.CommandqueueServerId, npcHandle))
 				return;
 
 			// Beach login with no captured node for this (Mode, Field3): close the chat window so the

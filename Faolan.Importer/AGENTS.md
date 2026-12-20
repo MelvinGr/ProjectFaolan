@@ -22,6 +22,25 @@ losing data:
   once builds one from `faolan.sql`), and confirm the run by a line it always
   prints, not only by the value you are measuring. `sqlite3 <db> "SQL" < file` ignores the file.
 
+**The dialogue harvest drops a conversation's tail on purpose when the walk falls out of step.** A lossy capture
+can carry the player's picks ahead of the screens they answer, or lose them, and every reply after that point would be
+glued into one screen and filed under the wrong pick (a glued screen can re-open the chat window halfway and leave the
+player stuck in the dialogue camera). `ConversationExtractor` keeps the screens collected before a pick with no answer
+list in front of it, or a line arriving after an answer list, and drops the rest of that conversation. A clean capture
+never trips either rule, so a drop shows up only on lossy captures; the `conversation-states` report's `continued=`
+column counts the run-on screens a harvest still produces, and the target is 0. Only the click itself (phase
+`0x0003`) opens a conversation, and a repeat click on the NPC whose window is up opens nothing: retail refuses both a
+double click and its phase-`0x0002` follow-up.
+
+**A dialogue root's quest gate is whatever the capturing player held, related or not.** A root records the quest
+state the player was in when the screen was walked, so a screen walked while also holding an unrelated quest gets a
+second root gated on that quest, and the server then serves it to anyone holding it: Junia's turn-in was served to
+players holding Bartholomo's Stones and Bones (10792). A gate on a quest whose line neither grants from the NPC's
+dialogue nor targets the NPC with a goal is suspect. Where the same screen also has a root on a related quest, the stray
+one is safe to drop. Measure any removal with `--report quest-conformance` before and after: gates that look unrelated
+still pick between an NPC's greetings, and dropping one beside an ungated root, or the only root of a screen, loses
+greetings retail recorded.
+
 **Rows missing from a re-harvest are not stale.** `faolan.sql` holds content harvested from captures that are no
 longer in the corpus, so it is a superset of what the current dumps rebuild. Never delete a row because the current
 harvest does not produce it: check whether it is referenced, and whether another module wrote its columns.
