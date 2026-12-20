@@ -149,7 +149,7 @@ namespace Faolan.Core.Network.Constants
 
 		// Per-class starting weapon (main-hand-left slot 0x06): the DispatchAddItem retail sends into bag slot 0 on the
 		// beach IntroDone, read from the create captures of every class. Not worn from creation: retail equips it 7 s
-		// later (StarterWeaponService). It is per class, not per archetype: eight classes get the Broken Oar, and the
+		// later (StarterWeaponService). It is per class, not per archetype: seven classes get the Broken Oar, and the
 		// two bottles split the rest (215711 for the priests of Mitra and Set, 3395744 for the necromancer and the
 		// demonologist), with the assassin alone on the Marlin Spike. Every class with two create captures shows the
 		// same item in both.
