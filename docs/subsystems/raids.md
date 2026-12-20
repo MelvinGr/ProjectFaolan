@@ -311,11 +311,25 @@ summoning, and `CreatureKits` the dragon's casts. Every value is read off that c
 | 304.2 s | the Black Dragon lands, hostile, at (876.2, 177.9, 707.8) | spawn |
 | 304.4 s | its arrival | `BccAction` 16984 |
 
-A run is idle until the GM command `.worldboss start` begins a summoning, and goes idle again once the dragon has left
-the world (its corpse faded). Nothing starts one on its own, because what starts it on retail was not captured. The
-client's tweak table (RDB 1000516, [client-tweak-table.md](../rdb/client-tweak-table.md)) ships `WorldBoss_SpawnTimer`
-1800 and `WorldBoss_SpawnTimerRandom` 1800, but not what that timer runs from or the calendar that gates it. Open work
-tracked in #222.
+**The calendar** (`WorldBossCalendar`). Each world boss has a month (`WorldBossEvent.Month`; the Black Dragon's is
+December), and its window opens on the first Wednesday of that month, the third in December, for a week. That is the
+community's record of retail ([World Bosses: collated data 2.0](https://forums.funcom.com/t/world-bosses-collated-data-2-0/295241));
+the August boss's captures fall inside its week but cannot tell a week from the month, and retail's start hour is
+unknown, so both are settings: `WorldBosses:WindowDays` (7) and `WorldBosses:StartHourUtc` (0), with
+`WorldBosses:Enabled` (on) to turn the calendar off.
+
+While the window is open, each copy of the map runs its own summonings:
+- a run that finds the window open with nothing under way (the window opening, or a server start mid-window) arms a
+  summoning a random 0 to 60 minutes off;
+- the boss stays until it is killed;
+- once its corpse has faded, the next summoning comes 1800 s plus up to 1800 s later, the client's tweak table's
+  `WorldBoss_SpawnTimer` and `WorldBoss_SpawnTimerRandom` (RDB 1000516,
+  [client-tweak-table.md](../rdb/client-tweak-table.md)).
+
+When the window closes a pending summoning is dropped, and a boss still out stays until it is killed. Nothing is kept
+across a restart. The GM command `.worldboss start` summons the caller's map's boss at any time, `.worldboss` shows
+the run, and `.worldboss calendar` lists each boss's window. What the respawn timer runs from on retail was not
+captured. Open work tracked in #222.
 
 **The fight.** The dragon is rooted (283 of its 289 stops are at one spot). Its casts, timed from its arrival:
 

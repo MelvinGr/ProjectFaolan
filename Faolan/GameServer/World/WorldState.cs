@@ -228,6 +228,12 @@ namespace Faolan.GameServer.World
 		public const float PetFollowSlotStop = 1.5f;
 
 		/// <summary>
+		///     The calendar the world bosses are summoned on (the `WorldBosses` settings), or null when only the
+		///     `.worldboss start` GM command summons one.
+		/// </summary>
+		public WorldBossCalendar? WorldBossCalendar { get; init; }
+
+		/// <summary>
 		///     How far from its owner a pet takes up the owner's fight. A mob further off than this is left alone, and a pet
 		///     whose target has been dragged past it gives up and comes back to heel.
 		/// </summary>
@@ -489,7 +495,7 @@ namespace Faolan.GameServer.World
 			// The map's world boss summoning: its steps are carried out after the tick (WorldSimulation.TickZone). Its
 			// boss has left the world once its corpse has faded out.
 			if (zone.WorldBoss is { } worldBoss)
-				worldBoss.Advance(deltaSeconds, worldBoss.Boss is not { } boss || !zone.TryGet(boss, out _));
+				worldBoss.Advance(deltaSeconds, worldBoss.Boss is not { } boss || !zone.TryGet(boss, out _), DateTime.UtcNow);
 
 			foreach (var entity in zone.Entities)
 			{

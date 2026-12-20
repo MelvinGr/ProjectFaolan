@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -23,7 +24,8 @@ namespace Faolan.GameServer.World
 	/// <param name="BossSeconds">How long after the heralds appear the boss arrives.</param>
 	/// <param name="BossIntroAction">The behaviour the boss arrives with, <see cref="BossIntroSeconds" /> after it appears.</param>
 	/// <remarks>
-	///     The event carries no schedule: what starts a summoning on retail was not captured. Open work tracked in #222.
+	///     A summoning starts on its <see cref="Month" />'s window (<see cref="WorldBossCalendar" />), or from the
+	///     `.worldboss start` GM command. Open work tracked in #222.
 	/// </remarks>
 	public sealed record WorldBossEvent(string Name, uint MapId, IReadOnlyList<EventPlacement> Heralds, uint HeraldIntroAction, uint RitualEmote,
 		double FirstRitualSeconds, double RitualIntervalSeconds, int Rituals, EventPlacement Boss, double BossSeconds, uint BossIntroAction)
@@ -33,6 +35,9 @@ namespace Faolan.GameServer.World
 
 		/// <summary>How long after it appears the boss plays its arrival: 0.2 s in the capture.</summary>
 		public const double BossIntroSeconds = 0.2;
+
+		/// <summary>The month, 1 to 12, whose window summons the boss.</summary>
+		public required int Month { get; init; }
 	}
 
 	/// <summary>One thing a world boss's summoning does, in the order the run queues them.</summary>
@@ -57,18 +62,26 @@ namespace Faolan.GameServer.World
 
 	/// <summary>
 	///     One zone's run of a <see cref="WorldBossEvent" />: once started, it plays the summoning on the event's clock,
-	///     then waits for the boss to leave the world and goes idle until it is started again.
+	///     then waits for the boss to leave the world. On a calendar it summons again while its month's window is open.
 	/// </summary>
 	/// <remarks>
 	///     The run is network-free: <see cref="Advance" /> queues <see cref="Steps" />, and the encounter service carries
-	///     them out and records what it spawned (<see cref="Heralds" />, <see cref="Boss" />). A boss that leaves the world -
-	///     its corpse faded, or never spawned because its type is missing - ends the summoning. Nothing starts a summoning on
-	///     its own: <see cref="StartNow" /> (the `.worldboss start` GM command) does, because retail's trigger was not
-	///     captured.
+	///     them out and records what it spawned (<see cref="Heralds" />, <see cref="Boss" />). A boss stays until it leaves
+	///     the world - killed and its corpse faded, or never spawned because its type is missing - which ends the summoning.
+	///     <para>
+	///         With a <see cref="WorldBossCalendar" />, a run that finds the window open and nothing under way arms a
+	///         summoning a random 0 to 60 minutes off (a server start mid-window, or the window opening), and a boss that
+	///         leaves the world arms the next one <see cref="WorldBossCalendar.RespawnWait" /> later. A wait that ends after
+	///         the window has closed is dropped, and a boss still out when it closes stays until it is killed. Without a
+	///         calendar only <see cref="StartNow" /> (the `.worldboss start` GM command) starts one.
+	///     </para>
 	/// </remarks>
 	public sealed class WorldBossRun
 	{
+		private readonly WorldBossCalendar? _calendar;
+		private readonly Func<double> _unit;
 		private bool _bossOut;
+		private bool _scheduled;
 		private double? _summoning;
 		private double? _waiting;
 
@@ -76,6 +89,18 @@ namespace Faolan.GameServer.World
 		public WorldBossRun(WorldBossEvent worldBoss)
 		{
 			Event = worldBoss;
+			_unit = Random.Shared.NextDouble;
+		}
+
+		/// <summary>A run that summons on <paramref name="calendar" />'s windows.</summary>
+		/// <param name="worldBoss">The event.</param>
+		/// <param name="calendar">The windows.</param>
+		/// <param name="unit">Draws the random part of each wait, in [0, 1).</param>
+		public WorldBossRun(WorldBossEvent worldBoss, WorldBossCalendar calendar, Func<double> unit)
+		{
+			Event = worldBoss;
+			_calendar = calendar;
+			_unit = unit;
 		}
 
 		/// <summary>A run that starts its summoning <paramref name="firstSummoningSeconds" /> from now.</summary>
@@ -101,6 +126,9 @@ namespace Faolan.GameServer.World
 		/// <summary>Whether a summoning is under way: its heralds or boss are in the world.</summary>
 		public bool UnderWay => _summoning != null || _bossOut;
 
+		/// <summary>The calendar the run summons on, or null when only `.worldboss start` starts one.</summary>
+		public WorldBossCalendar? Calendar => _calendar;
+
 		/// <summary>Starts the summoning now. False while one is already under way.</summary>
 		public bool StartNow()
 		{
@@ -108,14 +136,17 @@ namespace Faolan.GameServer.World
 				return false;
 
 			_waiting = 0;
+			_scheduled = false;
 			return true;
 		}
 
 		/// <summary>Moves the run on by <paramref name="deltaSeconds" />, queuing every step that falls due.</summary>
 		/// <param name="deltaSeconds">The tick's elapsed time.</param>
 		/// <param name="bossGone">Whether the boss this summoning brought is no longer in the world.</param>
-		public void Advance(double deltaSeconds, bool bossGone)
+		/// <param name="utcNow">The time, for a run on a calendar; a run without one ignores it.</param>
+		public void Advance(double deltaSeconds, bool bossGone, DateTime? utcNow = null)
 		{
+			var open = _calendar != null && utcNow is { } now && _calendar.OpenWindow(Event, now) != null;
 			if (_bossOut)
 			{
 				if (!bossGone)
@@ -124,6 +155,19 @@ namespace Faolan.GameServer.World
 				_bossOut = false;
 				Boss = null;
 				Heralds.Clear();
+				if (open)
+					Arm(WorldBossCalendar.RespawnWait(_unit()));
+				return;
+			}
+
+			if (_scheduled && !open && _waiting != null)
+			{
+				_waiting = null;
+				_scheduled = false;
+			}
+			else if (open && _waiting == null && _summoning == null)
+			{
+				Arm(_unit() * (WorldBossCalendar.RespawnSeconds + WorldBossCalendar.RespawnRandomSeconds));
 				return;
 			}
 
@@ -139,6 +183,7 @@ namespace Faolan.GameServer.World
 				// The overshoot runs on into the summoning, so a long tick still plays its steps at their offsets.
 				deltaSeconds = -left;
 				_waiting = null;
+				_scheduled = false;
 				_summoning = 0;
 				Steps.Enqueue(new WorldBossStep.SpawnHeralds());
 			}
@@ -169,6 +214,12 @@ namespace Faolan.GameServer.World
 				return from < at && at <= to;
 			}
 		}
+
+		private void Arm(double seconds)
+		{
+			_waiting = seconds;
+			_scheduled = true;
+		}
 	}
 
 	/// <summary>The world bosses a ritual summons.</summary>
@@ -182,10 +233,8 @@ namespace Faolan.GameServer.World
 		///     within the minute.
 		/// </summary>
 		/// <remarks>
-		///     What starts a summoning was not captured: the cultists appear with no record before them, while other
-		///     players had gathered near the spot minutes earlier, which points to a schedule. The client's tweak table
-		///     (RDB 1000516) ships `WorldBoss_SpawnTimer` 1800 and `WorldBoss_SpawnTimerRandom` 1800, but not what the timer
-		///     runs from or the calendar that gates it, so only `.worldboss start` begins a summoning.
+		///     The cultists appear with no record before them, while other players had gathered near the spot minutes
+		///     earlier, which points to a schedule: the December window (<see cref="WorldBossCalendar" />) summons it.
 		/// </remarks>
 		public static readonly WorldBossEvent BlackDragon = new("Black Dragon", 2010,
 			[
@@ -195,7 +244,7 @@ namespace Faolan.GameServer.World
 				new EventPlacement(21520, new Vector3(882.4924f, 178.0504f, 725.0654f), new Quaternion(0f, 0.9781f, 0f, -0.2079f))
 			],
 			41413, 220047, 60.3, 60.5, 5,
-			new EventPlacement(21508, new Vector3(876.1996f, 177.8855f, 707.8248f), Quaternion.Identity), 304.2, 16984);
+			new EventPlacement(21508, new Vector3(876.1996f, 177.8855f, 707.8248f), Quaternion.Identity), 304.2, 16984) { Month = 12 };
 
 		/// <summary>Every world boss event.</summary>
 		public static IReadOnlyList<WorldBossEvent> All { get; } = [BlackDragon];

@@ -103,5 +103,13 @@
 		"ValidateMovement": false,
 		// The message a client is greeted with at login. $BUILDSTRING expands to this server's build.
 		"WelcomeString": "Welcome to Project Faolan!"
+	},
+	"WorldBosses": {
+		// Summon each world boss in its month's window, again 30-60 minutes after each kill. Off, only the `.worldboss start` GM command summons one.
+		"Enabled": true,
+		// The hour (UTC) a world boss's window opens on its Wednesday.
+		"StartHourUtc": 0,
+		// How many days a world boss's window stays open from the first Wednesday of its month (the third in December).
+		"WindowDays": 7
 	}
 }

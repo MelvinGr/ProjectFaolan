@@ -57,7 +57,10 @@ namespace Faolan.Core.Cli
 			Optional<string>(Keys.ServerPublicKey, $"Patch THIS public key into clients, {ClientLoginEncryption.PublicHexLength} hex characters, instead of the one derived from Server:PrivateKey - for a client that talks to somebody ELSE's server. Only Faolan.ClientLauncher reads it."),
 			Setting<ushort>(Keys.ServerUniverseAgentPort, "The port the UniverseAgent binds - where a client enters, and the only port it has to be told about.", 7010),
 			Setting(Keys.ServerValidateMovement, "Refuse a player move faster than 30 units a second (with two seconds of travel banked, so a stall does not trip it) and snap the client back with a SetPos, as retail does. Height is not counted, so falls are unaffected.", false),
-			Setting(Keys.ServerWelcomeString, "The message a client is greeted with at login. $BUILDSTRING expands to this server's build.", "Welcome to Project Faolan!")
+			Setting(Keys.ServerWelcomeString, "The message a client is greeted with at login. $BUILDSTRING expands to this server's build.", "Welcome to Project Faolan!"),
+			Setting(Keys.WorldBossesEnabled, "Summon each world boss in its month's window, again 30-60 minutes after each kill. Off, only the `.worldboss start` GM command summons one.", true),
+			Setting(Keys.WorldBossesStartHourUtc, "The hour (UTC) a world boss's window opens on its Wednesday.", 0u),
+			Setting(Keys.WorldBossesWindowDays, "How many days a world boss's window stays open from the first Wednesday of its month (the third in December).", 7u)
 		];
 
 		public static IEnumerable<KeyValuePair<string, string?>> Defaults => All.Select(setting => new KeyValuePair<string, string?>(setting.Key(), DefaultText(setting)));
@@ -133,6 +136,10 @@ namespace Faolan.Core.Cli
 			public string ServerUniverseAddress => $"{config.ServerPublicAddress}:{config.ServerUniverseAgentPort}";
 			public ushort ServerUniverseAgentPort => Value<ushort>(config, Keys.ServerUniverseAgentPort);
 			public bool ServerValidateMovement => Value<bool>(config, Keys.ServerValidateMovement);
+			public bool WorldBossesEnabled => Value<bool>(config, Keys.WorldBossesEnabled);
+			public uint WorldBossesStartHourUtc => Value<uint>(config, Keys.WorldBossesStartHourUtc);
+			public uint WorldBossesWindowDays => Value<uint>(config, Keys.WorldBossesWindowDays);
+
 			public string ServerWelcomeString => config[Keys.ServerWelcomeString] ?? "";
 		}
 
@@ -235,6 +242,9 @@ namespace Faolan.Core.Cli
 			public const string ServerUniverseAgentPort = "Server:UniverseAgentPort";
 			public const string ServerValidateMovement = "Server:ValidateMovement";
 			public const string ServerWelcomeString = "Server:WelcomeString";
+			public const string WorldBossesEnabled = "WorldBosses:Enabled";
+			public const string WorldBossesStartHourUtc = "WorldBosses:StartHourUtc";
+			public const string WorldBossesWindowDays = "WorldBosses:WindowDays";
 		}
 
 		public static Option[] Options(params string[] keys)
