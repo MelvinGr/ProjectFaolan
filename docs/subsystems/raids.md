@@ -353,6 +353,49 @@ Not modelled: the dragon's melee (Crushing, every 2-3 s), the instant spell 4990
 Shockwave's 4 s follow-up effect (spell 5028450), and the cultists' corpses fading 31 s after death rather than on the
 usual timer. `WorldBossEventTests` pins the clock, the records and the cultists' deaths.
 
+## World boss: the Black One Executioner
+
+The Black One Executioner (type 21549, level 80, 10,350,000 health) is August's world boss, in White Sands (map 10800).
+It is captured in fourteen sessions from 6 to 11 August 2026, inside its week, though never dying.
+`WorldBossEvents.BlackOneExecutioner` holds the summoning and `CreatureKits` its casts.
+
+**The summoning** is the Black Dragon's, with Prisoners as the heralds:
+
+| at | what | record |
+| --- | --- | --- |
+| 0 s | two Prisoners (type 21565, 4,605 health) appear at (720.8, 87.5, 604.1) and (718.3, 88.0, 607.9) | spawn |
+| 0.2 s | each takes up the ritual | `BccAction` 41413 |
+| 61.2 s, then about every 60.5 s, five times | each plays its emote | `Emote` 60375 |
+| 304.1 s | the Executioner arrives, hostile, at (776.3, 69.3, 598.5), 61 m east of them | spawn |
+| 304.3 s | its arrival | `BccAction` 41413 |
+
+**The execution.** It walks to the nearer Prisoner, marks it (Executioner's Mark, on its opening animation 177217) and
+kills it, then does the same to the other, 9.8 s later in the capture, and only then turns on the players, whoever is
+next to it (`WorldBossEvent.ExecutesHeralds`). The Prisoners die as the cultists do (`LimboDeath` 41877). It is seen
+350 m from its spot mid-fight, so it has no leash (`WorldBossEvent.Roams`). On retail the mark is a debuff, and a melee
+finisher (`combo_npc_blackone_execute`, a Fatality) does the killing; here the mark itself deals the finisher's median.
+
+**The fight**, timed from its arrival (it takes on the first Prisoner as it lands; the 40.4 s to its first mark is
+its walk over):
+
+| spell | first | then | effect |
+| --- | --- | --- | --- |
+| Executioner's Mark (4991790) | 40.4 s | bursts of three, 12.4 s apart, every 93 s | 35,820 slashing to its target (31,377 to 36,443 on the level 80 Assassin) |
+| Lightning Storm (4991791) | 72.2 s | a median 23.5 s | leaves a storm (type 21558) where its target stands |
+| Executioner's Mask (4991773) | 131.3 s | every 93 s, 2.2 s before each later burst of marks | on itself |
+
+A storm casts Indestructible (4051896) and Lightning Storm (4991792) on itself as it appears, then strikes every
+player within 3 m every 2 s from 2.2 s in, a median 990 electrical (4991793). The 3 m and the 90.5 s it lasts are the
+spell's own; each captured storm dies 91 to 107 s after it appears.
+
+Not modelled: the instant spell 4991795 it casts as it first strikes a player, its one 4,728 electrical hit (4991794),
+and the 31 s the Prisoners' bodies lie before they go. `ExecutionerWorldBossTests` pins the clock, the order of its
+victims and the storm; `CreatureKitCaptureTests` holds each cast to its captured record.
+
+The White Sands imports kept nine of this fight's creatures as permanent placements, standing level 80 in a level 10
+to 20 zone: a world boss's heralds and boss, and what a creature's kit calls up, are never loaded as placements, and
+the NPC import no longer harvests them.
+
 ## Gates
 
 `RaidBossTests` pins the bosses' line record, waves, openers, wipe, death spawn and area targeting.

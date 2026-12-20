@@ -6,6 +6,7 @@ using Faolan.Core.Enums;
 using Faolan.Core.Progression;
 using Faolan.Importer.Captures;
 using Faolan.Importer.Cli;
+using Faolan.GameServer.World;
 using Faolan.Importer.Extractors;
 using Microsoft.EntityFrameworkCore;
 
@@ -64,10 +65,13 @@ namespace Faolan.Importer.Modules
 			// every trigger-SPAWNED creature - a quest ambusher and an encounter BOSS alike. Read from the DB for
 			// the same reason the pet roster is: a capture that caught one caught the trigger firing, not a placement,
 			// so it must not become a permanent world spawn. The type still survives (via observedTypes), which is what
-			// the trigger spawns from.
+			// the trigger spawns from. A world boss's heralds and boss, and whatever a creature's kit calls up (the
+			// Black One Executioner's storms), are the same failure, and are known to the server's own tables.
 			var triggerSpawnedTypes = await ctx.Db.NpcAmbushes.Select(a => a.NpcTemplateId)
 				.Concat(ctx.Db.NpcEncounters.Select(e => e.BossNpcTemplateId))
 				.ToHashSetAsync();
+			triggerSpawnedTypes.UnionWith(WorldBossEvents.TemplateIds);
+			triggerSpawnedTypes.UnionWith(CreatureKits.SummonedTemplateIds);
 			var (spawns, patrols, observedTypes) = NpcImportOps.BuildBurstTruthSpawns(ctx.Captures, petNames, classSpecificMaps, triggerSpawnedTypes, ScriptedSpawnPoints);
 			var npcSpells = NpcSpellExtractor.Merge(ctx.Captures.SelectMany(c => NpcSpellExtractor.Extract(c.Packets)));
 

@@ -163,10 +163,12 @@ namespace Faolan.Tests
 		[Fact]
 		public void TheCalendarCommand_ListsEachBossesWindow()
 		{
-			Assert.Equal("Black Dragon (map 2010, Dec): window open until 2026-12-23 00:00 UTC.",
+			Assert.Equal("Black One Executioner (map 10800, Aug): next window 2027-08-04 00:00 UTC.\n" +
+			             "Black Dragon (map 2010, Dec): window open until 2026-12-23 00:00 UTC.",
 				GmCommandService.WorldBossCalendarText(Week, Utc(2026, 12, 20)));
-			Assert.Equal("Black Dragon (map 2010, Dec): next window 2027-12-15 00:00 UTC.",
-				GmCommandService.WorldBossCalendarText(Week, Utc(2026, 12, 24)));
+			Assert.Equal("Black One Executioner (map 10800, Aug): window open until 2026-08-12 00:00 UTC.\n" +
+			             "Black Dragon (map 2010, Dec): next window 2026-12-16 00:00 UTC.",
+				GmCommandService.WorldBossCalendarText(Week, Utc(2026, 8, 8)));
 			Assert.Contains("WorldBosses:Enabled is off", GmCommandService.WorldBossCalendarText(null, Utc(2026, 12, 20)));
 		}
 

@@ -809,6 +809,20 @@ namespace Faolan.GameServer.World
 						? RecentAttackerOf(zone, entity)
 						: null;
 
+				// A world boss that executes its heralds goes after them first, nearest first, whoever is near it
+				// (WorldBossEvent.ExecutesHeralds). Turning from the last of them to a player is its real engage, so the
+				// player is then sent the aggro the herald never was.
+				if (zone.WorldBoss is { Event.ExecutesHeralds: true } run && run.Boss == entity.Handle)
+				{
+					if (NextHeraldToExecute(zone, entity) is { } herald)
+						target = herald;
+					else if (target is { IsPlayer: true } && entity is { InCombat: true, AggroTarget: null })
+					{
+						entity.AggroTarget = target;
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcEnterCombat, target));
+					}
+				}
+
 				// A rooted creature fights from its spawn and takes none of the movement below: no chase, no leash, no
 				// wander, no walk home.
 				if (entity.Rooted)
@@ -848,7 +862,7 @@ namespace Faolan.GameServer.World
 				}
 
 				var wasReturning = entity.Route.Returning;
-				if (entity.Route.BeyondLeash(entity.Position, homeDist, NpcLeashRange))
+				if (!entity.Roams && entity.Route.BeyondLeash(entity.Position, homeDist, NpcLeashRange))
 					entity.Route.Returning = true;
 
 				// De-aggro return: when an NPC loses its target (the player left aggro range) while away from its
@@ -1117,8 +1131,9 @@ namespace Faolan.GameServer.World
 					continue;
 				}
 
-				// In range and between casts: a pure caster waits for its next cast rather than swinging.
-				if (standOff)
+				// In range and between casts: a pure caster waits for its next cast rather than swinging, and a world boss
+				// waits for its mark rather than swinging at a herald (a swing lands only on a player).
+				if (standOff || !target.IsPlayer)
 					continue;
 
 				if (entity.TickAttackReady(deltaSeconds, NpcAttackInterval))
@@ -2056,6 +2071,14 @@ namespace Faolan.GameServer.World
 		// The closest player within `range` of the NPC (its aggro target), or null if none. `sight` is the aggro question
 		// and skips a player the NPC is too far below to notice (IgnoresByLevel); an encounter's trigger radius is not
 		// aggro and passes false.
+		/// <summary>The nearest living herald of the ritual that brought <paramref name="boss" /> in, or null.</summary>
+		private static WorldEntity? NextHeraldToExecute(Zone zone, WorldEntity boss)
+		{
+			return zone.Entities.Where(e => e.RitualFor == boss.Handle && e.Vitals is not { IsDead: true })
+				.OrderBy(e => HorizontalDistance(e.Position, boss.Position))
+				.FirstOrDefault();
+		}
+
 		private WorldEntity? NearestPlayerInRange(Zone zone, WorldEntity npc, float range, bool sight = true)
 		{
 			WorldEntity? nearest = null;

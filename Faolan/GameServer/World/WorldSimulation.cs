@@ -884,7 +884,7 @@ namespace Faolan.GameServer.World
 							{
 								await _output.BroadcastNpcCombatMode(effect.Entity, effect.Type == WorldTickEffectType.NpcEnterCombat);
 								// On engage, also push the aggro so the threat is visible; on disengage, release it.
-								if (effect is { Type: WorldTickEffectType.NpcEnterCombat, Target: not null })
+								if (effect is { Type: WorldTickEffectType.NpcEnterCombat, Target.IsPlayer: true })
 									await _output.BroadcastNpcAggro(effect.Entity, effect.Target);
 								else if (effect is { Type: WorldTickEffectType.NpcExitCombat, Target: not null })
 									await _output.ReleaseNpcAggro(effect.Entity, effect.Target);

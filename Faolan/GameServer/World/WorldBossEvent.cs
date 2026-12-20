@@ -38,6 +38,15 @@ namespace Faolan.GameServer.World
 
 		/// <summary>The month, 1 to 12, whose window summons the boss.</summary>
 		public required int Month { get; init; }
+
+		/// <summary>
+		///     The boss's first victims are its heralds: it hunts each one down and kills it before it turns on a player.
+		///     Off, the heralds die only to what strikes round the boss (the Black Dragon's flames).
+		/// </summary>
+		public bool ExecutesHeralds { get; init; }
+
+		/// <summary>The boss follows its fight wherever it goes, with no leash back to its spot.</summary>
+		public bool Roams { get; init; }
 	}
 
 	/// <summary>One thing a world boss's summoning does, in the order the run queues them.</summary>
@@ -246,8 +255,30 @@ namespace Faolan.GameServer.World
 			41413, 220047, 60.3, 60.5, 5,
 			new EventPlacement(21508, new Vector3(876.1996f, 177.8855f, 707.8248f), Quaternion.Identity), 304.2, 16984) { Month = 12 };
 
+		/// <summary>
+		///     The Black One Executioner of White Sands (map 10800), August's world boss [V2: the White Sands world boss
+		///     captures of 6-11 August 2026; the summoning off the Assassin capture's fourth part, frames from its
+		///     Prisoners' spawn on]. Two Prisoners (21565) appear on their spots and take up the ritual (BccAction 41413,
+		///     0.2 s in); each plays emote 60375 61.2 s in and then about every 60.5 s, five times. 304.1 s after they
+		///     appeared the Executioner (21549) arrives 61 m east of them and plays BccAction 41413. It walks to each
+		///     Prisoner in turn and executes it with Executioner's Mark (<see cref="CreatureKits.ExecutionersMark" />),
+		///     then turns on the players.
+		/// </summary>
+		/// <remarks>
+		///     The Prisoners die as the cultists do (LimboDeath 41877), and their bodies go about 31 s later. The boss is
+		///     seen 350 m from its spot in a fight, so it <see cref="WorldBossEvent.Roams" />. No capture holds its death.
+		/// </remarks>
+		public static readonly WorldBossEvent BlackOneExecutioner = new("Black One Executioner", 10800,
+			[
+				new EventPlacement(21565, new Vector3(720.84766f, 87.5298f, 604.06073f), new Quaternion(0f, 0.825113f, 0f, -0.564967f)),
+				new EventPlacement(21565, new Vector3(718.25385f, 87.987297f, 607.9176f), new Quaternion(0f, 0.922875f, 0f, -0.385101f))
+			],
+			41413, 60375, 61.2, 60.5, 5,
+			new EventPlacement(21549, new Vector3(776.32776f, 69.33409f, 598.54376f), new Quaternion(0f, 0.751264f, 0f, -0.660002f)), 304.1, 41413)
+			{ Month = 8, ExecutesHeralds = true, Roams = true };
+
 		/// <summary>Every world boss event.</summary>
-		public static IReadOnlyList<WorldBossEvent> All { get; } = [BlackDragon];
+		public static IReadOnlyList<WorldBossEvent> All { get; } = [BlackOneExecutioner, BlackDragon];
 
 		/// <summary>The types the events put in the world - their heralds and bosses. None stands in the world on its own.</summary>
 		public static IEnumerable<uint> TemplateIds => All.SelectMany(e => e.Heralds.Select(h => h.TemplateId).Append(e.Boss.TemplateId)).Distinct();

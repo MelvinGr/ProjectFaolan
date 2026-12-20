@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Faolan.GameServer.Combat;
+using Faolan.GameServer.World;
+using Faolan.Tests.Support;
+using Xunit;
+
+namespace Faolan.Tests
+{
+	/// <summary>
+	///     The Black One Executioner, August's world boss of White Sands (map 10800): the Prisoners' summoning, the boss
+	///     executing them before any player, and its kit, against the White Sands world boss captures.
+	/// </summary>
+	public sealed class ExecutionerWorldBossTests
+	{
+		private const uint Boss = 0x0003e5df;
+		private const uint NearPrisoner = 0x0003e58c;
+		private const uint FarPrisoner = 0x0003e58d;
+
+		[Fact]
+		public void TheSummoning_PlaysTheCapturedClock()
+		{
+			var run = new WorldBossRun(WorldBossEvents.BlackOneExecutioner, 0.1);
+			var at = new List<(double At, WorldBossStep Step)>();
+			for (var i = 1; i <= 3100; i++)
+			{
+				run.Advance(0.1, bossGone: false);
+				while (run.Steps.TryDequeue(out var step))
+					at.Add((Math.Round(i * 0.1, 1), step));
+			}
+
+			(double At, WorldBossStep Step)[] expected =
+			[
+				(0.1, new WorldBossStep.SpawnHeralds()), (0.4, new WorldBossStep.HeraldsIntro()), (61.3, new WorldBossStep.Ritual(0)),
+				(121.8, new WorldBossStep.Ritual(1)), (182.3, new WorldBossStep.Ritual(2)), (242.8, new WorldBossStep.Ritual(3)),
+				(303.3, new WorldBossStep.Ritual(4)), (304.2, new WorldBossStep.SpawnBoss()), (304.4, new WorldBossStep.BossIntro())
+			];
+			Assert.Equal(expected.Select(e => e.Step), at.Select(a => a.Step));
+			Assert.All(expected.Zip(at), p => Assert.InRange(p.Second.At - p.First.At, -0.001, 0.101));
+		}
+
+		[Fact]
+		public void TheEvent_IsAugustsOnWhiteSands_WithTwoPrisoners()
+		{
+			var executioner = WorldBossEvents.BlackOneExecutioner;
+
+			Assert.Same(executioner, WorldBossEvents.ForMap(10800));
+			Assert.Equal(8, executioner.Month);
+			Assert.Equal([21565u, 21565u], executioner.Heralds.Select(h => h.TemplateId));
+			Assert.Equal(21549u, executioner.Boss.TemplateId);
+			Assert.True(executioner is { ExecutesHeralds: true, Roams: true });
+		}
+
+		[Fact]
+		public void TheBoss_MarksTheNearestPrisonerFirst_OnItsOpeningAnimation_AndNeverSwingsAtOne()
+		{
+			var (world, boss, near, far) = Arena();
+			// A player stands right beside it; the Prisoners come first all the same.
+			world.ZoneFor(10800).Add(Player(2, new Vector3(1f, 0, 0)));
+
+			var effects = TickUntil(world, e => e.Type == WorldTickEffectType.NpcCastAttackBegin);
+
+			var cast = boss.CastInFlight!;
+			Assert.Equal(CreatureKits.ExecutionersMark, cast.Cast with { ActionId = CreatureKits.ExecutionersMark.ActionId });
+			Assert.Equal(177217u, cast.Cast.ActionId);
+			Assert.Equal(near.Handle, cast.TargetHandle);
+			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcAttack);
+			Assert.DoesNotContain(effects, e => e is { Type: WorldTickEffectType.NpcEnterCombat, Target.IsPlayer: true });
+			Assert.False(far.IsDead);
+		}
+
+		[Fact]
+		public void OnceThePrisonersAreDead_TheBossEngagesAPlayer_AndSendsTheAggro()
+		{
+			var (world, boss, near, far) = Arena();
+			var player = Player(2, new Vector3(1f, 0, 0));
+			world.ZoneFor(10800).Add(player);
+			TickUntil(world, e => e.Type == WorldTickEffectType.NpcCastAttackBegin);
+
+			Kill(near);
+			Kill(far);
+			var effects = TickUntil(world, e => e is { Type: WorldTickEffectType.NpcEnterCombat, Target.IsPlayer: true });
+
+			Assert.Contains(effects, e => e.Entity == boss && e.Target == player);
+		}
+
+		[Fact]
+		public void TheBoss_HasNoLeash()
+		{
+			var (world, boss, near, far) = Arena();
+			Kill(near);
+			Kill(far);
+			boss.Position = new Vector3(120f, 0, 0); // far past the 45 m leash from its spot
+			world.ZoneFor(10800).Add(Player(2, new Vector3(121f, 0, 0)));
+
+			for (var i = 0; i < 20; i++)
+				world.Tick(0.5);
+
+			Assert.False(boss.Route.Returning);
+		}
+
+		[Fact]
+		public void AStorm_StandsWhereItsPlayerStood_AndStrikesWithin3mEvery2s()
+		{
+			var summon = CreatureKits.ExecutionerLightningStorm.Summon!;
+			var storm = CreatureKits.For(21558)!;
+
+			Assert.Equal((21558u, CastSummonPlace.Target, 90.5), (summon.TemplateId, summon.Place, summon.LifetimeSeconds));
+			Assert.True(storm.Rooted);
+			Assert.Equal((3f, 2.0, 2.2, 990, 4991793u), (storm.Aura!.Area, storm.Aura.IntervalSeconds!.Value, storm.Aura.FirstSeconds, storm.Aura.Damage!.Value,
+				storm.Aura.HitSpellId!.Value));
+			Assert.Equal([CreatureKits.StormIndestructible, CreatureKits.StormLightning], storm.Casts);
+		}
+
+		// The boss on its spot with its two Prisoners 20 and 25 m off, as the summoning leaves them.
+		private static (WorldState World, WorldEntity Boss, WorldEntity Near, WorldEntity Far) Arena()
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(10800);
+			var boss = Npc(Boss, 21549, Vector3.Zero);
+			boss.Hostile = true;
+			boss.SightRange = 40f;
+			boss.Roams = true;
+			var near = Npc(NearPrisoner, 21565, new Vector3(-20f, 0, 0));
+			var far = Npc(FarPrisoner, 21565, new Vector3(-25f, 0, 3f));
+			near.RitualFor = Boss;
+			far.RitualFor = Boss;
+			near.Vitals = EntityVitals.FromMax(4605, 0, 4605);
+			far.Vitals = EntityVitals.FromMax(4605, 0, 4605);
+			zone.Add(boss);
+			zone.Add(near);
+			zone.Add(far);
+			zone.WorldBoss = new WorldBossRun(WorldBossEvents.BlackOneExecutioner) { Boss = Boss };
+			return (world, boss, near, far);
+		}
+
+		private static void Kill(WorldEntity prisoner)
+		{
+			prisoner.Vitals!.ApplyHealthDelta(-(int)prisoner.Vitals.Health);
+			prisoner.MarkDead();
+		}
+
+		private static List<WorldTickEffect> TickUntil(WorldState world, Func<WorldTickEffect, bool> done)
+		{
+			var seen = new List<WorldTickEffect>();
+			for (var i = 0; i < 400; i++)
+			{
+				var effects = world.Tick(0.25);
+				seen.AddRange(effects);
+				if (effects.Any(done))
+					return seen;
+			}
+
+			throw new Xunit.Sdk.XunitException("the awaited effect never came");
+		}
+
+		private static WorldEntity Npc(uint handle, uint template, Vector3 position)
+		{
+			return WorldEntity.ForNpc(handle, 10800, position, Quaternion.Identity, $"N{handle:x}", EntityVitals.FromMax(10_350_000, 0, 10_350_000), template);
+		}
+
+		private static WorldEntity Player(uint handle, Vector3 position)
+		{
+			return new WorldEntity(handle, 10800, true, $"P{handle}", new RecordingNetworkClient(handle))
+			{
+				Position = position,
+				Vitals = EntityVitals.FromMax(100000, 0, 100000)
+			};
+		}
+	}
+}

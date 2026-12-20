@@ -82,7 +82,7 @@ namespace Faolan.Tests
 		[Fact]
 		public void TheEventTypes_AreTheCultistsAndTheDragon()
 		{
-			Assert.Equal([21520u, 21508u], WorldBossEvents.TemplateIds);
+			Assert.Equal([21565u, 21549u, 21520u, 21508u], WorldBossEvents.TemplateIds);
 			Assert.Same(WorldBossEvents.BlackDragon, WorldBossEvents.ForMap(2010));
 		}
 

@@ -664,6 +664,12 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public uint? RitualFor { get; set; }
 
+		/// <summary>
+		///     A creature with no leash: it follows its fight wherever it goes (a roaming world boss,
+		///     <see cref="WorldBossEvent.Roams" />).
+		/// </summary>
+		public bool Roams { get; set; }
+
 		// Dead = has vitals and they hit zero. A dead entity is excluded from combat and counts down to respawn.
 		public bool IsDead => Vitals?.IsDead == true;
 

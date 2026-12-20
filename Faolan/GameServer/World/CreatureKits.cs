@@ -881,6 +881,62 @@ namespace Faolan.GameServer.World
 		private static readonly CreatureKit BlackDragon = new(true, false, 0, [FuneralFlamesOpener, Fireball, DarkFlames, Shockwave, FuneralFlames]);
 
 		/// <summary>
+		///     Executioner's Mark (4991790), the Black One Executioner's execution: a 2.5 s cast at its target, 40.4 s
+		///     after it arrives and then in bursts of three 12.4 s apart, each burst 93 s after the last [V2: the White
+		///     Sands world boss capture, frame 5975]. It opens on its other animation (177217), on the first Prisoner.
+		///     Retail marks the target and then kills it with a melee finisher (combo_npc_blackone_execute, a Fatality):
+		///     31,377 to 36,443 slashing on the level 80 Assassin in four executions. Here the mark itself deals the median.
+		/// </summary>
+		/// <remarks>
+		///     The 40.4 s is the walk from its spot to the Prisoners; the bursts then land exactly 93 s apart (338.5 s,
+		///     431.6 s, 524.7 s and 617.5 s in the capture). Its first burst takes the two Prisoners, 9.8 s apart in the
+		///     capture, and then a player. This boss's casts are timed from its arrival, when it takes on the first
+		///     Prisoner.
+		/// </remarks>
+		public static readonly CreatureCastAttack ExecutionersMark = new(52738, 4991790, 100f, 250, 0)
+		{
+			FreshActionId = 177217, FreshAfterSeconds = double.PositiveInfinity, Damage = 35820, School = DamageSchool.Slashing,
+			FirstSeconds = 40.4, BurstCount = 3, IntervalSeconds = 12.4, BurstEverySeconds = 93.0
+		};
+
+		/// <summary>
+		///     Executioner's Mask (4991773): a 2.2 s cast on itself 2.2 s before each later burst of marks, 131.3 s after
+		///     it arrives and every 93 s [V2: the White Sands world boss capture, frame 19979].
+		/// </summary>
+		public static readonly CreatureCastAttack ExecutionersMask = new(52738, 4991773, 10f, 220, 90) { OnSelf = true, FirstSeconds = 131.3, IntervalSeconds = 93.0 };
+
+		/// <summary>
+		///     The Executioner's Lightning Storm (4991791): a 3 s cast at a player within 100 m, 72.2 s after it arrives
+		///     and a median 23.5 s apart, that leaves a storm (21558) where the player stands for its 90.5 s
+		///     [V2: the White Sands world boss capture, frame 8169]. The cast itself deals nothing.
+		/// </summary>
+		public static readonly CreatureCastAttack ExecutionerLightningStorm = new(52738, 4991791, 100f, 300, 30)
+		{
+			FirstSeconds = 72.2, IntervalSeconds = 23.5, Summon = new CastSummon(21558, CastSummonPlace.Target, 90.5)
+		};
+
+		/// <summary>A storm's Indestructible (4051896), instant on itself as it appears [V2: the White Sands world boss capture, frame 8653].</summary>
+		public static readonly CreatureCastAttack StormIndestructible = new(66779, 4051896, 100f, 0, 0) { OnSelf = true, MaxCasts = 1 };
+
+		/// <summary>A storm's Lightning Storm (4991792), instant on itself right after [V2: the White Sands world boss capture, frame 8655].</summary>
+		public static readonly CreatureCastAttack StormLightning = new(66779, 4991792, 0f, 0, 0) { OnSelf = true, MaxCasts = 1 };
+
+		/// <summary>
+		///     The Black One Executioner, August's world boss of White Sands (<see cref="WorldBossEvents.BlackOneExecutioner" />):
+		///     it executes its Prisoners, then fights in melee between its marks, masks and storms.
+		/// </summary>
+		private static readonly CreatureKit BlackOneExecutioner = new(false, false, 0, [ExecutionersMark, ExecutionersMask, ExecutionerLightningStorm]);
+
+		/// <summary>
+		///     A Lightning Storm (21558): it stands where it landed, Indestructible, and strikes every player within 3 m
+		///     every 2 s from 2.2 s after it appears, a median 990 electrical (4991793) on the level 80 Assassin. The 3 m
+		///     and the 90.5 s it lasts are the spell's own (4991792); every captured storm dies 91 to 107 s after it
+		///     appears.
+		/// </summary>
+		private static readonly CreatureKit ExecutionerStorm = Hazard(Pulse(4991792, 4991793, 3f, 990, DamageSchool.Electrical, 2.0, 2.2)) with
+			{ Casts = [StormIndestructible, StormLightning] };
+
+		/// <summary>
 		///     The Zealot of Yig standing at (297.2, 177.9, 304.6) in the Slithering Chaos: Tempest, and the Avatar of Yig's
 		///     first form (21306) appears at (287.3, 177.9, 305.6) when it dies - 6 s after, in the capture; that Avatar is
 		///     never in the room before it.
@@ -1195,7 +1251,8 @@ namespace Faolan.GameServer.World
 			TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy, BurningSands, TotalDomination, GripOfBel, FlamesOfBel, DerketosRuin,
 			ZelandraPhase, Rupture, HammerAndAnvil, ShurikenBlades, ShadowVisage, CallOfTheInfinite, DarkSpear, LostSouls,
 			ManifestationOfInfinity, ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon, AcidBreath, FireBreath,
-			ConsumingMadness, ConsumingChaos, ShadowStrikes, AcidOrbBurst, FlameOrbBurst, ChaosOrbBurst
+			ConsumingMadness, ConsumingChaos, ShadowStrikes, AcidOrbBurst, FlameOrbBurst, ChaosOrbBurst,
+			ExecutionersMark, ExecutionersMask, ExecutionerLightningStorm, StormIndestructible, StormLightning
 		];
 
 		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new()
@@ -1224,6 +1281,8 @@ namespace Faolan.GameServer.World
 			[21044] = new(false, false, 0, [AidOfYag, HolyRadiance]), // Vivifier of Yag: melee and a holy burst
 			[21034] = new(false, false, 0, [PredatoryTorment]), // Summoned Chill Crawler
 			[21508] = BlackDragon,
+			[21549] = BlackOneExecutioner,
+			[21558] = ExecutionerStorm,
 			// The Slithering Chaos (map 3078).
 			[22781] = HallZealot,
 			[22778] = new(false, false, 0, [Tempest]), // Zealot of Yig
