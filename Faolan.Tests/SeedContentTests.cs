@@ -1594,5 +1594,115 @@ namespace Faolan.Tests
 			Assert.Equal(0, facing.Z);
 			Assert.Equal(w, facing.W, 4);
 		}
+
+		[Fact]
+		public async Task NightTina_HoldsNadinisReferral_UntilTheAwakeningIsHeld()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 2805 && r.OptionId == 3103 && r.QuestId == 11317,
+				TestContext.Current.CancellationToken));
+		}
+
+		[Fact]
+		public async Task Tina_HoldsYouNeedSomething_UntilTheVolcanoEscapeIsDone()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 2805 && r.OptionId == 9249 && r.QuestId == 14395,
+				TestContext.Current.CancellationToken));
+		}
+
+		[Fact]
+		public async Task Tina_HoldsRedriksLetter_UntilRedrikHasIt()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 2805 && r.OptionId == 10864 && r.QuestId == 12702 && r.AfterFirstGoal,
+				TestContext.Current.CancellationToken));
+		}
+
+		[Fact]
+		public async Task Tina_TellMeAboutYourself_IsNotHerFarewell()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			const uint farewell = 0x72BB4640;
+			Assert.False(await db.ConversationEdges.AnyAsync(e => e.OptionId == 2038 && e.ToNodeId == farewell, TestContext.Current.CancellationToken));
+		}
+
+		[Fact]
+		public async Task Delia_OffersRabozsSeal_OnlyWhileTheWestWallStepIsActive()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 785 && r.OptionId == 2304 && r.QuestId == 10215, ct));
+			Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w => w.NpcTemplateId == 785 && w.OptionId == 2304 && w.QuestId == 10215
+				&& w.QuestState == QuestState.Completed, ct));
+		}
+
+		[Fact]
+		public async Task Delia_OffersTheShirtsHandIn_OnlyWhileItsStepIsActive()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 785 && r.OptionId == 2307 && r.QuestId == 10216, ct));
+			Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w => w.NpcTemplateId == 785 && w.OptionId == 2307 && w.QuestId == 10216
+				&& w.QuestState == QuestState.Completed, ct));
+		}
+
+		[Fact]
+		public async Task Padraig_WithdrawsThePrisonRevengeOffer_OnceItIsTaken()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			foreach (var state in new[] { QuestState.Active, QuestState.Completed })
+				Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w => w.NpcTemplateId == 8301 && w.OptionId == 10414 && w.QuestId == 12945
+					&& w.QuestState == state, ct), $"{state}");
+		}
+
+		[Theory]
+		[InlineData(816u, 1157u, 10163u)]
+		[InlineData(2757u, 1161u, 10289u)]
+		public async Task ALegendaryTurachStep_IsOfferedOnlyWhileActive(uint npcTemplate, uint option, uint quest)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == npcTemplate && r.OptionId == option && r.QuestId == quest, ct));
+			Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w => w.NpcTemplateId == npcTemplate && w.OptionId == option && w.QuestId == quest
+				&& w.QuestState == QuestState.Completed, ct));
+		}
+
+		[Fact]
+		public async Task Blacksmith_WithdrawsTheDeadMensToolsPitch_OnceItIsDone()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w => w.NpcTemplateId == 9707 && w.OptionId == 14649 && w.QuestId == 14020
+				&& w.QuestState == QuestState.Completed, TestContext.Current.CancellationToken));
+		}
+
+		[Fact]
+		public async Task UlricsMansion_OpensOnlyForItsQuest()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			Assert.True(await db.WorldObjects.AnyAsync(o => o.DestinationMapId == 4555 && o.QuestEntryOnly, ct));
+			Assert.True(await db.QuestGoalDefinitions.AnyAsync(g => g.QuestDefinitionId == 11901 && g.MapId == 4555, ct));
+		}
+
+		[Theory]
+		[InlineData(4015u)]
+		[InlineData(4557u)]
+		public async Task QuestInstanceDoor_OpensOnlyDuringAQuestInside(uint destinationMapId)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			Assert.True(await db.WorldObjects.AnyAsync(o => o.DestinationMapId == destinationMapId, ct));
+			Assert.False(await db.WorldObjects.AnyAsync(o => o.DestinationMapId == destinationMapId && !o.QuestEntryOnly, ct));
+		}
+
+		[Fact]
+		public async Task AbandonedWarehouse_OpensWithoutAQuest()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.WorldObjects.AnyAsync(o => o.DestinationMapId == 4579 && o.EntryAfterQuestId == null && !o.QuestEntryOnly,
+				TestContext.Current.CancellationToken));
+		}
 	}
 }
