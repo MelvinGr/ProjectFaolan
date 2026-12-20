@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		PlayFaolan.exe, the player-facing launcher: dropped into a Steam Age of Conan install, it starts that install's
+		client against a Faolan server without editing a single file of the install (ShadowInstall says how). It is
+		Windows-only and ships as one self-contained native exe, so a player needs no .NET runtime.
+
+		It deliberately does not reference Faolan.Core, whose dependencies would make a single-file publish large: the
+		few source files the launch token and the login-key patch need are compiled in instead.
+	-->
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<AssemblyName>PlayFaolan</AssemblyName>
+		<RootNamespace>Faolan.Play</RootNamespace>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<InvariantGlobalization>true</InvariantGlobalization>
+		<UseSystemResourceKeys>true</UseSystemResourceKeys>
+		<SupportedOSPlatformVersion>10.0</SupportedOSPlatformVersion>
+
+		<!-- The login server a published exe connects to when no PlayFaolan.json sits beside it:
+		     dotnet publish -p:PlayFaolanServer=play.example.org:7010 -->
+		<PlayFaolanServer Condition="'$(PlayFaolanServer)' == ''">127.0.0.1:7010</PlayFaolanServer>
+		<!-- The login server's DH public key (256 hex characters, printed by the server's generate-login-key option),
+		     patched into the mirror's copy of the client so the server can check passwords. Empty: no patch, no password check. -->
+		<PlayFaolanLoginKey Condition="'$(PlayFaolanLoginKey)' == ''"></PlayFaolanLoginKey>
+		<!-- The server's CDN mirror (Faolan.Web.Content), as its Cdn:PublicAddress: http://play.example.org:7081. Set, the
+		     client's three CDN keys point at it; empty, they stay retail's. -->
+		<PlayFaolanCdn Condition="'$(PlayFaolanCdn)' == ''"></PlayFaolanCdn>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
+		<PublishAot>true</PublishAot>
+		<OptimizationPreference>Size</OptimizationPreference>
+		<StackTraceSupport>false</StackTraceSupport>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+			<_Parameter1>PlayFaolanServer</_Parameter1>
+			<_Parameter2>$(PlayFaolanServer)</_Parameter2>
+		</AssemblyAttribute>
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+			<_Parameter1>PlayFaolanLoginKey</_Parameter1>
+			<_Parameter2>$(PlayFaolanLoginKey)</_Parameter2>
+		</AssemblyAttribute>
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+			<_Parameter1>PlayFaolanCdn</_Parameter1>
+			<_Parameter2>$(PlayFaolanCdn)</_Parameter2>
+		</AssemblyAttribute>
+	</ItemGroup>
+
+	<ItemGroup>
+		<Compile Include="..\Faolan.Core\Crypt\ClientLaunchToken.cs" Link="Linked\ClientLaunchToken.cs" />
+		<Compile Include="..\Faolan.Core\Crypt\ClientLoginEncryption.cs" Link="Linked\ClientLoginEncryption.cs" />
+		<Compile Include="..\Faolan.Core\Crypt\ClientLoginKeySlot.cs" Link="Linked\ClientLoginKeySlot.cs" />
+		<Compile Include="..\Faolan.Core\Crypt\Tea.cs" Link="Linked\Tea.cs" />
+		<Compile Include="..\Faolan.Core\Extensions\HexExtensions.cs" Link="Linked\HexExtensions.cs" />
+		<Compile Include="..\Faolan.Core\Extensions\SpanExtensions.cs" Link="Linked\SpanExtensions.cs" />
+	</ItemGroup>
+</Project>
