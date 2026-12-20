@@ -61,8 +61,10 @@ deploy() {
         -p:DebugType=none -o "$out" -v q -nologo
     echo "== uploading"
     remote "sudo rm -rf /opt/faolan/$target.new && sudo mkdir -p /opt/faolan/$target.new"
-    tar -C "$out" -czf - . | remote "sudo tar -C /opt/faolan/$target.new -xzf - \
-        && sudo chmod 755 /opt/faolan/$target.new/$exe /opt/faolan/$target.new/createdump 2>/dev/null; \
+    # Only createdump may be missing; any other failure (the remote tar on a full disk) stops the deploy here.
+    tar -C "$out" -czf - . | remote "set -e; sudo tar -C /opt/faolan/$target.new -xzf -; \
+        sudo chmod 755 /opt/faolan/$target.new/$exe; \
+        if [ -e /opt/faolan/$target.new/createdump ]; then sudo chmod 755 /opt/faolan/$target.new/createdump; fi; \
         sudo chown -R root:root /opt/faolan/$target.new"
     rm -rf "$out"
 
@@ -99,7 +101,11 @@ args=()
 for a in "$@"; do [[ $a == --force ]] && force=yes || args+=("$a"); done
 case "${args[0]:-}" in
     game|web|cdn) deploy "${args[0]}" "$force" ;;
-    both) deploy game "$force" && deploy web "$force" ;;
+    # Two plain calls, never `a && b`: bash turns set -e off inside a function called left of &&.
+    both)
+        deploy game "$force"
+        deploy web "$force"
+        ;;
     rollback) [[ ${args[1]:-} =~ ^(game|web|cdn)$ ]] || { echo "usage: $0 rollback game|web|cdn"; exit 2; }
               rollback "${args[1]}" ;;
     *) echo "usage: $0 game|web|cdn|both [--force]  |  $0 rollback game|web|cdn"; exit 2 ;;

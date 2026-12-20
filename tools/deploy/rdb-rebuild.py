@@ -3,7 +3,7 @@
 
 Every record le.idx places in a local pack (file byte != 0xFF) is also served on the CDN's content-addressed
 rdb/res/<md5> path, either byte-identical to the pack's copy or IOz1-wrapped where the pack stores it raw. Each is
-fetched, unwrapped when the pack's size says it is stored raw, checked against le.idx's size, and written at its
+fetched, unwrapped when the pack's size says it is stored raw, checked against le.idx's size and md5, and written at its
 offset. The packs are sparse: only the bytes le.idx points at are written, which is all RdbReader reads. On-demand
 records (file 0xFF) are not packed at all; the reader fetches them through the CDN mirror.
 
@@ -12,7 +12,7 @@ record failed.
 
     rdb-rebuild.py <rdb-dir> [workers]
 """
-import os, struct, sys, threading, time, urllib.request, zlib
+import hashlib, os, struct, sys, threading, time, urllib.request, zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 CDN = "http://aoc-eu-gameupdate.live.ageofconan.com/upm/rdb/res"
@@ -65,10 +65,14 @@ def rebuild(i, f, off, size, h):
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
                 data = r.read()
+            fetched_md5 = hashlib.md5(data).hexdigest()
             if len(data) != size and data[:4] == b"IOz1":
                 data = zlib.decompress(data[8:])
             if len(data) != size:
                 raise ValueError(f"size {len(data)} != {size}")
+            # The path is the record's md5: a copy of the right size but other bytes is a failure, never written.
+            if h not in (fetched_md5, hashlib.md5(data).hexdigest()):
+                raise ValueError("md5 mismatch")
             os.pwrite(fds[f], data, off)
             with lock:
                 done_fh.write(f"{i}\n")
