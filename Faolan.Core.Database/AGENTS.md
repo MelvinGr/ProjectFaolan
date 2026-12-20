@@ -107,6 +107,10 @@ independent source: row counts and integrity checks pass on a crossed rename.
 - Reverting a migration that added a cascade parent deletes the child rows: rebuild `faolan.db` from the seed instead (delete it and start the server).
 - A snapshot diff much larger than the migration means the global `dotnet-ef` tool is behind the runtime; update the
   tool and re-scaffold.
+- `migrations remove` rebuilds the snapshot from the previous migration's `.Designer.cs`, which can be stale (it can
+  miss columns a later commit put in the snapshot), so the next scaffold re-adds them. Restore the snapshot with
+  `git checkout` instead, delete the migration's two files, and re-scaffold; check the new `Up` names only your
+  change.
 - `migrations remove` refuses an applied migration: delete `faolan.db`, `faolan.db-wal` and `faolan.db-shm`
   (the server rebuilds the database from the seed), then remove. A later `git stash pop` can resurrect the removed file.
 

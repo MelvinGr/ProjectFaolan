@@ -266,9 +266,9 @@ Rules and edge cases:
   New types are added and stored types are left untouched. A route attaches only to a spawn the run added, and
   (type, spell) pairs are only added. The report lists every addition per map, which is the line to read before
   committing. NPCs that a quest script spawns (a dialogue `{spawn ...}`, a cutscene) become permanent placements
-  here exactly as they do in overwrite. Only `NpcAmbushes` and `NpcEncounters` (by type) and
-  `NpcsModule.ScriptedSpawnPoints` (by type and spot, within `NpcImportOps.ScriptedSpawnRadius`) keep a trigger spawn
-  out.
+  here exactly as they do in overwrite. Only `NpcAmbushes` and `NpcEncounters` (by type, an ambush on a fixed spot
+  only on that spot, `NpcAmbush.Covers`) and `NpcsModule.ScriptedSpawnPoints` (by type and spot, within
+  `NpcImportOps.ScriptedSpawnRadius`) keep a trigger spawn out.
 
   The type-level follow-ups re-measure from the run's captures; in `upsert` the guard puts back every value the
   stored corpus measured, and only `--allow-overwrite` lets the re-measure replace one. `npc-disposition`, `npc-combo-class`, `npc-death-behaviors` and `npc-ambient-animations` take

@@ -593,6 +593,14 @@ and its Jack of Ale only after `KnubotFinishTrade` takes the Sparkling Blue Ston
 around a captured hand-in (14 of 14). So `ConversationService` holds the answer's grant while the window is open
 (`ConversationTradeGrantQuestId`) and serves it with the rest of the screen.
 
+**A hand-in the player cannot pay is not offered.** Every capture reaches a hand-in holding the goods: Turach's
+"[HAS WAGON]I've got your stonebricks." appears only after The Quarry's (12371) three stonebricks are collected,
+and his "Hand them over." opens the trade window that takes them (a level 1-10 barbarian capture, frames
+30809-30858). `QuestProgressionService.OwesUnpayableDelivery` says whether an open delivery goal aimed at the NPC
+still waits on an earlier goal or on goods the player does not hold in full. While it does, the option leading to
+the hand-in screen is left off the menu (`ConversationService.LeadsToHandIn`), and an answer that reaches the
+screen anyway closes the window instead of playing the line on and granting the next quest.
+
 **Keep hands nothing over.** `KnubotFinishTrade`'s flag word is 1 when the player pressed Keep
 (`KnubotFinishTradeIIR.Kept`). Retail answers all 11 captured Keeps the same way: `DispatchAbortTrade`, the
 `TradeWasAborted` feedback line, then the NPC's own refusal ("You didn't give me anything.") and the menu the
@@ -1080,6 +1088,15 @@ it when that NPC's dialogue hands over a quest. While it is open the NPC wears t
 (Laranga is 0x04 until the pick, 0x01 after it, in both captures). Solving it by proximity first leaves the player past the greeting
 retail serves at that moment, gated on the quest still being active, so the NPC has nothing to say.
 
+### A spot the client does not ship
+
+Some goals are reached at a spot no client trigger volume covers, and their catalog row is not even typed
+`ReachArea`, so nothing would ever solve them. The spot is retail's server-side region script, and it is measured from
+the captures into `QuestReachSpots`, a short upright cylinder per goal: the height bound keeps a goal on a roof from
+firing from the street or a ladder under it. `LoadReachGoals` tracks a goal with a spot whatever its type. The Awakening
+I's "Climb to the Rooftops" (11179, goal 1766) is one: retail credited it as the player stepped off the ladder onto the
+roof at (964.8, 178.1, 636.3), and none of the ladder's positions below it (`QuestReachSpotTests`).
+
 ### A reach goal can play a cutscene first
 
 Some reach goals are a scene, not just a place. Reaching Paranoia's "Sneak after Arias" (11176, goal 1763) on night
@@ -1287,6 +1304,66 @@ The same script with the same path also turned up next to Captain Redrik's note 
 player's crane use in view: retail sends the script to bystanders, framed on the user. Redrik's hand-in is dialogue
 and a trade, with no camera.
 
+### A goal's solve can carry a scene behind it
+
+Some goals end in a scene that neither asks Play or Skip nor holds the goal back. The goal is solved by its own
+trigger (a dialogue's `{resolvegoal}`, an object's use), and in that same frame, behind the completion burst, retail
+starts the scene. `QuestGoalSceneCatalog` holds the measured ones, keyed by goal, and `QuestGoalSceneService` plays
+them: `QuestProgressionService` queues every satisfied goal, and the scene runs once the solving work is done, so it
+follows the successor's grant and the spent item as retail's does. The steps, in retail's order:
+
+| step | record | shipped on |
+|---|---|---|
+| a scry event raised on an NPC, addressed to the player | `GameActionListIIR` `SendScryEvent`, framed on the NPC (`ScryEventActionCodec`) | Thut-Shotan `Knockout` (19439/14166), the Victim of the Night `death` (19440/14168) |
+| a client script on the player | `GameActionListIIR` `StartClientSideScryScript`, template-loaded | 5027510 `copy_of_halloween2014knockout` |
+| a script group on the player | `ScryScriptIIR` `StartScriptGroupOnClient` | 3804489 `blessedcavecampath` ("Blood Corruption", 13666/5997) |
+| the player stopped, the NPC's emote | `StopIIR`, a BCC slot-5 registration | the knockout |
+| the move on, after the client's cue | `ScriptMessage "End"` from the client, then a teleport 7.4 s later | the knockout, into the Black Pyramid (Upper Floors) |
+
+- **The event is keyed by the goal, not by the NPC.** `NpcScriptEvents` holds every event an NPC fires, and
+  `ConversationService` fires those on any close of its window: Thut-Shotan's goodbye must not knock the player out.
+- **The key-39 word is per event, not a counter.** Every captured `Knockout` and `combat` carries 0x961, the one
+  `death` 0x962.
+- **A scene with an exit does not wait forever.** The cue routes to `QuestGoalSceneService.OnScript` while the
+  session holds the scene; without it the player is still moved on 45 s after the start.
+- **The altar goal is a use, not a reach.** "Use the Lotus on the Altar" (13666/5997) stands on its own marker, so
+  the location rule typed it ReachArea and it completed on approach. `SeedBlessedCavesAltar` makes it a use of the
+  "Murder Weapon" object holding the Lotus (731190), which is what retail completes it on.
+
+A scene can also be tied to a spot rather than a solve. Walking down the Black Pyramid's first corridor while
+"[Halloween 2014] Thirst of the Serpent God" (19443) is active, the player is stopped and client script
+5027935 (`halloweencamerafordecap`) starts. The slave in the corridor runs for the far end, and the "XX Coin" trap
+under the floor kills him with his own Decapitation (3976932). The player is then put down facing the trap, and the
+server ends the script 16 s in. The scene's `Spot` and its timed `Beats` carry this:
+
+| at | beat | record |
+|---|---|---|
+| 0 s | the player stopped, the script started | `StopIIR`, `GameActionListIIR` `StartClientSideScryScript` |
+| 2.0 s | the slave's run, two legs as retail wrote them | `MoveTaskIIR` |
+| 4.8 s | his death: the hit, the cast on him, the pose, the death behaviour; the trap's particle effect | `StatDamageIIR`, `GameActionListIIR` `CastNano`, `MoveTaskIIR`, BCC `LimboDeath`, `SimpleDynelVisualChangeIIR` |
+| 5.1 s | the player put down facing the trap, where the client resumes | `StopIIR` |
+| 6.8 s | the trap's effect stopped | `SimpleDynelVisualChangeIIR` |
+| 16.0 s | the script stopped | `GameActionListIIR` `StopScryScript` |
+
+- **The spot is checked on every move**, beside the reach goals (`QuestGoalSceneService.CheckSpots`). It is the
+  cylinder between the player's last two positions before retail's stop. The gate is the quest being active: its
+  first goal, 14171, opens with the grant and is solved long after the scene.
+- **It plays once per character, and only while the slave lives.** Retail's player crossed the spot again with the
+  slave dead and nothing played. We hold the "seen" set in memory, so a server restart plays it again.
+- **The self-kill's hit is five times the victim's pool**, death reason 10, magnitude 33. The player's own death on
+  the same trap carries the same rule: the trap is `WorldTrapService`, which kills anyone who sprints into it, and
+  both deaths build their hit there ([`environmental-damage.md`](environmental-damage.md)). The slave's death has no
+  killer: no experience, no kill goal. His corpse runs the ordinary fade and respawn but drops no bag, as retail's
+  left none (`WorldEntity.DropsNoLoot`, the volcano victims' mark). His respawn clears it, so a later ordinary kill of
+  him drops as usual.
+- **A spot scene is never played on its goal's solve** (`QuestGoalSceneCatalog.For` skips it), since 14171 is solved
+  much later.
+
+An NPC's use can play a scene too: using Nephtammon on Old Tarantia's square opens no window, and retail answers
+with script group 987809 (`tarantiarespondingcrowd_client`) and the message `PreacherCrowdInit` every time.
+`NpcUseSceneCatalog` holds it, and `BehaviorService` plays it ahead of the no-dialogue fallback. All of it is gated by
+`QuestGoalSceneTests` against the captured bodies.
+
 ## Wiring is bootstrap-only
 
 The harvested goal carries the wire fields; the *server trigger* fields (`GoalType`, `TargetName`,
@@ -1387,11 +1464,20 @@ NPC spawn in that capture; everything else arrives in the world-entry stream.
 - **Anchored on the player**, not the interacted object: retail measures from the brick, we measure from the
   player standing at it, which is the same spot to within the interaction range and needs no object identity to
   reach the progression engine.
-- **No authored hate list.** The capture shows the Bat Demon arriving with `HateListUpdateIIR` already naming the
-  player; ours spawns hostile and the simulation's own aggro pass picks the player up on the next tick.
+- **Sprung on the player.** The capture shows the Bat Demon arriving with `HateListUpdateIIR` already naming the
+  player; ours spawns hostile with the player as its grudge (`LastAttackerHandle`), so the simulation's aggro pass
+  engages them on its next tick whatever its sight range.
+
+An object's opening can spring one too (`NpcAmbush.TriggerWorldObjectId`, with no goal): using the Acheronian
+Ruins (4025) Strong Gate springs the demon Tapah. In the level 21-22 barbarian capture his spawn rides the gate's
+use frame (41010) at (349.8, 44.6, 151.2), 18 u from the gate, with the user on his hate list a frame later (41027);
+the level 20-21 capture springs him on the same spot (38257). So the row carries that fixed spot (`SpotX/Y/Z`)
+instead of a distance from the player, and it fires only on a use that opens the gate from closed. The gate itself
+is a transition door that stands open a long time (`WorldObject.OpeningSeconds` / `OpenSeconds`; see
+teleport-changemap.md). A row has exactly one trigger (`SeedContentTests.EveryAmbush_HasExactlyOneTrigger`).
 
 Like `NpcEncounter`, the rows are hand-authored — nothing on the wire states a trigger or a delay — and gated
-by `QuestAmbushTests`.
+by `QuestAmbushTests` and `SeedContentTests.TheStrongGate_SpawnsClosed_AndSpringsTapah`.
 
 ### A trigger-spawned type is never a world placement
 
@@ -1399,7 +1485,7 @@ Two kinds of creature are put in play by a *script* rather than by a placement, 
 
 | kind | trigger | table |
 |---|---|---|
-| ambusher | a quest goal advances | `NpcAmbush` |
+| ambusher | a quest goal advances, or an object opens | `NpcAmbush` |
 | encounter boss | a proximity lure swaps into it | `NpcEncounter.BossNpcTemplateId` |
 
 A capture that caught either one caught the trigger firing, so harvesting it as a placement is the summoned-pet
@@ -1407,7 +1493,9 @@ failure one level over. `NpcImportOps.BuildBurstTruthSpawns` excludes both from 
 excludes summoned pets, and for the reason already written beside that exclusion: *a trigger spawn is not a world
 placement, and a type with no `NpcSpawn` row is an established shape.* The type still survives via
 `observedTypes` — that is what the trigger spawns from. `ZonePopulationLoader.EnsureZoneNpcs` skips them too, as the
-second net for a database built before the rule.
+second net for a database built before the rule. An ambush on a fixed spot claims only the placements on that spot
+(`NpcAmbush.Covers`, within `NpcAmbush.SpotRadius`), because its type can stand elsewhere in its own right: a second
+Tapah stands 70 u further into the Ruins and streams before the gate is ever used.
 
 A position dedup is not a substitute: the encounter boss spawns on the exact spot her lure vacated, so a dedup drops
 her only until a capture catches the swap a few units off. `SeedContentTests.NoTriggerSpawnedType_HasAWorldPlacement`

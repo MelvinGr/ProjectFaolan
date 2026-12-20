@@ -43,13 +43,14 @@ namespace Faolan.Tests
 			Assert.Equal(capturedKey, LdbKey.ToWire(map.TravelConfirmKey));
 		}
 
-		// ...and the maps a capture walked into without a box carry none, which is the half that keeps us from raising
-		// a box retail does not. 4020 (City of Tortage), 2000 (Old Tarantia) and 1010 (Conall's Valley) are all
-		// destinations of captured door walk-throughs with no box in the sequence.
+		// ...and the maps no capture saw a box into carry none, which is the half that keeps us from raising a box retail
+		// does not. 4020 (City of Tortage) and 2000 (Old Tarantia) are entered by many captured walk-throughs, none of
+		// them boxed. A boxless walk-through alone proves nothing: the same door boxes on some trips and not others
+		// (Map.TravelConfirmKey), so Conall's Valley (1010), walked into boxless at level 80 and boxed at level 35, is keyed
+		// above.
 		[Theory]
 		[InlineData(4020u)]
 		[InlineData(2000u)]
-		[InlineData(1010u)]
 		public async Task MapWalkedIntoWithoutABox_CarriesNoKey(uint mapId)
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));

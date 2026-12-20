@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Server.ChatServer;
@@ -102,8 +103,38 @@ namespace Faolan.Tests
 			Assert.Empty(outbound.Calls);
 		}
 
+		// The Quarry's hand-in: Turach takes the stonebricks through the trade window, and every capture reaches it holding
+		// them (a level 1-10 barbarian capture, frames 30830-30858). A player without the goods owes a delivery they
+		// cannot make, so neither the "[HAS WAGON]" option nor its hand-in is served.
+		[Fact]
+		public async Task ADeliveryWithoutTheGoods_CannotBePaid()
+		{
+			var (service, client, _) = await Harness(delivery: true, (3497, 1));
+
+			Assert.True(await service.OwesUnpayableDelivery(client.Session.Character, Recipient));
+		}
+
+		[Fact]
+		public async Task ADeliveryWithTheGoodsInTheBag_CanBePaid()
+		{
+			_holdsDeliveryItem = true;
+			var (service, client, _) = await Harness(delivery: true, (3497, 1));
+
+			Assert.False(await service.OwesUnpayableDelivery(client.Session.Character, Recipient));
+		}
+
+		// Nothing owed to this NPC at all: an ordinary talk is not a hand-in the player has to pay.
+		[Fact]
+		public async Task AQuestWithNoDelivery_OwesNothing()
+		{
+			var (service, client, _) = await Harness((400, 1));
+
+			Assert.False(await service.OwesUnpayableDelivery(client.Session.Character, Recipient));
+		}
+
 		private const uint SuccessorId = 90103;
 		private uint? _next;
+		private bool _holdsDeliveryItem;
 
 		private Task<(QuestProgressionService Service, INetworkClient Client, RecordingQuestOutbound Outbound)> Harness(params (uint GoalId, uint Phase)[] goals)
 		{
@@ -146,6 +177,13 @@ namespace Faolan.Tests
 				// Held Active directly: a grant hands the delivery items over, which needs the economy this harness omits.
 				await using var ctx = new DatabaseContext(options);
 				ctx.CharacterQuests.Add(new CharacterQuest { CharacterId = CharacterId, QuestId = QuestId, State = QuestState.Active, GoalRequired = 1, GoalTargetName = Recipient });
+				if (_holdsDeliveryItem)
+					foreach (var (goalId, _) in goals)
+					{
+						ctx.Items.Add(new Item { Id = 784930 + goalId, Name = "Delivery", MaxStackSize = 1 });
+						ctx.ItemInstances.Add(new ItemInstance { OwnerCharacterId = CharacterId, Container = ContainerKind.Quest, Slot = (int)goalId % 30, TemplateId = 784930 + goalId, Count = 1 });
+					}
+
 				await ctx.SaveChangesAsync(TestContext.Current.CancellationToken);
 			}
 			else

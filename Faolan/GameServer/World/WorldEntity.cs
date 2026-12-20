@@ -1259,6 +1259,7 @@ namespace Faolan.GameServer.World
 			LootItems.Clear();
 			_corpseAge = 0;
 			_corpseStage = CorpseStage.None;
+			DropsNoLoot = false; // the scripted death's mark was that death's: a respawned NPC's next kill drops as usual
 			InCombat = false; // the fresh NPC starts idle (sheathed); re-aggro re-draws via the combat-mode broadcast
 			ShieldDistribution = 0; // ...and unrolls its shield rose until it engages again
 			Route.Returning = false;

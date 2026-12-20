@@ -68,13 +68,17 @@ namespace Faolan.GameServer.Behavior
 		/// </summary>
 		private const ushort CompletionReportForm = 0x0002;
 
+		// An NPC whose use plays a client scene rather than opening a dialogue (NpcUseSceneCatalog).
+		private readonly QuestGoalSceneService _goalScenes;
+
 		public BehaviorService(IChatServerDispatcher agentServerDispatcher, WorldBroadcaster broadcaster, BuffService buffs, CastService cast, CombatService combat,
 			ComboFinisher comboFinisher, ComboService combos, ConversationService conversation, EconomyOutbound economyOutbound,
 			EquipmentService equipment, ItemUseService itemUse, LootService loot, MountService mounts,
 			QuestProgressionService questProgression, ShopService shop, StanceService stances, WorldSimulation simulation, TeleportService teleport, TradeService trade,
 			TradepostService tradepost, TradeskillService tradeskill, TravelOutbound travelOutbound, VistaService vista, WorldObjectService worldObjects,
-			ILogger logger, IDatabaseRepository database)
+			ILogger logger, IDatabaseRepository database, QuestGoalSceneService goalScenes)
 		{
+			_goalScenes = goalScenes;
 			_stances = stances;
 			_agentServerDispatcher = agentServerDispatcher;
 			_broadcaster = broadcaster;
@@ -829,6 +833,16 @@ namespace Faolan.GameServer.Behavior
 			if (args.CommandqueueServerId != 0)
 			{
 				await CombatService.SendBehaviorEchoAck(client, rawPayload);
+				return;
+			}
+
+			// An NPC whose use plays a scene opens no window: retail answers with the use's begin and the scene's records, and
+			// no abort, unlike the talk click below (Nephtammon, NpcUseSceneCatalog: all eight captured uses).
+			if (_simulation.PlayerWorldEntity(client) is { } user && _simulation.World.ZoneForEntity(user).TryGet(npcHandle, out var used) && used is { IsPlayer: false } &&
+			    NpcUseSceneCatalog.For(used.NpcTemplateId) != null)
+			{
+				await CombatService.SendBehaviorEchoAck(client, rawPayload);
+				await _goalScenes.TryPlayUse(client, used);
 				return;
 			}
 
