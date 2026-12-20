@@ -75,6 +75,19 @@ namespace Faolan.Tests
 			Assert.Contains(merged, e => e.ConditionQuestId == 13480);
 		}
 
+		// The answer path counts answer positions, so the first answer of two different screens shares one path: the
+		// replies are two screens. Ossian's 6674 out of 10964 lost its reply to another screen's first answer this way.
+		[Fact]
+		public void TheSamePathPickedFromDifferentScreens_AreNotMergedTogether()
+		{
+			var merged = ConversationExtractor.Merge([
+				Entry("0", packets: 3) with { ParentContentKey = "50002:10963,50001:6672,50001:0", OptionId = 6672 },
+				Entry("0", packets: 1) with { ParentContentKey = "50002:10964,50001:6674,50001:0", OptionId = 6674 }
+			]);
+
+			Assert.Equal(2, merged.Count);
+		}
+
 		// Two NPCs saying the same thing at the same path are still two screens.
 		[Fact]
 		public void DifferentNpcsAreNotMergedTogether()
