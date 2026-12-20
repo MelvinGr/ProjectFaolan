@@ -156,6 +156,7 @@ namespace Faolan.Core.Network.Constants
 			[ConanClass.Assassin] = 3735601, // Marlin Spike
 			[ConanClass.Barbarian] = 23246, // Broken Oar (barbarian create capture: bag slot 0 at "IntroDone", then equipped to slot 6)
 			[ConanClass.Necromancer] = 3395744, // Broken Bottle (0x33D0A0; necro create capture, BccIIR slot-6)
+			[ConanClass.Ranger] = 23246, // Broken Oar, as the barbarian's (ranger create capture: bag slot 0 at "IntroDone", then equipped to slot 6)
 			[ConanClass.TempestOfSet] = 215711 // Broken Bottle (0x34A9F - the OTHER bottle; tempest create capture, BccIIR slot-6)
 		}.ToImmutableDictionary();
 

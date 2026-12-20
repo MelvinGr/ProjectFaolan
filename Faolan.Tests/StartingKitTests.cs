@@ -4,14 +4,16 @@ using Xunit;
 
 namespace Faolan.Tests
 {
-	// The starting kit pieces that live in code rather than in the class tables, pinned to what the barbarian create
-	// capture shows: the weapon retail hands a new barbarian, and the race dance it learns at level 5.
+	// The starting kit pieces that live in code rather than in the class tables, pinned to what the barbarian and ranger
+	// create captures show: the weapon retail hands a new barbarian or ranger, and the race dance it learns at level 5.
 	public class StartingKitTests
 	{
-		[Fact]
-		public void ABarbarianStartsWithTheBrokenOar()
+		[Theory]
+		[InlineData(ConanClass.Barbarian)]
+		[InlineData(ConanClass.Ranger)]
+		public void ABarbarianAndARangerStartWithTheBrokenOar(ConanClass @class)
 		{
-			Assert.Equal(23246u, StartingData.StartingWeapon[ConanClass.Barbarian]);
+			Assert.Equal(23246u, StartingData.StartingWeapon[@class]);
 		}
 
 		[Theory]
