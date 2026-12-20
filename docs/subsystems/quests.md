@@ -1361,7 +1361,8 @@ server ends the script 16 s in. The scene's `Spot` and its timed `Beats` carry t
 
 An NPC's use can play a scene too: using Nephtammon on Old Tarantia's square opens no window, and retail answers
 with script group 987809 (`tarantiarespondingcrowd_client`) and the message `PreacherCrowdInit` every time.
-`NpcUseSceneCatalog` holds it, and `BehaviorService` plays it ahead of the no-dialogue fallback. All of it is gated by
+`NpcUseSceneCatalog` holds it, and `BehaviorService` plays it ahead of the talk click's begin and abort: retail answers the use
+with the begin alone. All of it is gated by
 `QuestGoalSceneTests` against the captured bodies.
 
 ## Wiring is bootstrap-only

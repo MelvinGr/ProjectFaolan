@@ -263,7 +263,7 @@ namespace Faolan.Core.Database.Tables
 		// A door to a quest instance that only opens for a player on a quest with an objective inside: an active quest
 		// with a goal on the destination map. Anyone else is refused with FeedbackXml.GenericAcgDoorClosed and stays
 		// where they are. Retail answers a use of Ulric's Mansion by a player without Slaying Ulric (11901, whose kill
-		// goal is on its map 4555) with that banner and no handoff (a level 10-13 session capture, frame 74042); the
+		// goal is on its map 4555) with that banner and no handoff (the level 20-21 barbarian capture, frame 74042); the
 		// same banner refuses the Acheronian Temple Backside, the Preparation Chamber and Renton's House. The Volcano
 		// (4015) and Mithrelle's Mansion (4557) doors are flagged too: every captured entry through them is by a player
 		// holding a quest with a goal inside (Letter to the King I or II; The Magical Barrier, or the mage chain's
