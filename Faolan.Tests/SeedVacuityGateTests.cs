@@ -47,6 +47,7 @@ namespace Faolan.Tests
 			["EquippedStatItemsDuplicateTests.cs"] = "seeds its own character and equips it",
 			["SocketedGemStatsTests.cs"] = "seeds its own character and sockets a gem into its item",
 			["TradeskillProfessionTests.cs"] = "seeds its own character and grants it a profession",
+			["FeatAbilityGrantTests.cs"] = "seeds its own character on a copy of the fixture, then trains a feat from a book",
 			["TestDb.cs"] = "the fixture builder itself - it is what states the exclusion"
 		};
 

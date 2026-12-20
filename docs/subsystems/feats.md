@@ -492,8 +492,8 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
   announced — so re-training a feat re-toasts nothing.
 - **The ability is granted with the trained feat** — `FeatAbilityGrants` (1,643 rows; GameAction kind
   `53182 SpecialAbility` on a feat template, its key-77 `Hash` the ability's tag, which a 0x2052 grant carries as
-  `Ability.Data0`). `GetAbilitiesGrantedByFeats` resolves a feat set to its abilities, skipping the automatic
-  category (the class schedule grants those, as `ClassAbility` rows) and mount abilities. Two consumers:
+  `Ability.Data0`). `GetAbilitiesGrantedByFeats` resolves a feat set to its abilities for a class, following each
+  feat's sole prerequisite down (riding runs past its last granting rank, 299903, into the 3097xx ranks). Two consumers:
   `FeatService` announces the abilities of the feats a train adds, and `CharacterLoadout.ResolveAbilities` unions
   the character's feat abilities into every login grant, so nothing is persisted and the class kit keeps growing
   with level. The oracle is the captured level-80 Barbarian: her 37 abilities are the class kit, the mount
@@ -501,10 +501,25 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
   to Count, Savage Fury, Impale, Armageddon Falls, Overpower). `Ability - Excellent Balance` grants none.
   No capture carries `DispatchRemoveSpecialAbility`, so
   an untrain drops the ability from the next login's grant only.
-- **The schedule's Tortage window is not an unlock.** The four `Fury of the Slave` ranks (wire 13600-13603) are
-  auto-trained for every class at levels 1 to 4 and grant Furious Inspiration, but the level-80 Barbarian's and
-  Tempest of Set's kits lack it while the Conqueror's holds it through `Conqueror Core Mechanic`. A `ClassAbility`
-  row cannot end, so `RdbFeatImporter.ClassAbilityLevels` drops a (class, ability) that only those feats grant.
+- **A grant can carry a condition.** 18 of the 1,723 `SpecialAbility` elements have a criteria run, always one
+  comparison on `Archetype` (stat 31) or `SpecializedClass` (stat 67), `Equal` or `Unequal`, after a subject
+  selector (`[0, 0, 26]`). `FeatAbilityGrant.Applies` evaluates it for the character's class, in the trained-feat
+  path and in the class schedule alike:
+
+  | feat | grants | where |
+  |---|---|---|
+  | Basic Riding | Quick Dismount 3499211 / 3907149 | Archetype == 3 (rogue) / otherwise |
+  | Fury of the Slave | Furious Inspiration | SpecializedClass == 22 (Conqueror) |
+  | Charge | Charge 4231696 (NXSX) / XUHV, uncaptured | Conqueror / otherwise |
+  | Ability - Tome of Erlik | GTRW / AG6S | SpecializedClass == 41 (Necromancer) / otherwise |
+
+  The captures agree: the level-80 Barbarian (a rogue) holds 3499211 and the Tempest of Set 3907149, and only the
+  Conqueror holds Furious Inspiration.
+- **Skill books train feats.** A book's decrypted template carries `FeatID=<wire id>` (`Basic Riding Training`
+  `FeatID=299900;DeepTeleport=0`), imported as `Item.TrainsFeatId`: 19 items, the riding books (Basic 299900,
+  Advanced 299901, Mammoth 330500, the Equestrian Bow and Dance tricks), the `Combo:` books and War Mammoth.
+  `FeatService.TrainFromBook` trains it when the character does not already hold it and holds its prerequisites,
+  then grants what it teaches; `ItemUseService` consumes the book on success.
 
 ## `FeatProcs.Amount` is a percent chance, and >100 means "always"
 

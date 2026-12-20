@@ -89,7 +89,7 @@ namespace Faolan.Importer.Rdb
 			var featSpellMods = new Dictionary<uint, IReadOnlyList<SpellHitPercentModifier>>();
 			var featSpellStatMods = new Dictionary<uint, IReadOnlyList<ItemTemplateStatModifiers.SpellStatModifier>>();
 			var featSpellGrants = new Dictionary<uint, IReadOnlyList<uint>>();
-			var featAbilityGrants = new Dictionary<uint, IReadOnlyList<uint>>();
+			var featAbilityGrants = new Dictionary<uint, IReadOnlyList<SpecialAbilityGrant>>();
 			var featComboMods = new Dictionary<uint, IReadOnlyList<ComboModifier>>();
 			var featComboAttackMods = new Dictionary<uint, IReadOnlyList<ComboAttackModifier>>();
 			var featProcs = new Dictionary<uint, IReadOnlyList<Proc>>();
@@ -134,7 +134,7 @@ namespace Faolan.Importer.Rdb
 				featSpellStatMods[e.Id] = ItemTemplateStatModifiers.ParseSpellStatModifiers(body, out var misSliced);
 				misSlicedElements += misSliced;
 				featSpellGrants[e.Id] = ParseSpellGrants(body);
-				featAbilityGrants[e.Id] = ParseSpecialAbilityGrants(body);
+				featAbilityGrants[e.Id] = ParseSpecialAbilityGrantList(body);
 				featComboMods[e.Id] = ParseComboModifiers(body);
 				featComboAttackMods[e.Id] = ParseComboAttackModifiers(body);
 				featProcs[e.Id] = ParseProcs(body);
@@ -323,7 +323,15 @@ namespace Faolan.Importer.Rdb
 			{
 				for (var i = 0; i < list.Count; i++)
 				{
-					db.FeatAbilityGrants.Add(new FeatAbilityGrant { FeatId = featId, Sequence = i, AbilityTag = list[i] });
+					db.FeatAbilityGrants.Add(new FeatAbilityGrant
+					{
+						FeatId = featId,
+						Sequence = i,
+						AbilityTag = list[i].Tag,
+						CriterionStat = list[i].Criterion?.Id,
+						CriterionValue = list[i].Criterion?.Value,
+						CriterionOperator = list[i].Criterion?.Operator
+					});
 					abilityGrantRows++;
 				}
 			}
@@ -934,26 +942,27 @@ namespace Faolan.Importer.Rdb
 		/// <summary>
 		///     The level each class is granted each special ability at, by the client's own schedule: the lowest level at
 		///     which the featclass table auto-trains, for that class, a feat whose template grants the ability (kind
-		///     53182 <c>SpecialAbility</c>, see <see cref="ParseSpecialAbilityGrants" />). Keyed by the ability's tag,
+		///     53182 <c>SpecialAbility</c>, see <see cref="ParseSpecialAbilityGrantList" />). Keyed by the ability's tag,
 		///     which is <see cref="Ability.Data0" /> on the ability side.
 		/// </summary>
 		/// <remarks>
 		///     Read from <c>FeatClassEntries</c> and <c>FeatIdMaps</c> as this module stored them, plus the feat
 		///     template bodies, so it answers for the report the same as for the import.
 		///     <para>
-		///         A pair only the <see cref="TortageOnlyWireFeats" /> grant is left out: what they grant lasts for
-		///         levels 1 to 4 only, and a <see cref="ClassAbility" /> row is an unlock that lasts. Where a later feat
-		///         grants the class the same ability, they still set its level.
+		///         A grant's own condition is evaluated per class (<see cref="FeatAbilityGrant.Applies" />). Fury of the
+		///         Slave is auto-trained for every class at levels 1 to 4, but grants Furious Inspiration only where
+		///         SpecializedClass == 22: read without the condition it hands the Conqueror's ability to all twelve,
+		///         and the captured level-80 Barbarian and Tempest of Set hold no such thing.
 		///     </para>
 		/// </remarks>
 		public static async Task<Dictionary<(ConanClass Class, uint Tag), byte>> ClassAbilityLevels(DatabaseContext db, RdbReader rdb)
 		{
 			var autotrained = await (from entry in db.FeatClassEntries.Where(e => e.Autotrain && e.Class != null && e.Level > 0)
 				join map in db.FeatIdMaps on entry.FeatId equals map.WireFeatId
-				select new { Class = entry.Class!.Value, entry.Level, map.TemplateId, WireFeatId = entry.FeatId }).ToListAsync();
+				select new { Class = entry.Class!.Value, entry.Level, map.TemplateId }).ToListAsync();
 
 			var templates = autotrained.Select(a => a.TemplateId).ToHashSet();
-			var tags = new Dictionary<uint, IReadOnlyList<uint>>();
+			var tags = new Dictionary<uint, IReadOnlyList<SpecialAbilityGrant>>();
 			foreach (var e in rdb.EntriesOfType(TemplateType))
 			{
 				if (e.Size == 0 || !templates.Contains(e.Id))
@@ -961,7 +970,7 @@ namespace Faolan.Importer.Rdb
 
 				try
 				{
-					tags[e.Id] = ParseSpecialAbilityGrants(rdb.ReadDecompressed(e));
+					tags[e.Id] = ParseSpecialAbilityGrantList(rdb.ReadDecompressed(e));
 				}
 				catch
 				{
@@ -970,24 +979,20 @@ namespace Faolan.Importer.Rdb
 			}
 
 			var levels = new Dictionary<(ConanClass, uint), byte>();
-			var lasting = new HashSet<(ConanClass, uint)>();
 			foreach (var a in autotrained)
 			{
 				if (a.Level > byte.MaxValue || !tags.TryGetValue(a.TemplateId, out var list))
 					continue;
 
-				foreach (var tag in list)
+				foreach (var grant in list)
 				{
-					if (!TortageOnlyWireFeats.Contains(a.WireFeatId))
-						lasting.Add((a.Class, tag));
+					if (!FeatAbilityGrant.Applies(grant.Criterion?.Id, grant.Criterion?.Value, grant.Criterion?.Operator, a.Class))
+						continue;
 
-					if (!levels.TryGetValue((a.Class, tag), out var have) || a.Level < have)
-						levels[(a.Class, tag)] = (byte)a.Level;
+					if (!levels.TryGetValue((a.Class, grant.Tag), out var have) || a.Level < have)
+						levels[(a.Class, grant.Tag)] = (byte)a.Level;
 				}
 			}
-
-			foreach (var pair in levels.Keys.Where(k => !lasting.Contains(k)).ToList())
-				levels.Remove(pair);
 
 			return levels;
 		}
@@ -1275,23 +1280,53 @@ namespace Faolan.Importer.Rdb
 		/// </summary>
 		public static IReadOnlyList<uint> ParseSpecialAbilityGrants(byte[] body)
 		{
-			return body.Length <= 12
-				? []
-				: [.. ItemTemplateStatModifiers.ParseElements(body.AsSpan(12))
-					.Where(e => e.Kind == SpecialAbilityKind)
-					.Select(e => e.Value(SpecialAbilityHashKey) ?? 0)
-					.Where(hash => hash != 0)
-					.Distinct()];
+			return [.. ParseSpecialAbilityGrantList(body).Select(g => g.Tag).Distinct()];
 		}
 
 		/// <summary>
-		///     The four ranks of <c>Fury of the Slave</c> (wire 13600-13603), auto-trained for every class at levels 1
-		///     to 4. Each grants Furious Inspiration (<c>Ability.Data0</c> 0x47594754), yet the level-80 Barbarian's and
-		///     Tempest of Set's login kits do not hold it, while the level-80 Conqueror's does - through
-		///     <c>Conqueror Core Mechanic</c>, the Conqueror's own feat from level 5. So these grant it for the Tortage
-		///     levels and no further, which a <see cref="ClassAbility" /> row cannot say.
+		///     <see cref="ParseSpecialAbilityGrants" /> with each grant's condition: the single comparison the element's
+		///     criteria run makes, past the subject selector (<c>[0, 0, 26]</c>) that pushes nothing.
 		/// </summary>
-		private static readonly uint[] TortageOnlyWireFeats = [13600, 13601, 13602, 13603];
+		/// <remarks>
+		///     18 of the catalog's 1,723 elements carry one, all of the same shape - Archetype or SpecializedClass,
+		///     Equal or Unequal (see <see cref="FeatAbilityGrant.CriterionStat" />). An element whose run is anything
+		///     else is left out rather than granted unconditionally, because what it gates is then unknown.
+		/// </remarks>
+		public static IReadOnlyList<SpecialAbilityGrant> ParseSpecialAbilityGrantList(byte[] body)
+		{
+			if (body.Length <= 12)
+				return [];
+
+			var grants = new List<SpecialAbilityGrant>();
+			foreach (var e in ItemTemplateStatModifiers.ParseElements(body.AsSpan(12)).Where(e => e.Kind == SpecialAbilityKind))
+			{
+				if ((e.Value(SpecialAbilityHashKey) ?? 0) is not (var tag and not 0))
+					continue;
+
+				var comparisons = e.Criteria.Where(c => !(c.Id == 0 && c.Value == 0 && c.Operator == SubjectSelectorOperator)).ToList();
+				if (comparisons.Count > 1 || comparisons.Any(c => !IsGrantCondition(c)))
+					continue;
+
+				var grant = new SpecialAbilityGrant(tag, comparisons.Count == 1 ? comparisons[0] : null);
+				if (!grants.Contains(grant))
+					grants.Add(grant);
+			}
+
+			return grants;
+		}
+
+		private static bool IsGrantCondition(ItemTemplateStatModifiers.Criterion c)
+		{
+			return c.Id is FeatAbilityGrant.ArchetypeStat or FeatAbilityGrant.SpecializedClassStat
+				&& (CriteriaOperator)c.Operator is CriteriaOperator.Equal or CriteriaOperator.Unequal;
+		}
+
+		/// <summary>One ability grant on a feat: the ability's tag, and the condition it applies under, if any.</summary>
+		public readonly record struct SpecialAbilityGrant(uint Tag, ItemTemplateStatModifiers.Criterion? Criterion);
+
+		// The no-operand criterion that opens a SpecialAbility element's condition run: a subject selector, which
+		// pushes nothing for the comparison after it to read (docs/re/criteria-grammar.md).
+		private const uint SubjectSelectorOperator = 26;
 
 		// `SpecialAbility`'s keys are [39 Value, 77 Hash, 84 Level, 174 Substate] (docs/re/gameaction-keylists.tsv).
 		private const int SpecialAbilityHashKey = 77;

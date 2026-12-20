@@ -380,7 +380,7 @@ namespace Faolan.GameServer.Feats
 
 			var added = await _database.AddCharacterFeats(characterId, requested);
 			await GrantSpellsTaughtBy(client, requested);
-			await GrantAbilitiesGrantedBy(client, [.. requested.Where(id => !existing.Contains(id))]);
+			await GrantAbilitiesGrantedBy(client, existing, requested);
 			await RefreshLiveState(client);
 			return added;
 		}
@@ -455,6 +455,56 @@ namespace Faolan.GameServer.Feats
 			}
 		}
 
+		/// <summary>What using a skill book came to: see <see cref="TrainFromBook" />.</summary>
+		public enum BookTraining
+		{
+			Trained,
+			AlreadyKnown,
+			MissingPrerequisite
+		}
+
+		/// <summary>
+		///     Trains the feat a skill book teaches (<c>Item.TrainsFeatId</c>) and hands over what it grants: Basic Riding
+		///     Training trains Basic Riding, and with it Quick Dismount; Mammoth Riding Training trains Mammoth Abilities,
+		///     and with it the mammoth's charge and sweep.
+		/// </summary>
+		/// <remarks>
+		///     No point budget: a book's feat is in no class's tree (its <c>FeatClassEntry</c> rows name no class and
+		///     level 900), so the book is the price. It is refused when the character already holds the feat - itself,
+		///     a higher rank, or a feat that has it as a prerequisite - and when a prerequisite is missing: Advanced Riding
+		///     needs Basic Riding, which is what the book's own description says.
+		/// </remarks>
+		public async Task<BookTraining> TrainFromBook(INetworkClient client, uint wireFeatId)
+		{
+			var character = client.Session.Character;
+			var existing = await _database.GetCharacterFeats(character.Id);
+			var held = await HeldWithPrerequisites(existing);
+			if (held.Any(h => FeatRules.Satisfies(h, wireFeatId)))
+				return BookTraining.AlreadyKnown;
+
+			var required = (await _database.GetFeatPrereqs([wireFeatId])).GetValueOrDefault(wireFeatId, []);
+			if (required.Any(r => !held.Any(h => FeatRules.Satisfies(h, r))))
+				return BookTraining.MissingPrerequisite;
+
+			await _database.AddCharacterFeats(character.Id, [wireFeatId]);
+			await GrantSpellsTaughtBy(client, [wireFeatId]);
+			await GrantAbilitiesGrantedBy(client, existing, [wireFeatId]);
+			await RefreshLiveState(client);
+			_logger.LogInformation("Character {CharacterId} trained feat {FeatId} from a skill book.", character.Id, wireFeatId);
+			return BookTraining.Trained;
+		}
+
+		// The feats held, and every feat they stand on: the feat list keeps the top rank of a base only, and a chain can
+		// cross bases (riding runs 2999xx into 3097xx), so a rider at 309707 holds 299900 only through the edges.
+		private async Task<HashSet<uint>> HeldWithPrerequisites(IEnumerable<uint> top)
+		{
+			var held = top.ToHashSet();
+			for (var frontier = held.ToList(); frontier.Count > 0;)
+				frontier = [.. (await _database.GetFeatPrereqs(frontier)).Values.SelectMany(v => v).Where(held.Add)];
+
+			return held;
+		}
+
 		/// <summary>
 		///     Hands over the special abilities the newly trained feats grant ("Ability - Haste" grants Haste), as an
 		///     announced 0x2052 each.
@@ -464,17 +514,21 @@ namespace Faolan.GameServer.Feats
 		///     character's feats at every login, as it does the class kit. Writing them to <c>CharacterAbility</c> would
 		///     turn the character's kit into a fixed list and cut it off from the abilities later levels grant.
 		///     <para>
-		///         Only feats the character did not already hold: the client often resends the whole feat set, and an
-		///         ability toast per resend would be wrong.
+		///         Only what the feats held before did not already grant: the client often resends the whole feat set,
+		///         a higher rank grants its lower ranks' abilities again, and an ability toast for either would be wrong.
 		///     </para>
 		/// </remarks>
-		private async Task GrantAbilitiesGrantedBy(INetworkClient client, IReadOnlyList<uint> newFeatIds)
+		private async Task GrantAbilitiesGrantedBy(INetworkClient client, IReadOnlyCollection<uint> heldBefore, IReadOnlyList<uint> trained)
 		{
-			var characterId = client.Session.Character.Id;
-			foreach (var ability in await _database.GetAbilitiesGrantedByFeats(newFeatIds))
+			var character = client.Session.Character;
+			var before = (await _database.GetAbilitiesGrantedByFeats(heldBefore, character.Class)).Select(a => a.Id).ToHashSet();
+			foreach (var ability in await _database.GetAbilitiesGrantedByFeats(heldBefore.Concat(trained).Distinct(), character.Class))
 			{
+				if (before.Contains(ability.Id))
+					continue;
+
 				await _grantAbility(client, ability);
-				_logger.LogInformation("Character {CharacterId} gained ability {AbilityId} '{Name}' from a trained feat.", characterId, ability.Id, ability.Name);
+				_logger.LogInformation("Character {CharacterId} gained ability {AbilityId} '{Name}' from a trained feat.", character.Id, ability.Id, ability.Name);
 			}
 		}
 	}

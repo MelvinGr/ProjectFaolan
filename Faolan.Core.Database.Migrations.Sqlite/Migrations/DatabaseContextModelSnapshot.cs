@@ -1618,6 +1618,15 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("AbilityTag")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint?>("CriterionOperator")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("CriterionStat")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("CriterionValue")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("FeatId", "Sequence");
 
                     b.ToTable("FeatAbilityGrants");
@@ -2066,6 +2075,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<uint?>("TemplateId2")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("TrainsFeatId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("Type")
