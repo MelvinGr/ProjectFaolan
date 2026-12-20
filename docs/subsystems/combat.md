@@ -2038,11 +2038,14 @@ A brand-new beach character is seeded its slave outfit in `CharacterCreationServ
 - **Clothing by sex** (`Character.Sex`): male = bare chest + Red Loincloth (legs, `StartingMaleLegsItem`); female =
   gown (chest) + matching bottom (legs), one of `StartingFemaleOutfits`. Garment colour is randomised per character
   in retail, so one representative set is picked at random per female character.
-- **Weapon by class** (main-hand-**left** slot 0x06, `StartingData.StartingWeapon`): Assassin → Marlin Spike,
-  Barbarian → Broken Oar (23246), Necromancer → Broken Bottle (0x33D0A0), Tempest of Set → Broken Bottle (215711,
-  the other bottle). **Per-class, not per-archetype** (Conqueror + Guardian are both Soldiers and do
-  not share a weapon). Coverage is only the classes the create dumps contain; the rest start unarmed. The Fleshy
-  Club (a level-2 char) is not a create-flow starter and is excluded.
+- **Weapon by class** (main-hand-**left** slot 0x06, `StartingData.StartingWeapon`), all twelve classes from their
+  create captures: Barbarian, Ranger, Guardian, Conqueror, Dark Templar, Bear Shaman and Herald of Xotli → Broken Oar
+  (23246); Priest of Mitra and Tempest of Set → Broken Bottle (215711); Necromancer and Demonologist → the other Broken
+  Bottle (0x33D0A0); Assassin → Marlin Spike. **Per-class, not per-archetype**: the Mage archetype splits between the
+  oar and a bottle, the Priest archetype likewise. Every class with two create captures shows the same item in both.
+  The assassin's is the one row not read off the hand-over: its only create capture stops 5 s after `IntroDone`,
+  before the grant, and the Marlin Spike comes from that character's next login. The Fleshy Club (a level-2 char) is
+  not a create-flow starter and is excluded. [V3: StartingKitTests.EachClassStartsWithItsCapturedWeapon]
 - **When each piece goes on.** The outfit and the manacles are worn from creation, so they show in the beach
   cutscene; retail equips them right after `CharCreationFinished`, before the beach teleport. The weapon is not:
   `StarterWeaponService` follows retail's beach sequence. On the beach cutscene's `IntroDone` the server sends
