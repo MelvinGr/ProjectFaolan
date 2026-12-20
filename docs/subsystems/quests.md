@@ -1663,3 +1663,138 @@ Applying it wires nothing, for these reasons:
 **A talk goal needs conversation data, not just an NPC.** `AdvanceTalkGoals` runs only after a greeting is
 served (`TryReplayConversation` returns early when no screen matches), so an NPC with no `ConversationNode` rows
 can never complete one. Any auto-typing rule must gate on both — exactly as the delivery rule gates on the recipient being in the catalog.
+
+## Auditing a quest after import
+
+`--report quest-audit` (`QuestAudit`, DB-only) checks every quest step for what a playable quest needs, so an import
+is measured rather than played through:
+
+| guarantee | codes | how |
+|---|---|---|
+| the offer can be taken | `no-grant`, `offer-unreachable`, `giver-unspawned` | a quest is reachable when a dialogue edge grants it or a reachable quest chains to it; the giver's graph is walked from the greeting a player would get |
+| the offer goes once taken | `offer-shown-while-active`; `offer-shown-after-complete` (information) | the same walk with the quest held active, then completed; a grant still reachable is reported with its click path. Retail often offers a completed quest's path again (the grant never repeats), so the completed case is information: the server drops it only where a capture shows retail dropping it (`SpentOffers`) |
+| the turn-in cannot come first | `turnin-same-phase`, `partly-wired` | a closing talk goal sharing a phase with a kill or collect; a quest with an untyped goal next to typed ones, which can never complete |
+| every objective can fire | `unwired`, `*-target-unknown`, `*-target-unspawned`, `talk-target-no-dialogue`, `collect-no-source`, `reach-no-spot`, `use-no-object`, `map-not-imported`, `rank-gated`, `no-live-goals` | the trigger's target exists in the world the server loads |
+| scenes | `has-scene` | the goal has a `QuestCutsceneCatalog` scene |
+
+The dialogue walk is the server's own rules, called rather than copied: the greeting is chosen by
+`ConversationService.EligibleRoots`, `AtCurrentGoal`, `AimedAt`, `PickByLatestQuest` and `FullestMenu`, each screen's
+options are trimmed by `SpentOffers` and `BlockedOptions`, and an answer takes its branch as `PickConversationEdge`
+does (a lone branch is taken whatever its gate; an option never walked out of a screen borrows its one branch from
+another). The states tried before an offer are: nothing held; each quest the giver's dialogue gates on, active, active
+past its first goal, or completed; and, for each route from a greeting to the grant, the state its own gates ask for.
+The player's map, level, archetype, race and sex are not evaluated, which can only make the walk reach more.
+
+`QuestAuditTests` holds a ceiling per Fail code over the shipped seed, so an import or hand edit that breaks a quest
+fails the suite. Lower a ceiling when a fix lands.
+
+### Against the captures
+
+Whether a quest's dialogue and scenes match what retail showed needs the captures. `--report quest-conformance`
+(`--captures <data-repo>/Captures`) measures that.
+
+**Dialogue.** It replays every player-opened conversation retail served (`ConversationExtractor`) and compares each
+screen with the one the server would serve at the same moment, using the same `QuestAudit.NpcGraph` walk. A greeting
+is matched against the root `Opening` picks. A later screen is matched against the branch `Pick` takes for the
+clicked option, starting from retail's previous screen, so one wrong screen does not spread to the rest of the
+conversation.
+
+The player's quest state at each screen is built in this order:
+
+1. the login snapshot's active and completed journals (`SnapshotJournalReader`), oldest;
+2. then every quest flip and full update the capture shows, in order;
+3. the goals it saw satisfied up to that screen, so a hand-in earlier in the same conversation counts;
+4. the grants earlier in the same conversation.
+
+A held quest's `NextQuestId` predecessors count as completed. A quest held at login whose goals the capture never saw
+move counts as having all its goals met, because the snapshot does not say which objectives were met before it. That
+is the most permissive state, so it can only hide a finding, never invent one.
+
+| code | meaning |
+|---|---|
+| `extra-offer` | we show an option that leads to a quest grant where retail did not: an accept path that should be hidden at that state |
+| `missing-offer` | retail showed an option leading to a grant that we hide or lack |
+| `extra-option`, `missing-option` | the same, for an option that grants nothing |
+| `different-screen` | our greeting or branch says a different line |
+| `greeting-not-rotating` | retail drew another of the NPC's greeting lines over the same menu, but the NPC has no `RotatingGreetings` row |
+| `greeting-line-not-imported` | a rotating NPC said a line none of its greetings carries |
+| `no-greeting`, `no-branch`, `parent-not-imported`, `npc-has-no-dialogue` | the screen or the NPC's dialogue is missing |
+
+The player is read off the capture as well. The class comes from `CaptureCharacterImporter.DetectPlayedClass`; race,
+sex and level come from the player's own spawn, and level-ups move the level on. The class, race and sex pick
+branches the way `ConversationService.ForPlayer` does, and the level applies the offer band
+(`ConversationService.OffersAboveLevel`).
+
+Every offer difference is given a cause, from where retail's exact screen sits in our graph:
+
+| cause | meaning |
+|---|---|
+| `same-screen` | we serve retail's very screen; the offer rules took the option away or left it |
+| `other-greeting` | retail's screen is another of the NPC's greetings, and our greeting choice took a different one |
+| `other-branch` | a branch leads to retail's screen, and our pick took a different one |
+| `screen-unreachable` | retail's screen is stored, but no greeting or branch leads to it: the importer kept one branch for the option and dropped this one, because no quest gate tells them apart (the conversation import's graph check lists these as "unreachable in game") |
+| `screen-not-stored` | no screen of the NPC carries retail's menu |
+
+A `same-screen` offer difference also names the rule that hid our option (`same-screen:spent`, `:blocked`, `:level`).
+`accept shown, quest completed` counts the screens where retail put a quest's own accept on screen for a player who
+had completed it.
+
+For each difference, the TSV also records the first sighting's context: where in the conversation it was, the map, the
+size of the login journal, the player, both menus, and the goals met.
+
+Retail offers a quest's successor while the quest before it still has objectives open, so the offer rules do not
+hold a successor back. For example, Laranga offers The Blacksmith (10320) before City of Tortage's (12373) "Enter the
+City of Tortage" is met; the Buccaneer offers The ship Naglfar (10293) with The Buccaneers (10289) open; and Arias
+offers Without Mercy (12700) with 12699 open. Hiding such an offer until the earlier quest was ready to hand in fixed
+none of the `extra-offer` rows and added five `missing-offer` rows.
+
+**Scenes.** It lists every scene step retail sent:
+
+- each `ScryScriptIIR` Play/Skip question, preload, script-group start and script message;
+- each `StartClientSideScryScript` game action;
+- each `StartClientSideScryScriptWithParams` game action, except the achievement vista's camera.
+
+Each step is listed with the first quest goal retail satisfied within 600 packets after it. A step counts as ours
+when one of these sends it:
+
+- a `QuestCutsceneCatalog` scene or its setup;
+- a dialogue screen's `ClientScriptId`;
+- a token or constant in the server's assemblies.
+
+A step seen before goals of three or more quests is generic (the interior `GoingInside`/`GoingOutside` transition),
+so it is listed apart from the quest scenes.
+
+Both sections write every row to `quest-conformance.tsv` in the temp dir, or to the `.tsv` path given.
+
+### Playing every quest headless
+
+`--report quest-playthrough` (`QuestPlaythrough`) plays every quest through the server's own `QuestProgressionService`
+on a scratch copy of the database, as a level 80 character holding nothing:
+
+1. It grants the quest, which must leave it active.
+2. It fires each objective of a later phase before the phases ahead of it are done. That objective must not land and
+   the quest must not complete. An objective aimed at the same target as an earlier one is left out, because its trigger
+   rightly settles the earlier one first: The Barmaid's letter for Tina and the Nadini question for her are one
+   conversation.
+3. It fires every objective's trigger in play order, as the world would, and checks that each one lands. The
+   triggers are a kill of the target type, a greeting of the talk target (and the answer that grants the successor
+   where the NPC's own dialogue grants it), the item arriving in the bag for a loot, collect or use, standing inside a
+   reach goal's loaded target (a scene asked there is answered with Play), the use of the world object, a select, an
+   escort and a destroy.
+4. A quest left active with every objective done waits for its turn-in at an NPC that grants it, on the rule the
+   dialogue's turn-in uses (`QuestProgressionService.TurnInDue`).
+5. A completed quest with a successor must have handed it over.
+
+| outcome | meaning |
+|---|---|
+| `completes` | it played to the end |
+| `early-advance`, `early-complete` | a later objective landed, or the quest completed, before the earlier phases were done |
+| `goal-stuck` | an objective's trigger fired and it did not land |
+| `no-turn-in` | every objective landed but the turn-in is never due |
+| `successor-not-granted`, `grant-failed`, `crash` | as named |
+| `blocked` | an objective cannot fire for want of imported data (an item, a reach target, the target NPC type), a server feature (faction ranks), or a dialogue that grants the quest to turn it in at |
+| `untyped` | a goal has no trigger type, so the quest is not played (`quest-audit` reports these as `unwired`) |
+
+Whether a player can reach the quest at all, the dialogue that offers it and whether its targets are spawned, is the
+audit's part, not this one. `QuestPlaythroughTests` holds each logic-failure outcome to its count on the shipped data,
+as `QuestAuditTests` does for the audit.

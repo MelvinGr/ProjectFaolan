@@ -44,6 +44,9 @@ dotnet run --project Faolan.ClientLauncher -- --console --patch-universeaddr -u 
 dotnet run --project Faolan.Importer -- --skip characters     # the default run; additive (see below), characters only added
 dotnet run --project Faolan.Importer -- --list                # every module, and which are opt-in
 dotnet run --project Faolan.Importer -- --report list         # every --report (the table in ReportCli.cs is the index; a typo answers did-you-mean)
+dotnet run --project Faolan.Importer -- --report quest-audit          # after a quest/dialogue import: can each quest be taken, played, turned in in order
+dotnet run --project Faolan.Importer -- --report quest-conformance --captures <data-repo>/Captures  # each captured dialogue screen and scene against ours
+dotnet run --project Faolan.Importer -- --report quest-playthrough    # play every quest headless through the quest engine: no early turn-in, each objective lands, it completes
 dotnet run --project Faolan.Importer -- --only npcs --mode overwrite --allow-overwrite   # one module, rebuilt
 dotnet run --project Faolan.Importer -- --only rdb-maps --Content:RdbDir <dir> # rdb-* and mounts are opt-in (not in the default run)
 dotnet run --project Faolan.Importer -- --report burst-coverage       # read-only diagnostics

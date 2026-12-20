@@ -26,6 +26,7 @@
 
 	<ItemGroup>
 		<InternalsVisibleTo Include="Faolan.Tests" />
+		<InternalsVisibleTo Include="Faolan.Importer" />
 	</ItemGroup>
 
 	<!--<PropertyGroup>
