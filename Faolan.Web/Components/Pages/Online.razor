@@ -1,0 +1,70 @@
+@page "/admin/online"
+@using Faolan.Web.Services
+@inherits AdminPage
+
+<PageTitle>Online — Admin</PageTitle>
+<HeadContent>
+	@if (_local)
+	{
+		<meta http-equiv="refresh" content="10"/>
+	}
+</HeadContent>
+
+<div class="online">
+	<h1>Who's online</h1>
+	@if (!_local)
+	{
+		<p class="muted">This console only opens from a browser on the server's own PC (http://localhost).</p>
+	}
+	else if (_rows == null)
+	{
+		<p class="muted">The game server is offline, or its MCP endpoint (Mcp:Enabled) is off.</p>
+	}
+	else
+	{
+		<p class="muted">@_rows.Count player@(_rows.Count == 1 ? "" : "s") connected · refreshes every 10 seconds · @_at.ToString("HH:mm:ss")</p>
+		@if (_rows.Count > 0)
+		{
+			<table>
+				<thead>
+				<tr>
+					<th>Account</th><th>Character</th><th>Level</th><th>Class</th><th>Race</th><th>Zone</th><th>Position (x, y, z)</th><th>Last IP</th>
+				</tr>
+				</thead>
+				<tbody>
+				@foreach (var r in _rows)
+				{
+					<tr>
+						<td>
+							@if (r.AccountId is { } aid)
+							{
+								<a href="@($"/admin/account/{aid}")">@r.AccountName</a>
+							}
+							else
+							{
+								@r.AccountName
+							}
+						</td>
+						<td>
+							@if (r.CharacterId is { } cid)
+							{
+								<a href="@($"/characters?char={cid}")">@(r.CharacterName ?? "—")</a>
+							}
+							else
+							{
+								<span class="muted">character select</span>
+							}
+						</td>
+						<td class="num">@(r.Level?.ToString() ?? "—")</td>
+						<td>@(r.Class ?? "—")</td>
+						<td>@(r.Race ?? "—")</td>
+						<td>@(r.Zone ?? "—")</td>
+						<td class="mono">@(r.Position ?? "—")</td>
+						<td class="mono">@(r.LastIp ?? "—")</td>
+					</tr>
+				}
+				</tbody>
+			</table>
+		}
+	}
+</div>
