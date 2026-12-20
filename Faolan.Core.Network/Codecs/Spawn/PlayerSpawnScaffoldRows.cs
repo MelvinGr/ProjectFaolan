@@ -93,54 +93,6 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		private const uint ClassProgressionLevels = 80;
 
 		/// <summary>
-		///     The full ability and skill scaffold a high-level character of the class carries, harvested from the captured
-		///     retail characters (a level-80 Necromancer and Demonologist, a level-23 Assassin and a level-24 Herald). Ids
-		///     are ascending, which the wire and the codec require.
-		/// </summary>
-		/// <remarks>
-		///     A spell's in-client usability is gated on the character carrying the matching ability or skill scaffold entry,
-		///     and that spell-to-ability mapping is server-side, so a working character's whole scaffold is replicated, which
-		///     makes every class spell the character has learned castable. This is the ability and skill list, not the feat
-		///     tree: feats ride a separate record (FeatIIR, its own id space). It over-grants, having no per-level breakdown,
-		///     and covers only the classes with a high-level capture.
-		///     <para>
-		///         Two bands a capture does carry are deliberately absent, because they are facts about the character that was
-		///         captured rather than content of its class: the class-progression entry, which is that character's level and
-		///         is derived per character in <see cref="TryApplyFrom" />; and the tradeskill profession rungs, which are
-		///         what that player had trained. A profession is bought by training it, so a level-2 character has none, and
-		///         granting a captured player's makes every character that dings a grandmaster smith on its next relog.
-		///     </para>
-		///     <para>
-		///         A captured character legitimately keeps both in its own extracted rows (<see cref="ExtractTo" />), which is
-		///         where TradeskillService reads the imported characters' professions from. What is wrong is replaying them as
-		///         the class's.
-		///     </para>
-		/// </remarks>
-		private static readonly Dictionary<ConanClass, uint[]> FullSkillIdsByClass = new Dictionary<ConanClass, uint[]>
-		{
-			[ConanClass.Necromancer] =
-			[
-				4100, 7002, 8909, 13603, 18502, 86200, 86507, 299901, 301403, 302303, 302603, 303103, 304503, 304803, 304903, 305102, 305403, 305702, 306902, 307802, 308102, 308402, 313104,
-				326000, 326300, 326600, 328908, 329400, 330400, 330500, 331300, 1440500, 1445000
-			],
-			[ConanClass.Demonologist] =
-			[
-				4400, 7002, 8909, 13603, 18502, 104600, 299901, 301403, 302303, 302603, 303103, 304503, 304803, 304903, 305102, 305403, 305702, 306902, 307802, 308102, 308402, 313704,
-				326000, 326300, 326600, 328908, 329400, 330400, 330500, 331300, 1410900, 1411300, 1440000, 1440400, 1440500, 1440700, 1441902, 1445000
-			],
-			[ConanClass.Assassin] =
-			[
-				3400, 13603, 14101, 14801, 15000, 16707, 160300, 165600, 301200, 302100, 302900, 304600, 305101, 305200, 305500, 307600, 307900, 308200, 309100, 318100, 328703,
-				328902, 329302, 330400, 331300
-			],
-			[ConanClass.HeraldOfXotli] =
-			[
-				4300, 7700, 13603, 14101, 18502, 114900, 117801, 119000, 300300, 301200, 302100, 302400, 302900, 304300, 304600, 305101, 305200, 305500, 307600, 307900, 308200, 328703,
-				328902, 330400, 331300
-			]
-		};
-
-		/// <summary>
 		///     The base feats common to every captured fresh list, used for a class with no captured fresh list of its own.
 		/// </summary>
 		/// <remarks>
@@ -446,18 +398,6 @@ namespace Faolan.Core.Network.Codecs.Spawn
 				return ids;
 
 			return new[] { (uint)@class * 100 }.Concat(CommonFreshSkillIds).OrderBy(id => id).ToArray();
-		}
-
-		/// <summary>
-		///     The full high-level feat scaffold for a class, harvested from a captured retail character, or null when there
-		///     is no high-level capture for that class. Used on level-up to make the class's learned spells castable through
-		///     the feat-presence gate; see <see cref="FullSkillIdsByClass" />. Ids are ascending.
-		/// </summary>
-		public static uint[]? FullSkillIdsFor(ConanClass @class)
-		{
-			return FullSkillIdsByClass.TryGetValue(@class, out var ids)
-				? ids
-				: null;
 		}
 
 		/// <summary>

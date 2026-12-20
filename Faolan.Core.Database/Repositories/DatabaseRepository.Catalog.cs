@@ -365,9 +365,10 @@ namespace Faolan.Core.Database.Repositories
 		///     which are in <c>ClassSpells</c> for the class.
 		///     <para>
 		///         It also makes every granted spell castable. The client refuses a cast until the character carries
-		///         the feat that teaches the spell (<c>YouCanNotUseYet</c>), which is what
-		///         <c>LevelUpService.GrantCastabilityFor</c> exists to satisfy; with this gate there is by construction
-		///         always such a feat to train.
+		///         the feat that teaches the spell (<c>YouCanNotUseYet</c>). Those are the class's auto-trained feats,
+		///         which the client trains itself and the player spawn carries at the character's level
+		///         (<c>PlayerSpawnScaffoldRows.WithClassAutotrain</c>); with this gate there is by construction always such
+		///         a feat.
 		///     </para>
 		///     <para>
 		///         Per class, and not a tuned threshold. The population is bimodal with nothing in between: Barbarian,
