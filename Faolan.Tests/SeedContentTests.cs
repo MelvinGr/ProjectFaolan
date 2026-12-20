@@ -1818,6 +1818,10 @@ namespace Faolan.Tests
 		[Theory]
 		[InlineData(14101u, new uint[] { 29193, 29194, 29196 })] // The Smuggler
 		[InlineData(14498u, new uint[] { 31022, 31023 })] // Proxima
+		[InlineData(7370u, new uint[] { 11000, 11002 })] // Gormley
+		[InlineData(12386u, new uint[] { 25354, 25355, 25356 })] // Borcha
+		[InlineData(9512u, new uint[] { 12982, 12983 })] // Arrun of Lacheish
+		[InlineData(12236u, new uint[] { 23640, 23641, 23642 })] // Halen van Dummy
 		public async Task ADrawingNpc_RotatesOnlyAmongTheLinesItWasSeenDrawing(uint npc, uint[] drawn)
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));

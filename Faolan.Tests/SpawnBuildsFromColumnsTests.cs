@@ -95,7 +95,7 @@ namespace Faolan.Tests
 
 			// The shipped set, named so a re-harvest that loses one fails here rather than passing vacuously.
 			// Turach twice: his Tortage spawn and his place in the Battle of Tortage instance.
-			Assert.Equal(["Kincaid", "Lost Spirit", "Turach", "Turach", "Valkyrie Skalla"], carrying.Select(s => s.NpcTemplate!.Name).Order().ToArray());
+			Assert.Equal(["Kincaid", "Lost Spirit", "Reave Ox-Heart", "Turach", "Turach", "Valkyrie Skalla"], carrying.Select(s => s.NpcTemplate!.Name).Order().ToArray());
 
 			var names = ctx.MorphTargets.AsNoTracking().ToDictionary(t => t.Id, t => t.Name);
 
@@ -107,17 +107,16 @@ namespace Faolan.Tests
 				var slot = built.Post.Slot;
 				Assert.Equal(expected, slot.Appearance.Select(m => (m.MorphId, m.Word2)).ToArray());
 
-				// The claim the acceptance rests on: the non-zero entries are a contiguous prefix of the table, and
-				// their values are a permutation of 1..N - dense, distinct, gapless. Runtime state accrued in play
-				// would be scattered through the table and arbitrary in value; this is an ordinal of something.
+				// The claim the acceptance rests on: the non-zero values are a permutation of 1..N - dense, distinct,
+				// gapless. Runtime state accrued in play would be arbitrary in value; this is an ordinal of something.
 				//
 				// Not in ascending order: Turach's first three entries hold 1/2/3 but Kincaid's first four hold 3, 1, 2, 4.
-				// So whatever it ordinals, it is not the table's own position, and asserting the sorted form would bake that
+				// Nor always a prefix: Reave Ox-Heart's table runs 4, 0, 3, 2, 1, an entry without one inside the run. So
+				// whatever it ordinals, it is not the table's own position, and asserting either form would bake that
 				// misreading in.
-				var nonZero = slot.Appearance.TakeWhile(m => m.Word2 != 0).Select(m => m.Word2).ToArray();
+				var nonZero = slot.Appearance.Where(m => m.Word2 != 0).Select(m => m.Word2).ToArray();
 				Assert.NotEmpty(nonZero);
 				Assert.Equal(Enumerable.Range(1, nonZero.Length).Select(i => (uint)i), nonZero.Order());
-				Assert.All(slot.Appearance.Skip(nonZero.Length), m => Assert.Equal(0u, m.Word2));
 
 				// And what it is attached to: every entry that carries it is a `*texscript_*` morph, i.e. a texture
 				// script rather than a face/body slider or a hair mesh. That is the strongest single argument that it
