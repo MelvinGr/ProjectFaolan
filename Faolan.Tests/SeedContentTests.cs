@@ -1704,5 +1704,14 @@ namespace Faolan.Tests
 			Assert.True(await db.WorldObjects.AnyAsync(o => o.DestinationMapId == 4579 && o.EntryAfterQuestId == null && !o.QuestEntryOnly,
 				TestContext.Current.CancellationToken));
 		}
+
+		// A spawn that carries a guild is a guild city's or battlekeep's staff: it exists only while a guild owns the
+		// site, so it is never static zone content, whatever capture streamed it.
+		[Fact]
+		public async Task NoSpawn_BelongsToAGuild()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.Empty(await db.NpcSpawns.Where(s => s.GuildId != null).Select(s => s.Id).ToListAsync(TestContext.Current.CancellationToken));
+		}
 	}
 }
