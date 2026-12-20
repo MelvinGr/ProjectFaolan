@@ -158,24 +158,27 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     A quest ambush: a goal advanced for the first time and springs an NPC on the player.
+		///     An ambush: a goal advanced for the first time, or an object was opened, and springs an NPC on the player.
 		/// </summary>
 		/// <remarks>
-		///     Spawned from its type beside the player, hostile, with no placement anywhere - the same shape as an
-		///     encounter boss, triggered by quest progress instead of proximity.
+		///     Spawned from its type, hostile, with no placement anywhere - the same shape as an encounter boss,
+		///     triggered by quest progress or a use instead of proximity. It arrives with the player on its hate list,
+		///     as both captured ambushers do: the quarry Bat Demon, and Tapah one frame after the Strong Gate's use
+		///     (<c>HateListUpdateIIR</c>, level 21-22 barbarian capture frame 41027) though he lands 18 u from the gate.
 		///     <para>
-		///         The delay is real rather than cosmetic: in the capture the trigger effects (item grant, goal
+		///         The delay is real rather than cosmetic: in the quarry capture the trigger effects (item grant, goal
 		///         progress, feedback) all land at t=315.6 and the body arrives at t=318.6, two distinct steps. It is
-		///         scheduled rather than awaited so the pickup's own reply chain is not held up behind it.
+		///         scheduled rather than awaited so the trigger's own reply chain is not held up behind it.
 		///     </para>
 		///     <para>
-		///         Retail anchors the spawn on the interacted object, 3.6 units from the brick; this anchors on the
-		///         player standing at it, which is the same spot to within the interaction range and needs no object
-		///         identity to reach the progression engine. The offset direction is the player's own facing, so the
-		///         ambusher lands in front of them.
+		///         Where it lands is the ambush's fixed spot when it has one (Tapah's). Otherwise retail anchors the spawn
+		///         on the interacted object, 3.6 units from the brick; this anchors on the player standing at it, which
+		///         is the same spot to within the interaction range and needs no object identity to reach the
+		///         progression engine. The offset direction is the player's own facing, so the ambusher lands in front
+		///         of them. Either way it faces the player.
 		///     </para>
 		/// </remarks>
-		public void ScheduleQuestAmbush(INetworkClient client, NpcAmbush ambush)
+		public void ScheduleAmbush(INetworkClient client, NpcAmbush ambush)
 		{
 			ArgumentNullException.ThrowIfNull(client);
 			ArgumentNullException.ThrowIfNull(ambush);
@@ -185,9 +188,10 @@ namespace Faolan.GameServer.World
 				return;
 
 			var zone = _sim.World.ZoneForEntity(player);
-			var facing = player.Rotation;
-			var forward = Vector3.Transform(new Vector3(0, 0, 1), facing);
-			var position = player.Position + forward * ambush.AnchorDistance;
+			var position = ambush is { SpotX: { } x, SpotY: { } y, SpotZ: { } z }
+				? new Vector3(x, y, z)
+				: player.Position + Vector3.Transform(new Vector3(0, 0, 1), player.Rotation) * ambush.AnchorDistance;
+			var facing = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(player.Position.X - position.X, player.Position.Z - position.Z));
 
 			var delayMs = (int)MathF.Max(0, ambush.DelaySeconds * 1000);
 			// On the player's zone loop, and only if they are still in that zone: they may have logged out, zoned or died
@@ -197,7 +201,7 @@ namespace Faolan.GameServer.World
 				if (_sim.PlayerWorldEntity(client) is not { } stillHere || stillHere.MapId != zone.MapId)
 					return;
 
-				await SpawnAmbusher(zone, ambush, position, facing);
+				await SpawnAmbusher(zone, ambush, position, facing, stillHere);
 			}), _logger);
 		}
 
@@ -240,24 +244,33 @@ namespace Faolan.GameServer.World
 			return EntityVitals.ForNpcType(health, core);
 		}
 
-		private async Task SpawnAmbusher(Zone zone, NpcAmbush ambush, Vector3 position, Quaternion rotation)
+		private async Task SpawnAmbusher(Zone zone, NpcAmbush ambush, Vector3 position, Quaternion rotation, WorldEntity target)
 		{
 			var type = await _database.GetNpcByTemplateId(ambush.NpcTemplateId);
 			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
 			{
 				// Warn rather than fail silently: an ambush whose type was never harvested springs nothing at all, and
 				// the quest then looks exactly like one with no ambush wired.
-				_logger.LogWarning("Ambush: goal {Goal} on map {Map} names type {Type}, which has no usable stat core - nothing sprung.", ambush.GoalId, zone.MapId, ambush.NpcTemplateId);
+				_logger.LogWarning("Ambush: {Trigger} on map {Map} names type {Type}, which has no usable stat core - nothing sprung.", Trigger(ambush), zone.MapId, ambush.NpcTemplateId);
 				return;
 			}
 
 			var entity = await BuildHostileFromType(zone, type, health, level, position, rotation);
+			// Sprung on the player who triggered it, whatever its sight range: Tapah lands 18 u from the gate and comes
+			// for its opener. The grudge is what the simulation's aggro pass engages on, as for a summoned minion.
+			entity.LastAttackerHandle = target.Handle;
+			entity.LastCombatAt = DateTimeOffset.UtcNow;
 
 			// Zone-only, as the encounter swap and the ambient pools are: the interest pass streams it to everyone in
-			// range on its next tick, and the simulation's own aggro pass puts the player on its hate list, which is
-			// what the capture shows arriving with it.
+			// range on its next tick, and the aggro pass puts the player on its hate list, which is what the captures
+			// show arriving with it.
 			zone.Add(entity);
-			_logger.LogInformation("Ambush: goal {Goal} sprang {Name} (level {Level}) on map {Map} at ({X:F1}, {Z:F1}).", ambush.GoalId, type.Name, level, zone.MapId, position.X, position.Z);
+			_logger.LogInformation("Ambush: {Trigger} sprang {Name} (level {Level}) on map {Map} at ({X:F1}, {Z:F1}).", Trigger(ambush), type.Name, level, zone.MapId, position.X, position.Z);
+		}
+
+		private static string Trigger(NpcAmbush ambush)
+		{
+			return ambush.TriggerWorldObjectId is { } obj ? $"object {obj}" : $"goal {ambush.GoalId}";
 		}
 
 		/// <summary>

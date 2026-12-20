@@ -187,8 +187,8 @@ namespace Faolan.GameServer.World
 		///     Retail closes it 15.4-15.7 s after the open on 60 of the 63 open/close pairs in the corpus, across doors
 		///     and gates (median 15.48 s); the City of Tortage (4020) West Gate closes 15.4-15.5 s after each of its
 		///     opens. It is not universal: the other three, all King Conan's Throne Room (map 2040), close at about
-		///     10 s, and this closes that door at 15.5 s too. The open time is per object, and no per-object value is
-		///     stored.
+		///     10 s, and this closes that door at 15.5 s too. The open time is per object: a row that states its own
+		///     (<c>WorldObject.OpenSeconds</c>, the Strong Gate's) overrides this.
 		/// </remarks>
 		public const double DoorOpenSeconds = 15.5;
 
@@ -200,18 +200,25 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public const double DoorCollisionDropSeconds = 0.44;
 
-		// The opened doors whose collision has yet to drop, each with the seconds left. Keyed by handle, like the doors.
+		// The opened doors whose second step is still to come, each with the seconds left: the collision drop of a common
+		// door, or the `object_open` that ends a transition door's `object_opening`. Keyed by handle, like the doors.
 		private readonly ConcurrentDictionary<uint, (LiveWorldObject Door, double SecondsLeft)> _collisionDrops = new ConcurrentDictionary<uint, (LiveWorldObject, double)>();
 
 		// The doors standing open, each with the seconds left before it closes. Keyed by handle, so opening an open door
 		// restarts its countdown rather than queueing a second close.
 		private readonly ConcurrentDictionary<uint, (LiveWorldObject Door, double SecondsLeft)> _openDoors = new ConcurrentDictionary<uint, (LiveWorldObject, double)>();
 
-		/// <summary>A door was opened: start, or restart, its countdown to closing.</summary>
+		/// <summary>A door was opened: start, or restart, its countdown to closing, and arm its second step.</summary>
+		/// <remarks>
+		///     A transition door (<c>WorldObject.OpeningSeconds</c>) dropped its collision with the use itself, so its
+		///     second step is the <c>object_open</c> that ends the transition rather than the drop.
+		/// </remarks>
 		public void MarkOpen(LiveWorldObject door)
 		{
-			_openDoors[door.Handle] = (door, DoorOpenSeconds);
-			if (!door.CollisionDropped && door.Row.Kdtree != 0)
+			_openDoors[door.Handle] = (door, door.Row.OpenSeconds ?? DoorOpenSeconds);
+			if (door.Row.OpeningSeconds is { } opening)
+				_collisionDrops.TryAdd(door.Handle, (door, opening));
+			else if (!door.CollisionDropped && door.Row.Kdtree != 0)
 				_collisionDrops.TryAdd(door.Handle, (door, DoorCollisionDropSeconds));
 		}
 

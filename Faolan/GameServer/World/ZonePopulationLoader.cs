@@ -133,14 +133,16 @@ namespace Faolan.GameServer.World
 			// The map's scripted encounters, keyed by lure type - one query per zone load rather than per placement.
 			var encounters = (await _npcs.GetNpcEncounters(mapId)).ToDictionary(e => e.LureNpcTemplateId);
 
-			// The map's trigger-spawned types: a quest ambusher, an encounter boss and a creature's summoned minion (the
-			// Flesheater's Lesser Feeders) alike. None stands in the world - they appear when a goal advances, a lure
-			// swaps or their summoner engages - so a captured placement of one is a harvest of the trigger firing, and
-			// it is skipped below. The importer already excludes ambushers and bosses from the burst-truth set, so for
-			// those this is the second net, for a database built before that rule; for a summoned minion, which the
-			// importer cannot tell from a placed creature, it is the only one.
-			var triggerSpawned = (await _npcs.GetNpcAmbushes(mapId)).Select(a => a.NpcTemplateId)
-				.Concat(encounters.Values.Select(e => e.BossNpcTemplateId))
+			// The map's trigger-spawned creatures: an ambusher, an encounter boss and a creature's summoned minion (the
+			// Flesheater's Lesser Feeders) alike. None stands in the world - they appear when a goal advances, an object
+			// opens, a lure swaps or their summoner engages - so a captured placement of one is a harvest of the trigger
+			// firing, and it is skipped below. The importer already excludes ambushers and bosses from the burst-truth
+			// set, so for those this is the second net, for a database built before that rule; for a summoned minion,
+			// which the importer cannot tell from a placed creature, it is the only one. An ambush on a fixed spot claims
+			// only the placements on that spot (`NpcAmbush.Covers`): its type can stand elsewhere in its own right, as
+			// Tapah does in the Acheronian Ruins.
+			var ambushes = await _npcs.GetNpcAmbushes(mapId);
+			var triggerSpawned = encounters.Values.Select(e => e.BossNpcTemplateId)
 				.Concat(CreatureKits.SummonedTemplateIds)
 				.ToHashSet();
 			var zone = _sim.World.ZoneFor(mapId, instanceId);
@@ -204,7 +206,7 @@ namespace Faolan.GameServer.World
 			{
 				// This type only exists inside a triggered spawn, so a row for it is not a creature standing in the
 				// world.
-				if (triggerSpawned.Contains(npc.NpcTemplateId))
+				if (triggerSpawned.Contains(npc.NpcTemplateId) || ambushes.Any(a => a.Covers(mapId, npc.NpcTemplateId, npc.PositionX, npc.PositionZ)))
 					continue;
 
 				var npcName = npc.NpcTemplate.Name;
@@ -488,6 +490,7 @@ namespace Faolan.GameServer.World
 
 			var zone = _sim.World.ZoneFor(mapId, instanceId);
 			var breakables = await _world.GetDestructibleTypes();
+			var ambushes = (await _npcs.GetNpcAmbushes(mapId)).Where(a => a.TriggerWorldObjectId != null).ToLookup(a => a.TriggerWorldObjectId!.Value);
 			zone.WorldObjects =
 			[
 				.. (await _world.GetWorldObjects(mapId)).Select(row =>
@@ -498,7 +501,8 @@ namespace Faolan.GameServer.World
 						: null;
 					var obj = new LiveWorldObject(zone.AllocateHandle(), row)
 					{
-						Breakable = breakable
+						Breakable = breakable,
+						Ambushes = [.. ambushes[row.Id]]
 					};
 
 					// A harvest node starts full on every zone load. Retail's nodes are shared across the whole

@@ -1387,11 +1387,20 @@ NPC spawn in that capture; everything else arrives in the world-entry stream.
 - **Anchored on the player**, not the interacted object: retail measures from the brick, we measure from the
   player standing at it, which is the same spot to within the interaction range and needs no object identity to
   reach the progression engine.
-- **No authored hate list.** The capture shows the Bat Demon arriving with `HateListUpdateIIR` already naming the
-  player; ours spawns hostile and the simulation's own aggro pass picks the player up on the next tick.
+- **Sprung on the player.** The capture shows the Bat Demon arriving with `HateListUpdateIIR` already naming the
+  player; ours spawns hostile with the player as its grudge (`LastAttackerHandle`), so the simulation's aggro pass
+  engages them on its next tick whatever its sight range.
+
+An object's opening can spring one too (`NpcAmbush.TriggerWorldObjectId`, with no goal): using the Acheronian
+Ruins (4025) Strong Gate springs the demon Tapah. In the level 21-22 barbarian capture his spawn rides the gate's
+use frame (41010) at (349.8, 44.6, 151.2), 18 u from the gate, with the user on his hate list a frame later (41027);
+the level 20-21 capture springs him on the same spot (38257). So the row carries that fixed spot (`SpotX/Y/Z`)
+instead of a distance from the player, and it fires only on a use that opens the gate from closed. The gate itself
+is a transition door that stands open a long time (`WorldObject.OpeningSeconds` / `OpenSeconds`; see
+teleport-changemap.md). A row has exactly one trigger (`SeedContentTests.EveryAmbush_HasExactlyOneTrigger`).
 
 Like `NpcEncounter`, the rows are hand-authored — nothing on the wire states a trigger or a delay — and gated
-by `QuestAmbushTests`.
+by `QuestAmbushTests` and `SeedContentTests.TheStrongGate_SpawnsClosed_AndSpringsTapah`.
 
 ### A trigger-spawned type is never a world placement
 
@@ -1399,7 +1408,7 @@ Two kinds of creature are put in play by a *script* rather than by a placement, 
 
 | kind | trigger | table |
 |---|---|---|
-| ambusher | a quest goal advances | `NpcAmbush` |
+| ambusher | a quest goal advances, or an object opens | `NpcAmbush` |
 | encounter boss | a proximity lure swaps into it | `NpcEncounter.BossNpcTemplateId` |
 
 A capture that caught either one caught the trigger firing, so harvesting it as a placement is the summoned-pet
@@ -1407,7 +1416,9 @@ failure one level over. `NpcImportOps.BuildBurstTruthSpawns` excludes both from 
 excludes summoned pets, and for the reason already written beside that exclusion: *a trigger spawn is not a world
 placement, and a type with no `NpcSpawn` row is an established shape.* The type still survives via
 `observedTypes` — that is what the trigger spawns from. `ZonePopulationLoader.EnsureZoneNpcs` skips them too, as the
-second net for a database built before the rule.
+second net for a database built before the rule. An ambush on a fixed spot claims only the placements on that spot
+(`NpcAmbush.Covers`, within `NpcAmbush.SpotRadius`), because its type can stand elsewhere in its own right: a second
+Tapah stands 70 u further into the Ruins and streams before the gate is ever used.
 
 A position dedup is not a substitute: the encounter boss spawns on the exact spot her lure vacated, so a dedup drops
 her only until a capture catches the swap a few units off. `SeedContentTests.NoTriggerSpawnedType_HasAWorldPlacement`

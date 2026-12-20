@@ -655,6 +655,14 @@ namespace Faolan.Core.Database
 			// longer match its own key, and without the goal it duplicates the quest-gated root it refines.
 			modelBuilder.Entity<ConversationEntry>().HasOne(e => e.ConditionGoal).WithMany().OnDelete(DeleteBehavior.Cascade);
 
+			// An ambush goes with its quest and goal, as it did while they were required. Its object trigger is SetNull,
+			// like the conversation trigger above: a re-harvest that drops the object leaves the hand-authored row
+			// standing with no trigger, which SeedContentTests.EveryAmbush_HasExactlyOneTrigger reports, rather than
+			// deleting it unseen.
+			modelBuilder.Entity<NpcAmbush>().HasOne(a => a.QuestDefinition).WithMany().OnDelete(DeleteBehavior.Cascade);
+			modelBuilder.Entity<NpcAmbush>().HasOne(a => a.Goal).WithMany().OnDelete(DeleteBehavior.Cascade);
+			modelBuilder.Entity<NpcAmbush>().HasOne(a => a.TriggerWorldObject).WithMany().OnDelete(DeleteBehavior.SetNull);
+
 			// A follow pair has both ends pointing at NpcTemplate, so the pairing has to be named explicitly - EF
 			// cannot tell which FK backs which navigation on its own. Cascade from the follower (its rows are its own)
 			// and from the leader too: a pair whose leader is gone describes nothing.

@@ -7,6973 +7,6991 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 #nullable disable
 
-namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
+namespace Faolan.Core.Database.Migrations.Sqlite.Migrations;
+
+[DbContext(typeof(DatabaseContext))]
+partial class DatabaseContextModelSnapshot : ModelSnapshot
 {
-    [DbContext(typeof(DatabaseContext))]
-    partial class DatabaseContextModelSnapshot : ModelSnapshot
+    // If you encounter a merge conflict in the line below, it means you need to
+    // discard one of the migration branches and recreate its migrations on top of
+    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
+    public override string LastMigrationId => "20261220042043_NpcAmbushObjectTrigger";
+
+    protected override void BuildModel(ModelBuilder modelBuilder)
     {
-        // If you encounter a merge conflict in the line below, it means you need to
-        // discard one of the migration branches and recreate its migrations on top of
-        // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-        public override string LastMigrationId => "20261219070640_SpellStatModifierCriteria";
-
-        protected override void BuildModel(ModelBuilder modelBuilder)
-        {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
+        modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Ability", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Ability", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Data0")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Data0")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("Slot")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Slot")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.ToTable("Abilities");
-                });
+                b.ToTable("Abilities");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Account", b =>
-                {
-                    b.Property<uint>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Account", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<Guid>("AuthChallenge")
-                        .HasColumnType("TEXT");
+                b.Property<Guid>("AuthChallenge")
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("AuthStatus")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("AuthStatus")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset?>("BanExpiresAt")
-                        .HasColumnType("TEXT");
+                b.Property<DateTimeOffset?>("BanExpiresAt")
+                    .HasColumnType("TEXT");
 
-                    b.Property<bool>("ClaimsAvailable")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("ClaimsAvailable")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ClientInstance")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ClientInstance")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("CreationDate")
-                        .HasColumnType("TEXT");
+                b.Property<DateTimeOffset>("CreationDate")
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint?>("GmLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("GmLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset?>("LastConnection")
-                        .HasColumnType("TEXT");
+                b.Property<DateTimeOffset?>("LastConnection")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("LastIpAddress")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("LastIpAddress")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint?>("LoginCookie")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("LoginCookie")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Password")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Password")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<byte>("State")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("State")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte[]>("SubscriptionSettings")
-                        .HasColumnType("BLOB");
+                b.Property<byte[]>("SubscriptionSettings")
+                    .HasColumnType("BLOB");
 
-                    b.Property<byte>("Type")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Type")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("UserName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("UserName")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("UserName")
-                        .IsUnique();
+                b.HasIndex("UserName")
+                    .IsUnique();
 
-                    b.ToTable("Accounts", t =>
-                        {
-                            t.HasCheckConstraint("CK_Account_State", "State IN (0, 1, 2)");
+                b.ToTable("Accounts", t =>
+                    {
+                        t.HasCheckConstraint("CK_Account_State", "State IN (0, 1, 2)");
 
-                            t.HasCheckConstraint("CK_Account_Type", "Type IN (0, 1, 2, 3)");
-                        });
-                });
+                        t.HasCheckConstraint("CK_Account_Type", "Type IN (0, 1, 2, 3)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.AccountClaim", b =>
-                {
-                    b.Property<uint>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.AccountClaim", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("AccountId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("AccountId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ClaimType")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ClaimType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasMaxLength(4)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(4)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("ItemTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ItemTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MaxCharges")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MaxCharges")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Quantity")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Quantity")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("AccountId");
+                b.HasIndex("AccountId");
 
-                    b.HasIndex("ItemTemplateId");
+                b.HasIndex("ItemTemplateId");
 
-                    b.ToTable("AccountClaims");
-                });
+                b.ToTable("AccountClaims");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Achievement", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Achievement", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(512)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Description")
+                    .HasMaxLength(512)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.ToTable("Achievements");
-                });
+                b.ToTable("Achievements");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.AppearanceChoice", b =>
-                {
-                    b.Property<byte>("Race")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.AppearanceChoice", b =>
+            {
+                b.Property<byte>("Race")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Sex")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Sex")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Category")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Category")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Color")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Color")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("Max")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Max")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Min")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Min")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Value")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Race", "Sex", "Category", "Sequence");
+                b.HasKey("Race", "Sex", "Category", "Sequence");
 
-                    b.ToTable("AppearanceChoices", t =>
-                        {
-                            t.HasCheckConstraint("CK_AppearanceChoice_Race", "Race IN (1, 2, 3, 10)");
+                b.ToTable("AppearanceChoices", t =>
+                    {
+                        t.HasCheckConstraint("CK_AppearanceChoice_Race", "Race IN (1, 2, 3, 10)");
 
-                            t.HasCheckConstraint("CK_AppearanceChoice_Sex", "Sex IN (0, 1, 2, 3)");
-                        });
-                });
+                        t.HasCheckConstraint("CK_AppearanceChoice_Sex", "Sex IN (0, 1, 2, 3)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.AppearanceSexOption", b =>
-                {
-                    b.Property<byte>("Sex")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.AppearanceSexOption", b =>
+            {
+                b.Property<byte>("Sex")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Category")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Category")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Max")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Max")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Min")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Min")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Value")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Sex", "Category", "Sequence");
+                b.HasKey("Sex", "Category", "Sequence");
 
-                    b.ToTable("AppearanceSexOptions", t =>
-                        {
-                            t.HasCheckConstraint("CK_AppearanceSexOption_Sex", "Sex IN (0, 1, 2, 3)");
-                        });
-                });
+                b.ToTable("AppearanceSexOptions", t =>
+                    {
+                        t.HasCheckConstraint("CK_AppearanceSexOption_Sex", "Sex IN (0, 1, 2, 3)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Character", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Character", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("AaPvEXp")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("AaPvEXp")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("AaPvPXp")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("AaPvPXp")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("AccountId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("AccountId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("ActiveWeaponSet")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("ActiveWeaponSet")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<Guid>("AuthChallenge")
-                        .HasColumnType("TEXT");
+                b.Property<Guid>("AuthChallenge")
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint?>("BindRespawnPointId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("BindRespawnPointId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Class")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Class")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("CreationDate")
-                        .HasColumnType("TEXT");
+                b.Property<DateTimeOffset>("CreationDate")
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("CriminalUntil")
-                        .HasColumnType("TEXT");
+                b.Property<DateTimeOffset?>("CriminalUntil")
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("Experience")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Experience")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("GuildId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("GuildId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("GuildRank")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("GuildRank")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("HeroicMode")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("HeroicMode")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("ImportedFromCapture")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("ImportedFromCapture")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("IsDead")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("IsDead")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Language")
-                        .HasMaxLength(4)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Language")
+                    .HasMaxLength(4)
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("LastConnection")
-                        .HasColumnType("TEXT");
+                b.Property<DateTimeOffset?>("LastConnection")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("LastIpAddress")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("LastIpAddress")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<ushort>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<ushort>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MapId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("Money")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("Money")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MountId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MountId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MurderPoints")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MurderPoints")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("NpcDeaths")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("NpcDeaths")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("NpcKills")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("NpcKills")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("PositionX")
-                        .HasColumnType("REAL");
+                b.Property<float>("PositionX")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("PositionY")
-                        .HasColumnType("REAL");
+                b.Property<float>("PositionY")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("PositionZ")
-                        .HasColumnType("REAL");
+                b.Property<float>("PositionZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("PvpDeaths")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("PvpDeaths")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("PvpKills")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("PvpKills")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("PvpReturnMapId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("PvpReturnMapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("PvpReturnX")
-                        .HasColumnType("REAL");
+                b.Property<float>("PvpReturnX")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("PvpReturnY")
-                        .HasColumnType("REAL");
+                b.Property<float>("PvpReturnY")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("PvpReturnZ")
-                        .HasColumnType("REAL");
+                b.Property<float>("PvpReturnZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<byte>("Race")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Race")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RealmId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RealmId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("RotationW")
-                        .HasColumnType("REAL");
+                b.Property<float>("RotationW")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("RotationX")
-                        .HasColumnType("REAL");
+                b.Property<float>("RotationX")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("RotationY")
-                        .HasColumnType("REAL");
+                b.Property<float>("RotationY")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("RotationZ")
-                        .HasColumnType("REAL");
+                b.Property<float>("RotationZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<byte>("Sex")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Sex")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("TutorialStepsSeen")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("TutorialStepsSeen")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("VanityShownMask")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("VanityShownMask")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("AccountId");
+                b.HasIndex("AccountId");
 
-                    b.HasIndex("BindRespawnPointId");
+                b.HasIndex("BindRespawnPointId");
 
-                    b.HasIndex("GuildId");
+                b.HasIndex("GuildId");
 
-                    b.HasIndex("MapId");
+                b.HasIndex("MapId");
 
-                    b.HasIndex("RealmId", "Name")
-                        .IsUnique();
+                b.HasIndex("RealmId", "Name")
+                    .IsUnique();
 
-                    b.ToTable("Characters", t =>
-                        {
-                            t.HasCheckConstraint("CK_Character_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
+                b.ToTable("Characters", t =>
+                    {
+                        t.HasCheckConstraint("CK_Character_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
 
-                            t.HasCheckConstraint("CK_Character_GuildRank", "GuildRank IN (0, 4)");
+                        t.HasCheckConstraint("CK_Character_GuildRank", "GuildRank IN (0, 4)");
 
-                            t.HasCheckConstraint("CK_Character_Race", "Race IN (1, 2, 3, 10)");
+                        t.HasCheckConstraint("CK_Character_Race", "Race IN (1, 2, 3, 10)");
 
-                            t.HasCheckConstraint("CK_Character_Sex", "Sex IN (0, 1, 2, 3)");
-                        });
-                });
+                        t.HasCheckConstraint("CK_Character_Sex", "Sex IN (0, 1, 2, 3)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterAbility", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterAbility", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("AbilityId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("AbilityId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "AbilityId");
+                b.HasKey("CharacterId", "AbilityId");
 
-                    b.ToTable("CharacterAbilities");
-                });
+                b.ToTable("CharacterAbilities");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBody", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBody", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("Arm")
-                        .HasColumnType("REAL");
+                b.Property<float>("Arm")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("Arse")
-                        .HasColumnType("REAL");
+                b.Property<float>("Arse")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("Bosom")
-                        .HasColumnType("REAL");
+                b.Property<float>("Bosom")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("CheekDepth")
-                        .HasColumnType("REAL");
+                b.Property<float>("CheekDepth")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("CheekHeight")
-                        .HasColumnType("REAL");
+                b.Property<float>("CheekHeight")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("CheekWidth")
-                        .HasColumnType("REAL");
+                b.Property<float>("CheekWidth")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("Chest")
-                        .HasColumnType("REAL");
+                b.Property<float>("Chest")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("ChinLength")
-                        .HasColumnType("REAL");
+                b.Property<float>("ChinLength")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("ChinWidth")
-                        .HasColumnType("REAL");
+                b.Property<float>("ChinWidth")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("CrookedNose")
-                        .HasColumnType("REAL");
+                b.Property<float>("CrookedNose")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("EarAngle")
-                        .HasColumnType("REAL");
+                b.Property<float>("EarAngle")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("Ears")
-                        .HasColumnType("REAL");
+                b.Property<float>("Ears")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("EyebrowScale")
-                        .HasColumnType("REAL");
+                b.Property<float>("EyebrowScale")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("EyesAngle")
-                        .HasColumnType("REAL");
+                b.Property<float>("EyesAngle")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("EyesDepth")
-                        .HasColumnType("REAL");
+                b.Property<float>("EyesDepth")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("EyesHorizontalPos")
-                        .HasColumnType("REAL");
+                b.Property<float>("EyesHorizontalPos")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("EyesVerticalPos")
-                        .HasColumnType("REAL");
+                b.Property<float>("EyesVerticalPos")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("FaceLength")
-                        .HasColumnType("REAL");
+                b.Property<float>("FaceLength")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("HeadMesh")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("HeadMesh")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("JawWidth")
-                        .HasColumnType("REAL");
+                b.Property<float>("JawWidth")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("Leg")
-                        .HasColumnType("REAL");
+                b.Property<float>("Leg")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("MouthVerticalPos")
-                        .HasColumnType("REAL");
+                b.Property<float>("MouthVerticalPos")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("MouthWidth")
-                        .HasColumnType("REAL");
+                b.Property<float>("MouthWidth")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("NoseAngle")
-                        .HasColumnType("REAL");
+                b.Property<float>("NoseAngle")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("NoseCurve")
-                        .HasColumnType("REAL");
+                b.Property<float>("NoseCurve")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("NoseLength")
-                        .HasColumnType("REAL");
+                b.Property<float>("NoseLength")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("NoseWidth")
-                        .HasColumnType("REAL");
+                b.Property<float>("NoseWidth")
+                    .HasColumnType("REAL");
 
-                    b.Property<byte>("Size")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Size")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("SkinColor")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("SkinColor")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("Stomach")
-                        .HasColumnType("REAL");
+                b.Property<float>("Stomach")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("Thigh")
-                        .HasColumnType("REAL");
+                b.Property<float>("Thigh")
+                    .HasColumnType("REAL");
 
-                    b.Property<byte>("Voice")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Voice")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId");
+                b.HasKey("CharacterId");
 
-                    b.ToTable("CharacterBodies");
-                });
+                b.ToTable("CharacterBodies");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBodyResource", b =>
-                {
-                    b.Property<uint>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBodyResource", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Ref")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Ref")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("CharacterId");
+                b.HasIndex("CharacterId");
 
-                    b.ToTable("CharacterBodyResources");
-                });
+                b.ToTable("CharacterBodyResources");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBuff", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBuff", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("BuffId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("BuffId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset?>("ExpiresAt")
-                        .HasColumnType("TEXT");
+                b.Property<DateTimeOffset?>("ExpiresAt")
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("CharacterId", "BuffId");
+                b.HasKey("CharacterId", "BuffId");
 
-                    b.ToTable("CharacterBuffs");
-                });
+                b.ToTable("CharacterBuffs");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterClientSettings", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterClientSettings", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte[]>("Preview")
-                        .HasColumnType("BLOB");
+                b.Property<byte[]>("Preview")
+                    .HasColumnType("BLOB");
 
-                    b.Property<byte[]>("Settings")
-                        .HasColumnType("BLOB");
+                b.Property<byte[]>("Settings")
+                    .HasColumnType("BLOB");
 
-                    b.HasKey("CharacterId");
+                b.HasKey("CharacterId");
 
-                    b.ToTable("CharacterClientSettings");
-                });
+                b.ToTable("CharacterClientSettings");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterCombo", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterCombo", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ComboId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ComboId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "ComboId");
+                b.HasKey("CharacterId", "ComboId");
 
-                    b.ToTable("CharacterCombos");
-                });
+                b.ToTable("CharacterCombos");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFactionStanding", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFactionStanding", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("FactionId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("FactionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Points")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Points")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "FactionId");
+                b.HasKey("CharacterId", "FactionId");
 
-                    b.HasIndex("FactionId");
+                b.HasIndex("FactionId");
 
-                    b.ToTable("CharacterFactionStandings");
-                });
+                b.ToTable("CharacterFactionStandings");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFeat", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFeat", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("SpecIndex")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("SpecIndex")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("FeatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("FeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "SpecIndex", "FeatId");
+                b.HasKey("CharacterId", "SpecIndex", "FeatId");
 
-                    b.ToTable("CharacterFeats");
-                });
+                b.ToTable("CharacterFeats");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFeatSpec", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFeatSpec", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Index")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Index")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("CharacterId", "Index");
+                b.HasKey("CharacterId", "Index");
 
-                    b.ToTable("CharacterFeatSpecs");
-                });
+                b.ToTable("CharacterFeatSpecs");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFriend", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFriend", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("FriendCharacterId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("FriendCharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "FriendCharacterId");
+                b.HasKey("CharacterId", "FriendCharacterId");
 
-                    b.HasIndex("FriendCharacterId");
+                b.HasIndex("FriendCharacterId");
 
-                    b.ToTable("CharacterFriends");
-                });
+                b.ToTable("CharacterFriends");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterQuest", b =>
-                {
-                    b.Property<uint>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterQuest", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GoalProgress")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("GoalProgress")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GoalRequired")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("GoalRequired")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("GoalTargetName")
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("GoalTargetName")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("QuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("QuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("RewardChosenPos")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("RewardChosenPos")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("State")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("State")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("CharacterId");
+                b.HasIndex("CharacterId");
 
-                    b.ToTable("CharacterQuests", t =>
-                        {
-                            t.HasCheckConstraint("CK_CharacterQuest_State", "State IN (0, 1)");
-                        });
-                });
+                b.ToTable("CharacterQuests", t =>
+                    {
+                        t.HasCheckConstraint("CK_CharacterQuest_State", "State IN (0, 1)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterQuestGoal", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterQuestGoal", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("QuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("QuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GoalId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("GoalId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Progress")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Progress")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "QuestId", "GoalId");
+                b.HasKey("CharacterId", "QuestId", "GoalId");
 
-                    b.HasIndex("GoalId");
+                b.HasIndex("GoalId");
 
-                    b.HasIndex("QuestId");
+                b.HasIndex("QuestId");
 
-                    b.ToTable("CharacterQuestGoals");
-                });
+                b.ToTable("CharacterQuestGoals");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterRespawnPoint", b =>
-                {
-                    b.Property<uint>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterRespawnPoint", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RespawnPointId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RespawnPointId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("CharacterId");
+                b.HasIndex("CharacterId");
 
-                    b.HasIndex("RespawnPointId");
+                b.HasIndex("RespawnPointId");
 
-                    b.ToTable("CharacterRespawnPoints");
-                });
+                b.ToTable("CharacterRespawnPoints");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterScaffoldPair", b =>
-                {
-                    b.Property<uint>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterScaffoldPair", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("ListIndex")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("ListIndex")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("PairId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("PairId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Value")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Value")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("CharacterId");
+                b.HasIndex("CharacterId");
 
-                    b.ToTable("CharacterScaffoldPairs");
-                });
+                b.ToTable("CharacterScaffoldPairs");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterShortcut", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterShortcut", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Slot")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Slot")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ShortcutType")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ShortcutType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TargetId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TargetId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "Slot");
+                b.HasKey("CharacterId", "Slot");
 
-                    b.ToTable("CharacterShortcuts");
-                });
+                b.ToTable("CharacterShortcuts");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterSkill", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterSkill", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("SkillId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SkillId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Rank")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Rank")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "SkillId");
+                b.HasKey("CharacterId", "SkillId");
 
-                    b.ToTable("CharacterSkills");
-                });
+                b.ToTable("CharacterSkills");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterSpell", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterSpell", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "SpellId");
+                b.HasKey("CharacterId", "SpellId");
 
-                    b.HasIndex("SpellId");
+                b.HasIndex("SpellId");
 
-                    b.ToTable("CharacterSpells");
-                });
+                b.ToTable("CharacterSpells");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterStat", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterStat", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Ordinal")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("StatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("StatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Value")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Value")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "Ordinal");
+                b.HasKey("CharacterId", "Ordinal");
 
-                    b.ToTable("CharacterStats");
-                });
+                b.ToTable("CharacterStats");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterTag", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterTag", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TagId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TagId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "TagId");
+                b.HasKey("CharacterId", "TagId");
 
-                    b.ToTable("CharacterTags");
-                });
+                b.ToTable("CharacterTags");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterToken", b =>
-                {
-                    b.Property<uint>("CharacterId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterToken", b =>
+            {
+                b.Property<uint>("CharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Pool")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Pool")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("Gained")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("Gained")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("Spent")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("Spent")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("CharacterId", "Pool");
+                b.HasKey("CharacterId", "Pool");
 
-                    b.ToTable("CharacterTokens", t =>
-                        {
-                            t.HasCheckConstraint("CK_CharacterToken_Pool", "Pool IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 30, 31, 32, 33, 34, 35, 36, 50, 60, 61, 62)");
-                        });
-                });
+                b.ToTable("CharacterTokens", t =>
+                    {
+                        t.HasCheckConstraint("CK_CharacterToken_Pool", "Pool IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 30, 31, 32, 33, 34, 35, 36, 50, 60, 61, 62)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ChatMessage", b =>
-                {
-                    b.Property<uint>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ChatMessage", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ChannelId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ChannelId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("ChannelType")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("ChannelType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("IsWhisper")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("IsWhisper")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("SenderId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SenderId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("SenderName")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("SenderName")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("SentAt")
-                        .HasColumnType("TEXT");
+                b.Property<DateTimeOffset>("SentAt")
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint?>("TargetId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TargetId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Text")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("ChannelId");
+                b.HasIndex("ChannelId");
 
-                    b.HasIndex("SentAt");
+                b.HasIndex("SentAt");
 
-                    b.ToTable("ChatMessages");
-                });
+                b.ToTable("ChatMessages");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ClassAbility", b =>
-                {
-                    b.Property<byte>("Class")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ClassAbility", b =>
+            {
+                b.Property<byte>("Class")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("AbilityId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("AbilityId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Class", "AbilityId");
+                b.HasKey("Class", "AbilityId");
 
-                    b.HasIndex("AbilityId");
+                b.HasIndex("AbilityId");
 
-                    b.ToTable("ClassAbilities", t =>
-                        {
-                            t.HasCheckConstraint("CK_ClassAbility_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
-                        });
-                });
+                b.ToTable("ClassAbilities", t =>
+                    {
+                        t.HasCheckConstraint("CK_ClassAbility_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ClassAttributeBase", b =>
-                {
-                    b.Property<byte>("Class")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ClassAttributeBase", b =>
+            {
+                b.Property<byte>("Class")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("StatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("StatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Amount")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Amount")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Class", "Level", "StatId");
+                b.HasKey("Class", "Level", "StatId");
 
-                    b.ToTable("ClassAttributeBases", t =>
-                        {
-                            t.HasCheckConstraint("CK_ClassAttributeBase_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
-                        });
-                });
+                b.ToTable("ClassAttributeBases", t =>
+                    {
+                        t.HasCheckConstraint("CK_ClassAttributeBase_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ClassCombo", b =>
-                {
-                    b.Property<byte>("Class")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ClassCombo", b =>
+            {
+                b.Property<byte>("Class")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ComboId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ComboId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Class", "ComboId");
+                b.HasKey("Class", "ComboId");
 
-                    b.HasIndex("ComboId");
+                b.HasIndex("ComboId");
 
-                    b.ToTable("ClassCombos", t =>
-                        {
-                            t.HasCheckConstraint("CK_ClassCombo_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
-                        });
-                });
+                b.ToTable("ClassCombos", t =>
+                    {
+                        t.HasCheckConstraint("CK_ClassCombo_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ClassComboScaling", b =>
-                {
-                    b.Property<byte>("Class")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ClassComboScaling", b =>
+            {
+                b.Property<byte>("Class")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("DpsModifier")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("DpsModifier")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("SecondaryModifier")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SecondaryModifier")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("StaminaDivisor")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("StaminaDivisor")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Class", "Level");
+                b.HasKey("Class", "Level");
 
-                    b.ToTable("ClassComboScalings", t =>
-                        {
-                            t.HasCheckConstraint("CK_ClassComboScaling_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
-                        });
-                });
+                b.ToTable("ClassComboScalings", t =>
+                    {
+                        t.HasCheckConstraint("CK_ClassComboScaling_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ClassSpell", b =>
-                {
-                    b.Property<byte>("Class")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ClassSpell", b =>
+            {
+                b.Property<byte>("Class")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("GrantLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("GrantLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("IsStarter")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("IsStarter")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Class", "SpellId");
+                b.HasKey("Class", "SpellId");
 
-                    b.HasIndex("SpellId");
+                b.HasIndex("SpellId");
 
-                    b.ToTable("ClassSpells", t =>
-                        {
-                            t.HasCheckConstraint("CK_ClassSpell_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
-                        });
-                });
+                b.ToTable("ClassSpells", t =>
+                    {
+                        t.HasCheckConstraint("CK_ClassSpell_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Combo", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Combo", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Actions")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Actions")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Animation")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Animation")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("Cooldown")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Cooldown")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Criteria")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Criteria")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("FeatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("FeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GameActionId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("GameActionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int?>("NpcClass")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("NpcClass")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ParentId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ParentId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Quality")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Quality")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Stamina")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Stamina")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.ToTable("Combos");
-                });
+                b.ToTable("Combos");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationEdge", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationEdge", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("ConditionArchetype")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("ConditionArchetype")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ConditionQuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ConditionQuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("ConditionQuestState")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("ConditionQuestState")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("ConditionRace")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("ConditionRace")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("ConditionSex")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("ConditionSex")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("FromNodeId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("FromNodeId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("GrantQuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("GrantQuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("OptionId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("OptionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ToNodeId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ToNodeId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("FromNodeId");
+                b.HasIndex("FromNodeId");
 
-                    b.HasIndex("GrantQuestId");
+                b.HasIndex("GrantQuestId");
 
-                    b.HasIndex("ToNodeId");
+                b.HasIndex("ToNodeId");
 
-                    b.ToTable("ConversationEdges", t =>
-                        {
-                            t.HasCheckConstraint("CK_ConversationEdge_ConditionArchetype", "ConditionArchetype IN (0, 1, 2, 3, 4)");
+                b.ToTable("ConversationEdges", t =>
+                    {
+                        t.HasCheckConstraint("CK_ConversationEdge_ConditionArchetype", "ConditionArchetype IN (0, 1, 2, 3, 4)");
 
-                            t.HasCheckConstraint("CK_ConversationEdge_ConditionQuestState", "ConditionQuestState IN (0, 1)");
+                        t.HasCheckConstraint("CK_ConversationEdge_ConditionQuestState", "ConditionQuestState IN (0, 1)");
 
-                            t.HasCheckConstraint("CK_ConversationEdge_ConditionRace", "ConditionRace IN (1, 2, 3, 10)");
+                        t.HasCheckConstraint("CK_ConversationEdge_ConditionRace", "ConditionRace IN (1, 2, 3, 10)");
 
-                            t.HasCheckConstraint("CK_ConversationEdge_ConditionSex", "ConditionSex IN (0, 1, 2, 3)");
-                        });
-                });
+                        t.HasCheckConstraint("CK_ConversationEdge_ConditionSex", "ConditionSex IN (0, 1, 2, 3)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationEntry", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationEntry", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ConditionGoalId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ConditionGoalId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ConditionQuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ConditionQuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("ConditionQuestState")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("ConditionQuestState")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MapId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("NodeId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("NodeId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("NpcName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("NpcName")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool?>("RepeatGreeting")
-                        .HasColumnType("INTEGER");
+                b.Property<bool?>("RepeatGreeting")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Trigger")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Trigger")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("TriggerWorldObjectId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TriggerWorldObjectId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("ConditionGoalId");
+                b.HasIndex("ConditionGoalId");
 
-                    b.HasIndex("NodeId");
+                b.HasIndex("NodeId");
 
-                    b.HasIndex("NpcTemplateId");
+                b.HasIndex("NpcTemplateId");
 
-                    b.HasIndex("TriggerWorldObjectId");
+                b.HasIndex("TriggerWorldObjectId");
 
-                    b.ToTable("ConversationEntries", t =>
-                        {
-                            t.HasCheckConstraint("CK_ConversationEntry_ConditionQuestState", "ConditionQuestState IN (0, 1)");
+                b.ToTable("ConversationEntries", t =>
+                    {
+                        t.HasCheckConstraint("CK_ConversationEntry_ConditionQuestState", "ConditionQuestState IN (0, 1)");
 
-                            t.HasCheckConstraint("CK_ConversationEntry_Trigger", "Trigger IN (0, 1, 2)");
-                        });
-                });
+                        t.HasCheckConstraint("CK_ConversationEntry_Trigger", "Trigger IN (0, 1, 2)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationNode", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationNode", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ClientScriptId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ClientScriptId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("ClientScriptOnNpc")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("ClientScriptOnNpc")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("ContentKey")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("TEXT");
+                b.Property<string>("ContentKey")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("Discriminator")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Discriminator")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("NpcName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("NpcName")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("TradeLineId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TradeLineId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("Verified")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("Verified")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("NpcTemplateId");
+                b.HasIndex("NpcTemplateId");
 
-                    b.ToTable("ConversationNodes");
-                });
+                b.ToTable("ConversationNodes");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionRequirement", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionRequirement", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("OptionId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("OptionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("QuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("QuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("AfterFirstGoal")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("AfterFirstGoal")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcTemplateId", "OptionId", "QuestId");
+                b.HasKey("NpcTemplateId", "OptionId", "QuestId");
 
-                    b.HasIndex("QuestId");
+                b.HasIndex("QuestId");
 
-                    b.ToTable("ConversationOptionRequirements");
-                });
+                b.ToTable("ConversationOptionRequirements");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionWithdrawal", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionWithdrawal", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("OptionId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("OptionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("QuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("QuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("QuestState")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("QuestState")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcTemplateId", "OptionId", "QuestId");
+                b.HasKey("NpcTemplateId", "OptionId", "QuestId");
 
-                    b.HasIndex("QuestId");
+                b.HasIndex("QuestId");
 
-                    b.ToTable("ConversationOptionWithdrawals", t =>
-                        {
-                            t.HasCheckConstraint("CK_ConversationOptionWithdrawal_QuestState", "QuestState IN (0, 1)");
-                        });
-                });
+                b.ToTable("ConversationOptionWithdrawals", t =>
+                    {
+                        t.HasCheckConstraint("CK_ConversationOptionWithdrawal_QuestState", "QuestState IN (0, 1)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationPacket", b =>
-                {
-                    b.Property<uint>("ConversationNodeId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationPacket", b =>
+            {
+                b.Property<uint>("ConversationNodeId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool?>("Autoface")
-                        .HasColumnType("INTEGER");
+                b.Property<bool?>("Autoface")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("Env")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("Env")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Field")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Field")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("Flag")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("Flag")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("HeadPaddingY")
-                        .HasColumnType("REAL");
+                b.Property<float?>("HeadPaddingY")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("SenderInstance")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SenderInstance")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("ShotEmphasis")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("ShotEmphasis")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("ShotFov")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("ShotFov")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("ShotSize")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("ShotSize")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("ShotTilt")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("ShotTilt")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("ShotType")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("ShotType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SubOpcode")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SubOpcode")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("ConversationNodeId", "Sequence");
+                b.HasKey("ConversationNodeId", "Sequence");
 
-                    b.ToTable("ConversationPackets");
-                });
+                b.ToTable("ConversationPackets");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationScreen", b =>
-                {
-                    b.Property<uint>("ConversationNodeId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationScreen", b =>
+            {
+                b.Property<uint>("ConversationNodeId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("PacketSequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("PacketSequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Antitag")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Antitag")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Category")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Category")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Knubot")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Knubot")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ScreenId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ScreenId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Token")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Token")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("ConversationNodeId", "PacketSequence", "Sequence");
+                b.HasKey("ConversationNodeId", "PacketSequence", "Sequence");
 
-                    b.ToTable("ConversationScreens");
-                });
+                b.ToTable("ConversationScreens");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationScreenParameter", b =>
-                {
-                    b.Property<uint>("ConversationNodeId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationScreenParameter", b =>
+            {
+                b.Property<uint>("ConversationNodeId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("PacketSequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("PacketSequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("ScreenSequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("ScreenSequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Category")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Category")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Flags")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Flags")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
 
-                    b.Property<byte>("Kind")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Kind")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("LocalizedId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("LocalizedId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("LocalizedToken")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("LocalizedToken")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Name")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Text")
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Text")
+                    .HasMaxLength(256)
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("ConversationNodeId", "PacketSequence", "ScreenSequence", "Sequence");
+                b.HasKey("ConversationNodeId", "PacketSequence", "ScreenSequence", "Sequence");
 
-                    b.ToTable("ConversationScreenParameters", t =>
-                        {
-                            t.HasCheckConstraint("CK_ConversationScreenParameter_Kind", "Kind IN (0, 1, 2)");
-                        });
-                });
+                b.ToTable("ConversationScreenParameters", t =>
+                    {
+                        t.HasCheckConstraint("CK_ConversationScreenParameter_Kind", "Kind IN (0, 1, 2)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleType", b =>
-                {
-                    b.Property<uint>("GeometryAssetId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleType", b =>
+            {
+                b.Property<uint>("GeometryAssetId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("RespawnSeconds")
-                        .HasColumnType("REAL");
+                b.Property<float?>("RespawnSeconds")
+                    .HasColumnType("REAL");
 
-                    b.HasKey("GeometryAssetId");
+                b.HasKey("GeometryAssetId");
 
-                    b.ToTable("DestructibleTypes");
-                });
+                b.ToTable("DestructibleTypes");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleVisualStep", b =>
-                {
-                    b.Property<uint>("GeometryAssetId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleVisualStep", b =>
+            {
+                b.Property<uint>("GeometryAssetId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Phase")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Phase")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Kind")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Kind")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("Word0")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Word0")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Word1")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Word1")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Word2")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Word2")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Word3")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Word3")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Word4")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Word4")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Word5")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Word5")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("GeometryAssetId", "Phase", "Sequence");
+                b.HasKey("GeometryAssetId", "Phase", "Sequence");
 
-                    b.ToTable("DestructibleVisualSteps");
-                });
+                b.ToTable("DestructibleVisualSteps");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Faction", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Faction", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("HasPlayerRanks")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("HasPlayerRanks")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("IconId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("IconId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint?>("RivalFactionId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("RivalFactionId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.ToTable("Factions");
-                });
+                b.ToTable("Factions");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FactionKillAward", b =>
-                {
-                    b.Property<uint>("VictimFactionId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FactionKillAward", b =>
+            {
+                b.Property<uint>("VictimFactionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Tier")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Tier")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("FactionId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("FactionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Points")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Points")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("VictimFactionId", "Tier", "FactionId");
+                b.HasKey("VictimFactionId", "Tier", "FactionId");
 
-                    b.ToTable("FactionKillAwards");
-                });
+                b.ToTable("FactionKillAwards");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityFinisher", b =>
-                {
-                    b.Property<uint>("GroupId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityFinisher", b =>
+            {
+                b.Property<uint>("GroupId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Position")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Position")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("FemaleSeconds")
-                        .HasColumnType("REAL");
+                b.Property<float?>("FemaleSeconds")
+                    .HasColumnType("REAL");
 
-                    b.Property<float?>("MaleSeconds")
-                        .HasColumnType("REAL");
+                b.Property<float?>("MaleSeconds")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("MinLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MinLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("SelfTargetAnimation")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("SelfTargetAnimation")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("TargetAnimation")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("TargetAnimation")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("GroupId", "Position");
+                b.HasKey("GroupId", "Position");
 
-                    b.ToTable("FatalityFinishers");
-                });
+                b.ToTable("FatalityFinishers");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityGroup", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityGroup", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Criteria")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Criteria")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Kind")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Kind")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint?>("OffhandCriteria")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("OffhandCriteria")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.ToTable("FatalityGroups", t =>
-                        {
-                            t.HasCheckConstraint("CK_FatalityGroup_Kind", "Kind IN (0, 1, 2, 3, 4)");
-                        });
-                });
+                b.ToTable("FatalityGroups", t =>
+                    {
+                        t.HasCheckConstraint("CK_FatalityGroup_Kind", "Kind IN (0, 1, 2, 3, 4)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Feat", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Feat", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("BaseName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("BaseName")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasMaxLength(1024)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(1024)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("Flags")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Flags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Group")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Group")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("Rank")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Rank")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TemplateCategory")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TemplateCategory")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Tree")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Tree")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.ToTable("Feats");
-                });
+                b.ToTable("Feats");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatClassEntry", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatClassEntry", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("Autotrain")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("Autotrain")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("Class")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("Class")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("FeatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("FeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Flag")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Flag")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Tier")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Tier")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TreeColumn")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TreeColumn")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TreeId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TreeId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TreePointsRequired")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TreePointsRequired")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.ToTable("FeatClassEntries", t =>
-                        {
-                            t.HasCheckConstraint("CK_FeatClassEntry_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
-                        });
-                });
+                b.ToTable("FeatClassEntries", t =>
+                    {
+                        t.HasCheckConstraint("CK_FeatClassEntry_Class", "Class IN (18, 20, 22, 24, 28, 29, 31, 34, 39, 41, 43, 44)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatComboAttackModifier", b =>
-                {
-                    b.Property<uint>("FeatId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatComboAttackModifier", b =>
+            {
+                b.Property<uint>("FeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("AttackSlot")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("AttackSlot")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ComboId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ComboId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("CriticalChanceRating")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("CriticalChanceRating")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("DamageTypeId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("DamageTypeId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("DpsPercent")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("DpsPercent")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("EffectKind")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EffectKind")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("HatePercent")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("HatePercent")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("FeatId", "Sequence");
+                b.HasKey("FeatId", "Sequence");
 
-                    b.ToTable("FeatComboAttackModifiers");
-                });
+                b.ToTable("FeatComboAttackModifiers");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatComboModifier", b =>
-                {
-                    b.Property<uint>("FeatId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatComboModifier", b =>
+            {
+                b.Property<uint>("FeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ComboId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ComboId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("CooldownPercentHundredths")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("CooldownPercentHundredths")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("DamagePercentHundredths")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("DamagePercentHundredths")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("EffectKind")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EffectKind")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("FeatId", "Sequence");
+                b.HasKey("FeatId", "Sequence");
 
-                    b.ToTable("FeatComboModifiers");
-                });
+                b.ToTable("FeatComboModifiers");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatEffect", b =>
-                {
-                    b.Property<uint>("FeatId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatEffect", b =>
+            {
+                b.Property<uint>("FeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("EffectKind")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EffectKind")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("HighLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("HighLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("HighValue")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("HighValue")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("LowLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("LowLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("StatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("StatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Value")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Value")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("FeatId", "Sequence");
+                b.HasKey("FeatId", "Sequence");
 
-                    b.ToTable("FeatEffects");
-                });
+                b.ToTable("FeatEffects");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatIdMap", b =>
-                {
-                    b.Property<uint>("WireFeatId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatIdMap", b =>
+            {
+                b.Property<uint>("WireFeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("BaseIndex")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("BaseIndex")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Rank")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Rank")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RootFlag")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RootFlag")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("WireFeatId");
+                b.HasKey("WireFeatId");
 
-                    b.ToTable("FeatIdMaps");
-                });
+                b.ToTable("FeatIdMaps");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatPerkCost", b =>
-                {
-                    b.Property<uint>("FeatClassEntryId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatPerkCost", b =>
+            {
+                b.Property<uint>("FeatClassEntryId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("PointType")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("PointType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Cost")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Cost")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("FeatClassEntryId", "PointType");
+                b.HasKey("FeatClassEntryId", "PointType");
 
-                    b.ToTable("FeatPerkCosts", t =>
-                        {
-                            t.HasCheckConstraint("CK_FeatPerkCost_PointType", "PointType IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 30, 31, 32, 33, 34, 35, 36, 50, 60, 61, 62)");
-                        });
-                });
+                b.ToTable("FeatPerkCosts", t =>
+                    {
+                        t.HasCheckConstraint("CK_FeatPerkCost_PointType", "PointType IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 30, 31, 32, 33, 34, 35, 36, 50, 60, 61, 62)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatPrereq", b =>
-                {
-                    b.Property<uint>("WireFeatId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatPrereq", b =>
+            {
+                b.Property<uint>("WireFeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RequiresWireFeatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RequiresWireFeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("WireFeatId", "Sequence");
+                b.HasKey("WireFeatId", "Sequence");
 
-                    b.ToTable("FeatPrereqs");
-                });
+                b.ToTable("FeatPrereqs");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatProc", b =>
-                {
-                    b.Property<uint>("FeatId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatProc", b =>
+            {
+                b.Property<uint>("FeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Amount")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Amount")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ComboId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ComboId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("EffectKind")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EffectKind")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SelfSpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SelfSpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SpellLineId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SpellLineId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("TargetSpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TargetSpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Trigger")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Trigger")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("FeatId", "Sequence");
+                b.HasKey("FeatId", "Sequence");
 
-                    b.ToTable("FeatProcs");
-                });
+                b.ToTable("FeatProcs");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellGrant", b =>
-                {
-                    b.Property<uint>("FeatId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellGrant", b =>
+            {
+                b.Property<uint>("FeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("FeatId", "Sequence");
+                b.HasKey("FeatId", "Sequence");
 
-                    b.ToTable("FeatSpellGrants");
-                });
+                b.ToTable("FeatSpellGrants");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellModifier", b =>
-                {
-                    b.Property<uint>("FeatId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellModifier", b =>
+            {
+                b.Property<uint>("FeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("EffectKind")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EffectKind")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("PercentHundredths")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("PercentHundredths")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SpellLineId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SpellLineId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("FeatId", "Sequence");
+                b.HasKey("FeatId", "Sequence");
 
-                    b.ToTable("FeatSpellModifiers");
-                });
+                b.ToTable("FeatSpellModifiers");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellStatModifier", b =>
-                {
-                    b.Property<uint>("FeatId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellStatModifier", b =>
+            {
+                b.Property<uint>("FeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("EffectKind")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EffectKind")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("PercentHundredths")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("PercentHundredths")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SpellLineId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SpellLineId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("StatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("StatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("Value")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("Value")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("FeatId", "Sequence");
+                b.HasKey("FeatId", "Sequence");
 
-                    b.ToTable("FeatSpellStatModifiers");
-                });
+                b.ToTable("FeatSpellStatModifiers");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Guild", b =>
-                {
-                    b.Property<uint>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Guild", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("Cash")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("Cash")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("CreationDate")
-                        .HasColumnType("TEXT");
+                b.Property<DateTimeOffset>("CreationDate")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("TEXT");
 
-                    b.Property<byte>("GovernmentForm")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("GovernmentForm")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("MessageOfTheDay")
-                        .IsRequired()
-                        .HasMaxLength(4096)
-                        .HasColumnType("TEXT");
+                b.Property<string>("MessageOfTheDay")
+                    .IsRequired()
+                    .HasMaxLength(4096)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("RealmId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RealmId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Renown")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Renown")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("RenownArtistry")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("RenownArtistry")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("RenownGlory")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("RenownGlory")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("RenownValor")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("RenownValor")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("RealmId", "Name")
-                        .IsUnique();
+                b.HasIndex("RealmId", "Name")
+                    .IsUnique();
 
-                    b.ToTable("Guilds", t =>
-                        {
-                            t.HasCheckConstraint("CK_Guild_GovernmentForm", "GovernmentForm IN (0, 1, 2, 3, 4, 5, 6)");
-                        });
-                });
+                b.ToTable("Guilds", t =>
+                    {
+                        t.HasCheckConstraint("CK_Guild_GovernmentForm", "GovernmentForm IN (0, 1, 2, 3, 4, 5, 6)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.IdHighWaterMark", b =>
-                {
-                    b.Property<string>("Name")
-                        .HasColumnType("TEXT");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.IdHighWaterMark", b =>
+            {
+                b.Property<string>("Name")
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("LastIssued")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("LastIssued")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Name");
+                b.HasKey("Name");
 
-                    b.ToTable("IdHighWaterMarks");
-                });
+                b.ToTable("IdHighWaterMarks");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Item", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Item", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("AttackRange")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("AttackRange")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("BagExtraSlots")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("BagExtraSlots")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Can")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Can")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("DefaultPos")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("DefaultPos")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(2048)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Description")
+                    .HasMaxLength(2048)
+                    .HasColumnType("TEXT");
 
-                    b.Property<bool>("ExcludeFromRandomLoot")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("ExcludeFromRandomLoot")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Flags")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Flags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GemSlots")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("GemSlots")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Hash")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Hash")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("MaxDamage")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("MaxDamage")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MaxStackSize")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MaxStackSize")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("MinDamage")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("MinDamage")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MoreFlags")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MoreFlags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("OccupySlots")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("OccupySlots")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("OnUseLockSeconds")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("OnUseLockSeconds")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("OnUseLockSpellLine")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("OnUseLockSpellLine")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("OnUseSpell")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("OnUseSpell")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Placement")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Placement")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("Quality")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("Quality")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ResourceBagExtraSlots")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ResourceBagExtraSlots")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("SearchCategory")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SearchCategory")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("TemplateId2")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TemplateId2")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Type")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasDefaultValue(104);
+                b.Property<int>("Type")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(104);
 
-                    b.Property<uint>("Value")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Value")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("OnUseSpell");
+                b.HasIndex("OnUseSpell");
 
-                    b.ToTable("Items", t =>
-                        {
-                            t.HasCheckConstraint("CK_Item_Quality", "Quality IN (0, 1, 2, 3, 4, 5)");
+                b.ToTable("Items", t =>
+                    {
+                        t.HasCheckConstraint("CK_Item_Quality", "Quality IN (0, 1, 2, 3, 4, 5)");
 
-                            t.HasCheckConstraint("CK_Item_Type", "Type IN (104, 112, 113)");
-                        });
-                });
+                        t.HasCheckConstraint("CK_Item_Type", "Type IN (104, 112, 113)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ItemInstance", b =>
-                {
-                    b.Property<uint>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ItemInstance", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("Bound")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("Bound")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Container")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Container")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Count")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Count")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("CreatorName")
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("CreatorName")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint?>("OwnerCharacterId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("OwnerCharacterId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("OwnerGuildId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("OwnerGuildId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Slot")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Slot")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("TemplateId");
+                b.HasIndex("TemplateId");
 
-                    b.HasIndex("OwnerCharacterId", "Container", "Slot")
-                        .IsUnique();
+                b.HasIndex("OwnerCharacterId", "Container", "Slot")
+                    .IsUnique();
 
-                    b.HasIndex("OwnerGuildId", "Container", "Slot")
-                        .IsUnique();
+                b.HasIndex("OwnerGuildId", "Container", "Slot")
+                    .IsUnique();
 
-                    b.ToTable("ItemInstances", t =>
-                        {
-                            t.HasCheckConstraint("CK_ItemInstance_Container", "Container IN (101, 104, 105, 109, 111, 112, 113, 114, 115)");
+                b.ToTable("ItemInstances", t =>
+                    {
+                        t.HasCheckConstraint("CK_ItemInstance_Container", "Container IN (101, 104, 105, 109, 111, 112, 113, 114, 115)");
 
-                            t.HasCheckConstraint("CK_ItemInstance_OneOwner", "(\"OwnerCharacterId\" IS NULL) <> (\"OwnerGuildId\" IS NULL)");
-                        });
-                });
+                        t.HasCheckConstraint("CK_ItemInstance_OneOwner", "(\"OwnerCharacterId\" IS NULL) <> (\"OwnerGuildId\" IS NULL)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ItemInstanceSocket", b =>
-                {
-                    b.Property<uint>("ItemInstanceId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ItemInstanceSocket", b =>
+            {
+                b.Property<uint>("ItemInstanceId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("SocketIndex")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SocketIndex")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GemItemId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("GemItemId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("ItemInstanceId", "SocketIndex");
+                b.HasKey("ItemInstanceId", "SocketIndex");
 
-                    b.HasIndex("GemItemId");
+                b.HasIndex("GemItemId");
 
-                    b.ToTable("ItemInstanceSockets");
-                });
+                b.ToTable("ItemInstanceSockets");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ItemStatModifier", b =>
-                {
-                    b.Property<uint>("ItemId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ItemStatModifier", b =>
+            {
+                b.Property<uint>("ItemId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("StatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("StatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Amount")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Amount")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("ItemId", "StatId");
+                b.HasKey("ItemId", "StatId");
 
-                    b.ToTable("ItemStatModifiers");
-                });
+                b.ToTable("ItemStatModifiers");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Mail", b =>
-                {
-                    b.Property<ulong>("MailId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Mail", b =>
+            {
+                b.Property<ulong>("MailId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("BodyXml")
-                        .IsRequired()
-                        .HasMaxLength(4096)
-                        .HasColumnType("TEXT");
+                b.Property<string>("BodyXml")
+                    .IsRequired()
+                    .HasMaxLength(4096)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("FooterWord")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("FooterWord")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("IsRead")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("IsRead")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("Money")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("Money")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RealmId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RealmId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RecipientClass")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RecipientClass")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("RecipientName")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("RecipientName")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("SenderBankSlot")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SenderBankSlot")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("SenderClass")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SenderClass")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("SenderName")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("SenderName")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("Timestamp1")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Timestamp1")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Timestamp2")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Timestamp2")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("MailId");
+                b.HasKey("MailId");
 
-                    b.HasIndex("RealmId");
+                b.HasIndex("RealmId");
 
-                    b.HasIndex("RecipientName");
+                b.HasIndex("RecipientName");
 
-                    b.ToTable("Mails");
-                });
+                b.ToTable("Mails");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MailAttachment", b =>
-                {
-                    b.Property<ulong>("MailId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MailAttachment", b =>
+            {
+                b.Property<ulong>("MailId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("ItemInstanceId")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("ItemInstanceId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("EscrowedInstanceId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("EscrowedInstanceId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ItemHash")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ItemHash")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Quantity")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Quantity")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Template")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Template")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TrailerClass")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TrailerClass")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TrailerTail")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TrailerTail")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TrailerWord")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TrailerWord")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("MailId", "ItemInstanceId");
+                b.HasKey("MailId", "ItemInstanceId");
 
-                    b.HasIndex("EscrowedInstanceId");
+                b.HasIndex("EscrowedInstanceId");
 
-                    b.HasIndex("Template");
+                b.HasIndex("Template");
 
-                    b.ToTable("MailAttachments");
-                });
+                b.ToTable("MailAttachments");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Map", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Map", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("ClassSpecific")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("ClassSpecific")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("InstanceMode")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("InstanceMode")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<bool>("NpcsStayDead")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("NpcsStayDead")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("PlayfieldBlobLastWord")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("PlayfieldBlobLastWord")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("PlayfieldCount")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("PlayfieldCount")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("PlayfieldFieldA")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("PlayfieldFieldA")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("PlayfieldFieldC")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("PlayfieldFieldC")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("PlayfieldFlags")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("PlayfieldFlags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("PlayfieldInstanced")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("PlayfieldInstanced")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("PlayfieldToken")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("PlayfieldToken")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("PopulationCap")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("PopulationCap")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.ToTable("Maps");
-                });
+                b.ToTable("Maps");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MapHazard", b =>
-                {
-                    b.Property<uint>("RegionId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MapHazard", b =>
+            {
+                b.Property<uint>("RegionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Damage")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Damage")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("EffectSpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EffectSpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("Lethal")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("Lethal")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("RegionId");
+                b.HasKey("RegionId");
 
-                    b.ToTable("MapHazards");
-                });
+                b.ToTable("MapHazards");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MapLootEntry", b =>
-                {
-                    b.Property<uint>("MapId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MapLootEntry", b =>
+            {
+                b.Property<uint>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ItemTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ItemTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("MapId", "ItemTemplateId");
+                b.HasKey("MapId", "ItemTemplateId");
 
-                    b.ToTable("MapLootEntries");
-                });
+                b.ToTable("MapLootEntries");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MapRegion", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MapRegion", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("AreaNameId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("AreaNameId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("AreaNameSource")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("AreaNameSource")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MapId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("MaxX")
-                        .HasColumnType("REAL");
+                b.Property<float>("MaxX")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("MaxY")
-                        .HasColumnType("REAL");
+                b.Property<float>("MaxY")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("MaxZ")
-                        .HasColumnType("REAL");
+                b.Property<float>("MaxZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("MinX")
-                        .HasColumnType("REAL");
+                b.Property<float>("MinX")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("MinY")
-                        .HasColumnType("REAL");
+                b.Property<float>("MinY")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("MinZ")
-                        .HasColumnType("REAL");
+                b.Property<float>("MinZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<bool>("NoMount")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("NoMount")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ScryId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ScryId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("MapId", "Name")
-                        .IsUnique();
+                b.HasIndex("MapId", "Name")
+                    .IsUnique();
 
-                    b.ToTable("MapRegions");
-                });
+                b.ToTable("MapRegions");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MapRegionVertex", b =>
-                {
-                    b.Property<uint>("RegionId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MapRegionVertex", b =>
+            {
+                b.Property<uint>("RegionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("X")
-                        .HasColumnType("REAL");
+                b.Property<float>("X")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("Z")
-                        .HasColumnType("REAL");
+                b.Property<float>("Z")
+                    .HasColumnType("REAL");
 
-                    b.HasKey("RegionId", "Sequence");
+                b.HasKey("RegionId", "Sequence");
 
-                    b.ToTable("MapRegionVertices");
-                });
+                b.ToTable("MapRegionVertices");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MonsterMovement", b =>
-                {
-                    b.Property<uint>("MonsterDataId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MonsterMovement", b =>
+            {
+                b.Property<uint>("MonsterDataId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("CombatMovementSetId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CombatMovementSetId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("IdleMovementSetId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("IdleMovementSetId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("MonsterDataId");
+                b.HasKey("MonsterDataId");
 
-                    b.HasIndex("CombatMovementSetId");
+                b.HasIndex("CombatMovementSetId");
 
-                    b.HasIndex("IdleMovementSetId");
+                b.HasIndex("IdleMovementSetId");
 
-                    b.ToTable("MonsterMovements");
-                });
+                b.ToTable("MonsterMovements");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MorphTarget", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MorphTarget", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Category")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Category")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<float>("Weight")
-                        .HasColumnType("REAL");
+                b.Property<float>("Weight")
+                    .HasColumnType("REAL");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("Name")
-                        .IsUnique();
+                b.HasIndex("Name")
+                    .IsUnique();
 
-                    b.ToTable("MorphTargets");
-                });
+                b.ToTable("MorphTargets");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Mount", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Mount", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("CreatureId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CreatureId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("Quality")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("Quality")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.ToTable("Mounts", t =>
-                        {
-                            t.HasCheckConstraint("CK_Mount_Quality", "Quality IN (0, 1, 2, 3, 4, 5)");
-                        });
-                });
+                b.ToTable("Mounts", t =>
+                    {
+                        t.HasCheckConstraint("CK_Mount_Quality", "Quality IN (0, 1, 2, 3, 4, 5)");
+                    });
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MountCreature", b =>
-                {
-                    b.Property<uint>("MountId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MountCreature", b =>
+            {
+                b.Property<uint>("MountId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("CreatureId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CreatureId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ExcludedFeatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ExcludedFeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("RequiredFeatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("RequiredFeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Scale")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Scale")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("MountId", "Sequence");
+                b.HasKey("MountId", "Sequence");
 
-                    b.ToTable("MountCreatures");
-                });
+                b.ToTable("MountCreatures");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MovementSet", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MovementSet", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<float>("RunSpeed")
-                        .HasColumnType("REAL");
+                b.Property<float>("RunSpeed")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("SprintSpeed")
-                        .HasColumnType("REAL");
+                b.Property<float>("SprintSpeed")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("WalkSpeed")
-                        .HasColumnType("REAL");
+                b.Property<float>("WalkSpeed")
+                    .HasColumnType("REAL");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.ToTable("MovementSets");
-                });
+                b.ToTable("MovementSets");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NameFilterTerm", b =>
-                {
-                    b.Property<string>("TermHash")
-                        .HasColumnType("TEXT");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NameFilterTerm", b =>
+            {
+                b.Property<string>("TermHash")
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("Length")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Length")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("TermHash");
+                b.HasKey("TermHash");
 
-                    b.ToTable("NameFilterTerms");
-                });
+                b.ToTable("NameFilterTerms");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcAmbientAnimation", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcAmbientAnimation", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("AnimationId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("AnimationId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("DurationCentiseconds")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("DurationCentiseconds")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Weight")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Weight")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcTemplateId", "AnimationId");
+                b.HasKey("NpcTemplateId", "AnimationId");
 
-                    b.ToTable("NpcAmbientAnimations");
-                });
+                b.ToTable("NpcAmbientAnimations");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcAmbush", b =>
-                {
-                    b.Property<uint>("MapId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcAmbush", b =>
+            {
+                b.Property<uint>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("AnchorDistance")
-                        .HasColumnType("REAL");
+                b.Property<float>("AnchorDistance")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("DelaySeconds")
-                        .HasColumnType("REAL");
+                b.Property<float>("DelaySeconds")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("GoalId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("GoalId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("QuestDefinitionId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("QuestDefinitionId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("MapId", "NpcTemplateId");
+                b.Property<float?>("SpotX")
+                    .HasColumnType("REAL");
 
-                    b.HasIndex("GoalId");
+                b.Property<float?>("SpotY")
+                    .HasColumnType("REAL");
 
-                    b.HasIndex("NpcTemplateId");
+                b.Property<float?>("SpotZ")
+                    .HasColumnType("REAL");
 
-                    b.HasIndex("QuestDefinitionId");
+                b.Property<uint?>("TriggerWorldObjectId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcAmbushes");
-                });
+                b.HasKey("MapId", "NpcTemplateId");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatter", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("GoalId");
 
-                    b.Property<string>("Channel")
-                        .HasMaxLength(32)
-                        .HasColumnType("TEXT");
+                b.HasIndex("NpcTemplateId");
 
-                    b.Property<uint>("SayInChat")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("QuestDefinitionId");
 
-                    b.Property<uint>("Category")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("TriggerWorldObjectId");
 
-                    b.Property<uint>("ChannelCount")
-                        .HasColumnType("INTEGER");
+                b.ToTable("NpcAmbushes");
+            });
 
-                    b.Property<string>("Group")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatter", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Knubot")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Channel")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("NpcTemplateId", "Channel", "SayInChat");
+                b.Property<uint>("SayInChat")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcChatter");
-                });
+                b.Property<uint>("Category")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatterParameter", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ChannelCount")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Channel")
-                        .HasMaxLength(32)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Group")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("SayInChat")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Knubot")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcTemplateId", "Channel", "SayInChat");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.ToTable("NpcChatter");
+            });
 
-                    b.Property<string>("Value")
-                        .HasColumnType("TEXT");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatterParameter", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcTemplateId", "Channel", "SayInChat", "Ordinal");
+                b.Property<string>("Channel")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
 
-                    b.ToTable("NpcChatterParameter");
-                });
+                b.Property<uint>("SayInChat")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcEncounter", b =>
-                {
-                    b.Property<uint>("MapId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Ordinal")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("LureNpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<float>("BarkRadius")
-                        .HasColumnType("REAL");
+                b.Property<string>("Value")
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("BossNpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcTemplateId", "Channel", "SayInChat", "Ordinal");
 
-                    b.Property<int?>("ResetSeconds")
-                        .HasColumnType("INTEGER");
+                b.ToTable("NpcChatterParameter");
+            });
 
-                    b.Property<float>("TriggerRadius")
-                        .HasColumnType("REAL");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcEncounter", b =>
+            {
+                b.Property<uint>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("MapId", "LureNpcTemplateId");
+                b.Property<uint>("LureNpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("BossNpcTemplateId");
+                b.Property<float>("BarkRadius")
+                    .HasColumnType("REAL");
 
-                    b.HasIndex("LureNpcTemplateId");
+                b.Property<uint>("BossNpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcEncounters");
-                });
+                b.Property<int?>("ResetSeconds")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcEquipment", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("TriggerRadius")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("Pos")
-                        .HasColumnType("INTEGER");
+                b.HasKey("MapId", "LureNpcTemplateId");
 
-                    b.Property<uint>("Level")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("BossNpcTemplateId");
 
-                    b.Property<uint>("Template")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("LureNpcTemplateId");
 
-                    b.HasKey("NpcTemplateId", "Pos");
+                b.ToTable("NpcEncounters");
+            });
 
-                    b.HasIndex("Template");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcEquipment", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcEquipment");
-                });
+                b.Property<uint>("Pos")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcFollowPair", b =>
-                {
-                    b.Property<uint>("FollowerTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("LeaderTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Template")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("FollowerTemplateId", "LeaderTemplateId");
+                b.HasKey("NpcTemplateId", "Pos");
 
-                    b.HasIndex("LeaderTemplateId");
+                b.HasIndex("Template");
 
-                    b.ToTable("NpcFollowPairs");
-                });
+                b.ToTable("NpcEquipment");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcMorph", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcFollowPair", b =>
+            {
+                b.Property<uint>("FollowerTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("LeaderTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MorphId")
-                        .HasColumnType("INTEGER");
+                b.HasKey("FollowerTemplateId", "LeaderTemplateId");
 
-                    b.Property<string>("Text")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.HasIndex("LeaderTemplateId");
 
-                    b.Property<float>("Value")
-                        .HasColumnType("REAL");
+                b.ToTable("NpcFollowPairs");
+            });
 
-                    b.Property<uint>("Word2")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcMorph", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcTemplateId", "Ordinal");
+                b.Property<int>("Ordinal")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcMorphs");
-                });
+                b.Property<uint>("MorphId")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcQuestDrop", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("ItemTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("Value")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("Drops")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Word2")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Kills")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcTemplateId", "Ordinal");
 
-                    b.Property<uint>("MaxPerBag")
-                        .HasColumnType("INTEGER");
+                b.ToTable("NpcMorphs");
+            });
 
-                    b.HasKey("NpcTemplateId", "ItemTemplateId");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcQuestDrop", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("ItemTemplateId");
+                b.Property<uint>("ItemTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcQuestDrops");
-                });
+                b.Property<uint>("Drops")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcScriptEvent", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Kills")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Event")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<uint>("MaxPerBag")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Action")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcTemplateId", "ItemTemplateId");
 
-                    b.HasKey("NpcTemplateId", "Event");
+                b.HasIndex("ItemTemplateId");
 
-                    b.ToTable("NpcScriptEvents");
-                });
+                b.ToTable("NpcQuestDrops");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawn", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcScriptEvent", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ApprenticeLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Event")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<byte?>("ClassId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Action")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("GuildId")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcTemplateId", "Event");
 
-                    b.Property<bool>("HasEquipment")
-                        .HasColumnType("INTEGER");
+                b.ToTable("NpcScriptEvents");
+            });
 
-                    b.Property<uint>("HeadMesh")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawn", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Health")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ApprenticeLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("HearingSkill")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("ClassId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("GuildId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Life")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("HasEquipment")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Mana")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("HeadMesh")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MapId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Health")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MaxMana")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("HearingSkill")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MaxStamina")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MonsterData")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Life")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MonsterScale")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Mana")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("NpcSpawnAreaId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MaxMana")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("PlacementId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MaxStamina")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("PositionX")
-                        .HasColumnType("REAL");
+                b.Property<uint>("MonsterData")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("PositionY")
-                        .HasColumnType("REAL");
+                b.Property<uint>("MonsterScale")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("PositionZ")
-                        .HasColumnType("REAL");
+                b.Property<uint?>("NpcSpawnAreaId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("RotationW")
-                        .HasColumnType("REAL");
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("RotationX")
-                        .HasColumnType("REAL");
+                b.Property<uint?>("PlacementId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("RotationY")
-                        .HasColumnType("REAL");
+                b.Property<float>("PositionX")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("RotationZ")
-                        .HasColumnType("REAL");
+                b.Property<float>("PositionY")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("ShowFromQuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("PositionZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("ShowWhileQuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("RotationW")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("SightSkill")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("RotationX")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("SmellingSkill")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("RotationY")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("Stamina")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("RotationZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("VoiceSet")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ShowFromQuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("WireHealth")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ShowWhileQuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.Property<uint?>("SightSkill")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("NpcSpawnAreaId");
+                b.Property<uint?>("SmellingSkill")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("NpcTemplateId");
+                b.Property<uint>("Stamina")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("ShowFromQuestId");
+                b.Property<uint>("VoiceSet")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("ShowWhileQuestId");
+                b.Property<uint?>("WireHealth")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("MapId", "PositionX", "PositionY", "PositionZ", "ClassId")
-                        .IsUnique();
+                b.HasKey("Id");
 
-                    b.ToTable("NpcSpawns");
-                });
+                b.HasIndex("NpcSpawnAreaId");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnArea", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("NpcTemplateId");
 
-                    b.Property<float>("BoundsMaxX")
-                        .HasColumnType("REAL");
+                b.HasIndex("ShowFromQuestId");
 
-                    b.Property<float>("BoundsMaxY")
-                        .HasColumnType("REAL");
+                b.HasIndex("ShowWhileQuestId");
 
-                    b.Property<float>("BoundsMaxZ")
-                        .HasColumnType("REAL");
+                b.HasIndex("MapId", "PositionX", "PositionY", "PositionZ", "ClassId")
+                    .IsUnique();
 
-                    b.Property<float>("BoundsMinX")
-                        .HasColumnType("REAL");
+                b.ToTable("NpcSpawns");
+            });
 
-                    b.Property<float>("BoundsMinY")
-                        .HasColumnType("REAL");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnArea", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("BoundsMinZ")
-                        .HasColumnType("REAL");
+                b.Property<float>("BoundsMaxX")
+                    .HasColumnType("REAL");
 
-                    b.Property<string>("Category")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("TEXT");
+                b.Property<float>("BoundsMaxY")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("CommunityId")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("BoundsMaxZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<string>("GroupKey")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<float>("BoundsMinX")
+                    .HasColumnType("REAL");
 
-                    b.Property<string>("GroupName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<float>("BoundsMinY")
+                    .HasColumnType("REAL");
 
-                    b.Property<int>("GroupOrdinal")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("BoundsMinZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("MapId")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("MaxCount")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("CommunityId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("GroupKey")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("ResolvedBy")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("GroupName")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("RoamPathCount")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("GroupOrdinal")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.Property<uint>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("NpcTemplateId");
+                b.Property<int>("MaxCount")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("MapId", "GroupOrdinal")
-                        .IsUnique();
+                b.Property<uint?>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcSpawnAreas");
-                });
+                b.Property<int>("ResolvedBy")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnAreaPoint", b =>
-                {
-                    b.Property<uint>("NpcSpawnAreaId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("RoamPathCount")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("PointIndex")
-                        .HasColumnType("INTEGER");
+                b.HasKey("Id");
 
-                    b.Property<float>("PositionX")
-                        .HasColumnType("REAL");
+                b.HasIndex("NpcTemplateId");
 
-                    b.Property<float>("PositionY")
-                        .HasColumnType("REAL");
+                b.HasIndex("MapId", "GroupOrdinal")
+                    .IsUnique();
 
-                    b.Property<float>("PositionZ")
-                        .HasColumnType("REAL");
+                b.ToTable("NpcSpawnAreas");
+            });
 
-                    b.HasKey("NpcSpawnAreaId", "PointIndex");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnAreaPoint", b =>
+            {
+                b.Property<uint>("NpcSpawnAreaId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcSpawnAreaPoints");
-                });
+                b.Property<int>("PointIndex")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnEquipment", b =>
-                {
-                    b.Property<uint>("NpcSpawnId")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("PositionX")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("Pos")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("PositionY")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("PositionZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("Template")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcSpawnAreaId", "PointIndex");
 
-                    b.HasKey("NpcSpawnId", "Pos");
+                b.ToTable("NpcSpawnAreaPoints");
+            });
 
-                    b.HasIndex("Template");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnEquipment", b =>
+            {
+                b.Property<uint>("NpcSpawnId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcSpawnEquipment");
-                });
+                b.Property<uint>("Pos")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnMorph", b =>
-                {
-                    b.Property<uint>("NpcSpawnId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Template")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MorphId")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcSpawnId", "Pos");
 
-                    b.Property<string>("Text")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.HasIndex("Template");
 
-                    b.Property<float>("Value")
-                        .HasColumnType("REAL");
+                b.ToTable("NpcSpawnEquipment");
+            });
 
-                    b.Property<uint>("Word2")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnMorph", b =>
+            {
+                b.Property<uint>("NpcSpawnId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcSpawnId", "Ordinal");
+                b.Property<int>("Ordinal")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcSpawnMorphs");
-                });
+                b.Property<uint>("MorphId")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpell", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("Value")
+                    .HasColumnType("REAL");
 
-                    b.Property<byte>("CastingLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Word2")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("DescriptorSlot0")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcSpawnId", "Ordinal");
 
-                    b.Property<byte>("DescriptorSlot3")
-                        .HasColumnType("INTEGER");
+                b.ToTable("NpcSpawnMorphs");
+            });
 
-                    b.Property<byte>("DescriptorSlot8")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpell", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ushort>("Duration")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("FlagA")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("CastingLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcTemplateId", "SpellId");
+                b.Property<byte>("DescriptorSlot0")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcSpells");
-                });
+                b.Property<byte>("DescriptorSlot3")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcStatCore", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("DescriptorSlot8")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool?>("AnimActionBlend")
-                        .HasColumnType("INTEGER");
+                b.Property<ushort>("Duration")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("AnimActionId")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("FlagA")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("AnimActionTimer")
-                        .HasColumnType("REAL");
+                b.HasKey("NpcTemplateId", "SpellId");
 
-                    b.Property<uint?>("AnimFlags")
-                        .HasColumnType("INTEGER");
+                b.ToTable("NpcSpells");
+            });
 
-                    b.Property<bool?>("AnimForcedBlend")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcStatCore", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("AnimForcedId")
-                        .HasColumnType("INTEGER");
+                b.Property<bool?>("AnimActionBlend")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("AnimForcedTimer")
-                        .HasColumnType("REAL");
+                b.Property<uint?>("AnimActionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool?>("AnimIdleBlend")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("AnimActionTimer")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("AnimIdleId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("AnimFlags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("AnimIdleTimer")
-                        .HasColumnType("REAL");
+                b.Property<bool?>("AnimForcedBlend")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ApprenticeLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("AnimForcedId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Bcc")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("AnimForcedTimer")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("BccState")
-                        .HasColumnType("INTEGER");
+                b.Property<bool?>("AnimIdleBlend")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("BloodType")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("AnimIdleId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool?>("CanFall")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("AnimIdleTimer")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("CarsGroup")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ApprenticeLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ChatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Bcc")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ClientScryScript")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("BccState")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("ComboClass")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("BloodType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Community")
-                        .HasColumnType("INTEGER");
+                b.Property<bool?>("CanFall")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Disposition")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("CarsGroup")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("FactionId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ChatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Flags")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ClientScryScript")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("GuildId")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("ComboClass")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("HeadMesh")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Community")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Health")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Disposition")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("HearingSkill")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("FactionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("IirHeader")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Flags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("GuildId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Life")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("HeadMesh")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("LooksPackage")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Health")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("LosHeight")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("HearingSkill")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Mana")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("IirHeader")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MaxMana")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MaxRunSpeed")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Life")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MaxSkulk")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("LooksPackage")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MaxStamina")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("LosHeight")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MonsterData")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Mana")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MonsterScale")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MaxMana")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MountFlags")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MaxRunSpeed")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MountMesh")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MaxSkulk")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MountScale")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MaxStamina")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MovementMode")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MonsterData")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MovementMultiplier")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MonsterScale")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Normalset")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MountFlags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("NpcFlags")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MountMesh")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("NpcType")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MountScale")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("OocMovementMultiplier")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MovementMode")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("OrientationMode")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MovementMultiplier")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ProfessionName")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Normalset")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ProfessionType")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("NpcFlags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Race")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("NpcType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("Radius")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("OocMovementMultiplier")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("RunSpeed")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("OrientationMode")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("Sex")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ProfessionName")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Side")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ProfessionType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SightSkill")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Race")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Skulk")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("Radius")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SmellingSkill")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("RunSpeed")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SoundScryScript")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("Sex")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SpawnAnimation")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Side")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Stamina")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SightSkill")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SuperFamily")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Skulk")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("TemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SmellingSkill")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("TradeskillFlags")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SoundScryScript")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("VoiceSet")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SpawnAnimation")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcTemplateId");
+                b.Property<uint?>("Stamina")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcStatCores", t =>
-                        {
-                            t.HasCheckConstraint("CK_NpcStatCore_Sex", "Sex IN (0, 1, 2, 3)");
-                        });
-                });
+                b.Property<uint?>("SuperFamily")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcTemplate", b =>
-                {
-                    b.Property<uint>("TemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("DeathActivationTime")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TradeskillFlags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("DeathBehaviorId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("VoiceSet")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("LootContainerTemplateId")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcTemplateId");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.ToTable("NpcStatCores", t =>
+                    {
+                        t.HasCheckConstraint("CK_NpcStatCore_Sex", "Sex IN (0, 1, 2, 3)");
+                    });
+            });
 
-                    b.HasKey("TemplateId");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcTemplate", b =>
+            {
+                b.Property<uint>("TemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("NpcTemplates", t =>
-                        {
-                            t.HasCheckConstraint("CK_NpcTemplate_LootContainerTemplateId", "LootContainerTemplateId IN (13781, 13782)");
-                        });
-                });
+                b.Property<uint?>("DeathActivationTime")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNode", b =>
-                {
-                    b.Property<uint>("NpcSpawnId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("DeathBehaviorId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("OrdinalPath")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<uint>("LootContainerTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("AnchorX")
-                        .HasColumnType("REAL");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<float?>("AnchorY")
-                        .HasColumnType("REAL");
+                b.HasKey("TemplateId");
 
-                    b.Property<float?>("AnchorZ")
-                        .HasColumnType("REAL");
+                b.ToTable("NpcTemplates", t =>
+                    {
+                        t.HasCheckConstraint("CK_NpcTemplate_LootContainerTemplateId", "LootContainerTemplateId IN (13781, 13782)");
+                    });
+            });
 
-                    b.Property<byte?>("ApproachFlag")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNode", b =>
+            {
+                b.Property<uint>("NpcSpawnId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("ApproachTarget")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("OrdinalPath")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint?>("ApproachType")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("AnchorX")
+                    .HasColumnType("REAL");
 
-                    b.Property<float?>("Duration")
-                        .HasColumnType("REAL");
+                b.Property<float?>("AnchorY")
+                    .HasColumnType("REAL");
 
-                    b.Property<byte?>("Flag")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("AnchorZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<byte?>("HeaderFlags")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("ApproachFlag")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("ListMin")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ApproachTarget")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Mode")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ApproachType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("Duration")
+                    .HasColumnType("REAL");
 
-                    b.Property<string>("ParentPath")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<byte?>("Flag")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("PathDirection1")
-                        .HasColumnType("REAL");
+                b.Property<byte?>("HeaderFlags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("PathDirection2")
-                        .HasColumnType("REAL");
+                b.Property<byte?>("ListMin")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte?>("PathFlags")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Mode")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("PathFloat10")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Ordinal")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("PathFloat20")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("ParentPath")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint?>("PathTrailerWord")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("PathDirection1")
+                    .HasColumnType("REAL");
 
-                    b.Property<float?>("Remaining")
-                        .HasColumnType("REAL");
+                b.Property<float?>("PathDirection2")
+                    .HasColumnType("REAL");
 
-                    b.Property<int?>("RotateTail")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("PathFlags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("Speed")
-                        .HasColumnType("REAL");
+                b.Property<uint?>("PathFloat10")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("TargetRotationW")
-                        .HasColumnType("REAL");
+                b.Property<uint?>("PathFloat20")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("TargetRotationX")
-                        .HasColumnType("REAL");
+                b.Property<uint?>("PathTrailerWord")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("TargetRotationY")
-                        .HasColumnType("REAL");
+                b.Property<float?>("Remaining")
+                    .HasColumnType("REAL");
 
-                    b.Property<float?>("TargetRotationZ")
-                        .HasColumnType("REAL");
+                b.Property<int?>("RotateTail")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("TargetX")
-                        .HasColumnType("REAL");
+                b.Property<float?>("Speed")
+                    .HasColumnType("REAL");
 
-                    b.Property<float?>("TargetY")
-                        .HasColumnType("REAL");
+                b.Property<float?>("TargetRotationW")
+                    .HasColumnType("REAL");
 
-                    b.Property<float?>("TargetZ")
-                        .HasColumnType("REAL");
+                b.Property<float?>("TargetRotationX")
+                    .HasColumnType("REAL");
 
-                    b.Property<int?>("TerritoryIndex")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("TargetRotationY")
+                    .HasColumnType("REAL");
 
-                    b.Property<int?>("TerritoryPathIndex")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("TargetRotationZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<byte?>("TrailerByte")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("TargetX")
+                    .HasColumnType("REAL");
 
-                    b.HasKey("NpcSpawnId", "OrdinalPath");
+                b.Property<float?>("TargetY")
+                    .HasColumnType("REAL");
 
-                    b.HasIndex("NpcSpawnId", "ParentPath");
+                b.Property<float?>("TargetZ")
+                    .HasColumnType("REAL");
 
-                    b.ToTable("PatrolNodes");
-                });
+                b.Property<int?>("TerritoryIndex")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNodeWaypoint", b =>
-                {
-                    b.Property<uint>("NpcSpawnId")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("TerritoryPathIndex")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("OrdinalPath")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<byte?>("TrailerByte")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcSpawnId", "OrdinalPath");
 
-                    b.Property<float>("PositionX")
-                        .HasColumnType("REAL");
+                b.HasIndex("NpcSpawnId", "ParentPath");
 
-                    b.Property<float>("PositionY")
-                        .HasColumnType("REAL");
+                b.ToTable("PatrolNodes");
+            });
 
-                    b.Property<float>("PositionZ")
-                        .HasColumnType("REAL");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNodeWaypoint", b =>
+            {
+                b.Property<uint>("NpcSpawnId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcSpawnId", "OrdinalPath", "Ordinal");
+                b.Property<string>("OrdinalPath")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.ToTable("PatrolNodeWaypoints");
-                });
+                b.Property<int>("Ordinal")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNodeWord", b =>
-                {
-                    b.Property<uint>("NpcSpawnId")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("PositionX")
+                    .HasColumnType("REAL");
 
-                    b.Property<string>("OrdinalPath")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<float>("PositionY")
+                    .HasColumnType("REAL");
 
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("PositionZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("Value")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcSpawnId", "OrdinalPath", "Ordinal");
 
-                    b.HasKey("NpcSpawnId", "OrdinalPath", "Ordinal");
+                b.ToTable("PatrolNodeWaypoints");
+            });
 
-                    b.ToTable("PatrolNodeWords");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNodeWord", b =>
+            {
+                b.Property<uint>("NpcSpawnId")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestDefinition", b =>
-                {
-                    b.Property<uint>("QuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("OrdinalPath")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("BandLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Ordinal")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ChainHeadQuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Value")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("FieldEc")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcSpawnId", "OrdinalPath", "Ordinal");
 
-                    b.Property<uint>("FieldF0")
-                        .HasColumnType("INTEGER");
+                b.ToTable("PatrolNodeWords");
+            });
 
-                    b.Property<ulong>("FieldF8")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestDefinition", b =>
+            {
+                b.Property<uint>("QuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GoalId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("BandLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("HasSnapshotRecord")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ChainHeadQuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("IndexMagic")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("FieldEc")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("IndexMarker")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("FieldF0")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("IndexQuestLineQuestIds")
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<ulong>("FieldF8")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("IndexTableField1")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("GoalId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("IndexTableField2")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("HasSnapshotRecord")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("IndexTableField3")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("IndexMagic")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("IndexTrailerWord")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("IndexMarker")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("JournalSequence")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("IndexQuestLineQuestIds")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("IndexTableField1")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MapId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("IndexTableField2")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MarkerX")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("IndexTableField3")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MarkerY")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("IndexTrailerWord")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("MoneyReward")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("JournalSequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
+                b.Property<uint>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("NextQuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("ObjectiveRegionVerified")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MarkerX")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("QuestLineFlags")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MarkerY")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("QuestLineId")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("MoneyReward")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("Verified")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Name")
+                    .HasMaxLength(256)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("XpReward")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("NextQuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("QuestId");
+                b.Property<bool>("ObjectiveRegionVerified")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("MapId");
+                b.Property<uint>("QuestLineFlags")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("QuestLineId");
+                b.Property<uint>("QuestLineId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("QuestDefinitions");
-                });
+                b.Property<bool>("Verified")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestGoalDefinition", b =>
-                {
-                    b.Property<uint>("GoalId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("XpReward")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Extra1")
-                        .HasColumnType("INTEGER");
+                b.HasKey("QuestId");
 
-                    b.Property<uint>("Extra2")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("MapId");
 
-                    b.Property<uint>("Extra3")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("QuestLineId");
 
-                    b.Property<uint>("Extra4")
-                        .HasColumnType("INTEGER");
+                b.ToTable("QuestDefinitions");
+            });
 
-                    b.Property<uint>("Extra5")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestGoalDefinition", b =>
+            {
+                b.Property<uint>("GoalId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Extra6")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Extra1")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("GatesTargetVisibility")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Extra2")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GoalIdEcho")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Extra3")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("GoalType")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Extra4")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("HideMapMarker")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Extra5")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MapId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Extra6")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MarkerRadius")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("GatesTargetVisibility")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MarkerX")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("GoalIdEcho")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MarkerY")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("GoalType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
+                b.Property<bool>("HideMapMarker")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ObjectiveCategory")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ObjectiveRefId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MarkerRadius")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("ObjectiveToken")
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<uint?>("MarkerX")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("Partial")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("MarkerY")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Phase")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Name")
+                    .HasMaxLength(256)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("QuestDefinitionId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ObjectiveCategory")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("QuestItemId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ObjectiveRefId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("RegionId")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("ObjectiveToken")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("RegionOrder")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("Partial")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RequiredCount")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Phase")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("RequiredLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("QuestDefinitionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("RequiredRank")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("QuestItemId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("RequiredRankTitle")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<uint?>("RegionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("Separator")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RegionOrder")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RequiredCount")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SpentItemId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("RequiredLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("SubId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("RequiredRank")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("TargetName")
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<string>("RequiredRankTitle")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<bool>("TargetStaysDead")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Separator")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("TargetTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("TargetWorldObjectId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SpentItemId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TrailingCategory")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("SubId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("TrailingFlags")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<string>("TargetName")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<bool>("TrailingLocalized")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("TargetStaysDead")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TrailingRefId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TargetTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("TrailingToken")
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<uint?>("TargetWorldObjectId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("GoalId");
+                b.Property<uint>("TrailingCategory")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("MapId");
+                b.Property<string>("TrailingFlags")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.HasIndex("QuestDefinitionId");
+                b.Property<bool>("TrailingLocalized")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("QuestItemId");
+                b.Property<uint>("TrailingRefId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("RegionId");
+                b.Property<string>("TrailingToken")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.HasIndex("SpentItemId");
+                b.HasKey("GoalId");
 
-                    b.HasIndex("TargetTemplateId");
+                b.HasIndex("MapId");
 
-                    b.HasIndex("TargetWorldObjectId");
+                b.HasIndex("QuestDefinitionId");
 
-                    b.ToTable("QuestGoalDefinitions");
-                });
+                b.HasIndex("QuestItemId");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestLine", b =>
-                {
-                    b.Property<uint>("QuestLineId")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("RegionId");
 
-                    b.Property<uint>("FirstQuestId")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("SpentItemId");
 
-                    b.Property<uint>("LastQuestId")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("TargetTemplateId");
 
-                    b.Property<uint>("Magic")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("TargetWorldObjectId");
 
-                    b.Property<uint>("MapCategory")
-                        .HasColumnType("INTEGER");
+                b.ToTable("QuestGoalDefinitions");
+            });
 
-                    b.Property<uint>("MapRefId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestLine", b =>
+            {
+                b.Property<uint>("QuestLineId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
+                b.Property<uint>("FirstQuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("PrevQuestLineId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("LastQuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RegionCategory")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Magic")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RegionRefId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MapCategory")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Tier")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MapRefId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TitleCategory")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Name")
+                    .HasMaxLength(256)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("TitleRefId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("PrevQuestLineId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TrailerCategory")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RegionCategory")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("TrailerFlag")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RegionRefId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("QuestLineId");
+                b.Property<uint>("Tier")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("QuestLines");
-                });
+                b.Property<uint>("TitleCategory")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestLineReward", b =>
-                {
-                    b.Property<uint>("QuestLineId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TitleRefId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Pos")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TrailerCategory")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ItemTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("TrailerFlag")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("Optional")
-                        .HasColumnType("INTEGER");
+                b.HasKey("QuestLineId");
 
-                    b.Property<uint?>("Quantity")
-                        .HasColumnType("INTEGER");
+                b.ToTable("QuestLines");
+            });
 
-                    b.Property<uint>("RewardType")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestLineReward", b =>
+            {
+                b.Property<uint>("QuestLineId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("WirePos")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Pos")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("QuestLineId", "Pos");
+                b.Property<uint>("ItemTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("QuestLineRewards");
-                });
+                b.Property<bool>("Optional")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestRewardOption", b =>
-                {
-                    b.Property<uint>("QuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("Quantity")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Pos")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RewardType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ItemTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("WirePos")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("Level")
-                        .HasColumnType("INTEGER");
+                b.HasKey("QuestLineId", "Pos");
 
-                    b.Property<bool>("Optional")
-                        .HasColumnType("INTEGER");
+                b.ToTable("QuestLineRewards");
+            });
 
-                    b.Property<uint>("Quantity")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestRewardOption", b =>
+            {
+                b.Property<uint>("QuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("QuestId", "Pos");
+                b.Property<uint>("Pos")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("ItemTemplateId");
+                b.Property<uint>("ItemTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("QuestRewardOptions");
-                });
+                b.Property<ulong>("Level")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestTextRef", b =>
-                {
-                    b.Property<uint>("QuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("Optional")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Slot")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Quantity")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Category")
-                        .HasColumnType("INTEGER");
+                b.HasKey("QuestId", "Pos");
 
-                    b.Property<string>("Flags")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.HasIndex("ItemTemplateId");
 
-                    b.Property<bool>("IsLocalized")
-                        .HasColumnType("INTEGER");
+                b.ToTable("QuestRewardOptions");
+            });
 
-                    b.Property<uint>("RefId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestTextRef", b =>
+            {
+                b.Property<uint>("QuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("QuestId", "Slot");
+                b.Property<int>("Slot")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("QuestTextRefs");
-                });
+                b.Property<uint>("Category")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Realm", b =>
-                {
-                    b.Property<uint>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Flags")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<ushort>("ChatServerPort")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("IsLocalized")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ushort>("CsPlayerAgentPort")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RefId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("IpAddress")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.HasKey("QuestId", "Slot");
 
-                    b.Property<byte>("Language")
-                        .HasColumnType("INTEGER");
+                b.ToTable("QuestTextRefs");
+            });
 
-                    b.Property<DateTimeOffset?>("LastSeenUtc")
-                        .HasColumnType("TEXT");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Realm", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("LoadStatus")
-                        .HasColumnType("INTEGER");
+                b.Property<ushort>("ChatServerPort")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<ushort>("CsPlayerAgentPort")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("OnlineStatus")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("IpAddress")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<ushort>("Port")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Language")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ushort>("Type")
-                        .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset?>("LastSeenUtc")
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.Property<byte>("LoadStatus")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("Name")
-                        .IsUnique();
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.ToTable("Realms", t =>
-                        {
-                            t.HasCheckConstraint("CK_Realm_Language", "Language IN (0, 1, 2, 3, 4, 5, 6)");
+                b.Property<byte>("OnlineStatus")
+                    .HasColumnType("INTEGER");
 
-                            t.HasCheckConstraint("CK_Realm_LoadStatus", "LoadStatus IN (0, 1, 2, 3, 4)");
+                b.Property<ushort>("Port")
+                    .HasColumnType("INTEGER");
 
-                            t.HasCheckConstraint("CK_Realm_OnlineStatus", "OnlineStatus IN (0, 2)");
+                b.Property<ushort>("Type")
+                    .HasColumnType("INTEGER");
 
-                            t.HasCheckConstraint("CK_Realm_Type", "Type IN (0, 1, 256, 257, 1081)");
-                        });
-                });
+                b.HasKey("Id");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Recipe", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("Name")
+                    .IsUnique();
 
-                    b.Property<uint>("Header1")
-                        .HasColumnType("INTEGER");
+                b.ToTable("Realms", t =>
+                    {
+                        t.HasCheckConstraint("CK_Realm_Language", "Language IN (0, 1, 2, 3, 4, 5, 6)");
 
-                    b.Property<uint>("MidFlag")
-                        .HasColumnType("INTEGER");
+                        t.HasCheckConstraint("CK_Realm_LoadStatus", "LoadStatus IN (0, 1, 2, 3, 4)");
 
-                    b.Property<uint>("ProfessionId")
-                        .HasColumnType("INTEGER");
+                        t.HasCheckConstraint("CK_Realm_OnlineStatus", "OnlineStatus IN (0, 2)");
 
-                    b.Property<uint>("RequiredFeatId")
-                        .HasColumnType("INTEGER");
+                        t.HasCheckConstraint("CK_Realm_Type", "Type IN (0, 1, 256, 257, 1081)");
+                    });
+            });
 
-                    b.Property<uint?>("RequiredWorkshopFeatId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Recipe", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Tail")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Header1")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("TrailingFlag")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MidFlag")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.Property<uint>("ProfessionId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("Recipes");
-                });
+                b.Property<uint>("RequiredFeatId")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.RecipeItem", b =>
-                {
-                    b.Property<uint>("RecipeId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("RequiredWorkshopFeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Role")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Tail")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Position")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("TrailingFlag")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Flag")
-                        .HasColumnType("INTEGER");
+                b.HasKey("Id");
 
-                    b.Property<uint>("ItemId")
-                        .HasColumnType("INTEGER");
+                b.ToTable("Recipes");
+            });
 
-                    b.Property<uint>("Trailing")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.RecipeItem", b =>
+            {
+                b.Property<uint>("RecipeId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("RecipeId", "Role", "Position");
+                b.Property<byte>("Role")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("ItemId");
+                b.Property<int>("Position")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("RecipeItems", t =>
-                        {
-                            t.HasCheckConstraint("CK_RecipeItem_Role", "Role IN (0, 1)");
-                        });
-                });
+                b.Property<uint>("Flag")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.RespawnPoint", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ItemId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("AlwaysKnown")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Trailing")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("DiscoveryEffect")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.HasKey("RecipeId", "Role", "Position");
 
-                    b.Property<uint?>("DiscoveryRegionId")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("ItemId");
 
-                    b.Property<uint>("MapId")
-                        .HasColumnType("INTEGER");
+                b.ToTable("RecipeItems", t =>
+                    {
+                        t.HasCheckConstraint("CK_RecipeItem_Role", "Role IN (0, 1)");
+                    });
+            });
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.RespawnPoint", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("PositionX")
-                        .HasColumnType("REAL");
+                b.Property<bool>("AlwaysKnown")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("PositionY")
-                        .HasColumnType("REAL");
+                b.Property<string>("DiscoveryEffect")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<float>("PositionZ")
-                        .HasColumnType("REAL");
+                b.Property<uint?>("DiscoveryRegionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("RestorationLevel")
-                        .HasColumnType("REAL");
+                b.Property<uint>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("RotationW")
-                        .HasColumnType("REAL");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<float>("RotationX")
-                        .HasColumnType("REAL");
+                b.Property<float>("PositionX")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("RotationY")
-                        .HasColumnType("REAL");
+                b.Property<float>("PositionY")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("RotationZ")
-                        .HasColumnType("REAL");
+                b.Property<float>("PositionZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<bool>("Shady")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("RestorationLevel")
+                    .HasColumnType("REAL");
 
-                    b.HasKey("Id");
+                b.Property<float>("RotationW")
+                    .HasColumnType("REAL");
 
-                    b.HasIndex("DiscoveryRegionId");
+                b.Property<float>("RotationX")
+                    .HasColumnType("REAL");
 
-                    b.HasIndex("MapId");
+                b.Property<float>("RotationY")
+                    .HasColumnType("REAL");
 
-                    b.ToTable("RespawnPoints");
-                });
+                b.Property<float>("RotationZ")
+                    .HasColumnType("REAL");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.RotatingGreeting", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("Shady")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcTemplateId");
+                b.HasKey("Id");
 
-                    b.ToTable("RotatingGreetings");
-                });
+                b.HasIndex("DiscoveryRegionId");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Shop", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("MapId");
 
-                    b.Property<uint>("MaxSize")
-                        .HasColumnType("INTEGER");
+                b.ToTable("RespawnPoints");
+            });
 
-                    b.Property<string>("VendorName")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.RotatingGreeting", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcTemplateId");
+                b.HasKey("NpcTemplateId");
 
-                    b.ToTable("Shops");
-                });
+                b.ToTable("RotatingGreetings");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ShopItem", b =>
-                {
-                    b.Property<uint>("ShopId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Shop", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Pos")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MaxSize")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Count")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("VendorName")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("ItemTemplateId")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcTemplateId");
 
-                    b.Property<uint>("Stat356")
-                        .HasColumnType("INTEGER");
+                b.ToTable("Shops");
+            });
 
-                    b.Property<uint>("TailLevel")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ShopItem", b =>
+            {
+                b.Property<uint>("ShopId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("ShopId", "Pos");
+                b.Property<uint>("Pos")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("ItemTemplateId");
+                b.Property<uint>("Count")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("ShopItems");
-                });
+                b.Property<uint>("ItemTemplateId")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Spell", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Stat356")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("AreaRadius")
-                        .HasColumnType("REAL");
+                b.Property<uint>("TailLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ushort>("CastTime")
-                        .HasColumnType("INTEGER");
+                b.HasKey("ShopId", "Pos");
 
-                    b.Property<uint>("ChannelingIntervalMs")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("ItemTemplateId");
 
-                    b.Property<uint>("CriticalChanceHundredths")
-                        .HasColumnType("INTEGER");
+                b.ToTable("ShopItems");
+            });
 
-                    b.Property<uint>("CriticalDamageHundredths")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Spell", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(2048)
-                        .HasColumnType("TEXT");
+                b.Property<float>("AreaRadius")
+                    .HasColumnType("REAL");
 
-                    b.Property<int>("DotDelta")
-                        .HasColumnType("INTEGER");
+                b.Property<ushort>("CastTime")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("DotDeltaPerLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ChannelingIntervalMs")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("DotIntervalMs")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CriticalChanceHundredths")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("DotType")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CriticalDamageHundredths")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("DurationMs")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Description")
+                    .HasMaxLength(2048)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("EffectSpell")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("DotDelta")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GuiStackingLine")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("DotDeltaPerLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("GuiStackingOrder")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("DotIntervalMs")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Level")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("DotType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ushort>("ManaCost")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("DurationMs")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("ManaCostIsPercent")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EffectSpell")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<uint>("GuiStackingLine")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("Range")
-                        .HasColumnType("REAL");
+                b.Property<byte>("GuiStackingOrder")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RecastCentiseconds")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Level")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ScalingAttribute")
-                        .HasColumnType("INTEGER");
+                b.Property<ushort>("ManaCost")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SelfResurrectionPercent")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("ManaCostIsPercent")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SelfResurrectionSpell")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<float>("SplashDamage")
-                        .HasColumnType("REAL");
+                b.Property<float>("Range")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("SplashMaxTargets")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RecastCentiseconds")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("SplashRadius")
-                        .HasColumnType("REAL");
+                b.Property<uint>("ScalingAttribute")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("SummonIsCompanion")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SelfResurrectionPercent")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SummonPetBuff")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SelfResurrectionSpell")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SummonPointCost")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("SplashDamage")
+                    .HasColumnType("REAL");
 
-                    b.Property<string>("SummonSpawnHash")
-                        .HasMaxLength(16)
-                        .HasColumnType("TEXT");
+                b.Property<uint>("SplashMaxTargets")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.Property<float>("SplashRadius")
+                    .HasColumnType("REAL");
 
-                    b.ToTable("Spells");
-                });
+                b.Property<bool>("SummonIsCompanion")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellAreaEffect", b =>
-                {
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SummonPetBuff")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SummonPointCost")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("EffectSpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("SummonSpawnHash")
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint>("Kind")
-                        .HasColumnType("INTEGER");
+                b.HasKey("Id");
 
-                    b.Property<uint>("MaxTargets")
-                        .HasColumnType("INTEGER");
+                b.ToTable("Spells");
+            });
 
-                    b.Property<uint>("PeriodCentiseconds")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellAreaEffect", b =>
+            {
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RadiusMetres")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Repeats")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EffectSpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("SpellId", "Sequence");
+                b.Property<uint>("Kind")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("SpellAreaEffects");
-                });
+                b.Property<uint>("MaxTargets")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellAreaEffectCriterion", b =>
-                {
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("PeriodCentiseconds")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RadiusMetres")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Pos")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Repeats")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("CriterionId")
-                        .HasColumnType("INTEGER");
+                b.HasKey("SpellId", "Sequence");
 
-                    b.Property<uint>("Operator")
-                        .HasColumnType("INTEGER");
+                b.ToTable("SpellAreaEffects");
+            });
 
-                    b.Property<uint>("Value")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellAreaEffectCriterion", b =>
+            {
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("SpellId", "Sequence", "Pos");
+                b.Property<uint>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("SpellAreaEffectCriteria");
-                });
+                b.Property<uint>("Pos")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellEffect", b =>
-                {
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CriterionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Trigger")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Operator")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Value")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("Combat")
-                        .HasColumnType("INTEGER");
+                b.HasKey("SpellId", "Sequence", "Pos");
 
-                    b.Property<uint?>("DurationMs")
-                        .HasColumnType("INTEGER");
+                b.ToTable("SpellAreaEffectCriteria");
+            });
 
-                    b.Property<byte>("Kind")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellEffect", b =>
+            {
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("MaxDurationMs")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Trigger")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("TargetSpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Template")
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<bool>("Combat")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("SpellId", "Trigger", "Sequence");
+                b.Property<uint?>("DurationMs")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("SpellEffects", t =>
-                        {
-                            t.HasCheckConstraint("CK_SpellEffect_Kind", "Kind IN (0, 1)");
+                b.Property<byte>("Kind")
+                    .HasColumnType("INTEGER");
 
-                            t.HasCheckConstraint("CK_SpellEffect_Trigger", "Trigger IN (0, 1)");
-                        });
-                });
+                b.Property<uint?>("MaxDurationMs")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellProc", b =>
-                {
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TargetSpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Template")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint?>("ExcludedFeatId")
-                        .HasColumnType("INTEGER");
+                b.HasKey("SpellId", "Trigger", "Sequence");
 
-                    b.Property<uint>("Flags")
-                        .HasColumnType("INTEGER");
+                b.ToTable("SpellEffects", t =>
+                    {
+                        t.HasCheckConstraint("CK_SpellEffect_Kind", "Kind IN (0, 1)");
 
-                    b.Property<bool>("Getting")
-                        .HasColumnType("INTEGER");
+                        t.HasCheckConstraint("CK_SpellEffect_Trigger", "Trigger IN (0, 1)");
+                    });
+            });
 
-                    b.Property<int>("ProcsPerMinute")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellProc", b =>
+            {
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("RequiredFeatId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SelfSpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("ExcludedFeatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("TargetSpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Flags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Trigger")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("Getting")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("SpellId", "Sequence");
+                b.Property<int>("ProcsPerMinute")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("SpellProcs");
-                });
+                b.Property<uint?>("RequiredFeatId")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellSpellStatModifier", b =>
-                {
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SelfSpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TargetSpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("EffectKind")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Trigger")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("PercentHundredths")
-                        .HasColumnType("INTEGER");
+                b.HasKey("SpellId", "Sequence");
 
-                    b.Property<uint>("StatId")
-                        .HasColumnType("INTEGER");
+                b.ToTable("SpellProcs");
+            });
 
-                    b.Property<uint?>("TargetSpellId")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellSpellStatModifier", b =>
+            {
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("TargetSpellLineId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("Value")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EffectKind")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("SpellId", "Sequence");
+                b.Property<int?>("PercentHundredths")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("SpellSpellStatModifiers");
-                });
+                b.Property<uint>("StatId")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellSpellStatModifierCriterion", b =>
-                {
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TargetSpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TargetSpellLineId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Pos")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("Value")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("CriterionId")
-                        .HasColumnType("INTEGER");
+                b.HasKey("SpellId", "Sequence");
 
-                    b.Property<uint>("Operator")
-                        .HasColumnType("INTEGER");
+                b.ToTable("SpellSpellStatModifiers");
+            });
 
-                    b.Property<uint>("Value")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellSpellStatModifierCriterion", b =>
+            {
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("SpellId", "Sequence", "Pos");
+                b.Property<int>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("SpellSpellStatModifierCriteria");
-                });
+                b.Property<uint>("Pos")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellStatEffect", b =>
-                {
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CriterionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Operator")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Amount")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Value")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("EffectKind")
-                        .HasColumnType("INTEGER");
+                b.HasKey("SpellId", "Sequence", "Pos");
 
-                    b.Property<int?>("HighAmount")
-                        .HasColumnType("INTEGER");
+                b.ToTable("SpellSpellStatModifierCriteria");
+            });
 
-                    b.Property<uint?>("HighLevel")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellStatEffect", b =>
+            {
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("LowLevel")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("MaxAmount")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Amount")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("MaxHighAmount")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EffectKind")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("PeriodCentiseconds")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("HighAmount")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("SourceStatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("HighLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("StatId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("LowLevel")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("SpellId", "Sequence");
+                b.Property<int?>("MaxAmount")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("SpellStatEffects");
-                });
+                b.Property<int?>("MaxHighAmount")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellStatEffectCriterion", b =>
-                {
-                    b.Property<uint>("SpellId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("PeriodCentiseconds")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Sequence")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("SourceStatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Pos")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("StatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("CriterionId")
-                        .HasColumnType("INTEGER");
+                b.HasKey("SpellId", "Sequence");
 
-                    b.Property<uint>("Operator")
-                        .HasColumnType("INTEGER");
+                b.ToTable("SpellStatEffects");
+            });
 
-                    b.Property<uint>("Value")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellStatEffectCriterion", b =>
+            {
+                b.Property<uint>("SpellId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("SpellId", "Sequence", "Pos");
+                b.Property<uint>("Sequence")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("SpellStatEffectCriteria");
-                });
+                b.Property<uint>("Pos")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.StockPhrase", b =>
-                {
-                    b.Property<uint>("NpcTemplateId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("CriterionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Key")
-                        .HasMaxLength(32)
-                        .HasColumnType("TEXT");
+                b.Property<uint>("Operator")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Category")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Value")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Knubot")
-                        .HasColumnType("INTEGER");
+                b.HasKey("SpellId", "Sequence", "Pos");
 
-                    b.Property<uint>("RemoteFormatId")
-                        .HasColumnType("INTEGER");
+                b.ToTable("SpellStatEffectCriteria");
+            });
 
-                    b.HasKey("NpcTemplateId", "Key");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.StockPhrase", b =>
+            {
+                b.Property<uint>("NpcTemplateId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("StockPhrases");
-                });
+                b.Property<string>("Key")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.TradepostListing", b =>
-                {
-                    b.Property<uint>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Category")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("BankSlot")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Knubot")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("EntryFlags")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("RemoteFormatId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Handle")
-                        .HasColumnType("INTEGER");
+                b.HasKey("NpcTemplateId", "Key");
 
-                    b.Property<ulong>("InstanceField")
-                        .HasColumnType("INTEGER");
+                b.ToTable("StockPhrases");
+            });
 
-                    b.Property<uint>("ItemHandle")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.TradepostListing", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ItemHash")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("BankSlot")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ItemId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("EntryFlags")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("Price")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Handle")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Quantity")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("InstanceField")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("RealmId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ItemHandle")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<ulong>("SaleId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("ItemHash")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("SellerName")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<uint>("ItemId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Template")
-                        .HasColumnType("INTEGER");
+                b.Property<ulong>("Price")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Timestamp")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("Quantity")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.Property<uint>("RealmId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("ItemId");
+                b.Property<ulong>("SaleId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("Template");
+                b.Property<string>("SellerName")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.HasIndex("RealmId", "SaleId")
-                        .IsUnique();
+                b.Property<uint>("Template")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("TradepostListings");
-                });
+                b.Property<uint>("Timestamp")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.TravelDestination", b =>
-                {
-                    b.Property<uint>("FromNodeId")
-                        .HasColumnType("INTEGER");
+                b.HasKey("Id");
 
-                    b.Property<uint>("OptionId")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("ItemId");
 
-                    b.Property<float?>("ArrivalX")
-                        .HasColumnType("REAL");
+                b.HasIndex("Template");
 
-                    b.Property<float?>("ArrivalY")
-                        .HasColumnType("REAL");
+                b.HasIndex("RealmId", "SaleId")
+                    .IsUnique();
 
-                    b.Property<float?>("ArrivalZ")
-                        .HasColumnType("REAL");
+                b.ToTable("TradepostListings");
+            });
 
-                    b.Property<uint?>("Cost")
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.TravelDestination", b =>
+            {
+                b.Property<uint>("FromNodeId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("DelaySeconds")
-                        .HasColumnType("REAL");
+                b.Property<uint>("OptionId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("DestinationMapId")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("ArrivalX")
+                    .HasColumnType("REAL");
 
-                    b.Property<bool>("FromDialogueDirective")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("ArrivalY")
+                    .HasColumnType("REAL");
 
-                    b.Property<string>("NpcName")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<float?>("ArrivalZ")
+                    .HasColumnType("REAL");
 
-                    b.HasKey("FromNodeId", "OptionId");
+                b.Property<uint?>("Cost")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("DestinationMapId");
+                b.Property<float>("DelaySeconds")
+                    .HasColumnType("REAL");
 
-                    b.ToTable("TravelDestinations");
-                });
+                b.Property<uint>("DestinationMapId")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.WorldObject", b =>
-                {
-                    b.Property<uint>("Id")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("FromDialogueDirective")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("BoundsMaxX")
-                        .HasColumnType("REAL");
+                b.Property<string>("NpcName")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<float>("BoundsMaxY")
-                        .HasColumnType("REAL");
+                b.HasKey("FromNodeId", "OptionId");
 
-                    b.Property<float>("BoundsMaxZ")
-                        .HasColumnType("REAL");
+                b.HasIndex("DestinationMapId");
 
-                    b.Property<float>("BoundsMinX")
-                        .HasColumnType("REAL");
+                b.ToTable("TravelDestinations");
+            });
 
-                    b.Property<float>("BoundsMinY")
-                        .HasColumnType("REAL");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.WorldObject", b =>
+            {
+                b.Property<uint>("Id")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("BoundsMinZ")
-                        .HasColumnType("REAL");
+                b.Property<float>("BoundsMaxX")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint>("CarsGroup")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("BoundsMaxY")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("DestinationMapId")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("BoundsMaxZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("DestinationPlayfieldClass")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("BoundsMinX")
+                    .HasColumnType("REAL");
 
-                    b.Property<float?>("DestinationRotationW")
-                        .HasColumnType("REAL");
+                b.Property<float>("BoundsMinY")
+                    .HasColumnType("REAL");
 
-                    b.Property<float?>("DestinationRotationX")
-                        .HasColumnType("REAL");
+                b.Property<float>("BoundsMinZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<float?>("DestinationRotationY")
-                        .HasColumnType("REAL");
+                b.Property<uint>("CarsGroup")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("DestinationRotationZ")
-                        .HasColumnType("REAL");
+                b.Property<uint?>("DestinationMapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("DestinationX")
-                        .HasColumnType("REAL");
+                b.Property<uint?>("DestinationPlayfieldClass")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("DestinationY")
-                        .HasColumnType("REAL");
+                b.Property<float?>("DestinationRotationW")
+                    .HasColumnType("REAL");
 
-                    b.Property<float?>("DestinationZ")
-                        .HasColumnType("REAL");
+                b.Property<float?>("DestinationRotationX")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("DisplayCategory")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("DestinationRotationY")
+                    .HasColumnType("REAL");
 
-                    b.Property<string>("DisplayFlags")
-                        .HasMaxLength(16)
-                        .HasColumnType("TEXT");
+                b.Property<float?>("DestinationRotationZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("DisplayId")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("DestinationX")
+                    .HasColumnType("REAL");
 
-                    b.Property<byte?>("DisplayKind")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("DestinationY")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("DisplayKnubot")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("DestinationZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<string>("DisplayToken")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<uint?>("DisplayCategory")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("EffectDynelState")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("DisplayFlags")
+                    .HasMaxLength(16)
+                    .HasColumnType("TEXT");
 
-                    b.Property<uint?>("EffectQuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("DisplayId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("GateQuestId")
-                        .HasColumnType("INTEGER");
+                b.Property<byte?>("DisplayKind")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GeometryAssetId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("DisplayKnubot")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GeometryAssetType")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("DisplayToken")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<bool>("GeometryFlag")
-                        .HasColumnType("INTEGER");
+                b.Property<byte>("EffectDynelState")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("GeometryName")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
+                b.Property<uint?>("EffectQuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GeometryWord0")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("GateQuestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("GeometryWord1")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("GeometryAssetId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("InteractAction")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("GeometryAssetType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("Kdtree")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("GeometryFlag")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("MapId")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("GeometryName")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Name")
-                        .HasMaxLength(128)
-                        .HasColumnType("TEXT");
+                b.Property<uint>("GeometryWord0")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("ObjectId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("GeometryWord1")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("OpenSeconds")
-                        .HasColumnType("REAL");
+                b.Property<uint>("InteractAction")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float?>("OpeningSeconds")
-                        .HasColumnType("REAL");
+                b.Property<uint>("Kdtree")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint?>("PickupItemId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint>("MapId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("PositionX")
-                        .HasColumnType("REAL");
+                b.Property<string>("Name")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<float>("PositionY")
-                        .HasColumnType("REAL");
+                b.Property<uint>("ObjectId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("PositionZ")
-                        .HasColumnType("REAL");
+                b.Property<float?>("OpenSeconds")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("QuestItemEffect")
-                        .HasColumnType("INTEGER");
+                b.Property<float?>("OpeningSeconds")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("RotationW")
-                        .HasColumnType("REAL");
+                b.Property<uint?>("PickupItemId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<float>("RotationX")
-                        .HasColumnType("REAL");
+                b.Property<float>("PositionX")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("RotationY")
-                        .HasColumnType("REAL");
+                b.Property<float>("PositionY")
+                    .HasColumnType("REAL");
 
-                    b.Property<float>("RotationZ")
-                        .HasColumnType("REAL");
+                b.Property<float>("PositionZ")
+                    .HasColumnType("REAL");
 
-                    b.Property<bool?>("ShowPopupOnUse")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("QuestItemEffect")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<uint>("SubOpcode")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("RotationW")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("TemplateItemId")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("RotationX")
+                    .HasColumnType("REAL");
 
-                    b.Property<uint?>("WaypointType")
-                        .HasColumnType("INTEGER");
+                b.Property<float>("RotationY")
+                    .HasColumnType("REAL");
 
-                    b.HasKey("Id");
+                b.Property<float>("RotationZ")
+                    .HasColumnType("REAL");
 
-                    b.HasIndex("MapId");
+                b.Property<bool?>("ShowPopupOnUse")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("WorldObjects", t =>
-                        {
-                            t.HasCheckConstraint("CK_WorldObject_DisplayKind", "DisplayKind IN (0, 1, 2)");
-                        });
-                });
+                b.Property<uint>("SubOpcode")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.WorldObjectWord", b =>
-                {
-                    b.Property<uint>("WorldObjectId")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("TemplateItemId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte>("Kind")
-                        .HasColumnType("INTEGER");
+                b.Property<uint?>("WaypointType")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("INTEGER");
+                b.HasKey("Id");
 
-                    b.Property<uint>("Value")
-                        .HasColumnType("INTEGER");
+                b.HasIndex("MapId");
 
-                    b.HasKey("WorldObjectId", "Kind", "Ordinal");
+                b.ToTable("WorldObjects", t =>
+                    {
+                        t.HasCheckConstraint("CK_WorldObject_DisplayKind", "DisplayKind IN (0, 1, 2)");
+                    });
+            });
 
-                    b.ToTable("WorldObjectWords");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.WorldObjectWord", b =>
+            {
+                b.Property<uint>("WorldObjectId")
+                    .HasColumnType("INTEGER");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Ability", b =>
-                {
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "Key", b1 =>
-                        {
-                            b1.Property<uint>("AbilityId")
-                                .HasColumnType("INTEGER");
+                b.Property<byte>("Kind")
+                    .HasColumnType("INTEGER");
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key1");
+                b.Property<int>("Ordinal")
+                    .HasColumnType("INTEGER");
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key2");
+                b.Property<uint>("Value")
+                    .HasColumnType("INTEGER");
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key3");
+                b.HasKey("WorldObjectId", "Kind", "Ordinal");
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key4");
+                b.ToTable("WorldObjectWords");
+            });
 
-                            b1.HasKey("AbilityId");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Ability", b =>
+            {
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "Key", b1 =>
+                    {
+                        b1.Property<uint>("AbilityId")
+                            .HasColumnType("INTEGER");
 
-                            b1.ToTable("Abilities");
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key1");
 
-                            b1.WithOwner()
-                                .HasForeignKey("AbilityId");
-                        });
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key2");
 
-                    b.Navigation("Key")
-                        .IsRequired();
-                });
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key3");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.AccountClaim", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Account", "Account")
-                        .WithMany("Claims")
-                        .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key4");
 
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
-                        .WithMany()
-                        .HasForeignKey("ItemTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.HasKey("AbilityId");
 
-                    b.Navigation("Account");
+                        b1.ToTable("Abilities");
 
-                    b.Navigation("Item");
-                });
+                        b1.WithOwner()
+                            .HasForeignKey("AbilityId");
+                    });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Character", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Account", "Account")
-                        .WithMany("Characters")
-                        .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Key")
+                    .IsRequired();
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.RespawnPoint", "BindRespawnPoint")
-                        .WithMany()
-                        .HasForeignKey("BindRespawnPointId");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.AccountClaim", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Account", "Account")
+                    .WithMany("Claims")
+                    .HasForeignKey("AccountId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.Guild", "Guild")
-                        .WithMany("Members")
-                        .HasForeignKey("GuildId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
+                    .WithMany()
+                    .HasForeignKey("ItemTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
-                        .WithMany()
-                        .HasForeignKey("MapId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Navigation("Account");
 
-                    b.HasOne("Faolan.Core.Database.Tables.Realm", "Realm")
-                        .WithMany("Characters")
-                        .HasForeignKey("RealmId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Navigation("Item");
+            });
 
-                    b.Navigation("Account");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Character", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Account", "Account")
+                    .WithMany("Characters")
+                    .HasForeignKey("AccountId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("BindRespawnPoint");
+                b.HasOne("Faolan.Core.Database.Tables.RespawnPoint", "BindRespawnPoint")
+                    .WithMany()
+                    .HasForeignKey("BindRespawnPointId");
 
-                    b.Navigation("Guild");
+                b.HasOne("Faolan.Core.Database.Tables.Guild", "Guild")
+                    .WithMany("Members")
+                    .HasForeignKey("GuildId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("Map");
+                b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
+                    .WithMany()
+                    .HasForeignKey("MapId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("Realm");
-                });
+                b.HasOne("Faolan.Core.Database.Tables.Realm", "Realm")
+                    .WithMany("Characters")
+                    .HasForeignKey("RealmId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterAbility", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany()
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Account");
 
-                    b.Navigation("Character");
-                });
+                b.Navigation("BindRespawnPoint");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBody", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithOne("Body")
-                        .HasForeignKey("Faolan.Core.Database.Tables.CharacterBody", "CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Guild");
 
-                    b.Navigation("Character");
-                });
+                b.Navigation("Map");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBodyResource", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("BodyResources")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Realm");
+            });
 
-                    b.Navigation("Character");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterAbility", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany()
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBuff", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("Buffs")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
+            });
 
-                    b.Navigation("Character");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBody", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithOne("Body")
+                    .HasForeignKey("Faolan.Core.Database.Tables.CharacterBody", "CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterClientSettings", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithOne("ClientSettings")
-                        .HasForeignKey("Faolan.Core.Database.Tables.CharacterClientSettings", "CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
+            });
 
-                    b.Navigation("Character");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBodyResource", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("BodyResources")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterCombo", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany()
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
+            });
 
-                    b.Navigation("Character");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterBuff", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("Buffs")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFactionStanding", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany()
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.Faction", "Faction")
-                        .WithMany()
-                        .HasForeignKey("FactionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterClientSettings", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithOne("ClientSettings")
+                    .HasForeignKey("Faolan.Core.Database.Tables.CharacterClientSettings", "CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Character");
+                b.Navigation("Character");
+            });
 
-                    b.Navigation("Faction");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterCombo", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany()
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFeat", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("Feats")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.CharacterFeatSpec", "Spec")
-                        .WithMany()
-                        .HasForeignKey("CharacterId", "SpecIndex")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFactionStanding", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany()
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Character");
+                b.HasOne("Faolan.Core.Database.Tables.Faction", "Faction")
+                    .WithMany()
+                    .HasForeignKey("FactionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Spec");
-                });
+                b.Navigation("Character");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFeatSpec", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("FeatSpecs")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Faction");
+            });
 
-                    b.Navigation("Character");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFeat", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("Feats")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFriend", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany()
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.CharacterFeatSpec", "Spec")
+                    .WithMany()
+                    .HasForeignKey("CharacterId", "SpecIndex")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Friend")
-                        .WithMany()
-                        .HasForeignKey("FriendCharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
 
-                    b.Navigation("Character");
+                b.Navigation("Spec");
+            });
 
-                    b.Navigation("Friend");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFeatSpec", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("FeatSpecs")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterQuest", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("Quests")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
+            });
 
-                    b.Navigation("Character");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterFriend", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany()
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterQuestGoal", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany()
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Friend")
+                    .WithMany()
+                    .HasForeignKey("FriendCharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.QuestGoalDefinition", "QuestGoal")
-                        .WithMany()
-                        .HasForeignKey("GoalId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
 
-                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
-                        .WithMany()
-                        .HasForeignKey("QuestId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Friend");
+            });
 
-                    b.Navigation("Character");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterQuest", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("Quests")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Quest");
+                b.Navigation("Character");
+            });
 
-                    b.Navigation("QuestGoal");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterQuestGoal", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany()
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterRespawnPoint", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("RespawnPoints")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.QuestGoalDefinition", "QuestGoal")
+                    .WithMany()
+                    .HasForeignKey("GoalId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.RespawnPoint", "RespawnPoint")
-                        .WithMany()
-                        .HasForeignKey("RespawnPointId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
+                    .WithMany()
+                    .HasForeignKey("QuestId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Character");
+                b.Navigation("Character");
 
-                    b.Navigation("RespawnPoint");
-                });
+                b.Navigation("Quest");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterScaffoldPair", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("ScaffoldPairs")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("QuestGoal");
+            });
 
-                    b.Navigation("Character");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterRespawnPoint", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("RespawnPoints")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterShortcut", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("Shortcuts")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.RespawnPoint", "RespawnPoint")
+                    .WithMany()
+                    .HasForeignKey("RespawnPointId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Character");
-                });
+                b.Navigation("Character");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterSkill", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("Skills")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("RespawnPoint");
+            });
 
-                    b.Navigation("Character");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterScaffoldPair", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("ScaffoldPairs")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterSpell", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("Spells")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
-                        .WithMany()
-                        .HasForeignKey("SpellId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterShortcut", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("Shortcuts")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Character");
+                b.Navigation("Character");
+            });
 
-                    b.Navigation("Spell");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterSkill", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("Skills")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterStat", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany()
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
+            });
 
-                    b.Navigation("Character");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterSpell", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("Spells")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterTag", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("Tags")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
+                    .WithMany()
+                    .HasForeignKey("SpellId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Character");
-                });
+                b.Navigation("Character");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterToken", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
-                        .WithMany("Tokens")
-                        .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Spell");
+            });
 
-                    b.Navigation("Character");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterStat", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany()
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ClassAbility", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Ability", "Ability")
-                        .WithMany()
-                        .HasForeignKey("AbilityId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
+            });
 
-                    b.Navigation("Ability");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterTag", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("Tags")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ClassCombo", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Combo", "Combo")
-                        .WithMany()
-                        .HasForeignKey("ComboId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Character");
+            });
 
-                    b.Navigation("Combo");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.CharacterToken", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "Character")
+                    .WithMany("Tokens")
+                    .HasForeignKey("CharacterId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ClassSpell", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
-                        .WithMany()
-                        .HasForeignKey("SpellId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Navigation("Character");
+            });
 
-                    b.Navigation("Spell");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ClassAbility", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Ability", "Ability")
+                    .WithMany()
+                    .HasForeignKey("AbilityId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationEdge", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.ConversationNode", "From")
-                        .WithMany("OutgoingEdges")
-                        .HasForeignKey("FromNodeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Ability");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "GrantQuest")
-                        .WithMany()
-                        .HasForeignKey("GrantQuestId")
-                        .OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ClassCombo", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Combo", "Combo")
+                    .WithMany()
+                    .HasForeignKey("ComboId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.ConversationNode", "To")
-                        .WithMany()
-                        .HasForeignKey("ToNodeId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
+                b.Navigation("Combo");
+            });
 
-                    b.Navigation("From");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ClassSpell", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
+                    .WithMany()
+                    .HasForeignKey("SpellId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("GrantQuest");
+                b.Navigation("Spell");
+            });
 
-                    b.Navigation("To");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationEdge", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.ConversationNode", "From")
+                    .WithMany("OutgoingEdges")
+                    .HasForeignKey("FromNodeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationEntry", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.QuestGoalDefinition", "ConditionGoal")
-                        .WithMany()
-                        .HasForeignKey("ConditionGoalId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "GrantQuest")
+                    .WithMany()
+                    .HasForeignKey("GrantQuestId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("Faolan.Core.Database.Tables.ConversationNode", "Node")
-                        .WithMany()
-                        .HasForeignKey("NodeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.ConversationNode", "To")
+                    .WithMany()
+                    .HasForeignKey("ToNodeId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Navigation("From");
 
-                    b.HasOne("Faolan.Core.Database.Tables.WorldObject", "TriggerWorldObject")
-                        .WithMany()
-                        .HasForeignKey("TriggerWorldObjectId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.Navigation("GrantQuest");
 
-                    b.Navigation("ConditionGoal");
+                b.Navigation("To");
+            });
 
-                    b.Navigation("Node");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationEntry", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.QuestGoalDefinition", "ConditionGoal")
+                    .WithMany()
+                    .HasForeignKey("ConditionGoalId")
+                    .OnDelete(DeleteBehavior.Cascade);
 
-                    b.Navigation("NpcTemplate");
+                b.HasOne("Faolan.Core.Database.Tables.ConversationNode", "Node")
+                    .WithMany()
+                    .HasForeignKey("NodeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("TriggerWorldObject");
-                });
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationNode", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.WorldObject", "TriggerWorldObject")
+                    .WithMany()
+                    .HasForeignKey("TriggerWorldObjectId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("NpcTemplate");
-                });
+                b.Navigation("ConditionGoal");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionRequirement", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Node");
 
-                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
-                        .WithMany()
-                        .HasForeignKey("QuestId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcTemplate");
 
-                    b.Navigation("NpcTemplate");
+                b.Navigation("TriggerWorldObject");
+            });
 
-                    b.Navigation("Quest");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationNode", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionWithdrawal", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
-                        .WithMany()
-                        .HasForeignKey("QuestId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionRequirement", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("NpcTemplate");
+                b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
+                    .WithMany()
+                    .HasForeignKey("QuestId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Quest");
-                });
+                b.Navigation("NpcTemplate");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationPacket", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.ConversationNode", "Node")
-                        .WithMany("Packets")
-                        .HasForeignKey("ConversationNodeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Quest");
+            });
 
-                    b.Navigation("Node");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionWithdrawal", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationScreen", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.ConversationPacket", "Packet")
-                        .WithMany("Screens")
-                        .HasForeignKey("ConversationNodeId", "PacketSequence")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
+                    .WithMany()
+                    .HasForeignKey("QuestId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "Key", b1 =>
-                        {
-                            b1.Property<uint>("ConversationScreenConversationNodeId")
-                                .HasColumnType("INTEGER");
+                b.Navigation("NpcTemplate");
 
-                            b1.Property<int>("ConversationScreenPacketSequence")
-                                .HasColumnType("INTEGER");
+                b.Navigation("Quest");
+            });
 
-                            b1.Property<int>("ConversationScreenSequence")
-                                .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationPacket", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.ConversationNode", "Node")
+                    .WithMany("Packets")
+                    .HasForeignKey("ConversationNodeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key1");
+                b.Navigation("Node");
+            });
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key2");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationScreen", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.ConversationPacket", "Packet")
+                    .WithMany("Screens")
+                    .HasForeignKey("ConversationNodeId", "PacketSequence")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key3");
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "Key", b1 =>
+                    {
+                        b1.Property<uint>("ConversationScreenConversationNodeId")
+                            .HasColumnType("INTEGER");
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key4");
+                        b1.Property<int>("ConversationScreenPacketSequence")
+                            .HasColumnType("INTEGER");
 
-                            b1.HasKey("ConversationScreenConversationNodeId", "ConversationScreenPacketSequence", "ConversationScreenSequence");
+                        b1.Property<int>("ConversationScreenSequence")
+                            .HasColumnType("INTEGER");
 
-                            b1.ToTable("ConversationScreens");
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key1");
 
-                            b1.WithOwner()
-                                .HasForeignKey("ConversationScreenConversationNodeId", "ConversationScreenPacketSequence", "ConversationScreenSequence");
-                        });
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key2");
 
-                    b.Navigation("Key")
-                        .IsRequired();
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key3");
 
-                    b.Navigation("Packet");
-                });
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key4");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationScreenParameter", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.ConversationScreen", "Screen")
-                        .WithMany("Parameters")
-                        .HasForeignKey("ConversationNodeId", "PacketSequence", "ScreenSequence")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.HasKey("ConversationScreenConversationNodeId", "ConversationScreenPacketSequence", "ConversationScreenSequence");
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "ContentKey", b1 =>
-                        {
-                            b1.Property<uint>("ConversationScreenParameterConversationNodeId")
-                                .HasColumnType("INTEGER");
+                        b1.ToTable("ConversationScreens");
 
-                            b1.Property<int>("ConversationScreenParameterPacketSequence")
-                                .HasColumnType("INTEGER");
+                        b1.WithOwner()
+                            .HasForeignKey("ConversationScreenConversationNodeId", "ConversationScreenPacketSequence", "ConversationScreenSequence");
+                    });
 
-                            b1.Property<int>("ConversationScreenParameterScreenSequence")
-                                .HasColumnType("INTEGER");
+                b.Navigation("Key")
+                    .IsRequired();
 
-                            b1.Property<int>("ConversationScreenParameterSequence")
-                                .HasColumnType("INTEGER");
+                b.Navigation("Packet");
+            });
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("ContentKey1");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationScreenParameter", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.ConversationScreen", "Screen")
+                    .WithMany("Parameters")
+                    .HasForeignKey("ConversationNodeId", "PacketSequence", "ScreenSequence")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("ContentKey2");
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "ContentKey", b1 =>
+                    {
+                        b1.Property<uint>("ConversationScreenParameterConversationNodeId")
+                            .HasColumnType("INTEGER");
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("ContentKey3");
+                        b1.Property<int>("ConversationScreenParameterPacketSequence")
+                            .HasColumnType("INTEGER");
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("ContentKey4");
+                        b1.Property<int>("ConversationScreenParameterScreenSequence")
+                            .HasColumnType("INTEGER");
 
-                            b1.HasKey("ConversationScreenParameterConversationNodeId", "ConversationScreenParameterPacketSequence", "ConversationScreenParameterScreenSequence", "ConversationScreenParameterSequence");
+                        b1.Property<int>("ConversationScreenParameterSequence")
+                            .HasColumnType("INTEGER");
 
-                            b1.ToTable("ConversationScreenParameters");
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("ContentKey1");
 
-                            b1.WithOwner()
-                                .HasForeignKey("ConversationScreenParameterConversationNodeId", "ConversationScreenParameterPacketSequence", "ConversationScreenParameterScreenSequence", "ConversationScreenParameterSequence");
-                        });
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("ContentKey2");
 
-                    b.Navigation("ContentKey")
-                        .IsRequired();
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("ContentKey3");
 
-                    b.Navigation("Screen");
-                });
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("ContentKey4");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleVisualStep", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.DestructibleType", "DestructibleType")
-                        .WithMany("Steps")
-                        .HasForeignKey("GeometryAssetId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.HasKey("ConversationScreenParameterConversationNodeId", "ConversationScreenParameterPacketSequence", "ConversationScreenParameterScreenSequence", "ConversationScreenParameterSequence");
 
-                    b.Navigation("DestructibleType");
-                });
+                        b1.ToTable("ConversationScreenParameters");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FactionKillAward", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Faction", "VictimFaction")
-                        .WithMany("KillAwards")
-                        .HasForeignKey("VictimFactionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.WithOwner()
+                            .HasForeignKey("ConversationScreenParameterConversationNodeId", "ConversationScreenParameterPacketSequence", "ConversationScreenParameterScreenSequence", "ConversationScreenParameterSequence");
+                    });
 
-                    b.Navigation("VictimFaction");
-                });
+                b.Navigation("ContentKey")
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityFinisher", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.FatalityGroup", "Group")
-                        .WithMany("Finishers")
-                        .HasForeignKey("GroupId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Screen");
+            });
 
-                    b.Navigation("Group");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleVisualStep", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.DestructibleType", "DestructibleType")
+                    .WithMany("Steps")
+                    .HasForeignKey("GeometryAssetId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatComboAttackModifier", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
-                        .WithMany()
-                        .HasForeignKey("FeatId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("DestructibleType");
+            });
 
-                    b.Navigation("Feat");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FactionKillAward", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Faction", "VictimFaction")
+                    .WithMany("KillAwards")
+                    .HasForeignKey("VictimFactionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatComboModifier", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
-                        .WithMany()
-                        .HasForeignKey("FeatId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("VictimFaction");
+            });
 
-                    b.Navigation("Feat");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityFinisher", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.FatalityGroup", "Group")
+                    .WithMany("Finishers")
+                    .HasForeignKey("GroupId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatEffect", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
-                        .WithMany()
-                        .HasForeignKey("FeatId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Group");
+            });
 
-                    b.Navigation("Feat");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatComboAttackModifier", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
+                    .WithMany()
+                    .HasForeignKey("FeatId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatPerkCost", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.FeatClassEntry", "Entry")
-                        .WithMany()
-                        .HasForeignKey("FeatClassEntryId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Feat");
+            });
 
-                    b.Navigation("Entry");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatComboModifier", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
+                    .WithMany()
+                    .HasForeignKey("FeatId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatPrereq", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.FeatIdMap", "Feat")
-                        .WithMany()
-                        .HasForeignKey("WireFeatId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Feat");
+            });
 
-                    b.Navigation("Feat");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatEffect", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
+                    .WithMany()
+                    .HasForeignKey("FeatId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatProc", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
-                        .WithMany()
-                        .HasForeignKey("FeatId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Feat");
+            });
 
-                    b.Navigation("Feat");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatPerkCost", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.FeatClassEntry", "Entry")
+                    .WithMany()
+                    .HasForeignKey("FeatClassEntryId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellGrant", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
-                        .WithMany()
-                        .HasForeignKey("FeatId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Entry");
+            });
 
-                    b.Navigation("Feat");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatPrereq", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.FeatIdMap", "Feat")
+                    .WithMany()
+                    .HasForeignKey("WireFeatId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellModifier", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
-                        .WithMany()
-                        .HasForeignKey("FeatId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Feat");
+            });
 
-                    b.Navigation("Feat");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatProc", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
+                    .WithMany()
+                    .HasForeignKey("FeatId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellStatModifier", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
-                        .WithMany()
-                        .HasForeignKey("FeatId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Feat");
+            });
 
-                    b.Navigation("Feat");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellGrant", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
+                    .WithMany()
+                    .HasForeignKey("FeatId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Guild", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Realm", "Realm")
-                        .WithMany()
-                        .HasForeignKey("RealmId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Feat");
+            });
 
-                    b.Navigation("Realm");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellModifier", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
+                    .WithMany()
+                    .HasForeignKey("FeatId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Item", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Spell", "OnUseSpellDefinition")
-                        .WithMany()
-                        .HasForeignKey("OnUseSpell");
+                b.Navigation("Feat");
+            });
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "Key", b1 =>
-                        {
-                            b1.Property<uint>("ItemId")
-                                .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FeatSpellStatModifier", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
+                    .WithMany()
+                    .HasForeignKey("FeatId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key1");
+                b.Navigation("Feat");
+            });
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key2");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Guild", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Realm", "Realm")
+                    .WithMany()
+                    .HasForeignKey("RealmId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key3");
+                b.Navigation("Realm");
+            });
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("Key4");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Item", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Spell", "OnUseSpellDefinition")
+                    .WithMany()
+                    .HasForeignKey("OnUseSpell");
 
-                            b1.HasKey("ItemId");
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "Key", b1 =>
+                    {
+                        b1.Property<uint>("ItemId")
+                            .HasColumnType("INTEGER");
 
-                            b1.ToTable("Items");
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key1");
 
-                            b1.WithOwner()
-                                .HasForeignKey("ItemId");
-                        });
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key2");
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "PairKey", b1 =>
-                        {
-                            b1.Property<uint>("ItemId")
-                                .HasColumnType("INTEGER");
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key3");
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("PairKey1");
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("Key4");
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("PairKey2");
+                        b1.HasKey("ItemId");
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("PairKey3");
+                        b1.ToTable("Items");
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("PairKey4");
+                        b1.WithOwner()
+                            .HasForeignKey("ItemId");
+                    });
 
-                            b1.HasKey("ItemId");
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "PairKey", b1 =>
+                    {
+                        b1.Property<uint>("ItemId")
+                            .HasColumnType("INTEGER");
 
-                            b1.ToTable("Items");
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("PairKey1");
 
-                            b1.WithOwner()
-                                .HasForeignKey("ItemId");
-                        });
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("PairKey2");
 
-                    b.Navigation("Key")
-                        .IsRequired();
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("PairKey3");
 
-                    b.Navigation("OnUseSpellDefinition");
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("PairKey4");
 
-                    b.Navigation("PairKey")
-                        .IsRequired();
-                });
+                        b1.HasKey("ItemId");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ItemInstance", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Character", "OwnerCharacter")
-                        .WithMany("Items")
-                        .HasForeignKey("OwnerCharacterId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        b1.ToTable("Items");
 
-                    b.HasOne("Faolan.Core.Database.Tables.Guild", "OwnerGuild")
-                        .WithMany()
-                        .HasForeignKey("OwnerGuildId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        b1.WithOwner()
+                            .HasForeignKey("ItemId");
+                    });
 
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Template")
-                        .WithMany()
-                        .HasForeignKey("TemplateId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Navigation("Key")
+                    .IsRequired();
 
-                    b.Navigation("OwnerCharacter");
+                b.Navigation("OnUseSpellDefinition");
 
-                    b.Navigation("OwnerGuild");
+                b.Navigation("PairKey")
+                    .IsRequired();
+            });
 
-                    b.Navigation("Template");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ItemInstance", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Character", "OwnerCharacter")
+                    .WithMany("Items")
+                    .HasForeignKey("OwnerCharacterId")
+                    .OnDelete(DeleteBehavior.Cascade);
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ItemInstanceSocket", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Gem")
-                        .WithMany()
-                        .HasForeignKey("GemItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.Guild", "OwnerGuild")
+                    .WithMany()
+                    .HasForeignKey("OwnerGuildId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Faolan.Core.Database.Tables.ItemInstance", "ItemInstance")
-                        .WithMany("Sockets")
-                        .HasForeignKey("ItemInstanceId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Template")
+                    .WithMany()
+                    .HasForeignKey("TemplateId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("Gem");
+                b.Navigation("OwnerCharacter");
 
-                    b.Navigation("ItemInstance");
-                });
+                b.Navigation("OwnerGuild");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ItemStatModifier", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
-                        .WithMany("StatModifiers")
-                        .HasForeignKey("ItemId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Template");
+            });
 
-                    b.Navigation("Item");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ItemInstanceSocket", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Gem")
+                    .WithMany()
+                    .HasForeignKey("GemItemId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Mail", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Realm", "Realm")
-                        .WithMany()
-                        .HasForeignKey("RealmId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.ItemInstance", "ItemInstance")
+                    .WithMany("Sockets")
+                    .HasForeignKey("ItemInstanceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Realm");
-                });
+                b.Navigation("Gem");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MailAttachment", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.ItemInstance", "Escrowed")
-                        .WithMany()
-                        .HasForeignKey("EscrowedInstanceId");
+                b.Navigation("ItemInstance");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.Mail", "Mail")
-                        .WithMany("Attachments")
-                        .HasForeignKey("MailId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ItemStatModifier", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
+                    .WithMany("StatModifiers")
+                    .HasForeignKey("ItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
-                        .WithMany()
-                        .HasForeignKey("Template")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Navigation("Item");
+            });
 
-                    b.Navigation("Escrowed");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Mail", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Realm", "Realm")
+                    .WithMany()
+                    .HasForeignKey("RealmId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Item");
+                b.Navigation("Realm");
+            });
 
-                    b.Navigation("Mail");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MailAttachment", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.ItemInstance", "Escrowed")
+                    .WithMany()
+                    .HasForeignKey("EscrowedInstanceId");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Map", b =>
-                {
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "TravelConfirmKey", b1 =>
-                        {
-                            b1.Property<uint>("MapId")
-                                .HasColumnType("INTEGER");
+                b.HasOne("Faolan.Core.Database.Tables.Mail", "Mail")
+                    .WithMany("Attachments")
+                    .HasForeignKey("MailId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TravelConfirmKey1");
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
+                    .WithMany()
+                    .HasForeignKey("Template")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TravelConfirmKey2");
+                b.Navigation("Escrowed");
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TravelConfirmKey3");
+                b.Navigation("Item");
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TravelConfirmKey4");
+                b.Navigation("Mail");
+            });
 
-                            b1.HasKey("MapId");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Map", b =>
+            {
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "TravelConfirmKey", b1 =>
+                    {
+                        b1.Property<uint>("MapId")
+                            .HasColumnType("INTEGER");
 
-                            b1.ToTable("Maps");
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TravelConfirmKey1");
 
-                            b1.WithOwner()
-                                .HasForeignKey("MapId");
-                        });
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TravelConfirmKey2");
 
-                    b.Navigation("TravelConfirmKey")
-                        .IsRequired();
-                });
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TravelConfirmKey3");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MapHazard", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.MapRegion", "Region")
-                        .WithOne("Hazard")
-                        .HasForeignKey("Faolan.Core.Database.Tables.MapHazard", "RegionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TravelConfirmKey4");
 
-                    b.Navigation("Region");
-                });
+                        b1.HasKey("MapId");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MapLootEntry", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
-                        .WithMany("LootEntries")
-                        .HasForeignKey("MapId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.ToTable("Maps");
 
-                    b.Navigation("Map");
-                });
+                        b1.WithOwner()
+                            .HasForeignKey("MapId");
+                    });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MapRegion", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
-                        .WithMany()
-                        .HasForeignKey("MapId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("TravelConfirmKey")
+                    .IsRequired();
+            });
 
-                    b.Navigation("Map");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MapHazard", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.MapRegion", "Region")
+                    .WithOne("Hazard")
+                    .HasForeignKey("Faolan.Core.Database.Tables.MapHazard", "RegionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MapRegionVertex", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.MapRegion", "Region")
-                        .WithMany("Vertices")
-                        .HasForeignKey("RegionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Region");
+            });
 
-                    b.Navigation("Region");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MapLootEntry", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
+                    .WithMany("LootEntries")
+                    .HasForeignKey("MapId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MonsterMovement", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.MovementSet", "CombatMovementSet")
-                        .WithMany()
-                        .HasForeignKey("CombatMovementSetId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Map");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.MovementSet", "IdleMovementSet")
-                        .WithMany()
-                        .HasForeignKey("IdleMovementSetId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MapRegion", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
+                    .WithMany()
+                    .HasForeignKey("MapId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("CombatMovementSet");
+                b.Navigation("Map");
+            });
 
-                    b.Navigation("IdleMovementSet");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MapRegionVertex", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.MapRegion", "Region")
+                    .WithMany("Vertices")
+                    .HasForeignKey("RegionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Mount", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
-                        .WithMany()
-                        .HasForeignKey("Id")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Region");
+            });
 
-                    b.Navigation("Spell");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MonsterMovement", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.MovementSet", "CombatMovementSet")
+                    .WithMany()
+                    .HasForeignKey("CombatMovementSetId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MountCreature", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Mount", "Mount")
-                        .WithMany()
-                        .HasForeignKey("MountId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.MovementSet", "IdleMovementSet")
+                    .WithMany()
+                    .HasForeignKey("IdleMovementSetId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Mount");
-                });
+                b.Navigation("CombatMovementSet");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcAmbientAnimation", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany("AmbientAnimations")
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("IdleMovementSet");
+            });
 
-                    b.Navigation("NpcTemplate");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Mount", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
+                    .WithMany()
+                    .HasForeignKey("Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcAmbush", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.QuestGoalDefinition", "Goal")
-                        .WithMany()
-                        .HasForeignKey("GoalId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Spell");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
-                        .WithMany()
-                        .HasForeignKey("MapId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MountCreature", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Mount", "Mount")
+                    .WithMany()
+                    .HasForeignKey("MountId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Mount");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "QuestDefinition")
-                        .WithMany()
-                        .HasForeignKey("QuestDefinitionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcAmbientAnimation", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany("AmbientAnimations")
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Goal");
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.Navigation("Map");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcAmbush", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.QuestGoalDefinition", "Goal")
+                    .WithMany()
+                    .HasForeignKey("GoalId")
+                    .OnDelete(DeleteBehavior.Cascade);
 
-                    b.Navigation("NpcTemplate");
+                b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
+                    .WithMany()
+                    .HasForeignKey("MapId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("QuestDefinition");
-                });
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatter", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany("Chatter")
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "QuestDefinition")
+                    .WithMany()
+                    .HasForeignKey("QuestDefinitionId")
+                    .OnDelete(DeleteBehavior.Cascade);
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "FormatKey", b1 =>
-                        {
-                            b1.Property<uint>("NpcChatterNpcTemplateId")
-                                .HasColumnType("INTEGER");
+                b.HasOne("Faolan.Core.Database.Tables.WorldObject", "TriggerWorldObject")
+                    .WithMany()
+                    .HasForeignKey("TriggerWorldObjectId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                            b1.Property<string>("NpcChatterChannel")
-                                .HasColumnType("TEXT");
+                b.Navigation("Goal");
 
-                            b1.Property<uint>("NpcChatterSayInChat")
-                                .HasColumnType("INTEGER");
+                b.Navigation("Map");
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("FormatKey1");
+                b.Navigation("NpcTemplate");
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("FormatKey2");
+                b.Navigation("QuestDefinition");
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("FormatKey3");
+                b.Navigation("TriggerWorldObject");
+            });
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("FormatKey4");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatter", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany("Chatter")
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.HasKey("NpcChatterNpcTemplateId", "NpcChatterChannel", "NpcChatterSayInChat");
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "FormatKey", b1 =>
+                    {
+                        b1.Property<uint>("NpcChatterNpcTemplateId")
+                            .HasColumnType("INTEGER");
 
-                            b1.ToTable("NpcChatter");
+                        b1.Property<string>("NpcChatterChannel")
+                            .HasColumnType("TEXT");
 
-                            b1.WithOwner()
-                                .HasForeignKey("NpcChatterNpcTemplateId", "NpcChatterChannel", "NpcChatterSayInChat");
-                        });
+                        b1.Property<uint>("NpcChatterSayInChat")
+                            .HasColumnType("INTEGER");
 
-                    b.Navigation("FormatKey")
-                        .IsRequired();
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("FormatKey1");
 
-                    b.Navigation("NpcTemplate");
-                });
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("FormatKey2");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatterParameter", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcChatter", "Chatter")
-                        .WithMany("Parameters")
-                        .HasForeignKey("NpcTemplateId", "Channel", "SayInChat")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("FormatKey3");
 
-                    b.Navigation("Chatter");
-                });
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("FormatKey4");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcEncounter", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "BossNpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("BossNpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.HasKey("NpcChatterNpcTemplateId", "NpcChatterChannel", "NpcChatterSayInChat");
 
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "LureNpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("LureNpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.ToTable("NpcChatter");
 
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
-                        .WithMany()
-                        .HasForeignKey("MapId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.WithOwner()
+                            .HasForeignKey("NpcChatterNpcTemplateId", "NpcChatterChannel", "NpcChatterSayInChat");
+                    });
 
-                    b.Navigation("BossNpcTemplate");
+                b.Navigation("FormatKey")
+                    .IsRequired();
 
-                    b.Navigation("LureNpcTemplate");
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.Navigation("Map");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatterParameter", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcChatter", "Chatter")
+                    .WithMany("Parameters")
+                    .HasForeignKey("NpcTemplateId", "Channel", "SayInChat")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcEquipment", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany("Equipment")
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Chatter");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
-                        .WithMany()
-                        .HasForeignKey("Template")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcEncounter", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "BossNpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("BossNpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Item");
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "LureNpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("LureNpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("NpcTemplate");
-                });
+                b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
+                    .WithMany()
+                    .HasForeignKey("MapId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcFollowPair", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "FollowerTemplate")
-                        .WithMany("Follows")
-                        .HasForeignKey("FollowerTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("BossNpcTemplate");
 
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "LeaderTemplate")
-                        .WithMany()
-                        .HasForeignKey("LeaderTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("LureNpcTemplate");
 
-                    b.Navigation("FollowerTemplate");
+                b.Navigation("Map");
+            });
 
-                    b.Navigation("LeaderTemplate");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcEquipment", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany("Equipment")
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcMorph", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany("Morphs")
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
+                    .WithMany()
+                    .HasForeignKey("Template")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("NpcTemplate");
-                });
+                b.Navigation("Item");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcQuestDrop", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
-                        .WithMany()
-                        .HasForeignKey("ItemTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcFollowPair", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "FollowerTemplate")
+                    .WithMany("Follows")
+                    .HasForeignKey("FollowerTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Item");
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "LeaderTemplate")
+                    .WithMany()
+                    .HasForeignKey("LeaderTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("NpcTemplate");
-                });
+                b.Navigation("FollowerTemplate");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcScriptEvent", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("LeaderTemplate");
+            });
 
-                    b.Navigation("NpcTemplate");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcMorph", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany("Morphs")
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawn", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
-                        .WithMany("NpcSpawns")
-                        .HasForeignKey("MapId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.NpcSpawnArea", "NpcSpawnArea")
-                        .WithMany()
-                        .HasForeignKey("NpcSpawnAreaId")
-                        .OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcQuestDrop", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
+                    .WithMany()
+                    .HasForeignKey("ItemTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany("Spawns")
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "ShowFromQuest")
-                        .WithMany()
-                        .HasForeignKey("ShowFromQuestId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.Navigation("Item");
 
-                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "ShowWhileQuest")
-                        .WithMany()
-                        .HasForeignKey("ShowWhileQuestId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.Navigation("Map");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcScriptEvent", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("NpcSpawnArea");
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.Navigation("NpcTemplate");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawn", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
+                    .WithMany("NpcSpawns")
+                    .HasForeignKey("MapId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("ShowFromQuest");
+                b.HasOne("Faolan.Core.Database.Tables.NpcSpawnArea", "NpcSpawnArea")
+                    .WithMany()
+                    .HasForeignKey("NpcSpawnAreaId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("ShowWhileQuest");
-                });
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany("Spawns")
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnArea", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
-                        .WithMany()
-                        .HasForeignKey("MapId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "ShowFromQuest")
+                    .WithMany()
+                    .HasForeignKey("ShowFromQuestId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "ShowWhileQuest")
+                    .WithMany()
+                    .HasForeignKey("ShowWhileQuestId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("Map");
+                b.Navigation("Map");
 
-                    b.Navigation("NpcTemplate");
-                });
+                b.Navigation("NpcSpawnArea");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnAreaPoint", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcSpawnArea", "Area")
-                        .WithMany("Points")
-                        .HasForeignKey("NpcSpawnAreaId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcTemplate");
 
-                    b.Navigation("Area");
-                });
+                b.Navigation("ShowFromQuest");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnEquipment", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcSpawn", "NpcSpawn")
-                        .WithMany("Equipment")
-                        .HasForeignKey("NpcSpawnId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("ShowWhileQuest");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
-                        .WithMany()
-                        .HasForeignKey("Template")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnArea", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
+                    .WithMany()
+                    .HasForeignKey("MapId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("Item");
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("NpcSpawn");
-                });
+                b.Navigation("Map");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnMorph", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcSpawn", "NpcSpawn")
-                        .WithMany("Morphs")
-                        .HasForeignKey("NpcSpawnId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.Navigation("NpcSpawn");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnAreaPoint", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcSpawnArea", "Area")
+                    .WithMany("Points")
+                    .HasForeignKey("NpcSpawnAreaId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpell", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany("Spells")
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .IsRequired();
+                b.Navigation("Area");
+            });
 
-                    b.Navigation("NpcTemplate");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnEquipment", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcSpawn", "NpcSpawn")
+                    .WithMany("Equipment")
+                    .HasForeignKey("NpcSpawnId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcStatCore", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithOne("StatCore")
-                        .HasForeignKey("Faolan.Core.Database.Tables.NpcStatCore", "NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
+                    .WithMany()
+                    .HasForeignKey("Template")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("NpcTemplate");
-                });
+                b.Navigation("Item");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNode", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcSpawn", "NpcSpawn")
-                        .WithMany("PatrolNodes")
-                        .HasForeignKey("NpcSpawnId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcSpawn");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.PatrolNode", "Parent")
-                        .WithMany("Children")
-                        .HasForeignKey("NpcSpawnId", "ParentPath")
-                        .OnDelete(DeleteBehavior.NoAction);
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnMorph", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcSpawn", "NpcSpawn")
+                    .WithMany("Morphs")
+                    .HasForeignKey("NpcSpawnId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("NpcSpawn");
+                b.Navigation("NpcSpawn");
+            });
 
-                    b.Navigation("Parent");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpell", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany("Spells")
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNodeWaypoint", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.PatrolNode", "PatrolNode")
-                        .WithMany("Waypoints")
-                        .HasForeignKey("NpcSpawnId", "OrdinalPath")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.Navigation("PatrolNode");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcStatCore", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithOne("StatCore")
+                    .HasForeignKey("Faolan.Core.Database.Tables.NpcStatCore", "NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNodeWord", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.PatrolNode", "PatrolNode")
-                        .WithMany("Words")
-                        .HasForeignKey("NpcSpawnId", "OrdinalPath")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.Navigation("PatrolNode");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNode", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcSpawn", "NpcSpawn")
+                    .WithMany("PatrolNodes")
+                    .HasForeignKey("NpcSpawnId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestDefinition", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
-                        .WithMany()
-                        .HasForeignKey("MapId");
+                b.HasOne("Faolan.Core.Database.Tables.PatrolNode", "Parent")
+                    .WithMany("Children")
+                    .HasForeignKey("NpcSpawnId", "ParentPath")
+                    .OnDelete(DeleteBehavior.NoAction);
 
-                    b.HasOne("Faolan.Core.Database.Tables.QuestLine", "Line")
-                        .WithMany("Quests")
-                        .HasForeignKey("QuestLineId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcSpawn");
 
-                    b.Navigation("Line");
+                b.Navigation("Parent");
+            });
 
-                    b.Navigation("Map");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNodeWaypoint", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.PatrolNode", "PatrolNode")
+                    .WithMany("Waypoints")
+                    .HasForeignKey("NpcSpawnId", "OrdinalPath")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestGoalDefinition", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
-                        .WithMany()
-                        .HasForeignKey("MapId");
+                b.Navigation("PatrolNode");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
-                        .WithMany("Goals")
-                        .HasForeignKey("QuestDefinitionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNodeWord", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.PatrolNode", "PatrolNode")
+                    .WithMany("Words")
+                    .HasForeignKey("NpcSpawnId", "OrdinalPath")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "QuestItem")
-                        .WithMany()
-                        .HasForeignKey("QuestItemId");
+                b.Navigation("PatrolNode");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.MapRegion", "Region")
-                        .WithMany()
-                        .HasForeignKey("RegionId");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestDefinition", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
+                    .WithMany()
+                    .HasForeignKey("MapId");
 
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "SpentItem")
-                        .WithMany()
-                        .HasForeignKey("SpentItemId");
+                b.HasOne("Faolan.Core.Database.Tables.QuestLine", "Line")
+                    .WithMany("Quests")
+                    .HasForeignKey("QuestLineId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "TargetTemplate")
-                        .WithMany()
-                        .HasForeignKey("TargetTemplateId");
+                b.Navigation("Line");
 
-                    b.HasOne("Faolan.Core.Database.Tables.WorldObject", "TargetWorldObject")
-                        .WithMany()
-                        .HasForeignKey("TargetWorldObjectId");
+                b.Navigation("Map");
+            });
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "ObjectiveKey", b1 =>
-                        {
-                            b1.Property<uint>("QuestGoalDefinitionGoalId")
-                                .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestGoalDefinition", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
+                    .WithMany()
+                    .HasForeignKey("MapId");
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("ObjectiveKey1");
+                b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
+                    .WithMany("Goals")
+                    .HasForeignKey("QuestDefinitionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("ObjectiveKey2");
+                b.HasOne("Faolan.Core.Database.Tables.Item", "QuestItem")
+                    .WithMany()
+                    .HasForeignKey("QuestItemId");
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("ObjectiveKey3");
+                b.HasOne("Faolan.Core.Database.Tables.MapRegion", "Region")
+                    .WithMany()
+                    .HasForeignKey("RegionId");
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("ObjectiveKey4");
+                b.HasOne("Faolan.Core.Database.Tables.Item", "SpentItem")
+                    .WithMany()
+                    .HasForeignKey("SpentItemId");
 
-                            b1.HasKey("QuestGoalDefinitionGoalId");
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "TargetTemplate")
+                    .WithMany()
+                    .HasForeignKey("TargetTemplateId");
 
-                            b1.ToTable("QuestGoalDefinitions");
+                b.HasOne("Faolan.Core.Database.Tables.WorldObject", "TargetWorldObject")
+                    .WithMany()
+                    .HasForeignKey("TargetWorldObjectId");
 
-                            b1.WithOwner()
-                                .HasForeignKey("QuestGoalDefinitionGoalId");
-                        });
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "ObjectiveKey", b1 =>
+                    {
+                        b1.Property<uint>("QuestGoalDefinitionGoalId")
+                            .HasColumnType("INTEGER");
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "TrailingKey", b1 =>
-                        {
-                            b1.Property<uint>("QuestGoalDefinitionGoalId")
-                                .HasColumnType("INTEGER");
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("ObjectiveKey1");
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TrailingKey1");
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("ObjectiveKey2");
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TrailingKey2");
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("ObjectiveKey3");
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TrailingKey3");
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("ObjectiveKey4");
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TrailingKey4");
+                        b1.HasKey("QuestGoalDefinitionGoalId");
 
-                            b1.HasKey("QuestGoalDefinitionGoalId");
+                        b1.ToTable("QuestGoalDefinitions");
 
-                            b1.ToTable("QuestGoalDefinitions");
+                        b1.WithOwner()
+                            .HasForeignKey("QuestGoalDefinitionGoalId");
+                    });
 
-                            b1.WithOwner()
-                                .HasForeignKey("QuestGoalDefinitionGoalId");
-                        });
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "TrailingKey", b1 =>
+                    {
+                        b1.Property<uint>("QuestGoalDefinitionGoalId")
+                            .HasColumnType("INTEGER");
 
-                    b.Navigation("Map");
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TrailingKey1");
 
-                    b.Navigation("ObjectiveKey")
-                        .IsRequired();
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TrailingKey2");
 
-                    b.Navigation("Quest");
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TrailingKey3");
 
-                    b.Navigation("QuestItem");
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TrailingKey4");
 
-                    b.Navigation("Region");
+                        b1.HasKey("QuestGoalDefinitionGoalId");
 
-                    b.Navigation("SpentItem");
+                        b1.ToTable("QuestGoalDefinitions");
 
-                    b.Navigation("TargetTemplate");
+                        b1.WithOwner()
+                            .HasForeignKey("QuestGoalDefinitionGoalId");
+                    });
 
-                    b.Navigation("TargetWorldObject");
+                b.Navigation("Map");
 
-                    b.Navigation("TrailingKey")
-                        .IsRequired();
-                });
+                b.Navigation("ObjectiveKey")
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestLine", b =>
-                {
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "MapKey", b1 =>
-                        {
-                            b1.Property<uint>("QuestLineId")
-                                .HasColumnType("INTEGER");
+                b.Navigation("Quest");
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("MapKey1");
+                b.Navigation("QuestItem");
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("MapKey2");
+                b.Navigation("Region");
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("MapKey3");
+                b.Navigation("SpentItem");
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("MapKey4");
+                b.Navigation("TargetTemplate");
 
-                            b1.HasKey("QuestLineId");
+                b.Navigation("TargetWorldObject");
 
-                            b1.ToTable("QuestLines");
+                b.Navigation("TrailingKey")
+                    .IsRequired();
+            });
 
-                            b1.WithOwner()
-                                .HasForeignKey("QuestLineId");
-                        });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestLine", b =>
+            {
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "MapKey", b1 =>
+                    {
+                        b1.Property<uint>("QuestLineId")
+                            .HasColumnType("INTEGER");
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "RegionKey", b1 =>
-                        {
-                            b1.Property<uint>("QuestLineId")
-                                .HasColumnType("INTEGER");
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("MapKey1");
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("RegionKey1");
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("MapKey2");
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("RegionKey2");
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("MapKey3");
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("RegionKey3");
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("MapKey4");
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("RegionKey4");
+                        b1.HasKey("QuestLineId");
 
-                            b1.HasKey("QuestLineId");
+                        b1.ToTable("QuestLines");
 
-                            b1.ToTable("QuestLines");
+                        b1.WithOwner()
+                            .HasForeignKey("QuestLineId");
+                    });
 
-                            b1.WithOwner()
-                                .HasForeignKey("QuestLineId");
-                        });
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "RegionKey", b1 =>
+                    {
+                        b1.Property<uint>("QuestLineId")
+                            .HasColumnType("INTEGER");
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "TitleKey", b1 =>
-                        {
-                            b1.Property<uint>("QuestLineId")
-                                .HasColumnType("INTEGER");
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("RegionKey1");
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TitleKey1");
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("RegionKey2");
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TitleKey2");
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("RegionKey3");
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TitleKey3");
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("RegionKey4");
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("TitleKey4");
+                        b1.HasKey("QuestLineId");
 
-                            b1.HasKey("QuestLineId");
+                        b1.ToTable("QuestLines");
 
-                            b1.ToTable("QuestLines");
+                        b1.WithOwner()
+                            .HasForeignKey("QuestLineId");
+                    });
 
-                            b1.WithOwner()
-                                .HasForeignKey("QuestLineId");
-                        });
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "TitleKey", b1 =>
+                    {
+                        b1.Property<uint>("QuestLineId")
+                            .HasColumnType("INTEGER");
 
-                    b.Navigation("MapKey")
-                        .IsRequired();
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TitleKey1");
 
-                    b.Navigation("RegionKey")
-                        .IsRequired();
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TitleKey2");
 
-                    b.Navigation("TitleKey")
-                        .IsRequired();
-                });
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TitleKey3");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestLineReward", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.QuestLine", "Line")
-                        .WithMany("Rewards")
-                        .HasForeignKey("QuestLineId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("TitleKey4");
 
-                    b.Navigation("Line");
-                });
+                        b1.HasKey("QuestLineId");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestRewardOption", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
-                        .WithMany()
-                        .HasForeignKey("ItemTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.ToTable("QuestLines");
 
-                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
-                        .WithMany("Rewards")
-                        .HasForeignKey("QuestId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.WithOwner()
+                            .HasForeignKey("QuestLineId");
+                    });
 
-                    b.Navigation("Item");
+                b.Navigation("MapKey")
+                    .IsRequired();
 
-                    b.Navigation("Quest");
-                });
+                b.Navigation("RegionKey")
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestTextRef", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
-                        .WithMany("TextRefs")
-                        .HasForeignKey("QuestId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("TitleKey")
+                    .IsRequired();
+            });
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "KeyText", b1 =>
-                        {
-                            b1.Property<uint>("QuestTextRefQuestId")
-                                .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestLineReward", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.QuestLine", "Line")
+                    .WithMany("Rewards")
+                    .HasForeignKey("QuestLineId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<int>("QuestTextRefSlot")
-                                .HasColumnType("INTEGER");
+                b.Navigation("Line");
+            });
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("KeyText1");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestRewardOption", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
+                    .WithMany()
+                    .HasForeignKey("ItemTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("KeyText2");
+                b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
+                    .WithMany("Rewards")
+                    .HasForeignKey("QuestId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("KeyText3");
+                b.Navigation("Item");
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("KeyText4");
+                b.Navigation("Quest");
+            });
 
-                            b1.HasKey("QuestTextRefQuestId", "QuestTextRefSlot");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestTextRef", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
+                    .WithMany("TextRefs")
+                    .HasForeignKey("QuestId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.ToTable("QuestTextRefs");
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "KeyText", b1 =>
+                    {
+                        b1.Property<uint>("QuestTextRefQuestId")
+                            .HasColumnType("INTEGER");
 
-                            b1.WithOwner()
-                                .HasForeignKey("QuestTextRefQuestId", "QuestTextRefSlot");
-                        });
+                        b1.Property<int>("QuestTextRefSlot")
+                            .HasColumnType("INTEGER");
 
-                    b.Navigation("KeyText")
-                        .IsRequired();
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("KeyText1");
 
-                    b.Navigation("Quest");
-                });
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("KeyText2");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.RecipeItem", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
-                        .WithMany()
-                        .HasForeignKey("ItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("KeyText3");
 
-                    b.HasOne("Faolan.Core.Database.Tables.Recipe", "Recipe")
-                        .WithMany("Items")
-                        .HasForeignKey("RecipeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("KeyText4");
 
-                    b.Navigation("Item");
+                        b1.HasKey("QuestTextRefQuestId", "QuestTextRefSlot");
 
-                    b.Navigation("Recipe");
-                });
+                        b1.ToTable("QuestTextRefs");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.RespawnPoint", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.MapRegion", "DiscoveryRegion")
-                        .WithMany()
-                        .HasForeignKey("DiscoveryRegionId");
+                        b1.WithOwner()
+                            .HasForeignKey("QuestTextRefQuestId", "QuestTextRefSlot");
+                    });
 
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
-                        .WithMany("RespawnPoints")
-                        .HasForeignKey("MapId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("KeyText")
+                    .IsRequired();
 
-                    b.Navigation("DiscoveryRegion");
+                b.Navigation("Quest");
+            });
 
-                    b.Navigation("Map");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.RecipeItem", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
+                    .WithMany()
+                    .HasForeignKey("ItemId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.RotatingGreeting", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.Recipe", "Recipe")
+                    .WithMany("Items")
+                    .HasForeignKey("RecipeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("NpcTemplate");
-                });
+                b.Navigation("Item");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Shop", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithOne("Shop")
-                        .HasForeignKey("Faolan.Core.Database.Tables.Shop", "NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Navigation("Recipe");
+            });
 
-                    b.Navigation("NpcTemplate");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.RespawnPoint", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.MapRegion", "DiscoveryRegion")
+                    .WithMany()
+                    .HasForeignKey("DiscoveryRegionId");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ShopItem", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
-                        .WithMany()
-                        .HasForeignKey("ItemTemplateId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
+                    .WithMany("RespawnPoints")
+                    .HasForeignKey("MapId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("Faolan.Core.Database.Tables.Shop", "Shop")
-                        .WithMany("Items")
-                        .HasForeignKey("ShopId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("DiscoveryRegion");
 
-                    b.Navigation("Item");
+                b.Navigation("Map");
+            });
 
-                    b.Navigation("Shop");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.RotatingGreeting", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellAreaEffect", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
-                        .WithMany()
-                        .HasForeignKey("SpellId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.Navigation("Spell");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Shop", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithOne("Shop")
+                    .HasForeignKey("Faolan.Core.Database.Tables.Shop", "NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellAreaEffectCriterion", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.SpellAreaEffect", "Effect")
-                        .WithMany()
-                        .HasForeignKey("SpellId", "Sequence")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.Navigation("Effect");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ShopItem", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
+                    .WithMany()
+                    .HasForeignKey("ItemTemplateId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellEffect", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
-                        .WithMany()
-                        .HasForeignKey("SpellId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("Faolan.Core.Database.Tables.Shop", "Shop")
+                    .WithMany("Items")
+                    .HasForeignKey("ShopId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Spell");
-                });
+                b.Navigation("Item");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellProc", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
-                        .WithMany()
-                        .HasForeignKey("SpellId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Shop");
+            });
 
-                    b.Navigation("Spell");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellAreaEffect", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
+                    .WithMany()
+                    .HasForeignKey("SpellId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellSpellStatModifier", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
-                        .WithMany()
-                        .HasForeignKey("SpellId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Spell");
+            });
 
-                    b.Navigation("Spell");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellAreaEffectCriterion", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.SpellAreaEffect", "Effect")
+                    .WithMany()
+                    .HasForeignKey("SpellId", "Sequence")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellSpellStatModifierCriterion", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.SpellSpellStatModifier", "Modifier")
-                        .WithMany()
-                        .HasForeignKey("SpellId", "Sequence")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Effect");
+            });
 
-                    b.Navigation("Modifier");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellEffect", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
+                    .WithMany()
+                    .HasForeignKey("SpellId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellStatEffect", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
-                        .WithMany()
-                        .HasForeignKey("SpellId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Spell");
+            });
 
-                    b.Navigation("Spell");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellProc", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
+                    .WithMany()
+                    .HasForeignKey("SpellId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellStatEffectCriterion", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.SpellStatEffect", "Effect")
-                        .WithMany()
-                        .HasForeignKey("SpellId", "Sequence")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Spell");
+            });
 
-                    b.Navigation("Effect");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellSpellStatModifier", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
+                    .WithMany()
+                    .HasForeignKey("SpellId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.StockPhrase", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
-                        .WithMany()
-                        .HasForeignKey("NpcTemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Spell");
+            });
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "FormatKey", b1 =>
-                        {
-                            b1.Property<uint>("StockPhraseNpcTemplateId")
-                                .HasColumnType("INTEGER");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellSpellStatModifierCriterion", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.SpellSpellStatModifier", "Modifier")
+                    .WithMany()
+                    .HasForeignKey("SpellId", "Sequence")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<string>("StockPhraseKey")
-                                .HasColumnType("TEXT");
+                b.Navigation("Modifier");
+            });
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("FormatKey1");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellStatEffect", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
+                    .WithMany()
+                    .HasForeignKey("SpellId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("FormatKey2");
+                b.Navigation("Spell");
+            });
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("FormatKey3");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.SpellStatEffectCriterion", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.SpellStatEffect", "Effect")
+                    .WithMany()
+                    .HasForeignKey("SpellId", "Sequence")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("FormatKey4");
+                b.Navigation("Effect");
+            });
 
-                            b1.HasKey("StockPhraseNpcTemplateId", "StockPhraseKey");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.StockPhrase", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                    .WithMany()
+                    .HasForeignKey("NpcTemplateId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.ToTable("StockPhrases");
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "FormatKey", b1 =>
+                    {
+                        b1.Property<uint>("StockPhraseNpcTemplateId")
+                            .HasColumnType("INTEGER");
 
-                            b1.WithOwner()
-                                .HasForeignKey("StockPhraseNpcTemplateId", "StockPhraseKey");
-                        });
+                        b1.Property<string>("StockPhraseKey")
+                            .HasColumnType("TEXT");
 
-                    b.Navigation("FormatKey")
-                        .IsRequired();
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("FormatKey1");
 
-                    b.Navigation("NpcTemplate");
-                });
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("FormatKey2");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.TradepostListing", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
-                        .WithMany()
-                        .HasForeignKey("ItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("FormatKey3");
 
-                    b.HasOne("Faolan.Core.Database.Tables.Realm", "Realm")
-                        .WithMany()
-                        .HasForeignKey("RealmId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("FormatKey4");
 
-                    b.HasOne("Faolan.Core.Database.Tables.Item", "TemplateItem")
-                        .WithMany()
-                        .HasForeignKey("Template")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        b1.HasKey("StockPhraseNpcTemplateId", "StockPhraseKey");
 
-                    b.Navigation("Item");
+                        b1.ToTable("StockPhrases");
 
-                    b.Navigation("Realm");
+                        b1.WithOwner()
+                            .HasForeignKey("StockPhraseNpcTemplateId", "StockPhraseKey");
+                    });
 
-                    b.Navigation("TemplateItem");
-                });
+                b.Navigation("FormatKey")
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.TravelDestination", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "DestinationMap")
-                        .WithMany()
-                        .HasForeignKey("DestinationMapId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("NpcTemplate");
+            });
 
-                    b.HasOne("Faolan.Core.Database.Tables.ConversationNode", "FromNode")
-                        .WithMany()
-                        .HasForeignKey("FromNodeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("Faolan.Core.Database.Tables.TradepostListing", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Item", "Item")
+                    .WithMany()
+                    .HasForeignKey("ItemId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("DestinationMap");
+                b.HasOne("Faolan.Core.Database.Tables.Realm", "Realm")
+                    .WithMany()
+                    .HasForeignKey("RealmId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("FromNode");
-                });
+                b.HasOne("Faolan.Core.Database.Tables.Item", "TemplateItem")
+                    .WithMany()
+                    .HasForeignKey("Template")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.WorldObject", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
-                        .WithMany("Objects")
-                        .HasForeignKey("MapId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Item");
 
-                    b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "DisplayKey", b1 =>
-                        {
-                            b1.Property<uint>("WorldObjectId")
-                                .HasColumnType("INTEGER");
+                b.Navigation("Realm");
 
-                            b1.Property<uint>("Key1")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("DisplayKey1");
+                b.Navigation("TemplateItem");
+            });
 
-                            b1.Property<uint>("Key2")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("DisplayKey2");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.TravelDestination", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Map", "DestinationMap")
+                    .WithMany()
+                    .HasForeignKey("DestinationMapId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key3")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("DisplayKey3");
+                b.HasOne("Faolan.Core.Database.Tables.ConversationNode", "FromNode")
+                    .WithMany()
+                    .HasForeignKey("FromNodeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.Property<uint>("Key4")
-                                .HasColumnType("INTEGER")
-                                .HasColumnName("DisplayKey4");
+                b.Navigation("DestinationMap");
 
-                            b1.HasKey("WorldObjectId");
+                b.Navigation("FromNode");
+            });
 
-                            b1.ToTable("WorldObjects");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.WorldObject", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
+                    .WithMany("Objects")
+                    .HasForeignKey("MapId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                            b1.WithOwner()
-                                .HasForeignKey("WorldObjectId");
-                        });
+                b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "DisplayKey", b1 =>
+                    {
+                        b1.Property<uint>("WorldObjectId")
+                            .HasColumnType("INTEGER");
 
-                    b.Navigation("DisplayKey")
-                        .IsRequired();
+                        b1.Property<uint>("Key1")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("DisplayKey1");
 
-                    b.Navigation("Map");
-                });
+                        b1.Property<uint>("Key2")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("DisplayKey2");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.WorldObjectWord", b =>
-                {
-                    b.HasOne("Faolan.Core.Database.Tables.WorldObject", "WorldObject")
-                        .WithMany("Words")
-                        .HasForeignKey("WorldObjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        b1.Property<uint>("Key3")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("DisplayKey3");
 
-                    b.Navigation("WorldObject");
-                });
+                        b1.Property<uint>("Key4")
+                            .HasColumnType("INTEGER")
+                            .HasColumnName("DisplayKey4");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Account", b =>
-                {
-                    b.Navigation("Characters");
+                        b1.HasKey("WorldObjectId");
 
-                    b.Navigation("Claims");
-                });
+                        b1.ToTable("WorldObjects");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Character", b =>
-                {
-                    b.Navigation("Body");
+                        b1.WithOwner()
+                            .HasForeignKey("WorldObjectId");
+                    });
 
-                    b.Navigation("BodyResources");
+                b.Navigation("DisplayKey")
+                    .IsRequired();
 
-                    b.Navigation("Buffs");
+                b.Navigation("Map");
+            });
 
-                    b.Navigation("ClientSettings");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.WorldObjectWord", b =>
+            {
+                b.HasOne("Faolan.Core.Database.Tables.WorldObject", "WorldObject")
+                    .WithMany("Words")
+                    .HasForeignKey("WorldObjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("FeatSpecs");
+                b.Navigation("WorldObject");
+            });
 
-                    b.Navigation("Feats");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Account", b =>
+            {
+                b.Navigation("Characters");
 
-                    b.Navigation("Items");
+                b.Navigation("Claims");
+            });
 
-                    b.Navigation("Quests");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Character", b =>
+            {
+                b.Navigation("Body");
 
-                    b.Navigation("RespawnPoints");
+                b.Navigation("BodyResources");
 
-                    b.Navigation("ScaffoldPairs");
+                b.Navigation("Buffs");
 
-                    b.Navigation("Shortcuts");
+                b.Navigation("ClientSettings");
 
-                    b.Navigation("Skills");
+                b.Navigation("FeatSpecs");
 
-                    b.Navigation("Spells");
+                b.Navigation("Feats");
 
-                    b.Navigation("Tags");
+                b.Navigation("Items");
 
-                    b.Navigation("Tokens");
-                });
+                b.Navigation("Quests");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationNode", b =>
-                {
-                    b.Navigation("OutgoingEdges");
+                b.Navigation("RespawnPoints");
 
-                    b.Navigation("Packets");
-                });
+                b.Navigation("ScaffoldPairs");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationPacket", b =>
-                {
-                    b.Navigation("Screens");
-                });
+                b.Navigation("Shortcuts");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationScreen", b =>
-                {
-                    b.Navigation("Parameters");
-                });
+                b.Navigation("Skills");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleType", b =>
-                {
-                    b.Navigation("Steps");
-                });
+                b.Navigation("Spells");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Faction", b =>
-                {
-                    b.Navigation("KillAwards");
-                });
+                b.Navigation("Tags");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityGroup", b =>
-                {
-                    b.Navigation("Finishers");
-                });
+                b.Navigation("Tokens");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Guild", b =>
-                {
-                    b.Navigation("Members");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationNode", b =>
+            {
+                b.Navigation("OutgoingEdges");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Item", b =>
-                {
-                    b.Navigation("StatModifiers");
-                });
+                b.Navigation("Packets");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.ItemInstance", b =>
-                {
-                    b.Navigation("Sockets");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationPacket", b =>
+            {
+                b.Navigation("Screens");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Mail", b =>
-                {
-                    b.Navigation("Attachments");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationScreen", b =>
+            {
+                b.Navigation("Parameters");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Map", b =>
-                {
-                    b.Navigation("LootEntries");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.DestructibleType", b =>
+            {
+                b.Navigation("Steps");
+            });
 
-                    b.Navigation("NpcSpawns");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Faction", b =>
+            {
+                b.Navigation("KillAwards");
+            });
 
-                    b.Navigation("Objects");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.FatalityGroup", b =>
+            {
+                b.Navigation("Finishers");
+            });
 
-                    b.Navigation("RespawnPoints");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Guild", b =>
+            {
+                b.Navigation("Members");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.MapRegion", b =>
-                {
-                    b.Navigation("Hazard");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Item", b =>
+            {
+                b.Navigation("StatModifiers");
+            });
 
-                    b.Navigation("Vertices");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.ItemInstance", b =>
+            {
+                b.Navigation("Sockets");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatter", b =>
-                {
-                    b.Navigation("Parameters");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Mail", b =>
+            {
+                b.Navigation("Attachments");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawn", b =>
-                {
-                    b.Navigation("Equipment");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Map", b =>
+            {
+                b.Navigation("LootEntries");
 
-                    b.Navigation("Morphs");
+                b.Navigation("NpcSpawns");
 
-                    b.Navigation("PatrolNodes");
-                });
+                b.Navigation("Objects");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnArea", b =>
-                {
-                    b.Navigation("Points");
-                });
+                b.Navigation("RespawnPoints");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.NpcTemplate", b =>
-                {
-                    b.Navigation("AmbientAnimations");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.MapRegion", b =>
+            {
+                b.Navigation("Hazard");
 
-                    b.Navigation("Chatter");
+                b.Navigation("Vertices");
+            });
 
-                    b.Navigation("Equipment");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatter", b =>
+            {
+                b.Navigation("Parameters");
+            });
 
-                    b.Navigation("Follows");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawn", b =>
+            {
+                b.Navigation("Equipment");
 
-                    b.Navigation("Morphs");
+                b.Navigation("Morphs");
 
-                    b.Navigation("Shop");
+                b.Navigation("PatrolNodes");
+            });
 
-                    b.Navigation("Spawns");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcSpawnArea", b =>
+            {
+                b.Navigation("Points");
+            });
 
-                    b.Navigation("Spells");
+        modelBuilder.Entity("Faolan.Core.Database.Tables.NpcTemplate", b =>
+            {
+                b.Navigation("AmbientAnimations");
 
-                    b.Navigation("StatCore");
-                });
+                b.Navigation("Chatter");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNode", b =>
-                {
-                    b.Navigation("Children");
+                b.Navigation("Equipment");
 
-                    b.Navigation("Waypoints");
+                b.Navigation("Follows");
 
-                    b.Navigation("Words");
-                });
+                b.Navigation("Morphs");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestDefinition", b =>
-                {
-                    b.Navigation("Goals");
+                b.Navigation("Shop");
 
-                    b.Navigation("Rewards");
+                b.Navigation("Spawns");
 
-                    b.Navigation("TextRefs");
-                });
+                b.Navigation("Spells");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.QuestLine", b =>
-                {
-                    b.Navigation("Quests");
+                b.Navigation("StatCore");
+            });
 
-                    b.Navigation("Rewards");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.PatrolNode", b =>
+            {
+                b.Navigation("Children");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Realm", b =>
-                {
-                    b.Navigation("Characters");
-                });
+                b.Navigation("Waypoints");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Recipe", b =>
-                {
-                    b.Navigation("Items");
-                });
+                b.Navigation("Words");
+            });
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.Shop", b =>
-                {
-                    b.Navigation("Items");
-                });
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestDefinition", b =>
+            {
+                b.Navigation("Goals");
 
-            modelBuilder.Entity("Faolan.Core.Database.Tables.WorldObject", b =>
-                {
-                    b.Navigation("Words");
-                });
+                b.Navigation("Rewards");
+
+                b.Navigation("TextRefs");
+            });
+
+        modelBuilder.Entity("Faolan.Core.Database.Tables.QuestLine", b =>
+            {
+                b.Navigation("Quests");
+
+                b.Navigation("Rewards");
+            });
+
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Realm", b =>
+            {
+                b.Navigation("Characters");
+            });
+
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Recipe", b =>
+            {
+                b.Navigation("Items");
+            });
+
+        modelBuilder.Entity("Faolan.Core.Database.Tables.Shop", b =>
+            {
+                b.Navigation("Items");
+            });
+
+        modelBuilder.Entity("Faolan.Core.Database.Tables.WorldObject", b =>
+            {
+                b.Navigation("Words");
+            });
 #pragma warning restore 612, 618
-        }
     }
 }
