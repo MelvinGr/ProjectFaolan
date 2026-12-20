@@ -10,6 +10,7 @@
         <ProjectReference Include="..\Faolan.Core.Rdb\Faolan.Core.Rdb.csproj"/>
         <ProjectReference Include="..\Faolan.Importer\Faolan.Importer.csproj"/>
         <ProjectReference Include="..\Faolan.ClientLauncher\Faolan.ClientLauncher.csproj"/>
+        <ProjectReference Include="..\Faolan.Web\Faolan.Web.csproj"/>
     </ItemGroup>
 
     <ItemGroup>

@@ -85,6 +85,17 @@ namespace Faolan.Core.Database.Tables
 		[MaxLength(128)]
 		public string UserName { get; set; } = null!;
 
+		/// <summary>
+		///     Where Faolan.Web sends this account's password-reset link. Null when the player gave none, which leaves
+		///     staff's reset link on the admin page as the only way back in.
+		/// </summary>
+		/// <remarks>
+		///     Not unique: one player may keep several accounts on one address, and a reset request by address sends a
+		///     link for each of them. The game never reads it.
+		/// </remarks>
+		[MaxLength(256)]
+		public string? Email { get; set; }
+
 		// The login nonce (see docs/protocol/01-crypto.md): sent to the client at Authenticate, echoed back inside
 		// the TEA block at AnswerChallenge, and compared there. Rotated on every Authenticate (UniverseAgentListener)
 		// - a constant would let a captured login block replay forever. Rendered on the wire as 32 lowercase hex

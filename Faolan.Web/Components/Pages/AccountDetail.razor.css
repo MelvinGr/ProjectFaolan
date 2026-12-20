@@ -277,3 +277,18 @@
 	gap: .45rem;
 	cursor: pointer;
 }
+
+.meta .reset-link {
+	flex-direction: column;
+	gap: .35rem;
+}
+
+.reset-link input {
+	background: var(--field);
+	border: 1px solid #46484f;
+	border-radius: 6px;
+	color: var(--text);
+	font-size: .8rem;
+	padding: .4rem .55rem;
+	width: 100%;
+}
