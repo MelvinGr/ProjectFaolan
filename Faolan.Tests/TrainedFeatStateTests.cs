@@ -76,7 +76,7 @@ namespace Faolan.Tests
 
 				var statRefreshes = 0;
 				var feats = new FeatService(repo, repo, NullLogger.Instance, new ChatServerDispatcher(), (_, _, _) => Task.CompletedTask,
-					(_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, new AlternateAdvancementService(repo, NullLogger.Instance),
+					(_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, new AlternateAdvancementService(repo, NullLogger.Instance),
 					new TrainedFeatState(repo, repo, players), (INetworkClient _) =>
 					{
 						statRefreshes++;

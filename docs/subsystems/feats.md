@@ -43,6 +43,8 @@ data comes from.
   `0x5633534D` "V3SM" on Hide In Shadows, `0x454F4854` "EOHT" on the crafting ranks). It accounts for 480 of 561
   bad rows; dropping the whole kind rather than the rows that fail a stat lookup leaves a residue of **81 rows**.
   The 1,145 of its rows that land on named stats are just as bogus - a small index is often a valid stat id.
+  The FOURCC is the granted ability's tag, `Ability.Data0` on the 0x2052 side; the kind is imported as
+  `FeatAbilityGrant` (see *The ability is granted with the trained feat* below).
   17 stat ids remain unnamed by LDB 615, including the `1084..1094` family (values 100..900) which looks
   deliberate - identify those before anyone adds a whitelist, which would silence exactly them.
 - **Two record shapes carry the name**, and every feat the captured characters hold uses the second:
@@ -488,6 +490,21 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
 
   Idempotent by construction — `AddCharacterSpell` reports whether the row was new and only a new one is
   announced — so re-training a feat re-toasts nothing.
+- **The ability is granted with the trained feat** — `FeatAbilityGrants` (1,643 rows; GameAction kind
+  `53182 SpecialAbility` on a feat template, its key-77 `Hash` the ability's tag, which a 0x2052 grant carries as
+  `Ability.Data0`). `GetAbilitiesGrantedByFeats` resolves a feat set to its abilities, skipping the automatic
+  category (the class schedule grants those, as `ClassAbility` rows) and mount abilities. Two consumers:
+  `FeatService` announces the abilities of the feats a train adds, and `CharacterLoadout.ResolveAbilities` unions
+  the character's feat abilities into every login grant, so nothing is persisted and the class kit keeps growing
+  with level. The oracle is the captured level-80 Barbarian: her 37 abilities are the class kit, the mount
+  abilities and eight that only her trained "Ability - <name>" feats grant (Blitz, Haste, Dance of Death, Too Many
+  to Count, Savage Fury, Impale, Armageddon Falls, Overpower). `Ability - Excellent Balance` grants none.
+  No capture carries `DispatchRemoveSpecialAbility`, so
+  an untrain drops the ability from the next login's grant only.
+- **The schedule's Tortage window is not an unlock.** The four `Fury of the Slave` ranks (wire 13600-13603) are
+  auto-trained for every class at levels 1 to 4 and grant Furious Inspiration, but the level-80 Barbarian's and
+  Tempest of Set's kits lack it while the Conqueror's holds it through `Conqueror Core Mechanic`. A `ClassAbility`
+  row cannot end, so `RdbFeatImporter.ClassAbilityLevels` drops a (class, ability) that only those feats grant.
 
 ## `FeatProcs.Amount` is a percent chance, and >100 means "always"
 

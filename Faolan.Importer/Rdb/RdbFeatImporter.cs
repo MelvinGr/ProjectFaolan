@@ -89,6 +89,7 @@ namespace Faolan.Importer.Rdb
 			var featSpellMods = new Dictionary<uint, IReadOnlyList<SpellHitPercentModifier>>();
 			var featSpellStatMods = new Dictionary<uint, IReadOnlyList<ItemTemplateStatModifiers.SpellStatModifier>>();
 			var featSpellGrants = new Dictionary<uint, IReadOnlyList<uint>>();
+			var featAbilityGrants = new Dictionary<uint, IReadOnlyList<uint>>();
 			var featComboMods = new Dictionary<uint, IReadOnlyList<ComboModifier>>();
 			var featComboAttackMods = new Dictionary<uint, IReadOnlyList<ComboAttackModifier>>();
 			var featProcs = new Dictionary<uint, IReadOnlyList<Proc>>();
@@ -133,6 +134,7 @@ namespace Faolan.Importer.Rdb
 				featSpellStatMods[e.Id] = ItemTemplateStatModifiers.ParseSpellStatModifiers(body, out var misSliced);
 				misSlicedElements += misSliced;
 				featSpellGrants[e.Id] = ParseSpellGrants(body);
+				featAbilityGrants[e.Id] = ParseSpecialAbilityGrants(body);
 				featComboMods[e.Id] = ParseComboModifiers(body);
 				featComboAttackMods[e.Id] = ParseComboAttackModifiers(body);
 				featProcs[e.Id] = ParseProcs(body);
@@ -314,6 +316,18 @@ namespace Faolan.Importer.Rdb
 				}
 			}
 
+			// The abilities a feat grants, on the same delete+reinsert rule - see FeatAbilityGrant.
+			var abilityGrantRows = 0;
+			db.FeatAbilityGrants.RemoveRange(await db.FeatAbilityGrants.Where(g => spellTouched.Contains(g.FeatId)).ToListAsync());
+			foreach (var (featId, list) in featAbilityGrants.Where(kv => kv.Value.Count > 0))
+			{
+				for (var i = 0; i < list.Count; i++)
+				{
+					db.FeatAbilityGrants.Add(new FeatAbilityGrant { FeatId = featId, Sequence = i, AbilityTag = list[i] });
+					abilityGrantRows++;
+				}
+			}
+
 			// Effects are delete+reinsert per feat: the list is wholly derived from the record, so reconciling element
 			// by element would only risk leaving a stale tail behind.
 			// The combo upgrades, on the same delete+reinsert rule and the same parsed scope as the three above.
@@ -417,7 +431,7 @@ namespace Faolan.Importer.Rdb
 				}
 			}
 
-			if (added > 0 || updated > 0 || effectRows > 0 || stale.Count > 0 || mapRows > 0 || prereqRows > 0 || spellStatModRows > 0 || spellGrantRows > 0 || comboModRows > 0 || comboAttackModRows > 0 || procRows > 0 || classRows > 0)
+			if (added > 0 || updated > 0 || effectRows > 0 || stale.Count > 0 || mapRows > 0 || prereqRows > 0 || spellStatModRows > 0 || spellGrantRows > 0 || abilityGrantRows > 0 || comboModRows > 0 || comboAttackModRows > 0 || procRows > 0 || classRows > 0)
 				await db.SaveChangesAsync();
 
 			var grantLevels = await DeriveClassSpellGrantLevels(db, logger);
@@ -430,10 +444,10 @@ namespace Faolan.Importer.Rdb
 				logger?.LogWarning("RdbFeatImporter: {MisSliced} spell stat-modifier elements rejected as mis-sliced (a slot held a GameAction type id).", misSlicedElements);
 
 			logger?.LogInformation(
-				"RdbFeatImporter: {Found} feat templates ({Unnamed} unnamed, skipped); {Added} added, {Updated} updated, {Effects} effects, {Map} id-map rows, {Prereq} prereq edges, {SpellMods} spell modifiers, {SpellStats} spell stat modifiers, {Grants} spell grants, {ComboMods} combo upgrades, {ComboAttackMods} combo-attack modifiers, {Procs} procs, {ClassRows} featclass rows, {PerkCostRows} AA perk costs, {GrantLevels} class-spell grant levels, {AbilityLevels} class-ability and class-combo levels.",
-				found.Count, skippedUnnamed, added, updated, effectRows, mapRows, prereqRows, spellModRows, spellStatModRows, spellGrantRows, comboModRows, comboAttackModRows, procRows, classRows, perkCostRows, grantLevels, abilityLevels);
+				"RdbFeatImporter: {Found} feat templates ({Unnamed} unnamed, skipped); {Added} added, {Updated} updated, {Effects} effects, {Map} id-map rows, {Prereq} prereq edges, {SpellMods} spell modifiers, {SpellStats} spell stat modifiers, {Grants} spell grants, {AbilityGrants} ability grants, {ComboMods} combo upgrades, {ComboAttackMods} combo-attack modifiers, {Procs} procs, {ClassRows} featclass rows, {PerkCostRows} AA perk costs, {GrantLevels} class-spell grant levels, {AbilityLevels} class-ability and class-combo levels.",
+				found.Count, skippedUnnamed, added, updated, effectRows, mapRows, prereqRows, spellModRows, spellStatModRows, spellGrantRows, abilityGrantRows, comboModRows, comboAttackModRows, procRows, classRows, perkCostRows, grantLevels, abilityLevels);
 
-			return new Result(found.Count, added, updated, skippedUnnamed, effectRows, mapRows, prereqRows, spellModRows, spellStatModRows, spellGrantRows, comboModRows, comboAttackModRows, procRows, classRows, perkCostRows, grantLevels, abilityLevels);
+			return new Result(found.Count, added, updated, skippedUnnamed, effectRows, mapRows, prereqRows, spellModRows, spellStatModRows, spellGrantRows, abilityGrantRows, comboModRows, comboAttackModRows, procRows, classRows, perkCostRows, grantLevels, abilityLevels);
 		}
 
 		// Splits a catalog name into its tree / group / base / rank. The client encodes all four in the string:
@@ -926,12 +940,17 @@ namespace Faolan.Importer.Rdb
 		/// <remarks>
 		///     Read from <c>FeatClassEntries</c> and <c>FeatIdMaps</c> as this module stored them, plus the feat
 		///     template bodies, so it answers for the report the same as for the import.
+		///     <para>
+		///         A pair only the <see cref="TortageOnlyWireFeats" /> grant is left out: what they grant lasts for
+		///         levels 1 to 4 only, and a <see cref="ClassAbility" /> row is an unlock that lasts. Where a later feat
+		///         grants the class the same ability, they still set its level.
+		///     </para>
 		/// </remarks>
 		public static async Task<Dictionary<(ConanClass Class, uint Tag), byte>> ClassAbilityLevels(DatabaseContext db, RdbReader rdb)
 		{
 			var autotrained = await (from entry in db.FeatClassEntries.Where(e => e.Autotrain && e.Class != null && e.Level > 0)
 				join map in db.FeatIdMaps on entry.FeatId equals map.WireFeatId
-				select new { Class = entry.Class!.Value, entry.Level, map.TemplateId }).ToListAsync();
+				select new { Class = entry.Class!.Value, entry.Level, map.TemplateId, WireFeatId = entry.FeatId }).ToListAsync();
 
 			var templates = autotrained.Select(a => a.TemplateId).ToHashSet();
 			var tags = new Dictionary<uint, IReadOnlyList<uint>>();
@@ -951,15 +970,24 @@ namespace Faolan.Importer.Rdb
 			}
 
 			var levels = new Dictionary<(ConanClass, uint), byte>();
+			var lasting = new HashSet<(ConanClass, uint)>();
 			foreach (var a in autotrained)
 			{
 				if (a.Level > byte.MaxValue || !tags.TryGetValue(a.TemplateId, out var list))
 					continue;
 
 				foreach (var tag in list)
+				{
+					if (!TortageOnlyWireFeats.Contains(a.WireFeatId))
+						lasting.Add((a.Class, tag));
+
 					if (!levels.TryGetValue((a.Class, tag), out var have) || a.Level < have)
 						levels[(a.Class, tag)] = (byte)a.Level;
+				}
 			}
+
+			foreach (var pair in levels.Keys.Where(k => !lasting.Contains(k)).ToList())
+				levels.Remove(pair);
 
 			return levels;
 		}
@@ -1256,6 +1284,15 @@ namespace Faolan.Importer.Rdb
 					.Distinct()];
 		}
 
+		/// <summary>
+		///     The four ranks of <c>Fury of the Slave</c> (wire 13600-13603), auto-trained for every class at levels 1
+		///     to 4. Each grants Furious Inspiration (<c>Ability.Data0</c> 0x47594754), yet the level-80 Barbarian's and
+		///     Tempest of Set's login kits do not hold it, while the level-80 Conqueror's does - through
+		///     <c>Conqueror Core Mechanic</c>, the Conqueror's own feat from level 5. So these grant it for the Tortage
+		///     levels and no further, which a <see cref="ClassAbility" /> row cannot say.
+		/// </summary>
+		private static readonly uint[] TortageOnlyWireFeats = [13600, 13601, 13602, 13603];
+
 		// `SpecialAbility`'s keys are [39 Value, 77 Hash, 84 Level, 174 Substate] (docs/re/gameaction-keylists.tsv).
 		private const int SpecialAbilityHashKey = 77;
 
@@ -1473,6 +1510,6 @@ namespace Faolan.Importer.Rdb
 		public readonly record struct Parsed(string? Tree, string? Group, string BaseName, int Rank);
 
 		public readonly record struct Result(int Found, int Added, int Updated, int Unnamed, int Effects, int MapRows, int PrereqEdges, int SpellModifiers, int SpellStatModifiers,
-			int SpellGrants, int ComboModifiers, int ComboAttackModifiers, int Procs, int ClassRows, int PerkCostRows, int GrantLevels, int AbilityLevels);
+			int SpellGrants, int AbilityGrants, int ComboModifiers, int ComboAttackModifiers, int Procs, int ClassRows, int PerkCostRows, int GrantLevels, int AbilityLevels);
 	}
 }

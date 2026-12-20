@@ -51,6 +51,9 @@ namespace Faolan.GameServer.Feats
 		private readonly Func<INetworkClient, uint, Task> _learnSpell;
 		private readonly Func<INetworkClient, uint, Task> _forgetSpell;
 
+		// The 0x2052 grant, announced, for an ability a trained feat hands over.
+		private readonly Func<INetworkClient, Ability, Task> _grantAbility;
+
 		// An alternate-advancement perk arrives here as an ordinary feat train carrying a perk id - the client's
 		// `TrainAAFeat` goes through the same `FeatHolder` train virtual a class feat does, which is why AA needs no
 		// message of its own. What differs is the price: a perk is charged to a token pool, never to the class
@@ -66,9 +69,11 @@ namespace Faolan.GameServer.Feats
 		private readonly Func<INetworkClient, Task> _refreshStatBonuses;
 
 		public FeatService(ICharacterProgressionRepository database, ICatalogRepository catalog, ILogger logger, IChatServerDispatcher chat, Func<uint, uint, Vector3?, Task> teleport,
-			Func<INetworkClient, uint, Task> learnSpell, Func<INetworkClient, uint, Task> forgetSpell, AlternateAdvancementService alternateAdvancement, TrainedFeatState liveFeats, Func<INetworkClient, Task> refreshStatBonuses)
+			Func<INetworkClient, uint, Task> learnSpell, Func<INetworkClient, uint, Task> forgetSpell, Func<INetworkClient, Ability, Task> grantAbility,
+			AlternateAdvancementService alternateAdvancement, TrainedFeatState liveFeats, Func<INetworkClient, Task> refreshStatBonuses)
 		{
 			_refreshStatBonuses = refreshStatBonuses;
+			_grantAbility = grantAbility;
 			_alternateAdvancement = alternateAdvancement;
 			_liveFeats = liveFeats;
 			_database = database;
@@ -375,6 +380,7 @@ namespace Faolan.GameServer.Feats
 
 			var added = await _database.AddCharacterFeats(characterId, requested);
 			await GrantSpellsTaughtBy(client, requested);
+			await GrantAbilitiesGrantedBy(client, [.. requested.Where(id => !existing.Contains(id))]);
 			await RefreshLiveState(client);
 			return added;
 		}
@@ -446,6 +452,29 @@ namespace Faolan.GameServer.Feats
 
 				await _learnSpell(client, spellId);
 				_logger.LogInformation("Character {CharacterId} learned spell {SpellId} from a trained feat.", characterId, spellId);
+			}
+		}
+
+		/// <summary>
+		///     Hands over the special abilities the newly trained feats grant ("Ability - Haste" grants Haste), as an
+		///     announced 0x2052 each.
+		/// </summary>
+		/// <remarks>
+		///     Nothing is persisted: <c>CharacterLoadout.ResolveAbilities</c> re-derives the feat abilities from the
+		///     character's feats at every login, as it does the class kit. Writing them to <c>CharacterAbility</c> would
+		///     turn the character's kit into a fixed list and cut it off from the abilities later levels grant.
+		///     <para>
+		///         Only feats the character did not already hold: the client often resends the whole feat set, and an
+		///         ability toast per resend would be wrong.
+		///     </para>
+		/// </remarks>
+		private async Task GrantAbilitiesGrantedBy(INetworkClient client, IReadOnlyList<uint> newFeatIds)
+		{
+			var characterId = client.Session.Character.Id;
+			foreach (var ability in await _database.GetAbilitiesGrantedByFeats(newFeatIds))
+			{
+				await _grantAbility(client, ability);
+				_logger.LogInformation("Character {CharacterId} gained ability {AbilityId} '{Name}' from a trained feat.", characterId, ability.Id, ability.Name);
 			}
 		}
 	}

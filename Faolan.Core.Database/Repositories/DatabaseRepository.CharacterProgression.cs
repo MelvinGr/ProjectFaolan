@@ -44,6 +44,9 @@ namespace Faolan.Core.Database.Repositories
 
 		// The inverse: the tree spells a set of just-trained feats teaches. See the implementation's remarks.
 		Task<uint[]> GetSpellsTaughtByFeats(IEnumerable<uint> wireFeatIds);
+
+		// The special abilities a set of trained feats grants. See the implementation's remarks.
+		Task<Ability[]> GetAbilitiesGrantedByFeats(IEnumerable<uint> wireFeatIds);
 		Task<Dictionary<uint, uint[]>> GetFeatPrereqs(IEnumerable<uint> featIds);
 
 		// The whole feat graph's single-prerequisite edges - what the tradeskill ladders are walked out of.
@@ -351,6 +354,38 @@ namespace Faolan.Core.Database.Repositories
 						  join grant in ctx.FeatSpellGrants on map.TemplateId equals grant.FeatId
 						  where grant.Feat.TemplateCategory != Feat.AutomaticUnlockCategory
 						  select grant.SpellId).Distinct().ToArrayAsync();
+		}
+
+		/// <summary>
+		///     The special abilities a set of trained feats grants - the ability half of
+		///     <see cref="GetSpellsTaughtByFeats" />, through <see cref="FeatAbilityGrant" />.
+		/// </summary>
+		/// <remarks>
+		///     The captured level-80 Barbarian is the oracle: she holds eight abilities that no class row grants (Blitz,
+		///     Haste, Dance of Death, Too Many to Count, Savage Fury, Impale, Armageddon Falls, Overpower), and holds the
+		///     "Ability - &lt;name&gt;" feat that grants each one.
+		///     <para>
+		///         Excludes <see cref="Feat.AutomaticUnlockCategory" /> for the reason the spell query does - those are the
+		///         class schedule's to grant, through <see cref="ClassAbility" /> - and mount abilities, which come with
+		///         the mount. Only grantable abilities come back: the grant's TEA key comes from a capture.
+		///     </para>
+		/// </remarks>
+		public async Task<Ability[]> GetAbilitiesGrantedByFeats(IEnumerable<uint> wireFeatIds)
+		{
+			var wanted = wireFeatIds as IReadOnlyCollection<uint> ?? [.. wireFeatIds];
+			if (wanted.Count == 0)
+				return [];
+
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var prefix = Ability.MountAbilityNamePrefix;
+			var ids = await (from map in ctx.FeatIdMaps.Where(m => wanted.Contains(m.WireFeatId))
+							 join grant in ctx.FeatAbilityGrants on map.TemplateId equals grant.FeatId
+							 where grant.Feat.TemplateCategory != Feat.AutomaticUnlockCategory
+							 join ability in ctx.Abilities on grant.AbilityTag equals ability.Data0
+							 where !ability.Name.StartsWith(prefix)
+							 select ability.Id).Distinct().ToArrayAsync();
+			var abilities = await ctx.Abilities.Where(a => ids.Contains(a.Id)).ToArrayAsync();
+			return [.. abilities.Where(a => a.IsGrantable).OrderBy(a => a.Slot).ThenBy(a => a.Id)];
 		}
 
 		// The prerequisite edges for `featIds` (FeatPrereq, imported from the client's own feat table), as

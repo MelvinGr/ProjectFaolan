@@ -39,9 +39,14 @@ namespace Faolan.GameServer.CreateFlow
 			// horse none and a mountless Necromancer six.
 			var fromMounts = await database.GetMountAbilities(character.Id);
 
+			// The abilities the character's trained feats grant ("Ability - Haste"), on top as well: they come with the
+			// feat, not the level, and a character that has trained one has no persisted set to carry it. For an
+			// imported character the persisted set already holds them, and the union drops the repeat.
+			var extra = fromMounts.Concat(await database.GetAbilitiesGrantedByFeats(await database.GetCharacterFeats(character.Id))).ToArray();
+
 			var granted = await database.GetCharacterAbilities(character.Id);
 			if (granted.Length == 0)
-				return [.. Merge(await database.GetClassAbilities(character.Level, character.Class), fromMounts)];
+				return [.. Merge(await database.GetClassAbilities(character.Level, character.Class), extra)];
 
 			var abilities = new List<Ability>(granted.Length);
 			foreach (var ga in granted)
@@ -62,7 +67,7 @@ namespace Faolan.GameServer.CreateFlow
 				abilities.Add(ability);
 			}
 
-			return [.. Merge(abilities, fromMounts)];
+			return [.. Merge(abilities, extra)];
 		}
 
 		// Union by id, keeping the first source's order. The captured characters' own grants already contain their

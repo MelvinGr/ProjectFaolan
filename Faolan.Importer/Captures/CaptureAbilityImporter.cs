@@ -7,6 +7,7 @@ using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
+using Faolan.Importer.Rdb;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Protocol;
@@ -339,6 +340,11 @@ namespace Faolan.Importer.Captures
 			foreach (var combo in combos)
 			{
 				if (combo.Name == null)
+					continue;
+
+				// A combo the client names unused is no class's, as RdbComboImporter rules: the Barbarian's Reaver
+				// Savage Rage line is gated by a Barbarian feat, and would otherwise come back on every run.
+				if (combo.Name.EndsWith(RdbComboImporter.UnusedComboSuffix, StringComparison.OrdinalIgnoreCase))
 					continue;
 
 				// 1. The gating feat, when it names a class or an archetype. Direct client evidence, and the only
