@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Faolan.Core.Crypt;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Protobuf;
 using Faolan.Core.Rdb;
 using Faolan.Importer.Cli;
@@ -107,9 +108,9 @@ namespace Faolan.Importer.Modules
 			// tier 2: the client's own teleport table. Runs after the capture harvest and before the name
 			// fallback, which is exactly its standing: better than guessing from a door's name, worse than a
 			// capture (it has no arrival position, and the capture is what retail actually did).
-			var (fromRdb, rdbAmbiguous) = ResolveFromClientTable(ctx, zoneLines);
+			var (fromRdb, rdbAmbiguous, tableMaps) = ResolveFromClientTable(ctx, zoneLines);
 
-			var (named, ambiguous) = await ResolveByNameAsync(ctx, zoneLines);
+			var (named, ambiguous) = await ResolveByNameAsync(ctx, zoneLines, tableMaps);
 			var confirms = await WriteTravelConfirmsAsync(ctx, links);
 
 			await ctx.Db.SaveChangesAsync();
@@ -163,7 +164,12 @@ namespace Faolan.Importer.Modules
 		// truth. Runs after the capture harvest and only over rows it left inert, so a harvested destination always
 		// wins. Doors whose name matches no playfield are left alone: a "Lever" and a zone-line to a playfield the
 		// client does not ship are indistinguishable from here, and marking them would make every lever complain.
-		private static async Task<(int Named, int Ambiguous)> ResolveByNameAsync(ImportContext ctx, IReadOnlyList<WorldObject> zoneLines)
+		//
+		// A simple dynel on a map the client's teleport table covers is never named: the table lists every teleport out
+		// of that map, so one it did not match is a signpost naming where the road leads. The gate-side "Acheronian
+		// Ruins" signs on the City of Tortage (902, 718 and 791, 706) are the case - retail spawns them as simple
+		// dynels, while the one exit to 4025 the table states is the door at (739, 777).
+		private static async Task<(int Named, int Ambiguous)> ResolveByNameAsync(ImportContext ctx, IReadOnlyList<WorldObject> zoneLines, IReadOnlySet<uint> tableMaps)
 		{
 			var maps = await ctx.Db.Maps.Select(m => new
 			{
@@ -184,6 +190,9 @@ namespace Faolan.Importer.Modules
 			foreach (var row in zoneLines)
 			{
 				if (row.InteractAction != InteractAction.None)
+					continue;
+
+				if (row.SubOpcode == WorldObjectClasses.SimpleDynel && tableMaps.Contains(row.MapId))
 					continue;
 
 				var key = ZoneLineNames.Key(row.Name);
@@ -236,12 +245,12 @@ namespace Faolan.Importer.Modules
 		//
 		// Only 88 of the 675 rows can be matched at all today, because 587 are on maps with no imported world
 		// objects. That is the world data being incomplete, not a defect here - the yield grows on its own as maps land.
-		private static (int Resolved, int Ambiguous) ResolveFromClientTable(ImportContext ctx, IReadOnlyList<WorldObject> zoneLines)
+		private static (int Resolved, int Ambiguous, IReadOnlySet<uint> TableMaps) ResolveFromClientTable(ImportContext ctx, IReadOnlyList<WorldObject> zoneLines)
 		{
 			if (string.IsNullOrWhiteSpace(ctx.RdbDir) || !Directory.Exists(ctx.RdbDir))
 			{
 				ctx.Out.WriteLine("  (no client RDB configured - skipping the client teleport table)");
-				return (0, 0);
+				return (0, 0, new HashSet<uint>());
 			}
 
 			using var rdb = new RdbReader(ctx.RdbDir, ctx.RdbProxyBase);
@@ -249,7 +258,7 @@ namespace Faolan.Importer.Modules
 			if (table.Count == 0)
 			{
 				ctx.Out.WriteLine($"  ⚠️ RDB {RdbTeleportExtractor.ResourceType}:{RdbTeleportExtractor.RecordId} is not readable in this client - no teleport table.");
-				return (0, 0);
+				return (0, 0, new HashSet<uint>());
 			}
 
 			// Only rows the capture pass left inert are candidates; a harvested destination always wins.
@@ -289,7 +298,7 @@ namespace Faolan.Importer.Modules
 				resolved++;
 			}
 
-			return (resolved, ambiguous);
+			return (resolved, ambiguous, table.Select(t => t.SourceMapId).ToHashSet());
 		}
 
 		private static float Distance(WorldObject o, RdbTeleport t)
