@@ -85,7 +85,7 @@
 					{
 						<button class="abtn ban" disabled="@_isSelf" @onclick="() => SetBan(true)">Ban account</button>
 					}
-					<button class="abtn preset" @onclick="MakeResetLink">Password reset link</button>
+					<button class="abtn preset" disabled="@(!MayMakeResetLink)" @onclick="MakeResetLink">Password reset link</button>
 				</div>
 				@if (_resetLink != null)
 				{

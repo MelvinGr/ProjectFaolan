@@ -51,8 +51,9 @@ build is `Stop-ScheduledTask 'Faolan.Web public'`, a publish, then `Start-Schedu
 (a dynamic-DNS name is fine) at the public address, and proxy that name to `127.0.0.1:7080`. Caddy obtains the HTTPS
 certificate itself.
 
-Set `Web:PublicUrl` in `faolan.user.json` to the final address (`https://faolan.<your-domain>`), so reset mail links
-there whatever address the request came in on.
+Set `Web:PublicUrl` in `faolan.user.json` to the final address (`https://faolan.<your-domain>`). Reset mail links
+there and nowhere else: without it no reset mail is sent, because a link built from the request would follow its `Host`
+header, which whoever sends the request chooses.
 
 ## Password resets
 
@@ -60,7 +61,8 @@ An account may carry an email address, given at `/register` or changed on `/acco
 since whoever holds the address can take over the account). `/forgot` takes a user name or an address and mails a
 link to every account it names that has an address; the answer is the same whether or not one matched. A link works
 for one hour and once: it is signed with the account's current password stamp, so the reset spends it, and it
-needs no table (`PasswordResetService`).
+needs no table (`PasswordResetService`). The sign-in cookie carries the same stamp, so a password change or reset
+signs out every other session of the account within a minute; the session that changed it stays signed in.
 
 Mail goes out through the `Smtp` settings, set in `faolan.user.json` (the password never in `faolan.json`):
 
@@ -72,10 +74,14 @@ Mail goes out through the `Smtp` settings, set in `faolan.user.json` (the passwo
 ```
 
 Any SMTP submission service works on port 587 with STARTTLS (implicit TLS on 465 is not supported). A Gmail account
-needs an app password. Without `Smtp:Host` the site sends no mail and `/forgot` says to ask staff: a GameMaster opens
-the account under `/admin` and presses **Password reset link**, which shows a link to hand over by other means.
+needs an app password. Without `Smtp:Host` and `Web:PublicUrl` the site sends no mail (it logs a warning at startup
+when only the first is set) and `/forgot` says to ask staff: a staff member opens the account under `/admin` and
+presses **Password reset link**, which shows a link to hand over by other means. An Administrator can make one for any
+account; a GameMaster only for a player account (not staff, no GM mask), since a link for a higher account would let
+them sign in as it.
 
-A signed-in player changes their password on `/account`. The game reads the same password column, so the new
+A signed-in player changes their password or address on `/account`. Both forms ask for the current password, and a
+wrong one counts against the same throttle as a failed sign-in. The game reads the same password column, so the new
 password works in game at the next login.
 
 ## Players connecting to the game

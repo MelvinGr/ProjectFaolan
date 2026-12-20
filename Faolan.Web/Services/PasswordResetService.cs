@@ -10,6 +10,8 @@ using Faolan.Core.Cli;
 using Faolan.Core.Crypt;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
+using Faolan.Web.Auth;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -26,6 +28,11 @@ namespace Faolan.Web.Services
 	///     data protection, so it needs no table: it lapses after <see cref="LinkLifetime" />, and the reset it allows
 	///     changes the hash, which spends the link and every other one issued before it. The keys that sign it are the
 	///     ones that sign the auth cookie (<c>Web:KeysDir</c>).
+	///     <para>
+	///         A mailed link always points at <c>Web:PublicUrl</c>, never at the address a request came in on: the
+	///         request's <c>Host</c> header is the sender's to choose, and a link built from it would carry a valid token
+	///         to a site of the sender's making. Without <c>Web:PublicUrl</c> no mail is sent (<see cref="CanMail" />).
+	///     </para>
 	/// </remarks>
 	public sealed class PasswordResetService
 	{
@@ -35,28 +42,68 @@ namespace Faolan.Web.Services
 		private readonly IDbContextFactory<DatabaseContext> _dbFactory;
 		private readonly ILogger<PasswordResetService> _log;
 		private readonly ITimeLimitedDataProtector _protector;
+		private readonly TimeProvider _time;
 
-		public PasswordResetService(IDataProtectionProvider protection, IDbContextFactory<DatabaseContext> dbFactory, IConfiguration config, ILogger<PasswordResetService> log)
+		public PasswordResetService(IDataProtectionProvider protection, IDbContextFactory<DatabaseContext> dbFactory, IConfiguration config, TimeProvider time, ILogger<PasswordResetService> log)
 		{
 			_protector = protection.CreateProtector("Faolan.Web.PasswordReset").ToTimeLimitedDataProtector();
 			_dbFactory = dbFactory;
 			_config = config;
+			_time = time;
 			_log = log;
 		}
 
-		/// <summary>Whether reset mail can be sent at all (<c>Smtp:Host</c> is set).</summary>
-		public bool CanMail => !string.IsNullOrWhiteSpace(_config.SmtpHost);
+		/// <summary>
+		///     Whether reset mail can be sent at all: <c>Smtp:Host</c> is set, and so is <c>Web:PublicUrl</c> for the link
+		///     to point at.
+		/// </summary>
+		public bool CanMail => !string.IsNullOrWhiteSpace(_config.SmtpHost) && PublicSite(_config) != null;
 
 		/// <summary>
-		///     The reset link for one account, for staff to hand over by other means. Null when the account is gone.
+		///     <c>Web:PublicUrl</c> when it is an absolute http(s) URL, else null.
 		/// </summary>
-		public async Task<string?> CreateLinkAsync(uint accountId, string requestBase)
+		public static string? PublicSite(IConfiguration config)
+		{
+			return Uri.TryCreate(config.WebPublicUrl?.Trim(), UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)
+				? url.AbsoluteUri.TrimEnd('/')
+				: null;
+		}
+
+		/// <summary>
+		///     Whether <paramref name="caller" /> may hand out a reset link for <paramref name="target" />, both as stored
+		///     now. An Administrator may for anyone. A GameMaster only for a player account: one that is not staff and
+		///     holds no GM mask, since a link for a higher or equal account would let them sign in as it.
+		/// </summary>
+		public static bool MayIssueStaffLink(Account caller, Account target)
+		{
+			if (caller.State != AccountState.Active || caller.Type < WebAccountType.GameMaster)
+				return false;
+			if (caller.Type >= WebAccountType.Administrator)
+				return true;
+
+			return target.Type < WebAccountType.GameMaster && target.GmLevel is null;
+		}
+
+		/// <summary>
+		///     The reset link for one account, for staff to hand over by other means. Null when either account is gone
+		///     or <paramref name="callerId" /> may not issue one for it (<see cref="MayIssueStaffLink" />).
+		/// </summary>
+		/// <param name="staffBase">
+		///     The site as the staff member's own browser reached it; used only when <c>Web:PublicUrl</c> is unset.
+		/// </param>
+		public async Task<string?> CreateStaffLinkAsync(uint callerId, uint targetId, string staffBase)
 		{
 			await using var db = await _dbFactory.CreateDbContextAsync();
-			var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId);
-			return account == null
-				? null
-				: LinkFor(account, requestBase);
+			var caller = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == callerId);
+			var target = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == targetId);
+			if (caller == null || target == null || !MayIssueStaffLink(caller, target))
+			{
+				_log.LogWarning("Refused a staff reset link for account {Target} to account {Caller}", targetId, callerId);
+				return null;
+			}
+
+			_log.LogInformation("Staff account {Caller} made a password-reset link for account {Target}", caller.UserName, target.UserName);
+			return LinkFor(target, PublicSite(_config) ?? staffBase);
 		}
 
 		/// <summary>
@@ -66,10 +113,10 @@ namespace Faolan.Web.Services
 		/// <remarks>
 		///     The mail goes out in the background, so the answer takes as long whether or not an account matched.
 		/// </remarks>
-		public async Task RequestAsync(string nameOrEmail, string requestBase)
+		public async Task RequestAsync(string nameOrEmail)
 		{
 			var key = nameOrEmail.Trim();
-			if (key.Length == 0 || !CanMail)
+			if (key.Length == 0 || !CanMail || PublicSite(_config) is not { } site)
 				return;
 
 			await using var db = await _dbFactory.CreateDbContextAsync();
@@ -79,7 +126,7 @@ namespace Faolan.Web.Services
 				.Where(a => a.Email != null && a.Email != "" && (a.UserName.ToUpper() == upper || a.Email.ToUpper() == upper))
 				.ToListAsync();
 
-			var mails = accounts.Select(a => (a.UserName, Email: a.Email!, Link: LinkFor(a, requestBase))).ToList();
+			var mails = accounts.Select(a => (a.UserName, Email: a.Email!, Link: LinkFor(a, site))).ToList();
 			if (mails.Count > 0)
 				_ = Task.Run(() => SendAllAsync(mails));
 		}
@@ -96,7 +143,9 @@ namespace Faolan.Web.Services
 			string payload;
 			try
 			{
-				payload = _protector.Unprotect(token, out _);
+				payload = _protector.Unprotect(token, out var expires);
+				if (expires <= _time.GetUtcNow())
+					return null;
 			}
 			catch (CryptographicException)
 			{
@@ -109,7 +158,7 @@ namespace Faolan.Web.Services
 
 			await using var db = await _dbFactory.CreateDbContextAsync();
 			var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId);
-			return account != null && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Stamp(account)), Encoding.ASCII.GetBytes(parts[1]))
+			return account != null && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(AccountPrincipal.PasswordStamp(account)), Encoding.ASCII.GetBytes(parts[1]))
 				? account
 				: null;
 		}
@@ -152,20 +201,10 @@ namespace Faolan.Web.Services
 			return trimmed.Length <= 256 && MailAddress.TryCreate(trimmed, out var parsed) && parsed.Address == trimmed;
 		}
 
-		private string LinkFor(Account account, string requestBase)
+		private string LinkFor(Account account, string site)
 		{
-			var token = _protector.Protect($"{account.Id}:{Stamp(account)}", LinkLifetime);
-			var site = _config.WebPublicUrl is { Length: > 0 } publicUrl && !string.IsNullOrWhiteSpace(publicUrl)
-				? publicUrl
-				: requestBase;
+			var token = _protector.Protect($"{account.Id}:{AccountPrincipal.PasswordStamp(account)}", _time.GetUtcNow() + LinkLifetime);
 			return $"{site.TrimEnd('/')}/reset?token={Uri.EscapeDataString(token)}";
-		}
-
-		// A digest of the stored hash rather than the hash itself, so the link does not carry the hash out; changing
-		// the password changes it, which is what spends the link.
-		private static string Stamp(Account account)
-		{
-			return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(account.Password ?? "")))[..16];
 		}
 
 		private async Task SendAllAsync(List<(string UserName, string Email, string Link)> mails)

@@ -108,7 +108,7 @@
 	"Smtp": {
 		// The From address of the mail Faolan.Web sends (password-reset links). Unset, Smtp:UserName is used.
 		"From": null,
-		// The SMTP server Faolan.Web sends password-reset mail through. Unset, no mail is sent and only staff can hand out a reset link (the account's admin page).
+		// The SMTP server Faolan.Web sends password-reset mail through; mail also needs Web:PublicUrl. Unset, no mail is sent and only staff can hand out a reset link (the account's admin page).
 		"Host": null,
 		// The SMTP password. A secret: set it in faolan.user.json or the environment (Smtp__Password), never in faolan.json.
 		"Password": null,
@@ -125,7 +125,7 @@
 		"ForwardedHeaders": false,
 		// Where Faolan.Web keeps the keys that sign its sign-in cookies and reset links. Unset, the platform default, which a container loses on recreate - signing everyone out.
 		"KeysDir": null,
-		// The site's public URL, scheme included (https://faolan.example.org). Links in password-reset mail point here; unset, they use the address the request came in on.
+		// The site's public URL, scheme included (https://faolan.example.org). Links in password-reset mail point here, and without it no reset mail is sent: a link built from the address a request came in on would follow its Host header, which the sender chooses.
 		"PublicUrl": null
 	}
 }

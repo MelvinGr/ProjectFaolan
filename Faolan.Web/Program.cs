@@ -28,6 +28,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Faolan.Web
 {
@@ -80,6 +81,7 @@ namespace Faolan.Web
 			builder.Services.AddScoped<MailService>();
 
 			// Password resets: signed links, the SMTP mail that carries them, and the password change itself.
+			builder.Services.AddSingleton(TimeProvider.System);
 			builder.Services.AddSingleton<PasswordResetService>();
 
 			// The keys that sign the auth cookie and the reset links. Kept in Web:KeysDir when it is set (relative to
@@ -168,6 +170,11 @@ namespace Faolan.Web
 			builder.Services.AddScoped<AuthenticationStateProvider, AccountAuthenticationStateProvider>();
 
 			var app = builder.Build();
+
+			// Mail is configured but has no public address to link to, so PasswordResetService sends none; say so
+			// rather than leave /forgot refusing with no reason in the log.
+			if (!string.IsNullOrWhiteSpace(app.Configuration.SmtpHost) && PasswordResetService.PublicSite(app.Configuration) == null)
+				app.Logger.LogWarning("{Host} is set but {PublicUrl} is not an absolute http(s) URL, so no password-reset mail will be sent", FaolanSettings.Keys.SmtpHost, FaolanSettings.Keys.WebPublicUrl);
 
 			// First, so everything after it - HTTPS redirection, the throttles, the reset links - sees the visitor.
 			if (forwardedHeaders)
@@ -272,7 +279,7 @@ namespace Faolan.Web
 					if (!resets.CanMail)
 						return Results.Redirect("/forgot?error=nomail");
 
-					await resets.RequestAsync(name ?? "", RequestBase(ctx));
+					await resets.RequestAsync(name ?? "");
 					return Results.Redirect("/forgot?sent=1");
 				})
 				.DisableAntiforgery()
@@ -303,9 +310,10 @@ namespace Faolan.Web
 				.DisableAntiforgery();
 
 			// A signed-in player's own password change. The current password is asked for, so a borrowed session
-			// cannot take the account over.
+			// cannot take the account over, and a wrong one counts against the login throttle as a failed sign-in does.
 			app
-				.MapPost("/auth/password", async (HttpContext ctx, UserManager<Account> users, PasswordResetService resets, [FromForm] string? current, [FromForm] string? password, [FromForm] string? confirm) =>
+				.MapPost("/auth/password", async (HttpContext ctx, UserManager<Account> users, IAccountRepository accounts, PasswordResetService resets, LoginThrottle throttle, [FromForm] string? current,
+					[FromForm] string? password, [FromForm] string? confirm) =>
 				{
 					if (await SignedInAccount(ctx, users) is not { } account)
 						return Results.Redirect("/login");
@@ -313,33 +321,55 @@ namespace Faolan.Web
 						return Results.Redirect("/account?pw=empty");
 					if (password != confirm)
 						return Results.Redirect("/account?pw=mismatch");
+
+					var address = ctx.Connection.RemoteIpAddress?.ToString();
+					if (throttle.IsBlocked(account.UserName, address))
+						return Results.Redirect("/account?pw=throttled");
+
 					// Both the check and the new hash take a slot like a sign-in (PasswordHashGate).
 					var (ran, ok) = await PasswordHashGate.Shared.TryRunAsync(async () => await users.CheckPasswordAsync(account, current ?? "") && await resets.SetPasswordAsync(account.Id, password), ctx.RequestAborted);
 					if (!ran)
 						return Results.Redirect("/account?pw=busy");
+					if (!ok)
+					{
+						throttle.RecordFailure(account.UserName, address);
+						return Results.Redirect("/account?pw=wrong");
+					}
 
-					return Results.Redirect(ok
-						? "/account?pw=ok"
-						: "/account?pw=wrong");
+					throttle.RecordSuccess(account.UserName);
+					await ReissueCookie(ctx, accounts, account.Id);
+					return Results.Redirect("/account?pw=ok");
 				})
 				.DisableAntiforgery();
 
-			// A signed-in player's reset address. Behind the current password too: whoever controls the address controls
-			// the account.
+			// A signed-in player's reset address. Behind the current password too, throttled the same way: whoever
+			// controls the address controls the account.
 			app
-				.MapPost("/auth/email", async (HttpContext ctx, UserManager<Account> users, PasswordResetService resets, [FromForm] string? current, [FromForm] string? email) =>
+				.MapPost("/auth/email", async (HttpContext ctx, UserManager<Account> users, IAccountRepository accounts, PasswordResetService resets, LoginThrottle throttle, [FromForm] string? current,
+					[FromForm] string? email) =>
 				{
 					if (await SignedInAccount(ctx, users) is not { } account)
 						return Results.Redirect("/login");
 					if (!PasswordResetService.IsAcceptableEmail(email))
 						return Results.Redirect("/account?mail=invalid");
+
+					var address = ctx.Connection.RemoteIpAddress?.ToString();
+					if (throttle.IsBlocked(account.UserName, address))
+						return Results.Redirect("/account?mail=throttled");
+
 					var (ran, matches) = await PasswordHashGate.Shared.TryRunAsync(() => users.CheckPasswordAsync(account, current ?? ""), ctx.RequestAborted);
 					if (!ran)
 						return Results.Redirect("/account?mail=busy");
 					if (!matches)
+					{
+						throttle.RecordFailure(account.UserName, address);
 						return Results.Redirect("/account?mail=wrong");
+					}
 
+					throttle.RecordSuccess(account.UserName);
 					await resets.SetEmailAsync(account.Id, email);
+					// The check may have rehashed a legacy password, which changes the stamp this session carries.
+					await ReissueCookie(ctx, accounts, account.Id);
 					return Results.Redirect("/account?mail=ok");
 				})
 				.DisableAntiforgery();
@@ -560,18 +590,20 @@ namespace Faolan.Web
 			}
 		}
 
-		// The site as this request reached it, for links when Web:PublicUrl is unset.
-		private static string RequestBase(HttpContext ctx)
-		{
-			return $"{ctx.Request.Scheme}://{ctx.Request.Host}{ctx.Request.PathBase}";
-		}
-
 		// The signed-in account, read fresh, or null when signed out or gone.
 		private static async Task<Account?> SignedInAccount(HttpContext ctx, UserManager<Account> users)
 		{
 			return ctx.User.Identity?.IsAuthenticated == true && ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is { } id
 				? await users.FindByIdAsync(id)
 				: null;
+		}
+
+		// After the signed-in player changed their own password or address: this session takes the current password's
+		// stamp, so it stays signed in while every other session of the account is put out at its next re-check.
+		private static async Task ReissueCookie(HttpContext ctx, IAccountRepository accounts, uint accountId)
+		{
+			if (await AccountPrincipal.SignInable(accounts, accountId) is { } account)
+				await SignIn(ctx, account);
 		}
 
 		// Issue the auth cookie for an account (see AccountPrincipal for its claims and the re-check that keeps them true).

@@ -59,14 +59,14 @@ namespace Faolan.Core.Cli
 			Setting(Keys.ServerValidateMovement, "Refuse a player move faster than 30 units a second (with two seconds of travel banked, so a stall does not trip it) and snap the client back with a SetPos, as retail does. Height is not counted, so falls are unaffected.", false),
 			Setting(Keys.ServerWelcomeString, "The message a client is greeted with at login. $BUILDSTRING expands to this server's build.", "Welcome to Project Faolan!"),
 			Optional<string>(Keys.SmtpFrom, "The From address of the mail Faolan.Web sends (password-reset links). Unset, Smtp:UserName is used."),
-			Optional<string>(Keys.SmtpHost, "The SMTP server Faolan.Web sends password-reset mail through. Unset, no mail is sent and only staff can hand out a reset link (the account's admin page)."),
+			Optional<string>(Keys.SmtpHost, "The SMTP server Faolan.Web sends password-reset mail through; mail also needs Web:PublicUrl. Unset, no mail is sent and only staff can hand out a reset link (the account's admin page)."),
 			Optional<string>(Keys.SmtpPassword, "The SMTP password. A secret: set it in faolan.user.json or the environment (Smtp__Password), never in faolan.json."),
 			Setting<ushort>(Keys.SmtpPort, "The SMTP server's port. 587 is submission with STARTTLS; implicit TLS on 465 is not supported.", 587),
 			Setting(Keys.SmtpStartTls, "Upgrade the SMTP connection with STARTTLS before signing in.", true),
 			Optional<string>(Keys.SmtpUserName, "The SMTP sign-in name. Unset, mail is sent without signing in (a local relay)."),
 			Setting(Keys.WebForwardedHeaders, "Trust X-Forwarded-For and X-Forwarded-Proto from a reverse proxy or tunnel on this machine (loopback only), so login throttling counts the visitor's address rather than the proxy's. Turn it on only behind such a proxy.", false),
 			Optional<string>(Keys.WebKeysDir, "Where Faolan.Web keeps the keys that sign its sign-in cookies and reset links. Unset, the platform default, which a container loses on recreate - signing everyone out."),
-			Optional<string>(Keys.WebPublicUrl, "The site's public URL, scheme included (https://faolan.example.org). Links in password-reset mail point here; unset, they use the address the request came in on.")
+			Optional<string>(Keys.WebPublicUrl, "The site's public URL, scheme included (https://faolan.example.org). Links in password-reset mail point here, and without it no reset mail is sent: a link built from the address a request came in on would follow its Host header, which the sender chooses.")
 		];
 
 		public static IEnumerable<KeyValuePair<string, string?>> Defaults => All.Select(setting => new KeyValuePair<string, string?>(setting.Key(), DefaultText(setting)));
