@@ -1254,6 +1254,20 @@ namespace Faolan.GameServer.Quest
 			}
 		}
 
+		/// <summary>
+		///     Whether <paramref name="held" /> waits only for its turn-in at a giver: active, its primary objective counted
+		///     full, and every goal complete.
+		/// </summary>
+		/// <remarks>
+		///     The primary goal being full is not the quest being done: an open hand-in goal is completed by the hand-in,
+		///     which takes the items (12371's bricks go to Turach after its primary "Get 3 stone bricks" is full).
+		/// </remarks>
+		internal async Task<bool> TurnInDue(uint characterId, CharacterQuest held)
+		{
+			return held is { State: QuestState.Active, GoalRequired: > 0 } && held.GoalProgress >= held.GoalRequired
+			                                                              && await EveryGoalComplete(characterId, held.QuestId);
+		}
+
 		private async Task<uint> GoalProgressOf(uint characterId, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition goal)
 		{
 			if (IsPrimaryGoal(def, goal))
@@ -1274,7 +1288,11 @@ namespace Faolan.GameServer.Quest
 		/// </remarks>
 		private async Task ObjectiveCompleteAwaitTurnIn(INetworkClient client, Character character, CharacterQuest quest, uint goalId, uint required)
 		{
-			await _database.SetCharacterQuest(character.Id, quest.QuestId, QuestState.Active, required, quest.GoalRequired, quest.GoalTargetName);
+			// Every goal is complete here, so the primary's count is full whichever goal landed last. Writing the last
+			// goal's own count instead would leave a quest finished on a secondary kill - 12057's one Master Polluter after
+			// its nine Polluters - with the primary short, and TurnInDue would never let it be turned in.
+			await _database.SetCharacterQuest(character.Id, quest.QuestId, QuestState.Active, Math.Max(quest.GoalProgress, quest.GoalRequired), quest.GoalRequired,
+				quest.GoalTargetName);
 			_outbound.ForgetQuestMarkers(character.Id);
 			await _outbound.SendQuestGoal(client, quest.QuestId, goalId, QuestGoalUpdate.Satisfied);
 			await _outbound.SendQuestIir(client, quest.QuestId, QuestCodec.StateActive);

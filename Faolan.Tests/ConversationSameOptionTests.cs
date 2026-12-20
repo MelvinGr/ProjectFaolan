@@ -15,6 +15,17 @@ namespace Faolan.Tests
 	// that NPC's dialogue - but only when that is one unambiguous answer.
 	public class ConversationSameOptionTests
 	{
+		// A stored screen with a second NPC line after its options is a re-sent screen glued to the reply: the reply is
+		// what stays on display. Consecutive lines before any option are one screen's own text.
+		[Fact]
+		public void TheScreenLeftShowing_IsTheReplyAfterAGluedReSend()
+		{
+			Assert.Equal("50002:1377,50001:12484,50001:0",
+				ConversationService.ScreenLeftShowing("50002:20142,50001:1062,50001:0,50002:1377,50001:12484,50001:0"));
+			Assert.Equal("50002:17016,50002:17015,50001:10373,50001:0",
+				ConversationService.ScreenLeftShowing("50002:17016,50002:17015,50001:10373,50001:0"));
+		}
+
 		[Fact]
 		public void SameMenuBranches_KeepGates_AndIgnoreOtherMenus()
 		{
@@ -111,7 +122,26 @@ namespace Faolan.Tests
 				[Edge(7, 0xA, from: "50002:2,50001:7,50001:0"), Edge(7, 0xB, from: "50002:3,50001:7,50001:0")], displayed));
 		}
 
-		// The tie-break never overrides a gate: a gated branch anywhere still borrows nothing.
+		// A gated branch beside an unconditional one leading to the same screen is the same answer recorded in two quest
+		// states: it does not block the borrow.
+		[Fact]
+		public void AGatedTwinOfAnOpenBranch_IsBorrowed()
+		{
+			Assert.Equal(0xAu, ConversationService.BorrowSameOption([Edge(7, 0xA, gate: 10320), Edge(7, 0xA)])?.ToNodeId);
+		}
+
+		// Equally close menus: the one with no button the display lacks decides.
+		[Fact]
+		public void EquallyCloseMenus_TakeTheOneWithFewerForeignButtons()
+		{
+			const string displayed = "50002:1,50001:5,50001:6,50001:7,50001:0";
+			var borrowed = ConversationService.BorrowSameOption(
+				[Edge(7, 0xA, from: "50002:2,50001:7,50001:0"), Edge(7, 0xB, from: "50002:3,50001:8,50001:7,50001:0")], displayed);
+
+			Assert.Equal(0xAu, borrowed?.ToNodeId);
+		}
+
+		// The tie-break never overrides a gate: a gated branch answering differently from the rest borrows nothing.
 		[Fact]
 		public void TheSameMenu_NeverBorrowsPastAGate()
 		{
