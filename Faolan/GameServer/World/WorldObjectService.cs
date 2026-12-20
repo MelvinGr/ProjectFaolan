@@ -252,7 +252,7 @@ namespace Faolan.GameServer.World
 				teleport = new ZoneLineDestination(0, null, name);
 			}
 
-			return Task.FromResult(new UsedObjectInteraction(obj.InteractAction, teleport, obj.Id));
+			return Task.FromResult(new UsedObjectInteraction(obj.InteractAction, teleport, obj.Id, obj.QuestEntryOnly, obj.EntryAfterQuestId));
 		}
 
 		/// <summary>

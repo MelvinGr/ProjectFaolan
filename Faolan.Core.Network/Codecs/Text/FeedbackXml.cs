@@ -36,5 +36,10 @@ namespace Faolan.Core.Network.Codecs.Text
 		// The "trade was aborted" line retail shows when the player presses Keep in an NPC hand-in's trade window, right
 		// after the DispatchAbortTrade and before the NPC's refusal. Verbatim from a 17-18 barbarian capture, frame 19282.
 		public const string TradeWasAborted = "<remoteformat token=\"TradeWasAborted\" category=\"100\" key=\"KngZ?EG@QnyplaSHeo&#36;&#36;\" knubot=\"0\"  ></remoteformat>";
+
+		// The "door is closed" banner retail shows a player who uses the door to a quest instance without a quest inside
+		// it, in place of any handoff (WorldObject.QuestEntryOnly). Verbatim from a level 10-13 session capture, frame
+		// 74042 (Ulric's Mansion); framed with FormatFeedbackCodec.FifoBannerTypeFlags and footer 1.
+		public const string GenericAcgDoorClosed = "<remoteformat token=\"showfifomessagefromserver(11)|onuse(2)|GenericACGDoor\" category=\"50018\" key=\"c_dc1&#92;H84c%Ha_-[i3!?\" knubot=\"0\"  ><parameter value=\"7;&lt;localized token=&quot;DoorClosedMessage(32)|GenericACGDoor|initialvalue&quot; category=&quot;50025&quot; flags=&quot;&quot; key=&quot;M?%HNR/9n931U&amp;quot;Ras[8w&quot; &gt;\" name=\"DoorClosedMessage\" /></remoteformat>";
 	}
 }

@@ -15,7 +15,7 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
         // If you encounter a merge conflict in the line below, it means you need to
         // discard one of the migration branches and recreate its migrations on top of
         // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-        public override string LastMigrationId => "20261219070640_SpellStatModifierCriteria";
+        public override string LastMigrationId => "20261220042241_WorldObjectQuestDoorGates";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -4630,6 +4630,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint?>("EffectQuestId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint?>("EntryAfterQuestId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<uint?>("GateQuestId")
                         .HasColumnType("INTEGER");
 
@@ -4685,6 +4688,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
 
                     b.Property<float>("PositionZ")
                         .HasColumnType("REAL");
+
+                    b.Property<bool>("QuestEntryOnly")
+                        .HasColumnType("INTEGER");
 
                     b.Property<uint?>("QuestItemEffect")
                         .HasColumnType("INTEGER");

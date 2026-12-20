@@ -260,6 +260,25 @@ namespace Faolan.Core.Database.Tables
 		// level 18-20 barbarian capture, frames 74198 to 96974), so its value is that lower bound.
 		public float? OpenSeconds { get; set; }
 
+		// A door to a quest instance that only opens for a player on a quest with an objective inside: an active quest
+		// with a goal on the destination map. Anyone else is refused with FeedbackXml.GenericAcgDoorClosed and stays
+		// where they are. Retail answers a use of Ulric's Mansion by a player without Slaying Ulric (11901, whose kill
+		// goal is on its map 4555) with that banner and no handoff (a level 10-13 session capture, frame 74042); the
+		// same banner refuses the Acheronian Temple Backside, the Preparation Chamber and Renton's House. The Volcano
+		// (4015) and Mithrelle's Mansion (4557) doors are flagged too: every captured entry through them is by a player
+		// holding a quest with a goal inside (Letter to the King I or II; The Magical Barrier, or the mage chain's
+		// Deceitful Strategies / Preparations and Deceptions), five entries over three captures. Hand-authored:
+		// the wire names no quest, and the White Sands rowboat is an instanced trip anyone takes, so it cannot be
+		// derived from the destination alone.
+		public bool QuestEntryOnly { get; set; }
+
+		// A door that stays shut until the player has completed this quest, and opens for good after it, refusing with
+		// the GenericACGDoor banner (FeedbackXml.GenericAcgDoorClosed) until then. Null is the common door, and no door
+		// carries one yet: set it only where a capture shows retail refusing the door before the quest. The Abandoned
+		// Warehouse in Tortage is not one - retail sends its door to every player with the same bytes, and a level
+		// 14-19 necromancer capture walks in on the first click with Strom alive (frame 198604).
+		public uint? EntryAfterQuestId { get; set; }
+
 		// A door that swings through a transition rather than snapping open: the use drops its collision at once and
 		// plays `object_opening`, and `object_open` follows this many seconds later. Not read yet: every door plays
 		// `object_open` first and drops its collision `Zone.DoorCollisionDropSeconds` after, which null means. The Strong Gate is

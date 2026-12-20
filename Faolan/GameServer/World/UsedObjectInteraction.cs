@@ -16,12 +16,14 @@ namespace Faolan.GameServer.World
 	///     The used object's stable row id, null when the handle resolved to nothing, so a caller can look the object
 	///     up. The handle itself is session-volatile and useless as a key.
 	/// </param>
+	/// <param name="QuestEntryOnly">The object's <c>WorldObject.QuestEntryOnly</c>: a quest-instance door.</param>
+	/// <param name="EntryAfterQuestId">The object's <c>WorldObject.EntryAfterQuestId</c>: the quest that opens it once completed.</param>
 	/// <remarks>
 	///     Returned by <see cref="WorldObjectService.ResolveUseObject" />, and beside
 	///     <see cref="ZoneLineDestination" /> because neither is meaningful without the other: the destination only
 	///     arrives inside one of these.
 	/// </remarks>
-	public readonly record struct UsedObjectInteraction(InteractAction Action, ZoneLineDestination Teleport, uint? WorldObjectId = null);
+	public readonly record struct UsedObjectInteraction(InteractAction Action, ZoneLineDestination Teleport, uint? WorldObjectId = null, bool QuestEntryOnly = false, uint? EntryAfterQuestId = null);
 
 	/// <summary>
 	///     The resolved destination of a zone-line teleporter: the map to hand the player off to, and where to place
