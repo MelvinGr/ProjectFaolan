@@ -1498,13 +1498,12 @@ namespace Faolan.Tests
 				Assert.True(!classCount.TryGetValue(ability, out var n) || n < 12,
 					$"'{ability}' reaches all 12 classes - it is held by exactly the two captured level-80 casters, so the universal-witness threshold has been weakened into treating a caster pair as the whole roster.");
 
-			// A mount ability is not class kit at all, not even narrow class kit: it comes with the mount. The corpus's two
-			// mount owners are a level-80 Necromancer and a level-80 Demonologist, so a derivation reading mount ownership
-			// as class files it under those two. The assertion is therefore zero classes, not "fewer than twelve": one row
-			// of it in ClassAbility means ownership is being read as class again.
+			// A mount ability is not class kit at all, not even narrow class kit: it comes with a riding feat. A derivation
+			// over the captured holders would file it under their classes, so the assertion is zero classes, not "fewer
+			// than twelve": one row of it in ClassAbility means riding is being read as class.
 			var mountAbilities = byName.Where(x => x.Name.StartsWith(Ability.MountAbilityNamePrefix, StringComparison.Ordinal)).Select(x => x.Name).Distinct().ToList();
 			Assert.True(mountAbilities.Count == 0,
-				$"mount abilities are in ClassAbility ({string.Join(", ", mountAbilities)}) - they hang off owning a mount, not off a class, and CharacterLoadout grants them from the character's mount summon spells.");
+				$"mount abilities are in ClassAbility ({string.Join(", ", mountAbilities)}) - they come with the riding feats, not with a class, and CharacterLoadout grants them from the character's feats.");
 		}
 
 		// A multi-goal quest's play order is the client's `Phase`. `Sequence` is a wire value and must never be

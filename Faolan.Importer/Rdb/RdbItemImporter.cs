@@ -19,7 +19,7 @@ namespace Faolan.Importer.Rdb
 	// The decrypted payload is the full canonical template (12-byte RDB-Id header + binary fields); reversing those
 	// fields into stat columns is the next step, so for now this validates the decrypt end-to-end and (optionally)
 	// dumps the templates for analysis.
-	public static class RdbItemImporter
+	public static partial class RdbItemImporter
 	{
 		private const uint BagPropertyField = 104; // = ContainerKind.Bag (0x68)
 
@@ -150,6 +150,19 @@ namespace Faolan.Importer.Rdb
 				? (name, description)
 				: (null, null);
 		}
+
+		/// <summary>
+		///     The wire feat id a skill book trains: the <c>FeatID=&lt;id&gt;</c> setting in the decrypted template's
+		///     text (<c>FeatID=299900;DeepTeleport=0</c> on Basic Riding Training). Null when the template carries none.
+		/// </summary>
+		public static uint? ReadTrainsFeatId(ReadOnlySpan<byte> template)
+		{
+			var match = TrainsFeatPattern().Match(System.Text.Encoding.Latin1.GetString(template));
+			return match.Success && uint.TryParse(match.Groups[1].ValueSpan, out var feat) && feat != 0 ? feat : null;
+		}
+
+		[System.Text.RegularExpressions.GeneratedRegex(@"FeatID=(\d+)")]
+		private static partial System.Text.RegularExpressions.Regex TrainsFeatPattern();
 
 		public static string? ExtractName(ReadOnlySpan<byte> template)
 		{
@@ -340,6 +353,7 @@ namespace Faolan.Importer.Rdb
 				attackRangeAdded = 0,
 				onUseAdded = 0,
 				lockLinesAdded = 0,
+				trainsFeatAdded = 0,
 				onUseUnknownSpell = 0;
 			var firstSampleShown = false;
 
@@ -604,6 +618,13 @@ namespace Faolan.Importer.Rdb
 					lockLinesAdded++;
 				}
 
+				// The feat a skill book trains - see Item.TrainsFeatId.
+				if (ReadTrainsFeatId(template) is { } trainsFeat && item.TrainsFeatId != trainsFeat)
+				{
+					item.TrainsFeatId = trainsFeat;
+					trainsFeatAdded++;
+				}
+
 				// Weapon MIN/MAX damage (docs/rdb/item-template-stats.md): property fields 286 (0x11E) = min and
 				// 285 (0x11D) = max, decoded from the client's GUIGetMinDamage()/GUIGetMaxDamage(). Same strict property
 				// run as value/quality. Stored only when both are present and sane (min <= max, non-zero) - non-weapons
@@ -715,6 +736,8 @@ namespace Faolan.Importer.Rdb
 			if (attackRangeAdded > 0)
 				Console.WriteLine($"  weapon attack range (field 287) set on {attackRangeAdded} item(s).");
 
+			if (trainsFeatAdded > 0)
+				Console.WriteLine($"  {trainsFeatAdded} skill book(s) got the feat they train (FeatID=).");
 			if (lockLinesAdded > 0)
 				Console.WriteLine($"  {lockLinesAdded} consumable(s) got their SHARED-cooldown line from CoreLockSpellLineTemplate.");
 

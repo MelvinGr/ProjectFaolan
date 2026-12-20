@@ -265,7 +265,7 @@ namespace Faolan.Importer.Rdb
 
 		// NPC/monster/generic combo name prefixes - not player combos, and excluded here for the same reason
 		// CaptureAbilityImporter excludes them.
-		private const string UnusedComboSuffix = "_UNUSED";
+		internal const string UnusedComboSuffix = "_UNUSED";
 
 		private static readonly string[] NpcComboPrefixes = ["combo_npc_", "monster_", "generic_", "Ghauhk_"];
 

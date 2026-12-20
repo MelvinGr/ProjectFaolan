@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Progression;
 using Microsoft.EntityFrameworkCore;
 
 namespace Faolan.Core.Database.Repositories
@@ -24,6 +25,9 @@ namespace Faolan.Core.Database.Repositories
 		/// <summary>Un-learns every spell the character knows; returns how many rows went.</summary>
 		Task<int> ClearCharacterSpells(uint characterId);
 		Task<int> ClearCharacterFeats(uint characterId);
+
+		/// <summary>Un-trains the given feats; returns how many rows went. The untrain-all path (talent-tree feats only).</summary>
+		Task<int> RemoveCharacterFeats(uint characterId, IReadOnlyCollection<uint> wireFeatIds);
 		Task<int> EnsureCharacterSkills(uint characterId, IEnumerable<uint> skillIds);
 		Task<CharacterAbility[]> GetCharacterAbilities(uint characterId);
 		Task<CharacterCombo[]> GetCharacterCombos(uint characterId);
@@ -35,6 +39,9 @@ namespace Faolan.Core.Database.Repositories
 		// The wire ids of the feats that sit in a talent tree - the ones a feat point buys. See the implementation.
 		Task<IReadOnlySet<uint>> GetTalentTreeFeatWireIds();
 
+		// Where a feat sits on the class schedule (FeatClassEntry): its class (null for every class) and level.
+		Task<(ConanClass? Class, uint Level)[]> GetFeatSchedule(uint wireFeatId);
+
 		/// <summary>
 		///     What each of <paramref name="wireFeatIds" /> costs as an alternate-advancement perk for
 		///     <paramref name="conanClass" />, and out of which token pool. A feat with no entry here is an ordinary
@@ -44,6 +51,12 @@ namespace Faolan.Core.Database.Repositories
 
 		// The inverse: the tree spells a set of just-trained feats teaches. See the implementation's remarks.
 		Task<uint[]> GetSpellsTaughtByFeats(IEnumerable<uint> wireFeatIds);
+
+		// The special abilities a set of trained feats grants a character of a class. See the implementation's remarks.
+		Task<Ability[]> GetAbilitiesGrantedByFeats(IEnumerable<uint> wireFeatIds, ConanClass @class, bool withPrerequisites = true);
+
+		// The combos a set of trained feats grants. See the implementation's remarks.
+		Task<Combo[]> GetCombosGrantedByFeats(IEnumerable<uint> wireFeatIds);
 		Task<Dictionary<uint, uint[]>> GetFeatPrereqs(IEnumerable<uint> featIds);
 
 		// The whole feat graph's single-prerequisite edges - what the tradeskill ladders are walked out of.
@@ -82,7 +95,7 @@ namespace Faolan.Core.Database.Repositories
 		// base - the highest rank held. No captured character carries two ranks of one base, so ranking a feat up
 		// replaces its row; keeping both would put an entry on the wire retail never sends and would lengthen the
 		// spawn's pre-IIR frame. A request at or below the rank already held is ignored - feats do not downgrade here
-		// (the untrain path is a full reset, ClearCharacterFeats).
+		// (the untrain path removes the talent-tree feats, RemoveCharacterFeats).
 		//
 		// The replacement keeps the original Sequence: the wire order is train order, and ranking a feat up is not a
 		// new train, so it holds its place in the list.
@@ -177,6 +190,15 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.CharacterFeats.Where(f => f.CharacterId == characterId).ExecuteDeleteAsync();
+		}
+
+		public async Task<int> RemoveCharacterFeats(uint characterId, IReadOnlyCollection<uint> wireFeatIds)
+		{
+			if (wireFeatIds.Count == 0)
+				return 0;
+
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.CharacterFeats.Where(f => f.CharacterId == characterId && wireFeatIds.Contains(f.FeatId)).ExecuteDeleteAsync();
 		}
 
 		public async Task<int> EnsureCharacterSkills(uint characterId, IEnumerable<uint> skillIds)
@@ -277,6 +299,13 @@ namespace Faolan.Core.Database.Repositories
 				.ToHashSet();
 		}
 
+		public async Task<(ConanClass? Class, uint Level)[]> GetFeatSchedule(uint wireFeatId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var rows = await ctx.FeatClassEntries.Where(e => e.FeatId == wireFeatId).Select(e => new { e.Class, e.Level }).ToListAsync();
+			return [.. rows.Select(r => (r.Class, (uint)r.Level))];
+		}
+
 		// FeatClassEntry.TreeId's range for a real tree.
 		private const uint FirstTalentTree = 1000001, LastTalentTree = 1000190;
 
@@ -351,6 +380,103 @@ namespace Faolan.Core.Database.Repositories
 						  join grant in ctx.FeatSpellGrants on map.TemplateId equals grant.FeatId
 						  where grant.Feat.TemplateCategory != Feat.AutomaticUnlockCategory
 						  select grant.SpellId).Distinct().ToArrayAsync();
+		}
+
+		/// <summary>
+		///     The special abilities a set of trained feats grants a character of <paramref name="class" /> - the ability
+		///     half of <see cref="GetSpellsTaughtByFeats" />, through <see cref="FeatAbilityGrant" />.
+		/// </summary>
+		/// <remarks>
+		///     The captured level-80 Barbarian is the oracle: she holds eight abilities that no class row grants (Blitz,
+		///     Haste, Dance of Death, Too Many to Count, Savage Fury, Impale, Armageddon Falls, Overpower), and holds the
+		///     "Ability - &lt;name&gt;" feat that grants each one.
+		///     <para>
+		///         Mount abilities come the same way, from the riding feats a skill book trains: Basic Riding, Mammoth
+		///         Abilities, Rhino Abilities, Spider Mount Training. So the automatic category is not excluded here, as it
+		///         is for spells: Basic Riding is in it, and the class schedule's auto-trained feats never reach a
+		///         character's feat list anyway.
+		///     </para>
+		///     <para>
+		///         A feat's sole prerequisite counts as held, all the way down (<see cref="FeatPrereq" />): a
+		///         character's feat list keeps only the top rank of a base, and riding runs on past the last rank that
+		///         grants anything (299903, then the 3097xx ranks), so a rider at 309707 holds Basic Riding's abilities
+		///         only through the chain. A feat with several prerequisites is not followed, since they may be
+		///         alternatives (see <see cref="GetSingleFeatPrereqs" />).
+		///     </para>
+		///     <para>
+		///         Each grant's condition is evaluated for the class (<see cref="FeatAbilityGrant.AppliesTo" />): Basic
+		///         Riding grants a rogue one Quick Dismount and everyone else the other. Only grantable abilities come
+		///         back, since a grant's TEA key comes from a capture.
+		///     </para>
+		///     <para>
+		///         <paramref name="withPrerequisites" /> false asks what the feats grant themselves, which is what a train
+		///         re-grants: every rank of Blitz carries its own <c>SpecialAbility</c> element, and retail re-sends the
+		///         ability on each rank's train.
+		///     </para>
+		/// </remarks>
+		public async Task<Ability[]> GetAbilitiesGrantedByFeats(IEnumerable<uint> wireFeatIds, ConanClass @class, bool withPrerequisites = true)
+		{
+			var wanted = wireFeatIds as IReadOnlyCollection<uint> ?? [.. wireFeatIds];
+			if (wanted.Count == 0)
+				return [];
+
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var held = withPrerequisites ? await WithSolePrerequisites(ctx, wanted) : wanted.ToHashSet();
+
+			var grants = await (from map in ctx.FeatIdMaps.Where(m => held.Contains(m.WireFeatId))
+								join grant in ctx.FeatAbilityGrants on map.TemplateId equals grant.FeatId
+								select grant).ToListAsync();
+			var tags = grants.Where(g => g.AppliesTo(@class)).Select(g => g.AbilityTag).Distinct().ToList();
+			if (tags.Count == 0)
+				return [];
+
+			var abilities = await ctx.Abilities.Where(a => tags.Contains(a.Data0)).ToArrayAsync();
+			return [.. abilities.Where(a => a.IsGrantable).OrderBy(a => a.Slot).ThenBy(a => a.Id)];
+		}
+
+		/// <summary>
+		///     The combos a set of trained feats grants: every combo whose gating feat (<see cref="Combo.FeatId" />) is
+		///     held, at that rank or above.
+		/// </summary>
+		/// <remarks>
+		///     The combo half of <see cref="GetAbilitiesGrantedByFeats" />, and what <c>GetClassCombos</c> leaves out: the
+		///     feat-tree combos (<c>Combo - Earth Shatter</c>), the Khitai alternate-advancement combos (<c>Rout</c>) and
+		///     the combo books' (<c>Impede Life II</c>).
+		///     <para>
+		///         The corpus holds four such grants, all from one Barbarian, and each is the same exchange: the
+		///         <c>FeatIIR</c> train request, then a <c>ComboBookIIR</c> for every combo the feat gates, then the
+		///         <c>FeatIIR</c> ack, in one frame. <c>Ability - Blitz</c> brought <c>Combo_Charge_barbarian_blitz</c>,
+		///         <c>Ability - Finishing Blow</c> both <c>Charge_barbarian_finishingblow</c> and its <c>Combo_</c> twin,
+		///         <c>Combo - Earth Shatter</c> Earth Shatter. Three of the four are in no class's <see cref="ClassCombo" />
+		///         rows, so the feat alone decides; it is itself on one class's schedule. Prerequisites count as held, as
+		///         they do for abilities.
+		///     </para>
+		/// </remarks>
+		public async Task<Combo[]> GetCombosGrantedByFeats(IEnumerable<uint> wireFeatIds)
+		{
+			var wanted = wireFeatIds as IReadOnlyCollection<uint> ?? [.. wireFeatIds];
+			if (wanted.Count == 0)
+				return [];
+
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var held = await WithSolePrerequisites(ctx, wanted);
+			var bases = held.Select(f => f / 100).ToHashSet();
+			var candidates = await ctx.Combos.Where(c => c.FeatId != null && bases.Contains(c.FeatId.Value / 100)).ToListAsync();
+
+			return [.. candidates.Where(c => held.Any(h => FeatRules.Satisfies(h, c.FeatId!.Value))).OrderBy(c => c.Id)];
+		}
+
+		// The feats held and each one's sole prerequisite, all the way down. See GetAbilitiesGrantedByFeats.
+		private static async Task<HashSet<uint>> WithSolePrerequisites(DatabaseContext ctx, IEnumerable<uint> top)
+		{
+			var held = top.ToHashSet();
+			for (var frontier = held.ToList(); frontier.Count > 0;)
+			{
+				var edges = await ctx.FeatPrereqs.Where(p => frontier.Contains(p.WireFeatId)).ToListAsync();
+				frontier = [.. edges.GroupBy(p => p.WireFeatId).Where(g => g.Count() == 1).Select(g => g.Single().RequiresWireFeatId).Where(held.Add)];
+			}
+
+			return held;
 		}
 
 		// The prerequisite edges for `featIds` (FeatPrereq, imported from the client's own feat table), as

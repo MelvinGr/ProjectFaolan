@@ -19,9 +19,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 	///     ability.
 	///     <para>
 	///         The duplicated id, the 0/1 constants, the repeated key quad and the null-identity pair are asserted on parse,
-	///         so a mis-shaped body is rejected rather than yielding garbage. The trailer pair must stay unasserted: our own
-	///         grants carry (1, 0), but retail also sends (1, 0x0B) and (2, 0x37F412) / (2, 0x37F298), where the value looks
-	///         like a linked ability id. The importer harvests only Slot/Id/Data.
+	///         so a mis-shaped body is rejected rather than yielding garbage. The trailer pair stays unasserted: it is per
+	///         ability (<c>Ability.TrailerKind</c> / <c>TrailerValue</c>), mostly (1, 0), and the importer harvests it with
+	///         the key. An ability no capture granted has kind 0 and goes out as (1, 0).
 	///     </para>
 	/// </remarks>
 	public static class AddSpecialAbilityCodec
@@ -39,7 +39,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 		public static byte[] Build(Ability ability, bool announce = true)
 		{
-			return Build(new AddSpecialAbility(ability.Slot, ability.Id, ability.Data0, ability.Key, 1, 0, announce));
+			return ability.TrailerKind == 0
+				? Build(new AddSpecialAbility(ability.Slot, ability.Id, ability.Data0, ability.Key, 1, 0, announce))
+				: Build(new AddSpecialAbility(ability.Slot, ability.Id, ability.Data0, ability.Key, ability.TrailerKind, ability.TrailerValue, announce));
 		}
 
 		public static AddSpecialAbility Parse(in ReadOnlySpan<byte> data)

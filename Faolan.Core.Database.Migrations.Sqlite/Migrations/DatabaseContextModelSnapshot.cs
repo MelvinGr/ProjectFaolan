@@ -15,7 +15,7 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
         // If you encounter a merge conflict in the line below, it means you need to
         // discard one of the migration branches and recreate its migrations on top of
         // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-        public override string LastMigrationId => "20261220042241_WorldObjectQuestDoorGates";
+        public override string LastMigrationId => "20261220051627_AbilityGrantTrailer";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -36,6 +36,12 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<uint>("Slot")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("TrailerKind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("TrailerValue")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
@@ -1611,6 +1617,31 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.ToTable("Feats");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatAbilityGrant", b =>
+                {
+                    b.Property<uint>("FeatId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("AbilityTag")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("CriterionOperator")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("CriterionStat")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("CriterionValue")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("FeatId", "Sequence");
+
+                    b.ToTable("FeatAbilityGrants");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.FeatClassEntry", b =>
                 {
                     b.Property<uint>("Id")
@@ -2054,6 +2085,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<uint?>("TemplateId2")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("TrainsFeatId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("Type")
@@ -5420,6 +5454,17 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .IsRequired();
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatAbilityGrant", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
+                        .WithMany()
+                        .HasForeignKey("FeatId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Feat");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.FeatComboAttackModifier", b =>
