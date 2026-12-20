@@ -147,16 +147,29 @@ namespace Faolan.Core.Network.Constants
 			(105844, 324175) // White
 		];
 
-		// Per-class starting weapon (main-hand-left slot 0x06), harvested from the create captures. Coverage is only
-		// the classes a create dump shows armed; the rest start unarmed until more create captures land. Not worn from
-		// creation: retail puts it in bag slot 0 when the beach intro ends and equips it 7 s later
-		// (StarterWeaponService).
+		// Per-class starting weapon (main-hand-left slot 0x06): the DispatchAddItem retail sends into bag slot 0 on the
+		// beach IntroDone, read from the create captures of every class. Not worn from creation: retail equips it 7 s
+		// later (StarterWeaponService). It is per class, not per archetype: eight classes get the Broken Oar, and the
+		// two bottles split the rest (215711 for the priests of Mitra and Set, 3395744 for the necromancer and the
+		// demonologist), with the assassin alone on the Marlin Spike. Every class with two create captures shows the
+		// same item in both.
+		//
+		// The assassin row is the one not read off the hand-over itself: the only assassin create capture stops 5 s
+		// after IntroDone, before the grant, and the Marlin Spike is seen in that character's next login.
 		public static readonly ImmutableDictionary<ConanClass, uint> StartingWeapon = new Dictionary<ConanClass, uint>
 		{
 			[ConanClass.Assassin] = 3735601, // Marlin Spike
-			[ConanClass.Barbarian] = 23246, // Broken Oar (barbarian create capture: bag slot 0 at "IntroDone", then equipped to slot 6)
-			[ConanClass.Necromancer] = 3395744, // Broken Bottle (0x33D0A0; necro create capture, BccIIR slot-6)
-			[ConanClass.TempestOfSet] = 215711 // Broken Bottle (0x34A9F - the OTHER bottle; tempest create capture, BccIIR slot-6)
+			[ConanClass.Barbarian] = 23246, // Broken Oar
+			[ConanClass.BearShaman] = 23246, // Broken Oar
+			[ConanClass.Conqueror] = 23246, // Broken Oar
+			[ConanClass.DarkTemplar] = 23246, // Broken Oar (two create captures)
+			[ConanClass.Demonologist] = 3395744, // Broken Bottle (0x33D0A0, the necromancer's; two create captures)
+			[ConanClass.Guardian] = 23246, // Broken Oar (two create captures)
+			[ConanClass.HeraldOfXotli] = 23246, // Broken Oar (two create captures)
+			[ConanClass.Necromancer] = 3395744, // Broken Bottle (0x33D0A0)
+			[ConanClass.PriestOfMitra] = 215711, // Broken Bottle (0x34A9F, the tempest's; two create captures)
+			[ConanClass.Ranger] = 23246, // Broken Oar
+			[ConanClass.TempestOfSet] = 215711 // Broken Bottle (0x34A9F - the other bottle)
 		}.ToImmutableDictionary();
 
 		// The race's dance emote, learned when the character reaches RaceDanceLevel. It is not a class spell, so the
