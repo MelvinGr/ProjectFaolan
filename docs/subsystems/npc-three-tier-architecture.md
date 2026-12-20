@@ -366,8 +366,8 @@ Decoding all 1043 captured stat cores:
 - Whole-DB gate (`NpcSpawnFromScratchTests`): 945/988 reproduce their (possibly mid-session) capture exactly; the
   rest are runtime-bearing captures the fresh build deliberately differs from (it drops the accrued runtime state).
 - **The morph entry's third word (`Word2`) is an order, not runtime state.** Three independent shapes say so: the
-  carrying entries are a contiguous prefix and their values a permutation of 1..N (not sorted — Turach's run is
-  1/2/3, Kincaid's 3/1/2/4, so it does not index the table position); every carrying entry is a `*texscript_*` morph —
+  carrying entries' values are a permutation of 1..N (not sorted — Turach's run is 1/2/3, Kincaid's 3/1/2/4 — and
+  not always a prefix — Reave Ox-Heart's table runs 4/0/3/2/1 — so it does not index the table position); every carrying entry is a `*texscript_*` morph —
   a texture script, never a face/body slider or a hair mesh (9 of 26,930 shipped rows); and no single-texscript table
   ever carries it (0 of 719), which is what an order needs two of. A lifter that declines such a table spawns the
   NPC bald (Turach 951, Kincaid 7371, Valkyrie Skalla 22982). `NpcSpawnMorph.Word2` / `NpcMorph.Word2` carry the

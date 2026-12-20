@@ -33,6 +33,7 @@ namespace Faolan.Tests
 		[InlineData(1092u, "E&#39;#aw8_7tiYB@z4lS&#92;?&#92;")]
 		[InlineData(2090u, "b)qHcZ.FXSLyu5RVjBn*")]
 		[InlineData(2094u, "C]`+v5VppHTGn_xRcPxl")]
+		[InlineData(1010u, "O[pEj&quot;5zR%R@[RdC),w`")]
 		public async Task ShippedMapKey_RendersTheCapturedWireKey(uint mapId, string capturedKey)
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
