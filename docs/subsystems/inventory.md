@@ -129,7 +129,8 @@ Capture: `Stihetfv_soldier-conqueror_login_combat_armed-and-unarmed`. Golden tes
 - Server reply = the behavior echo-ack (request echoed, seq+1, field3 = the request's Mode spliced into the
   args) with the tail's zero padding replaced by the identity block: `[Item.Data1..4 quad] x2 +
   [B2 90 80 5C 29 E6 27 CA] x2` on equip, the null filler x6 on unequip - plus a 0x201C record
-  (`prefix 0x65, state = destSlot` on equip; `0x68, 0` on unequip).
+  (`prefix 0x65, state = destSlot` on equip; `0x68, 0` on unequip). An equip into a worn slot sends a
+  `0x68, state = srcBagCell` record for the cell the swapped-out piece lands in, before the `0x65` one.
 - Persistence: `Inventory/EquipmentService.cs` (equip writes the slot + consumes the bag row; unequip parks the
   item at the exact bag cell).
 
@@ -179,7 +180,8 @@ the main hand. The target slot itself is a plain swap into the bag cell the item
 to the lowest free backpack cell, chosen before the swap so it never takes that cell. Retail, dual-wielding and
 dragging a two-hander from bag 19 onto slot 6, re-sets bag 20 (the off hand), bag 19 (the main hand) and equipped
 6, in that order, under an ack shaped exactly like a plain swap's [V2: 1-10 barbarian.tshark.json frames
-40650-40652]. With no free cell for everything in the way, nothing is persisted.
+40650-40652]; the server sends the same three records. With no free cell for everything in the way, nothing is
+persisted and nothing is sent: no capture shows retail refusing an equip for a full bag.
 
 4,022 of the 5,071 templates are equippable. `Placement` `0` on the other 1,049 is a statement, not a gap: they
 are keys, notes, pelts and crates.
