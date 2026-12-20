@@ -98,4 +98,4 @@ password refused for a while. The throttle is in memory, and a server restart cl
 
 - Windows only. A Linux player running the game under Proton would need the mirror built with the Wine prefix's
   tools; use `Faolan.ClientLauncher` there.
-- The CDN keys stay retail's. The client fetches streamed content from them as it does when playing retail.
+- The CDN keys stay retail's unless the build names the server's mirror (`-p:PlayFaolanCdn=http://play.example.org:7081`, or `"Cdn"` in `PlayFaolan.json`): the client then fetches its streamed content from that mirror, at the mirror's `Cdn:PublicAddress`.

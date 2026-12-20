@@ -54,6 +54,13 @@ namespace Faolan.Play
 
 		private static readonly Regex UniverseAddrTag = new("(<UniverseAddr>)(.*?)(</UniverseAddr>)", RegexOptions.Singleline);
 
+		/// <summary>
+		///     The client's three CDN keys and the mirror's path tag for each: the mirror routes a request by the tag
+		///     ahead of the path, so a key becomes <c>&lt;mirror&gt;/&lt;tag&gt;/upm</c>.
+		/// </summary>
+		private static readonly (string Key, string Tag)[] CdnKeys =
+			[("HttpPatchAddr", "update"), ("ClientHttpPatchAddr", "gameupdate"), ("ControlHttpPatchAddr", "control")];
+
 		public string Folder { get; } = Path.Combine(gameDir, FolderName);
 
 		/// <summary>
@@ -62,7 +69,8 @@ namespace Faolan.Play
 		/// </summary>
 		/// <param name="clientExe">The exe about to be launched.</param>
 		/// <param name="loginKey">The server's DH public key to patch into that exe's copy, or null for none.</param>
-		public void Refresh(string universeAddr, string clientExe, string? loginKey)
+		/// <param name="cdn">The server's CDN mirror to point the client's CDN keys at, or null to keep retail's.</param>
+		public void Refresh(string universeAddr, string clientExe, string? loginKey, string? cdn = null)
 		{
 			Directory.CreateDirectory(Folder);
 
@@ -93,19 +101,26 @@ namespace Faolan.Play
 				stale.Delete();
 			}
 
-			WriteConfig(universeAddr);
+			WriteConfig(universeAddr, cdn);
 		}
 
 		/// <summary>
-		///     The install's <c>LocalConfig.xml</c> with <c>UniverseAddr</c> replaced, every other key kept as the
-		///     install has it.
+		///     The install's <c>LocalConfig.xml</c> with <c>UniverseAddr</c> replaced and, given a mirror, each CDN key the
+		///     install has pointed at it; every other key is kept as the install has it.
 		/// </summary>
-		public static string RedirectConfig(string config, string universeAddr)
+		public static string RedirectConfig(string config, string universeAddr, string? cdn = null)
 		{
 			if (!UniverseAddrTag.IsMatch(config))
 				throw new PlayException($"The game's {ConfigName} has no <UniverseAddr> entry. Verify the game files in Steam and try again.");
 
-			return UniverseAddrTag.Replace(config, m => m.Groups[1].Value + universeAddr + m.Groups[3].Value, 1);
+			config = UniverseAddrTag.Replace(config, m => m.Groups[1].Value + universeAddr + m.Groups[3].Value, 1);
+			if (cdn == null)
+				return config;
+
+			foreach (var (key, tag) in CdnKeys)
+				config = new Regex($"(<{key}>)(.*?)(</{key}>)", RegexOptions.Singleline)
+					.Replace(config, m => m.Groups[1].Value + $"{cdn}/{tag}/upm" + m.Groups[3].Value, 1);
+			return config;
 		}
 
 		private void MirrorDirectory(string link, string target)
@@ -206,13 +221,13 @@ namespace Faolan.Play
 			}
 		}
 
-		private void WriteConfig(string universeAddr)
+		private void WriteConfig(string universeAddr, string? cdn)
 		{
 			var source = Path.Combine(gameDir, ConfigName);
 			if (!File.Exists(source))
 				throw new PlayException($"The game's {ConfigName} is missing. Verify the game files in Steam and try again.");
 
-			var redirected = RedirectConfig(File.ReadAllText(source), universeAddr);
+			var redirected = RedirectConfig(File.ReadAllText(source), universeAddr, cdn);
 			var target = Path.Combine(Folder, ConfigName);
 
 			// Writing through a hard link to the install's own file would redirect retail play too.

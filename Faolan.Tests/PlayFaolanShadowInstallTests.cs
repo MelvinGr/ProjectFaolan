@@ -1,6 +1,7 @@
 extern alias play;
 using System;
 using System.IO;
+using System.Runtime.Versioning;
 using System.Text;
 using Faolan.Core.Crypt;
 using play::Faolan.Play;
@@ -12,6 +13,11 @@ namespace Faolan.Tests
 	///     PlayFaolan.exe's mirror of the game install: the client run from it reads our login server, and the install
 	///     itself stays untouched.
 	/// </summary>
+	/// <remarks>
+	///     The launcher is Windows-only, so the class is too; the tests that need hard links and junctions skip elsewhere,
+	///     and the config rewrites run on every platform.
+	/// </remarks>
+	[SupportedOSPlatform("windows")]
 	public sealed class PlayFaolanShadowInstallTests : IDisposable
 	{
 		private const string RetailConfig = """
@@ -58,6 +64,15 @@ namespace Faolan.Tests
 			var redirected = ShadowInstall.RedirectConfig(RetailConfig, "play.example:7010");
 
 			Assert.Equal(RetailConfig.Replace("retail.example:7010", "play.example:7010"), redirected);
+		}
+
+		[Fact]
+		public void RedirectConfigPointsTheCdnKeysTheInstallHasAtTheMirror()
+		{
+			var redirected = ShadowInstall.RedirectConfig(RetailConfig, "play.example:7010", "http://play.example:7081");
+
+			Assert.Equal(RetailConfig.Replace("retail.example:7010", "play.example:7010")
+				.Replace("http://patch.example/upm", "http://play.example:7081/update/upm"), redirected);
 		}
 
 		[Fact]

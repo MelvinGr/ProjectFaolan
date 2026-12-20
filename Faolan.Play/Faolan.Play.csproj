@@ -22,6 +22,9 @@
 		<!-- The login server's DH public key (256 hex characters, printed by the server's generate-login-key option),
 		     patched into the mirror's copy of the client so the server can check passwords. Empty: no patch, no password check. -->
 		<PlayFaolanLoginKey Condition="'$(PlayFaolanLoginKey)' == ''"></PlayFaolanLoginKey>
+		<!-- The server's CDN mirror (Faolan.Web.Content), as its Cdn:PublicAddress: http://play.example.org:7081. Set, the
+		     client's three CDN keys point at it; empty, they stay retail's. -->
+		<PlayFaolanCdn Condition="'$(PlayFaolanCdn)' == ''"></PlayFaolanCdn>
 	</PropertyGroup>
 
 	<PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
@@ -38,6 +41,10 @@
 		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
 			<_Parameter1>PlayFaolanLoginKey</_Parameter1>
 			<_Parameter2>$(PlayFaolanLoginKey)</_Parameter2>
+		</AssemblyAttribute>
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+			<_Parameter1>PlayFaolanCdn</_Parameter1>
+			<_Parameter2>$(PlayFaolanCdn)</_Parameter2>
 		</AssemblyAttribute>
 	</ItemGroup>
 

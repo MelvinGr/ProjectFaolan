@@ -46,14 +46,14 @@ namespace Faolan.Play
 
 				var shadow = new ShadowInstall(gameDir, line => log.AppendLine(line));
 				logPath = Path.Combine(shadow.Folder, "PlayFaolan.log");
-				log.AppendLine($"{DateTime.Now:u} server {settings.Server}, client {exeName}, {(settings.LoginKey == null ? "no login key" : "login key patched")}");
+				log.AppendLine($"{DateTime.Now:u} server {settings.Server}, client {exeName}, {(settings.LoginKey == null ? "no login key" : "login key patched")}, CDN {settings.Cdn ?? "retail"}");
 
 				if (IsRunningFrom(shadow.Folder))
 					throw new PlayException("Age of Conan is already running on Faolan. Close it before starting another.");
 
 				try
 				{
-					shadow.Refresh(settings.Server, exeName, settings.LoginKey);
+					shadow.Refresh(settings.Server, exeName, settings.LoginKey, settings.Cdn);
 				}
 				catch (Win32Exception e)
 				{
