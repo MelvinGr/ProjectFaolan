@@ -17,7 +17,11 @@ namespace Faolan.GameServer.World
 	/// <param name="Range">How far it casts from, in world units: the spell's own <c>Range</c>.</param>
 	/// <param name="ActivationCentiseconds">The cast time, begin to complete: the spell's <c>CastTime</c>, in centiseconds.</param>
 	/// <param name="RecastSeconds">The spell's own recast, counted from the complete.</param>
-	/// <param name="Lead">The tail's lead word (<c>BehaviorAnimations.NpcMagicAttack</c>): 45 on every captured NPC cast.</param>
+	/// <param name="Lead">
+	///     The tail's lead word (<c>BehaviorAnimations.NpcMagicAttack</c>), read off each cast's captured begin: 45 on
+	///     most NPC casts, 0 on the Avatar's and on the Chamber's buffs and summons (Generosity of Yun, Projecting Image,
+	///     Aid of Yag). [V0: what it encodes is not decoded.]
+	/// </param>
 	public sealed record CreatureCastAttack(uint ActionId, uint SpellBaseId, float Range, ushort ActivationCentiseconds, double RecastSeconds, uint Lead = 45)
 	{
 		public double CastSeconds => ActivationCentiseconds / 100.0;
@@ -27,6 +31,24 @@ namespace Faolan.GameServer.World
 		///     when the capture gives one, else the cast time, then the recast.
 		/// </summary>
 		public double CycleSeconds => IntervalSeconds ?? CastSeconds + RecastSeconds;
+
+		/// <summary>
+		///     The animation a cast opens on, in place of <see cref="ActionId" />: its first begin of a fight, and a begin
+		///     that comes more than <see cref="FreshAfterSeconds" /> after its last one. Null for a cast that always
+		///     carries <see cref="ActionId" />.
+		/// </summary>
+		public uint? FreshActionId { get; init; }
+
+		/// <summary>The gap since its last begin past which a cast opens on <see cref="FreshActionId" /> again.</summary>
+		public double FreshAfterSeconds { get; init; }
+
+		/// <summary>The animation one begin carries: <see cref="FreshActionId" /> on a fresh begin, else <see cref="ActionId" />.</summary>
+		/// <param name="castsMade">How many begins of it the caster has made this fight, this one not counted.</param>
+		/// <param name="sinceLastBegin">Seconds since its last begin; ignored on the first.</param>
+		public uint ActionFor(int castsMade, double sinceLastBegin)
+		{
+			return FreshActionId is { } fresh && (castsMade == 0 || sinceLastBegin > FreshAfterSeconds) ? fresh : ActionId;
+		}
 
 		/// <summary>
 		///     Cast on the caster itself rather than at its target: the begin and complete name the caster, and it needs
@@ -127,6 +149,12 @@ namespace Faolan.GameServer.World
 		public BossScript? Script { get; init; }
 
 		/// <summary>
+		///     It goes half a second after its last cast lands, once every cast has reached its
+		///     <see cref="CreatureCastAttack.MaxCasts" />: a creature that exists to make one hit, as The Whisperer's orbs.
+		/// </summary>
+		public bool SpentAfterCasts { get; init; }
+
+		/// <summary>
 		///     What the creature does to every living player round it, with no cast to see: each
 		///     <see cref="CreatureCastAttack.IntervalSeconds" /> the health record of <see cref="CreatureCastAttack.HitSpellId" />
 		///     (else its spell) lands on each player within <see cref="CreatureCastAttack.Area" />, from
@@ -182,6 +210,12 @@ namespace Faolan.GameServer.World
 
 		/// <summary>How many one cast leaves: at that many players, or at that many spots in turn.</summary>
 		public int Count { get; init; } = 1;
+
+		/// <summary>
+		///     The kit the creature runs when it is not its type's own: one type the caster sends out as more than one
+		///     thing, such as The Whisperer's acid and flame orbs (both type 22232). Null for the type's kit.
+		/// </summary>
+		public CreatureKit? Kit { get; init; }
 	}
 
 	/// <summary>
@@ -319,16 +353,6 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack HypothermicTouch = new(HumanoidCastAction, 4857497, 500f, 520, 0)
 			{ Damage = 1873, School = DamageSchool.Cold, FirstSeconds = 3.0 };
 
-		/// <summary>
-		///     Mithrelle's Ice Storm (4887784, AreaRadius 40): a 15.5 s cast every 51.4 s from 35 s in, aimed at a marker
-		///     she puts down at (814, 150, 683); its Ice Storm (4887783) lands a median 4,837 cold on those who stayed in it.
-		/// </summary>
-		public static readonly CreatureCastAttack IceStorm = new(HumanoidCastAction, 4887784, 100f, 1550, 0)
-		{
-			OnSelf = true, Area = 40f, AreaCenter = new Vector3(814f, 150f, 683f), HitSpellId = 4887783, Damage = 4837, School = DamageSchool.Cold,
-			IntervalSeconds = 51.4, FirstSeconds = 35.0
-		};
-
 		/// <summary>Lu Zhi's Justice of Yun (4857534): chained, 3 s apart, a median 5,737 holy.</summary>
 		public static readonly CreatureCastAttack JusticeOfYun = new(HumanoidCastAction, 4857534, 10f, 300, 0)
 			{ Damage = 5737, School = DamageSchool.Holy, FirstSeconds = 1.8 };
@@ -338,7 +362,7 @@ namespace Faolan.GameServer.World
 			{ OnSelf = true, Damage = 0, IntervalSeconds = 28.0, FirstSeconds = 0.7 };
 
 		/// <summary>Lu Zhi's Generosity of Yun (4857535), on himself: from 33 s in, about every 23 s.</summary>
-		public static readonly CreatureCastAttack GenerosityOfYun = new(HumanoidCastAction, 4857535, 10f, 300, 0)
+		public static readonly CreatureCastAttack GenerosityOfYun = new(HumanoidCastAction, 4857535, 10f, 300, 0, 0)
 			{ OnSelf = true, Damage = 0, IntervalSeconds = 22.8, FirstSeconds = 33.0 };
 
 		/// <summary>Lu Zhi's Dreams of Yun (4885346), at a player: from 71 s in, 48 s apart; no health record names it.</summary>
@@ -353,7 +377,7 @@ namespace Faolan.GameServer.World
 			{ Area = 10f, HitSpellId = 4924387, Damage = 924, School = DamageSchool.Fire, IntervalSeconds = 5.0, FirstSeconds = 20.8 };
 
 		/// <summary>The Entity's Projecting Image (4922882), on itself: from 17 s in, about every 67 s.</summary>
-		public static readonly CreatureCastAttack ProjectingImage = new(HumanoidCastAction, 4922882, 0f, 300, 0)
+		public static readonly CreatureCastAttack ProjectingImage = new(HumanoidCastAction, 4922882, 0f, 300, 0, 0)
 			{ OnSelf = true, Damage = 0, IntervalSeconds = 66.7, FirstSeconds = 16.8 };
 
 		/// <summary>The Entity's Acquiring Targets (4925285), on itself: from 38 s in, about every 57 s.</summary>
@@ -394,7 +418,7 @@ namespace Faolan.GameServer.World
 			{ OnSelf = true, Area = 10f, HitSpellId = 4924713, Damage = 4605, School = DamageSchool.Holy, IntervalSeconds = 14.0, FirstSeconds = 11.6 };
 
 		/// <summary>The Vivifier of Yag's Aid of Yag (4924717), on itself: 25 s apart from 9 s in.</summary>
-		public static readonly CreatureCastAttack AidOfYag = new(HumanoidCastAction, 4924717, 18f, 400, 20.0)
+		public static readonly CreatureCastAttack AidOfYag = new(HumanoidCastAction, 4924717, 18f, 400, 20.0, 0)
 			{ OnSelf = true, Damage = 0, IntervalSeconds = 24.8, FirstSeconds = 9.0 };
 
 		/// <summary>
@@ -594,33 +618,54 @@ namespace Faolan.GameServer.World
 			Summon = new CastSummon(22229, CastSummonPlace.Spots, 8.8) { Spots = [new Vector3(352f, 87.3f, 145f), new Vector3(352f, 87.3f, 173f)] }
 		};
 
+		/// <summary>
+		///     An acid orb's burst (5051609: AreaRadius 6), on the creature cast's sibling animation 66779: instant, once,
+		///     on reaching its player; its effect (5051613) a median 1,750 poison on everyone within 6. The orb's begin,
+		///     complete and health records all name the orb, never The Whisperer (40 bursts, 46 hits).
+		/// </summary>
+		/// <remarks>
+		///     Retail's orb appears beside The Whisperer, flies at a player, stops and bursts, then dies half a second
+		///     later. The flight took 5 to 38 s for the middle half of the 112 captured orbs (a median 11 to 14 s by
+		///     kind): it follows a player who runs. [V2: the level 80 Slithering Chaos capture set, orb 0x62db1
+		///     spawning at frame 143756 and bursting at 145616.]
+		/// </remarks>
+		public static readonly CreatureCastAttack AcidOrbBurst = new(66779, 5051609, 0f, 0, 0)
+			{ OnSelf = true, Area = 6f, HitSpellId = 5051613, Damage = 1750, School = DamageSchool.Poison, MaxCasts = 1 };
+
+		/// <summary>A flame orb's burst (5051614, AreaRadius 6): the same, its effect (5051618) a median 2,590 fire.</summary>
+		public static readonly CreatureCastAttack FlameOrbBurst = AcidOrbBurst with { SpellBaseId = 5051614, HitSpellId = 5051618, Damage = 2590, School = DamageSchool.Fire };
+
+		/// <summary>A chaos orb's burst (5051619, AreaRadius 6): the same, its effect (5051620) a median 2,147.</summary>
+		public static readonly CreatureCastAttack ChaosOrbBurst = AcidOrbBurst with { SpellBaseId = 5051619, HitSpellId = 5051620, Damage = 2147, School = DamageSchool.Crushing };
+
+		/// <summary>
+		///     An orb The Whisperer sends out: it appears where The Whisperer stands, goes after its player and bursts once
+		///     within reach, then goes (<see cref="CreatureKit.SpentAfterCasts" />). An orb that has not reached anyone
+		///     goes after 40 s, past three in four of the captured flights.
+		/// </summary>
+		private static CastSummon Orb(uint templateId, CreatureCastAttack burst)
+		{
+			return new CastSummon(templateId, CastSummonPlace.Caster, 40.0) { Kit = new CreatureKit(false, true, 0, [burst]) { SpentAfterCasts = true } };
+		}
+
 		/// <summary>The Whisperer's Charge Orbs (5051678: cast 2.84 s), on itself: 7.5 s apart from 10 s in; 2 health records over 53 casts.</summary>
 		public static readonly CreatureCastAttack ChargeOrbs = new(RaidCreatureCastAction, 5051678, 0f, 284, 0)
 			{ OnSelf = true, Damage = 0, IntervalSeconds = 7.5, FirstSeconds = 10.1 };
 
 		/// <summary>
-		///     The Whisperer's Acid Laced Orb (5051599: cast 1.5 s), on itself: 14.5 s apart from 13 s in. The orb (a
-		///     Whisperer type 22232) flies at a player and lands once (5051613), a median 1,750 poison.
+		///     The Whisperer's Acid Laced Orb (5051599: cast 1.5 s), on itself: 14.5 s apart from 13 s in. It sends out an
+		///     orb (type 22232, <see cref="AcidOrbBurst" />) that goes after its player and bursts on reaching them.
 		/// </summary>
 		public static readonly CreatureCastAttack AcidLacedOrb = new(RaidCreatureCastAction, 5051599, 10f, 150, 10.0)
-		{
-			OnSelf = true, LandsOnTarget = true, HitSpellId = 5051613, Damage = 1750, School = DamageSchool.Poison, IntervalSeconds = 14.5,
-			FirstSeconds = 13.1
-		};
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 14.5, FirstSeconds = 13.1, Summon = Orb(22232, AcidOrbBurst) };
 
-		/// <summary>The Whisperer's Flame Laced Orb (5051600): 14.4 s apart from 23 s in; its orb lands (5051618) a median 2,590 fire.</summary>
+		/// <summary>The Whisperer's Flame Laced Orb (5051600): 14.4 s apart from 23 s in; its orb is type 22232 too (<see cref="FlameOrbBurst" />).</summary>
 		public static readonly CreatureCastAttack FlameLacedOrb = new(RaidCreatureCastAction, 5051600, 10f, 150, 10.0)
-		{
-			OnSelf = true, LandsOnTarget = true, HitSpellId = 5051618, Damage = 2590, School = DamageSchool.Fire, IntervalSeconds = 14.4,
-			FirstSeconds = 23.3
-		};
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 14.4, FirstSeconds = 23.3, Summon = Orb(22232, FlameOrbBurst) };
 
-		/// <summary>The Whisperer's Chaos Laced Orb (5051601): 7.6 s apart from 132 s in; its orb (type 22234) lands (5051620) a median 2,147.</summary>
+		/// <summary>The Whisperer's Chaos Laced Orb (5051601): 7.6 s apart from 132 s in; its orb is type 22234 (<see cref="ChaosOrbBurst" />).</summary>
 		public static readonly CreatureCastAttack ChaosLacedOrb = new(RaidCreatureCastAction, 5051601, 10f, 150, 5.0)
-		{
-			OnSelf = true, LandsOnTarget = true, HitSpellId = 5051620, Damage = 2147, School = DamageSchool.Crushing, IntervalSeconds = 7.6,
-			FirstSeconds = 132.1
-		};
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 7.6, FirstSeconds = 132.1, Summon = Orb(22234, ChaosOrbBurst) };
 
 		/// <summary>The Whisperer's Whispers from Yuggoth (5051603: cast 5 s), on itself: 45.3 s apart from 26 s in; no health record names it.</summary>
 		public static readonly CreatureCastAttack WhispersFromYuggoth = new(RaidCreatureCastAction, 5051603, 0f, 500, 40.0)
@@ -664,14 +709,6 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public static readonly CreatureCastAttack Alchemy = new(RaidCreatureCastAction, 5052078, 4f, 300, 35.0)
 			{ OnSelf = true, Damage = 0, IntervalSeconds = 44.0, FirstSeconds = 73.5, Summon = new CastSummon(22258, CastSummonPlace.Caster, 136.5) };
-
-		/// <summary>
-		///     The Amplified Light the four emitters at the Leviathan room's corners (type 22255) cast: 117.5 s apart from
-		///     109 s into the Leviathan's fight, its effect (5052004) a median 2,075 poison on every player in the room. Cast
-		///     here by the Leviathan, since the emitters stand outside any fight.
-		/// </summary>
-		public static readonly CreatureCastAttack AmplifiedLight = new(RaidCreatureCastAction, 5052003, 0f, 0, 0)
-			{ OnSelf = true, Area = 200f, HitSpellId = 5052004, Damage = 2075, School = DamageSchool.Poison, IntervalSeconds = 117.5, FirstSeconds = 109.2 };
 
 		/// <summary>
 		///     Igneous's Burning Sands (5052210: AreaRadius 100), on itself: 32 s apart from 16 s in; its effect (5052211)
@@ -725,11 +762,13 @@ namespace Faolan.GameServer.World
 			{ OnSelf = true, Damage = 0, IntervalSeconds = 30.8, FirstSeconds = 10.6, Summon = new CastSummon(22273, CastSummonPlace.Target, 75.9) };
 
 		/// <summary>
-		///     Neesa's Shadow Visage (5052353: cast 2 s), on herself, on the animation 177217: at the pull, then 28 s apart.
+		///     Neesa's Shadow Visage (5052353: cast 2 s), on herself: at the pull, then 28 s apart. Its begins carry 52738,
+		///     and 177217 on the first of each fight and after a longer gap (8 and 4 of 12; the two later 177217 begins
+		///     came 40 and 45 s after the last).
 		///     It sends a shadow of her to her target (a Neesa type 22272, <see cref="NeesaShadow" />) that strikes once.
 		/// </summary>
-		public static readonly CreatureCastAttack ShadowVisage = new(177217, 5052353, 0f, 200, 25.0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 28.0, Summon = new CastSummon(22272, CastSummonPlace.Target, 14.1) };
+		public static readonly CreatureCastAttack ShadowVisage = new(HumanoidCastAction, 5052353, 0f, 200, 25.0)
+			{ FreshActionId = 177217, FreshAfterSeconds = 35.0, OnSelf = true, Damage = 0, IntervalSeconds = 28.0, Summon = new CastSummon(22272, CastSummonPlace.Target, 14.1) };
 
 		/// <summary>Cetriss's Call of the Infinite (5052697: cast 2.5 s), on himself: 2 s in, then 100 s apart.</summary>
 		public static readonly CreatureCastAttack CallOfTheInfinite = new(HumanoidCastAction, 5052697, 200f, 250, 0)
@@ -807,11 +846,13 @@ namespace Faolan.GameServer.World
 			{ Script = new BossScript(20, [new BossLine(24, 98.0)]) };
 
 		/// <summary>
-		///     Mithrelle: a caster that never swings; "{stock_118}" on the pull. Four Summoned Chill Crawlers (21034) come
+		///     Mithrelle: a caster that never swings; "{stock_118}" on the pull. Her Ice Storm (4887784) is left out: retail
+		///     aims it at a marker it puts down half a second before each cast (an untyped creature at (813.5, 149.5,
+		///     682.9)), which this server cannot spawn. Four Summoned Chill Crawlers (21034) come
 		///     3 s after each Summon Worms, 51.5 s apart. Lu Zhi (20933) appears at (836.1, 148.6, 526.7) in the frame
 		///     after her death, and is never in the room before it.
 		/// </summary>
-		private static readonly CreatureKit Mithrelle = new(false, true, 0, [SummonWorms, IceStorm, HypothermicTouch])
+		private static readonly CreatureKit Mithrelle = new(false, true, 0, [SummonWorms, HypothermicTouch])
 		{
 			Script = new BossScript(18, [], new BossWave([21034, 21034, 21034, 21034], ChillCrawlerSpots, false, 3.0, 51.5),
 				DeathSpawns: [new BossDeathSpawn(20933, new Vector3(836.1f, 148.6f, 526.7f), new Quaternion(0.0343f, -0.0254f, -0.0266f, 0.9987f))])
@@ -947,32 +988,21 @@ namespace Faolan.GameServer.World
 		};
 
 		/// <summary>
-		///     The Surge of Chaos the Faceless God statues round Cetriss's hall cast (5052648: range 200, AreaRadius 200):
-		///     88.1 s apart, from 11 s after Cetriss's pull, its effect (5052667) a median 2,689 unholy on everyone in the
-		///     hall. Cast here by Cetriss.
-		/// </summary>
-		public static readonly CreatureCastAttack SurgeOfChaos = new(HumanoidCastAction, 5052648, 200f, 0, 0)
-			{ OnSelf = true, Area = 200f, HitSpellId = 5052667, Damage = 2689, School = DamageSchool.Unholy, IntervalSeconds = 88.1, FirstSeconds = 11.0 };
-
-		/// <summary>The statues' Surge of Madness (5052657): 83.7 s apart from 26 s in, its effect (5052673) a median 5,339 unholy.</summary>
-		public static readonly CreatureCastAttack SurgeOfMadness = new(HumanoidCastAction, 5052657, 200f, 0, 0)
-			{ OnSelf = true, Area = 200f, HitSpellId = 5052673, Damage = 5339, School = DamageSchool.Unholy, IntervalSeconds = 83.7, FirstSeconds = 26.3 };
-
-		/// <summary>
 		///     Cetriss: a caster that never swings, with Dark Spear back to back. Ethram-Fal (22217) appears at
 		///     (252.1, 81.8, 303.9) in the frame after his death.
 		///     <para>
-		///         The Faceless God statues round his hall do much of the hurting, and here Cetriss carries it: their
-		///         Writhing Chaos (5052586) every 3 s on the 10 players nearest, a median 86 unholy, and their two Surges.
+		///         The Faceless God casters stacked at (334.4, 101.7, 205.0) do much of retail's hurting, and are left
+		///         out: 24 of them cast Writhing Chaos (5052585, its hits 5052586) at players, and one casts the Surges of
+		///         Chaos (5052648) and Madness (5052657). They are hidden creatures with no placement in our data, and the
+		///         hits name them, so Cetriss cannot carry them.
 		///         From the pull the hall brings Faceless God wails (22280) in bursts of five 10 s apart every 105 s, and the
 		///         two Faceless Forms (22285 at (329, 95, 205), 22284 at (340, 95, 205)), each twice 33 s apart every 260 s,
 		///         whose 13 s cast kills unless the raid kills the form first. [V2: the Palace capture's third part, the
 		///         Aquilonian Envoy's handle turning into Cetriss and pulled at 1542.0.]
 		///     </para>
 		/// </summary>
-		private static readonly CreatureKit Cetriss = new(false, true, 0, [CallOfTheInfinite, DarkSpear, LostSouls, ManifestationOfInfinity, SurgeOfChaos, SurgeOfMadness])
+		private static readonly CreatureKit Cetriss = new(false, true, 0, [CallOfTheInfinite, DarkSpear, LostSouls, ManifestationOfInfinity])
 		{
-			Aura = Pulse(5052585, 5052586, 200f, 86, DamageSchool.Unholy, 3.0, 3.0) with { MaxTargets = 10 },
 			Script = new BossScript(null, [],
 				DeathSpawns: [new BossDeathSpawn(22217, new Vector3(252.09f, 81.83f, 303.88f), new Quaternion(0f, 0.9968f, 0f, 0.0793f))])
 			{
@@ -1155,7 +1185,7 @@ namespace Faolan.GameServer.World
 		[
 			PoisonSpit, Flamestrike, Flameburst, LightningStrike, VitalShock, Rebuke, Smite, FrostSpike, Electrocute,
 			SlaversBackhand, HopelessReality, Skullsplitter, Kneebreaker, TacticDefense, TacticProvoke, TacticFrenzy, SummonWorms,
-			HypothermicTouch, IceStorm, JusticeOfYun, WatchfulEyeOfYun, GenerosityOfYun, DreamsOfYun, WrathOfTheEntity, ProjectingImage,
+			HypothermicTouch, JusticeOfYun, WatchfulEyeOfYun, GenerosityOfYun, DreamsOfYun, WrathOfTheEntity, ProjectingImage,
 			AcquiringTargets, EntityPhotonBeam, KnockoutCleave, TotalKnockout, Vaporize, SilenceOfTheVoid, HolyRadiance, AidOfYag,
 			PredatoryTorment, FuneralFlamesOpener, FuneralFlames, DarkFlames, Shockwave, Fireball,
 			AvatarAttack, AvatarSmite, AbjectDarkness, Eradicate, Primacy, Undertow, SpinesOfSet, ResplendentBeam, AvatarLaterAttack,
@@ -1164,8 +1194,8 @@ namespace Faolan.GameServer.World
 			Tempest, AcidShedSkin, FireShedSkin, ChargeOrbs, AcidLacedOrb, FlameLacedOrb, ChaosLacedOrb, WhispersFromYuggoth, BadOmens,
 			TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy, BurningSands, TotalDomination, GripOfBel, FlamesOfBel, DerketosRuin,
 			ZelandraPhase, Rupture, HammerAndAnvil, ShurikenBlades, ShadowVisage, CallOfTheInfinite, DarkSpear, LostSouls,
-			ManifestationOfInfinity, ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon, AcidBreath, FireBreath, AmplifiedLight,
-			ConsumingMadness, ConsumingChaos, ShadowStrikes, SurgeOfChaos, SurgeOfMadness
+			ManifestationOfInfinity, ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon, AcidBreath, FireBreath,
+			ConsumingMadness, ConsumingChaos, ShadowStrikes, AcidOrbBurst, FlameOrbBurst, ChaosOrbBurst
 		];
 
 		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new()
@@ -1219,7 +1249,7 @@ namespace Faolan.GameServer.World
 			[22231] = AcidBreathLane,
 			[22229] = FireBreathLane,
 			[22211] = Whisperer,
-			[22212] = new(false, false, 0, [TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy, AmplifiedLight]), // Emerald Leviathan
+			[22212] = new(false, false, 0, [TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy]), // Emerald Leviathan
 			[22253] = LightFantasticEmitter,
 			[22254] = ColorOfMagicBeam,
 			[22257] = BioModifiedSpore,

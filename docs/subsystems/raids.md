@@ -142,13 +142,17 @@ in them is read off that capture; the kits' doc comments give the sample each on
   Zhi's buffs, Mithrelle's Summon Worms;
 - an **area** (`Area`): every living player within the radius takes the hit. Centred on the boss for a burst
   (Hopeless Reality, Knockout Cleave, Silence of the Void), on the target for a splash (Wrath of the Entity), or on a
-  fixed spot of the room (`AreaCenter`, Mithrelle's Ice Storm);
+  fixed spot of the room (`AreaCenter`);
 - an effect that **lands on the target** (`LandsOnTarget`) from a cast on itself: the begin names the boss, and what
-  it sends lands on the player it is fighting. Retail carries such an effect on a creature of its own (The
-  Whisperer's orbs); here it is the one hit, on the target or the area round it;
+  it sends lands on the player it is fighting;
 - a creature the cast **leaves behind** (`Summon`, a `CastSummon`): a pool, a void, a beam, at the caster, its
   target, a number of players near it, or fixed spots in turn, standing for a lifetime and then fading. It counts among
-  the caster's adds, so a wipe takes it away;
+  the caster's adds, so a wipe takes it away. A summon can carry a kit of its own (`CastSummon.Kit`) when the type
+  is sent out as more than one thing: The Whisperer's acid and flame orbs are both type 22232. An orb goes after its
+  player, bursts once within 6 (its own begin, complete and health records, all naming the orb), and goes half a
+  second later (`CreatureKit.SpentAfterCasts`);
+- a cast that **opens on another animation** (`FreshActionId`): Neesa's Shadow Visage carries 177217 on its first
+  begin of a fight and after a gap past 35 s, and 52738 otherwise;
 - casts that come in **bursts** (`BurstCount`, `BurstEverySeconds`): a few close together, then a long wait;
 - the **health record's spell** (`HitSpellId`) where the hit is the cast's effect spell, and its **school**;
 - the **damage** (`Damage`), the median health record the capture shows on a level 80 player, in place of the
@@ -194,8 +198,10 @@ coming back with a new handle after a wipe, as retail's do.
 
 The two level 80 T6 raids are scripted the same way, from one full clear of each: the Slithering Chaos (map 3078) in
 one capture, the Palace of Cetriss (map 3082) in three. Every value is in the kits' doc comments. The raids' bosses
-cast on the animation 230513 (`CreatureKits.RaidCreatureCastAction`), the Palace's humanoids on 52738; the Avatar of
-Yig's casts lead with 270 at a target and 0 on itself, every other one with 45.
+cast on the animation 230513 (`CreatureKits.RaidCreatureCastAction`), the Palace's humanoids on 52738. Each cast's
+lead, animation, cast time and target are its captured begin's: the Avatar of Yig's casts lead with 270 at a target
+and 0 on itself, and the rest with 45. An instant cast's records carry no activation (field 12).
+`CreatureKitCaptureTests` holds every kit cast to one captured begin record, byte for byte.
 
 **Lines.** The Slithering Chaos's bosses speak none. The Palace's speak by name rather than by number
 (`BossVoice.NpcSpecific`): the scry script `0x30E428` started with
@@ -247,11 +253,11 @@ Treasures left no bag in reach of the capture and drop nothing.
 | Avatar of Yig, last form | its swing, Abject Darkness twice, Primacy, Smite, Spines of Set, Rapture, Baptism by Fire, The Horror of Yig |
 | Zealots, Apostles, Disciples of Yig | Tempest, Castigate, Censure |
 | the Yothians | Shed Skin, Acid and Fire Breath |
-| The Whisperer | Charge Orbs, the Acid, Flame and Chaos Laced Orbs (on a player), Whispers from Yuggoth, Bad Omens from 596 s |
-| Emerald Leviathan | The Light Fantastic, The Color of Magic, Bioengineering, Alchemy, the corner emitters' Amplified Light |
+| The Whisperer | Charge Orbs, the Acid, Flame and Chaos Laced Orbs, Whispers from Yuggoth, Bad Omens from 596 s |
+| Emerald Leviathan | The Light Fantastic, The Color of Magic, Bioengineering, Alchemy |
 | Igneous | Burning Sands |
 | Lady Zelandra, Heng Shih, Neesa | Total Domination, Grip and Flames of Bel, Derketo's Ruin, Phase, Rupture; Hammer and Anvil; Shadow Visage, Shuriken Blades |
-| Cetriss | Call of the Infinite, Dark Spear, Lost Souls, Manifestation of Infinity, the statues' Surges of Chaos and Madness |
+| Cetriss | Call of the Infinite, Dark Spear, Lost Souls, Manifestation of Infinity |
 | Ethram-Fal | Viscous Seed, his swing as a cast, Affliction, Living Lotus, Lotus Regression, Syphon |
 
 **Helpers.** Much of these fights' damage comes from creatures the boss's casts or the room's clock bring in, each with
@@ -260,16 +266,28 @@ its own aura or cast (`CreatureKits`, with the measured values on each kit):
 | fight | what a cast leaves (`Summon`) | what the fight's clock brings (`BossScript.Hazards`) | auras on the boss |
 | --- | --- | --- | --- |
 | the Avatar of Yig | voids at the target (Abject Darkness; the last form's stronger ones), Bombardments at the target (Baptism by Fire) | | |
+| The Whisperer | an orb that goes after a player and bursts (the three Laced Orbs) | | |
 | the Yothians | a pool where the Yothian stands (Shed Skin); breath lanes at two spots of the hall in turn, three a burst (Acid and Fire Breath) | | Acidic Meltdown, Charred |
 | Emerald Leviathan | an emitter (The Light Fantastic), beams on three players (The Color of Magic), spores at four beds (Bioengineering), an Emerald Leviathan (Alchemy) | | |
 | Igneous | | rocks rising at the walls, Stone Spears, Brittle Back sand storms, Visceratus | |
 | Neesa | blades at her target (Shuriken Blades), a shadow that strikes once (Shadow Visage) | | |
-| Cetriss | | Faceless God wails in bursts of five, the two Faceless Forms whose 13 s cast kills unless they die first | the statues' Writhing Chaos |
+| Cetriss | | Faceless God wails in bursts of five, the two Faceless Forms whose 13 s cast kills unless they die first | |
 | Ethram-Fal | Lotus Spores at two beds (Living Lotus), a mortar at the target (Lotus Regression) | Corroding Spore Clouds at six beds | |
 
-Retail casts some of this from creatures that stand outside any fight: the Leviathan room's four corner emitters and
-Cetriss's Faceless God statues. Here the boss casts their Amplified Light, Surges and Writhing Chaos. The Writhing
-Madness that follows Cetriss's Mask of Madness and the Wail of Madness are folded into their Chaos twins.
+Retail casts some of this from creatures that stand outside any fight, and those casts are left out, because a boss
+casting them would send records retail never does (the cast's caster, animation and target, and the health records'
+source):
+
+- the Leviathan room's corner emitters (type 22255), whose Amplified Light (5052003, effect 5052004) names the emitter;
+- the hidden Faceless God casters stacked at (334.4, 101.7, 205.0) in Cetriss's hall: 24 cast Writhing Chaos (5052585,
+  effect 5052586) at players and one casts the Surges of Chaos (5052648) and Madness (5052657). None of them has a
+  placement in our data;
+- Mithrelle's Ice Storm (4887784), aimed at a marker she puts down half a second before each cast, an untyped creature
+  this server cannot spawn.
+
+Open work tracked in #223.
+
+The Wail of Madness is folded into its Chaos twin.
 
 Not scripted: the Avatar's tracers, Luminescent Foci and Light Beam Casters, and its Eradicate helper, whose effects
 name no health record or whose trigger the capture does not show; the Memories of the Dark Pharaoh; Ethram-Fal's Seeds

@@ -27,6 +27,7 @@ namespace Faolan.Tests
 		private const uint DesertRaiderSagaris = 22235;
 		private const uint CourtyardLotus = 22270;
 		private const uint Cetriss = 22216;
+		private const uint Neesa = 21863;
 		private const uint EthramFal = 22217;
 
 		// Lady Zelandra's pull line, as one raid member's client was sent it (the carrier length aside): the
@@ -117,14 +118,75 @@ namespace Faolan.Tests
 			Assert.DoesNotContain(CourtyardLotus, summoned);
 		}
 
+		// The Whisperer's orb casts hurt no one themselves: each sends out an orb that goes after a player and bursts,
+		// and the burst's records name the orb. The acid and flame orbs are one type (22232), each with its own burst.
 		[Fact]
-		public void AnOrbCastOnItself_LandsOnTheTarget()
+		public void AnOrbCast_SendsOutAnOrb_ThatBurstsOnce()
 		{
-			var boss = Boss(22211);
-			var target = Player(2, 8f);
-			var nearBoss = Player(3, 1f);
+			foreach (var (cast, burst, type) in new[]
+			         {
+				         (CreatureKits.AcidLacedOrb, CreatureKits.AcidOrbBurst, 22232u), (CreatureKits.FlameLacedOrb, CreatureKits.FlameOrbBurst, 22232u),
+				         (CreatureKits.ChaosLacedOrb, CreatureKits.ChaosOrbBurst, 22234u)
+			         })
+			{
+				Assert.Equal(0, cast.Damage);
+				Assert.False(cast.LandsOnTarget);
+				Assert.Equal(type, cast.Summon!.TemplateId);
+				Assert.Equal(CastSummonPlace.Caster, cast.Summon.Place);
+				Assert.Equal([burst], cast.Summon.Kit!.Casts);
+				Assert.True(cast.Summon.Kit.SpentAfterCasts);
+				Assert.Equal(1, burst.MaxCasts);
+			}
+		}
 
-			Assert.Equal([target], NpcCombatService.Victims(boss, target, [target, nearBoss], CreatureKits.AcidLacedOrb).ToList());
+		// An orb that reaches its player bursts round itself, hitting everyone within 6, and goes half a second later.
+		[Fact]
+		public void AnOrb_BurstsOnReachingItsPlayer_AndGoes()
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(3082);
+			var orb = Boss(22232);
+			orb.Kit = CreatureKits.AcidLacedOrb.Summon!.Kit;
+			orb.Hostile = true;
+			orb.SightRange = 40f;
+			zone.Add(orb);
+			var player = Player(2, 3f);
+			var farther = Player(3, 9f);
+			zone.Add(player);
+			zone.Add(farther);
+			orb.LastAttackerHandle = player.Handle;
+			orb.LastCombatAt = DateTimeOffset.UtcNow;
+
+			var effects = Enumerable.Range(0, 6).SelectMany(_ => world.Tick(0.25)).ToList();
+
+			Assert.Single(effects, e => e.Type == WorldTickEffectType.NpcCastAttackBegin && e.Entity == orb);
+			Assert.Single(effects, e => e.Type == WorldTickEffectType.NpcCastAttackComplete && e.Entity == orb);
+			Assert.NotNull(orb.DespawnAt);
+			Assert.Equal([player], NpcCombatService.Victims(orb, player, [player, farther], CreatureKits.AcidOrbBurst).ToList());
+		}
+
+		// Shadow Visage carries 52738, and 177217 on its first begin of a fight and after a gap past 35 s: 8 and 4 of
+		// the 12 captured begins, the two later 177217 ones 40 and 45 s after the last.
+		[Fact]
+		public void ShadowVisage_OpensOnItsOtherAnimation()
+		{
+			var visage = CreatureKits.ShadowVisage;
+
+			Assert.Equal(177217u, visage.ActionFor(0, 0));
+			Assert.Equal(52738u, visage.ActionFor(1, 28.0));
+			Assert.Equal(177217u, visage.ActionFor(3, 40.0));
+		}
+
+		[Fact]
+		public void Neesa_OpensHerFightOnTheOtherAnimation()
+		{
+			var (world, boss, _) = Fight(Neesa, playerDistance: 1f);
+
+			for (var i = 0; i < 8 && boss.CastInFlight?.Cast.SpellBaseId != CreatureKits.ShadowVisage.SpellBaseId; i++)
+				world.Tick(0.25);
+
+			Assert.Equal(177217u, boss.CastInFlight!.Cast.ActionId);
+			Assert.Equal(1, boss.CastsMade[CreatureKits.ShadowVisage]);
 		}
 
 		// Abject Darkness hurts no one itself: it leaves a void where the player it is fighting stands.

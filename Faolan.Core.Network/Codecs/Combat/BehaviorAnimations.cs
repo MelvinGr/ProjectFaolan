@@ -711,7 +711,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     under sequence 0x0007 (frames 60096 and 62138); without it a cast whose caster gives up leaves the
 		///     target's client showing the cast in progress for good. The args flags word is 24,
 		///     the NPC-originated value melee and ranged swings carry too, and the activation (field 12) repeats the
-		///     tail's.
+		///     tail's. An instant cast leaves field 12 out: none of the captured begin and complete records of the
+		///     T6 raids' instant casts carries it (Abject Darkness in the level 80 Slithering Chaos capture, frame 12728,
+		///     has 20 bytes of args).
 		///     <para>
 		///         <paramref name="lead" /> is 1 on every player cast and 45 on every Poison Spit record. [V0: what it
 		///         encodes is not decoded; it is a per-ability capture value.]
@@ -727,9 +729,10 @@ namespace Faolan.Core.Network.Codecs.Combat
 				CommandqueueServerId = counter,
 				Flags = 24,
 				ExecutionStatus = 0,
-				Target = Target(EntityClass.Character, targetHandle),
-				ActivationTime = activationCentiseconds
+				Target = Target(EntityClass.Character, targetHandle)
 			};
+			if (activationCentiseconds > 0)
+				message.ActivationTime = activationCentiseconds;
 
 			using var tail = new FaolanStream();
 			tail.WriteUInt32(lead).WriteUInt32(spellBaseId).WriteByte(0x01).WriteArray(new byte[10]).WriteUInt16(activationCentiseconds).WriteByte(complete ? (byte)1 : (byte)0);

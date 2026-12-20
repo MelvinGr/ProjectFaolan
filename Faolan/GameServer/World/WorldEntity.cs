@@ -591,9 +591,10 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     What this creature's type does in a fight beyond its stat core - rooted, a cast attack, summoned minions
-		///     (<see cref="CreatureKits" />). Null for a player and for most NPCs.
+		///     (<see cref="CreatureKits" />), or what the cast that left it says (<see cref="CastSummon.Kit" />). Null
+		///     for a player and for most NPCs.
 		/// </summary>
-		public CreatureKit? Kit { get; init; }
+		public CreatureKit? Kit { get; set; }
 
 		/// <summary>Whether this creature fights from its spawn and never moves.</summary>
 		public bool Rooted => Kit?.Rooted == true;

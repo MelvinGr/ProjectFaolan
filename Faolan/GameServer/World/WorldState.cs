@@ -181,6 +181,13 @@ namespace Faolan.GameServer.World
 		public const double NpcChaseDeaggroDelaySeconds = 5.0;
 
 		/// <summary>
+		///     How long a creature spent by its last cast (<see cref="CreatureKit.SpentAfterCasts" />) stays: a Whisperer
+		///     orb's death follows its burst by half a second. [V2: the level 80 Slithering Chaos capture set, orb 0x62db1,
+		///     frames 145616 and 145706.]
+		/// </summary>
+		public const double SpentDespawnSeconds = 0.5;
+
+		/// <summary>
 		///     How far a chaser has to move for it to count as getting somewhere; one that moves less than this in
 		///     <see cref="NpcChaseDeaggroDelaySeconds" /> while chasing gives up.
 		/// </summary>
@@ -1300,6 +1307,8 @@ namespace Faolan.GameServer.World
 					e.CastInFlight = null;
 					e.CastResolved = inFlight;
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackComplete, aimedAt));
+					if (kit.SpentAfterCasts && kit.Casts.All(c => c.MaxCasts <= e.CastsMade.GetValueOrDefault(c)))
+						e.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(SpentDespawnSeconds);
 					if (inFlight.Cast.Summon is { } summon)
 						foreach (var spot in SummonSpots(z, e, aimedAt, inFlight.Cast, summon))
 							QueueBossStep(e, new BossStep.Summon(summon, spot));
@@ -1332,10 +1341,14 @@ namespace Faolan.GameServer.World
 				if (next == null)
 					return false;
 
-				e.CastsMade[next] = e.CastsMade.GetValueOrDefault(next) + 1;
+				// The cooldown it went on at its last begin, less what is left of it, is the time since that begin.
+				var made = e.CastsMade.GetValueOrDefault(next);
+				var action = next.ActionFor(made, made == 0 ? 0 : next.CooldownAfter(made) - overdue);
+				e.CastsMade[next] = made + 1;
 				e.CastCooldowns[next] = next.CooldownAfter(e.CastsMade[next]);
 				e.CastGapRemaining = kit.CastGapSeconds;
-				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, next) { SecondsToLand = next.CastSeconds };
+				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, action == next.ActionId ? next : next with { ActionId = action })
+					{ SecondsToLand = next.CastSeconds };
 				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));
 				return true;
 			}

@@ -572,6 +572,8 @@ namespace Faolan.GameServer.World
 			var helper = await BuildHostileFromType(zone, type, health, level, spot with { Y = y }, caster.Rotation);
 			helper.WaveOf = caster.Handle;
 			helper.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(summon.LifetimeSeconds);
+			if (summon.Kit is { } kit)
+				helper.Kit = kit;
 			helper.AuraCooldown = helper.Kit?.Aura?.FirstSeconds ?? 0;
 			if (caster.AggroTarget is { } target)
 			{
