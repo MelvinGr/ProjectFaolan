@@ -453,6 +453,28 @@ namespace Faolan.GameServer.Quest
 		}
 
 		/// <summary>
+		///     Whether the player holds an active quest with an objective on <paramref name="mapId" /> - what opens a
+		///     quest-instance door (<c>WorldObject.QuestEntryOnly</c>) whose destination is that map.
+		/// </summary>
+		public async Task<bool> HoldsQuestOnMap(uint characterId, uint mapId)
+		{
+			foreach (var (_, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+				if (def.Goals.Any(g => g.MapId == mapId))
+					return true;
+
+			return false;
+		}
+
+		/// <summary>
+		///     Whether the player has completed <paramref name="questId" /> - what opens a door that waits for a quest
+		///     (<c>WorldObject.EntryAfterQuestId</c>).
+		/// </summary>
+		public async Task<bool> HasCompletedQuest(uint characterId, uint questId)
+		{
+			return (await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Completed)).Any(q => q.Quest.QuestId == questId);
+		}
+
+		/// <summary>
 		///     Whether the player is currently escorting the NPC template - an active quest with an unfinished Escort goal
 		///     pointing at it through the goal's TrailingRefId.
 		/// </summary>

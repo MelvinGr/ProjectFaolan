@@ -10,6 +10,7 @@ using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Economy;
+using Faolan.Core.Network.Codecs.Text;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Faolan.Core.Network.Server.ChatServer;
@@ -601,6 +602,18 @@ namespace Faolan.GameServer.Behavior
 			// credit never comes and the key is still in Saddur's bag.
 			if (interaction.WorldObjectId is { } lockedObjectId && await _questProgression.IsLockedByQuest(client.Session.Character.Id, lockedObjectId))
 				return;
+
+			// A quest-instance door stays shut for a player with no objective inside: retail answers the use with the
+			// "door is closed" banner on the begin phase and sends nobody through (WorldObject.QuestEntryOnly).
+			// A door that waits for a quest stays shut the same way until that quest is completed (WorldObject.EntryAfterQuestId).
+			var characterId = client.Session.Character.Id;
+			if (interaction.QuestEntryOnly && interaction.Teleport.DestMapId != 0 && !await _questProgression.HoldsQuestOnMap(characterId, interaction.Teleport.DestMapId)
+			    || interaction.EntryAfterQuestId is { } openingQuest && !await _questProgression.HasCompletedQuest(characterId, openingQuest))
+			{
+				if (behaviorType == 0x0003)
+					await GameWire.SendFeedback(client, new FeedbackLiteral(FeedbackXml.GenericAcgDoorClosed));
+				return;
+			}
 
 			switch (interaction.Action)
 			{
