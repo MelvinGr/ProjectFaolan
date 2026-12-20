@@ -518,8 +518,10 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
 - **Skill books train feats.** A book's decrypted template carries `FeatID=<wire id>` (`Basic Riding Training`
   `FeatID=299900;DeepTeleport=0`), imported as `Item.TrainsFeatId`: 19 items, the riding books (Basic 299900,
   Advanced 299901, Mammoth 330500, the Equestrian Bow and Dance tricks), the `Combo:` books and War Mammoth.
-  `FeatService.TrainFromBook` trains it when the character does not already hold it and holds its prerequisites,
-  then grants what it teaches; `ItemUseService` consumes the book on success.
+  `FeatService.TrainFromBook` trains it when the character does not already hold it, holds its prerequisites,
+  and is of the class and level the feat's schedule row names (a combo book's feat is one class's, at level 80; a
+  riding feat's rows name no class), then grants what it teaches, the combo of a combo book included
+  ([combos.md](combos.md)); `ItemUseService` consumes the book on success.
 
 ## `FeatProcs.Amount` is a percent chance, and >100 means "always"
 

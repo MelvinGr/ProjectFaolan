@@ -15,12 +15,9 @@ namespace Faolan.Core.Database.Repositories
 		Task<Ability[]> GetClassAbilitiesUnlockedBetween(ConanClass @class, uint fromLevelExclusive, uint toLevelInclusive);
 
 		/// <summary>
-		///     The mount abilities a character has earned by owning a mount - empty for a character that owns none.
+		///     The combos <paramref name="class" /> has by level <paramref name="level" />: its <see cref="ClassCombo" />
+		///     rows, less the ones a trained feat grants instead (see <see cref="DatabaseRepository.GetCombosGrantedByFeats" />).
 		/// </summary>
-		/// <remarks>
-		///     Mount abilities hang off ownership, not class or level, and owning a mount is knowing its summon spell
-		///     (<c>Mount.Id</c> is the spell id), so this is one join away from the character's spell book.
-		/// </remarks>
 		Task<Combo[]> GetClassCombos(uint level, ConanClass @class);
 		Task<Combo[]> GetClassCombosUnlockedBetween(ConanClass @class, uint fromLevelExclusive, uint toLevelInclusive);
 
@@ -107,13 +104,33 @@ namespace Faolan.Core.Database.Repositories
 		public async Task<Combo[]> GetClassCombos(uint level, ConanClass @class)
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
-			return await ctx.ClassCombos.Where(cc => cc.Class == @class && cc.Level <= level).Include(cc => cc.Combo).Select(cc => cc.Combo).ToArrayAsync();
+			return await LevelGrantedCombos(ctx, @class, ctx.ClassCombos.Where(cc => cc.Class == @class && cc.Level <= level)).ToArrayAsync();
 		}
 
 		public async Task<Combo[]> GetClassCombosUnlockedBetween(ConanClass @class, uint fromLevelExclusive, uint toLevelInclusive)
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
-			return await ctx.ClassCombos.Where(cc => cc.Class == @class && cc.Level > fromLevelExclusive && cc.Level <= toLevelInclusive).Include(cc => cc.Combo).Select(cc => cc.Combo).ToArrayAsync();
+			return await LevelGrantedCombos(ctx, @class, ctx.ClassCombos.Where(cc => cc.Class == @class && cc.Level > fromLevelExclusive && cc.Level <= toLevelInclusive))
+				.ToArrayAsync();
+		}
+
+		/// <summary>
+		///     The combos of <paramref name="rows" /> that come with the level, leaving out every combo whose gating feat
+		///     the class must acquire.
+		/// </summary>
+		/// <remarks>
+		///     A combo's gating feat (<see cref="Combo.FeatId" />) is on the class's feat schedule with or without
+		///     auto-train. Without it the combo is a purchase, a tree feat such as <c>Combo - Earth Shatter</c>, an
+		///     alternate-advancement perk such as <c>Rout</c>, or a skill book's feat such as <c>Impede Life II</c>, and
+		///     retail hands it over when the feat is trained, never on a ding: the one captured grant of such a combo
+		///     follows the Barbarian's <c>FeatIIR</c> train of Earth Shatter in the same frame.
+		/// </remarks>
+		private static IQueryable<Combo> LevelGrantedCombos(DatabaseContext ctx, ConanClass @class, IQueryable<ClassCombo> rows)
+		{
+			return rows.Select(cc => cc.Combo)
+				.Where(c => c.FeatId == null
+				            || !ctx.FeatClassEntries.Any(e => e.FeatId == c.FeatId && (e.Class == @class || e.Class == null))
+				            || ctx.FeatClassEntries.Any(e => e.FeatId == c.FeatId && (e.Class == @class || e.Class == null) && e.Autotrain));
 		}
 
 		public async Task<uint[]> GetClassAutotrainFeatsAt(ConanClass @class, uint level)

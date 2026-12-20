@@ -12,6 +12,7 @@ using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Feats;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
@@ -19,6 +20,7 @@ using Faolan.Core.Network.Server.ChatServer;
 using Faolan.Core.Progression;
 using Faolan.GameServer.Progression;
 using Faolan.GameServer.Wire;
+using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
 
 namespace Faolan.GameServer.Feats
@@ -381,6 +383,7 @@ namespace Faolan.GameServer.Feats
 			var added = await _database.AddCharacterFeats(characterId, requested);
 			await GrantSpellsTaughtBy(client, requested);
 			await GrantAbilitiesGrantedBy(client, existing, requested);
+			await GrantCombosGrantedBy(client, existing, requested);
 			await RefreshLiveState(client);
 			return added;
 		}
@@ -460,19 +463,22 @@ namespace Faolan.GameServer.Feats
 		{
 			Trained,
 			AlreadyKnown,
-			MissingPrerequisite
+			MissingPrerequisite,
+			NotForClass
 		}
 
 		/// <summary>
 		///     Trains the feat a skill book teaches (<c>Item.TrainsFeatId</c>) and hands over what it grants: Basic Riding
 		///     Training trains Basic Riding, and with it Quick Dismount; Mammoth Riding Training trains Mammoth Abilities,
-		///     and with it the mammoth's charge and sweep.
+		///     and with it the mammoth's charge and sweep; <c>Combo: Impede Life II</c> trains Impede Life II, and with it
+		///     the Assassin's combo.
 		/// </summary>
 		/// <remarks>
-		///     No point budget: a book's feat is in no class's tree (its <c>FeatClassEntry</c> rows name no class and
-		///     level 900), so the book is the price. It is refused when the character already holds the feat - itself,
-		///     a higher rank, or a feat that has it as a prerequisite - and when a prerequisite is missing: Advanced Riding
-		///     needs Basic Riding, which is what the book's own description says.
+		///     No point budget: a book's feat is in no talent tree, so the book is the price. It is refused when the
+		///     character already holds the feat - itself, a higher rank, or a feat that has it as a prerequisite - and
+		///     when a prerequisite is missing: Advanced Riding needs Basic Riding, which is what the book's own description
+		///     says. A combo book's feat sits on one class's schedule at level 80 (<c>FeatClassEntry</c>), so another class
+		///     cannot learn it at all and that class cannot learn it before the level; a riding feat's rows name no class.
 		/// </remarks>
 		public async Task<BookTraining> TrainFromBook(INetworkClient client, uint wireFeatId)
 		{
@@ -482,6 +488,15 @@ namespace Faolan.GameServer.Feats
 			if (held.Any(h => FeatRules.Satisfies(h, wireFeatId)))
 				return BookTraining.AlreadyKnown;
 
+			var schedule = await _database.GetFeatSchedule(wireFeatId);
+			var forClass = schedule.Where(e => e.Class == null || e.Class == character.Class).ToList();
+			if (schedule.Length > 0 && forClass.Count == 0)
+				return BookTraining.NotForClass;
+
+			var classLevels = forClass.Where(e => e.Class != null).Select(e => e.Level).ToList();
+			if (classLevels.Count > 0 && classLevels.Min() > character.Level)
+				return BookTraining.MissingPrerequisite;
+
 			var required = (await _database.GetFeatPrereqs([wireFeatId])).GetValueOrDefault(wireFeatId, []);
 			if (required.Any(r => !held.Any(h => FeatRules.Satisfies(h, r))))
 				return BookTraining.MissingPrerequisite;
@@ -489,6 +504,7 @@ namespace Faolan.GameServer.Feats
 			await _database.AddCharacterFeats(character.Id, [wireFeatId]);
 			await GrantSpellsTaughtBy(client, [wireFeatId]);
 			await GrantAbilitiesGrantedBy(client, existing, [wireFeatId]);
+			await GrantCombosGrantedBy(client, existing, [wireFeatId]);
 			await RefreshLiveState(client);
 			_logger.LogInformation("Character {CharacterId} trained feat {FeatId} from a skill book.", character.Id, wireFeatId);
 			return BookTraining.Trained;
@@ -529,6 +545,29 @@ namespace Faolan.GameServer.Feats
 
 				await _grantAbility(client, ability);
 				_logger.LogInformation("Character {CharacterId} gained ability {AbilityId} '{Name}' from a trained feat.", character.Id, ability.Id, ability.Name);
+			}
+		}
+
+		/// <summary>
+		///     Puts the combos the newly trained feats grant into the combo book, a <c>ComboBookIIR</c> each: training
+		///     <c>Combo - Earth Shatter</c> adds Earth Shatter, using <c>Combo: Impede Life II</c> adds Impede Life II.
+		/// </summary>
+		/// <remarks>
+		///     Retail sends it in the frame that answers the <c>FeatIIR</c> train, ahead of the ack, which is where both
+		///     callers run. Nothing is persisted: world entry re-derives the feat combos from the character's feats, as
+		///     it does the feat abilities. Only what the feats held before did not already grant is sent.
+		/// </remarks>
+		private async Task GrantCombosGrantedBy(INetworkClient client, IReadOnlyCollection<uint> heldBefore, IReadOnlyList<uint> trained)
+		{
+			var character = client.Session.Character;
+			var before = (await _database.GetCombosGrantedByFeats(heldBefore)).Select(c => c.Id).ToHashSet();
+			foreach (var combo in await _database.GetCombosGrantedByFeats(heldBefore.Concat(trained).Distinct()))
+			{
+				if (before.Contains(combo.Id))
+					continue;
+
+				await WorldIir.Send(client, ComboBookCodec.Build(character.Id, combo.Id));
+				_logger.LogInformation("Character {CharacterId} gained combo {ComboId} '{Name}' from a trained feat.", character.Id, combo.Id, combo.Name);
 			}
 		}
 	}

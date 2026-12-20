@@ -104,6 +104,7 @@ namespace Faolan.GameServer.Inventory
 		private async Task UseSkillBook(INetworkClient client, Item item, int slot, uint featId)
 		{
 			var characterId = client.Session.Character.Id;
+			var book = string.IsNullOrEmpty(item.Name) ? "that book" : $"'{item.Name}'";
 			switch (await feats.TrainFromBook(client, featId))
 			{
 				case FeatService.BookTraining.Trained:
@@ -111,10 +112,13 @@ namespace Faolan.GameServer.Inventory
 					await questProgression.AdvanceUseGoals(client, item.Id);
 					break;
 				case FeatService.BookTraining.AlreadyKnown:
-					await agentServerDispatcher.SendSystemMessage(characterId, $"You already know what '{item.Name}' teaches.");
+					await agentServerDispatcher.SendSystemMessage(characterId, $"You already know what {book} teaches.");
 					break;
 				case FeatService.BookTraining.MissingPrerequisite:
-					await agentServerDispatcher.SendSystemMessage(characterId, $"You cannot learn from '{item.Name}' yet.");
+					await agentServerDispatcher.SendSystemMessage(characterId, $"You cannot learn from {book} yet.");
+					break;
+				case FeatService.BookTraining.NotForClass:
+					await agentServerDispatcher.SendSystemMessage(characterId, $"Your class cannot learn from {book}.");
 					break;
 			}
 		}
