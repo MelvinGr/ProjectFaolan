@@ -284,8 +284,8 @@ namespace Faolan.GameServer.Wire
 		// mid-session (level-up / quest-reward / GM) without rebuilding the FullChar snapshot. Rides the same
 		// GameCharInterface conversation as the 0x2052 ability grant; the body is a single u32 spell id (decoded in
 		// tools/capture/decode_learn_spell.py, byte-exact in SpellBookChangeTests). The client pops the "learned a new
-		// spell" toast itself. The siblings RemoveSpecialAbility 0x2053 and UntrainSingleFeat 0x2011 have no capture
-		// oracle, so they are not built.
+		// spell" toast itself. The sibling UntrainSingleFeat 0x2011 has no capture oracle, so it is not built;
+		// RemoveSpecialAbility 0x2053 is captured and built (SendRemoveSpecialAbility).
 		internal static Task SendLearnSpell(INetworkClient client, uint spellId)
 		{
 			return client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), GameCharInterfaceMethods.DispatchLearnSpell,
@@ -313,6 +313,15 @@ namespace Faolan.GameServer.Wire
 		{
 			return client.SendAsync(new Rpc(sender ?? GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), GameCharInterfaceMethods.DispatchAddSpecialAbility,
 				AddSpecialAbilityCodec.Build(ability, announce)));
+		}
+
+		// Takes an ability back out of the client's list (DispatchRemoveSpecialAbility, 0x2053): ahead of the re-grant on
+		// a later rank of a feat, and after an untrain for each ability the untrained feats had granted. Same sender and
+		// conversation as the grant (RemoveSpecialAbilityCodec cites the captures).
+		internal static Task SendRemoveSpecialAbility(INetworkClient client, Ability ability)
+		{
+			return client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
+				GameCharInterfaceMethods.DispatchRemoveSpecialAbility, RemoveSpecialAbilityCodec.Build(ability)));
 		}
 
 		// Pushes a ChatTextIIR (raw remoteformat XML) to the client's chat window. Addressed to the player's

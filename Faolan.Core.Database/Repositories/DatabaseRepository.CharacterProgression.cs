@@ -25,6 +25,9 @@ namespace Faolan.Core.Database.Repositories
 		/// <summary>Un-learns every spell the character knows; returns how many rows went.</summary>
 		Task<int> ClearCharacterSpells(uint characterId);
 		Task<int> ClearCharacterFeats(uint characterId);
+
+		/// <summary>Un-trains the given feats; returns how many rows went. The untrain-all path (talent-tree feats only).</summary>
+		Task<int> RemoveCharacterFeats(uint characterId, IReadOnlyCollection<uint> wireFeatIds);
 		Task<int> EnsureCharacterSkills(uint characterId, IEnumerable<uint> skillIds);
 		Task<CharacterAbility[]> GetCharacterAbilities(uint characterId);
 		Task<CharacterCombo[]> GetCharacterCombos(uint characterId);
@@ -50,7 +53,7 @@ namespace Faolan.Core.Database.Repositories
 		Task<uint[]> GetSpellsTaughtByFeats(IEnumerable<uint> wireFeatIds);
 
 		// The special abilities a set of trained feats grants a character of a class. See the implementation's remarks.
-		Task<Ability[]> GetAbilitiesGrantedByFeats(IEnumerable<uint> wireFeatIds, ConanClass @class);
+		Task<Ability[]> GetAbilitiesGrantedByFeats(IEnumerable<uint> wireFeatIds, ConanClass @class, bool withPrerequisites = true);
 
 		// The combos a set of trained feats grants. See the implementation's remarks.
 		Task<Combo[]> GetCombosGrantedByFeats(IEnumerable<uint> wireFeatIds);
@@ -92,7 +95,7 @@ namespace Faolan.Core.Database.Repositories
 		// base - the highest rank held. No captured character carries two ranks of one base, so ranking a feat up
 		// replaces its row; keeping both would put an entry on the wire retail never sends and would lengthen the
 		// spawn's pre-IIR frame. A request at or below the rank already held is ignored - feats do not downgrade here
-		// (the untrain path is a full reset, ClearCharacterFeats).
+		// (the untrain path removes the talent-tree feats, RemoveCharacterFeats).
 		//
 		// The replacement keeps the original Sequence: the wire order is train order, and ranking a feat up is not a
 		// new train, so it holds its place in the list.
@@ -187,6 +190,15 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.CharacterFeats.Where(f => f.CharacterId == characterId).ExecuteDeleteAsync();
+		}
+
+		public async Task<int> RemoveCharacterFeats(uint characterId, IReadOnlyCollection<uint> wireFeatIds)
+		{
+			if (wireFeatIds.Count == 0)
+				return 0;
+
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.CharacterFeats.Where(f => f.CharacterId == characterId && wireFeatIds.Contains(f.FeatId)).ExecuteDeleteAsync();
 		}
 
 		public async Task<int> EnsureCharacterSkills(uint characterId, IEnumerable<uint> skillIds)
@@ -396,15 +408,20 @@ namespace Faolan.Core.Database.Repositories
 		///         Riding grants a rogue one Quick Dismount and everyone else the other. Only grantable abilities come
 		///         back, since a grant's TEA key comes from a capture.
 		///     </para>
+		///     <para>
+		///         <paramref name="withPrerequisites" /> false asks what the feats grant themselves, which is what a train
+		///         re-grants: every rank of Blitz carries its own <c>SpecialAbility</c> element, and retail re-sends the
+		///         ability on each rank's train.
+		///     </para>
 		/// </remarks>
-		public async Task<Ability[]> GetAbilitiesGrantedByFeats(IEnumerable<uint> wireFeatIds, ConanClass @class)
+		public async Task<Ability[]> GetAbilitiesGrantedByFeats(IEnumerable<uint> wireFeatIds, ConanClass @class, bool withPrerequisites = true)
 		{
 			var wanted = wireFeatIds as IReadOnlyCollection<uint> ?? [.. wireFeatIds];
 			if (wanted.Count == 0)
 				return [];
 
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
-			var held = await WithSolePrerequisites(ctx, wanted);
+			var held = withPrerequisites ? await WithSolePrerequisites(ctx, wanted) : wanted.ToHashSet();
 
 			var grants = await (from map in ctx.FeatIdMaps.Where(m => held.Contains(m.WireFeatId))
 								join grant in ctx.FeatAbilityGrants on map.TemplateId equals grant.FeatId

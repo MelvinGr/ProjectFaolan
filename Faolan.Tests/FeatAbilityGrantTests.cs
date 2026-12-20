@@ -215,7 +215,7 @@ namespace Faolan.Tests
 					{
 						announced.Add(ability.Id);
 						return Task.CompletedTask;
-					}, new AlternateAdvancementService(repo, NullLogger.Instance), new TrainedFeatState(repo, repo, new PlayerRegistry()),
+					}, (_, _) => Task.CompletedTask, new AlternateAdvancementService(repo, NullLogger.Instance), new TrainedFeatState(repo, repo, new PlayerRegistry()),
 					_ => Task.CompletedTask);
 				var client = new RecordingNetworkClient(characterId);
 

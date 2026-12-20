@@ -250,7 +250,7 @@ namespace Faolan.Importer.Captures
 				if (DetectClass(capture) is not { } cls || !Enum.IsDefined((ConanClass)cls))
 					continue; // can't confirm this is a class create
 
-				var grants = new Dictionary<uint, (uint, uint, uint, uint, uint, uint)>();
+				var grants = new Dictionary<uint, (uint, uint, uint, uint, uint, uint, uint, uint)>();
 				foreach (var packet in capture)
 					TryReadAddSpecialAbility(packet, grants);
 
@@ -590,7 +590,8 @@ namespace Faolan.Importer.Captures
 
 		/// <summary>
 		///     Catalogs every ability's Id plus Slot/Data identity seen on the wire across all captures (the Data quad is
-		///     also its RDB 1000020 TEA key, so RdbAbilityImporter can name it).
+		///     also its RDB 1000020 TEA key, so RdbAbilityImporter can name it), and the trailer pair after the null
+		///     identities, which is per ability and the same in every capture.
 		/// </summary>
 		/// <remarks>
 		///     The class-to-ability access and the per-class unlock level are not set here - they are derived from the
@@ -598,7 +599,7 @@ namespace Faolan.Importer.Captures
 		/// </remarks>
 		public static async Task<(int Seen, int Inserted, int Updated)> ImportAsync(IDatabaseContext db, IEnumerable<byte[]> rawPackets, ILogger? logger = null)
 		{
-			var grants = new Dictionary<uint, (uint Slot, uint D0, uint D1, uint D2, uint D3, uint D4)>();
+			var grants = new Dictionary<uint, (uint Slot, uint D0, uint D1, uint D2, uint D3, uint D4, uint TrailerKind, uint TrailerValue)>();
 			foreach (var packet in rawPackets)
 				TryReadAddSpecialAbility(packet, grants);
 
@@ -635,6 +636,8 @@ namespace Faolan.Importer.Captures
 				a.Key.Key2 = g.D2;
 				a.Key.Key3 = g.D3;
 				a.Key.Key4 = g.D4;
+				a.TrailerKind = g.TrailerKind;
+				a.TrailerValue = g.TrailerValue;
 			}
 
 			await db.SaveChangesAsync();
@@ -839,7 +842,7 @@ namespace Faolan.Importer.Captures
 		}
 
 		// The DispatchAddSpecialAbility body, parsed by AddSpecialAbilityCodec (which validates the full shape).
-		private static void TryReadAddSpecialAbility(byte[] packetBytes, IDictionary<uint, (uint, uint, uint, uint, uint, uint)> grants)
+		private static void TryReadAddSpecialAbility(byte[] packetBytes, IDictionary<uint, (uint, uint, uint, uint, uint, uint, uint, uint)> grants)
 		{
 			try
 			{
@@ -853,7 +856,7 @@ namespace Faolan.Importer.Captures
 				if (ability.Id == 0)
 					return;
 
-				grants[ability.Id] = (ability.Slot, ability.Data0, ability.Key.Key1, ability.Key.Key2, ability.Key.Key3, ability.Key.Key4);
+				grants[ability.Id] = (ability.Slot, ability.Data0, ability.Key.Key1, ability.Key.Key2, ability.Key.Key3, ability.Key.Key4, ability.TrailerKind, ability.TrailerValue);
 			}
 			catch
 			{

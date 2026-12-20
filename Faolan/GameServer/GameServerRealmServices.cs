@@ -231,7 +231,7 @@ namespace Faolan.GameServer
 			// effects are re-read the way an equip re-reads gear.
 			services.AddSingleton(sp => new FeatService(sp.GetRequiredService<ICharacterProgressionRepository>(), sp.GetRequiredService<ICatalogRepository>(), sp.GetRequiredService<ILogger>(),
 				sp.GetRequiredService<IChatServerDispatcher>(), (id, map, pos) => sp.GetRequiredService<TeleportService>().DoTeleport(id, map, pos),
-				GameWire.SendLearnSpell, GameWire.SendForgetSpell, (client, ability) => GameWire.SendAddSpecialAbility(client, ability),
+				GameWire.SendLearnSpell, GameWire.SendForgetSpell, (client, ability) => GameWire.SendAddSpecialAbility(client, ability), GameWire.SendRemoveSpecialAbility,
 				sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<TrainedFeatState>(),
 				sp.GetRequiredService<BuffService>().RefreshStatBonuses));
 			services.AddSingleton<SkillPointService>();

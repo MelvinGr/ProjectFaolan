@@ -94,7 +94,7 @@ namespace Faolan.Tests
 
 				var repo = new DatabaseRepository(new TestDb.ContextFactory(options));
 				var feats = new FeatService(repo, repo, NullLogger.Instance, new RecordingChatServerDispatcher(), (_, _, _) => Task.CompletedTask,
-					(_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, new AlternateAdvancementService(repo, NullLogger.Instance),
+					(_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, new AlternateAdvancementService(repo, NullLogger.Instance),
 					new TrainedFeatState(repo, repo, new PlayerRegistry()), _ => Task.CompletedTask);
 				var client = new RecordingNetworkClient(characterId);
 				client.Session.Character.Class = @class;

@@ -74,9 +74,12 @@ namespace Faolan.Tests
 				var entity = new WorldEntity(CharacterId, Map.TortageBeachId, true, "Priest", client);
 				players[client] = entity;
 
+				// A tree feat costs a point, so the character needs the level for one.
+				client.Session.Character.Level = 80;
+
 				var statRefreshes = 0;
 				var feats = new FeatService(repo, repo, NullLogger.Instance, new ChatServerDispatcher(), (_, _, _) => Task.CompletedTask,
-					(_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, new AlternateAdvancementService(repo, NullLogger.Instance),
+					(_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, (_, _) => Task.CompletedTask, new AlternateAdvancementService(repo, NullLogger.Instance),
 					new TrainedFeatState(repo, repo, players), (INetworkClient _) =>
 					{
 						statRefreshes++;
@@ -139,6 +142,8 @@ namespace Faolan.Tests
 			ctx.Characters.Add(new Character { Id = CharacterId, Name = "Priest", AccountId = 1, RealmId = 1, Class = ConanClass.PriestOfMitra, Race = Race.Aquilonian, MapId = Map.TortageBeachId });
 			ctx.FeatIdMaps.Add(new FeatIdMap { WireFeatId = WireFeatId, TemplateId = TemplateId, BaseIndex = 801, Rank = 4 });
 			ctx.Feats.Add(new Feat { Id = TemplateId, Name = "Holy Vengeance", BaseName = "Holy Vengeance" });
+			// Its place in the Priest of Mitra's tree, as the shipped schedule has it: the untrain-all clears tree feats only.
+			ctx.FeatClassEntries.Add(new FeatClassEntry { Id = 715018, Class = ConanClass.PriestOfMitra, Level = 15, FeatId = WireFeatId, TreeId = 1000019, TreeColumn = 2, Tier = 2, TreePointsRequired = 5 });
 			ctx.FeatProcs.Add(new FeatProc { FeatId = TemplateId, Sequence = 0, SpellLineId = LineId, SelfSpellId = 4053206, Trigger = (uint)FeatProcTrigger.Cast, Amount = 200, EffectKind = 53070 });
 			await ctx.SaveChangesAsync(TestContext.Current.CancellationToken);
 			return new DatabaseRepository(factory);

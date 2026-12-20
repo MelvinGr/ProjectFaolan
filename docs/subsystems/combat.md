@@ -1566,8 +1566,9 @@ catches the rows up with what the character's level grants: `GetStartingSpells` 
 race dance (`StartingData.RaceDance`, level 5). A ding grants only the band it crosses, so a character that dinged
 before a grant was known would otherwise never learn it. Spells bought in the feat tree are not in that set.
 
-The sibling ops `DispatchForgetSpell 0x200B`, `RemoveSpecialAbility 0x2053`, `UntrainSingleFeat 0x2011` and
-`PassiveAbilityEquip/Unequip` have zero packets on this class in any capture, so no byte-exact oracle.
+The sibling ops `DispatchForgetSpell 0x200B`, `UntrainSingleFeat 0x2011` and `PassiveAbilityEquip/Unequip` have
+zero packets on this class in any capture, so no byte-exact oracle. `RemoveSpecialAbility 0x2053` is captured on a
+feat's later rank and on an untrain (`RemoveSpecialAbilityCodec`, `docs/subsystems/feats.md`).
 
 ## Buffs: ApplySpell self-buffs, the mount buff, the login shield
 Buffs ride **`0x6B87E316` ApplySpell (MagicBuff)**, the same op as a combat cast. A **self-buff** is

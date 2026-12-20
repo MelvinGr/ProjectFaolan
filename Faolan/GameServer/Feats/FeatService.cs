@@ -53,8 +53,10 @@ namespace Faolan.GameServer.Feats
 		private readonly Func<INetworkClient, uint, Task> _learnSpell;
 		private readonly Func<INetworkClient, uint, Task> _forgetSpell;
 
-		// The 0x2052 grant, announced, for an ability a trained feat hands over.
+		// The 0x2052 grant, announced, for an ability a trained feat hands over, and the 0x2053 removal that precedes a
+		// re-grant on a later rank and follows an untrain.
 		private readonly Func<INetworkClient, Ability, Task> _grantAbility;
+		private readonly Func<INetworkClient, Ability, Task> _removeAbility;
 
 		// An alternate-advancement perk arrives here as an ordinary feat train carrying a perk id - the client's
 		// `TrainAAFeat` goes through the same `FeatHolder` train virtual a class feat does, which is why AA needs no
@@ -72,10 +74,12 @@ namespace Faolan.GameServer.Feats
 
 		public FeatService(ICharacterProgressionRepository database, ICatalogRepository catalog, ILogger logger, IChatServerDispatcher chat, Func<uint, uint, Vector3?, Task> teleport,
 			Func<INetworkClient, uint, Task> learnSpell, Func<INetworkClient, uint, Task> forgetSpell, Func<INetworkClient, Ability, Task> grantAbility,
-			AlternateAdvancementService alternateAdvancement, TrainedFeatState liveFeats, Func<INetworkClient, Task> refreshStatBonuses)
+			Func<INetworkClient, Ability, Task> removeAbility, AlternateAdvancementService alternateAdvancement, TrainedFeatState liveFeats,
+			Func<INetworkClient, Task> refreshStatBonuses)
 		{
 			_refreshStatBonuses = refreshStatBonuses;
 			_grantAbility = grantAbility;
+			_removeAbility = removeAbility;
 			_alternateAdvancement = alternateAdvancement;
 			_liveFeats = liveFeats;
 			_database = database;
@@ -263,21 +267,54 @@ namespace Faolan.GameServer.Feats
 			_logger.LogInformation("Sent feat untrain-all confirm to character {CharacterId} ({Count} feats).", character.Id, feats.Length);
 		}
 
-		// Clear all of the character's trained feats and reload the world so the fresh spawn carries the cleared list
-		// (the "loading screen" the retail untrain triggers). Shared by the confirm-dialog answer and the .feat GM
-		// reset.
+		/// <summary>
+		///     Clears the character's talent-tree feats and reloads the world so the fresh spawn carries the cleared list
+		///     (the "loading screen" the retail untrain triggers). Shared by the confirm-dialog answer and the .feat GM
+		///     reset.
+		/// </summary>
+		/// <remarks>
+		///     Only the feats a feat point bought go: retail's trainer offers it as "Untrain currently active Feat
+		///     Specialization", and the refund is in feat points. A feat a skill book trained (riding, a combo book's) was
+		///     paid for with the book, which is used up, and an alternate-advancement perk with tokens this does not
+		///     refund, so both stay. No capture shows an untrain by a character holding either.
+		///     <para>
+		///         Each ability the cleared feats had granted, and the feats kept do not, is taken back with a
+		///         <c>DispatchRemoveSpecialAbility</c> before the reload, as retail does after the untrain answer
+		///         (Captchabarb level22-23 frame 88475: Blitz, just ahead of <c>DispatchTeleportStarted</c>).
+		///     </para>
+		/// </remarks>
 		private async Task ResetFeats(INetworkClient client, Character character)
 		{
-			// Read the set before clearing it - it is what says which spells to take back.
+			// Read the set before clearing it - it is what says which spells and abilities to take back.
 			var held = await _database.GetCharacterFeats(character.Id);
-			var cleared = await _database.ClearCharacterFeats(character.Id);
+			var tree = await _database.GetTalentTreeFeatWireIds();
+			var untrained = held.Where(tree.Contains).ToList();
+			var kept = held.Where(f => !tree.Contains(f)).ToList();
+
+			var cleared = await _database.RemoveCharacterFeats(character.Id, untrained);
 			_logger.LogInformation("Character {CharacterId} reset {Cleared} feat(s).", character.Id, cleared);
 			if (cleared == 0)
 				return;
 
-			await RevokeSpellsTaughtBy(client, character, held);
+			await RevokeSpellsTaughtBy(client, character, untrained);
+			await RevokeAbilitiesGrantedBy(client, character, untrained, kept);
 			await RefreshLiveState(client);
 			await _teleport(character.Id, character.MapId, character.Position);
+		}
+
+		// The ability half of the untrain: what the untrained feats granted and nothing the character keeps grants too.
+		// The class kit is re-sent whole at the reload's world entry, so an ability it also holds comes straight back.
+		private async Task RevokeAbilitiesGrantedBy(INetworkClient client, Character character, IReadOnlyList<uint> untrained, IReadOnlyList<uint> kept)
+		{
+			var keep = (await _database.GetAbilitiesGrantedByFeats(kept, character.Class)).Select(a => a.Id).ToHashSet();
+			foreach (var ability in await _database.GetAbilitiesGrantedByFeats(untrained, character.Class))
+			{
+				if (keep.Contains(ability.Id))
+					continue;
+
+				await _removeAbility(client, ability);
+				_logger.LogInformation("Character {CharacterId} lost ability {AbilityId} '{Name}' with the feat that granted it.", character.Id, ability.Id, ability.Name);
+			}
 		}
 
 		/// <summary>
@@ -530,18 +567,26 @@ namespace Faolan.GameServer.Feats
 		///     character's feats at every login, as it does the class kit. Writing them to <c>CharacterAbility</c> would
 		///     turn the character's kit into a fixed list and cut it off from the abilities later levels grant.
 		///     <para>
-		///         Only what the feats held before did not already grant: the client often resends the whole feat set,
-		///         a higher rank grants its lower ranks' abilities again, and an ability toast for either would be wrong.
+		///         A feat the character already held grants nothing again (the client resends the whole set after an
+		///         untrain). A new feat sends what it grants itself, once per ability however many ranks the request
+		///         carries; when the feats held before already granted the ability - a later rank of Blitz - the grant is
+		///         preceded by a <c>DispatchRemoveSpecialAbility</c> and is still announced. Retail does that on all five
+		///         captured trains of a later rank (Captchabarb: Blitz on 120101-120104, and one pair for Finishing Blow
+		///         on 123701 + 123702 in one request).
 		///     </para>
 		/// </remarks>
 		private async Task GrantAbilitiesGrantedBy(INetworkClient client, IReadOnlyCollection<uint> heldBefore, IReadOnlyList<uint> trained)
 		{
 			var character = client.Session.Character;
+			var added = trained.Distinct().Where(f => !heldBefore.Contains(f)).ToList();
+			if (added.Count == 0)
+				return;
+
 			var before = (await _database.GetAbilitiesGrantedByFeats(heldBefore, character.Class)).Select(a => a.Id).ToHashSet();
-			foreach (var ability in await _database.GetAbilitiesGrantedByFeats(heldBefore.Concat(trained).Distinct(), character.Class))
+			foreach (var ability in await _database.GetAbilitiesGrantedByFeats(added, character.Class, false))
 			{
 				if (before.Contains(ability.Id))
-					continue;
+					await _removeAbility(client, ability);
 
 				await _grantAbility(client, ability);
 				_logger.LogInformation("Character {CharacterId} gained ability {AbilityId} '{Name}' from a trained feat.", character.Id, ability.Id, ability.Name);

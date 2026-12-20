@@ -38,6 +38,18 @@ namespace Faolan.Core.Database.Tables
 		// ignores. That is the first thing to check when a stance does nothing in-client.
 		public uint Slot { get; set; }
 
+		/// <summary>
+		///     The pair after the null identities in the 0x2052 grant, harvested with the key. Most abilities carry
+		///     (1, 0); a few carry their own, the same in every capture: Hide (1, 11), Defensive Stance (1, 33), Frenzy
+		///     Stance (1, 60), and kind 2 whose value is the id of the spell of the same name (Lumbering Hulk
+		///     (2, 974246), Overpower (2, 4106834), the Spellweavings).
+		/// </summary>
+		/// <remarks>Kind 0 means no capture granted the ability; the grant then writes (1, 0).</remarks>
+		public uint TrailerKind { get; set; }
+
+		/// <inheritdoc cref="TrailerKind" />
+		public uint TrailerValue { get; set; }
+
 		// True when this row carries everything a 0x2052 grant needs. False for the identity-only rows the client's own
 		// data yields (RdbLdbAbilityImporter): the LDB names all 265 abilities, but the 128-bit TEA key rides the
 		// grant, and the keys are random - so an ability no capture ever granted is a name and an id, nothing more.

@@ -387,9 +387,14 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
     `FeatIIR` state `0x05` ack (echoes the list, byte-exact via `FeatCodec`).
   - **Reset** (untrain-all) — c2s `UntrainFeat` (`0x2041`) → server sends the **confirm dialog**
     `DispatchFeatUntrainMessageBox` (`0x2064`, `FeatUntrainMessageBoxCodec`, byte-exact) → client confirms with
-    `FeatUntrainAnswer` (`0x203E`, echoes the dialog's 16-byte payload + a leading `0x01`) → `ClearCharacterFeats`
-    → world reload (`DoTeleport` to the current spot), so the fresh spawn carries the cleared list (retail's "loading
-    screen"). A session token in the dialog is matched against the answer so a stray answer can't reset.
+    `FeatUntrainAnswer` (`0x203E`, echoes the dialog's 16-byte payload + a leading `0x01`) → `RemoveCharacterFeats`
+    on the talent-tree feats → a `DispatchRemoveSpecialAbility` (`0x2053`) for each ability they had granted → world
+    reload (`DoTeleport` to the current spot), so the fresh spawn carries the cleared list (retail's "loading
+    screen"). A session token in the dialog is matched against the answer so a stray answer can't reset. Only the
+    feats a point bought are untrained (retail's trainer offers it as "Untrain currently active Feat
+    Specialization"): a skill book's feat (riding, a combo book's) was paid for with the book, which is used up, and
+    an alternate-advancement perk with tokens the untrain does not refund, so both stay. No capture shows an untrain
+    by a character holding either.
   - **Prerequisite guard** — `FeatService` rejects a train that would exceed the character's feat-point budget
     (`FeatRules.PointBudget`, off the client's own RDB 1000044 per-level table: 79 points at L80, not the 71 a
     flat 1/level from L10 gives) **or** leave a prerequisite unmet (`FeatRules.MissingPrerequisites` over
@@ -499,8 +504,18 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
   with level. The oracle is the captured level-80 Barbarian: her 37 abilities are the class kit, the mount
   abilities and eight that only her trained "Ability - <name>" feats grant (Blitz, Haste, Dance of Death, Too Many
   to Count, Savage Fury, Impale, Armageddon Falls, Overpower). `Ability - Excellent Balance` grants none.
-  No capture carries `DispatchRemoveSpecialAbility`, so
-  an untrain drops the ability from the next login's grant only.
+  **A later rank re-grants.** Every rank of an ability feat carries its own `SpecialAbility` element, and training
+  one whose ability the feats already held granted sends `DispatchRemoveSpecialAbility` (`0x2053`), then the same
+  grant announced again, then the `FeatIIR` ack — once per ability, however many ranks the request carries
+  (Blitz, 120101-120104: [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json frames 37899 and 85437],
+  [V2: Captchabarb_rogue-barbarian_login_level17-18.tshark.json frame 24344],
+  [V2: Captchabarb_rogue-barbarian_login_level18-20.tshark.json frame 21755]; Finishing Blow, 123701 + 123702 in one
+  request: [V2: Captchabarb_rogue-barbarian_login_level30-33.tshark.json frame 110397]). The first rank sends the
+  grant alone [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json frame 84418, 120100]. The combos are not re-sent on a later rank.
+  **An untrain takes the ability back:** the same `DispatchRemoveSpecialAbility` follows the untrain answer for
+  each ability the untrained feats had granted, ahead of the reload [V2: Captchabarb_rogue-barbarian_login_level22-23.tshark.json
+  frame 88475, Blitz after `FeatUntrainAnswer` at 88469]. The body is the grant's up to and including the two null
+  identities, 72 bytes, without the trailer pair and the announce byte (`RemoveSpecialAbilityCodec`).
 - **A grant can carry a condition.** 18 of the 1,723 `SpecialAbility` elements have a criteria run, always one
   comparison on `Archetype` (stat 31) or `SpecializedClass` (stat 67), `Equal` or `Unequal`, after a subject
   selector (`[0, 0, 26]`). `FeatAbilityGrant.Applies` evaluates it for the character's class, in the trained-feat
