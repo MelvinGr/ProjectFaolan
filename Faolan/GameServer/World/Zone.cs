@@ -98,6 +98,12 @@ namespace Faolan.GameServer.World
 		/// <summary>The cadence of the ambient NPC chatter checks, advanced by this zone's own tick.</summary>
 		public TickAccumulator Chatter { get; } = new TickAccumulator(WorldState.ChatterCheckSeconds);
 
+		/// <summary>The world boss this zone's map summons, set when its NPCs load; null on a map with none.</summary>
+		public WorldBossRun? WorldBoss { get; set; }
+
+		/// <summary>The bosses' death spawns here still waiting out their delay.</summary>
+		public PendingDeathSpawns DeathSpawns { get; } = new();
+
 		public Zone(uint mapId, ILogger? logger = null)
 		{
 			MapId = mapId;

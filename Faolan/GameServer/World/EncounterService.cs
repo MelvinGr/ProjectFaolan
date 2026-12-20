@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
@@ -8,6 +11,8 @@ using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Spawn;
+using Faolan.Core.Network.Codecs.World;
+using Faolan.Core.Network.Constants;
 using Faolan.GameServer.Combat;
 using Microsoft.Extensions.Logging;
 
@@ -317,6 +322,315 @@ namespace Faolan.GameServer.World
 			_logger.LogInformation("Summon: {Name} called {Count} {Minion} on map {Map}.", summoner.Name, summon.Count, type.Name, zone.MapId);
 		}
 
+		/// <summary>Carries out one step of a world boss's summoning (<see cref="WorldBossRun" />).</summary>
+		public async Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
+		{
+			var worldBoss = run.Event;
+			switch (step)
+			{
+				case WorldBossStep.SpawnHeralds:
+					await SpawnHeralds(zone, run);
+					break;
+				case WorldBossStep.HeraldsIntro:
+					foreach (var herald in LivingHeralds(zone, run))
+						await BroadcastBehavior(zone, herald, BehaviorId.BccAction, worldBoss.HeraldIntroAction);
+					break;
+				case WorldBossStep.Ritual:
+					foreach (var herald in LivingHeralds(zone, run))
+						await BroadcastBehavior(zone, herald, BehaviorId.Emote, worldBoss.RitualEmote);
+					break;
+				case WorldBossStep.SpawnBoss:
+					await SpawnWorldBoss(zone, run);
+					break;
+				case WorldBossStep.BossIntro when run.Boss is { } handle && zone.TryGet(handle, out var boss) && !boss.IsDead:
+					await BroadcastBehavior(zone, boss, BehaviorId.BccAction, worldBoss.BossIntroAction);
+					break;
+			}
+		}
+
+		/// <summary>
+		///     The heralds on their spots, each built from its type as it stands (the Dragon Cultists are neutral). A herald
+		///     the last summoning left standing goes first, so a summoning never doubles them.
+		/// </summary>
+		private async Task SpawnHeralds(Zone zone, WorldBossRun run)
+		{
+			foreach (var leftover in LivingHeralds(zone, run).ToList())
+			{
+				await _broadcastDespawn(leftover);
+				_sim.World.Remove(leftover);
+			}
+
+			run.Heralds.Clear();
+			foreach (var placement in run.Event.Heralds)
+			{
+				var type = await _database.GetNpcByTemplateId(placement.TemplateId);
+				if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+				{
+					_logger.LogWarning("World boss: {Boss}'s herald type {Type} has no usable stat core - not spawned.", run.Event.Name, placement.TemplateId);
+					continue;
+				}
+
+				var herald = await BuildFromType(zone, type, health, level, placement.Position, placement.Rotation, false);
+				zone.Add(herald);
+				run.Heralds.Add(herald.Handle);
+			}
+
+			_logger.LogInformation("World boss: {Count} herald(s) begin summoning the {Boss} on map {Map}.", run.Heralds.Count, run.Event.Name, zone.MapId);
+		}
+
+		/// <summary>The boss lands on its spot, hostile, and its heralds become the first its flames strike.</summary>
+		private async Task SpawnWorldBoss(Zone zone, WorldBossRun run)
+		{
+			var placement = run.Event.Boss;
+			var type = await _database.GetNpcByTemplateId(placement.TemplateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				// The run then finds no boss in the world and waits out its interval again.
+				_logger.LogWarning("World boss: the {Boss}'s type {Type} has no usable stat core - not spawned.", run.Event.Name, placement.TemplateId);
+				return;
+			}
+
+			var boss = await BuildFromType(zone, type, health, level, placement.Position, placement.Rotation, true);
+			zone.Add(boss);
+			run.Boss = boss.Handle;
+			foreach (var herald in LivingHeralds(zone, run))
+				herald.RitualFor = boss.Handle;
+
+			_logger.LogInformation("World boss: the {Boss} 0x{Handle:X8} arrives on map {Map}.", run.Event.Name, boss.Handle, zone.MapId);
+		}
+
+		private static IEnumerable<WorldEntity> LivingHeralds(Zone zone, WorldBossRun run)
+		{
+			foreach (var handle in run.Heralds)
+			{
+				if (zone.TryGet(handle, out var herald) && !herald.IsDead)
+					yield return herald;
+			}
+		}
+
+		/// <summary>
+		///     A scripted behaviour to everyone who has been sent the NPC. It goes out a fraction of a second after the
+		///     spawn, as retail's does, so a viewer that has the spawn but has not yet built it still plays it.
+		/// </summary>
+		private static async Task BroadcastBehavior(Zone zone, WorldEntity npc, BehaviorId behavior, uint actionId)
+		{
+			var record = BehaviorControlCenterCodec.Build(BehaviorAnimations.ScriptedBehavior(npc.Handle, behavior, actionId, npc.NextBehaviorPhase()));
+			foreach (var viewer in zone.PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client != null && viewer.Knowledge.Known.Contains(npc.Handle))
+					await WorldIir.Send(viewer.Client, record);
+			}
+		}
+
+		/// <summary>Carries out one step of a raid boss's script (<see cref="BossScript" />).</summary>
+		public async Task RunBossStep(WorldEntity boss, BossStep step)
+		{
+			// A cast's summon needs no script: any creature whose kit has the cast leaves it.
+			if (step is BossStep.Summon summon)
+			{
+				await SpawnCastSummon(boss, summon.What, summon.Position);
+				return;
+			}
+
+			if (boss.Kit?.Script is not { } script)
+				return;
+
+			switch (step)
+			{
+				case BossStep.Speak speak:
+					await SpeakBossLine(boss, script.Voice, speak.Stockphrase);
+					break;
+				case BossStep.SpeakTo speakTo:
+					await SpeakBossLineTo(boss, script.Voice, speakTo.Player, speakTo.Stockphrase);
+					break;
+				case BossStep.Wave wave when script.Wave is { } adds:
+					await SpawnBossWave(boss, adds, wave.Ordinal);
+					break;
+				case BossStep.Hazard hazard when hazard.Index < script.Hazards.Count:
+					await SpawnBossWave(boss, script.Hazards[hazard.Index], hazard.Ordinal);
+					break;
+				case BossStep.Reset:
+					await ClearBossAdds(boss);
+					break;
+				case BossStep.Died when script.DeathSpawns is { } next:
+					var zone = _sim.World.ZoneForEntity(boss);
+					foreach (var spawn in next)
+					{
+						if (spawn.DelaySeconds > 0)
+							zone.DeathSpawns.Add(spawn, boss.Name);
+						else
+							await SpawnDeathSpawn(zone, spawn, boss.Name);
+					}
+
+					break;
+			}
+		}
+
+		/// <summary>
+		///     A boss's line, to every player in its zone: the stock-phrase scry script, framed once to each player in the
+		///     zone and sent to every one of them, as retail sends it.
+		/// </summary>
+		/// <remarks>
+		///     Retail's raid capture shows each client the same start once per player in the room (19 to 24 records in
+		///     one burst), each framed to that player's handle; the client plays the phrase once and asks for its text
+		///     (<c>PlayStockphraseAsSubtitle</c>). [V2: a level 80 conqueror raid capture, map 6427, frames 3084-3126.]
+		/// </remarks>
+		private async Task SpeakBossLine(WorldEntity boss, BossVoice voice, byte stockphrase)
+		{
+			var zone = _sim.World.ZoneForEntity(boss);
+			var players = zone.PlayersInRange(boss.Position, float.MaxValue).Where(p => p.Client != null).ToList();
+			var records = players.Select(p => BossLineRecord(p.Handle, boss.Handle, stockphrase, voice)).ToList();
+			foreach (var player in players)
+			foreach (var record in records)
+				await WorldIir.Send(player.Client!, record);
+
+			_logger.LogInformation("Boss: {Name} speaks {Voice} line {Line} to {Count} player(s) on map {Map}.", boss.Name, voice, stockphrase, players.Count, zone.MapId);
+		}
+
+		/// <summary>
+		///     Speaks a boss's line to one player: the one record naming that player goes to everyone in the zone, as
+		///     retail sends it, and only that player's client plays it.
+		/// </summary>
+		private async Task SpeakBossLineTo(WorldEntity boss, BossVoice voice, uint listener, byte stockphrase)
+		{
+			var zone = _sim.World.ZoneForEntity(boss);
+			var record = BossLineRecord(listener, boss.Handle, stockphrase, voice);
+			var players = zone.PlayersInRange(boss.Position, float.MaxValue).Where(p => p.Client != null).ToList();
+			foreach (var player in players)
+				await WorldIir.Send(player.Client!, record);
+
+			_logger.LogInformation("Boss: {Name} speaks {Voice} line {Line} to player 0x{Player:X8} on map {Map}.", boss.Name, voice, stockphrase, listener, zone.MapId);
+		}
+
+		/// <summary>The record that has a client play a boss's stock phrase: <see cref="SpeakBossLine" />.</summary>
+		internal static byte[] BossLineRecord(uint player, uint boss, byte stockphrase, BossVoice voice = BossVoice.Stockphrase)
+		{
+			var start = ScryScriptWithParamsCodec.Build(voice == BossVoice.NpcSpecific
+				? new ScryScriptWithParams(BossScript.NpcSpecificStockphraseScriptId,
+				[
+					ScryScriptParam.Entity("SoundSourceNPC", EntityClass.Character, boss),
+					new ScryScriptParam("Stockphrase1", "npc_specific_stock_" + stockphrase.ToString("00", CultureInfo.InvariantCulture))
+				])
+				: new ScryScriptWithParams(BossScript.StockphraseScriptId,
+				[
+					ScryScriptParam.Entity("SourceChar", EntityClass.Character, boss),
+					new ScryScriptParam("StockphraseNr", stockphrase.ToString(CultureInfo.InvariantCulture)),
+					new ScryScriptParam("Use3DVoice", "0")
+				]));
+			return GameActionListCodec.Build(new GameActionListIIR(player, ScryScriptWithParamsCodec.StartTypeId, 0, start));
+		}
+
+		/// <summary>
+		///     A boss's wave: its adds at the wave's spots, each handed the player the boss is fighting so it engages on its
+		///     first tick, as the captured adds do (each pulled within a second of appearing).
+		/// </summary>
+		private async Task SpawnBossWave(WorldEntity boss, BossWave wave, int ordinal)
+		{
+			if (boss.IsDead)
+				return;
+
+			var zone = _sim.World.ZoneForEntity(boss);
+			for (var i = 0; i < wave.TemplateIds.Count; i++)
+			{
+				var type = await _database.GetNpcByTemplateId(wave.TemplateIds[i]);
+				if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+				{
+					_logger.LogWarning("Boss: {Name}'s wave calls type {Type}, which has no usable stat core - not spawned.", boss.Name, wave.TemplateIds[i]);
+					continue;
+				}
+
+				var spot = wave.SpotFor(ordinal, i);
+				var y = _sim.Terrain?.StandingHeight(zone.MapId, spot.X, spot.Z, spot.Y, MinionGroundTolerance) ?? spot.Y;
+				var position = spot with { Y = y };
+				var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(boss.Position.X - spot.X, boss.Position.Z - spot.Z));
+
+				var add = await BuildHostileFromType(zone, type, health, level, position, rotation);
+				add.WaveOf = boss.Handle;
+				if (wave.LifetimeSeconds is { } lifetime)
+				{
+					add.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(lifetime);
+					add.AuraCooldown = add.Kit?.Aura?.FirstSeconds ?? 0;
+				}
+				if (boss.AggroTarget is { } target)
+				{
+					add.LastAttackerHandle = target.Handle;
+					add.LastCombatAt = DateTimeOffset.UtcNow;
+				}
+
+				zone.Add(add);
+			}
+
+			_logger.LogInformation("Boss: {Name} brings in wave {Wave} ({Count} add(s)) on map {Map}.", boss.Name, ordinal + 1, wave.TemplateIds.Count, zone.MapId);
+		}
+
+		/// <summary>
+		///     The creature a landed cast leaves (<see cref="CastSummon" />): hostile, standing where the cast put it, facing
+		///     the way its caster faces, and gone when its lifetime is up. It counts among the caster's adds, so a wipe
+		///     takes it away too.
+		/// </summary>
+		private async Task SpawnCastSummon(WorldEntity caster, CastSummon summon, Vector3 spot)
+		{
+			if (caster.IsDead)
+				return;
+
+			var zone = _sim.World.ZoneForEntity(caster);
+			var type = await _database.GetNpcByTemplateId(summon.TemplateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				_logger.LogWarning("Boss: {Name}'s cast leaves type {Type}, which has no usable stat core - not spawned.", caster.Name, summon.TemplateId);
+				return;
+			}
+
+			var y = _sim.Terrain?.StandingHeight(zone.MapId, spot.X, spot.Z, spot.Y, MinionGroundTolerance) ?? spot.Y;
+			var helper = await BuildHostileFromType(zone, type, health, level, spot with { Y = y }, caster.Rotation);
+			helper.WaveOf = caster.Handle;
+			helper.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(summon.LifetimeSeconds);
+			if (summon.Kit is { } kit)
+				helper.Kit = kit;
+			helper.AuraCooldown = helper.Kit?.Aura?.FirstSeconds ?? 0;
+			if (caster.AggroTarget is { } target)
+			{
+				helper.LastAttackerHandle = target.Handle;
+				helper.LastCombatAt = DateTimeOffset.UtcNow;
+			}
+
+			zone.Add(helper);
+		}
+
+		/// <summary>The fight ended with the boss alive: its living adds leave with it.</summary>
+		private async Task ClearBossAdds(WorldEntity boss)
+		{
+			var zone = _sim.World.ZoneForEntity(boss);
+			foreach (var add in zone.Entities.Where(e => e.WaveOf == boss.Handle && !e.IsDead).ToList())
+			{
+				await _broadcastDespawn(add);
+				_sim.World.Remove(add);
+			}
+		}
+
+		/// <summary>
+		///     The creature a boss's death brings in, unless one is already standing in the zone (a boss that respawned and
+		///     died again does not bring a second).
+		/// </summary>
+		/// <param name="zone">The zone the boss died in.</param>
+		/// <param name="next">What its death brings.</param>
+		/// <param name="bossName">The boss that died, for the log.</param>
+		public async Task SpawnDeathSpawn(Zone zone, BossDeathSpawn next, string bossName)
+		{
+			if (zone.Entities.Any(e => e.NpcTemplateId == next.TemplateId && !e.IsDead))
+				return;
+
+			var type = await _database.GetNpcByTemplateId(next.TemplateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				_logger.LogWarning("Boss: {Name}'s death calls type {Type}, which has no usable stat core - nothing spawned.", bossName, next.TemplateId);
+				return;
+			}
+
+			zone.Add(await BuildHostileFromType(zone, type, health, level, next.Position, next.Rotation));
+			_logger.LogInformation("Boss: {Name}'s death brings in {Next} on map {Map}.", bossName, type.Name, zone.MapId);
+		}
+
 		// Two summoned Lesser Feeders stand about 2 units apart at 15 units out: some 8 degrees of arc.
 		private const float MinionSpreadRadians = 0.14f;
 
@@ -327,7 +641,16 @@ namespace Faolan.GameServer.World
 		/// <summary>
 		///     A hostile NPC built whole from its type, as an ambusher or a summoned minion is: no placement, no respawn.
 		/// </summary>
-		private async Task<WorldEntity> BuildHostileFromType(Zone zone, NpcTemplate type, uint health, uint level, Vector3 position, Quaternion rotation)
+		private Task<WorldEntity> BuildHostileFromType(Zone zone, NpcTemplate type, uint health, uint level, Vector3 position, Quaternion rotation)
+		{
+			return BuildFromType(zone, type, health, level, position, rotation, true);
+		}
+
+		/// <summary>
+		///     An NPC built whole from its type: no placement, no respawn. Hostile, it attacks on arrival; otherwise it
+		///     keeps the disposition its type states.
+		/// </summary>
+		private async Task<WorldEntity> BuildFromType(Zone zone, NpcTemplate type, uint health, uint level, Vector3 position, Quaternion rotation, bool hostile)
 		{
 			var handle = _handles.Next();
 			var entity = WorldEntity.ForNpc(handle, zone.MapId, position, rotation, type.Name, VitalsFromWireHealth(health, type.StatCore), type.TemplateId);
@@ -338,8 +661,10 @@ namespace Faolan.GameServer.World
 			// The tier words the kill's experience and AA pay read (KillExperienceRules, AlternateAdvancementRules).
 			entity.NpcType = type.StatCore?.NpcType;
 			entity.NpcFlags = type.StatCore?.NpcFlags;
-			entity.Disposition = WorldEntity.DispositionHostile; // it is there to fight - it attacks on arrival
-			entity.Hostile = true;
+			entity.Disposition = hostile
+				? WorldEntity.DispositionHostile // it is there to fight - it attacks on arrival
+				: type.StatCore?.Disposition ?? WorldEntity.DispositionFriendly;
+			entity.Hostile = entity.Disposition == WorldEntity.DispositionHostile;
 			entity.LootContainer = type.LootContainerTemplateId;
 			entity.SpawnBody = NpcSpawnBuilder.BuildFromType(type, handle, position, rotation, zone.PlayfieldToken,
 				normalsetOverride: zone.IsEpic ? EpicDecorations.NormalsetFor(type.StatCore) : null);

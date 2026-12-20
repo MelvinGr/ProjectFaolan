@@ -4,8 +4,9 @@ A raid is the team system one level up: a set of teams rather than a set of char
 that — its leader is a team, its roster messages carry whole teams, and the two messages that have no team
 counterpart (move a member between teams, swap two members) exist precisely because a team has no sub-teams.
 
-**Nothing on this page was observed.** A sweep of all 120 dumps finds zero raid traffic of any kind — no
-captured session ever formed a raid. Every method, parameter list and
+**The roster messages were not observed against these layouts.** One raid capture (a level 80 raid in the
+Chamber of Lost Dreams) carries `RaidAcceptInvite`, `DispatchRaidInvite` and `DispatchYouJoinedRaid`, and no other
+roster message; the codecs below have not been checked against those bytes. Every method, parameter list and
 body layout here comes from the client: `docs/re/aoc-client-rpc-methods.json` for the signatures and the
 `CSPlayerInterfaceDispatch_t` readers for the bodies. That is why the page keeps saying which reader; a raid message
 is only as good as the function that reads it. The gaps are registered in
@@ -129,8 +130,218 @@ Two rules are the raid's own:
 There is no `~Raid` chat channel. Only `~Guild` and `~Team` appear anywhere in the corpus, so adding one
 would be inventing a channel retail does not have.
 
+## Raid bosses: Chamber of Lost Dreams
+
+The Chamber of Lost Dreams (map 6427) is a 24-player raid on Saddur, Strom, Mithrelle, Lu Zhi and The Entity, captured
+once. Each boss is a creature kit (`CreatureKits`) with a `BossScript`, and every value
+in them is read off that capture; the kits' doc comments give the sample each one rests on.
+
+**Casts.** A boss's casts are `CreatureCastAttack`s like any creature's, with what a boss needs on top:
+
+- a cast **on itself** (`OnSelf`): the `Magic:Attack` begin and complete name the boss. Strom's three tactics, Lu
+  Zhi's buffs, Mithrelle's Summon Worms;
+- an **area** (`Area`): every living player within the radius takes the hit. Centred on the boss for a burst
+  (Hopeless Reality, Knockout Cleave, Silence of the Void), on the target for a splash (Wrath of the Entity), or on a
+  fixed spot of the room (`AreaCenter`);
+- an effect that **lands on the target** (`LandsOnTarget`) from a cast on itself: the begin names the boss, and what
+  it sends lands on the player it is fighting;
+- a creature the cast **leaves behind** (`Summon`, a `CastSummon`): a pool, a void, a beam, at the caster, its
+  target, a number of players near it, or fixed spots in turn, standing for a lifetime and then fading. It counts among
+  the caster's adds, so a wipe takes it away. A summon can carry a kit of its own (`CastSummon.Kit`) when the type
+  is sent out as more than one thing: The Whisperer's acid and flame orbs are both type 22232. An orb goes after its
+  player, bursts once within 6 (its own begin, complete and health records, all naming the orb), and goes half a
+  second later (`CreatureKit.SpentAfterCasts`);
+- a cast that **opens on another animation** (`FreshActionId`): Neesa's Shadow Visage carries 177217 on its first
+  begin of a fight and after a gap past 35 s, and 52738 otherwise;
+- casts that come in **bursts** (`BurstCount`, `BurstEverySeconds`): a few close together, then a long wait;
+- the **health record's spell** (`HitSpellId`) where the hit is the cast's effect spell, and its **school**;
+- the **damage** (`Damage`), the median health record the capture shows on a level 80 player, in place of the
+  melee-scaled interim the other creature casts deal; 0 for a cast that deals none;
+- the **cadence**: `IntervalSeconds` is the median between one boss's begins of the spell (retail's bosses cast on
+  their own timers, longer than cast time plus recast), and `FirstSeconds` the first begin after the pull.
+
+A kit can also carry an **aura** (`CreatureKit.Aura`): with no cast record, its health record lands every
+`IntervalSeconds` on each living player within its `Area` (the nearest `MaxTargets`, when set), from `FirstSeconds`
+after the pull, or after it appears for a creature a cast or the fight's clock left. This is how a pool, a void or a
+breath lane hurts: the helper stands where it was put, never swings, and pulses.
+
+Every player near a caster is sent each phase of every creature cast, not only the player it is aimed at: the raid
+capture's client was sent every boss cast, whoever it targeted.
+
+**Lines.** A boss's line is the client-side scry script `0x4143BB` started with
+`SourceChar=50000:<boss handle>;StockphraseNr=<n>;Use3DVoice=0`. Retail sends every client in the room the start once
+per player in the room, each framed to that player; the client then asks for `{stock_1nn}`
+(`PlayStockphraseAsSubtitle`), which `StockConversationService` answers. The record is byte-exact against the
+capture (`RaidBossTests`).
+
+| boss | pull | later lines | adds |
+| --- | --- | --- | --- |
+| Saddur | `{stock_121}` | | |
+| Strom | `{stock_120}` | `{stock_124}` 98 s in | |
+| Mithrelle | `{stock_118}` | | four Summoned Chill Crawlers 3 s in and every 51.5 s, one at each of four spots |
+| Lu Zhi | `{stock_122}` | | |
+| The Entity | `{stock_123}` | `{stock_127}` with each wave; `{stock_129}` when the raid is beaten | an Apotheosis, a Xenomaster and a Vivifier of Yag 1 s in and every 124.5 s, each wave at the next of three spots |
+
+**The fight's life.** The pull (the boss's first engagement) starts a `BossFight` on the boss and speaks the pull
+line; the zone tick advances its clock and queues the lines and waves due, which `EncounterService.RunBossStep`
+carries out. Wave adds are engaged on the boss's target the moment they appear. A fight that ends with the boss alive
+speaks the wipe line, takes the boss's living adds away and puts its casts back on their openers. Lu Zhi is not in the
+room until Mithrelle dies: retail spawns him in the frame after her death, and so does `BossScript.DeathSpawn`. The
+adds and Lu Zhi are in `CreatureKits.SummonedTemplateIds`, so a stored placement of one is skipped at zone load.
+
+Not scripted: The Entity's second phase (two Mental Projections, a pair of Photon Beam casters at its feet, its
+`{stock_125}` line), the line it sends one or two players on the pull (`{stock_128}`), Lu Zhi's line to an approaching
+player (`{stock_116}`), the bosses' buffs on themselves (the casts go out; the buff records do not), and a boss
+coming back with a new handle after a wipe, as retail's do.
+
+## Raid bosses: the Slithering Chaos and the Palace of Cetriss
+
+The two level 80 T6 raids are scripted the same way, from one full clear of each: the Slithering Chaos (map 3078) in
+one capture, the Palace of Cetriss (map 3082) in three. Every value is in the kits' doc comments. The raids' bosses
+cast on the animation 230513 (`CreatureKits.RaidCreatureCastAction`), the Palace's humanoids on 52738. Each cast's
+lead, animation, cast time and target are its captured begin's: the Avatar of Yig's casts lead with 270 at a target
+and 0 on itself, and the rest with 45. An instant cast's records carry no activation (field 12).
+`CreatureKitCaptureTests` holds every kit cast to one captured begin record, byte for byte.
+
+**Lines.** The Slithering Chaos's bosses speak none. The Palace's speak by name rather than by number
+(`BossVoice.NpcSpecific`): the scry script `0x30E428` started with
+`SoundSourceNPC=50000:<boss handle>;Stockphrase1=npc_specific_stock_<nn>`, sent the same way, once per player in the
+room to every client; byte-exact in `T6RaidBossTests`.
+
+**The chain.** Each raid's next boss, and the creature that carries a fight's loot, comes in on a death
+(`BossScript.DeathSpawns`), and none of them stands in the room before:
+
+| dies | comes | where |
+| --- | --- | --- |
+| the Zealot of Yig at (297.2, 177.9, 304.6) | the Avatar of Yig's first form (21306) | (287.3, 177.9, 305.6) |
+| the Avatar's first form | the Avatar's Treasures (22782) | where it fell |
+| the Avatar of Yig at (364.9, 173.8, 201.0) (21311) | the Avatar's Treasures (22783); its last form (21319) | (360.2, 174.5, 198.1); (405.8, 173.9, 261.2) |
+| the Avatar's last form | the Avatar's Treasures (22784) | where it fell |
+| The Whisperer | Desert Raider Sagaris (22235) | (309.1, 87.9, 179.9) |
+| The Emerald Lotus at (251.6, 52.4, 399.6) (22270) | Cetriss (22216) | (334.4, 95.4, 206.5) |
+| Cetriss | Ethram-Fal (22217) | (252.1, 81.8, 303.9) |
+
+The Avatar's first form comes in 6 s after the Zealot's death, its last form 11 s after the waiting Avatar's, and
+Cetriss 97 s after the Lotus's, once the Aquilonian Envoy has spoken (`BossDeathSpawn.DelaySeconds`); the rest come in
+the frame of the death. A delayed spawn waits on the zone (`PendingDeathSpawns`), since 97 s outlasts the corpse. Lady Zelandra, Heng Shih and Neesa do not die in retail: their fight ends
+short of it, and the raid then kills The Emerald Lotus.
+
+**The Whisperer's lines.** Before the pull The Whisperer says `npc_specific_stock_02` to each player who comes near
+(`BossScript.Approach`): in the capture 21 players heard it 5.5 to 8.4 s, a median 7.2 s, after first coming within 50
+units of it, wherever they stood, and two heard it again after leaving and coming back. The record names that player
+and goes to the room; only the named player's client plays it. Here a player who has stood within 50 units for 7.2 s
+hears it, once, until they go beyond 60. 279.4 s into its fight it says `npc_specific_stock_01` to the room.
+
+**A change of spells.** 54.1 s into its fight the second Avatar of Yig (21311) swings, and casts Undertow, Primacy
+and Spines of Set, as a second set of spells (5064640, 5065082, 5065077, 5065078) with the same reach and timing, and
+casts no more Smites; its voids and Resplendent Beam go on as before. A kit's `Phases` carry this: each is a cast set
+that takes over a set time after the pull, a cast it shares with the set before keeping its clock and a new one opening
+on its own `FirstSeconds`, counted from the switch. The Avatar's health reaches no client, so the capture can place the
+switch only in time (62 % of the way through an 86.6 s fight), and the switch here is on the fight's clock.
+
+**Loot.** These raids' loot is in a bag left by a creature the raid kills after the fight, or by the boss itself: the
+Avatar's Treasures (a chest that takes the raid's blows and never strikes back), Desert Raider Sagaris for the Yothians
+and The Whisperer, The Emerald Lotus for the courtyard's three, and the Emerald Leviathan, Igneous, Cetriss and
+Ethram-Fal themselves. Each leaves the bag the capture shows it leaving (`BossLoot`), whole, in place of the map's random
+pool, with coins rolled as for any bag of items; each was captured once, so the bag does not vary. The Avatar's first
+Treasures left no bag in reach of the capture and drop nothing.
+
+| boss | casts kept |
+| --- | --- |
+| Avatar of Yig, first form | its swing as a cast, Smite, Abject Darkness, Eradicate |
+| Avatar of Yig at (364.9, 173.8, 201.0) | its swing, Abject Darkness, Primacy, Undertow, Spines of Set, Smite, Resplendent Beam |
+| Avatar of Yig, last form | its swing, Abject Darkness twice, Primacy, Smite, Spines of Set, Rapture, Baptism by Fire, The Horror of Yig |
+| Zealots, Apostles, Disciples of Yig | Tempest, Castigate, Censure |
+| the Yothians | Shed Skin, Acid and Fire Breath |
+| The Whisperer | Charge Orbs, the Acid, Flame and Chaos Laced Orbs, Whispers from Yuggoth, Bad Omens from 596 s |
+| Emerald Leviathan | The Light Fantastic, The Color of Magic, Bioengineering, Alchemy |
+| Igneous | Burning Sands |
+| Lady Zelandra, Heng Shih, Neesa | Total Domination, Grip and Flames of Bel, Derketo's Ruin, Phase, Rupture; Hammer and Anvil; Shadow Visage, Shuriken Blades |
+| Cetriss | Call of the Infinite, Dark Spear, Lost Souls, Manifestation of Infinity |
+| Ethram-Fal | Viscous Seed, his swing as a cast, Affliction, Living Lotus, Lotus Regression, Syphon |
+
+**Helpers.** Much of these fights' damage comes from creatures the boss's casts or the room's clock bring in, each with
+its own aura or cast (`CreatureKits`, with the measured values on each kit):
+
+| fight | what a cast leaves (`Summon`) | what the fight's clock brings (`BossScript.Hazards`) | auras on the boss |
+| --- | --- | --- | --- |
+| the Avatar of Yig | voids at the target (Abject Darkness; the last form's stronger ones), Bombardments at the target (Baptism by Fire) | | |
+| The Whisperer | an orb that goes after a player and bursts (the three Laced Orbs) | | |
+| the Yothians | a pool where the Yothian stands (Shed Skin); breath lanes at two spots of the hall in turn, three a burst (Acid and Fire Breath) | | Acidic Meltdown, Charred |
+| Emerald Leviathan | an emitter (The Light Fantastic), beams on three players (The Color of Magic), spores at four beds (Bioengineering), an Emerald Leviathan (Alchemy) | | |
+| Igneous | | rocks rising at the walls, Stone Spears, Brittle Back sand storms, Visceratus | |
+| Neesa | blades at her target (Shuriken Blades), a shadow that strikes once (Shadow Visage) | | |
+| Cetriss | | Faceless God wails in bursts of five, the two Faceless Forms whose 13 s cast kills unless they die first | |
+| Ethram-Fal | Lotus Spores at two beds (Living Lotus), a mortar at the target (Lotus Regression) | Corroding Spore Clouds at six beds | |
+
+Retail casts some of this from creatures that stand outside any fight, and those casts are left out, because a boss
+casting them would send records retail never does (the cast's caster, animation and target, and the health records'
+source):
+
+- the Leviathan room's corner emitters (type 22255), whose Amplified Light (5052003, effect 5052004) names the emitter;
+- the hidden Faceless God casters stacked at (334.4, 101.7, 205.0) in Cetriss's hall: 24 cast Writhing Chaos (5052585,
+  effect 5052586) at players and one casts the Surges of Chaos (5052648) and Madness (5052657). None of them has a
+  placement in our data;
+- Mithrelle's Ice Storm (4887784), aimed at a marker she puts down half a second before each cast, an untyped creature
+  this server cannot spawn.
+
+Open work tracked in #223.
+
+The Wail of Madness is folded into its Chaos twin.
+
+Not scripted: the Avatar's tracers, Luminescent Foci and Light Beam Casters, and its Eradicate helper, whose effects
+name no health record or whose trigger the capture does not show; the Memories of the Dark Pharaoh; Ethram-Fal's Seeds
+of Life, Augmented Lotus Fiends and the lotus copies that cast his Viscous Seed and Syphon; the Yothians' Devour and
+Berserk; the three lines that close the Zelandra fight and the Envoy's four.
+
+## World boss: the Black Dragon
+
+The Black Dragon (type 21508, level 80, 20,125,000 health) is the world boss of the Tarantia Noble District (map 2010),
+captured once with 165 players on it. It is open-world, not an instance: `WorldBossEvents.BlackDragon` holds the
+summoning, and `CreatureKits` the dragon's casts. Every value is read off that capture.
+
+**The summoning** (`WorldBossRun`, one per copy of the map, advanced by the zone tick and carried out by
+`EncounterService.RunWorldBossStep`):
+
+| at | what | record |
+| --- | --- | --- |
+| 0 s | four Dragon Cultists (type 21520, neutral, 9,210 health) appear on fixed spots in a ring north of the dragon's spot | spawn |
+| 0.3 s | each takes up the ritual | `BccAction` 41413 |
+| 60.3 s, then every 60.5 s, five times | each performs the ritual | `Emote` 220047 |
+| 304.2 s | the Black Dragon lands, hostile, at (876.2, 177.9, 707.8) | spawn |
+| 304.4 s | its arrival | `BccAction` 16984 |
+
+A run is idle until the GM command `.worldboss start` begins a summoning, and goes idle again once the dragon has left
+the world (its corpse faded). Nothing starts one on its own, because what starts it on retail was not captured. The
+client's tweak table (RDB 1000516, [client-tweak-table.md](../rdb/client-tweak-table.md)) ships `WorldBoss_SpawnTimer`
+1800 and `WorldBoss_SpawnTimerRandom` 1800, but not what that timer runs from or the calendar that gates it. Open work
+tracked in #222.
+
+**The fight.** The dragon is rooted (283 of its 289 stops are at one spot). Its casts, timed from its arrival:
+
+| spell | first | then | hit |
+| --- | --- | --- | --- |
+| Funeral Flames (action 66779, the opener) | 2.0 s | once | 1,911 fire to every target within 25 m |
+| Fireball | 17.1 s | once more, 5.1 s later | 5,771 fire to its target |
+| Dark Flames | 36.2 s | every 42.8 s | 3,175 fire within 25 m |
+| Shockwave | 46.5 s | every 63.9 s | 1,251 crushing within 40 m |
+| Funeral Flames | 56.2 s | every 42.8 s | 1,911 fire within 25 m |
+
+Its area casts strike players and its own cultists (`WorldEntity.RitualFor`) and no other creature, pets and guards
+beside them included. A cultist they kill dies as a player's kill does (target drop, death pose, `LimboDeath`), with
+no bag and no experience; in the capture all four are dead 63 s after the dragon lands.
+
+`Mini-Pet: Black Dragon` (type 21562) shares the boss's name, so a summon spell resolving its creature by name skips
+the world boss types (`PetService`), and the importer keeps a creature named like a vanity summon when it has no
+owner (`SpellEffectsModule`).
+
+Not modelled: the dragon's melee (Crushing, every 2-3 s), the instant spell 4990162 it casts twice early on,
+Shockwave's 4 s follow-up effect (spell 5028450), and the cultists' corpses fading 31 s after death rather than on the
+usual timer. `WorldBossEventTests` pins the clock, the records and the cultists' deaths.
+
 ## Gates
 
+`RaidBossTests` pins the bosses' line record, waves, openers, wipe, death spawn and area targeting.
 `RaidCodecTests` pins each raid body against the captured team bytes it is made of, plus round-trips for `cMatch`
 and the three c2s shapes with no team twin. `RaidServiceTests` pins the state machine — including that a real
 raid's `cMatch` round-trips through its own codec, which is what would catch a list frame or a field width going

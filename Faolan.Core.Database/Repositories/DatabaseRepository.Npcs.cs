@@ -56,7 +56,9 @@ namespace Faolan.Core.Database.Repositories
 		// The NPC templates whose server-opened conversation fires on approach rather than on using an object.
 		Task<uint[]> GetApproachConversationNpcs();
 		Task<ConanClass[]> GetImportedSpawnClasses(uint mapId);
-		Task<NpcTemplate?> GetNpcByName(string name);
+		// A type by its name, skipping `except`: a summon resolves its creature by name, and a name can be shared by a
+		// world creature it must never bring in (`Mini-Pet: Black Dragon` and the Black Dragon world boss).
+		Task<NpcTemplate?> GetNpcByName(string name, IReadOnlyCollection<uint>? except = null);
 		Task<NpcTemplate?> GetNpcByTemplateId(uint templateId);
 		Task<NpcEncounter?> GetNpcEncounter(uint mapId, uint lureTemplateId);
 		Task<NpcEncounter[]> GetNpcEncounters(uint mapId);
@@ -324,17 +326,18 @@ namespace Faolan.Core.Database.Repositories
 			return await ctx.NpcAmbushes.FirstOrDefaultAsync(a => a.QuestDefinitionId == questDefinitionId && a.GoalId == goalId);
 		}
 
-		public async Task<NpcTemplate?> GetNpcByName(string name)
+		public async Task<NpcTemplate?> GetNpcByName(string name, IReadOnlyCollection<uint>? except = null)
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			var lowered = name.ToLowerInvariant();
+			var skipped = except?.ToList() ?? [];
 			return await ctx
 				.NpcTemplates.Include(t => t.Spells)
 				.Include(t => t.StatCore)
 				.Include(t => t.Equipment)
 				.ThenInclude(e => e.Item)
 				.Include(t => t.Morphs)
-				.Where(t => t.Name.ToLower() == lowered && t.StatCore != null)
+				.Where(t => t.Name.ToLower() == lowered && t.StatCore != null && !skipped.Contains(t.TemplateId))
 				.FirstOrDefaultAsync();
 		}
 

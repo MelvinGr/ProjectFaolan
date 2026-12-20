@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
@@ -194,63 +195,157 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     A creature starts its kit's cast attack (<see cref="CreatureCastAttack" />) at the target player: the
-		///     <c>Magic:Attack</c> begin. The damage waits for <see cref="CompleteCastAttack" />.
+		///     A creature starts its kit's cast attack (<see cref="CreatureCastAttack" />): the <c>Magic:Attack</c> begin,
+		///     to every player who can see the caster. The damage waits for <see cref="CompleteCastAttack" />.
 		/// </summary>
-		public async Task BeginCastAttack(WorldEntity npc, WorldEntity target)
+		/// <remarks>
+		///     Every player near a caster sees its casts: a raid capture's client is sent the begin and complete of every
+		///     boss cast, whoever it is aimed at. A cast on the caster itself names the caster as its target.
+		/// </remarks>
+		/// <param name="nearby">The players in the caster's interest range; those who know its handle are sent the record.</param>
+		public async Task BeginCastAttack(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby)
 		{
-			if (npc.CastInFlight is not { } inFlight || target.Client is not { } client)
+			if (npc.CastInFlight is not { } inFlight)
 				return;
 
-			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, inFlight.Cast, inFlight.Counter, NpcCastPhase.Begin);
+			await SendCastPhase(npc, target, nearby, inFlight, NpcCastPhase.Begin);
 		}
 
 		/// <summary>
 		///     A creature's cast attack is called off before it lands: the <c>Magic:Attack</c> abort, which closes the
-		///     cast on the target's client.
+		///     cast on every client that was sent its begin.
 		/// </summary>
-		public async Task AbortCastAttack(WorldEntity npc, WorldEntity target)
+		public async Task AbortCastAttack(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby)
 		{
-			if (npc.CastResolved is not { } called || target.Client is not { } client)
+			if (npc.CastResolved is not { } called)
 				return;
 
-			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, called.Cast, called.Counter, NpcCastPhase.Abort);
+			await SendCastPhase(npc, target, nearby, called, NpcCastPhase.Abort);
 		}
 
 		/// <summary>
-		///     A creature's cast attack lands: the <c>Magic:Attack</c> complete, then the health record naming the
-		///     ability.
+		///     A creature's cast attack lands: the <c>Magic:Attack</c> complete to every viewer, then the health record
+		///     naming the ability on each player it hits.
 		/// </summary>
 		/// <remarks>
 		///     Retail sends exactly those two records for a Poison Spit hit and no <c>DamageResultIIR</c>, so no floating
-		///     number is pushed here. The magnitude is the melee-scaled NPC damage mitigated as magic, the interim
-		///     <see cref="ApplyNpcCast" /> uses; the spell's own damage is not decoded.
+		///     number is pushed here. A cast with a measured <see cref="CreatureCastAttack.Damage" /> deals that; any
+		///     other deals the melee-scaled NPC damage mitigated as magic, the interim <see cref="ApplyNpcCast" /> uses.
+		///     A cast with an <see cref="CreatureCastAttack.Area" /> hits every living player within it; any other hits its
+		///     target, and a cast on the caster itself with no area hits no one unless it
+		///     <see cref="CreatureCastAttack.LandsOnTarget" />.
 		/// </remarks>
-		public async Task CompleteCastAttack(WorldEntity npc, WorldEntity target)
+		public async Task CompleteCastAttack(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby)
 		{
-			var client = target.Client;
-			var character = client?.Session.Character;
-			if (npc.CastResolved is not { } landed || character == null || npc.IsDead)
+			if (npc.CastResolved is not { } landed || npc.IsDead)
 				return;
 
 			var cast = landed.Cast;
+			await SendCastPhase(npc, target, nearby, landed, NpcCastPhase.Complete);
 
-			var vitals = target.Vitals ??= EntityVitals.FromCharacter(character, target.GearBonuses, target.ClassBase);
-			if (vitals.IsDead)
+			foreach (var victim in Victims(npc, target, nearby, cast).ToList())
+				await LandCastHit(npc, victim, cast, nearby);
+		}
+
+		/// <summary>
+		///     A creature's aura landing (<see cref="CreatureKit.Aura" />): its health record on every living player within
+		///     the aura's radius, with no cast record.
+		/// </summary>
+		public async Task PulseAura(WorldEntity npc, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.Kit?.Aura is not { } aura || npc.IsDead)
 				return;
 
-			await _output.SendNpcCastAttack(client!, npc.Handle, target.Handle, cast, landed.Counter, NpcCastPhase.Complete);
-			if (target.GodMode)
+			var victims = nearby.Where(p => p.IsPlayer && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, npc.Position) <= aura.Area)
+				.OrderBy(p => WorldState.HorizontalDistance(p.Position, npc.Position))
+				.Take(aura.MaxTargets ?? int.MaxValue)
+				.ToList();
+			foreach (var victim in victims)
+				await LandCastHit(npc, victim, aura, nearby);
+		}
+
+		/// <summary>Who a landed cast hits; see <see cref="CompleteCastAttack" />.</summary>
+		internal static IEnumerable<WorldEntity> Victims(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby, CreatureCastAttack cast)
+		{
+			var roundCaster = cast is { OnSelf: true, LandsOnTarget: false };
+			if (cast.Area <= 0)
+				return roundCaster ? [] : [target];
+
+			// Players, and the performers of the ritual that brought this creature in: the Black Dragon's flames kill
+			// the Dragon Cultists round it and touch no other creature, the pets and guards beside them included.
+			var centre = cast.AreaCenter ?? (roundCaster ? npc.Position : target.Position);
+			return nearby.Where(p => (p.IsPlayer || p.RitualFor == npc.Handle) && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, centre) <= cast.Area);
+		}
+
+		/// <summary>
+		///     A landed cast's hit on a creature: the health it takes, to every player who can see it, and its death when the
+		///     hit empties it. No player killed it, so it gives no experience and drops no bag, and its corpse fades as
+		///     any other. The captured cultists take no other record for a hit [V2: the Tarantia world boss capture, frame 46762].
+		/// </summary>
+		private async Task LandCastHitOnNpc(WorldEntity npc, WorldEntity victim, CreatureCastAttack cast, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (victim.Vitals is not { IsDead: false } vitals || cast.Damage is not ({ } damage and > 0))
 				return;
 
-			var damage = CombatResolver.ApplyMagicMitigation((int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level), target.Protection, character.Level,
-				target.AttributeWireScore(CharacterStatId.Intelligence));
-			target.LastAttackerHandle = npc.Handle;
-			target.LastCombatAt = DateTimeOffset.UtcNow;
 			vitals.ApplyHealthDelta(-damage);
-			await _output.SendStatDamage(client!, target.Handle, vitals.Health, -damage, (uint)DamageSchool.Generic, npc.Handle, cast.SpellBaseId);
+			foreach (var viewer in nearby)
+			{
+				if (viewer.Client is { } client && viewer.Knowledge.Known.Contains(victim.Handle))
+					await _output.SendStatDamage(client, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId);
+			}
+
+			if (!vitals.IsDead)
+				return;
+
+			victim.DropsNoLoot = true;
+			victim.MarkDead();
+			await _buffTicks.EndBuffsOnDeath(victim);
+			await _output.BroadcastNpcDeath(victim);
+			_logger.LogInformation("Combat: {Npc} 0x{Handle:X8} was killed by {Caster}'s cast attack.", victim.Name, victim.Handle, npc.Name);
+		}
+
+		// One phase of a cast to everyone who can see the caster, and to the player it is aimed at whatever they know.
+		private async Task SendCastPhase(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby, PendingCast cast, NpcCastPhase phase)
+		{
+			var aimedAt = cast.Cast.OnSelf ? npc.Handle : target.Handle;
+			var sent = new HashSet<uint>();
+			foreach (var viewer in nearby.Prepend(target))
+			{
+				if (viewer.Client is not { } client || !sent.Add(viewer.Handle))
+					continue;
+				if (!ReferenceEquals(viewer, target) && !viewer.Knowledge.Known.Contains(npc.Handle))
+					continue;
+
+				await _output.SendNpcCastAttack(client, npc.Handle, aimedAt, cast.Cast, cast.Counter, phase);
+			}
+		}
+
+		// The health a landed cast takes from one player, and the record naming it.
+		private async Task LandCastHit(WorldEntity npc, WorldEntity victim, CreatureCastAttack cast, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (!victim.IsPlayer)
+			{
+				await LandCastHitOnNpc(npc, victim, cast, nearby);
+				return;
+			}
+
+			var client = victim.Client;
+			var character = client?.Session.Character;
+			if (character == null || cast.Damage == 0)
+				return;
+
+			var vitals = victim.Vitals ??= EntityVitals.FromCharacter(character, victim.GearBonuses, victim.ClassBase);
+			if (vitals.IsDead || victim.GodMode)
+				return;
+
+			var damage = cast.Damage ?? CombatResolver.ApplyMagicMitigation((int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level), victim.Protection,
+				character.Level, victim.AttributeWireScore(CharacterStatId.Intelligence));
+			victim.LastAttackerHandle = npc.Handle;
+			victim.LastCombatAt = DateTimeOffset.UtcNow;
+			vitals.ApplyHealthDelta(-damage);
+			await _output.SendStatDamage(client!, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId);
 			await _output.PushVitals(client!, vitals);
-			await ThrowFromMountIfBattered(target, damage);
+			await ThrowFromMountIfBattered(victim, damage);
 
 			if (vitals.IsDead)
 				_logger.LogInformation("Combat: {Player} was killed by {NpcTemplate}'s cast attack.", character.Name, npc.Name);

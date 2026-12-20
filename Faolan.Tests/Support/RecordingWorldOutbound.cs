@@ -116,6 +116,39 @@ namespace Faolan.Tests.Support
 
 		public List<(uint Summoner, uint Target)> Summons { get; } = [];
 
+		public List<(uint Boss, BossStep Step)> BossSteps { get; } = [];
+
+		public Task RunBossStep(WorldEntity boss, BossStep step)
+		{
+			BossSteps.Add((boss.Handle, step));
+			return Task.CompletedTask;
+		}
+
+		public List<WorldBossStep> WorldBossSteps { get; } = [];
+
+		public Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
+		{
+			WorldBossSteps.Add(step);
+			return Task.CompletedTask;
+		}
+
+		public List<BossDeathSpawn> DueDeathSpawns { get; } = [];
+
+		public Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss)
+		{
+			DueDeathSpawns.Add(spawn);
+			return Task.CompletedTask;
+		}
+
+		/// <summary>The NPCs whose death a creature's spell caused, in order.</summary>
+		public List<uint> NpcDeaths { get; } = [];
+
+		public Task BroadcastNpcDeath(WorldEntity npc)
+		{
+			NpcDeaths.Add(npc.Handle);
+			return Task.CompletedTask;
+		}
+
 		public Task SummonMinions(WorldEntity summoner, WorldEntity target)
 		{
 			Summons.Add((summoner.Handle, target.Handle));

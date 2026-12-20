@@ -159,6 +159,12 @@ namespace Faolan.GameServer.World
 		// docs/rdb/client-tweak-table.md). Its two timer siblings are the two constants below.
 		public const float NpcLeashRange = 45f;
 
+		/// <summary>
+		///     How far from its caster a summon placed at players (<see cref="CastSummonPlace.Players" />) looks for them:
+		///     the raid rooms' span.
+		/// </summary>
+		public const float SummonPlayerReach = 60f;
+
 		// How long a mob remembers who hit it, with no further hits: while this holds, its attacker is still its target
 		// even from outside aggro range, so a mob shot from range chases the shooter. Retail's own number:
 		// `AIDefaults_IrritationForgetPeriod` 4 (RDB 1000516) - "irritation" is the client's word for the hate an
@@ -173,6 +179,13 @@ namespace Faolan.GameServer.World
 		// different decision ("this player has taken me too far") and delaying it would let a player camping the leash
 		// edge keep re-aggroing.
 		public const double NpcChaseDeaggroDelaySeconds = 5.0;
+
+		/// <summary>
+		///     How long a creature spent by its last cast (<see cref="CreatureKit.SpentAfterCasts" />) stays: a Whisperer
+		///     orb's death follows its burst by half a second. [V2: the level 80 Slithering Chaos capture set, orb 0x62db1,
+		///     frames 145616 and 145706.]
+		/// </summary>
+		public const double SpentDespawnSeconds = 0.5;
 
 		/// <summary>
 		///     How far a chaser has to move for it to count as getting somewhere; one that moves less than this in
@@ -473,6 +486,11 @@ namespace Faolan.GameServer.World
 
 			var chatterDue = zone.Chatter.Advance(deltaSeconds, out _);
 
+			// The map's world boss summoning: its steps are carried out after the tick (WorldSimulation.TickZone). Its
+			// boss has left the world once its corpse has faded out.
+			if (zone.WorldBoss is { } worldBoss)
+				worldBoss.Advance(deltaSeconds, worldBoss.Boss is not { } boss || !zone.TryGet(boss, out _));
+
 			foreach (var entity in zone.Entities)
 			{
 				if (entity.IsLoot)
@@ -509,6 +527,13 @@ namespace Faolan.GameServer.World
 
 					AbortCast(zone, entity); // a cast that had not landed dies with its caster
 
+					// A raid boss's fight ends with its death, and what its death brings comes in.
+					if (entity.BossFight != null)
+					{
+						entity.BossFight = null;
+						QueueBossStep(entity, new BossStep.Died());
+					}
+
 					switch (entity.TickCorpse(deltaSeconds))
 					{
 						case CorpseStage.Drop:
@@ -542,6 +567,8 @@ namespace Faolan.GameServer.World
 					{
 						entity.MinionsSummoned = false; // a new life calls its minions afresh, with every cast ready
 						entity.CastCooldowns.Clear();
+						entity.CastsMade.Clear();
+						entity.KitPhase = 0;
 						entity.CastGapRemaining = 0;
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcRespawned));
 					}
@@ -622,6 +649,22 @@ namespace Faolan.GameServer.World
 				// is the arrival itself - one line per player per approach, addressed at them by name.
 				if (entity.Presentation.GreetingLines is { Length: > 0 })
 					DetectGreetings(zone, entity);
+
+				// A creature's aura lands on the players round it while it fights, and for its whole life on a creature a
+				// cast left behind.
+				if (entity.Kit?.Aura is { } aura && (entity.InCombat || entity.DespawnAt != null))
+				{
+					entity.AuraCooldown -= deltaSeconds;
+					if (entity.AuraCooldown <= 0)
+					{
+						entity.AuraCooldown += aura.CycleSeconds;
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcAuraPulse));
+					}
+				}
+
+				// A raid boss's line to each player who comes near it, before its fight.
+				if (entity.Kit?.Script?.Approach is { } approach && entity.BossFight == null)
+					DetectApproaches(zone, entity, approach);
 
 				// Companion follow: a "released" NPC (e.g. Casilda after her rescue) follows its leader - step toward
 				// them and broadcast a MoveTask each step (ungated; not combat), the server-driven incremental
@@ -744,6 +787,14 @@ namespace Faolan.GameServer.World
 				// disposition 2, and each struck back (25, 28 and 30 hits on the player). Neutral stays out of
 				// `Hostile` because that flag is also the splash and cleave target filter, which must not pull a
 				// bystander into a fight; only being hit directly does.
+				// A raid boss's fight runs on its own clock: the lines and waves its script times from the pull.
+				if (entity is { BossFight: { } fight, Kit.Script: { } script })
+				{
+					fight.Advance(script, deltaSeconds, entity.BossSteps);
+					if (entity.BossSteps.Count > 0)
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.BossScriptSteps));
+				}
+
 				var target = entity.Hostile
 					? (entity.Aggressive
 						? NearestPlayerInRange(zone, entity, entity.SightRange)
@@ -1099,6 +1150,39 @@ namespace Faolan.GameServer.World
 					? WorldTickEffectType.NpcEnterCombat
 					: WorldTickEffectType.NpcExitCombat, target));
 
+				// Each cast starts a fight on its FirstSeconds cooldown: a creature's opener comes as retail times it
+				// after the pull, not the moment it engages. A cast still cooling from the last fight keeps its clock.
+				if (inCombat && e.Kit is { } kit)
+				{
+					foreach (var cast in kit.Casts)
+						e.CastCooldowns.TryAdd(cast, cast.FirstSeconds);
+					if (kit.Aura is { } aura && e.DespawnAt == null)
+						e.AuraCooldown = aura.FirstSeconds;
+				}
+
+				// A raid boss's pull starts its fight and its pull line. The fight ending with the boss alive - the raid
+				// dead or led off - takes its adds away and puts every cast back on its opener, so the next pull plays
+				// the same.
+				if (e.Kit?.Script is { } bossScript)
+				{
+					if (inCombat)
+					{
+						e.BossFight = new BossFight();
+						if (bossScript.PullLine is { } pullLine)
+							QueueBossStep(e, new BossStep.Speak(pullLine));
+					}
+					else if (e.BossFight != null)
+					{
+						e.BossFight = null;
+						e.CastCooldowns.Clear();
+						e.CastsMade.Clear();
+						e.KitPhase = 0;
+						if (bossScript.WipeLine is { } wipeLine)
+							QueueBossStep(e, new BossStep.Speak(wipeLine));
+						QueueBossStep(e, new BossStep.Reset());
+					}
+				}
+
 				// Engaging opens the defender's shield rose (and arms its first shift); disengaging closes it, so a
 				// fresh fight starts on a fresh distribution the way each captured engagement does.
 				if (inCombat)
@@ -1110,6 +1194,13 @@ namespace Faolan.GameServer.World
 				{
 					e.ShieldDistribution = 0;
 				}
+			}
+
+			// Queues a step of a raid boss's script for the broadcaster.
+			void QueueBossStep(WorldEntity e, BossStep step)
+			{
+				e.BossSteps.Enqueue(step);
+				effects.Add(new WorldTickEffect(e, WorldTickEffectType.BossScriptSteps));
 			}
 
 			// A rooted creature's tick (WorldEntity.Rooted). It never moves, so everything the mobile path does with
@@ -1201,8 +1292,9 @@ namespace Faolan.GameServer.World
 				{
 					// Aimed at someone who has gone (logged out, zoned, died) or who has walked out of the spell's reach:
 					// the cast is called off rather than landed.
+					// A cast on the caster itself lands wherever its target has gone: it needs no reach to anyone.
 					if (!z.TryGet(inFlight.TargetHandle, out var aimedAt) || !aimedAt.IsPlayer || aimedAt.Vitals is { IsDead: true }
-					    || HorizontalDistance(e.Position, aimedAt.Position) > inFlight.Cast.Range + RangeCheckSlack)
+					    || (!inFlight.Cast.OnSelf && HorizontalDistance(e.Position, aimedAt.Position) > inFlight.Cast.Range + RangeCheckSlack))
 					{
 						AbortCast(z, e);
 						return false;
@@ -1215,7 +1307,20 @@ namespace Faolan.GameServer.World
 					e.CastInFlight = null;
 					e.CastResolved = inFlight;
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackComplete, aimedAt));
+					if (kit.SpentAfterCasts && kit.Casts.All(c => c.MaxCasts <= e.CastsMade.GetValueOrDefault(c)))
+						e.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(SpentDespawnSeconds);
+					if (inFlight.Cast.Summon is { } summon)
+						foreach (var spot in SummonSpots(z, e, aimedAt, inFlight.Cast, summon))
+							QueueBossStep(e, new BossStep.Summon(summon, spot));
 					return true;
+				}
+
+				// A boss's fight moving it on to a later cast set: a cast new to the set opens on its own clock.
+				if (kit.PhaseAt(e.BossFight?.Seconds ?? 0) is var phase && phase > e.KitPhase)
+				{
+					e.KitPhase = phase;
+					foreach (var cast in kit.CastsIn(phase).Except(kit.CastsIn(phase - 1)))
+						e.CastCooldowns[cast] = cast.FirstSeconds;
 				}
 
 				if (e.CastGapRemaining > 0)
@@ -1223,10 +1328,10 @@ namespace Faolan.GameServer.World
 
 				CreatureCastAttack? next = null;
 				var overdue = double.MaxValue;
-				foreach (var cast in kit.Casts)
+				foreach (var cast in kit.CastsIn(e.KitPhase))
 				{
-					var cooldown = e.CastCooldowns.GetValueOrDefault(cast.SpellBaseId);
-					if (cooldown > 0 || targetDistance > cast.Range || cooldown >= overdue)
+					var cooldown = e.CastCooldowns.GetValueOrDefault(cast);
+					if (cooldown > 0 || targetDistance > CastReach(cast) || cooldown >= overdue || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast))
 						continue;
 
 					next = cast;
@@ -1236,11 +1341,49 @@ namespace Faolan.GameServer.World
 				if (next == null)
 					return false;
 
-				e.CastCooldowns[next.SpellBaseId] = next.CycleSeconds;
+				// The cooldown it went on at its last begin, less what is left of it, is the time since that begin.
+				var made = e.CastsMade.GetValueOrDefault(next);
+				var action = next.ActionFor(made, made == 0 ? 0 : next.CooldownAfter(made) - overdue);
+				e.CastsMade[next] = made + 1;
+				e.CastCooldowns[next] = next.CooldownAfter(e.CastsMade[next]);
 				e.CastGapRemaining = kit.CastGapSeconds;
-				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, next) { SecondsToLand = next.CastSeconds };
+				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, action == next.ActionId ? next : next with { ActionId = action })
+					{ SecondsToLand = next.CastSeconds };
 				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));
 				return true;
+			}
+
+			// Where a landed cast's summons appear: see CastSummonPlace.
+			static IEnumerable<Vector3> SummonSpots(Zone z, WorldEntity caster, WorldEntity target, CreatureCastAttack cast, CastSummon summon)
+			{
+				switch (summon.Place)
+				{
+					case CastSummonPlace.Target:
+						return [target.Position];
+					case CastSummonPlace.Players:
+						return z.PlayersInRange(caster.Position, SummonPlayerReach, caster.Handle)
+							.Where(p => p.Vitals is not { IsDead: true })
+							.OrderBy(_ => Random.Shared.Next())
+							.Take(summon.Count)
+							.Select(p => p.Position)
+							.ToList();
+					case CastSummonPlace.Spots when summon.Spots.Count > 0:
+						var first = (caster.CastsMade.GetValueOrDefault(cast) - 1) * summon.Count;
+						return Enumerable.Range(first, summon.Count).Select(i => summon.Spots[i % summon.Spots.Count]).ToList();
+					default:
+						return [caster.Position];
+				}
+			}
+
+			// How near the target must be for a cast to be worth beginning: its range for a cast at the target; for a
+			// burst round the caster, its radius, since one the target stands outside hits no one it is fighting; and
+			// anywhere for any other cast on itself (a tactic, a summon, a storm aimed at a spot of the room).
+			static float CastReach(CreatureCastAttack cast)
+			{
+				if (!cast.OnSelf || cast.LandsOnTarget)
+					return cast.Range > 0 ? cast.Range : float.MaxValue;
+
+				return cast is { Area: > 0, AreaCenter: null } ? cast.Area : float.MaxValue;
 			}
 
 			// Calls off a cast attack still in flight. The abort closes the cast on the client of the player it was aimed
@@ -1281,6 +1424,38 @@ namespace Faolan.GameServer.World
 				// Forget anyone who has left the band (or the zone entirely), so their next approach greets again.
 				e.Presentation.GreetedPlayers.RemoveWhere(handle => !z.TryGet(handle, out var p)
 				                                       || Vector3.Distance(p.Position, e.Position) > GreetingForgetRange);
+			}
+
+			// Counts how long each player has stood within the boss's approach radius, speaks its approach line to a
+			// player once that time is up, and forgets a player who goes beyond the forget radius, so a return hears it
+			// again.
+			void DetectApproaches(Zone z, WorldEntity e, BossApproach approach)
+			{
+				foreach (var player in z.PlayersInRange(e.Position, approach.Radius, e.Handle))
+				{
+					if (player.Vitals is { IsDead: true } || e.ApproachHeard.Contains(player.Handle))
+						continue;
+
+					var inside = e.ApproachSeconds.GetValueOrDefault(player.Handle) + deltaSeconds;
+					if (inside < approach.AfterSeconds)
+					{
+						e.ApproachSeconds[player.Handle] = inside;
+						continue;
+					}
+
+					e.ApproachSeconds.Remove(player.Handle);
+					e.ApproachHeard.Add(player.Handle);
+					QueueBossStep(e, new BossStep.SpeakTo(player.Handle, approach.Line));
+				}
+
+				foreach (var handle in e.ApproachSeconds.Keys.Concat(e.ApproachHeard).ToList())
+				{
+					if (z.TryGet(handle, out var p) && Vector3.Distance(p.Position, e.Position) <= approach.ForgetRadius)
+						continue;
+
+					e.ApproachSeconds.Remove(handle);
+					e.ApproachHeard.Remove(handle);
+				}
 			}
 
 			// Moves `e` toward (dx,dz), stopping `stopShort` of it, as a stream of retail-sized walk segments (up to
@@ -2236,7 +2411,7 @@ namespace Faolan.GameServer.World
 			return route.Count > 0;
 		}
 
-		private static float HorizontalDistance(Vector3 a, Vector3 b)
+		internal static float HorizontalDistance(Vector3 a, Vector3 b)
 		{
 			var dx = a.X - b.X;
 			var dz = a.Z - b.Z;

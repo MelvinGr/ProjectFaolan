@@ -591,9 +591,10 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     What this creature's type does in a fight beyond its stat core - rooted, a cast attack, summoned minions
-		///     (<see cref="CreatureKits" />). Null for a player and for most NPCs.
+		///     (<see cref="CreatureKits" />), or what the cast that left it says (<see cref="CastSummon.Kit" />). Null
+		///     for a player and for most NPCs.
 		/// </summary>
-		public CreatureKit? Kit { get; init; }
+		public CreatureKit? Kit { get; set; }
 
 		/// <summary>Whether this creature fights from its spawn and never moves.</summary>
 		public bool Rooted => Kit?.Rooted == true;
@@ -611,10 +612,30 @@ namespace Faolan.GameServer.World
 		public PendingCast? CastResolved { get; set; }
 
 		/// <summary>
-		///     Seconds until each of the kit's casts may begin again, by spell base id. Absent or at or below zero means
-		///     ready; the most negative is the longest overdue, which is cast first.
+		///     Seconds until each of the kit's casts may begin again. Keyed by the cast rather than its spell, because a
+		///     kit may cast one spell two ways: the Black Dragon opens with Funeral Flames on one animation and repeats it
+		///     on another, each on its own clock. Absent or at or below zero means ready; the most negative is the longest
+		///     overdue, which is cast first.
 		/// </summary>
-		public Dictionary<uint, double> CastCooldowns { get; } = [];
+		public Dictionary<CreatureCastAttack, double> CastCooldowns { get; } = [];
+
+		/// <summary>How many times this life has begun each of its kit's casts, for a cast with a <see cref="CreatureCastAttack.MaxCasts" />.</summary>
+		public Dictionary<CreatureCastAttack, int> CastsMade { get; } = [];
+
+		/// <summary>
+		///     A raid boss's approach line (<see cref="BossScript.Approach" />): how long each player has been near it
+		///     without hearing the line, by player handle.
+		/// </summary>
+		public Dictionary<uint, double> ApproachSeconds { get; } = [];
+
+		/// <summary>The players who have heard the boss's approach line and have not since gone out of its reach.</summary>
+		public HashSet<uint> ApproachHeard { get; } = [];
+
+		/// <summary>Seconds until the kit's <see cref="CreatureKit.Aura" /> next lands.</summary>
+		public double AuraCooldown { get; set; }
+
+		/// <summary>Which of its kit's cast sets this creature is on (<see cref="CreatureKit.CastsIn" />): 0 until its fight moves it on.</summary>
+		public int KitPhase { get; set; }
 
 		/// <summary>Seconds until any cast may begin again: the kit's <see cref="CreatureKit.CastGapSeconds" />.</summary>
 		public double CastGapRemaining { get; set; }
@@ -624,6 +645,24 @@ namespace Faolan.GameServer.World
 		///     a respawn clears it.
 		/// </summary>
 		public bool MinionsSummoned { get; set; }
+
+		/// <summary>
+		///     A raid boss's fight in progress (<see cref="CreatureKit.Script" />): set on the pull, cleared when the fight
+		///     ends in a reset or its death.
+		/// </summary>
+		public BossFight? BossFight { get; set; }
+
+		/// <summary>The boss's script steps the tick has queued for the broadcaster, oldest first.</summary>
+		public Queue<BossStep> BossSteps { get; } = new();
+
+		/// <summary>The boss whose wave brought this add in, or null. A reset of that boss's fight takes the add away.</summary>
+		public uint? WaveOf { get; set; }
+
+		/// <summary>
+		///     The world boss this creature's ritual brought in, or null. The boss's flames strike the ritual's
+		///     performers as they strike players: the Dragon Cultists die to the Black Dragon they summon.
+		/// </summary>
+		public uint? RitualFor { get; set; }
 
 		// Dead = has vitals and they hit zero. A dead entity is excluded from combat and counts down to respawn.
 		public bool IsDead => Vitals?.IsDead == true;
