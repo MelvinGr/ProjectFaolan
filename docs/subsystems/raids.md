@@ -215,8 +215,9 @@ room to every client; byte-exact in `T6RaidBossTests`.
 | The Emerald Lotus at (251.6, 52.4, 399.6) (22270) | Cetriss (22216) | (334.4, 95.4, 206.5) |
 | Cetriss | Ethram-Fal (22217) | (252.1, 81.8, 303.9) |
 
-Retail brings the Avatar's later forms in 6 and 11 s after the death, Cetriss 97 s after the Lotus, once the Aquilonian
-Envoy has spoken; here they come at once. Lady Zelandra, Heng Shih and Neesa do not die in retail: their fight ends
+The Avatar's first form comes in 6 s after the Zealot's death, its last form 11 s after the waiting Avatar's, and
+Cetriss 97 s after the Lotus's, once the Aquilonian Envoy has spoken (`BossDeathSpawn.DelaySeconds`); the rest come in
+the frame of the death. A delayed spawn waits on the zone (`PendingDeathSpawns`), since 97 s outlasts the corpse. Lady Zelandra, Heng Shih and Neesa do not die in retail: their fight ends
 short of it, and the raid then kills The Emerald Lotus.
 
 **The Whisperer's lines.** Before the pull The Whisperer says `npc_specific_stock_02` to each player who comes near
@@ -292,8 +293,11 @@ summoning, and `CreatureKits` the dragon's casts. Every value is read off that c
 | 304.2 s | the Black Dragon lands, hostile, at (876.2, 177.9, 707.8) | spawn |
 | 304.4 s | its arrival | `BccAction` 16984 |
 
-The next summoning is armed once the dragon has left the world (its corpse faded). How retail schedules it was not
-captured: the run waits `IntervalMinutes` (120), and the GM command `.worldboss start` begins one at once.
+A run is idle until the GM command `.worldboss start` begins a summoning, and goes idle again once the dragon has left
+the world (its corpse faded). Nothing starts one on its own, because what starts it on retail was not captured. The
+client's tweak table (RDB 1000516, [client-tweak-table.md](../rdb/client-tweak-table.md)) ships `WorldBoss_SpawnTimer`
+1800 and `WorldBoss_SpawnTimerRandom` 1800, but not what that timer runs from or the calendar that gates it. Open work
+tracked in #222.
 
 **The fight.** The dragon is rooted (283 of its 289 stops are at one spot). Its casts, timed from its arrival:
 

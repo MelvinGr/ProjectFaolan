@@ -46,15 +46,30 @@ namespace Faolan.Tests
 			Assert.All(expected.Zip(at), p => Assert.InRange(p.Second.At - p.First.At, -0.001, 0.101));
 			Assert.Null(run.SecondsToSummoning);
 
-			// The boss is out: nothing happens until it has left the world, and then the next interval starts.
+			// The boss is out: nothing happens until it has left the world, and then the run goes idle.
+			Assert.True(run.UnderWay);
 			run.Advance(1000, bossGone: false);
 			Assert.Empty(run.Steps);
 			run.Advance(0.1, bossGone: true);
-			Assert.Equal(WorldBossEvents.BlackDragon.IntervalMinutes * 60, run.SecondsToSummoning);
+			Assert.False(run.UnderWay);
+			Assert.Null(run.SecondsToSummoning);
+			run.Advance(100_000, bossGone: true);
+			Assert.Empty(run.Steps);
 		}
 
 		[Fact]
-		public void StartNow_BeginsAWaitingSummoning_ButNotOneUnderWay()
+		public void ANewRun_StaysIdle_UntilStarted()
+		{
+			var run = new WorldBossRun(WorldBossEvents.BlackDragon);
+
+			run.Advance(100_000, bossGone: true);
+			Assert.Empty(run.Steps);
+			Assert.Null(run.SecondsToSummoning);
+			Assert.False(run.UnderWay);
+		}
+
+		[Fact]
+		public void StartNow_BeginsASummoning_ButNotOneUnderWay()
 		{
 			var run = new WorldBossRun(WorldBossEvents.BlackDragon);
 

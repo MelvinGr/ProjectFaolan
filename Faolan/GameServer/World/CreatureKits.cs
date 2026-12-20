@@ -847,7 +847,7 @@ namespace Faolan.GameServer.World
 		private static readonly CreatureKit HallZealot = new(false, false, 0, [Tempest])
 		{
 			Script = new BossScript(null, [],
-				DeathSpawns: [new BossDeathSpawn(21306, new Vector3(287.31f, 177.9f, 305.59f), new Quaternion(0f, -0.334f, 0f, -0.9426f))])
+				DeathSpawns: [new BossDeathSpawn(21306, new Vector3(287.31f, 177.9f, 305.59f), new Quaternion(0f, -0.334f, 0f, -0.9426f), 6)])
 		};
 
 		/// <summary>
@@ -886,7 +886,7 @@ namespace Faolan.GameServer.World
 				DeathSpawns:
 				[
 					new BossDeathSpawn(22783, new Vector3(360.2f, 174.53f, 198.1f), new Quaternion(-0.0335f, -0.626f, 0.0093f, -0.7791f)),
-					new BossDeathSpawn(21319, new Vector3(405.8f, 173.9f, 261.2f), new Quaternion(0f, 0.7071f, 0f, -0.7071f))
+					new BossDeathSpawn(21319, new Vector3(405.8f, 173.9f, 261.2f), new Quaternion(0f, 0.7071f, 0f, -0.7071f), 11)
 				])
 		};
 
@@ -925,7 +925,7 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		private static readonly CreatureKit CourtyardLotus = new(true, true, 0, [])
 		{
-			Script = new BossScript(null, [], DeathSpawns: [new BossDeathSpawn(22216, new Vector3(334.37f, 95.37f, 206.53f), Quaternion.Identity)])
+			Script = new BossScript(null, [], DeathSpawns: [new BossDeathSpawn(22216, new Vector3(334.37f, 95.37f, 206.53f), Quaternion.Identity, 97)])
 		};
 
 		/// <summary>

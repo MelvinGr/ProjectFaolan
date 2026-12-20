@@ -1578,8 +1578,8 @@ namespace Faolan.GameServer.Gm
 		// the area off the nameplate, assign with .setnpcgroup. Off by default; the toggle re-applies to nearby NPCs now.
 		/// <summary>
 		///     `.worldboss [start]` - the caller's map's world boss summoning (<see cref="WorldBossRun" />): with no argument,
-		///     how long until the next one; `start` begins it now. Its retail trigger was not captured, so this is how a
-		///     summoning is called up outside the schedule.
+		///     whether one is under way; `start` begins one now. Its retail trigger was not captured, so this is the
+		///     only way a summoning starts.
 		/// </summary>
 		private async Task WorldBossCommand(INetworkClient client, string arguments)
 		{
@@ -1598,9 +1598,11 @@ namespace Faolan.GameServer.Gm
 				return;
 			}
 
-			await _agentServerDispatcher.SendSystemMessage(characterId, run.SecondsToSummoning is { } seconds
-				? $"The {run.Event.Name}'s next summoning is in {TimeSpan.FromSeconds(seconds):hh\\:mm\\:ss}. `.worldboss start` begins it now."
-				: $"The {run.Event.Name}'s summoning is under way{(run.Boss is { } boss ? $" (boss 0x{boss:X8})" : string.Empty)}.");
+			await _agentServerDispatcher.SendSystemMessage(characterId, run.UnderWay
+				? $"The {run.Event.Name}'s summoning is under way{(run.Boss is { } boss ? $" (boss 0x{boss:X8})" : string.Empty)}."
+				: run.SecondsToSummoning is { } seconds
+					? $"The {run.Event.Name}'s summoning begins in {TimeSpan.FromSeconds(seconds):hh\\:mm\\:ss}."
+					: $"The {run.Event.Name} is not summoned on a schedule here. `.worldboss start` begins a summoning.");
 		}
 
 		private async Task ToggleNpcGroupCommand(INetworkClient client)

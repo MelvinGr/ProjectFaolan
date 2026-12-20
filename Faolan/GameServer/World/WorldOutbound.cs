@@ -436,6 +436,11 @@ namespace Faolan.GameServer.World
 			return _broadcaster.RunWorldBossStep(zone, run, step);
 		}
 
+		public Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss)
+		{
+			return _broadcaster.SpawnDueDeathSpawn(zone, spawn, boss);
+		}
+
 		public Task BroadcastNpcDeath(WorldEntity npc)
 		{
 			return _npcs.BroadcastNpcDeath(npc);

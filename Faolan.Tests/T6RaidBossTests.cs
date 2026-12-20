@@ -62,18 +62,38 @@ namespace Faolan.Tests
 			Assert.Empty(boss.BossSteps);
 		}
 
+		// How long after the death each comes in, as the captures show: the Avatar's forms 6 and 11 s after, Cetriss 97 s
+		// after the Lotus, the rest in the frame of the death.
 		[Theory]
-		[InlineData(HallZealot, AvatarFirstForm)]
-		[InlineData(AvatarFirstForm, 22782u)] // the Avatar's Treasures
-		[InlineData(AvatarSecondForm, 22783u)]
-		[InlineData(AvatarSecondForm, AvatarLastForm)]
-		[InlineData(AvatarLastForm, 22784u)]
-		[InlineData(TheWhisperer, DesertRaiderSagaris)]
-		[InlineData(CourtyardLotus, Cetriss)]
-		[InlineData(Cetriss, EthramFal)]
-		public void EachDeath_BringsInWhatComesNext(uint dies, uint comes)
+		[InlineData(HallZealot, AvatarFirstForm, 6.0)]
+		[InlineData(AvatarFirstForm, 22782u, 0.0)] // the Avatar's Treasures
+		[InlineData(AvatarSecondForm, 22783u, 0.0)]
+		[InlineData(AvatarSecondForm, AvatarLastForm, 11.0)]
+		[InlineData(AvatarLastForm, 22784u, 0.0)]
+		[InlineData(TheWhisperer, DesertRaiderSagaris, 0.0)]
+		[InlineData(CourtyardLotus, Cetriss, 97.0)]
+		[InlineData(Cetriss, EthramFal, 0.0)]
+		public void EachDeath_BringsInWhatComesNext_AfterItsDelay(uint dies, uint comes, double delaySeconds)
 		{
-			Assert.Contains(comes, CreatureKits.For(dies)!.Script!.DeathSpawns!.Select(d => d.TemplateId));
+			var spawn = Assert.Single(CreatureKits.For(dies)!.Script!.DeathSpawns!, d => d.TemplateId == comes);
+			Assert.Equal(delaySeconds, spawn.DelaySeconds);
+		}
+
+		[Fact]
+		public void ADelayedDeathSpawn_ComesInOnceItsDelayHasPassed_AndNotTwice()
+		{
+			var cetriss = CreatureKits.For(CourtyardLotus)!.Script!.DeathSpawns!.Single();
+			var pending = new PendingDeathSpawns();
+
+			pending.Add(cetriss, "The Emerald Lotus");
+			pending.Add(cetriss, "The Emerald Lotus"); // a second death while the first waits brings no second Cetriss
+			Assert.Empty(pending.Advance(96.9));
+			Assert.True(pending.Holds(Cetriss));
+
+			var due = pending.Advance(0.2);
+			Assert.Equal(cetriss, Assert.Single(due).Spawn);
+			Assert.False(pending.Holds(Cetriss));
+			Assert.Empty(pending.Advance(1000));
 		}
 
 		[Fact]

@@ -145,7 +145,7 @@ namespace Faolan.GameServer.World
 				.Concat(WorldBossEvents.TemplateIds)
 				.ToHashSet();
 			var zone = _sim.World.ZoneFor(mapId, instanceId);
-			// A world boss's summoning runs in each copy of its map, on that copy's tick (WorldBossRun).
+			// Each copy of a world boss's map gets its own run, idle until `.worldboss start` (WorldBossRun).
 			if (WorldBossEvents.ForMap(mapId) is { } worldBoss)
 				zone.WorldBoss ??= new WorldBossRun(worldBoss);
 			// Whether a kill here is for good (the Tortage beach): every placement then fades after death instead of

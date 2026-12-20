@@ -132,6 +132,14 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public List<BossDeathSpawn> DueDeathSpawns { get; } = [];
+
+		public Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss)
+		{
+			DueDeathSpawns.Add(spawn);
+			return Task.CompletedTask;
+		}
+
 		/// <summary>The NPCs whose death a creature's spell caused, in order.</summary>
 		public List<uint> NpcDeaths { get; } = [];
 

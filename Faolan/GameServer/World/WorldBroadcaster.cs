@@ -1237,5 +1237,10 @@ namespace Faolan.GameServer.World
 		{
 			return _encounters.RunWorldBossStep(zone, run, step);
 		}
+
+		public Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss)
+		{
+			return _encounters.SpawnDeathSpawn(zone, spawn, boss);
+		}
 	}
 }

@@ -60,10 +60,56 @@ namespace Faolan.GameServer.World
 	}
 
 	/// <summary>
-	///     A creature that appears where it stands, once, the moment the boss dies: the next boss of the raid, or the
+	///     A creature that appears where it stands, once, after the boss dies: the next boss of the raid, or the
 	///     creature the raid kills for its loot (the Avatar's Treasures).
 	/// </summary>
-	public sealed record BossDeathSpawn(uint TemplateId, Vector3 Position, Quaternion Rotation);
+	/// <param name="DelaySeconds">How long after the death it appears: 0 for the frame of the death.</param>
+	public sealed record BossDeathSpawn(uint TemplateId, Vector3 Position, Quaternion Rotation, double DelaySeconds = 0);
+
+	/// <summary>
+	///     A zone's death spawns that are still waiting out their delay (<see cref="BossDeathSpawn.DelaySeconds" />).
+	///     They wait on the zone rather than the boss, because a delay can outlast the boss's corpse.
+	/// </summary>
+	public sealed class PendingDeathSpawns
+	{
+		private readonly List<(BossDeathSpawn Spawn, string Boss, double Left)> _pending = [];
+
+		/// <summary>Whether a spawn of this type is waiting.</summary>
+		public bool Holds(uint templateId)
+		{
+			return _pending.Exists(p => p.Spawn.TemplateId == templateId);
+		}
+
+		/// <summary>Starts <paramref name="spawn" />'s delay, unless one of its type is already waiting.</summary>
+		/// <param name="spawn">What the death brings.</param>
+		/// <param name="boss">The boss that died, for the log.</param>
+		public void Add(BossDeathSpawn spawn, string boss)
+		{
+			if (!Holds(spawn.TemplateId))
+				_pending.Add((spawn, boss, spawn.DelaySeconds));
+		}
+
+		/// <summary>Moves the delays on by <paramref name="deltaSeconds" /> and takes out every spawn now due, oldest first.</summary>
+		public List<(BossDeathSpawn Spawn, string Boss)> Advance(double deltaSeconds)
+		{
+			List<(BossDeathSpawn Spawn, string Boss)> due = [];
+			for (var i = 0; i < _pending.Count; i++)
+			{
+				var (spawn, boss, left) = _pending[i];
+				left -= deltaSeconds;
+				if (left > 0)
+				{
+					_pending[i] = (spawn, boss, left);
+					continue;
+				}
+
+				due.Add((spawn, boss));
+				_pending.RemoveAt(i--);
+			}
+
+			return due;
+		}
+	}
 
 	/// <summary>
 	///     A line a boss says to each player who comes near it before the pull: once <paramref name="AfterSeconds" />
@@ -139,7 +185,7 @@ namespace Faolan.GameServer.World
 		/// <summary>A landed cast leaves a creature (<see cref="CreatureCastAttack.Summon" />) at <paramref name="Position" />.</summary>
 		public sealed record Summon(CastSummon What, Vector3 Position) : BossStep;
 
-		/// <summary>The boss died: bring in what its death brings.</summary>
+		/// <summary>The boss died: bring in what its death brings, now or once its delay has passed.</summary>
 		public sealed record Died : BossStep;
 	}
 

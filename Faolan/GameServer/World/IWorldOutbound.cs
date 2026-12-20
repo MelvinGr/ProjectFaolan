@@ -82,6 +82,9 @@ namespace Faolan.GameServer.World
 		/// <summary>Carry out one step of a world boss's summoning (<see cref="WorldBossRun" />) in <paramref name="zone" />.</summary>
 		Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step);
 
+		/// <summary>Bring in a boss's death spawn whose delay has passed (<see cref="PendingDeathSpawns" />).</summary>
+		Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss);
+
 		/// <summary>
 		///     An NPC that no player killed - a creature's spell struck it down - drops its target, freezes in its death
 		///     pose and plays its death, for everyone who can see it.

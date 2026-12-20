@@ -1036,6 +1036,9 @@ namespace Faolan.GameServer.World
 					while (worldBoss.Steps.TryDequeue(out var step))
 						await _output.RunWorldBossStep(zone, worldBoss, step);
 
+				foreach (var (spawn, boss) in zone.DeathSpawns.Advance(dt))
+					await _output.SpawnDueDeathSpawn(zone, spawn, boss);
+
 				if (clocks.Regen.Advance(dt, out var regenElapsed))
 					await RegenerateConnectedPlayers(zone, regenElapsed);
 

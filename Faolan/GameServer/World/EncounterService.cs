@@ -440,8 +440,15 @@ namespace Faolan.GameServer.World
 					await ClearBossAdds(boss);
 					break;
 				case BossStep.Died when script.DeathSpawns is { } next:
+					var zone = _sim.World.ZoneForEntity(boss);
 					foreach (var spawn in next)
-						await SpawnNextBoss(boss, spawn);
+					{
+						if (spawn.DelaySeconds > 0)
+							zone.DeathSpawns.Add(spawn, boss.Name);
+						else
+							await SpawnDeathSpawn(zone, spawn, boss.Name);
+					}
+
 					break;
 			}
 		}
@@ -587,24 +594,26 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     The boss a boss's death brings in, unless one is already standing in the zone (a boss that respawned and
+		///     The creature a boss's death brings in, unless one is already standing in the zone (a boss that respawned and
 		///     died again does not bring a second).
 		/// </summary>
-		private async Task SpawnNextBoss(WorldEntity boss, BossDeathSpawn next)
+		/// <param name="zone">The zone the boss died in.</param>
+		/// <param name="next">What its death brings.</param>
+		/// <param name="bossName">The boss that died, for the log.</param>
+		public async Task SpawnDeathSpawn(Zone zone, BossDeathSpawn next, string bossName)
 		{
-			var zone = _sim.World.ZoneForEntity(boss);
 			if (zone.Entities.Any(e => e.NpcTemplateId == next.TemplateId && !e.IsDead))
 				return;
 
 			var type = await _database.GetNpcByTemplateId(next.TemplateId);
 			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
 			{
-				_logger.LogWarning("Boss: {Name}'s death calls type {Type}, which has no usable stat core - nothing spawned.", boss.Name, next.TemplateId);
+				_logger.LogWarning("Boss: {Name}'s death calls type {Type}, which has no usable stat core - nothing spawned.", bossName, next.TemplateId);
 				return;
 			}
 
 			zone.Add(await BuildHostileFromType(zone, type, health, level, next.Position, next.Rotation));
-			_logger.LogInformation("Boss: {Name}'s death brings in {Next} on map {Map}.", boss.Name, type.Name, zone.MapId);
+			_logger.LogInformation("Boss: {Name}'s death brings in {Next} on map {Map}.", bossName, type.Name, zone.MapId);
 		}
 
 		// Two summoned Lesser Feeders stand about 2 units apart at 15 units out: some 8 degrees of arc.

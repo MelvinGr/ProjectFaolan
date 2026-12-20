@@ -22,10 +22,11 @@ namespace Faolan.GameServer.World
 	/// <param name="Boss">The boss and the spot it arrives on.</param>
 	/// <param name="BossSeconds">How long after the heralds appear the boss arrives.</param>
 	/// <param name="BossIntroAction">The behaviour the boss arrives with, <see cref="BossIntroSeconds" /> after it appears.</param>
-	/// <param name="IntervalMinutes">How long after a summoning's boss leaves the world the next one starts.</param>
+	/// <remarks>
+	///     The event carries no schedule: what starts a summoning on retail was not captured. Open work tracked in #222.
+	/// </remarks>
 	public sealed record WorldBossEvent(string Name, uint MapId, IReadOnlyList<EventPlacement> Heralds, uint HeraldIntroAction, uint RitualEmote,
-		double FirstRitualSeconds, double RitualIntervalSeconds, int Rituals, EventPlacement Boss, double BossSeconds, uint BossIntroAction,
-		double IntervalMinutes)
+		double FirstRitualSeconds, double RitualIntervalSeconds, int Rituals, EventPlacement Boss, double BossSeconds, uint BossIntroAction)
 	{
 		/// <summary>How long after they appear the heralds take up the ritual: 0.3 s in the capture.</summary>
 		public const double HeraldIntroSeconds = 0.3;
@@ -55,13 +56,15 @@ namespace Faolan.GameServer.World
 	}
 
 	/// <summary>
-	///     One zone's run of a <see cref="WorldBossEvent" />: it waits out the interval, then plays the summoning on the
-	///     event's clock, then waits for the boss to leave the world before it starts the interval again.
+	///     One zone's run of a <see cref="WorldBossEvent" />: once started, it plays the summoning on the event's clock,
+	///     then waits for the boss to leave the world and goes idle until it is started again.
 	/// </summary>
 	/// <remarks>
 	///     The run is network-free: <see cref="Advance" /> queues <see cref="Steps" />, and the encounter service carries
 	///     them out and records what it spawned (<see cref="Heralds" />, <see cref="Boss" />). A boss that leaves the world -
-	///     its corpse faded, or never spawned because its type is missing - ends the summoning.
+	///     its corpse faded, or never spawned because its type is missing - ends the summoning. Nothing starts a summoning on
+	///     its own: <see cref="StartNow" /> (the `.worldboss start` GM command) does, because retail's trigger was not
+	///     captured.
 	/// </remarks>
 	public sealed class WorldBossRun
 	{
@@ -69,15 +72,15 @@ namespace Faolan.GameServer.World
 		private double? _summoning;
 		private double? _waiting;
 
-		/// <summary>A run that starts its first summoning one interval after the zone loads.</summary>
-		public WorldBossRun(WorldBossEvent worldBoss) : this(worldBoss, worldBoss.IntervalMinutes * 60)
-		{
-		}
-
-		/// <summary>A run that starts its first summoning <paramref name="firstSummoningSeconds" /> from now.</summary>
-		public WorldBossRun(WorldBossEvent worldBoss, double firstSummoningSeconds)
+		/// <summary>An idle run: no summoning until <see cref="StartNow" />.</summary>
+		public WorldBossRun(WorldBossEvent worldBoss)
 		{
 			Event = worldBoss;
+		}
+
+		/// <summary>A run that starts its summoning <paramref name="firstSummoningSeconds" /> from now.</summary>
+		public WorldBossRun(WorldBossEvent worldBoss, double firstSummoningSeconds) : this(worldBoss)
+		{
 			_waiting = firstSummoningSeconds;
 		}
 
@@ -92,13 +95,16 @@ namespace Faolan.GameServer.World
 		/// <summary>The boss this summoning brought, once it is in the world.</summary>
 		public uint? Boss { get; set; }
 
-		/// <summary>Seconds until the next summoning starts, or null while one is under way.</summary>
+		/// <summary>Seconds until a started summoning begins, or null while the run is idle or one is under way.</summary>
 		public double? SecondsToSummoning => _waiting;
+
+		/// <summary>Whether a summoning is under way: its heralds or boss are in the world.</summary>
+		public bool UnderWay => _summoning != null || _bossOut;
 
 		/// <summary>Starts the summoning now. False while one is already under way.</summary>
 		public bool StartNow()
 		{
-			if (_waiting == null)
+			if (UnderWay)
 				return false;
 
 			_waiting = 0;
@@ -118,7 +124,6 @@ namespace Faolan.GameServer.World
 				_bossOut = false;
 				Boss = null;
 				Heralds.Clear();
-				_waiting = Event.IntervalMinutes * 60;
 				return;
 			}
 
@@ -178,8 +183,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		/// <remarks>
 		///     What starts a summoning was not captured: the cultists appear with no record before them, while other
-		///     players had gathered near the spot minutes earlier, which points to a schedule. The two-hour interval is
-		///     not a measurement.
+		///     players had gathered near the spot minutes earlier, which points to a schedule. The client's tweak table
+		///     (RDB 1000516) ships `WorldBoss_SpawnTimer` 1800 and `WorldBoss_SpawnTimerRandom` 1800, but not what the timer
+		///     runs from or the calendar that gates it, so only `.worldboss start` begins a summoning.
 		/// </remarks>
 		public static readonly WorldBossEvent BlackDragon = new("Black Dragon", 2010,
 			[
@@ -189,8 +195,7 @@ namespace Faolan.GameServer.World
 				new EventPlacement(21520, new Vector3(882.4924f, 178.0504f, 725.0654f), new Quaternion(0f, 0.9781f, 0f, -0.2079f))
 			],
 			41413, 220047, 60.3, 60.5, 5,
-			new EventPlacement(21508, new Vector3(876.1996f, 177.8855f, 707.8248f), Quaternion.Identity), 304.2, 16984,
-			120);
+			new EventPlacement(21508, new Vector3(876.1996f, 177.8855f, 707.8248f), Quaternion.Identity), 304.2, 16984);
 
 		/// <summary>Every world boss event.</summary>
 		public static IReadOnlyList<WorldBossEvent> All { get; } = [BlackDragon];
