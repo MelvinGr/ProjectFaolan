@@ -3,8 +3,9 @@
 
 Every record le.idx places in a local pack (file byte != 0xFF) is also served on the CDN's content-addressed
 rdb/res/<md5> path, either byte-identical to the pack's copy or IOz1-wrapped where the pack stores it raw. Each is
-fetched, unwrapped when the pack's size says it is stored raw, checked against le.idx's size and md5, and written at its
-offset. The packs are sparse: only the bytes le.idx points at are written, which is all RdbReader reads. On-demand
+fetched, unwrapped when the pack's size says it is stored raw, checked against le.idx's size and against its md5 (of the
+uncompressed bytes, so a record the pack stores wrapped is hashed unwrapped), and written at its offset. The packs are
+sparse: only the bytes le.idx points at are written, which is all RdbReader reads. On-demand
 records (file 0xFF) are not packed at all; the reader fetches them through the CDN mirror.
 
 Resumable: indices already written are listed in <rdb>/rebuild.done and skipped on a rerun. Exits non-zero if any
@@ -65,13 +66,14 @@ def rebuild(i, f, off, size, h):
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
                 data = r.read()
-            fetched_md5 = hashlib.md5(data).hexdigest()
             if len(data) != size and data[:4] == b"IOz1":
                 data = zlib.decompress(data[8:])
             if len(data) != size:
                 raise ValueError(f"size {len(data)} != {size}")
-            # The path is the record's md5: a copy of the right size but other bytes is a failure, never written.
-            if h not in (fetched_md5, hashlib.md5(data).hexdigest()):
+            # The path is the md5 of the record's uncompressed bytes, also where the pack stores it IOz1-wrapped:
+            # hash the unwrapped body and write data as it is. A copy that does not match is a failure, never written.
+            body = zlib.decompress(data[8:]) if data[:4] == b"IOz1" else data
+            if hashlib.md5(body).hexdigest() != h:
                 raise ValueError("md5 mismatch")
             os.pwrite(fds[f], data, off)
             with lock:
