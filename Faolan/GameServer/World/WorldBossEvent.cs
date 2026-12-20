@@ -47,6 +47,13 @@ namespace Faolan.GameServer.World
 
 		/// <summary>The boss follows its fight wherever it goes, with no leash back to its spot.</summary>
 		public bool Roams { get; init; }
+
+		/// <summary>
+		///     The 32-day "Slayer of the ..." buff each of its defenders carries once it falls (Slayer of the Black Dragon
+		///     4999552, Slayer of the Executioner 4999560). Retail re-sends it at every world entry, with its time left
+		///     [V2: the White Sands world boss captures, the Slayer of the Executioner on the player's login snapshot].
+		/// </summary>
+		public required uint SlayerSpellId { get; init; }
 	}
 
 	/// <summary>One thing a world boss's summoning does, in the order the run queues them.</summary>
@@ -67,6 +74,12 @@ namespace Faolan.GameServer.World
 
 		/// <summary>The boss plays its arrival.</summary>
 		public sealed record BossIntro : WorldBossStep;
+
+		/// <summary>The defender pulse: Defender of Hyboria on everyone who hit the boss since the last one.</summary>
+		public sealed record DefenderPulse : WorldBossStep;
+
+		/// <summary>The boss has fallen: its defenders are rewarded.</summary>
+		public sealed record Slain : WorldBossStep;
 	}
 
 	/// <summary>
@@ -90,6 +103,8 @@ namespace Faolan.GameServer.World
 		private readonly WorldBossCalendar? _calendar;
 		private readonly Func<double> _unit;
 		private bool _bossOut;
+		private double _sincePulse;
+		private bool _slain;
 		private bool _scheduled;
 		private double? _summoning;
 		private double? _waiting;
@@ -129,6 +144,12 @@ namespace Faolan.GameServer.World
 		/// <summary>The boss this summoning brought, once it is in the world.</summary>
 		public uint? Boss { get; set; }
 
+		/// <summary>
+		///     Everyone a defender pulse has rewarded while this boss was up: the players its fall rewards. Cleared as the
+		///     next summoning begins.
+		/// </summary>
+		public HashSet<uint> Defenders { get; } = [];
+
 		/// <summary>Seconds until a started summoning begins, or null while the run is idle or one is under way.</summary>
 		public double? SecondsToSummoning => _waiting;
 
@@ -153,11 +174,30 @@ namespace Faolan.GameServer.World
 		/// <param name="deltaSeconds">The tick's elapsed time.</param>
 		/// <param name="bossGone">Whether the boss this summoning brought is no longer in the world.</param>
 		/// <param name="utcNow">The time, for a run on a calendar; a run without one ignores it.</param>
-		public void Advance(double deltaSeconds, bool bossGone, DateTime? utcNow = null)
+		/// <param name="bossDead">Whether that boss is dead (its corpse may still be in the world).</param>
+		public void Advance(double deltaSeconds, bool bossGone, DateTime? utcNow = null, bool bossDead = false)
 		{
 			var open = _calendar != null && utcNow is { } now && _calendar.OpenWindow(Event, now) != null;
 			if (_bossOut)
 			{
+				if (!bossGone && !bossDead)
+				{
+					_sincePulse += deltaSeconds;
+					if (_sincePulse >= WorldBossEvents.DefenderPulseSeconds)
+					{
+						_sincePulse -= WorldBossEvents.DefenderPulseSeconds;
+						Steps.Enqueue(new WorldBossStep.DefenderPulse());
+					}
+
+					return;
+				}
+
+				if (!_slain && (bossDead || bossGone))
+				{
+					_slain = true;
+					Steps.Enqueue(new WorldBossStep.Slain());
+				}
+
 				if (!bossGone)
 					return;
 
@@ -194,6 +234,9 @@ namespace Faolan.GameServer.World
 				_waiting = null;
 				_scheduled = false;
 				_summoning = 0;
+				_sincePulse = 0;
+				_slain = false;
+				Defenders.Clear();
 				Steps.Enqueue(new WorldBossStep.SpawnHeralds());
 			}
 
@@ -253,7 +296,7 @@ namespace Faolan.GameServer.World
 				new EventPlacement(21520, new Vector3(882.4924f, 178.0504f, 725.0654f), new Quaternion(0f, 0.9781f, 0f, -0.2079f))
 			],
 			41413, 220047, 60.3, 60.5, 5,
-			new EventPlacement(21508, new Vector3(876.1996f, 177.8855f, 707.8248f), Quaternion.Identity), 304.2, 16984) { Month = 12 };
+			new EventPlacement(21508, new Vector3(876.1996f, 177.8855f, 707.8248f), Quaternion.Identity), 304.2, 16984) { Month = 12, SlayerSpellId = 4999552 };
 
 		/// <summary>
 		///     The Black One Executioner of White Sands (map 10800), August's world boss [V2: the White Sands world boss
@@ -275,13 +318,41 @@ namespace Faolan.GameServer.World
 			],
 			41413, 60375, 61.2, 60.5, 5,
 			new EventPlacement(21549, new Vector3(776.32776f, 69.33409f, 598.54376f), new Quaternion(0f, 0.751264f, 0f, -0.660002f)), 304.1, 41413)
-			{ Month = 8, ExecutesHeralds = true, Roams = true };
+			{ Month = 8, ExecutesHeralds = true, Roams = true, SlayerSpellId = 4999560 };
+
+		/// <summary>
+		///     Defender of Hyboria (4999750): the 90 s buff, with no caster, every player fighting a world boss gets
+		///     [V2: the Tarantia and White Sands world boss captures]. "The citizens of this land are willing to overlook
+		///     your criminal activities while you continue to aid in the defense of Hyboria from the threat of the
+		///     Portents."
+		/// </summary>
+		public const uint DefenderSpellId = 4999750;
+
+		/// <summary>Defender of Hyboria's 90 s, the spell's own duration, in centiseconds.</summary>
+		public const uint DefenderDurationCentiseconds = 9000;
+
+		/// <summary>
+		///     The defender pulse: Defender of Hyboria goes to everyone at once, every 60.6 s from the boss's arrival,
+		///     the first 60.1 s after the Black Dragon lands [V2: the Tarantia world boss capture, frames 46642 and 49732;
+		///     60.5 to 61.1 s apart in both fights]. It reaches only those who have been fighting: none while the
+		///     Executioner is still killing its Prisoners, then more at each pulse as players join.
+		/// </summary>
+		public const double DefenderPulseSeconds = 60.6;
+
+		/// <summary>The Slayer buffs' 32 days, the spells' own duration, in centiseconds.</summary>
+		public const uint SlayerDurationCentiseconds = 276_480_000;
 
 		/// <summary>Every world boss event.</summary>
 		public static IReadOnlyList<WorldBossEvent> All { get; } = [BlackOneExecutioner, BlackDragon];
 
 		/// <summary>The types the events put in the world - their heralds and bosses. None stands in the world on its own.</summary>
 		public static IEnumerable<uint> TemplateIds => All.SelectMany(e => e.Heralds.Select(h => h.TemplateId).Append(e.Boss.TemplateId)).Distinct();
+
+		/// <summary>The Slayer buffs, by spell base id: a player keeps one across logins with no caster.</summary>
+		public static bool IsSlayerSpell(uint spellBaseId)
+		{
+			return All.Any(e => e.SlayerSpellId == spellBaseId);
+		}
 
 		/// <summary>The event that runs on a map, or null.</summary>
 		public static WorldBossEvent? ForMap(uint mapId)

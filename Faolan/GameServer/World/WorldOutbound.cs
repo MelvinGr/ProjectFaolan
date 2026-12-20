@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Constants;
@@ -431,9 +432,55 @@ namespace Faolan.GameServer.World
 			return _broadcaster.RunBossStep(boss, step);
 		}
 
-		public Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
+		public async Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
 		{
-			return _broadcaster.RunWorldBossStep(zone, run, step);
+			switch (step)
+			{
+				case WorldBossStep.DefenderPulse:
+					foreach (var defender in FreshDefenders(zone, run))
+						await _buffs.ApplyCasterless(defender.Client, WorldBossEvents.DefenderSpellId, WorldBossEvents.DefenderDurationCentiseconds, attributed: false);
+					return;
+
+				// Whoever hit it after the last pulse helped bring it down as well.
+				case WorldBossStep.Slain:
+					FreshDefenders(zone, run);
+
+					foreach (var handle in run.Defenders)
+					{
+						if (zone.TryGet(handle, out var slayer) && slayer.IsPlayer)
+							await _buffs.ApplyCasterless(slayer.Client, run.Event.SlayerSpellId, WorldBossEvents.SlayerDurationCentiseconds, attributed: true);
+					}
+
+					return;
+			}
+
+			await _broadcaster.RunWorldBossStep(zone, run, step);
+		}
+
+		/// <summary>
+		///     The players who have hit the boss since the last pulse, a pet's hits counting for its owner, added to the
+		///     run's defenders; the boss's record of them starts over.
+		/// </summary>
+		internal static List<WorldEntity> FreshDefenders(Zone zone, WorldBossRun run)
+		{
+			List<WorldEntity> fresh = [];
+			if (run.Boss is not { } handle || !zone.TryGet(handle, out var boss) || boss.Attackers is not { } attackers)
+				return fresh;
+
+			foreach (var attacker in attackers.ToList())
+			{
+				if (!zone.TryGet(attacker, out var entity))
+					continue;
+				if (!entity.IsPlayer && entity.OwnerHandle is { } owner && zone.TryGet(owner, out var master))
+					entity = master;
+				if (entity.IsPlayer && !fresh.Contains(entity))
+					fresh.Add(entity);
+			}
+
+			attackers.Clear();
+			foreach (var defender in fresh)
+				run.Defenders.Add(defender.Handle);
+			return fresh;
 		}
 
 		public Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss)

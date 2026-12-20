@@ -1081,7 +1081,25 @@ namespace Faolan.GameServer.World
 		// SimpleCharKilledBy record. The resurrect window goes wave iff the killer resolves to the local player; a real
 		// mob killer makes it instant like retail. Set by ApplyNpcAttack/ApplyNpcCast when a hit lands. For an NPC:
 		// whoever hit it last (the aggro memory and the corpse's allowed looter).
-		public uint? LastAttackerHandle { get; set; }
+		public uint? LastAttackerHandle
+		{
+			get => _lastAttackerHandle;
+			set
+			{
+				_lastAttackerHandle = value;
+				if (value is { } attacker)
+					Attackers?.Add(attacker);
+			}
+		}
+
+		private uint? _lastAttackerHandle;
+
+		/// <summary>
+		///     Everyone who has hit this creature since it was last read, for a world boss (null on every other creature):
+		///     its defender pulse rewards exactly those (<see cref="WorldBossRun.Defenders" />). Fed by
+		///     <see cref="LastAttackerHandle" />, which every hit on a creature already sets.
+		/// </summary>
+		public HashSet<uint>? Attackers { get; set; }
 
 		// If this entity is a pet, the handle of the owner (the summoner's client instance); null = not a pet. Set
 		// when the pet is bound via PetIIR owner-assign; QueuePetCommand validates the commander owns it.

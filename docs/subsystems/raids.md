@@ -396,6 +396,33 @@ The White Sands imports kept nine of this fight's creatures as permanent placeme
 to 20 zone: a world boss's heralds and boss, and what a creature's kit calls up, are never loaded as placements, and
 the NPC import no longer harvests them.
 
+## World bosses: what the defenders get
+
+Every world boss hands out the same two buffs, neither with a caster (`WorldBossRun`, carried out by `WorldOutbound`):
+
+- **Defender of Hyboria** (4999750, 90 s): every 60.6 s from the boss's arrival, all at once, to each player who has
+  hit it since the last pulse, a pet's hits counting for its owner. The first comes 60.1 s after the Black Dragon
+  lands, the pulses then run 60.5 to 61.1 s apart, and in the Executioner's fight the first reaches no one, since it is
+  still killing its Prisoners. Both caster words are zero, on the apply and on the end twin, in the Tarantia and
+  White Sands world boss captures.
+- **Slayer of the ...** (`WorldBossEvent.SlayerSpellId`, 32 days): to every player a pulse reached, and whoever hit it
+  after the last pulse, when the boss falls. Its caster is the null character (the class word, then a zero
+  instance). It is kept across logins (`BuffService.ShouldPersistBuff`) and re-sent at world entry with the time left,
+  as retail sends it right after the player's `FullPlayerCharacterIIR` in the White Sands captures. No capture holds a boss's death, so the moment it is given is
+  inferred.
+
+Not given yet. The captures and the client text show the loot, but no capture shows it dropping:
+
+- a Hunter's Trove (the Executioner's 4993302, the Black Dragon's 4993293);
+- a Slayer's Cache (4993314 and 4993305);
+- Portent Relics (5028431), which the Keeper of Portent Relics in Old Tarantia trades for items;
+- Protector of Hyboria (4999752, 1 h), whose text says the player "will not be rewarded again while this effect is
+  in place".
+
+In the captures, players carry 13 troves to one cache, and one is seen receiving a relic and a trove together. The
+item rows are stubs with no name or quality, and the relic has none, so the boxes could not be opened yet.
+`WorldBossRewardTests` holds the three captured buff records byte for byte.
+
 ## Gates
 
 `RaidBossTests` pins the bosses' line record, waves, openers, wipe, death spawn and area targeting.

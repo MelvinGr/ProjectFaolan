@@ -495,7 +495,10 @@ namespace Faolan.GameServer.World
 			// The map's world boss summoning: its steps are carried out after the tick (WorldSimulation.TickZone). Its
 			// boss has left the world once its corpse has faded out.
 			if (zone.WorldBoss is { } worldBoss)
-				worldBoss.Advance(deltaSeconds, worldBoss.Boss is not { } boss || !zone.TryGet(boss, out _), DateTime.UtcNow);
+			{
+				var bossEntity = worldBoss.Boss is { } boss && zone.TryGet(boss, out var found) ? found : null;
+				worldBoss.Advance(deltaSeconds, bossEntity == null, DateTime.UtcNow, bossEntity is { IsDead: true });
+			}
 
 			foreach (var entity in zone.Entities)
 			{

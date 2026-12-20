@@ -90,11 +90,15 @@ namespace Faolan.Tests
 				now = now.AddHours(1);
 				run.Advance(3600, bossGone: false, now);
 				Assert.True(run.UnderWay);
-				Assert.Empty(run.Steps);
+				// Only the defender pulse while it is up.
+				Assert.Equal([new WorldBossStep.DefenderPulse()], run.Steps);
+				run.Steps.Clear();
 			}
 
 			// Killed and faded: the next summoning comes 1800 s plus half of 1800 s later.
 			run.Advance(0.1, bossGone: true, now);
+			Assert.Equal([new WorldBossStep.Slain()], run.Steps);
+			run.Steps.Clear();
 			Assert.False(run.UnderWay);
 			Assert.Equal(2700, run.SecondsToSummoning);
 			Assert.Equal(new WorldBossStep.SpawnHeralds(), Summon(run, ref now));
