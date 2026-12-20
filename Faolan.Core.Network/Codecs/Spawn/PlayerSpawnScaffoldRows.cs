@@ -110,6 +110,9 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		///         is derived per character in <see cref="TryApplyFrom" />; and the tradeskill profession rungs, which are
 		///         what that player had trained. A profession is bought by training it, so a level-2 character has none, and
 		///         granting a captured player's makes every character that dings a grandmaster smith on its next relog.
+		///         The same holds for what the player bought or unlocked: the alternate-advancement perks (14xxxxx), the
+		///         Destiny Quest entries, Basic Riding and Mammoth Abilities are not on the class's auto-train schedule and
+		///         are absent too, so every id left is a schedule feat the level-up grant can cut to the level reached.
 		///     </para>
 		///     <para>
 		///         A captured character legitimately keeps both in its own extracted rows (<see cref="ExtractTo" />), which is
@@ -121,13 +124,13 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		{
 			[ConanClass.Necromancer] =
 			[
-				4100, 7002, 8909, 13603, 18502, 86200, 86507, 299901, 301403, 302303, 302603, 303103, 304503, 304803, 304903, 305102, 305403, 305702, 306902, 307802, 308102, 308402, 313104,
-				326000, 326300, 326600, 328908, 329400, 330400, 330500, 331300, 1440500, 1445000
+				4100, 7002, 8909, 13603, 18502, 86200, 86507, 301403, 302303, 302603, 303103, 304503, 304803, 304903, 305102, 305403, 305702, 306902, 307802, 308102, 308402, 313104,
+				328908, 329400, 330400, 331300, 1445000
 			],
 			[ConanClass.Demonologist] =
 			[
-				4400, 7002, 8909, 13603, 18502, 104600, 299901, 301403, 302303, 302603, 303103, 304503, 304803, 304903, 305102, 305403, 305702, 306902, 307802, 308102, 308402, 313704,
-				326000, 326300, 326600, 328908, 329400, 330400, 330500, 331300, 1410900, 1411300, 1440000, 1440400, 1440500, 1440700, 1441902, 1445000
+				4400, 7002, 8909, 13603, 18502, 104600, 301403, 302303, 302603, 303103, 304503, 304803, 304903, 305102, 305403, 305702, 306902, 307802, 308102, 308402, 313704,
+				328908, 329400, 330400, 331300, 1445000
 			],
 			[ConanClass.Assassin] =
 			[
