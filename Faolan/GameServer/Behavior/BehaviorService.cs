@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Faolan.Core;
 using Faolan.Core.Constants;
@@ -904,16 +905,43 @@ namespace Faolan.GameServer.Behavior
 						? await _database.GetItem(equipHandle)
 						: null;
 					ItemInstance? justBound = null;
+					IReadOnlyList<EquipmentMove> displaced = [];
+					var swapped = false;
 					if (equipHandle != 0)
 					{
+						// A two-hander empties its off hand (and a one-hander into the off hand empties a worn
+						// two-hander) before the equip itself, so what was in the way lands in the bag rather than staying
+						// worn beside it. See EquipSlotResolver.Displaced for retail's sequence.
+						var cleared = await _equipment.ClearSlotsFor(client, targetSlot, equipHandle, (int)from,
+							await _economyOutbound.BackpackCapacity(client.Session.Character.Id));
+
+						// No bag room for what is in the way: nothing moved and nothing is announced, since every part
+						// of the reply below claims the equip happened. No capture shows retail refusing an equip for a
+						// full bag, so the refusal carries no reply of its own.
+						if (cleared == null)
+							break;
+
+						displaced = cleared;
+
+						// Whatever is still worn in the target slot swaps into the bag cell the incoming item left.
+						swapped = await _database.GetCharacterItemSlot(client.Session.Character.Id, ContainerKind.Equipped, (int)targetSlot) != null;
 						justBound = await _equipment.PersistEquip(client, targetSlot, equipHandle, (int)from);
+
 						// What is worn changed, so the live gear aggregate is stale - see RefreshStatBonuses.
 						await _buffs.RefreshStatBonuses(client);
 					}
 
-					// Retail's reply: the behavior ack carrying the item's identity quad + a 0x201C
-					// entry (prefix 0x65, state = the destination slot). Capture frames 289-290.
+					// Retail's reply: the behavior ack carrying the item's identity quad, then a prefix 0x68 0x201C entry
+					// for each bag cell that changed - a displaced item's new cell, then the source cell when the target
+					// slot was worn - then the prefix 0x65 entry on the destination slot. Capture frames 289-290
+					// [V2: 1-10 barbarian.tshark.json frame 40652 - bag 20, then bag 19, then equipped 6].
 					await CombatService.SendEquipMoveAck(client, rawPayload, movedItem!);
+					foreach (var move in displaced)
+						await WorldEntryService.Send0X201CEntry(client, GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), 0x00000068,
+							(uint)move.ToSlot, 0x00160000u + ((uint)Environment.TickCount & 0xFFFF));
+					if (swapped)
+						await WorldEntryService.Send0X201CEntry(client, GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), 0x00000068,
+							from, 0x00160000u + ((uint)Environment.TickCount & 0xFFFF));
 					await WorldEntryService.Send0X201CEntry(client, GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), 0x00000065, target,
 						0x00160000u + ((uint)Environment.TickCount & 0xFFFF));
 
