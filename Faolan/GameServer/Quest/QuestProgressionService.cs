@@ -1268,6 +1268,24 @@ namespace Faolan.GameServer.Quest
 			                                                              && await EveryGoalComplete(characterId, held.QuestId);
 		}
 
+		/// <summary>
+		///     Whether goal <paramref name="goalId" /> of the player's active quest <paramref name="questId" /> has reached its
+		///     count, read as the engine reads it; false when the quest is not active. For the headless playthrough
+		///     (<c>--report quest-playthrough</c>).
+		/// </summary>
+		internal async Task<bool> GoalReached(uint characterId, uint questId, uint goalId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+			{
+				if (quest.QuestId != questId || def.Goals.FirstOrDefault(g => g.GoalId == goalId) is not { } goal)
+					continue;
+
+				return await GoalProgressOf(characterId, quest, def, goal) >= GoalRequired(quest, def, goal);
+			}
+
+			return false;
+		}
+
 		private async Task<uint> GoalProgressOf(uint characterId, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition goal)
 		{
 			if (IsPrimaryGoal(def, goal))

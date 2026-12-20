@@ -160,5 +160,11 @@ namespace Faolan.Core.Network.Codecs.World
 
 		/// <summary>Whether the tail is a <c>SendScryEvent</c>, read by <see cref="ScryEventActionCodec" />.</summary>
 		public bool IsScryEventAction => DynelHandle == ScryEventActionCodec.TypeId;
+
+		/// <summary>
+		///     The script a <c>StartClientSideScryScript</c> action starts (<see cref="ClientScryScripts" />), or null for any
+		///     other action.
+		/// </summary>
+		public uint? ClientScriptId => DynelHandle == ClientScryScripts.StartTypeId ? ClientScryScripts.ReadScriptId(ActionTail) : null;
 	}
 }

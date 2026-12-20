@@ -54,7 +54,10 @@ namespace Faolan.Importer.Extractors
 		uint OptionId = 0,
 		bool RepeatGreeting = false,
 		bool? RequiresRepeatGreeting = null,
-		uint? MapId = null);
+		uint? MapId = null,
+		IReadOnlyDictionary<uint, int>? QuestRecency = null,
+		IReadOnlySet<uint>? GoalsDone = null,
+		int PacketIndex = 0);
 
 	// Reconstructs each NPC's dialogue as a tree of screens keyed by answer-index path, from the captured request/
 	// response flow. The grammar (memory protocol_conversation_routing): a conversation instance = TalkToNpc(f3=0)
@@ -157,6 +160,10 @@ namespace Faolan.Importer.Extractors
 			// capture greets Casilda twice at context 13479 and gets a different option list each time, because what
 			// actually changed between them was a different quest's state (ConversationVariants.SplitConflicts).
 			var questStates = new Dictionary<uint, QuestState>();
+			// When each of those last changed (packet index), and the goals retail has satisfied: what the server's greeting
+			// choice reads besides the states (PickByLatestQuest takes the latest-held quest, AtCurrentGoal the current goal).
+			var questRecency = new Dictionary<uint, int>();
+			var goalsDone = new HashSet<uint>();
 			(uint? Quest, QuestState? State) serverCondition = (null, null);
 			uint lastUseObjectHandle = 0;
 			var lastUseObjectAt = int.MinValue; // packet index of that UseObject, for the window test
@@ -179,6 +186,7 @@ namespace Faolan.Importer.Extractors
 			var currentQuest = InitialQuestContext(packets);
 			var instanceContext = currentQuest; // currentQuest AT the active instance's greeting - the player's state when they talked
 			var instanceQuests = new Dictionary<uint, QuestState>(); // questStates AT that greeting - the whole picture, not just the last quest
+			var instanceRecency = new Dictionary<uint, int>();
 			// Which NPCs the player has already talked to here, and whether the active instance is a re-greeting.
 			//
 			// Retail's greeting is not one line: an NPC says a full welcome the first time you open his window and a
@@ -276,6 +284,7 @@ namespace Faolan.Importer.Extractors
 					optionId = 0;
 					instanceContext = currentQuest; // the quest active when the player opened this conversation
 					instanceQuests = [with(questStates)];
+					instanceRecency = [with(questRecency)];
 					instanceRepeat = !greeted.Add(npc);
 					desynced = false;
 					windowOpen = false;
@@ -315,6 +324,7 @@ namespace Faolan.Importer.Extractors
 					optionId = 0;
 					instanceContext = currentQuest;
 					instanceQuests = [with(questStates)];
+					instanceRecency = [with(questRecency)];
 					instanceRepeat = false; // a server-opened window is an EVENT, not a greeting the player repeated
 					desynced = false;
 					windowOpen = true;
@@ -358,6 +368,7 @@ namespace Faolan.Importer.Extractors
 							: QuestState.Completed;
 						lastQuestAt = index;
 						questStates[flip.QuestId] = lastQuestState.Value;
+						questRecency[flip.QuestId] = index;
 					}
 				}
 				else if (p is { IsDownload: true, IsIirCarrier: true, SubOpcode: QuestFullUpdateCodec.Opcode })
@@ -387,6 +398,7 @@ namespace Faolan.Importer.Extractors
 						// journal keeps showing completed entries. Only an explicit state flip may move a quest back.
 						if (questStates.GetValueOrDefault(questId) != QuestState.Completed)
 							questStates[questId] = QuestState.Active;
+						questRecency.TryAdd(questId, index);
 						if (active && path.Length != 0 && questsSeen.Add(questId))
 							grant = questId;
 						else
@@ -398,6 +410,12 @@ namespace Faolan.Importer.Extractors
 					// The player closed the window (Escape, walking off): retail sends no close of its own then, so this is
 					// the only sign the window is down. The instance stays open for its own boundary - the next greeting.
 					windowOpen = false;
+				}
+				// Matched on the record, not IsDownload: that flag marks a compressed frame, and goal updates also ride plain ones.
+				else if (p is { IsIirCarrier: true, SubOpcode: QuestGoalCodec.Opcode } && p.Direction != "c2s")
+				{
+					if (p.TryParse(QuestGoalCodec.Parse, out var goal) && goal.Update is QuestGoalUpdate.Satisfied or QuestGoalUpdate.Advanced)
+						goalsDone.Add(goal.GoalId);
 				}
 				else if (p is { IsDownload: true, IsIirCarrier: true, SubOpcode: ConversationScreenDecoder.CloseChatWindow } && active)
 				{
@@ -470,7 +488,8 @@ namespace Faolan.Importer.Extractors
 					GrantQuestId: grant, QuestContextId: instanceContext, ServerInitiated: serverInitiated,
 					TriggerWorldObjectId: serverTrigger, QuestStates: new Dictionary<uint, QuestState>(instanceQuests),
 					ParentContentKey: parentContentKey, OptionId: optionId, RepeatGreeting: instanceRepeat,
-					MapId: instanceMap == 0 ? null : instanceMap));
+					MapId: instanceMap == 0 ? null : instanceMap, QuestRecency: new Dictionary<uint, int>(instanceRecency), GoalsDone: new HashSet<uint>(goalsDone),
+					PacketIndex: index));
 			}
 		}
 
