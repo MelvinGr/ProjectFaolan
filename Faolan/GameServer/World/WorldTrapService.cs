@@ -67,7 +67,7 @@ namespace Faolan.GameServer.World
 
 				var typeTag = WorldObjectColumns.TypeTagForClass(obj.SubOpcode);
 				await ToObjectViewers(zone, obj.Position, QuestGoalSceneService.BuildObjectEffect(typeTag, obj.Handle, trap.EffectId, trap.Attractor));
-				Task.RunAfter(TimeSpan.FromSeconds(trap.EffectSeconds), () => sim.RunInZone(zone, async () =>
+				Task.RunAfter(TimeSpan.FromSeconds(trap.EffectSeconds), () => WorldSimulation.RunInZone(zone, async () =>
 				{
 					_firing.TryRemove((zone, trap.WorldObjectId), out _);
 					await ToObjectViewers(zone, obj.Position, QuestGoalSceneService.BuildObjectEffectStop(typeTag, obj.Handle));
