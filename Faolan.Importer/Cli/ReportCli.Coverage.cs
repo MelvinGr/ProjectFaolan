@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
@@ -164,13 +165,20 @@ namespace Faolan.Importer.Cli
 			}
 		}
 
+		private static readonly Regex ContinuedScreen = new("50001:[0-9]+,50002:", RegexOptions.Compiled);
+
 		private static void ConversationStates(IReadOnlyList<NamedCapture> captures)
 		{
 			foreach (var c in captures)
 				foreach (var g in ConversationExtractor.Extract(c.Packets).Where(e => !string.IsNullOrEmpty(e.NpcName)).GroupBy(e => e.NpcName).OrderBy(g => g.Key))
 				{
 					var grants = g.Where(e => e.GrantQuestId != 0).OrderBy(e => e.AnswerPath).Select(e => $"'{e.AnswerPath}'->{e.GrantQuestId}");
-					Console.WriteLine($"{c.Name} | {g.Key} | screens={g.Count()} | grants=[{string.Join(", ", grants)}]");
+					// A screen that carries a line after its answer list: a server-paced run of lines (Casilda's escort), or
+					// replies glued into one screen by a walk that fell out of step - see ConversationExtractor's desync rule.
+					var continued = g.Select(e => ConversationGraph.ContentKeyOf(ConversationGraph.Columnize(e.Packets))).Where(k => ContinuedScreen.IsMatch(k)).ToList();
+					Console.WriteLine($"{c.Name} | {g.Key} | screens={g.Count()} | continued={continued.Count} | grants=[{string.Join(", ", grants)}]");
+					foreach (var key in continued)
+						Console.WriteLine($"    continued: {key}");
 				}
 		}
 
