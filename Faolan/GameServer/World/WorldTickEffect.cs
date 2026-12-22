@@ -26,6 +26,8 @@ namespace Faolan.GameServer.World
 		NpcCastAttackBegin, // a creature (Entity) starts its kit's cast attack at a player (Target): the Magic:Attack begin
 		NpcCastAttackComplete, // ...and the cast lands: the Magic:Attack complete and the damage, naming the ability
 		NpcAuraPulse, // a creature's aura (CreatureKit.Aura) lands on the players round it: the health records alone, no cast
+		NpcExecutionStrike, // a creature (Entity) reached the target its mark landed on (Target): the finisher's hit, and the kill it makes
+		NpcExecutionLapsed, // ...or the mark ran out, or its target died or left, before the finisher struck: the mark's end, no hit
 		NpcCastAttackAbort, // ...or it is called off before it lands (the caster disengaged or died): the Magic:Attack abort to the player it was aimed at (Target)
 		NpcSummonMinions, // a creature (Entity) engaged a player (Target) for the first time this life: spawn its kit's minions on that player
 		BossScriptSteps, // a raid boss (Entity) has script steps waiting (Entity.BossSteps): its lines, its waves, the reset or death that ends the fight

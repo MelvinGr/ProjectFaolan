@@ -66,7 +66,10 @@ namespace Faolan.Core.Cli
 			Optional<string>(Keys.SmtpUserName, "The SMTP sign-in name. Unset, mail is sent without signing in (a local relay)."),
 			Setting(Keys.WebForwardedHeaders, "Trust X-Forwarded-For and X-Forwarded-Proto from a reverse proxy or tunnel on this machine (loopback only), so login throttling counts the visitor's address rather than the proxy's. Turn it on only behind such a proxy.", false),
 			Optional<string>(Keys.WebKeysDir, "Where Faolan.Web keeps the keys that sign its sign-in cookies and reset links. Unset, the platform default, which a container loses on recreate - signing everyone out."),
-			Optional<string>(Keys.WebPublicUrl, "The site's public URL, scheme included (https://faolan.example.org). Links in password-reset mail point here, and without it no reset mail is sent: a link built from the address a request came in on would follow its Host header, which the sender chooses.")
+			Optional<string>(Keys.WebPublicUrl, "The site's public URL, scheme included (https://faolan.example.org). Links in password-reset mail point here, and without it no reset mail is sent: a link built from the address a request came in on would follow its Host header, which the sender chooses."),
+			Setting(Keys.WorldBossesEnabled, "Summon each world boss in its month's window, again 30-60 minutes after each kill. Off, only the `.worldboss start` GM command summons one.", true),
+			Setting(Keys.WorldBossesStartHourUtc, "The hour (UTC) a world boss's window opens on its Wednesday.", 0u),
+			Setting(Keys.WorldBossesWindowDays, "How many days a world boss's window stays open from the first Wednesday of its month (the third in December).", 7u)
 		];
 
 		public static IEnumerable<KeyValuePair<string, string?>> Defaults => All.Select(setting => new KeyValuePair<string, string?>(setting.Key(), DefaultText(setting)));
@@ -142,6 +145,10 @@ namespace Faolan.Core.Cli
 			public string ServerUniverseAddress => $"{config.ServerPublicAddress}:{config.ServerUniverseAgentPort}";
 			public ushort ServerUniverseAgentPort => Value<ushort>(config, Keys.ServerUniverseAgentPort);
 			public bool ServerValidateMovement => Value<bool>(config, Keys.ServerValidateMovement);
+			public bool WorldBossesEnabled => Value<bool>(config, Keys.WorldBossesEnabled);
+			public uint WorldBossesStartHourUtc => Value<uint>(config, Keys.WorldBossesStartHourUtc);
+			public uint WorldBossesWindowDays => Value<uint>(config, Keys.WorldBossesWindowDays);
+
 			public string ServerWelcomeString => config[Keys.ServerWelcomeString] ?? "";
 
 			public string? SmtpFrom => config[Keys.SmtpFrom];
@@ -264,6 +271,9 @@ namespace Faolan.Core.Cli
 			public const string WebForwardedHeaders = "Web:ForwardedHeaders";
 			public const string WebKeysDir = "Web:KeysDir";
 			public const string WebPublicUrl = "Web:PublicUrl";
+			public const string WorldBossesEnabled = "WorldBosses:Enabled";
+			public const string WorldBossesStartHourUtc = "WorldBosses:StartHourUtc";
+			public const string WorldBossesWindowDays = "WorldBosses:WindowDays";
 		}
 
 		public static Option[] Options(params string[] keys)

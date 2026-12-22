@@ -104,6 +104,10 @@ namespace Faolan.GameServer.Combat
 		{
 			// The spellweave trance is session state and is excluded outright - see SpellweaveCatalog.IsTranceBuff.
 			// The ride buff is re-seated from the persisted mount (MountService.RestoreOnWorldEntry), not resumed here.
+			// A world boss's Slayer buff has no caster and still lasts its 32 days across logins, as retail re-sends it.
+			if (WorldBossEvents.IsSlayerSpell(buff.BuffId >> 8))
+				return true;
+
 			return buff.CasterHandle == entity.Handle && !DedicatedRestoreBuffIds.Contains(buff.BuffId) && buff.BuffId != entity.MountRideBuff &&
 				!SpellweaveCatalog.IsTranceBuff(buff.BuffId);
 		}
@@ -376,6 +380,14 @@ namespace Faolan.GameServer.Combat
 				}
 
 				var spellBase = buff.BuffId >> 8;
+				if (WorldBossEvents.IsSlayerSpell(spellBase))
+				{
+					// Registered at the shortened time, so the next save keeps it (WorldBossEvents.SlayerResendCentiseconds).
+					await ApplyCasterless(client, spellBase, WorldBossEvents.SlayerResendCentiseconds(remainingCs), attributed: true);
+					restored++;
+					continue;
+				}
+
 				// Duration is the remaining time, not the spell's full duration, because that is what retail sends.
 				// Measured over the corpus with `--report buff-durations`, which prints each spell's catalogue duration
 				// beside every duration retail actually put on the wire: 51 of 256 spells carry at least one below-full
@@ -488,7 +500,10 @@ namespace Faolan.GameServer.Combat
 				self.ActiveBuffs.TryRemove(appliedSpellId, out _);
 
 			var endId = (appliedSpellId & 0xFFFFFF00u) | 0x01u; // form 1 = the "end" twin of the applied buff id
-			var body = MagicBuffCodec.Build(applyTo, applyFrom, endId, []);
+			// A buff with no caster ends with no caster too: Defender of Hyboria's end twin carries both words zero
+			// [V2: the White Sands world boss captures].
+			var body = MagicBuffCodec.Build(new MagicBuffIIR(applyTo, 0x00, MagicBuffIds.BaseOf(endId), MagicBuffIds.FormOf(endId),
+				appliedSpellId >> 8 == WorldBossEvents.DefenderSpellId ? null : applyFrom, []));
 
 			await WorldIir.Send(client, body);
 
@@ -496,6 +511,30 @@ namespace Faolan.GameServer.Combat
 			// a buff the other clients were told to start must be told to stop, or their copy of it never ends. The
 			// spellweave trance makes it obvious - a viewer holds the weave pose forever - but it applies to every buff.
 			await _broadcaster.BroadcastSpellToViewers(client, body);
+		}
+
+		/// <summary>
+		///     A buff no one cast, on the client's own player, for <paramref name="durationCentiseconds" />, tracked so it
+		///     expires with its end twin. A world boss's Defender of Hyboria and a freshly given Slayer buff have no caster
+		///     at all (both caster words zero); a Slayer buff sent again at world entry is <paramref name="attributed" /> to
+		///     the null character (its class word and a zero instance). All carry the casterless data form, at the player's level
+		///     [V2: the White Sands world boss captures; MagicBuffCodec takes both caster shapes].
+		/// </summary>
+		public async Task ApplyCasterless(INetworkClient client, uint spellBaseId, uint durationCentiseconds, bool attributed)
+		{
+			var self = client.Session.Character.Id;
+			var wireId = spellBaseId << 8;
+			var live = _sim.PlayerWorldEntity(client);
+			if (live != null && live.ActiveBuffs.TryRemove(wireId, out var previous))
+				await SendBuffRemoval(client, self, previous.CasterHandle, wireId);
+
+			var body = MagicBuffCodec.Build(new MagicBuffIIR(self, 0x00, spellBaseId, MagicBuffIds.FormApply, attributed ? 0u : null,
+				MagicBuffDataCodec.Build(MagicBuffDatas.ApplyNowNoCaster(spellBaseId, durationCentiseconds, CasterLevel(client)))));
+			await WorldIir.Send(client, body);
+			await _broadcaster.BroadcastSpellToViewers(client, body);
+
+			if (live != null && durationCentiseconds > 0)
+				live.ActiveBuffs[wireId] = new ActiveBuff(wireId, 0, DateTimeOffset.UtcNow, durationCentiseconds / 100f);
 		}
 
 		/// <summary>

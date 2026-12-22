@@ -447,8 +447,16 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// </summary>
 		public const uint NpcShotBehaviorType = 77817;
 
+		/// <summary>
+		///     One NPC attack ack at <paramref name="sequence" />. A <paramref name="fatality" /> makes it a fatal swing,
+		///     as a world boss's finisher is: its result block names the finisher the client plays
+		///     (<see cref="BehaviorAcks.FatalityMark" />) and marks its victim executed [V2: the White Sands world boss
+		///     capture, frame 6125]. A <paramref name="finisherStep" /> is the same combo's swing on a target it will not
+		///     kill: the combo-step flag and a finisher's outcome, with no fatality.
+		/// </summary>
 		public static BehaviorControlCenterIIR NpcAttackAck(uint npcHandle, uint playerHandle, uint damage, uint typeId, uint swingCounter, ushort sequence, BehaviorId behavior, uint f5 = 24,
-			uint f11 = 64, uint f12 = 56, byte resultType = 0xCB, uint resultK1 = 1, uint resultK2 = 2, uint comboId = 0)
+			uint f11 = 64, uint f12 = 56, byte resultType = 0xCB, uint resultK1 = 1, uint resultK2 = 2, uint comboId = 0, BehaviorAcks.FatalityMark? fatality = null,
+			bool finisherStep = false)
 		{
 			// args protobuf: {f1=TypeId, f3=swingCounter, f5, f6=0, f7=combo, f10=Target{f1=0xC350, f2=player}, f11, f12}.
 			// No f2/Mode: that field is present only on player-initiated actions. CommandMessage field 10 is the target,
@@ -471,7 +479,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 			// The result block is BehaviorAcks': the player's targeted-hit ack sends the same 81 bytes with the roles
 			// swapped. A ranged shot's block closes with one extra 0x00, the only difference between the two.
 			var ranged = behavior == BehaviorId.CombatRanged;
-			return new BehaviorControlCenterIIR(npcHandle, sequence, (uint)behavior, args, BehaviorAcks.HitResultBlock(playerHandle, damage, resultType, resultK1, resultK2, ranged));
+			var result = fatality != null
+				? BehaviorAcks.HitResultBlock([], [BehaviorAcks.ExecutedResult(playerHandle, damage, resultType, resultK1, resultK2)], ranged, fatality)
+				: finisherStep
+					? BehaviorAcks.HitResultBlock([], [new BehaviorAcks.HitResult(playerHandle, damage, resultType, resultK1, resultK2, Outcome: BehaviorAcks.FinisherOutcome)], ranged,
+						comboStep: true)
+					: BehaviorAcks.HitResultBlock(playerHandle, damage, resultType, resultK1, resultK2, ranged);
+			return new BehaviorControlCenterIIR(npcHandle, sequence, (uint)behavior, args, result);
 		}
 
 		/// <summary>
