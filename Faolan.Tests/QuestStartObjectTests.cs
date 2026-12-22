@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Server.ChatServer;
 using Faolan.Core.Progression;
 using Faolan.GameServer.Progression;
@@ -67,14 +69,21 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public async Task EveryObjectAndQuest_IsInTheSeed()
+		public async Task EveryObject_IsInTheSeed_AndItsQuestIsHarvested()
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 			var ct = TestContext.Current.CancellationToken;
 			foreach (var (objectId, questId) in QuestStartObjectCatalog.Quests)
 			{
 				Assert.True(await db.WorldObjects.AnyAsync(o => o.Id == objectId, ct), $"object {objectId}");
-				Assert.True(await db.QuestDefinitions.AnyAsync(q => q.QuestId == questId, ct), $"quest {questId}");
+
+				var quest = await db.QuestDefinitions.Include(q => q.Goals).Include(q => q.TextRefs).SingleOrDefaultAsync(q => q.QuestId == questId, ct);
+				Assert.True(quest != null, $"quest {questId}");
+				Assert.False(string.IsNullOrEmpty(quest.Name), $"quest {questId} has no name");
+				Assert.True(quest.Level != 0, $"quest {questId} has no level");
+				Assert.True(quest.Goals.Any(g => g.GoalId == quest.GoalId), $"quest {questId} has no row for its goal {quest.GoalId}");
+				// Without this the grant falls back to one synthesized goal in place of the quest's own list.
+				Assert.True(QuestFullUpdates.CanBuildFullGoalList(quest), $"quest {questId} has goals without their captured texts");
 			}
 		}
 
