@@ -53,6 +53,16 @@ namespace Faolan.Tests
 			Assert.Equal(expected, KillExperienceRules.KillXp(player, creature, 1, Ordinary));
 		}
 
+		// Creatures three and four levels above the player, each the second kill of its chain.
+		[Theory]
+		[InlineData(14u, 17u, 225u)] // Thief
+		[InlineData(6u, 10u, 181u)] // Flesheater
+		[InlineData(13u, 17u, 255u)] // Red Hand Protector
+		public void AKillFarAboveThePlayer_PaysItsOwnRung(uint player, uint creature, uint expected)
+		{
+			Assert.Equal(expected, KillExperienceRules.KillXp(player, creature, 2, Ordinary));
+		}
+
 		// NpcType 2, the elite tier, pays x1.15.
 		[Theory]
 		[InlineData(21u, 16u, 83u)] // Prota-Vogis

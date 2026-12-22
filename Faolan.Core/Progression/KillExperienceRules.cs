@@ -13,13 +13,14 @@ namespace Faolan.Core.Progression
 	///     chain and the creature's tier:
 	///     <c>floor(floor(floor(Base(creature) x LevelGap) x Chain) x Tier)</c>, each step truncating.
 	///     Each product is a 32-bit float, which decides the ones that land on a whole number (180 x 0.90 pays 162).
-	///     Over 2,213 captured kills of creatures of levels 1-35 it reproduces 1,465 grants exactly and 226 more at exactly
+	///     Over all 2,301 captured kills that are neither grey nor minions (creature levels 1-35) it reproduces 1,516 grants
+	///     exactly and 234 more at exactly
 	///     twice the amount. The doubling is unexplained and is not modelled: it lands at random positions in a session
 	///     (no rested pool drains), with no stat push beside it. Open work tracked in #93.
 	///     <para />
 	///     A grouped kill pays less (0.55-0.8 of this) and is not modelled either: the captures that hold group
 	///     join/leave events are exactly the ones whose kills miss. Open work tracked in #94; the x1.25 stretches,
-	///     Saddur and the Ape King, and the extrapolated ranges (creature levels above 35, gaps above +2, chains above
+	///     Saddur and the Ape King, and the extrapolated ranges (creature levels above 35, gaps above +5, chains above
 	///     4) in #95, #96 and #97.
 	/// </remarks>
 	public static class KillExperienceRules
@@ -47,12 +48,14 @@ namespace Faolan.Core.Progression
 		private static readonly uint[] LowLevelBase = [20, 20, 30, 40, 50];
 
 		/// <summary>
-		///     The pay multiplier by <c>creatureLevel - playerLevel</c>, from -7 (the last rung above grey) to +2.
+		///     The pay multiplier by <c>creatureLevel - playerLevel</c>, from -7 (the last rung above grey) to +5.
 		/// </summary>
 		/// <remarks>
 		///     Every rung reproduces the corpus exactly under truncation, at several player levels each (-6: 36, 38, 40,
-		///     42 at players 16-19; -1: 104, 110, 115, 127, 147, 154, 162). A gap above +2 is unobserved, so it pays the
-		///     +2 rate rather than an invented one.
+		///     42 at players 16-19; -1: 104, 110, 115, 127, 147, 154, 162). +3 is pinned
+		///     by five solo amounts at players 11, 14 and 25 (225 chained, and 212, 243, 245, 420 in x1.25 stretches), and +4 by
+		///     two (181 and 255, both chained). +5 is inferred: its two ordinary kills were made in a group, and 155 is the
+		///     group's usual 0.80 share at 1.50. A larger gap is unobserved and pays the +5 rate.
 		/// </remarks>
 		private static readonly Dictionary<int, float> LevelGapFactor = new()
 		{
@@ -65,11 +68,14 @@ namespace Faolan.Core.Progression
 			[-1] = 0.95f,
 			[0] = 1.00f,
 			[1] = 1.05f,
-			[2] = 1.10f
+			[2] = 1.10f,
+			[3] = 1.15f,
+			[4] = 1.30f,
+			[5] = 1.50f
 		};
 
 		/// <summary>The highest creature-above-player gap the corpus holds; a larger gap pays this one's rate.</summary>
-		private const int HighestMeasuredGap = 2;
+		private const int HighestMeasuredGap = 5;
 
 		/// <summary>
 		///     The kill-chain bonus by the chain count this kill brought the chain to (the count retail announces in
@@ -77,7 +83,10 @@ namespace Faolan.Core.Progression
 		///     4: x1.35 - and only on a creature at or above the player's level: below it a chained kill pays the plain
 		///     amount (15-19 captured chained kills at gaps -1 to -5, none bonused).
 		/// </summary>
-		/// <remarks>A count above 4 is unobserved on a solo kill, so it pays the count-4 bonus.</remarks>
+		/// <remarks>
+		///     A count above 4 pays the count-4 bonus. Chains up to 20 are captured, but none on a kill that shows a bonus: they
+		///     are at level 80, where no kill pays, or grouped, grey or below the player.
+		/// </remarks>
 		private static readonly Dictionary<uint, float> ChainBonus = new()
 		{
 			[2] = 1.15f,
