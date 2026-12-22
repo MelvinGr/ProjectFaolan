@@ -138,6 +138,11 @@ namespace Faolan.Importer.Rdb
 		// the on-use spell (`ItemTemplateStatModifiers.ParseRejected`'s remarks).
 		private const uint CastNanoKind = 53051;
 
+		// 53213 `AddProc` [88 self, 236 target, 117 trigger, 73 flags, 237 procs per minute, 66 getting] - a proc the
+		// buff hangs off its carrier's attacks while it runs (SpellProc). Its criteria are imported only when they are
+		// the feat gates a rate ladder uses: the subject selector 100, HasFeat 93, HasNotFeat 103 and And 4.
+		private const uint AddProcKind = 53213;
+
 		// `53244 SummonMount` - the element a mount's "Mounted" buff carries to name the creature the rider is
 		// seated on (key 76, its first slot). See MountCreature.
 		private const uint SummonMountKind = 53244;
@@ -274,6 +279,8 @@ namespace Faolan.Importer.Rdb
 			var recordsWithUnparsed = 0;
 			var unparsedSamples = new List<string>();
 			var areaEffects = new Dictionary<uint, List<SpellAreaEffect>>();
+			var spellProcs = new Dictionary<uint, List<SpellProc>>();
+			var procsSkipped = 0;
 
 			// an area/chain link's own CONDITION run, keyed by the row it belongs to. Collected alongside the
 			// rows rather than on them because `SpellAreaEffect` is the DB entity and its criteria are a child table -
@@ -496,6 +503,18 @@ namespace Faolan.Importer.Rdb
 					// Filed as a LINK rather than folded into `Spell.EffectSpell`: an area element says "apply X to
 					// everyone in a radius" and a `CastNano` says "also run X", and one column cannot hold which. The
 					// row's own `Kind` is what keeps them apart, with the area columns 0 because this link states none.
+					if (element.Kind == AddProcKind)
+					{
+						if (TryReadProc(entry.Id, element) is { } proc)
+						{
+							var procs = spellProcs.TryGetValue(entry.Id, out var existingProcs) ? existingProcs : spellProcs[entry.Id] = [];
+							proc.Sequence = procs.Count;
+							procs.Add(proc);
+						}
+						else
+							procsSkipped++;
+					}
+
 					if (element.Kind == CastNanoKind && element.Value(GameActionTypes.KeyValue) is { } chained && chained != 0 && chained != entry.Id)
 					{
 						var links = areaEffects.TryGetValue(entry.Id, out var existingLinks)
@@ -751,13 +770,36 @@ namespace Faolan.Importer.Rdb
 			if (staleAreas.Count > 0)
 				db.SpellAreaEffects.RemoveRange(staleAreas);
 
+			// The buff-carried procs, on the same delete-then-insert scoped to every record parsed.
+			var staleProcs = await db.SpellProcs.Where(p => affected.Contains(p.SpellId)).ToListAsync();
+			if (staleProcs.Count > 0)
+				db.SpellProcs.RemoveRange(staleProcs);
+			var affectedSet = affected.ToHashSet();
+			var procRows = 0;
+			foreach (var (carrierId, list) in spellProcs)
+			{
+				if (!affectedSet.Contains(carrierId))
+					continue;
+
+				db.SpellProcs.AddRange(list);
+				procRows += list.Count;
+			}
+
+			logger?.LogInformation("RdbSpellImporter: {Rows} buff-carried proc rows; {Skipped} AddProc element(s) skipped for criteria other than feat gates.", procRows, procsSkipped);
+
 			// the spell-scoped stat modifiers, on the same delete-then-insert scoped to every record parsed and
 			// for the same reason - keying the delete off the RESULTS would let a spell whose modifier list becomes
 			// empty keep its old rows for ever.
+			// Their criteria go explicitly, for the reason the effect criteria above do: a delete-then-add of one key
+			// collapses to an UPDATE, and the FK cascade never fires.
+			var staleModCriteria = await db.SpellSpellStatModifierCriteria.Where(c => affected.Contains(c.SpellId)).ToListAsync();
+			if (staleModCriteria.Count > 0)
+				db.SpellSpellStatModifierCriteria.RemoveRange(staleModCriteria);
 			var staleMods = await db.SpellSpellStatModifiers.Where(m => affected.Contains(m.SpellId)).ToListAsync();
 			if (staleMods.Count > 0)
 				db.SpellSpellStatModifiers.RemoveRange(staleMods);
 			var spellModRows = 0;
+			var pendingModCriteria = new List<SpellSpellStatModifierCriterion>();
 			foreach (var (carrierId, list) in spellStatModifiers)
 				for (var i = 0; i < list.Count; i++)
 				{
@@ -776,6 +818,22 @@ namespace Faolan.Importer.Rdb
 						EffectKind = list[i].Kind
 					});
 					spellModRows++;
+
+					// A passive's per-rank rows are told apart only by these (`Ring of Fire`: HasFeat rank n, HasNotFeat
+					// rank n+1). Collected and written after the modifiers, like the effect criteria.
+					var run = list[i].Criteria ?? [];
+					for (var c = 0; c < run.Count; c++)
+					{
+						pendingModCriteria.Add(new SpellSpellStatModifierCriterion
+						{
+							SpellId = carrierId,
+							Sequence = i,
+							Pos = (uint)c,
+							CriterionId = run[c].Id,
+							Value = run[c].Value,
+							Operator = run[c].Operator
+						});
+					}
 				}
 			var areaRows = 0;
 			var chainRows = 0;
@@ -930,7 +988,9 @@ namespace Faolan.Importer.Rdb
 			// The effects now exist, so their conditions can reference them.
 			db.SpellStatEffectCriteria.AddRange(pendingCriteria);
 			db.SpellAreaEffectCriteria.AddRange(pendingAreaCriteria);
+			db.SpellSpellStatModifierCriteria.AddRange(pendingModCriteria);
 			await db.SaveChangesAsync();
+			logger?.LogInformation("RdbSpellImporter: {Rows} spell stat-modifier CRITERIA.", pendingModCriteria.Count);
 			var criterionRows = pendingCriteria.Count;
 			var areaCriterionRows = pendingAreaCriteria.Count;
 
@@ -1592,5 +1652,57 @@ namespace Faolan.Importer.Rdb
 		// why the ascending-run reader stops in front of them.
 		private const uint StringBlockNameField = 21;
 		private const uint StringBlockDescriptionField = 33;
+
+		/// <summary>
+		///     One <c>AddProc</c> element as a <see cref="SpellProc" />, or null when its criteria test something other
+		///     than the feat gates of a rate ladder (at most one <c>HasFeat</c> and one <c>HasNotFeat</c>, joined by
+		///     <c>And</c>, under the subject selector 100) - a condition the server cannot evaluate is left out rather
+		///     than fired unconditionally.
+		/// </summary>
+		private static SpellProc? TryReadProc(uint spellId, ItemTemplateStatModifiers.Element element)
+		{
+			uint? required = null, excluded = null;
+			foreach (var c in element.Criteria)
+			{
+				switch ((CriteriaOperator)c.Operator)
+				{
+					case CriteriaOperator.And when c.Value == 0:
+						continue;
+					case CriteriaOperator.HasFeat when required == null && c.Value != 0:
+						required = c.Value;
+						continue;
+					case CriteriaOperator.HasNotFeat when excluded == null && c.Value != 0:
+						excluded = c.Value;
+						continue;
+					default:
+						if (c.Operator == ProcSubjectSelector && c.Value == 0)
+							continue;
+
+						return null;
+				}
+			}
+
+			var self = element.Value(88) ?? 0;
+			var target = element.Value(236) ?? 0;
+			if (self == 0 && target == 0)
+				return null;
+
+			return new SpellProc
+			{
+				SpellId = spellId,
+				SelfSpellId = self == 0 ? null : self,
+				TargetSpellId = target == 0 ? null : target,
+				Trigger = element.Value(117) ?? 0,
+				Flags = element.Value(73) ?? 0,
+				ProcsPerMinute = (int)(element.Value(237) ?? 0),
+				Getting = element.Value(66) == 1,
+				RequiredFeatId = required,
+				ExcludedFeatId = excluded
+			};
+		}
+
+		// The no-operand subject selector every feat-gated AddProc opens with (docs/re/criteria-grammar.md); it pushes
+		// nothing, so it does not change what the gates test.
+		private const uint ProcSubjectSelector = 100;
 	}
 }

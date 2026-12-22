@@ -15,7 +15,7 @@ recomputing the hash over candidates derived from our member name (± `_c`/`_t`,
 so a filled cell is a self-contained proof: `BKDR-31(name) == id`. This holds without parsing any
 external doc; the enum + the hash function are the whole source.
 
-- **83** ids: client type name recovered + BKDR-31-verified.
+- **85** ids: client type name recovered + BKDR-31-verified.
 
 | Type id | Recovered client name | Our enum name | Note |
 |---------|-----------------------|---------------|------|
@@ -70,6 +70,7 @@ external doc; the enum + the hash function are the whole source.
 | `0x80138D7B` | `QuestRewardSelectionIIR_c` ✓ | `QuestRewardSelectionIIR` | QuestRewardSelectionIIR_c - c2s: the reward the player picked |
 | `0x864CFEF8` | `CharInPlayIIR_t` ✓ | `CharInPlayIIR` | CharInPlayIIR_t  (x74) - "ReadyForPlayScreen" |
 | `0x8A01E5A1` | `HateListUpdateIIR` ✓ | `HateListUpdateIIR` | HateListUpdateIIR  (x61) |
+| `0x8ACD1AC8` | `LootCharNeedGreedUpdateIIR_c` ✓ | `LootCharNeedGreedUpdateIIR` | LootCharNeedGreedUpdateIIR_c - one line of a group need/greed round (built by LootCharNeedGreedUpdateCodec) |
 | `0x8BB2799C` | `QuestRewardNotifyIIR_c` ✓ | `QuestRewardNotifyIIR` | QuestRewardNotifyIIR_c - s2c: the quest reward window (granted items + choose-one options), and its confirm |
 | `0x8D5A8B6B` | `FormatFeedbackIIR_t` ✓ | `FormatFeedbackIIR` | FormatFeedbackIIR_t  (x68) |
 | `0x9062D559` | `TradeskillReplyIIR_c` ✓ | `TradeskillReplyIIR` | TradeskillReplyIIR_c - the recipe-book list (reply to TradeskillRequestIIR 0x06B9CD94) |
@@ -94,6 +95,7 @@ external doc; the enum + the hash function are the whole source.
 | `0xE0B51102` | `ChatTextIIR_t` ✓ | `ChatTextIIR` | ChatTextIIR_t  (x1) |
 | `0xE4FF0C85` | `RemoveFromGroupIIR_c` ✓ | `RemoveFromGroupIIR` | RemoveFromGroupIIR_c  (x8) - a member left/was kicked; the AddToGroupIIR complement |
 | `0xE7F4F8F8` | `SimpleDynelVisualChangeIIR_c` ✓ | `SimpleDynelVisualChangeIIR` | SimpleDynelVisualChangeIIR_c  (x548) |
+| `0xE9EB9694` | `LootSpecialLootUpdateIIR_c` ✓ | `LootSpecialLootUpdateIIR` | LootSpecialLootUpdateIIR_c - a group bag's reserved slots and their owners |
 | `0xE9F24184` | `StatDamageIIR_t` ✓ | `StatDamageIIR` | StatDamageIIR_t  (x450) |
 | `0xEE4AA85C` | `FanaticCommandIIR_t` ✓ | `FanaticCommandIIR` |  |
 | `0xF096251E` | `LootBagFullUpdateIIR_c` ✓ | `LootBagFullUpdateIIR` | LootBagFullUpdateIIR_c  (x102) - loot bag (NOT the player bag) |

@@ -443,6 +443,32 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     An NPC struck down by no player - a creature's spell killed it - dies for everyone who can see it: it drops
+		///     its target, freezes in the death pose and plays its death behaviour, the three records a player's kill
+		///     sends (CombatService.OnNpcKilled). The Dragon Cultists the Black Dragon's flames kill carry exactly these
+		///     [V2: the Tarantia world boss capture, frame 50021].
+		/// </summary>
+		public async Task BroadcastNpcDeath(WorldEntity npc)
+		{
+			ArgumentNullException.ThrowIfNull(npc);
+			byte[][] records =
+			[
+				LookAtCodec.Build(LookAts.DropTarget(npc.Handle)),
+				MoveTaskCodec.Build(DeathSequence.Pose(npc.Handle, npc.Position)),
+				BehaviorControlCenterCodec.Build(DeathSequence.Bcc(npc.Handle, npc.DeathBehaviorId, ++npc.AttackSwingCounter, npc.DeathActivationTime))
+			];
+
+			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client == null || !viewer.Knowledge.Known.Contains(npc.Handle))
+					continue;
+
+				foreach (var record in records)
+					await WorldIir.Send(viewer.Client, record);
+			}
+		}
+
+		/// <summary>
 		///     The companion-follow step, in the shape retail sends it: a mode-04 list whose second child binds the task
 		///     to the leader, rather than the bare path <see cref="BroadcastNpcMove" /> sends for a chase.
 		/// </summary>
@@ -927,10 +953,7 @@ namespace Faolan.GameServer.World
 			var body = NpcSpawnBuilder.BuildFromType(npcType, handle, player.Position, player.Rotation, _sim.World.ZoneForEntity(player).PlayfieldToken);
 
 			var level = npcType.StatCore?.Level ?? 0;
-			var maxHealth = level > 0
-				? CombatResolver.NpcMaxHealthForLevel(level)
-				: 1;
-			var vitals = EntityVitals.ForNpcType(maxHealth, npcType.StatCore);
+			var vitals = EntityVitals.ForNpcType(EntityVitals.TypeMaxHealth(npcType.StatCore), npcType.StatCore);
 			var entity = WorldEntity.ForNpc(handle, player.MapId, player.Position, player.Rotation, npcType.Name, vitals, npcType.TemplateId);
 			entity.RangedAttacker = NpcWeapon.IsRanged(npcType.Equipment); // the combat kit comes from the type: a pet has no placement row
 			var petBody = NpcBodies.Of(npcType);
@@ -1052,6 +1075,55 @@ namespace Faolan.GameServer.World
 
 			return MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.Position,
 				MoveTaskNodes.PatrolTimed(path, npc.Route.RouteSpeed, npc.Position, seconds, seconds)));
+		}
+
+		/// <summary>
+		///     Puts a quest cutscene's scene-only actor into the world for the scene's player: built from its type at the
+		///     scene's spot and facing, with no placement, and held by the scene (<see cref="WorldEntity.InScene" />) from
+		///     the start. Null when the player has left the world or the type has no stat core to build from.
+		/// </summary>
+		/// <remarks>
+		///     Sent straight to the player rather than left to the next interest pass, because the scene's next records
+		///     (a behaviour, the script message naming it) go out in the same beat and are <c>Known</c>-gated: retail sends
+		///     Strom's spawn, his BccAction and his StatUpdate in one frame (Visions, f86067). Nobody else is handed it: an
+		///     actor in a scene is visible only to a viewer who already has it.
+		/// </remarks>
+		public async Task<WorldEntity?> SpawnSceneActor(INetworkClient client, uint npcTemplateId, Vector3 position, Quaternion facing)
+		{
+			if (_sim.PlayerWorldEntity(client) is not { } player)
+				return null;
+
+			var npcType = await _database.GetNpcByTemplateId(npcTemplateId);
+			if (npcType?.StatCore == null)
+			{
+				_logger.LogWarning("Cutscene: actor type {Type} has no stat core to spawn from.", npcTemplateId);
+				return null;
+			}
+
+			var zone = _sim.World.ZoneForEntity(player);
+			var handle = _handles.Next();
+			var entity = WorldEntity.ForNpc(handle, player.MapId, position, facing, npcType.Name, EntityVitals.ForNpcType(EntityVitals.TypeMaxHealth(npcType.StatCore), npcType.StatCore),
+				npcType.TemplateId);
+			entity.InstanceId = player.InstanceId; // the player's instance - see SpawnPetForPlayer
+			entity.Level = npcType.StatCore.Level ?? 0;
+			entity.SpawnBody = NpcSpawnBuilder.BuildFromType(npcType, handle, position, facing, zone.PlayfieldToken);
+			entity.Route.NoRespawn = true;
+			entity.InScene = true;
+			entity.RestartBehaviorPhases();
+
+			zone.Add(entity);
+			if (player.Knowledge.Known.Add(handle))
+				await _broadcaster.SendWorldSpawn(client, entity);
+
+			_logger.LogInformation("Cutscene: spawned actor {Type} 0x{Handle:X8} for {Player}.", npcType.Name, handle, player.Name);
+			return entity;
+		}
+
+		/// <summary>A scene-only actor leaves the world: quit for everyone who has it, and gone from the zone.</summary>
+		public async Task RemoveSceneActor(WorldEntity actor)
+		{
+			await _broadcaster.BroadcastEntityDespawn(actor);
+			_sim.World.Remove(actor);
 		}
 	}
 }

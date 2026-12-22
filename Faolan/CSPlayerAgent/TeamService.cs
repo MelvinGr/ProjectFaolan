@@ -343,12 +343,19 @@ namespace Faolan.CSPlayerAgent
 			}
 		}
 
+		/// <summary>The team's loot settings, or null for an unknown team.</summary>
+		public TeamSettings? SettingsOf(uint teamId)
+		{
+			return _teams.TryGetValue(teamId, out var team)
+				? team.Settings
+				: null;
+		}
+
 		// 0x2006 TeamSetLootOption(int i_eLootMode, bool i_bUseNeedGreed, int i_nNewLootThreshold): the leader changes
 		// how the group splits loot. Body is [u32 mode][u8 needGreed][u32 threshold] - 9 bytes, matching the captured
 		// `00000000 01 00000002` (free-for-all, need/greed on, threshold 2) - and the s2c
 		// DispatchTeamLootOptionChanged carries the same three fields, so the change echoes back unchanged to every
-		// member. Held on the live team only: nothing reads it yet (the server does not arbitrate loot rolls), so
-		// persisting it would be storing a setting no code consults. Needs in-client verification of the echo.
+		// member. Held on the live team, where GroupLootService reads it for every bag the group earns.
 		public async Task<bool> SetLootOption(uint leaderId, uint lootMode, bool useNeedGreed, uint lootThreshold)
 		{
 			if (TeamOf(leaderId) is not { } teamId || !_teams.TryGetValue(teamId, out var team))

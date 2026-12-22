@@ -244,7 +244,7 @@ lookup. `--report rdb-tweaks --report-arg <substring>` filters by name.
 |---|---:|---|
 | `TWK_*` / `TKW_*` | 96 | the combat/regen/spell constants the sections above document |
 | `Camera_*` | 31 | the third-person camera's path, zoom and tilt |
-| `PvP_MonthlyFestival_*`, `WorldBoss_Spawn*` | 66 | event SCHEDULING slots — a spawn day/week per boss, all `0` on this sheet |
+| `PvP_MonthlyFestival_*`, `WorldBoss_Spawn*` | 66 | event SCHEDULING slots — a spawn day/week per boss, all `0` on this sheet but `WorldBoss_SpawnWeek_Boss_3` (4); `WorldBoss_SpawnController` 1 |
 | `Onslaught_*` | 8 | the Onslaught wave scaling — `BarTargetBase` 30, `BarTargetPerLevel` 2, HP/damage per-wave scalars 1.0185 (boss 1.04 / 1.025) |
 | `Combat_Pv[EP]{n}ShieldBonus` | 8 | the directional-shield bonus per difficulty tier: PvE `+0.2 / 0 / −0.33 / −0.66`, PvP `+0.2 / 0 / −0.15 / −0.3` |
 | `AlternateAdvancement_*` | 6 | `XPCap` 1,000,000, the three unused-token caps at 100 each, `PvPModifier` 5, `SpecificTokensAwarded` 3, `GenericTokensAwarded` 1 |

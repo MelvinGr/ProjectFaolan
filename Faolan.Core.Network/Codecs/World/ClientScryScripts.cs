@@ -1,3 +1,6 @@
+using System;
+using Faolan.Core.Extensions;
+
 namespace Faolan.Core.Network.Codecs.World
 {
 	/// <summary>
@@ -20,6 +23,21 @@ namespace Faolan.Core.Network.Codecs.World
 		public static GameActionData Start(uint scriptId, uint instance)
 		{
 			return new GameActionData(StartTypeId, instance, 0, [scriptId]);
+		}
+
+		/// <summary>
+		///     The <c>ScriptID</c> of a captured start action, read from its <see cref="GameActionListIIR.ActionTail" />: the
+		///     0x2d6 and 0x2f2 words, the 0x2f5 seed, then the key list, whose only key is <c>ScriptID</c>. Retail's tail runs
+		///     on past it (five zero bytes in both captured starts), which the key list does not account for, so the read stops
+		///     at the key.
+		/// </summary>
+		public static uint ReadScriptId(in ReadOnlySpan<byte> actionTail)
+		{
+			var r = new SpanReader(actionTail, nameof(ClientScryScripts));
+			r.ExpectU32Be(0, "fixed int 0x2d6");
+			r.ExpectU32Be(1, "fixed int 0x2f2");
+			r.ReadU32Be(); // the 0x2f5 seed
+			return r.ReadU32Be();
 		}
 	}
 }

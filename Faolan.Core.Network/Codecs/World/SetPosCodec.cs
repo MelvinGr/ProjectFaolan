@@ -10,9 +10,17 @@ namespace Faolan.Core.Network.Codecs.World
 	// (FUN_00a33770; the client finite-checks the pos & rot).
 	//
 	// The u32 length prefix belongs to the sender - WorldIir.Send writes it.
+	//
+	// The entity is a character, except in a c2s form that names none (class and handle both 0). One level-80 capture
+	// carries 358 of them over five minutes, all at y = 0 and 351 at one spot, after 226 bodies with the same tail under
+	// a zero IIR type. Retail does not move the player on them (its own s2c SetPos keeps placing the player elsewhere),
+	// so the server leaves them unrouted (the listener's unhandled-subopcode log).
 	public static class SetPosCodec
 	{
 		public const uint Opcode = (uint)IirTypes.SetPosIIR;
+
+		/// <summary>The entity class and handle of the c2s form, which names no entity.</summary>
+		public const uint NoEntity = 0;
 
 		// Canonical - the only method here that writes bytes.
 		public static byte[] Build(SetPosIIR value)
@@ -39,19 +47,20 @@ namespace Faolan.Core.Network.Codecs.World
 		internal static SetPosIIR Read(ref SpanReader r)
 		{
 			r.ExpectU32Be(Opcode, "SetPosIIR subop");
-			r.ExpectU32Be(EntityClass.Character, "entity class");
-			var handle = r.ReadU32Be();
+			var entityClass = r.PeekU32Be() == NoEntity ? r.ExpectU32Be(NoEntity, "entity class") : r.ExpectU32Be(EntityClass.Character, "entity class");
+			var handle = entityClass == NoEntity ? r.ExpectU32Be(NoEntity, "entity handle") : r.ReadU32Be();
 			var env = r.ReadU8();
 			var position = r.ReadVector3Be();
 			var rotation = r.ReadQuaternionBe();
-			return new SetPosIIR(handle, env, position, rotation, r.ReadU8());
+			return new SetPosIIR(handle, env, position, rotation, r.ReadU8(), entityClass);
 		}
 
 		internal static void Write(FaolanStream s, SetPosIIR v)
 		{
-			s.WriteUInt32(Opcode).WriteUInt32(EntityClass.Character).WriteUInt32(v.Handle).WriteByte(v.Env).WriteVector3(v.Position).WriteQuaternion(v.Rotation).WriteByte(v.Flag);
+			s.WriteUInt32(Opcode).WriteUInt32(v.EntityClass).WriteUInt32(v.Handle).WriteByte(v.Env).WriteVector3(v.Position).WriteQuaternion(v.Rotation).WriteByte(v.Flag);
 		}
 	}
 
-	public sealed record SetPosIIR(uint Handle, byte Env, Vector3 Position, Quaternion Rotation, byte Flag);
+	/// <param name="EntityClass">The entity's class: the character class, or <see cref="SetPosCodec.NoEntity" /> in the c2s form.</param>
+	public sealed record SetPosIIR(uint Handle, byte Env, Vector3 Position, Quaternion Rotation, byte Flag, uint EntityClass = EntityClass.Character);
 }

@@ -4,6 +4,8 @@ using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
+using Faolan.Core.Rdb.Assets;
 using Faolan.Core.Extensions;
 using Faolan.Web.Services;
 using Microsoft.AspNetCore.Components;
@@ -19,10 +21,10 @@ namespace Faolan.Web.Components.Pages
 		private const int InvPageSize = 24;
 		private static readonly string[] InvTabs = ["Normal", "Quest", "Resources"];
 
-		// Paper-doll equipment slots, arranged around the character preview in the AoC layout: Head centred above and
-		// Legs centred below, with armour columns flanking and a weapon/utility bar across the bottom.
-		private static readonly string[] LeftSlots = ["Neck", "Shoulder", "Cloak", "Chest", "Wrist"];
-		private static readonly string[] RightSlots = ["Hands", "Belt", "Boots", "Ring L", "Ring R"];
+		// Paper-doll equipment slots in the game's equipment window order: head above the figure, boots below, these two
+		// columns either side, and the weapon/utility bar across the bottom.
+		private static readonly string[] LeftSlots = ["Cloak", "Wrist", "Ring L", "Belt", "Legs"];
+		private static readonly string[] RightSlots = ["Neck", "Shoulder", "Hands", "Ring R", "Chest"];
 		private static readonly string[] WeaponSlots = ["Main Hand", "Off Hand", "Ranged", "Tokens", "Bag"];
 
 		// Which equipment slots are hidden from the 3D render (the per-slot paper-doll toggle). The animation
@@ -33,15 +35,19 @@ namespace Faolan.Web.Components.Pages
 		// --- Appearance editor (floating window) -------------------------------------------------------------
 		// The pickable resources (loaded once) + the live edit state seeded from the character on select. Body
 		// morphs are the decoded signed slider values (the unit CharacterBody stores / BodyMorphDeformer takes);
-		// _eHead is editor-2x units. Preview is a strict ad-hoc build (no fallback) - _editError shows why it failed.
+		// _eHead is the head monsterdataid, as CharacterBody stores it. Preview is a strict ad-hoc build (no fallback) - _editError shows why it failed.
 		private CharacterModelService.AppearanceOptions? _appOptions;
 		private Character? _selected;
 		private IJSObjectReference? _module;
+		private IJSObjectReference? _weapons;
+		private bool _weaponsDrawn;
 		private IReadOnlyDictionary<string, ItemInfo> _equipment = new Dictionary<string, ItemInfo>();
 		private IReadOnlyList<(ItemInfo Info, string Tab)> _inventory = [];
 		private IReadOnlyList<(string Name, byte Level, float Range, float SplashDamage)> _spells = [];
 
 		private List<Character>? _characters;
+		private List<Character>? _searchResults;
+		private string _search = "";
 		private bool _ownsSelected;
 		private bool _refreshThumbs;
 		private int _eArm, _eChest, _eBosom, _eStomach, _eArse, _eThigh, _eLeg;
@@ -80,12 +86,19 @@ namespace Faolan.Web.Components.Pages
 				if (firstRender)
 				{
 					_module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
+					_weapons = await JS.InvokeAsync<IJSObjectReference>("import", "./js/weapons.js");
 					await _module.InvokeVoidAsync("initItemTooltips");
 
-					// Deep-link: ?char=<id> auto-loads that character once the viewer module is ready.
-					if (CharId is { } id && _characters?.FirstOrDefault(c => c.Id == id) is { } c)
+					// Deep-link: ?char=<id> auto-loads that character once the viewer module is ready - any character, so
+					// a player can share a link to theirs.
+					if (CharId is { } id && (_characters?.FirstOrDefault(c => c.Id == id) ?? await FindCharacter((uint)id)) is { } c)
 						await Select(c);
 				}
+
+				// Every render: a re-render puts the Pose/Edit windows' own anchors back, so they are placed on the stage
+				// again (a window the player dragged keeps its place).
+				if (_module != null)
+					await _module.InvokeVoidAsync("placeStageWindows", "pose-window", "edit-window");
 
 				// After an inventory page flip the new slots exist in the DOM — (re)render their item thumbnails.
 				if (_refreshThumbs && _module != null)
@@ -121,6 +134,51 @@ namespace Faolan.Web.Components.Pages
 			_characters = (await query.ToListAsync()).OrderBy(c => c.CreationDate).ToList();
 		}
 
+		/// <summary>The most characters one search lists.</summary>
+		private const int SearchLimit = 25;
+
+		/// <summary>
+		///     Lists the characters whose name contains the search text (SQLite's LIKE: case-insensitive for ASCII),
+		///     exact and leading matches first. Two characters minimum, so one keystroke does not list the realm.
+		/// </summary>
+		/// <remarks>
+		///     The ranking runs in the query, before the limit, so an exact name is never among the rows left unfetched.
+		///     It runs on every keystroke: a reply for text the box no longer holds is dropped, so a slow earlier query
+		///     cannot replace a newer one's results.
+		/// </remarks>
+		private async Task Search()
+		{
+			var text = _search.Trim();
+			if (text.Length < 2)
+			{
+				_searchResults = null;
+				return;
+			}
+
+			var escaped = text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+			var contains = "%" + escaped + "%";
+			var leading = escaped + "%";
+			await using var db = await DbFactory.CreateDbContextAsync();
+			var found = await db.Characters.AsNoTracking()
+				.Where(c => c.Name != null && c.Name != "" && EF.Functions.Like(c.Name, contains, @"\"))
+				.OrderBy(c => EF.Functions.Like(c.Name!, escaped, @"\")
+					? 0
+					: EF.Functions.Like(c.Name!, leading, @"\")
+						? 1
+						: 2)
+				.ThenBy(c => c.Name!.ToLower())
+				.Take(SearchLimit)
+				.ToListAsync();
+			if (_search.Trim() == text)
+				_searchResults = found;
+		}
+
+		private async Task<Character?> FindCharacter(uint id)
+		{
+			await using var db = await DbFactory.CreateDbContextAsync();
+			return await db.Characters.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id && c.Name != null && c.Name != "");
+		}
+
 		private string BuildPreviewUrl()
 		{
 			var tex = new[] { _eHairColor, _eEyes, _eSkin, _eBodyTat, _eFaceTat }.Where(s => !string.IsNullOrEmpty(s));
@@ -153,7 +211,7 @@ namespace Faolan.Web.Components.Pages
 			_eArse = (int)a.Arse;
 			_eThigh = (int)a.Thigh;
 			_eLeg = (int)a.Leg;
-			_eHead = a.HeadMesh / 2; // stored HeadMesh is editor-2x; the editor works in head monsterdataid units
+			_eHead = a.HeadMesh;
 			_eHairStyle = a.HairStyle;
 			_eHairColor = a.HairColor;
 			_eEyes = a.Eyes;
@@ -257,6 +315,9 @@ namespace Faolan.Web.Components.Pages
 				try
 				{
 					await _module.InvokeVoidAsync("show", "char-canvas", url, keepCamera);
+					// The held weapons hang from the rig's bones, so they go on after each (re)build of the model.
+					if (_weapons != null)
+						await _weapons.InvokeAsync<int>("attachWeapons", "char-canvas", _selected.Id, _weaponsDrawn, _hiddenSlots.ToArray());
 				}
 				catch (JSDisconnectedException)
 				{
@@ -281,12 +342,12 @@ namespace Faolan.Web.Components.Pages
 		// Persist the current edit state to the character (direct server-side service call - no open write endpoint).
 		private void SaveEdit()
 		{
-			if (_selected == null)
+			// The Save button is only rendered for the owner; this keeps the rule even for an event the page did not offer.
+			if (_selected == null || !_ownsSelected)
 				return;
 
 			var refs = new[] { _eHairStyle, _eHairColor, _eEyes, _eSkin, _eBodyTat, _eFaceTat }.Where(s => !string.IsNullOrEmpty(s)).ToList();
-			// Persist HeadMesh in the stored editor-2x units (the editor works in monsterdataid = HeadMesh/2).
-			var spec = new CharacterModelService.AppearanceSpec(_eArm, _eChest, _eBosom, _eStomach, _eArse, _eThigh, _eLeg, _eHead * 2, refs);
+			var spec = new CharacterModelService.AppearanceSpec(_eArm, _eChest, _eBosom, _eStomach, _eArse, _eThigh, _eLeg, _eHead, refs);
 			_editStatus = Models.SaveAppearance(_selected.Id, spec)
 				? "saved ✓"
 				: "save failed";
@@ -297,8 +358,15 @@ namespace Faolan.Web.Components.Pages
 			_selected = c;
 			_ownsSelected = _accountId is { } aid && c.AccountId == aid;
 			_hiddenSlots.Clear();
+			// Start from what the player hides in game: the helmet and cloak hide switches of their vanity mask.
+			if ((c.VanityShownMask & (1u << Character.VanityFilterHideHelmetSlot)) != 0)
+				_hiddenSlots.Add("Head");
+			if ((c.VanityShownMask & (1u << Character.VanityFilterHideCloakSlot)) != 0)
+				_hiddenSlots.Add("Cloak");
 			_equipment = Models.Equipment(c.Id);
-			_inventory = Models.Inventory(c.Id);
+			_inventory = _ownsSelected
+				? Models.Inventory(c.Id)
+				: [];
 			// Open on the first tab that actually has items (most characters only carry Normal).
 			_invTab = InvTabs.FirstOrDefault(t => _inventory.Any(i => i.Tab == t)) ?? "Normal";
 			_invPage = 0;
@@ -312,13 +380,29 @@ namespace Faolan.Web.Components.Pages
 					// Build the per-joint pose sliders + the authentic-animation dropdown (in the floating pose Window; the
 					// Window components self-register their own drag), then render a 3D thumbnail into each equipped slot.
 					await _module.InvokeVoidAsync("buildPoseControls", "char-canvas", "pose-controls");
-					await _module.InvokeVoidAsync("buildAnimationControls", "char-canvas", "anim-select");
+					// A character stands in its own sex's idle, from that sex's clip set.
+					var female = _selected.Sex == Sex.Female;
+					await _module.InvokeVoidAsync("buildAnimationControls", "char-canvas", "anim-select", AnimationCatalog.PlayerSkeleton(female), AnimationCatalog.PlayerIdle(female));
 					await _module.InvokeVoidAsync("populateItemThumbs");
 				}
 				catch (JSDisconnectedException)
 				{
 					// The circuit is gone: there is no page left to build the controls on.
 				}
+			}
+		}
+
+		private async Task ToggleWeaponsDrawn()
+		{
+			_weaponsDrawn = !_weaponsDrawn;
+			try
+			{
+				if (_weapons != null)
+					await _weapons.InvokeVoidAsync("setWeaponsDrawn", "char-canvas", _weaponsDrawn);
+			}
+			catch (JSDisconnectedException)
+			{
+				// The circuit is gone: there is no page left to move the weapons on.
 			}
 		}
 

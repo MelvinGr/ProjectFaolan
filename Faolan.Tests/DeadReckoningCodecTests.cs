@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.World;
 using Xunit;
 
@@ -16,6 +17,9 @@ namespace Faolan.Tests
 
 		// bit4-clear form (flag1 0x0e): a full post-position move vector instead of the collapsed facing float.
 		private const string CharDcMoveFullVector = "000000354517aa810000c350110099bd010e43b276e942a67267440c673bbd64ec683f469d8f3d8ebf563f1fe3d6003f8000004071ba5c0000";
+
+		// The c2s form names no entity (class and handle 0): a level-80 capture's client asking for (321.64, 0, 185.24).
+		private const string SetPosNoEntityBody = "0000002a04b80b2400000000000000000143a0d1770000000043393e960000000000000000000000003f80000000";
 
 		private const string SetPosBody = "0000002a04b80b240000c3500000aaf10044695fb0431f3d0444334865000000003e7b30d300000000bf782da300";
 
@@ -81,6 +85,27 @@ namespace Faolan.Tests
 		{
 			var p = SetPosCodec.Parse(Record(SetPosBody));
 			Assert.Equal(SetPosBody[8..], Convert.ToHexStringLower(SetPosCodec.Build(p)));
+		}
+
+		[Fact]
+		public void SetPos_TheC2sFormWithNoEntity_RoundTripsByteExact()
+		{
+			var p = SetPosCodec.Parse(Record(SetPosNoEntityBody));
+			Assert.Equal(SetPosCodec.NoEntity, p.EntityClass);
+			Assert.Equal(0u, p.Handle);
+			Assert.Equal(321.64f, p.Position.X, 2);
+			Assert.Equal(0f, p.Position.Y);
+			Assert.Equal(Quaternion.Identity, p.Rotation);
+			Assert.Equal(SetPosNoEntityBody[8..], Convert.ToHexStringLower(SetPosCodec.Build(p)));
+		}
+
+		// Only an empty entity drops the class: a zero class with a live handle is not a form the wire carries.
+		[Fact]
+		public void SetPos_AZeroClassWithAHandle_IsRefused()
+		{
+			var body = Record(SetPosNoEntityBody);
+			body[11] = 0x01;
+			Assert.Throws<CodecParseException>(() => SetPosCodec.Parse(body));
 		}
 
 		[Fact]

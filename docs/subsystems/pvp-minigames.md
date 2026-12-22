@@ -97,10 +97,28 @@ the login snapshot carries as stats `0x290` / `0x292` (`Character.PvpKills` / `P
 and the match's own kill credit, which is what can end the match on its score limit.
 
 **Open-world PvP follows the realm type and the playfield's ruleset** (`PvpZoneRules`). On a PvP realm (`PvP`,
-`PvP2`, `PvPByFaction`) a player may fight another player anywhere except on a no-PvP playfield, and never a groupmate.
-Nobody attacks out of a no-PvP playfield either. On any other realm only minigame opponents may fight. A refused swing
-is answered as an air swing (`CombatService.SwingTarget`): a reply naming the player would empty their bar on every
-client while the server, refusing the damage, kept them full, so they would neither die nor regenerate.
+`PvP2`, `PvPByFaction`) a player may fight another player anywhere except on a no-PvP playfield, and never a groupmate
+or a player still under Shield of the Risen. Nobody attacks out of a no-PvP playfield either. On any other realm only
+minigame opponents may fight. A refused swing is answered as an air swing (`CombatService.SwingTarget`): a reply
+naming the player would empty their bar on every client while the server, refusing the damage, kept them full, so they
+would neither die nor regenerate.
+
+There is no safe radius around a respawn pad. The protection after a respawn is Shield of the Risen, which retail
+applies at the respawn and ends 22 s later (`BuffService.ShieldGraceSeconds`) or on the player's first attack. After
+the level 5-10 Bear Shaman's White Sands PvP death the player stood 6 to 21 m from the pad and the shield ended 22.2 s
+after the respawn, on the timer; the client's tweak table holds no pad radius either.
+
+The shield does not change a player's name colour. The client draws another player red (target action 12 or 13, the
+client's target-action function at `0x1104080`) only when its C.A.R.S. rules allow the hostile select (action 1). Those rules are
+client data (RDB 1010216, the merged file 142683), and none of the player hostile-select rules tests a buff: the only
+values they name are the states 19 and 63 (charmed, drunk) and the stats 33, 89 and 112. So a shielded player is drawn
+exactly as an unshielded one, and the protection is the server's refusal alone.
+
+A PvP death puts the victim's resurrect window into wave mode, as retail does: the client signs up for the next
+respawn wave (`SignUpForWaveRespawn`) and asks for the time left (`RequestWaveRespawnTimerUpdate`, answered by
+`WaveRespawnTimerCodec`), and the server revives everyone signed up on each wave boundary
+(`PlayerDeathService.WavePeriodSeconds`, 15 s, the client's `WaveRespawnTime` tweak) at the spot they chose, then
+applies Shield of the Risen.
 
 A playfield's ruleset is the word `PlayfieldFIIR` carries (`Map.PlayfieldFieldC`), which the client looks up in its
 ruleset table, RDB 1000510 (decoded in [`../rdb/client-data-tables.md`](../rdb/client-data-tables.md)). Retail sends

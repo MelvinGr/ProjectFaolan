@@ -277,6 +277,8 @@ we've seen_, and names the gaps). Regenerate with
 
 - ✅ **Wireshark dissector** — full Conan-protocol decoding for capture analysis
 - ✅ **Client launcher** — drives the game client unattended, straight into the world
+- ✅ **Player launcher** — `PlayFaolan.exe`, one native exe a player drops into their Steam install to play on a
+  Faolan server, leaving the install untouched for retail ([docs](docs/tooling/play-faolan.md))
 - ✅ **Content-CDN mirror** — serves the client's streamed assets so it loads cleanly offline
 - ✅ **In-process MCP server** — live database + session inspection for tooling
 - ✅ **Client debug channels** — switches on the retail client's own logging, so it reports every stat it applies
@@ -404,6 +406,9 @@ account starts without one. To give it one:
   ```sh
   dotnet run --project Faolan.Web
   ```
+
+  Accounts can carry an email address (at `/register` or on `/account`), which `/forgot` mails a reset link to once
+  `Smtp` and `Web:PublicUrl` are configured. To put the site on a public URL, see `docs/tooling/web-hosting.md`.
 
 - **Password checking** works like this:
   1. Generate a keypair with the command below.
@@ -580,6 +585,8 @@ catalog's — `--help` on any of the executables lists the same values for the s
 | `Mcp` `{ Enabled, Port }` | the in-process MCP endpoint the game server hosts: off by default, port 7099 |
 | `Cdn` `{ Store, ListenAddress, ListenPort, PublicAddress }` | the `Faolan.Web.Content` mirror's store dir + the interface it binds; `PublicAddress` is the address written into the patch config it serves back — **required by the mirror**, which will not start without it, since it is not the bind address and cannot be derived — **and the address every mirror CLIENT dials** — the importer's on-demand RDB fetches and `Faolan.Web`'s viewer, so a mirror on another box is this one key |
 | `Log` `{ File, PacketBytes }` | log-file path; whether packet log lines include the raw byte dump |
+| `Smtp` `{ Host, Port, StartTls, UserName, Password, From }` | the mail server `Faolan.Web` sends password-reset links through (default port 587 with STARTTLS). Mail also needs `Web:PublicUrl`. Without both, no mail is sent: only staff can hand out a reset link, from the account's admin page. Keep `Password` in `faolan.user.json` or the environment |
+| `Web` `{ PublicUrl, ForwardedHeaders, KeysDir }` | hosting `Faolan.Web` for the public: the URL reset links point at (required for reset mail), trusting `X-Forwarded-*` from a proxy on this machine, and where the cookie and reset-link signing keys are kept. See `docs/tooling/web-hosting.md` |
 | `Account` `{ Premium, PremiumCharSlots, FreeCharSlots }` | subscription state advertised to every account in the character list (default: premium, 10 slots / 4 free) |
 
 **One name per setting, whatever the input method.** A key is spelled the same in `faolan.json`, in the
@@ -620,6 +627,17 @@ dotnet run --project Faolan.ClientLauncher -- --console --patch-universeaddr -u 
 
 See `docs/tooling/client-launcher.md` for the full flag set and the loopback-capture testing workflow.
 
+For players, `Faolan.Play` builds `PlayFaolan.exe`: a single native exe that goes into the player's Steam Age of
+Conan folder and starts the game against your server without editing the install, so Steam still plays retail.
+Build it with your server's address and hand it out:
+
+```powershell
+dotnet publish Faolan.Play -c Release -r win-x64 -p:PlayFaolanServer=play.example.org:7010 -o publish
+```
+
+Add `-p:PlayFaolanLoginKey=<public key>` when the server sets `Server:PrivateKey`, so players' passwords are checked.
+See `docs/tooling/play-faolan.md` for how it works and what the publish needs.
+
 ## Rebuild the game database
 
 `faolan.sql` is the game data the repository ships; the server builds `faolan.db` from it on first start. To rebuild
@@ -654,6 +672,7 @@ dotnet run --project Faolan.Importer -- --report terrain-export   # one <mapId>.
 | `Faolan.Importer/`       | CLI that (re)builds `faolan.db` from packet captures + the client RDB.                                                                                                                 |
 | `Faolan.Mcp/`            | The in-process MCP endpoint the server hosts when `Mcp:Enabled` is set: DB queries, live-session inspection and GM commands for tooling. A library, not an executable. |
 | `Faolan.ClientLauncher/` | Launches the game client unattended (patcher stand-in).                                                                                                                                |
+| `Faolan.Play/`           | `PlayFaolan.exe`, the player launcher: runs a Steam install's client against a Faolan server without editing the install.                                                              |
 | `Faolan.Web.Content/`    | Store-and-forward proxy for the client's content CDN (fixes the loading hang).                                                                                                         |
 | `Faolan.Wireshark/`      | A Wireshark/tshark C plugin that fully dissects the Conan protocol (the canonical capture tool).                                                                                       |
 | `Faolan.Web/`            | Blazor web app: public character/equipment 3D viewer + armory, plus admin/GM tools (live map radar, GM console, ban, mail) for GameMaster accounts, and for Administrators also account types, GM masks and three content editors — a generic `faolan.db` one plus purpose-built quest and spell screens. |

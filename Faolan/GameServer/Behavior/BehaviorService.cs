@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Faolan.Core;
 using Faolan.Core.Constants;
@@ -10,9 +11,11 @@ using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Economy;
+using Faolan.Core.Network.Codecs.Text;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Faolan.Core.Network.Server.ChatServer;
+using Faolan.Core.Progression;
 using Faolan.Core.Protobuf;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.Dialogue;
@@ -66,13 +69,17 @@ namespace Faolan.GameServer.Behavior
 		/// </summary>
 		private const ushort CompletionReportForm = 0x0002;
 
+		// An NPC whose use plays a client scene rather than opening a dialogue (NpcUseSceneCatalog).
+		private readonly QuestGoalSceneService _goalScenes;
+
 		public BehaviorService(IChatServerDispatcher agentServerDispatcher, WorldBroadcaster broadcaster, BuffService buffs, CastService cast, CombatService combat,
 			ComboFinisher comboFinisher, ComboService combos, ConversationService conversation, EconomyOutbound economyOutbound,
 			EquipmentService equipment, ItemUseService itemUse, LootService loot, MountService mounts,
 			QuestProgressionService questProgression, ShopService shop, StanceService stances, WorldSimulation simulation, TeleportService teleport, TradeService trade,
 			TradepostService tradepost, TradeskillService tradeskill, TravelOutbound travelOutbound, VistaService vista, WorldObjectService worldObjects,
-			ILogger logger, IDatabaseRepository database)
+			ILogger logger, IDatabaseRepository database, QuestGoalSceneService goalScenes)
 		{
+			_goalScenes = goalScenes;
 			_stances = stances;
 			_agentServerDispatcher = agentServerDispatcher;
 			_broadcaster = broadcaster;
@@ -131,21 +138,20 @@ namespace Faolan.GameServer.Behavior
 
 			if (actionType == BehaviorId.SwapAlternateEquipmentCommand)
 			{
-				// SwitchWeaponsButton is the weapon-set switch (it toggles the two swappable loadouts), not a
-				// draw/sheathe: in the armed-and-unarmed capture a character wearing both sets presses it three times and
-				// the newly-active weapon main slot alternates 6->20->6. Echo-ack to self, toggle + persist the active
-				// set, then relay the swap behavior to nearby viewers so they re-render the drawn weapons (the
-				// cross-player render channel is the BCC command replication, Ghidra FUN_005e1c70 - the same path the
-				// combat swing/cast relay below uses; the SetItemStat retail also sends is owner-only inventory
-				// bookkeeping, so it is not broadcast).
+				// The client's own form of the weapon-set swap (the button's is PerformSpecialAction 0x103,
+				// StanceService.SwitchWeapons). Retail echo-acks it, then re-stamps the traded weapon cells; the record is
+				// relayed to nearby viewers so they re-render the drawn weapons (the cross-player render channel is the
+				// BCC command replication, Ghidra FUN_005e1c70 - the same path the combat swing/cast relay below uses;
+				// the SetItemStat stamps are owner-only inventory bookkeeping, so they are not broadcast).
+				// [V2: xxx_mage-necromancer_login_level14-19_20260806-1749_d fr589091 c2s -> fr589101 ack + fr589105 stamps]
 				await CombatService.SendBehaviorEchoAck(client, rawPayload);
-				var activeSet = await _broadcaster.TogglePlayerWeaponSet(client);
+				await _stances.TradeWeaponSets(client);
 
 				var swapRelay = BehaviorAcks.Relay(client.Session.Account!.ClientInstance, rawPayload, CombatService.CommandNumber(client, rawPayload));
 				if (swapRelay != null)
 					await _broadcaster.BroadcastBehaviorToViewers(client, BehaviorControlCenterCodec.Build(swapRelay));
 
-				_logger.LogInformation("SwitchWeaponsButton -> weapon set {Set}. {Args}", activeSet, args);
+				_logger.LogInformation("SwapAlternateEquipmentCommand: weapon sets traded. {Args}", args);
 			}
 			else if (actionType == BehaviorId.Tradeskill)
 			{
@@ -538,6 +544,19 @@ namespace Faolan.GameServer.Behavior
 			if (interaction.WorldObjectId is { } objectiveObjectId)
 				await _questProgression.AdvanceUseObjectGoals(client, objectiveObjectId, announceLock: behaviorType == 0x0003);
 
+			// A use that plays a quest cutscene asks Play or Skip and does nothing else: For the King's blood supply is a
+			// zone-line row, and retail neither sent the player through it nor opened it (QuestCutsceneCatalog). Only the
+			// begin phase asks; the release phase of the same click finds the question already out and stops here too.
+			if (interaction.WorldObjectId is { } sceneObjectId && QuestCutsceneCatalog.ForUseObject(sceneObjectId).Any()
+			    && (behaviorType == 0x0003 ? await _questProgression.TryAskUseObjectCutscene(client, sceneObjectId) : client.Session.QuestCutscene != null))
+				return;
+
+			// A quest camera path (the Naglfar crane): its object animates and the client's camera script starts in the
+			// use's own frame, and the goal follows once the path has run (QuestCameraPathCatalog).
+			if (interaction.WorldObjectId is { } cameraObjectId && behaviorType == 0x0003 && QuestCameraPathCatalog.ForWorldObject(cameraObjectId) is { } cameraPath &&
+			    await _questProgression.TryStartCameraPath(client, cameraPath, work => _simulation.RunInZoneOf(client, work)))
+				await _worldObjects.PlayCameraPath(client, target, cameraPath);
+
 			// Using this object ends any escort it is the destination of. Retail's order is exactly this - both
 			// beach-to-city captures show the door use, then QuestGoal 12407/3544 1/1 and QuestIIR Active->Completed,
 			// and only ~30 frames later Casilda's farewell window - so the goal is completed here, before the teleport,
@@ -588,6 +607,18 @@ namespace Faolan.GameServer.Behavior
 			// credit never comes and the key is still in Saddur's bag.
 			if (interaction.WorldObjectId is { } lockedObjectId && await _questProgression.IsLockedByQuest(client.Session.Character.Id, lockedObjectId))
 				return;
+
+			// A quest-instance door stays shut for a player with no objective inside: retail answers the use with the
+			// "door is closed" banner on the begin phase and sends nobody through (WorldObject.QuestEntryOnly).
+			// A door that waits for a quest stays shut the same way until that quest is completed (WorldObject.EntryAfterQuestId).
+			var characterId = client.Session.Character.Id;
+			if (interaction.QuestEntryOnly && interaction.Teleport.DestMapId != 0 && !await _questProgression.HoldsQuestOnMap(characterId, interaction.Teleport.DestMapId)
+			    || interaction.EntryAfterQuestId is { } openingQuest && !await _questProgression.HasCompletedQuest(characterId, openingQuest))
+			{
+				if (behaviorType == 0x0003)
+					await GameWire.SendFeedback(client, new FeedbackLiteral(FeedbackXml.GenericAcgDoorClosed));
+				return;
+			}
 
 			switch (interaction.Action)
 			{
@@ -797,16 +828,33 @@ namespace Faolan.GameServer.Behavior
 				return;
 			}
 
-			// Real branching dialogue: replay the captured conversation node for whichever NPC/node
-			// the client asked for, re-addressed to the clicked NPC.
-			if (await _conversation.TryReplayConversation(client, args.CommandqueueServerId, npcHandle))
-				return;
-
-			// Only a greeting click (Field3 == 0) may open a dialogue. The client fires a second TalkToNpc with
-			// Field3 != 0 the same instant it opens one (retail answers it with a bare ack); if that duplicate is not
-			// absorbed above (no active conversation - e.g. right after a close) it must not re-open the greeting, or
-			// the dialogue triggers a second time. A non-greeting click with nothing to absorb is a no-op.
+			// The client's follow-up to a talk click (Field3 != 0, seq 0x0002) is committed and opens nothing: retail
+			// answers it with the commit (play2 capture frame 304 -> 307), and re-opening the greeting here would trigger
+			// the dialogue a second time.
 			if (args.CommandqueueServerId != 0)
+			{
+				await CombatService.SendBehaviorEchoAck(client, rawPayload);
+				return;
+			}
+
+			// An NPC whose use plays a scene opens no window: retail answers with the use's begin and the scene's records, and
+			// no abort, unlike the talk click below (Nephtammon, NpcUseSceneCatalog: all eight captured uses).
+			if (_simulation.PlayerWorldEntity(client) is { } user && _simulation.World.ZoneForEntity(user).TryGet(npcHandle, out var used) && used is { IsPlayer: false } &&
+			    NpcUseSceneCatalog.For(used.NpcTemplateId) != null)
+			{
+				await CombatService.SendBehaviorEchoAck(client, rawPayload);
+				await _goalScenes.TryPlayUse(client, used);
+				return;
+			}
+
+			// A talk click is answered with the begin and the abort ahead of the dialogue window (play2 capture frame
+			// 298 -> 300). Unanswered, the client keeps the interaction pending and re-sends it later, re-opening the
+			// conversation wherever the player has walked to.
+			await CombatService.SendBehaviorEchoAck(client, rawPayload);
+			await CombatService.SendBehaviorAbortEcho(client, rawPayload);
+
+			// Real branching dialogue: replay the captured conversation node for the clicked NPC.
+			if (await _conversation.TryReplayConversation(client, args.CommandqueueServerId, npcHandle))
 				return;
 
 			// Beach login with no captured node for this (Mode, Field3): close the chat window so the
@@ -857,16 +905,43 @@ namespace Faolan.GameServer.Behavior
 						? await _database.GetItem(equipHandle)
 						: null;
 					ItemInstance? justBound = null;
+					IReadOnlyList<EquipmentMove> displaced = [];
+					var swapped = false;
 					if (equipHandle != 0)
 					{
+						// A two-hander empties its off hand (and a one-hander into the off hand empties a worn
+						// two-hander) before the equip itself, so what was in the way lands in the bag rather than staying
+						// worn beside it. See EquipSlotResolver.Displaced for retail's sequence.
+						var cleared = await _equipment.ClearSlotsFor(client, targetSlot, equipHandle, (int)from,
+							await _economyOutbound.BackpackCapacity(client.Session.Character.Id));
+
+						// No bag room for what is in the way: nothing moved and nothing is announced, since every part
+						// of the reply below claims the equip happened. No capture shows retail refusing an equip for a
+						// full bag, so the refusal carries no reply of its own.
+						if (cleared == null)
+							break;
+
+						displaced = cleared;
+
+						// Whatever is still worn in the target slot swaps into the bag cell the incoming item left.
+						swapped = await _database.GetCharacterItemSlot(client.Session.Character.Id, ContainerKind.Equipped, (int)targetSlot) != null;
 						justBound = await _equipment.PersistEquip(client, targetSlot, equipHandle, (int)from);
-						// What is worn changed, so the live gear aggregate is stale - see RefreshGearBonuses.
-						await _buffs.RefreshGearBonuses(client);
+
+						// What is worn changed, so the live gear aggregate is stale - see RefreshStatBonuses.
+						await _buffs.RefreshStatBonuses(client);
 					}
 
-					// Retail's reply: the behavior ack carrying the item's identity quad + a 0x201C
-					// entry (prefix 0x65, state = the destination slot). Capture frames 289-290.
+					// Retail's reply: the behavior ack carrying the item's identity quad, then a prefix 0x68 0x201C entry
+					// for each bag cell that changed - a displaced item's new cell, then the source cell when the target
+					// slot was worn - then the prefix 0x65 entry on the destination slot. Capture frames 289-290
+					// [V2: 1-10 barbarian.tshark.json frame 40652 - bag 20, then bag 19, then equipped 6].
 					await CombatService.SendEquipMoveAck(client, rawPayload, movedItem!);
+					foreach (var move in displaced)
+						await WorldEntryService.Send0X201CEntry(client, GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), 0x00000068,
+							(uint)move.ToSlot, 0x00160000u + ((uint)Environment.TickCount & 0xFFFF));
+					if (swapped)
+						await WorldEntryService.Send0X201CEntry(client, GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), 0x00000068,
+							from, 0x00160000u + ((uint)Environment.TickCount & 0xFFFF));
 					await WorldEntryService.Send0X201CEntry(client, GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), 0x00000065, target,
 						0x00160000u + ((uint)Environment.TickCount & 0xFFFF));
 
@@ -892,7 +967,7 @@ namespace Faolan.GameServer.Behavior
 					// Unequip is identified by the source equip slot (the trailing handle is 0);
 					// `target` is the bag cell the item lands in.
 					await _equipment.PersistUnequip(client, fromSlot, (int)target);
-					await _buffs.RefreshGearBonuses(client);
+					await _buffs.RefreshStatBonuses(client);
 
 					// Retail's reply: the behavior ack with null identity + a 0x201C entry
 					// (prefix 0x68, state 0). Capture frames 320-321.

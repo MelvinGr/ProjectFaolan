@@ -23,6 +23,13 @@ namespace Faolan.GameServer.World
 		public HashSet<uint> CompletedQuestIds { get; } = [];
 
 		/// <summary>
+		///     The scene goals (<c>QuestCutsceneCatalog</c>, an actor that <c>ShowsFromGoal</c>) the player has solved,
+		///     which reveal those actors (<see cref="WorldEntity.ShowFromGoalId" />). Loaded alongside
+		///     <see cref="ActiveQuestIds" />, and only for those goals.
+		/// </summary>
+		public HashSet<uint> SolvedSceneGoalIds { get; } = [];
+
+		/// <summary>
 		///     Quest-gated world objects (<c>WorldObject.EffectQuestId</c>) streamed to this client whose after-quest
 		///     effect has not been sent since, and when the first of them was streamed.
 		/// </summary>

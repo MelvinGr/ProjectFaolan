@@ -57,7 +57,7 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
-		public Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets)
+		public Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets, float? coneHalfAngleDegrees = null)
 		{
 			Areas.Add((sourceHandle, effectSpellId, radius, maxTargets));
 			return Task.FromResult(AreaVictims);
@@ -115,6 +115,39 @@ namespace Faolan.Tests.Support
 		}
 
 		public List<(uint Summoner, uint Target)> Summons { get; } = [];
+
+		public List<(uint Boss, BossStep Step)> BossSteps { get; } = [];
+
+		public Task RunBossStep(WorldEntity boss, BossStep step)
+		{
+			BossSteps.Add((boss.Handle, step));
+			return Task.CompletedTask;
+		}
+
+		public List<WorldBossStep> WorldBossSteps { get; } = [];
+
+		public Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
+		{
+			WorldBossSteps.Add(step);
+			return Task.CompletedTask;
+		}
+
+		public List<BossDeathSpawn> DueDeathSpawns { get; } = [];
+
+		public Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss)
+		{
+			DueDeathSpawns.Add(spawn);
+			return Task.CompletedTask;
+		}
+
+		/// <summary>The NPCs whose death a creature's spell caused, in order.</summary>
+		public List<uint> NpcDeaths { get; } = [];
+
+		public Task BroadcastNpcDeath(WorldEntity npc)
+		{
+			NpcDeaths.Add(npc.Handle);
+			return Task.CompletedTask;
+		}
 
 		public Task SummonMinions(WorldEntity summoner, WorldEntity target)
 		{
@@ -223,6 +256,11 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public Task SendShieldOfTheRisen(INetworkClient client)
+		{
+			return Task.CompletedTask;
+		}
+
 		public Task SendDamageNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint damage)
 		{
 			return Task.CompletedTask;
@@ -234,6 +272,11 @@ namespace Faolan.Tests.Support
 		}
 
 		public Task SendDeathBcc(INetworkClient client, uint dyingHandle)
+		{
+			return Task.CompletedTask;
+		}
+
+		public Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint)
 		{
 			return Task.CompletedTask;
 		}
@@ -277,6 +320,11 @@ namespace Faolan.Tests.Support
 		}
 
 		public Task SendRespawnPointDiscoveredBanner(INetworkClient client, uint pointId, string? nameKey)
+		{
+			return Task.CompletedTask;
+		}
+
+		public Task SendRespawnPointDiscoveredEffect(INetworkClient client, string effect)
 		{
 			return Task.CompletedTask;
 		}

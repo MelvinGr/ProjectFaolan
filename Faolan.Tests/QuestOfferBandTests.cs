@@ -31,13 +31,14 @@ namespace Faolan.Tests
 			Assert.Equal(new Dictionary<uint, uint> { [10346] = 21 }, QuestOfferBand.JudgedLevels(definitions, lines));
 		}
 
-		// Staying Alive (level 21) was granted at level 18, the band's observed edge.
+		// Devilish Designs (level 37) was offered and granted at level 29, the band's observed edge.
 		[Theory]
+		[InlineData(29u, 37u, false)]
+		[InlineData(28u, 37u, true)]
 		[InlineData(18u, 21u, false)]
-		[InlineData(17u, 21u, true)]
 		[InlineData(21u, 0u, false)] // unknown level
 		[InlineData(30u, 21u, false)]
-		public void TheBand_ReachesThreeLevelsAboveThePlayer(uint player, uint quest, bool above)
+		public void TheBand_ReachesEightLevelsAboveThePlayer(uint player, uint quest, bool above)
 		{
 			Assert.Equal(above, QuestOfferBand.Above(player, quest));
 		}

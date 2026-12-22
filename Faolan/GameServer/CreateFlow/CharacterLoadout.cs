@@ -33,15 +33,16 @@ namespace Faolan.GameServer.CreateFlow
 		// grants) or, for a character that has none yet, the class-starting kit.
 		public static async Task<Ability[]> ResolveAbilities(IDatabaseRepository database, ILogger logger, Character character)
 		{
-			// Mount abilities ride the mount, not the class or the level, so they are unioned in on top of whichever
-			// source below supplies the rest. Filing them under a class would follow the corpus's two mount owners
-			// (a level-80 Necromancer and a level-80 Demonologist) rather than the mount, leaving a Barbarian with a
-			// horse none and a mountless Necromancer six.
-			var fromMounts = await database.GetMountAbilities(character.Id);
+			// The abilities the character's trained feats grant, unioned in on top of whichever source below supplies
+			// the rest: "Ability - Haste" grants Haste, and the riding feats a skill book trains grant the mount
+			// abilities. They come with the feat, not the class or the level, and a character that has trained one has
+			// no persisted set to carry it. For an imported character the persisted set already holds them, and the
+			// union drops the repeat.
+			var extra = await database.GetAbilitiesGrantedByFeats(await database.GetCharacterFeats(character.Id), character.Class);
 
 			var granted = await database.GetCharacterAbilities(character.Id);
 			if (granted.Length == 0)
-				return [.. Merge(await database.GetClassAbilities(character.Level, character.Class), fromMounts)];
+				return [.. Merge(await database.GetClassAbilities(character.Level, character.Class), extra)];
 
 			var abilities = new List<Ability>(granted.Length);
 			foreach (var ga in granted)
@@ -62,12 +63,12 @@ namespace Faolan.GameServer.CreateFlow
 				abilities.Add(ability);
 			}
 
-			return [.. Merge(abilities, fromMounts)];
+			return [.. Merge(abilities, extra)];
 		}
 
 		// Union by id, keeping the first source's order. The captured characters' own grants already contain their
-		// mount abilities - that is where the catalog learned them - so this is a no-op for them and matters for a
-		// character that acquires a mount later, whose grant list predates the mount.
+		// feat abilities - that is where the catalog learned them - so this is a no-op for them and matters for a
+		// character that trains a feat later, whose grant list predates the feat.
 		private static IEnumerable<Ability> Merge(IEnumerable<Ability> primary, IEnumerable<Ability> extra)
 		{
 			var seen = new HashSet<uint>();

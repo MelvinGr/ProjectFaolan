@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using Faolan.Core;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Constants;
@@ -194,63 +196,323 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     A creature starts its kit's cast attack (<see cref="CreatureCastAttack" />) at the target player: the
-		///     <c>Magic:Attack</c> begin. The damage waits for <see cref="CompleteCastAttack" />.
+		///     A creature starts its kit's cast attack (<see cref="CreatureCastAttack" />): the <c>Magic:Attack</c> begin,
+		///     to every player who can see the caster. The damage waits for <see cref="CompleteCastAttack" />.
 		/// </summary>
-		public async Task BeginCastAttack(WorldEntity npc, WorldEntity target)
+		/// <remarks>
+		///     Every player near a caster sees its casts: a raid capture's client is sent the begin and complete of every
+		///     boss cast, whoever it is aimed at. A cast on the caster itself names the caster as its target.
+		/// </remarks>
+		/// <param name="nearby">The players in the caster's interest range; those who know its handle are sent the record.</param>
+		public async Task BeginCastAttack(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby)
 		{
-			if (npc.CastInFlight is not { } inFlight || target.Client is not { } client)
+			if (npc.CastInFlight is not { } inFlight)
 				return;
 
-			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, inFlight.Cast, inFlight.Counter, NpcCastPhase.Begin);
+			await SendCastPhase(npc, target, nearby, inFlight, NpcCastPhase.Begin);
 		}
 
 		/// <summary>
 		///     A creature's cast attack is called off before it lands: the <c>Magic:Attack</c> abort, which closes the
-		///     cast on the target's client.
+		///     cast on every client that was sent its begin.
 		/// </summary>
-		public async Task AbortCastAttack(WorldEntity npc, WorldEntity target)
+		public async Task AbortCastAttack(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby)
 		{
-			if (npc.CastResolved is not { } called || target.Client is not { } client)
+			if (npc.CastResolved is not { } called)
 				return;
 
-			await _output.SendNpcCastAttack(client, npc.Handle, target.Handle, called.Cast, called.Counter, NpcCastPhase.Abort);
+			await SendCastPhase(npc, target, nearby, called, NpcCastPhase.Abort);
 		}
 
 		/// <summary>
-		///     A creature's cast attack lands: the <c>Magic:Attack</c> complete, then the health record naming the
-		///     ability.
+		///     A creature's cast attack lands: the <c>Magic:Attack</c> complete to every viewer, then the health record
+		///     naming the ability on each player it hits.
 		/// </summary>
 		/// <remarks>
 		///     Retail sends exactly those two records for a Poison Spit hit and no <c>DamageResultIIR</c>, so no floating
-		///     number is pushed here. The magnitude is the melee-scaled NPC damage mitigated as magic, the interim
-		///     <see cref="ApplyNpcCast" /> uses; the spell's own damage is not decoded.
+		///     number is pushed here. A cast with a measured <see cref="CreatureCastAttack.Damage" /> deals that; any
+		///     other deals the melee-scaled NPC damage mitigated as magic, the interim <see cref="ApplyNpcCast" /> uses.
+		///     A cast with an <see cref="CreatureCastAttack.Area" /> hits every living player within it; any other hits its
+		///     target, and a cast on the caster itself with no area hits no one unless it
+		///     <see cref="CreatureCastAttack.LandsOnTarget" />.
 		/// </remarks>
-		public async Task CompleteCastAttack(WorldEntity npc, WorldEntity target)
+		public async Task CompleteCastAttack(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby)
 		{
-			var client = target.Client;
-			var character = client?.Session.Character;
-			if (npc.CastResolved is not { } landed || character == null || npc.IsDead)
+			if (npc.CastResolved is not { } landed || npc.IsDead)
 				return;
 
 			var cast = landed.Cast;
+			await SendCastPhase(npc, target, nearby, landed, NpcCastPhase.Complete);
 
-			var vitals = target.Vitals ??= EntityVitals.FromCharacter(character, target.GearBonuses, target.ClassBase);
-			if (vitals.IsDead)
+			if (cast.Execution is { } finisher)
+			{
+				await MarkForExecution(npc, target, cast, finisher, nearby);
+				return;
+			}
+
+			foreach (var victim in Victims(npc, target, nearby, cast).ToList())
+				await LandCastHit(npc, victim, cast, nearby);
+		}
+
+		/// <summary>
+		///     A mark landing (<see cref="CreatureCastAttack.Execution" />): its debuff from the caster on its target, and
+		///     the finisher's swing beginning at once, carrying the hit the strike will land. No health record goes out
+		///     for the mark; the world tick has the caster strike once it is on its target.
+		/// </summary>
+		private static async Task MarkForExecution(WorldEntity npc, WorldEntity victim, CreatureCastAttack mark, CastExecution finisher, IReadOnlyList<WorldEntity> nearby)
+		{
+			var debuff = MarkRecord(victim.Handle, npc.Handle, mark, npc.Level, victim.Level, ServerUptimeClock.ExpiryFromNow(finisher.MarkCentiseconds * 10UL));
+			await SendToViewers(victim, nearby, debuff);
+			// Retail decides at the swing whether it kills: a fatal swing names its finisher, any other is the combo's step.
+			uint? position = victim.Vitals is { } vitals && vitals.Health <= finisher.Damage && !victim.GodMode
+				? (uint)Random.Shared.Next(1, finisher.FatalTimings.Count + 1)
+				: null;
+			if (npc.Execution is { } owed)
+				owed.Fatal = position != null;
+			await SendToViewers(npc, nearby, FinisherSwingRecord(npc.Handle, victim.Handle, finisher, finisher.Damage, ++npc.AttackSwingCounter, position));
+		}
+
+		/// <summary>
+		///     The finisher strikes (<see cref="CastExecution" />): its melee hit on the marked target, to every player
+		///     who can see it. As it kills, the mark ends, the target dies, and the caster of a fatal swing takes its
+		///     Fatality, in retail's order; a target it leaves standing keeps the mark until it runs out (<see cref="LapseExecution" />).
+		/// </summary>
+		/// <remarks>
+		///     Retail ends the Fatality a tenth of a second after it lands; here the end follows it at once.
+		/// </remarks>
+		public async Task StrikeExecution(WorldEntity npc, WorldEntity victim, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.IsDead || npc.Execution?.Finisher is not { } finisher || victim.Vitals is { IsDead: true })
 				return;
 
-			await _output.SendNpcCastAttack(client!, npc.Handle, target.Handle, cast, landed.Counter, NpcCastPhase.Complete);
-			if (target.GodMode)
+			var hit = StrikeRecord(victim.Handle, npc.Handle, finisher, finisher.Damage);
+			var vitals = victim.IsPlayer && victim.Client?.Session.Character is { } character
+				? victim.Vitals ??= EntityVitals.FromCharacter(character, victim.GearBonuses, victim.ClassBase)
+				: victim.Vitals;
+			if (vitals == null || victim.GodMode)
+			{
+				await SendToViewers(victim, nearby, hit);
+				return;
+			}
+
+			if (victim.IsPlayer)
+			{
+				victim.LastAttackerHandle = npc.Handle;
+				victim.LastCombatAt = DateTimeOffset.UtcNow;
+			}
+
+			vitals.ApplyHealthDelta(-finisher.Damage);
+			if (!vitals.IsDead)
+			{
+				await SendToViewers(victim, nearby, hit);
+				if (victim.Client is { } survivor)
+					await _output.PushVitals(survivor, vitals);
+				return;
+			}
+
+			await SendToViewers(victim, nearby, BuffEndRecord(victim.Handle, npc.Handle, MarkSpellOf(npc)));
+			if (victim.IsPlayer)
+			{
+				await _output.PushVitals(victim.Client!, vitals);
+				_logger.LogInformation("Combat: {Player} was executed by {Npc}.", victim.Name, npc.Name);
+			}
+			else
+			{
+				victim.DropsNoLoot = true;
+				victim.MarkDead();
+				await _buffTicks.EndBuffsOnDeath(victim);
+				await _output.BroadcastNpcDeath(victim);
+				_logger.LogInformation("Combat: {Victim} 0x{Handle:X8} was executed by {Npc}.", victim.Name, victim.Handle, npc.Name);
+			}
+
+			// A target that weakened between a step swing and its strike dies to a plain hit: the Fatality belongs to the
+			// swing that announced it.
+			var fatal = npc.Execution.Fatal;
+			if (fatal)
+				await SendToViewers(npc, nearby, FatalityRecord(npc.Handle, finisher, npc.Level, ServerUptimeClock.ExpiryFromNow(finisher.FatalityCentiseconds * 10UL)));
+			await SendToViewers(victim, nearby, hit);
+			if (fatal)
+				await SendToViewers(npc, nearby, BuffEndRecord(npc.Handle, npc.Handle, finisher.FatalitySpellId));
+		}
+
+		/// <summary>A mark that ran out, or whose target died or left before the finisher struck: the mark's end.</summary>
+		public static Task LapseExecution(WorldEntity npc, WorldEntity victim, IReadOnlyList<WorldEntity> nearby)
+		{
+			return SendToViewers(victim, nearby, BuffEndRecord(victim.Handle, npc.Handle, MarkSpellOf(npc)));
+		}
+
+		/// <summary>The mark's debuff on <paramref name="victim" /> from <paramref name="npc" />; see <see cref="MarkForExecution" />.</summary>
+		internal static byte[] MarkRecord(uint victim, uint npc, CreatureCastAttack mark, uint casterLevel, uint targetLevel, ulong expiryStamp)
+		{
+			var data = MagicBuffDatas.Apply(mark.SpellBaseId, mark.Execution!.MarkCentiseconds, expiryStamp, casterLevel, casterIsPlayer: false, targetLevel);
+			var descriptor = (uint[])data.Descriptor.Clone();
+			descriptor[4] = MarkDescriptorWord4;
+			return MagicBuffCodec.Build(new MagicBuffIIR(victim, 0x00, mark.SpellBaseId, MagicBuffIds.FormApply, npc, MagicBuffDataCodec.Build(data with { Descriptor = descriptor })));
+		}
+
+		// Descriptor[4] of the mark's apply: 1 on all 113 captured marks, on players and Prisoners alike, where the
+		// Fatality's and a plain cast's carry 0. What it states is not decoded.
+		private const uint MarkDescriptorWord4 = 1;
+
+		/// <summary>
+		///     The finisher's swing: the caster's melee begin on its swing animation and combo, carrying the hit the
+		///     strike lands. A <paramref name="finisherPosition" /> makes it the fatal swing naming that finisher of the
+		///     group, at that finisher's timing; null makes it the step a target survives.
+		/// </summary>
+		internal static byte[] FinisherSwingRecord(uint npc, uint victim, CastExecution finisher, double damage, uint swingCounter, uint? finisherPosition)
+		{
+			var timing = finisherPosition is { } p ? finisher.FatalTimings[(int)p - 1] : finisher.SurvivedTiming;
+			return BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npc, victim, (uint)Math.Round(damage * 100), finisher.SwingActionId, swingCounter,
+				BehaviorAnimations.NpcMeleeAckSeq, BehaviorId.CombatMelee, FinisherFlags, timing.Recharge, timing.Activation, FinisherResultType, resultK2: FinisherResultK2,
+				comboId: finisher.ComboId, fatality: finisherPosition is { } position ? new BehaviorAcks.FatalityMark(finisher.FatalityGroupId, position) : null,
+				finisherStep: finisherPosition == null));
+		}
+
+		/// <summary>The strike's melee hit, which names no spell [V2: the White Sands world boss capture, frame 6229].</summary>
+		internal static byte[] StrikeRecord(uint victim, uint npc, CastExecution finisher, double damage)
+		{
+			return DamageResultCodec.Build(victim, npc, (uint)Math.Round(damage * 100), finisher.School);
+		}
+
+		/// <summary>The Fatality the caster puts on itself as the strike kills.</summary>
+		internal static byte[] FatalityRecord(uint npc, CastExecution finisher, uint level, ulong expiryStamp)
+		{
+			return MagicBuffCodec.Build(new MagicBuffIIR(npc, 0x00, finisher.FatalitySpellId, MagicBuffIds.FormApply, npc,
+				MagicBuffDataCodec.Build(MagicBuffDatas.Apply(finisher.FatalitySpellId, finisher.FatalityCentiseconds, expiryStamp, level, casterIsPlayer: false))));
+		}
+
+		/// <summary>The end of <paramref name="spellBaseId" />'s buff on <paramref name="applyTo" />, naming its caster.</summary>
+		internal static byte[] BuffEndRecord(uint applyTo, uint applyFrom, uint spellBaseId)
+		{
+			return MagicBuffCodec.Build(new MagicBuffIIR(applyTo, 0x00, spellBaseId, MagicBuffIds.FormEnd, applyFrom, []));
+		}
+
+		// What every one of the 114 captured finisher swings carries: flags 8, result type 0xCA and closing word 1
+		// [V2: the White Sands world boss captures; CreatureKits.ExecutionersFinisher].
+		private const uint FinisherFlags = 8;
+		private const byte FinisherResultType = 0xCA;
+		private const uint FinisherResultK2 = 1;
+
+		// The spell of the mark that set the creature's finisher going.
+		private static uint MarkSpellOf(WorldEntity npc)
+		{
+			return npc.Kit?.Casts.FirstOrDefault(c => c.Execution != null)?.SpellBaseId ?? 0;
+		}
+
+		// One record to the victim's own client and every player who has its handle streamed.
+		private static async Task SendToViewers(WorldEntity subject, IReadOnlyList<WorldEntity> nearby, byte[] record)
+		{
+			var sent = new HashSet<uint>();
+			foreach (var viewer in nearby.Prepend(subject))
+			{
+				if (viewer.Client is not { } client || !sent.Add(viewer.Handle))
+					continue;
+				if (!ReferenceEquals(viewer, subject) && !viewer.Knowledge.Known.Contains(subject.Handle))
+					continue;
+
+				await WorldIir.Send(client, record);
+			}
+		}
+
+		/// <summary>
+		///     A creature's aura landing (<see cref="CreatureKit.Aura" />): its health record on every living player within
+		///     the aura's radius, with no cast record.
+		/// </summary>
+		public async Task PulseAura(WorldEntity npc, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.Kit?.Aura is not { } aura || npc.IsDead)
 				return;
 
-			var damage = CombatResolver.ApplyMagicMitigation((int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level), target.Protection, character.Level,
-				target.AttributeWireScore(CharacterStatId.Intelligence));
-			target.LastAttackerHandle = npc.Handle;
-			target.LastCombatAt = DateTimeOffset.UtcNow;
+			var victims = nearby.Where(p => p.IsPlayer && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, npc.Position) <= aura.Area)
+				.OrderBy(p => WorldState.HorizontalDistance(p.Position, npc.Position))
+				.Take(aura.MaxTargets ?? int.MaxValue)
+				.ToList();
+			foreach (var victim in victims)
+				await LandCastHit(npc, victim, aura, nearby);
+		}
+
+		/// <summary>Who a landed cast hits; see <see cref="CompleteCastAttack" />.</summary>
+		internal static IEnumerable<WorldEntity> Victims(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby, CreatureCastAttack cast)
+		{
+			var roundCaster = cast is { OnSelf: true, LandsOnTarget: false };
+			if (cast.Area <= 0)
+				return roundCaster ? [] : [target];
+
+			// Players, and the performers of the ritual that brought this creature in: the Black Dragon's flames kill
+			// the Dragon Cultists round it and touch no other creature, the pets and guards beside them included.
+			var centre = cast.AreaCenter ?? (roundCaster ? npc.Position : target.Position);
+			return nearby.Where(p => (p.IsPlayer || p.RitualFor == npc.Handle) && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, centre) <= cast.Area);
+		}
+
+		/// <summary>
+		///     A landed cast's hit on a creature: the health it takes, to every player who can see it, and its death when the
+		///     hit empties it. No player killed it, so it gives no experience and drops no bag, and its corpse fades as
+		///     any other. The captured cultists take no other record for a hit [V2: the Tarantia world boss capture, frame 46762].
+		/// </summary>
+		private async Task LandCastHitOnNpc(WorldEntity npc, WorldEntity victim, CreatureCastAttack cast, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (victim.Vitals is not { IsDead: false } vitals || cast.Damage is not ({ } damage and > 0))
+				return;
+
 			vitals.ApplyHealthDelta(-damage);
-			await _output.SendStatDamage(client!, target.Handle, vitals.Health, -damage, (uint)DamageSchool.Generic, npc.Handle, cast.SpellBaseId);
+			foreach (var viewer in nearby)
+			{
+				if (viewer.Client is { } client && viewer.Knowledge.Known.Contains(victim.Handle))
+					await _output.SendStatDamage(client, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId);
+			}
+
+			if (!vitals.IsDead)
+				return;
+
+			victim.DropsNoLoot = true;
+			victim.MarkDead();
+			await _buffTicks.EndBuffsOnDeath(victim);
+			await _output.BroadcastNpcDeath(victim);
+			_logger.LogInformation("Combat: {Npc} 0x{Handle:X8} was killed by {Caster}'s cast attack.", victim.Name, victim.Handle, npc.Name);
+		}
+
+		// One phase of a cast to everyone who can see the caster, and to the player it is aimed at whatever they know.
+		private async Task SendCastPhase(WorldEntity npc, WorldEntity target, IReadOnlyList<WorldEntity> nearby, PendingCast cast, NpcCastPhase phase)
+		{
+			var aimedAt = cast.Cast.OnSelf ? npc.Handle : target.Handle;
+			var sent = new HashSet<uint>();
+			foreach (var viewer in nearby.Prepend(target))
+			{
+				if (viewer.Client is not { } client || !sent.Add(viewer.Handle))
+					continue;
+				if (!ReferenceEquals(viewer, target) && !viewer.Knowledge.Known.Contains(npc.Handle))
+					continue;
+
+				await _output.SendNpcCastAttack(client, npc.Handle, aimedAt, cast.Cast, cast.Counter, phase);
+			}
+		}
+
+		// The health a landed cast takes from one player, and the record naming it.
+		private async Task LandCastHit(WorldEntity npc, WorldEntity victim, CreatureCastAttack cast, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (!victim.IsPlayer)
+			{
+				await LandCastHitOnNpc(npc, victim, cast, nearby);
+				return;
+			}
+
+			var client = victim.Client;
+			var character = client?.Session.Character;
+			if (character == null || cast.Damage == 0)
+				return;
+
+			var vitals = victim.Vitals ??= EntityVitals.FromCharacter(character, victim.GearBonuses, victim.ClassBase);
+			if (vitals.IsDead || victim.GodMode)
+				return;
+
+			var damage = cast.Damage ?? CombatResolver.ApplyMagicMitigation((int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level), victim.Protection,
+				character.Level, victim.AttributeWireScore(CharacterStatId.Intelligence));
+			victim.LastAttackerHandle = npc.Handle;
+			victim.LastCombatAt = DateTimeOffset.UtcNow;
+			vitals.ApplyHealthDelta(-damage);
+			await _output.SendStatDamage(client!, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId);
 			await _output.PushVitals(client!, vitals);
-			await ThrowFromMountIfBattered(target, damage);
+			await ThrowFromMountIfBattered(victim, damage);
 
 			if (vitals.IsDead)
 				_logger.LogInformation("Combat: {Player} was killed by {NpcTemplate}'s cast attack.", character.Name, npc.Name);
@@ -306,8 +568,9 @@ namespace Faolan.GameServer.World
 			if (debuffMs > 0)
 			{
 				// Attach the damage-over-time effect so the tick bleeds the player's health while the debuff is
-				// active - Rend at -8 per tick, and so on. Looked up by base spell id, the wire id shifted right by 8.
-				var (dotDelta, dotType, dotIntervalMs) = await _buffTicks.DotEffect(spell.SpellId >> 8);
+				// active, scaled by this NPC's level as retail's is. Looked up by base spell id, the wire id shifted
+				// right by 8.
+				var (dotDelta, dotType, dotIntervalMs) = await _buffTicks.NpcDotEffect(spell.SpellId >> 8, npc.Level);
 				target.ActiveBuffs[spell.SpellId] = new ActiveBuff(spell.SpellId, npc.Handle, DateTimeOffset.UtcNow, debuffMs / 1000f)
 				{
 					DotDelta = dotDelta,

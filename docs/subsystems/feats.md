@@ -43,6 +43,8 @@ data comes from.
   `0x5633534D` "V3SM" on Hide In Shadows, `0x454F4854` "EOHT" on the crafting ranks). It accounts for 480 of 561
   bad rows; dropping the whole kind rather than the rows that fail a stat lookup leaves a residue of **81 rows**.
   The 1,145 of its rows that land on named stats are just as bogus - a small index is often a valid stat id.
+  The FOURCC is the granted ability's tag, `Ability.Data0` on the 0x2052 side; the kind is imported as
+  `FeatAbilityGrant` (see *The ability is granted with the trained feat* below).
   17 stat ids remain unnamed by LDB 615, including the `1084..1094` family (values 100..900) which looks
   deliberate - identify those before anyone adds a whitelist, which would silence exactly them.
 - **Two record shapes carry the name**, and every feat the captured characters hold uses the second:
@@ -58,7 +60,8 @@ data comes from.
   no captured character carries two ranks of one base. So `AddCharacterFeats` replaces on rank-up (keeping the
   feat's original `Sequence`, since the wire order is train order) and ignores a request at or below the rank held.
 - **Feats grant their stats.** `MaxStatAggregator.AggregateFeatBonuses` sums `FeatEffect` into the same additive
-  bonus table gear feeds, applied at world entry (`WorldEntryService`).
+  bonus table gear feeds, applied at world entry (`WorldEntryService`) and re-read on every feat train or reset
+  (`BuffService.RefreshStatBonuses`, the same refresh an equip runs).
   It **divides by `GetScale()`, exactly like the gear path** — `FeatEffect.Value` is the raw wire value, the same
   as `ItemStatModifier.Amount`. Undivided, a HealthMax feat grants a hundred times what it should and an attribute
   feat ten; a subset ("Strength carries 1..9, HealthMax 100..700") hides that, while over the whole table HealthMax
@@ -122,7 +125,8 @@ data comes from.
 
   **Imported and applied**, for kind 53075 only. `FeatSpellModifier` holds `(feat → spell line, percent × 100)`;
   `Spell.GuiStackingLine` holds field 128 (the client's `GUI Stacking Line`); `DatabaseRepository.GetCharacterSpellBoosts` joins the two and fans the line out
-  to every rank, giving `spellId → percent × 100` in one query at world entry (`WorldEntity.SpellBoosts`), so the
+  to every rank, giving `spellId → percent × 100` in one query at world entry and on every feat train or reset
+  (`WorldEntity.SpellBoosts`, kept by `TrainedFeatState`), so the
   cast path is a dictionary lookup rather than a per-cast query. `CombatResolver.ResolveSpellDamage` applies it
   last, over the finished number including Magic Damage — the client's wording is "Increase to damage or healing on
   <spell>", not a bonus to one term.
@@ -138,7 +142,8 @@ data comes from.
 
   The same two kinds appear on **spell** records too, and the spell-sourced half is `SpellSpellStatModifier`
   — one mechanism with two sources, sharing this parser and the `SpellModifierService` consumer. See
-  [spell-stat-effects.md](../rdb/spell-stat-effects.md).
+  [spell-stat-effects.md](../rdb/spell-stat-effects.md). The spell half keeps each element's criteria (`SpellSpellStatModifierCriterion`), because a passive states one
+  row per feat rank and only its `HasFeat` / `HasNotFeat` gates say which rank's row applies (`Ring of Fire`).
   | `FeatSpellGrant` | 53019 | 1,510 | a spell the feat teaches |
 
   All three resolve completely against the shipped catalogs — 1,510/1,510 grants and 485/485 line targets and
@@ -192,7 +197,8 @@ data comes from.
   the value that switch defaults on, by the feats carrying it (every one hangs off a healing line and reads "after
   casting the Wave of Life…"). The magnitude (key 237) is procs per minute — the client's own label in the composed
   `AddSpellLineProc` sentence — converted to a per-event chance over the event's length by `ProcRules.Chance`.
-  **Consumed:** `ProcService` resolves a character's rows at world entry into `WorldEntity.Procs` and fires
+  **Consumed:** a character's rows are resolved into `WorldEntity.Procs` at world entry and on every feat train or
+  reset (`TrainedFeatState`); `ProcService` fires
   them from `ComboFinisher` (a combo landing: both combo triggers) and `CastService` (a cast completing: Cast on
   any cast, SpellDamage on an offensive one), each firing an ordinary `ApplySpell` of the self and/or target spell.
   Two stated approximations: an offensive cast counts as "spell damage" whether or not the spell states a hit, and
@@ -381,25 +387,39 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
     `FeatIIR` state `0x05` ack (echoes the list, byte-exact via `FeatCodec`).
   - **Reset** (untrain-all) — c2s `UntrainFeat` (`0x2041`) → server sends the **confirm dialog**
     `DispatchFeatUntrainMessageBox` (`0x2064`, `FeatUntrainMessageBoxCodec`, byte-exact) → client confirms with
-    `FeatUntrainAnswer` (`0x203E`, echoes the dialog's 16-byte payload + a leading `0x01`) → `ClearCharacterFeats`
-    → world reload (`DoTeleport` to the current spot), so the fresh spawn carries the cleared list (retail's "loading
-    screen"). A session token in the dialog is matched against the answer so a stray answer can't reset.
+    `FeatUntrainAnswer` (`0x203E`, echoes the dialog's 16-byte payload + a leading `0x01`) → `RemoveCharacterFeats`
+    on the talent-tree feats → a `DispatchRemoveSpecialAbility` (`0x2053`) for each ability they had granted → world
+    reload (`DoTeleport` to the current spot), so the fresh spawn carries the cleared list (retail's "loading
+    screen"). A session token in the dialog is matched against the answer so a stray answer can't reset. Only the
+    feats a point bought are untrained (retail's trainer offers it as "Untrain currently active Feat
+    Specialization"): a skill book's feat (riding, a combo book's) was paid for with the book, which is used up, and
+    an alternate-advancement perk with tokens the untrain does not refund, so both stay. No capture shows an untrain
+    by a character holding either.
   - **Prerequisite guard** — `FeatService` rejects a train that would exceed the character's feat-point budget
     (`FeatRules.PointBudget`, off the client's own RDB 1000044 per-level table: 79 points at L80, not the 71 a
     flat 1/level from L10 gives) **or** leave a prerequisite unmet (`FeatRules.MissingPrerequisites` over
     `FeatPrereq`, satisfied by the same base at an equal-or-higher rank — see the rank note above).
+  - **Only talent-tree feats cost points or go on the wire.** A feat counts toward the budget, and goes in the
+    spawn's feat list, only when the client's featclass table places it in a real tree (`FeatClassEntry.TreeId`
+    1000001..1000190, `GetTalentTreeFeatWireIds`). Riding (tree 900, and its higher ranks, which the table does
+    not list), the Equip: rows and the Necromancer's `Pet Mastery` (the class track, 9000, the feats that raise
+    `PetPoints`) stay outside both. Every id in the six captured characters' feat lists is a tree feat, and the
+    client checks the whole list's prerequisites when it saves a feat change, so a riding rank in the list,
+    whose lower ranks are not stored, makes every save fail.
   - GM command `.feat list | train <id>... | reset` is the test bootstrap (the retail trigger is the client's Feats
     window + its point economy, which the server can't drive).
 - `AdjustSkill` (`0x202E`) and `DoSkillSellback` (`0x205C`) belong to the skillpoint pool, not to feats: the spend
   arrives as the `SkillIIR` record rather than the RPC, and is implemented — see [`skillpoints.md`](skillpoints.md).
   `DoSkillSellback` remains a debug-log stub because its refund amount is unrecoverable without a capture.
 - The skills scaffold (`CharacterSkill`) is imported per captured char by `CaptureCharacterImporter` (via
-  `PlayerSpawnScaffoldRows.ExtractTo`) and hand-transcribed per class in `PlayerSpawnScaffoldRows.FullSkillIdsFor`
-  (from Necro/Demo/Assassin/Herald high-level captures). On level-up / a GM command, the class scaffold is granted so
-  learned spells become castable. **This is skills, not feats** — it just happens to share the `0x3F1`-list shape.
-- **What a transcribed scaffold may carry is the class's content, never the captured player's own state.** A
-  captured id list mixes the two, and granting it wholesale states one player's facts about everybody else. Two bands
-  are therefore held out of `FullSkillIdsFor`:
+  `PlayerSpawnScaffoldRows.ExtractTo`). A level-up stores nothing in it: the class's own lines are derived at spawn
+  from the character's class and level (below). **This is skills, not feats** — it just happens to share the
+  `0x3F1`-list shape.
+- **A captured scaffold is the captured player's own state, never a class's.** A captured id list mixes class
+  content with that player's facts, and replaying it onto another character states one player's facts about
+  everybody else: a high-level list carries that player's level, ranks, trained professions, bought
+  alternate-advancement perks and unlocks. So nothing replays one. What such a list carries, and where each part
+  comes from instead:
   - **The class-progression entry**, which is the character's **level**. Every class has exactly one 80-long
     progression run in `FeatIdMaps` (`MaxRank >= 79`), and a character carries **exactly one** id from its own run, at
     `base + (level - 1)` — measured across five captured spawns at four levels: two fresh at rank 0, Hoxxling at
@@ -440,17 +460,17 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
     their class, each a rank a rogue class has by that level, and one of them back on the scheduled rank at the same
     level an hour later
     [V0: why a bystander's spawn can carry Hide in Shadows a rank ahead of its class's schedule]. Open work tracked
-    in #120. The level-up path still stores a captured level-80 scaffold for four classes, whose ranks outrank the
-    derivation; open work tracked in #121.
+    in #120. The level-up path adds no skill rows of its own, so the derivation is the only source of a class line.
   - **The tradeskill profession rungs**, which are what that player had **trained** (`.tradeskill` →
     `AddCharacterFeats`, [tradeskill-recipes.md](tradeskill-recipes.md)). The
     captured Necromancer's were `Weaponsmith`/`Armorsmith Grandmaster` and four Masters; the Demonologist's eight more at its own ranks; the Assassin's a lone
     `Mining Apprentice`.
 
-  Replaying either shows in-client: a level-2 Necromancer relogging after a ding renders a level-80 attribute
-  sheet (Str 71 / Int 231 / Con 61, health max 984) **and** a Grandmaster smith's crafting tab. Gated by
-  `PlayerSpawnScaffoldRowsTests.ClassProgressionEntry_IsTheCharactersLevel` and
-  `FullSkillScaffold_CarriesNoCapturedCharactersOwnState`.
+  Replaying them shows in-client: a level-2 Necromancer relogging after a ding renders a level-80 attribute
+  sheet (Str 71 / Int 231 / Con 61, health max 984) **and** a Grandmaster smith's crafting tab, and a level-5
+  Assassin given a level-23 list shows that level's combos (Swift Strikes II, Grim Corruption II, Cunning Strike VI),
+  which the client builds from the class feats in the list. Gated by
+  `PlayerSpawnScaffoldRowsTests.ClassProgressionEntry_IsTheCharactersLevel`.
 - **The level-up path trains no feat.** A spell learned on a ding does not bring its teaching feat with it: the
   feats that teach level-granted spells are auto-trained by the client itself (see the autotrain section at the end
   of this page), and a progression track (the bases whose low digits run past `FeatIdMap.MaxRank`, e.g. the twelve
@@ -475,6 +495,48 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
 
   Idempotent by construction — `AddCharacterSpell` reports whether the row was new and only a new one is
   announced — so re-training a feat re-toasts nothing.
+- **The ability is granted with the trained feat** — `FeatAbilityGrants` (1,643 rows; GameAction kind
+  `53182 SpecialAbility` on a feat template, its key-77 `Hash` the ability's tag, which a 0x2052 grant carries as
+  `Ability.Data0`). `GetAbilitiesGrantedByFeats` resolves a feat set to its abilities for a class, following each
+  feat's sole prerequisite down (riding runs past its last granting rank, 299903, into the 3097xx ranks). Two consumers:
+  `FeatService` announces the abilities of the feats a train adds, and `CharacterLoadout.ResolveAbilities` unions
+  the character's feat abilities into every login grant, so nothing is persisted and the class kit keeps growing
+  with level. The oracle is the captured level-80 Barbarian: her 37 abilities are the class kit, the mount
+  abilities and eight that only her trained "Ability - <name>" feats grant (Blitz, Haste, Dance of Death, Too Many
+  to Count, Savage Fury, Impale, Armageddon Falls, Overpower). `Ability - Excellent Balance` grants none.
+  **A later rank re-grants.** Every rank of an ability feat carries its own `SpecialAbility` element, and training
+  one whose ability the feats already held granted sends `DispatchRemoveSpecialAbility` (`0x2053`), then the same
+  grant announced again, then the `FeatIIR` ack — once per ability, however many ranks the request carries
+  (Blitz, 120101-120104: [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json frames 37899 and 85437],
+  [V2: Captchabarb_rogue-barbarian_login_level17-18.tshark.json frame 24344],
+  [V2: Captchabarb_rogue-barbarian_login_level18-20.tshark.json frame 21755]; Finishing Blow, 123701 + 123702 in one
+  request: [V2: Captchabarb_rogue-barbarian_login_level30-33.tshark.json frame 110397]). The first rank sends the
+  grant alone [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json frame 84418, 120100]. The combos are not re-sent on a later rank.
+  **An untrain takes the ability back:** the same `DispatchRemoveSpecialAbility` follows the untrain answer for
+  each ability the untrained feats had granted, ahead of the reload [V2: Captchabarb_rogue-barbarian_login_level22-23.tshark.json
+  frame 88475, Blitz after `FeatUntrainAnswer` at 88469]. The body is the grant's up to and including the two null
+  identities, 72 bytes, without the trailer pair and the announce byte (`RemoveSpecialAbilityCodec`).
+- **A grant can carry a condition.** 18 of the 1,723 `SpecialAbility` elements have a criteria run, always one
+  comparison on `Archetype` (stat 31) or `SpecializedClass` (stat 67), `Equal` or `Unequal`, after a subject
+  selector (`[0, 0, 26]`). `FeatAbilityGrant.Applies` evaluates it for the character's class, in the trained-feat
+  path and in the class schedule alike:
+
+  | feat | grants | where |
+  |---|---|---|
+  | Basic Riding | Quick Dismount 3499211 / 3907149 | Archetype == 3 (rogue) / otherwise |
+  | Fury of the Slave | Furious Inspiration | SpecializedClass == 22 (Conqueror) |
+  | Charge | Charge 4231696 (NXSX) / XUHV, uncaptured | Conqueror / otherwise |
+  | Ability - Tome of Erlik | GTRW / AG6S | SpecializedClass == 41 (Necromancer) / otherwise |
+
+  The captures agree: the level-80 Barbarian (a rogue) holds 3499211 and the Tempest of Set 3907149, and only the
+  Conqueror holds Furious Inspiration.
+- **Skill books train feats.** A book's decrypted template carries `FeatID=<wire id>` (`Basic Riding Training`
+  `FeatID=299900;DeepTeleport=0`), imported as `Item.TrainsFeatId`: 19 items, the riding books (Basic 299900,
+  Advanced 299901, Mammoth 330500, the Equestrian Bow and Dance tricks), the `Combo:` books and War Mammoth.
+  `FeatService.TrainFromBook` trains it when the character does not already hold it, holds its prerequisites,
+  and is of the class and level the feat's schedule row names (a combo book's feat is one class's, at level 80; a
+  riding feat's rows name no class), then grants what it teaches, the combo of a combo book included
+  ([combos.md](combos.md)); `ItemUseService` consumes the book on success.
 
 ## `FeatProcs.Amount` is a percent chance, and >100 means "always"
 
@@ -645,8 +707,7 @@ level up during a capture (Blablabla, Blablatest, Stihetfv) end with an empty fe
 
 **And sending one is not merely redundant.** `FeatHolder::TrainFeat` (`FUN_01135e20`, `Feat\FeatHolder.cpp:74`)
 refuses a class feat outright, asserting `pcFeat->GetCategory() != e_ClassFeat` and logging *"Character:%d called
-TrainFeat on class feat : %d ( will break feats! )"*. So `LevelUpService.GrantCastabilityFor` trains nothing; it grants
-the class skill scaffold and nothing else, and `GetAutotrainedFeatWireIds` (the client's flag — the
+TrainFeat on class feat : %d ( will break feats! )"*. So the level-up path trains none, and `GetAutotrainedFeatWireIds` (the client's flag — the
 `Feat.AutomaticUnlockCategory` proxy disagrees with it on 204 of 9,907 rows) is what the budget exempts. The spellbook offer is unaffected — `--report spell-grant-check` is unchanged at 97/96/5 matched,
 EXTRA 0, DROPPED 0.
 

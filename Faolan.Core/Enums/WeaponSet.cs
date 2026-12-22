@@ -10,10 +10,9 @@ namespace Faolan.Core.Enums
 	///     are labelled RangedWeapon/Ammo, but that is the common case, not the meaning. Only the active set's weapon
 	///     stats apply and only its weapons render as drawn.
 	///     <para />
-	///     Retail toggles with the SwitchWeaponsButton action (0x2E), capture-confirmed as the set switch rather than
-	///     a draw/sheathe: a character wearing both sets pressed it three times and the server stamped the
-	///     newly-active weapon main slot 6 -> 20 -> 6
-	///     (Stihetfv_soldier-conqueror_login_combat_armed-and-unarmed).
+	///     Retail swaps by trading the sets' cells, not by flipping a flag: after a Switch Weapons press the items
+	///     in 6/8 and 20/21 have changed places, so the drawn set is always the one in 6/8 and the server only ever
+	///     uses <see cref="Primary" /> (EquipmentService.PersistWeaponSetSwap).
 	/// </remarks>
 	public enum WeaponSet
 	{

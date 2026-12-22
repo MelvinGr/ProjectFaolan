@@ -45,6 +45,24 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void MeshIndex_MultiPartSkinnedMesh_KeepsEveryPart()
+		{
+			// The female "Beautiful" head manifest 4378084 lists lashes, head and eyes as three RenderSkinnedMesh parts.
+			// Keeping only the first would build the head from its lashes alone.
+			var body = Encoding.Latin1.GetBytes("ni\u0001\u0000\u0000\u0000CB\u0000\u0000<MeshIndexFile><Source file=\"W:\\head.max\"/>" +
+			                                    "<RenderSkinnedMesh file=\"4378081\" min_x=\"-0.05\" min_y=\"0.05\" min_z=\"0.09\" max_x=\"0.05\" max_y=\"0.07\" max_z=\"0.11\"/>" +
+			                                    "<RenderSkinnedMesh file=\"4378064\" min_x=\"-0.09\" min_y=\"-0.05\" min_z=\"-0.08\" max_x=\"0.09\" max_y=\"0.18\" max_z=\"0.13\"/>" +
+			                                    "<RenderSkinnedMesh file=\"4378080\" min_x=\"-0.05\" min_y=\"0.04\" min_z=\"0.08\" max_x=\"0.05\" max_y=\"0.08\" max_z=\"0.10\"/>" +
+			                                    "</MeshIndexFile>\n\0");
+
+			var mesh = MeshIndexFile.Parse(4378084, body);
+			Assert.Equal(4378081u, mesh.RenderMeshId); // the first part, as before
+			Assert.True(mesh.Skinned);
+			Assert.Equal([4378081u, 4378064u, 4378080u], mesh.RenderMeshParts.Select(p => p.Id));
+			Assert.All(mesh.RenderMeshParts, p => Assert.NotNull(p.Bounds));
+		}
+
+		[Fact]
 		public void MissingRoot_IsNull_NotAFallbackToTheFirstAngleBracket()
 		{
 			// A 1010201 entry that is an <animsys> document, not <monsterdata>: null beats handing the parser garbage.

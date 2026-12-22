@@ -418,6 +418,17 @@ namespace Faolan.Core.Database.Tables
 		public uint? OnUseSpell { get; set; }
 
 		/// <summary>
+		///     The wire feat id using this item trains: a skill book's <c>FeatID=&lt;id&gt;</c> setting, a text string in
+		///     the decrypted template (<c>Basic Riding Training</c> carries <c>FeatID=299900;DeepTeleport=0</c>).
+		///     Null on every other item.
+		/// </summary>
+		/// <remarks>
+		///     How a character gets a riding feat at all: the riding ranks are in no class's tree (their
+		///     <c>FeatClassEntry</c> rows name no class and level 900), so the book is the only way to them.
+		/// </remarks>
+		public uint? TrainsFeatId { get; set; }
+
+		/// <summary>
 		///     The spell line using this item locks, and for how long: the template's
 		///     <c>CoreLockSpellLineTemplate</c> element (kind 53124, keys 39 = the line, 66 = the duration). It is what
 		///     gives potions their shared cooldown - the line groups by the resource restored, so health <c>80000</c>,

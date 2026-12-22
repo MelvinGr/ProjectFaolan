@@ -96,6 +96,13 @@ namespace Faolan.GameServer
 						break;
 					}
 
+					// A goal scene's closing cue (Thut-Shotan's knockout sends "End"), which moves the player on.
+					if (client.Session.QuestGoalScene != null)
+					{
+						_goalScenes.OnScript(client, body);
+						break;
+					}
+
 					await _createFlow.HandleCommandPacket(client, packet, body);
 					break;
 				}
@@ -165,7 +172,8 @@ namespace Faolan.GameServer
 					// The player picked a dialogue option. The pick is an ordinary Knubot record - KnubotBase header then
 					// the chosen option index - and the index selects the branch, so route to the child screen at the
 					// extended answer path (AdvanceConversation). An answer with no active conversation closes its window.
-					if (KnubotCodec.Parse(rawPayload.AsSpan(sizeof(uint))) is KnubotAnswerIIR pick)
+					// An answer that starts a quest cutscene (Nadini's Visions) holds the dialogue open for the scene instead.
+					if (KnubotCodec.Parse(rawPayload.AsSpan(sizeof(uint))) is KnubotAnswerIIR pick && !await _cutscenes.TryStartFromDialogue(client, pick.Index))
 						await _conversation.AdvanceConversation(client, pick.Index, pick.NpcHandle);
 
 					break;
@@ -842,8 +850,8 @@ namespace Faolan.GameServer
 				}
 
 				// 0x204D SetPassOnLootLevel(int i_Level): the "automatically pass on loot below this quality" setting.
-				// Captured values are -1 (off) and 3. Session-scoped: the server does not arbitrate loot rolls yet, so
-				// persisting it would store a setting nothing consults.
+				// Captured values are -1 (off) and 3. Logged only: group loot does not auto-pass on it, because no capture
+				// shows retail's auto-pass (docs/protocol/gaps.md, "Group loot").
 				case GameCharAgentMethods.SetPassOnLootLevel:
 				{
 					var passOnLootLevel = unchecked((int)body.ReadUInt32());
@@ -968,6 +976,11 @@ namespace Faolan.GameServer
 
 						break;
 					}
+
+					// A quest scene that waits on the client's camera (Kira's Crypt) takes it as a cue, and it consumes the
+					// packet for the same reason the vista does: in-world, it must not re-arm the login follow-up.
+					if (_cutscenes.OnCinematic(client, entering))
+						break;
 
 					// 0x205F is the cinematic transition (its trailing byte is begin/end); the login flow happens to use it
 					// as its ready trigger, which makes "should this arm the follow-up?" a per-mode question rather than a
@@ -1120,6 +1133,21 @@ namespace Faolan.GameServer
 					break;
 				}
 
+				// The group-loot answers: the need/greed popup's three buttons.
+				case GameCharAgentMethods.DoNeedGreedRollForItem:
+				{
+					await _loot.HandleNeedGreedRoll(client, body);
+
+					break;
+				}
+
+				case GameCharAgentMethods.PassNeedGreedForItem:
+				{
+					await _loot.HandleNeedGreedPass(client, body);
+
+					break;
+				}
+
 				case GameCharAgentMethods.CloseLootBag: // client closed the loot window; body = [typetag][bag handle]
 				{
 					await _loot.HandleCloseLootBag(client, packet, body);
@@ -1174,6 +1202,32 @@ namespace Faolan.GameServer
 
 					break;
 				}
+
+				// The resurrect window in wave mode, after a PvP death: the client signs up at a spot, may switch spots
+				// or withdraw, and polls the time left. Body of the first three = [u32 spawnPointId][u32 playerFaction].
+				case GameCharAgentMethods.SignUpForWaveRespawn:
+				case GameCharAgentMethods.UpdateWaveRespawn:
+				{
+					var spot = body.Length >= sizeof(uint)
+						? body.ReadUInt32()
+						: 0;
+
+					if (_playerDeaths.SignUpForWave(client, spot))
+						Logger.LogInformation("{Method}: {Character} waits for the next respawn wave at spot 0x{Spot:X}.", (GameCharAgentMethods)packet.Method, client.Session.Character.Name, spot);
+					else
+						Logger.LogInformation("{Method} (spot 0x{Spot:X}) from a player that is not dead; ignored.", (GameCharAgentMethods)packet.Method, spot);
+
+					break;
+				}
+
+				case GameCharAgentMethods.CancelWaveRespawn:
+					_playerDeaths.CancelWave(client);
+					Logger.LogInformation("CancelWaveRespawn: {Character} left the respawn wave.", client.Session.Character.Name);
+					break;
+
+				case GameCharAgentMethods.RequestWaveRespawnTimerUpdate:
+					await GameWire.SendWaveRespawnTimer(client, PlayerDeathService.SecondsToNextWave(DateTimeOffset.UtcNow));
+					break;
 
 				case GameCharAgentMethods.RespawnMe: // the player's release/resurrect click; body = [u32 token]
 				{
@@ -1335,6 +1389,28 @@ namespace Faolan.GameServer
 						case CombatToggleSpecialAction:
 						{
 							await _stances.ToggleWeapon(client);
+							break;
+						}
+
+						// The Switch Weapons button: the two weapon sets trade places.
+						case StanceService.SwitchWeaponsAction:
+						{
+							await _stances.SwitchWeapons(client);
+							break;
+						}
+
+						// Dash: energy back, a stamina or mana cost and a 30 s lock; the client then sprints by itself.
+						case EnergyService.DashAction:
+						{
+							await _energy.Dash(client);
+							break;
+						}
+
+						// The barbarian's two stance buttons: each enters its stance, leaves it, or switches from the other.
+						case StanceService.BloodRageStanceAction:
+						case StanceService.ReaverStanceAction:
+						{
+							await _stances.PressBarbarianStance(client, action);
 							break;
 						}
 					}

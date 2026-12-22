@@ -1,0 +1,33 @@
+.online {
+	margin: 4vh auto;
+	max-width: 72rem;
+	padding: 0 1rem;
+}
+
+.online h1 { margin-bottom: .5rem; }
+
+.online .muted { color: var(--muted); }
+
+.online table {
+	border-collapse: collapse;
+	font-size: .9rem;
+	margin-top: 1rem;
+	width: 100%;
+}
+
+.online th, .online td {
+	border-bottom: 1px solid var(--stone-dark);
+	padding: .45rem .6rem;
+	text-align: left;
+}
+
+.online th {
+	color: var(--muted);
+	font-weight: 600;
+}
+
+.online td.num { text-align: right; }
+
+.online .mono { font-family: ui-monospace, Consolas, monospace; }
+
+.online a { color: var(--gold); }

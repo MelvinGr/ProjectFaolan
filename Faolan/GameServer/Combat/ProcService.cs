@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
@@ -15,9 +17,9 @@ namespace Faolan.GameServer.Combat
 	///     the Wave of Life the priest is infused...".
 	/// </summary>
 	/// <remarks>
-	///     A character's procs are resolved once at world entry into <c>WorldEntity.Procs</c> - the same shape as
-	///     <c>ComboBonuses</c> and <c>SpellBoosts</c>, and for the same reason, that a swing must not turn into a query
-	///     - so an untrain that reloads the entity drops them with the feat. The two hooks are the two places the
+	///     A character's procs are resolved into <c>WorldEntity.Procs</c> at world entry and again on every feat
+	///     train or reset (<c>TrainedFeatState</c>) - the same shape as <c>ComboBonuses</c> and <c>SpellBoosts</c>, and
+	///     for the same reason, that a swing must not turn into a query. The two hooks are the two places the
 	///     trigger events happen: <see cref="ComboFinisher" /> when a combo lands, <see cref="CastService" /> when a
 	///     cast completes. What fires is an ordinary ApplySpell: the proc spell on the carrier (key 88) and/or on the
 	///     target (key 236), at rank 0 like a cast.
@@ -29,6 +31,9 @@ namespace Faolan.GameServer.Combat
 		private readonly ILogger _logger;
 		private readonly Func<double> _roll;
 		private readonly WorldSimulation _sim;
+
+		// Every buff's AddProc rows by spell, read once: catalog content, fixed for the process.
+		private IReadOnlyDictionary<uint, SpellProc[]>? _spellProcs;
 
 		public ProcService(WorldSimulation sim, ICatalogRepository catalog, BuffService buffs, ILogger logger)
 			: this(sim, catalog, buffs, logger, () => Random.Shared.NextDouble())
@@ -75,6 +80,51 @@ namespace Faolan.GameServer.Combat
 
 			foreach (var proc in ProcRules.ForSpellLine(caster.Procs, spell.GuiStackingLine, offensive))
 				await Fire(client, proc, client.Session.Character.Id, offensive ? targetHandle : 0, spell.CastTime / 1000.0, $"spell '{spell.Name}'");
+		}
+
+		/// <summary>
+		///     A weapon hit of the player landed on <paramref name="targetHandle" />: each running buff that carries an
+		///     attack proc (<see cref="SpellProc" />) rolls it - Blood Rage's tier ladder, Reaver Stance's damage boost.
+		///     A swing is taken as a <see cref="ProcRules.MinEventSeconds" /> event for the procs-per-minute rate.
+		/// </summary>
+		/// <remarks>
+		///     Measured against retail: with Blood Rage up, the barbarian's proc carrier (1093382) went out on 288 of
+		///     1,388 hits in the level 15-17 capture and 211 of 1,043 in the 13-15 one, about 21%. Fifteen procs a
+		///     minute over a one-second swing is 25%.
+		/// </remarks>
+		public async Task OnWeaponHit(INetworkClient client, uint targetHandle)
+		{
+			var caster = _sim.PlayerWorldEntity(client);
+			if (caster == null || caster.ActiveBuffs.IsEmpty)
+				return;
+
+			var procsBySpell = await SpellProcs();
+			var buffs = caster.ActiveBuffs.Keys.Select(wireId => wireId >> 8).Distinct().ToList();
+			foreach (var proc in ProcRules.ForWeaponHit(procsBySpell, buffs, caster.TrainedFeats).ToList())
+			{
+				var chance = ProcRules.Chance(proc.ProcsPerMinute, ProcRules.MinEventSeconds);
+				if (_roll() >= chance)
+					continue;
+
+				var self = client.Session.Character.Id;
+				if (proc.SelfSpellId is { } selfSpell)
+					await _buffs.ApplySpell(client, self, self, selfSpell << 8);
+
+				if (proc.TargetSpellId is { } targetSpell && targetHandle != 0 && targetHandle != self)
+					await _buffs.ApplySpell(client, targetHandle, self, targetSpell << 8);
+
+				_logger.LogInformation("Proc: buff {Buff} fired on a weapon hit ({Rate}/min = {Chance:P0}): self {Self}, target {Target}.",
+					proc.SpellId, proc.ProcsPerMinute, chance, proc.SelfSpellId, proc.TargetSpellId);
+			}
+		}
+
+		private async Task<IReadOnlyDictionary<uint, SpellProc[]>> SpellProcs()
+		{
+			if (_spellProcs != null)
+				return _spellProcs;
+
+			var rows = await _catalog.GetSpellProcs();
+			return _spellProcs = rows.GroupBy(p => p.SpellId).ToDictionary(g => g.Key, g => g.ToArray());
 		}
 
 		private async Task Fire(INetworkClient client, FeatProc proc, uint casterHandle, uint targetHandle, double eventSeconds, string source)

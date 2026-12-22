@@ -157,6 +157,12 @@ namespace Faolan.Core.Network.Codecs.World
 			return new SimpleDynelVisualChangeIIR(typeTag, handle, (uint)DynelVisualChange.SetBaseAnim, animation, []);
 		}
 
+		/// <summary>Plays a one-off action animation by name - a quest crane's "action" as its camera path starts.</summary>
+		public static SimpleDynelVisualChangeIIR PlayActionAnim(uint typeTag, uint handle, string animation)
+		{
+			return new SimpleDynelVisualChangeIIR(typeTag, handle, (uint)DynelVisualChange.PlayActionAnim, animation, []);
+		}
+
 		/// <summary>
 		///     Swaps the object's geometry to an RDB resource - the (id, type) pair its spawn record already carries
 		///     (`WorldObject.GeometryAssetId` / `GeometryAssetType`).

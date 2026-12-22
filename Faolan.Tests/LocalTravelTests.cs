@@ -203,6 +203,21 @@ namespace Faolan.Tests
 			Assert.All(delays, d => Assert.Equal(0f, d));
 		}
 
+		// Declining Tina's bed keeps the player in daylight Tortage. Her "I'll stay awake for a while." (18436) answers
+		// "As you wish." (LDB 29375), whose only option is Goodbye, and retail closes the window there with no
+		// teleport; only "Then I'll see you tonight. (Night - Single Player)" (18435) moves the player to 4022. A trip on
+		// that Goodbye sent every player who declined to Tortage Night anyway.
+		// [V2: 5-10 Bearshaman t=481.8 (picks "I'll stay awake") -> 482.6 (Goodbye: "Farewell.", close, no teleport)]
+		[Fact]
+		public void DecliningTinasBed_SellsNoTrip()
+		{
+			var trips = ShippedRows(
+				"SELECT t.OptionId FROM TravelDestinations t JOIN ConversationNodes n ON n.Id = t.FromNodeId " +
+				"WHERE n.NpcName = 'Tina' AND n.ContentKey = '50002:29375,50001:0'", r => (uint)r.GetInt64(0)).ToList();
+
+			Assert.Empty(trips);
+		}
+
 		private static IEnumerable<T> ShippedRows<T>(string sql, Func<SqliteDataReader, T> read)
 		{
 			var rows = new List<T>();

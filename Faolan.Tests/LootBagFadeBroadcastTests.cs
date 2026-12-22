@@ -74,6 +74,34 @@ namespace Faolan.Tests
 			Assert.Contains(CapturedConsumedVisual, Convert.ToHexStringLower(viewer.Sent[1]));
 		}
 
+		// A faded bag leaves every client that holds it: retail's n3ToClientQuit follows the fade by 3.4 s (hoxxling
+		// gameplay, frame 1548). It goes only to the players the bag was sent to - a quit for a handle a client never
+		// received crashes it - so a player who walked up later gets nothing.
+		[Fact]
+		public async Task FadedBag_IsRemoved_FromThePlayersThatGotIt()
+		{
+			var sim = TestWorld.Simulation();
+			var broadcaster = TestWorld.Broadcaster(sim);
+
+			var position = new Vector3(100f, 0f, 100f);
+			var looter = Place(sim, 0x01317CF8, position);
+			var member = Place(sim, 0x013184AE, position);
+			var latecomer = Place(sim, 0x0131830B, position);
+
+			var bag = WorldEntity.ForLoot(BagHandle, MapId, position, Quaternion.Identity, "Bag of loot", [], 300);
+			sim.World.Place(bag, MapId, position, Quaternion.Identity);
+			bag.LootRecipients.Add(sim.Players[looter]);
+			bag.LootRecipients.Add(sim.Players[member]);
+
+			await broadcaster.BroadcastEntityFade(bag);
+			await Task.Delay(WorldBroadcaster.LootBagQuitDelay + TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+
+			const string quit = "04b82b2d0000c87a000021fe01"; // n3ToClientQuit, loot-bag class, the bag, the record marker
+			Assert.Contains(quit, looter.SentHex());
+			Assert.Contains(quit, member.SentHex());
+			Assert.DoesNotContain(quit, latecomer.SentHex());
+		}
+
 		private static RecordingNetworkClient Place(WorldSimulation sim, uint handle, Vector3 position)
 		{
 			var client = new RecordingNetworkClient(handle);

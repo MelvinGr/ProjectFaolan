@@ -20,6 +20,7 @@ namespace Faolan.Core.Database
 		DbSet<FeatSpellModifier> FeatSpellModifiers { get; }
 		DbSet<FeatSpellStatModifier> FeatSpellStatModifiers { get; }
 		DbSet<FeatSpellGrant> FeatSpellGrants { get; }
+		DbSet<FeatAbilityGrant> FeatAbilityGrants { get; }
 		DbSet<FeatComboAttackModifier> FeatComboAttackModifiers { get; }
 		DbSet<FeatComboModifier> FeatComboModifiers { get; }
 		DbSet<FeatProc> FeatProcs { get; }
@@ -95,6 +96,7 @@ namespace Faolan.Core.Database
 		DbSet<Mount> Mounts { get; }
 		DbSet<MountCreature> MountCreatures { get; }
 		DbSet<NameFilterTerm> NameFilterTerms { get; }
+		DbSet<IdHighWaterMark> IdHighWaterMarks { get; }
 		DbSet<NpcAmbientAnimation> NpcAmbientAnimations { get; }
 		DbSet<NpcFollowPair> NpcFollowPairs { get; }
 		DbSet<NpcChatter> NpcChatter { get; }
@@ -136,7 +138,10 @@ namespace Faolan.Core.Database
 		DbSet<SpellStatEffectCriterion> SpellStatEffectCriteria { get; }
 		DbSet<SpellAreaEffectCriterion> SpellAreaEffectCriteria { get; }
 		DbSet<SpellAreaEffect> SpellAreaEffects { get; }
+		DbSet<SpellProc> SpellProcs { get; }
 		DbSet<SpellSpellStatModifier> SpellSpellStatModifiers { get; }
+
+		DbSet<SpellSpellStatModifierCriterion> SpellSpellStatModifierCriteria { get; }
 		DbSet<StockPhrase> StockPhrases { get; }
 		DbSet<TradepostListing> TradepostListings { get; }
 		DbSet<WorldObject> WorldObjects { get; }
@@ -154,6 +159,7 @@ namespace Faolan.Core.Database
 		public DbSet<FeatSpellModifier> FeatSpellModifiers { get; set; }
 		public DbSet<FeatSpellStatModifier> FeatSpellStatModifiers { get; set; }
 		public DbSet<FeatSpellGrant> FeatSpellGrants { get; set; }
+		public DbSet<FeatAbilityGrant> FeatAbilityGrants { get; set; }
 		public DbSet<FeatComboAttackModifier> FeatComboAttackModifiers { get; set; }
 		public DbSet<FeatComboModifier> FeatComboModifiers { get; set; }
 		public DbSet<FeatProc> FeatProcs { get; set; }
@@ -229,6 +235,7 @@ namespace Faolan.Core.Database
 		public DbSet<Mount> Mounts { get; set; }
 		public DbSet<MountCreature> MountCreatures { get; set; }
 		public DbSet<NameFilterTerm> NameFilterTerms { get; set; }
+		public DbSet<IdHighWaterMark> IdHighWaterMarks { get; set; }
 		public DbSet<NpcAmbientAnimation> NpcAmbientAnimations { get; set; }
 		public DbSet<NpcFollowPair> NpcFollowPairs { get; set; }
 		public DbSet<NpcChatter> NpcChatter { get; set; }
@@ -270,7 +277,10 @@ namespace Faolan.Core.Database
 		public DbSet<SpellStatEffectCriterion> SpellStatEffectCriteria { get; set; }
 		public DbSet<SpellAreaEffectCriterion> SpellAreaEffectCriteria { get; set; }
 		public DbSet<SpellAreaEffect> SpellAreaEffects { get; set; }
+		public DbSet<SpellProc> SpellProcs { get; set; }
 		public DbSet<SpellSpellStatModifier> SpellSpellStatModifiers { get; set; }
+
+		public DbSet<SpellSpellStatModifierCriterion> SpellSpellStatModifierCriteria { get; set; }
 		public DbSet<StockPhrase> StockPhrases { get; set; }
 		public DbSet<TradepostListing> TradepostListings { get; set; }
 		public DbSet<WorldObject> WorldObjects { get; set; }
@@ -396,6 +406,7 @@ namespace Faolan.Core.Database
 			// A criterion belongs to its effect, so a re-harvest that drops the effect drops its conditions with it.
 			modelBuilder.Entity<SpellStatEffect>().HasMany<SpellStatEffectCriterion>().WithOne(c => c.Effect).OnDelete(DeleteBehavior.Cascade);
 			modelBuilder.Entity<SpellAreaEffect>().HasMany<SpellAreaEffectCriterion>().WithOne(c => c.Effect).OnDelete(DeleteBehavior.Cascade);
+			modelBuilder.Entity<SpellSpellStatModifier>().HasMany<SpellSpellStatModifierCriterion>().WithOne(c => c.Modifier).OnDelete(DeleteBehavior.Cascade);
 			modelBuilder.Entity<Spell>().HasMany<SpellAreaEffect>().WithOne(a => a.Spell).OnDelete(DeleteBehavior.Cascade);
 			modelBuilder.Entity<Spell>().HasMany<SpellEffect>().WithOne(e => e.Spell).OnDelete(DeleteBehavior.Cascade);
 
@@ -645,6 +656,14 @@ namespace Faolan.Core.Database
 			// A goal-gated root goes with its goal: the goal is part of its derived Id, so a root that lost it would no
 			// longer match its own key, and without the goal it duplicates the quest-gated root it refines.
 			modelBuilder.Entity<ConversationEntry>().HasOne(e => e.ConditionGoal).WithMany().OnDelete(DeleteBehavior.Cascade);
+
+			// An ambush goes with its quest and goal, as it did while they were required. Its object trigger is SetNull,
+			// like the conversation trigger above: a re-harvest that drops the object leaves the hand-authored row
+			// standing with no trigger, which SeedContentTests.EveryAmbush_HasExactlyOneTrigger reports, rather than
+			// deleting it unseen.
+			modelBuilder.Entity<NpcAmbush>().HasOne(a => a.QuestDefinition).WithMany().OnDelete(DeleteBehavior.Cascade);
+			modelBuilder.Entity<NpcAmbush>().HasOne(a => a.Goal).WithMany().OnDelete(DeleteBehavior.Cascade);
+			modelBuilder.Entity<NpcAmbush>().HasOne(a => a.TriggerWorldObject).WithMany().OnDelete(DeleteBehavior.SetNull);
 
 			// A follow pair has both ends pointing at NpcTemplate, so the pairing has to be named explicitly - EF
 			// cannot tell which FK backs which navigation on its own. Cascade from the follower (its rows are its own)

@@ -68,6 +68,9 @@ namespace Faolan.GameServer.World
 		// Remaining time (seconds) until a loot bag expires.
 		private double _expiryRemaining;
 
+		// Backs LastAttackerHandle, which also feeds Attackers.
+		private uint? _lastAttackerHandle;
+
 		// The MapArea.AreaNameId the player is currently standing in, or 0 for none. Live world state, never
 		// persisted: it exists so the tick can tell a crossing (banner) from merely still being inside the area.
 		public uint CurrentAreaNameId { get; set; }
@@ -255,8 +258,8 @@ namespace Faolan.GameServer.World
 		/// <summary>
 		///     The per-spell boosts this entity's trained feats grant, as <c>spellId -> percent x 100</c> - a
 		///     Necromancer with `Decomposition` rank 5 carries +3500 on every rank of Flesh to Worms. The feat names a
-		///     spell line; the fan-out to its ranks is resolved once at world entry (beside the gear bonuses) so the
-		///     cast path stays a dictionary lookup. Empty for NPCs and for a character with no spell feats.
+		///     spell line; the fan-out to its ranks is resolved at world entry and on every feat train or reset
+		///     (<c>TrainedFeatState</c>), so the cast path stays a dictionary lookup. Empty for NPCs and for a character with no spell feats.
 		/// </summary>
 		public IReadOnlyDictionary<uint, int> SpellBoosts { get; set; } = new Dictionary<uint, int>();
 
@@ -272,8 +275,8 @@ namespace Faolan.GameServer.World
 		/// <summary>
 		///     What this entity's trained feats do to their combos, as <c>comboId -> bonus</c> - the opening
 		///     and finishing weapon attacks' damage and crit rating (GameAction 53250) plus the whole-combo damage
-		///     that lands on the finisher spell (53209). Resolved once at world entry beside
-		///     <see cref="SpellBoosts" />, so a swing is a dictionary lookup. Empty for NPCs and for a character with
+		///     that lands on the finisher spell (53209). Resolved beside <see cref="SpellBoosts" />, at world entry
+		///     and on a feat train or reset, so a swing is a dictionary lookup. Empty for NPCs and for a character with
 		///     no combo feats, which is most of them.
 		/// </summary>
 		public IReadOnlyDictionary<uint, ComboFeatBonus> ComboBonuses { get; set; } = new Dictionary<uint, ComboFeatBonus>();
@@ -285,11 +288,17 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     The procs this player's trained feats hang off its combos and spell lines, resolved once at world
-		///     entry like <see cref="ComboBonuses" />. ProcService reads them on a combo landing and a cast completing.
+		///     The procs this player's trained feats hang off its combos and spell lines, resolved like
+		///     <see cref="ComboBonuses" />. ProcService reads them on a combo landing and a cast completing.
 		///     Empty for NPCs and for a character with no proc feats.
 		/// </summary>
 		public IReadOnlyList<FeatProc> Procs { get; set; } = [];
+
+		/// <summary>
+		///     The player's trained feats (wire ids), resolved like <see cref="Procs" />: the feat gates
+		///     on a buff's procs (<c>SpellProc.RequiredFeatId</c> / <c>ExcludedFeatId</c>) read them on every hit.
+		/// </summary>
+		public IReadOnlySet<uint> TrainedFeats { get; set; } = new HashSet<uint>();
 
 		/// <summary>
 		///     The per-spell scaling-attribute overrides among this entity's known spells, as
@@ -304,6 +313,29 @@ namespace Faolan.GameServer.World
 		///     magic-damage scaling term reads them; the pools read them through <c>CharacterMaxStats</c>.
 		/// </summary>
 		public VitalAttributes Attributes { get; set; }
+
+		/// <summary>
+		///     Restates the cached inputs the buff and gear syncs rebase this player's pools from: the class base, the gear
+		///     bonuses and the attribute scores they make. Call it wherever the pools are reseeded from the database.
+		/// </summary>
+		/// <remarks>
+		///     A level change moves the class base (a level-6 Barbarian has 15 Strength where a level-5 one has 13), and
+		///     the next equip rebases off whatever is cached here, not off the database. Left at the world-entry level,
+		///     that equip lowers every pool below the client's own maximum, and regen then stops short of the bar.
+		///     <para>
+		///         The reseed also rebuilds the max pools from gear alone, so the pool bonuses the buff sync last applied
+		///         are forgotten here: the next sync then applies them again instead of reading them as unchanged.
+		///     </para>
+		/// </remarks>
+		public void RestateStatInputs(IReadOnlyDictionary<CharacterStatId, int> classBase, IReadOnlyDictionary<CharacterStatId, int> gearBonuses)
+		{
+			ClassBase = classBase;
+			GearBonuses = gearBonuses;
+			Attributes = VitalAttributes.From(classBase, gearBonuses);
+			BuffedStats.Remove(CharacterStatId.HealthMax);
+			BuffedStats.Remove(CharacterStatId.ManaMax);
+			BuffedStats.Remove(CharacterStatId.StaminaMax);
+		}
 
 		/// <summary>
 		///     The character's class, kept beside <see cref="Attributes" /> because both things that read the
@@ -448,11 +480,6 @@ namespace Faolan.GameServer.World
 
 		public Vector3 Position { get; set; }
 
-		// A player's currently-drawn weapon set (Primary = equip slots 6/8, Secondary = 20/21). Toggled by the
-		// SwitchWeaponsButton action and seeded from Character.ActiveWeaponSet on world entry; the swap is relayed to
-		// viewers via the BCC behavior channel. Unused for NPCs (they carry a fixed loadout).
-		public WeaponSet ActiveWeaponSet { get; set; }
-
 		public bool Following => FollowTargetHandle != null;
 
 		// GM toggles on a player entity (.godmode / .invisible). GodMode: the player takes no damage from NPC swings.
@@ -567,9 +594,10 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     What this creature's type does in a fight beyond its stat core - rooted, a cast attack, summoned minions
-		///     (<see cref="CreatureKits" />). Null for a player and for most NPCs.
+		///     (<see cref="CreatureKits" />), or what the cast that left it says (<see cref="CastSummon.Kit" />). Null
+		///     for a player and for most NPCs.
 		/// </summary>
-		public CreatureKit? Kit { get; init; }
+		public CreatureKit? Kit { get; set; }
 
 		/// <summary>Whether this creature fights from its spawn and never moves.</summary>
 		public bool Rooted => Kit?.Rooted == true;
@@ -587,10 +615,36 @@ namespace Faolan.GameServer.World
 		public PendingCast? CastResolved { get; set; }
 
 		/// <summary>
-		///     Seconds until each of the kit's casts may begin again, by spell base id. Absent or at or below zero means
-		///     ready; the most negative is the longest overdue, which is cast first.
+		///     The finisher a landed mark has the creature owe its target (<see cref="CreatureCastAttack.Execution" />):
+		///     set by the tick as the mark lands, cleared as the finisher strikes or the mark runs out.
 		/// </summary>
-		public Dictionary<uint, double> CastCooldowns { get; } = [];
+		public PendingExecution? Execution { get; set; }
+
+		/// <summary>
+		///     Seconds until each of the kit's casts may begin again. Keyed by the cast rather than its spell, because a
+		///     kit may cast one spell two ways: the Black Dragon opens with Funeral Flames on one animation and repeats it
+		///     on another, each on its own clock. Absent or at or below zero means ready; the most negative is the longest
+		///     overdue, which is cast first.
+		/// </summary>
+		public Dictionary<CreatureCastAttack, double> CastCooldowns { get; } = [];
+
+		/// <summary>How many times this life has begun each of its kit's casts, for a cast with a <see cref="CreatureCastAttack.MaxCasts" />.</summary>
+		public Dictionary<CreatureCastAttack, int> CastsMade { get; } = [];
+
+		/// <summary>
+		///     A raid boss's approach line (<see cref="BossScript.Approach" />): how long each player has been near it
+		///     without hearing the line, by player handle.
+		/// </summary>
+		public Dictionary<uint, double> ApproachSeconds { get; } = [];
+
+		/// <summary>The players who have heard the boss's approach line and have not since gone out of its reach.</summary>
+		public HashSet<uint> ApproachHeard { get; } = [];
+
+		/// <summary>Seconds until the kit's <see cref="CreatureKit.Aura" /> next lands.</summary>
+		public double AuraCooldown { get; set; }
+
+		/// <summary>Which of its kit's cast sets this creature is on (<see cref="CreatureKit.CastsIn" />): 0 until its fight moves it on.</summary>
+		public int KitPhase { get; set; }
 
 		/// <summary>Seconds until any cast may begin again: the kit's <see cref="CreatureKit.CastGapSeconds" />.</summary>
 		public double CastGapRemaining { get; set; }
@@ -600,6 +654,30 @@ namespace Faolan.GameServer.World
 		///     a respawn clears it.
 		/// </summary>
 		public bool MinionsSummoned { get; set; }
+
+		/// <summary>
+		///     A raid boss's fight in progress (<see cref="CreatureKit.Script" />): set on the pull, cleared when the fight
+		///     ends in a reset or its death.
+		/// </summary>
+		public BossFight? BossFight { get; set; }
+
+		/// <summary>The boss's script steps the tick has queued for the broadcaster, oldest first.</summary>
+		public Queue<BossStep> BossSteps { get; } = new();
+
+		/// <summary>The boss whose wave brought this add in, or null. A reset of that boss's fight takes the add away.</summary>
+		public uint? WaveOf { get; set; }
+
+		/// <summary>
+		///     The world boss this creature's ritual brought in, or null. The boss's flames strike the ritual's
+		///     performers as they strike players: the Dragon Cultists die to the Black Dragon they summon.
+		/// </summary>
+		public uint? RitualFor { get; set; }
+
+		/// <summary>
+		///     A creature with no leash: it follows its fight wherever it goes (a roaming world boss,
+		///     <see cref="WorldBossEvent.Roams" />).
+		/// </summary>
+		public bool Roams { get; set; }
 
 		// Dead = has vitals and they hit zero. A dead entity is excluded from combat and counts down to respawn.
 		public bool IsDead => Vitals?.IsDead == true;
@@ -630,6 +708,13 @@ namespace Faolan.GameServer.World
 		// A transient loot bag (expires + despawns) rather than a player/NPC.
 		public bool IsLoot { get; private init; }
 
+		/// <summary>
+		///     For a loot bag: the players its record was sent to. Bags are not interest-streamed, so this, not
+		///     <c>Knowledge.Known</c>, is who holds the object and may be sent its n3ToClientQuit - a quit for a handle a
+		///     client never received crashes it. Held as the player entities, so a player who relogged since does not match.
+		/// </summary>
+		public List<WorldEntity> LootRecipients { get; } = [];
+
 		// True when this entity can be looted: a standalone loot bag, or a dead NPC still carrying rolled loot (items
 		// or cash). Loot is cleared when the NPC respawns (TickRespawn).
 		public bool IsLootable => IsLoot || (IsDead && (LootItems.Count > 0 || CashTin > 0));
@@ -654,11 +739,45 @@ namespace Faolan.GameServer.World
 		public bool InScene { get; set; }
 
 		/// <summary>
+		///     The NPC's death is scripted rather than a kill, and its corpse leaves no loot bag: the corpse sequence skips the
+		///     drop and keeps its fade and quit. Retail's volcano eruption victims die by script and leave no bag
+		///     (no <c>LootBagFullUpdateIIR</c> between their deaths at f104296-105464 and f105741).
+		/// </summary>
+		public bool DropsNoLoot { get; set; }
+
+		/// <summary>
+		///     A cutscene's actor the scene has taken out of view before its end (QuestCutsceneService, <c>SceneQuit</c>):
+		///     it stays held, and no viewer is streamed it again, until the scene ends and releases it.
+		/// </summary>
+		public bool SceneQuit { get; set; }
+
+		/// <summary>
+		///     The scene goal a viewer must have solved before this NPC is streamed to them (<c>QuestCutsceneActor.ShowsFromGoal</c>);
+		///     null for none. Glath-Gorleg comes out of Kira's Crypt for a player only from Raboz's answer (goal 317) on:
+		///     retail streams Raboz within range of the player 20 s before it streams the demon, which arrives with the
+		///     goal's Satisfied (a level 21-22 barbarian capture, frame 63755).
+		/// </summary>
+		public uint? ShowFromGoalId { get; set; }
+
+		/// <summary>
 		///     Whether the player's weapon is drawn. The server draws it when a mob engages and sheathes it when the
 		///     player's last fight ends (<c>StanceService.DrawWeapon</c> / <c>SheatheWeapon</c>), and the client's own
 		///     draw/sheathe requests and the combat toggle update it, so a sheathe is sent only for a drawn weapon.
 		/// </summary>
 		public bool WeaponDrawn { get; set; }
+
+		/// <summary>
+		///     The <c>CombatFlags</c> word the client last got from a stance record (0 when none is set). A stance buff that
+		///     ends without a press leaves it standing, which is why the next press opens by clearing it
+		///     (<c>StanceService.PlanPress</c>).
+		/// </summary>
+		public uint StanceCombatFlags { get; set; }
+
+		/// <summary>
+		///     Until when the barbarian stance buttons are locked by the last stance change; a press before then gets no
+		///     answer.
+		/// </summary>
+		public DateTimeOffset StanceLockedUntil { get; set; }
 
 		// When the `Resting` channel ends. Rest is a 20.5 s self-cast during which the player regains vitals, so it is
 		// a window rather than a flag - and the window's length is the spell row's own cast time, not a number chosen
@@ -683,6 +802,13 @@ namespace Faolan.GameServer.World
 		// disagree in the captures: one hide-enter carries phase 5 with command id 3, and the Herald's pair runs
 		// phase 3/4 against command id 3/4. Only the stance records that carry the field advance it.
 		public uint NextBehaviorCommandId() => ++_behaviorCommandId;
+
+		/// <summary>
+		///     Numbers this entity's server-initiated behaviour records from 1, as retail does for a dynel it has just
+		///     created: the Visions scene's freshly spawned Strom runs tick 1 (his BccAction, f86067) then 2 (his emote,
+		///     f86201).
+		/// </summary>
+		public void RestartBehaviorPhases() => _behaviorPhase = 0;
 
 		private uint _behaviorCommandId = 2;
 
@@ -887,9 +1013,12 @@ namespace Faolan.GameServer.World
 
 		// For a loot bag: the player handle allowed to loot it (the killer, or the spawning player). Sent as the
 		// NewAllowedLooterIIR's looter at spawn - retail's loot-permission grant, so a drop belongs to whoever earned it
-		// rather than everyone in range. 0 = unowned (anyone). The take is not gated on it; Tortage is
-		// single-player-instanced, so nobody else can reach the bag.
+		// rather than everyone in range. 0 = unowned (anyone). A group's bag is gated by GroupLoot instead; a solo
+		// bag's take is not gated on it.
 		public uint AllowedLooterHandle { get; set; }
+
+		/// <summary>For a loot bag a group earned: the group's claim on it (GroupLootService). Null for a solo bag.</summary>
+		public GroupLootBag? GroupLoot { get; set; }
 
 		// The player's aggregated physical armor rating from worn gear, summed once at world entry and used to
 		// mitigate incoming physical damage (CombatResolver.ApplyPhysicalMitigation). 0 for NPCs and unarmored players.
@@ -961,7 +1090,23 @@ namespace Faolan.GameServer.World
 		// SimpleCharKilledBy record. The resurrect window goes wave iff the killer resolves to the local player; a real
 		// mob killer makes it instant like retail. Set by ApplyNpcAttack/ApplyNpcCast when a hit lands. For an NPC:
 		// whoever hit it last (the aggro memory and the corpse's allowed looter).
-		public uint? LastAttackerHandle { get; set; }
+		public uint? LastAttackerHandle
+		{
+			get => _lastAttackerHandle;
+			set
+			{
+				_lastAttackerHandle = value;
+				if (value is { } attacker)
+					Attackers?.Add(attacker);
+			}
+		}
+
+		/// <summary>
+		///     Everyone who has hit this creature since it was last read, for a world boss (null on every other creature):
+		///     its defender pulse rewards exactly those (<see cref="WorldBossRun.Defenders" />). Fed by
+		///     <see cref="LastAttackerHandle" />, which every hit on a creature already sets.
+		/// </summary>
+		public HashSet<uint>? Attackers { get; set; }
 
 		// If this entity is a pet, the handle of the owner (the summoner's client instance); null = not a pet. Set
 		// when the pet is bound via PetIIR owner-assign; QueuePetCommand validates the commander owns it.
@@ -1019,8 +1164,13 @@ namespace Faolan.GameServer.World
 			// the first step runs, and the visibility refresh that completion runs would otherwise quit Arias and his
 			// escort from under the camera. Retail keeps them until the scene is over (a level 1-10 barbarian capture,
 			// frames 68384-68773: the other dock guards go at the answer, the four actors at the end).
+			if (InScene && SceneQuit)
+				return false;
 			if (InScene && viewer != null && viewer.Knowledge.Known.Contains(Handle))
 				return true;
+			// Not out yet: the viewer has not solved the scene goal that brings it.
+			if (ShowFromGoalId is { } fromGoal && (viewer == null || !viewer.Knowledge.SolvedSceneGoalIds.Contains(fromGoal)))
+				return false;
 			// Hidden once the viewer has completed the gating quest (e.g. Casilda after her escort is done) - but only from
 			// a viewer who does not already hold her. Her escort completes on the gate use, before her farewell, and the
 			// visibility refresh that completion runs would otherwise despawn her under her own window, leaving the
@@ -1058,6 +1208,7 @@ namespace Faolan.GameServer.World
 			_corpseAge = 0;
 			_corpseStage = CorpseStage.None;
 			InCombat = false; // combat ends on death; a respawn re-engages from a clean (sheathed) state
+			Execution = null; // a dead creature strikes no one; the mark it left runs out on the client
 			ShieldDistribution = 0; // the shield rose belongs to the fight; the next engage rolls a fresh one
 			ResetMoveStream(); // a mid-chase death stops moving (the corpse does not stream a trailing move)
 		}
@@ -1128,7 +1279,11 @@ namespace Faolan.GameServer.World
 			// The bag is dropped on the first tick after death rather than waiting out any delay - retail spawns it in
 			// the death's own packet burst, and a 10 Hz tick is the closest this side can get to that.
 			if (_corpseStage < CorpseStage.Drop)
-				return _corpseStage = CorpseStage.Drop;
+			{
+				_corpseStage = CorpseStage.Drop;
+				if (!DropsNoLoot)
+					return CorpseStage.Drop;
+			}
 
 			if (_corpseStage < CorpseStage.Fade && _corpseAge >= CorpseFadeSeconds)
 				return _corpseStage = CorpseStage.Fade;
@@ -1175,6 +1330,7 @@ namespace Faolan.GameServer.World
 			LootItems.Clear();
 			_corpseAge = 0;
 			_corpseStage = CorpseStage.None;
+			DropsNoLoot = false; // the scripted death's mark was that death's: a respawned NPC's next kill drops as usual
 			InCombat = false; // the fresh NPC starts idle (sheathed); re-aggro re-draws via the combat-mode broadcast
 			ShieldDistribution = 0; // ...and unrolls its shield rose until it engages again
 			Route.Returning = false;
@@ -1220,6 +1376,23 @@ namespace Faolan.GameServer.World
 	{
 		/// <summary>World-tick seconds until the complete goes out and the damage lands.</summary>
 		public double SecondsToLand { get; set; }
+	}
+
+	/// <summary>
+	///     A finisher a creature owes the target its mark landed on; see <see cref="CastExecution" />.
+	/// </summary>
+	/// <param name="VictimHandle">The marked target.</param>
+	/// <param name="Finisher">The finisher, with its timing and damage.</param>
+	public sealed record PendingExecution(uint VictimHandle, CastExecution Finisher)
+	{
+		/// <summary>World-tick seconds since the mark landed.</summary>
+		public double Seconds { get; set; }
+
+		/// <summary>The swing named a fatality: only then does the strike that kills put the Fatality on its caster.</summary>
+		public bool Fatal { get; set; }
+
+		/// <summary>The finisher has struck; a target it left standing keeps the mark until the mark runs out.</summary>
+		public bool Struck { get; set; }
 	}
 
 	// A spell a caster NPC casts at its target: the full wire spell id + the captured ApplySpell effect payload

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
@@ -33,6 +34,12 @@ namespace Faolan.Core.Progression
 	///     The subtitles are the client's: it asks for each line with <c>PlayStockphraseAsSubtitle</c>, answered from
 	///     <c>StockPhrases</c>.
 	///     <para>
+	///         A scene with a <see cref="QuestCutscene.Dialogue" /> trigger asks nothing. Reaching its goal only arms it,
+	///         and an NPC's dialogue answer plays it: the scry event, the goal's completion, then a client script group
+	///         whose <c>CinematicTransition</c> enter and leave are the timeline's cues (<see cref="CinematicEnterCue" />,
+	///         <see cref="CinematicLeaveCue" />).
+	///     </para>
+	///     <para>
 	///         Nothing generalises a scene's numbers: the token, the script, the actors, every waypoint and, where the
 	///         server's own region script decides it, the spot that asks are per-scene content read off one capture
 	///         window, which is why this is a catalog of measured rows, in the shape <see cref="VistaCatalog" /> keeps
@@ -56,15 +63,72 @@ namespace Faolan.Core.Progression
 		/// </summary>
 		public const string LeaveCue = "Leave";
 
+		/// <summary>
+		///     The client script group Nadini's "What do the gods whisper, prophetess?" starts, which plays the Visions
+		///     scene: the timeline's id (the wire carries it zigzag-encoded, 6545996).
+		/// </summary>
+		public const uint VisionsScriptGroupId = 3272998;
+
+		/// <summary>
+		///     The cue a scene step waits on to run when the client reports entering its cinematic
+		///     (<c>CinematicTransition</c> with <c>bEntering</c> 1). Not a string the client sends: the angle brackets keep
+		///     it out of the <c>ScriptMessage</c> cues.
+		/// </summary>
+		public const string CinematicEnterCue = "<cinematic enter>";
+
+		/// <summary>The cue for the client leaving its cinematic (<c>CinematicTransition</c> with <c>bEntering</c> 0).</summary>
+		public const string CinematicLeaveCue = "<cinematic leave>";
+
+		/// <summary>The client script group Kira's Crypt starts (<c>StartScriptGroupOnClient</c>, frame 63763).</summary>
+		public const uint KirasCryptScriptGroup = 1109669;
+
 		/// <summary>Every scene we hold measured data for, by the goal that triggers it.</summary>
 		public static readonly ImmutableDictionary<uint, QuestCutscene> Scenes = new[]
 		{
 			AriasIsTaken(),
-			UlricAndQuesado()
+			UlricAndQuesado(),
+			Visions(),
+			ForTheKing(),
+			KirasCrypt()
 		}.ToImmutableDictionary(s => s.GoalId);
+
+		/// <summary>
+		///     The scene a dialogue line starts: one whose <see cref="QuestCutscene.Dialogue" /> names this NPC type and one of
+		///     the screens the line shows, or null.
+		/// </summary>
+		public static QuestCutscene? ForDialogue(uint npcTemplateId, IEnumerable<uint> screenIds)
+		{
+			var screens = screenIds as IReadOnlyCollection<uint> ?? [.. screenIds];
+			return Scenes.Values.FirstOrDefault(s => s.Dialogue is { } d && d.NpcTemplateId == npcTemplateId && screens.Contains(d.ScreenId));
+		}
+
+		/// <summary>
+		///     The goal whose solving brings the placement of <paramref name="npcTemplateId" /> at <paramref name="position" />
+		///     on <paramref name="mapId" /> into the world (<see cref="QuestCutsceneActor.ShowsFromGoal" />), or null. A
+		///     placement is the actor's when it stands within <paramref name="radius" /> of the actor's spawn.
+		/// </summary>
+		public static uint? RevealingGoal(uint mapId, uint npcTemplateId, Vector3 position, float radius)
+		{
+			return Scenes.Values.Where(s => s.MapId == mapId)
+				.FirstOrDefault(s => s.Actors.Any(a => a.ShowsFromGoal && a.NpcTemplateId == npcTemplateId && Vector3.DistanceSquared(a.SpawnPosition, position) <= radius * radius))
+				?.GoalId;
+		}
+
+		/// <summary>Whether <paramref name="cue" /> is one of the cinematic cues, which only the client's transition fires.</summary>
+		public static bool IsCinematicCue(string? cue) => cue is CinematicEnterCue or CinematicLeaveCue;
 
 		/// <summary>The cutscene goal <paramref name="goalId" /> plays, or null when it plays none.</summary>
 		public static QuestCutscene? ForGoal(uint goalId) => Scenes.GetValueOrDefault(goalId);
+
+		/// <summary>The scenes asked on using world object <paramref name="worldObjectId" /> (<see cref="QuestCutscene.TriggerWorldObjectId" />).</summary>
+		public static IEnumerable<QuestCutscene> ForUseObject(uint worldObjectId) => Scenes.Values.Where(s => s.TriggerWorldObjectId == worldObjectId);
+
+		/// <summary>
+		///     The cutscene a dialogue answer starts: option <paramref name="optionId" /> picked on screen
+		///     <paramref name="fromNodeId" />, or null when that answer starts none.
+		/// </summary>
+		public static QuestCutscene? ForDialogue(uint fromNodeId, uint optionId) =>
+			Scenes.Values.FirstOrDefault(s => s.DialogueTrigger is { } t && t.OptionId == optionId && (t.FromNodeId == fromNodeId || t.AlsoFromNodeIds?.Contains(fromNodeId) == true));
 
 		/// <summary>
 		///     Paranoia (11176) "Sneak after Arias", night Tortage (4022): two Red Hand Sentries and their leader confront
@@ -196,11 +260,273 @@ namespace Faolan.Core.Progression
 					7068269, 13093209, 3737422)
 			};
 		}
+
+		/// <summary>
+		///     Visions (11186) "Talk to Nadini", night Tortage (4022): the prophetess shows the player Strom finding the
+		///     medallion. Every value below is from a level 20-21 barbarian capture, frames 86042-86308, timed from the
+		///     client's Play answer (frame 86046).
+		/// </summary>
+		/// <remarks>
+		///     Asked from Nadini's dialogue, not from a spot: the answer "What do the gods whisper, prophetess?" (LDB
+		///     50001:5654) on her screen 3331887555 starts client script group 3272998 instead of serving the next screen,
+		///     the client reports "NadiniVisionsStarted" once its script runs, and that is when the question goes out. The
+		///     dialogue window stays open under the camera; the next screen's answers (node 3816096916, "Strom found the
+		///     medallion.") go out 0.091 s after the client's "NadiniVisionsCamDone".
+		///     <para>
+		///         Retail solves goal 1774 86 s after the answer, on a later screen's <c>{resolvegoal}</c>, which the stored
+		///         dialogue does not carry; here the answer solves it, as for every scene. Talking to Nadini does not, since
+		///         that would complete the quest before the question is reachable. Nadini is turned but never moved or quit. Strom has no placement: he is spawned
+		///         for the scene from his type (14163) and quit on the client's "NadiniVisionsKillStrom".
+		///     </para>
+		///     <para>
+		///         No capture holds a Skip for this scene. A Skip resumes the dialogue at once and stops the scene's music,
+		///         the two things the client is left waiting on; both are inferred.
+		///     </para>
+		/// </remarks>
+		private static QuestCutscene Visions()
+		{
+			const string nadini = "Nadini", strom = "Strom";
+			const string stromWalk = "NadiniVisionsStromWalk", killStrom = "NadiniVisionsKillStrom", camDone = "NadiniVisionsCamDone";
+			const uint answersAfterTheVision = 3816096916; // "Strom found the medallion." | "Goodbye!"
+			var nadiniSpot = new Vector3(1026.98633f, 161.13586f, 669.5564f);
+
+			return new QuestCutscene("Visions", 1774, 4022,
+				"<remoteformat token=\"playorskip(30)|nadinivision(5)|NadiniFix\" category=\"50023\" key=\"gT2k#Q.uc#qkzFf9Kh9n\" knubot=\"0\"  ></remoteformat>",
+				1320518, 2334930, 0,
+				[
+					new QuestCutsceneActor(nadini, 806, nadiniSpot, null)
+				],
+				[
+					// Nadini turns to the vision, the client script is handed her, and the player is dismounted (f86047-f86050).
+					new(null, 0.076f, new SceneFace(nadini, nadiniSpot, new Quaternion(0f, 0.64278764f, 0f, 0.76604444f))),
+					new(null, 0.076f, new SceneActorMessage("StartVisionsAction", nadini)),
+					new(null, 0.085f, new ScenePlayerDismount()),
+
+					// Strom appears in the vision, and the script is handed him (f86067, f86072).
+					new(null, 5.095f, new SceneSpawn(strom, 14163, new Vector3(1033.80005f, 161.27446f, 670.70001f), new Quaternion(0f, 0.77714586f, 0f, -0.6293205f))),
+					new(null, 5.095f, new SceneBehavior(strom, 41413)),
+					new(null, 5.110f, new SceneActorMessage("StromInfo", strom)),
+
+					// He walks, finds the medallion, and is gone (f86201, f86254).
+					new(stromWalk, 7.088f, new SceneEmote(strom, 167861, 1784)),
+					new(killStrom, 0.080f, new SceneQuit(strom)),
+
+					// The camera hands back to the dialogue, and the music stops 10 s on (f86276, f86308).
+					new(camDone, 0.091f, new SceneResumeDialogue(answersAfterTheVision)),
+					new(camDone, 10.089f, new SceneMessage("StopNadinisVisionsBGM")),
+					new(camDone, 10.089f, new SceneEnd())
+				])
+			{
+				// The answer 76 ms before the script group (f86042, f86043); the question 76 ms after the client's report (f86044, f86045).
+				// Her greeting's next screen (734490884) offers the same question; retail was only seen asking it one screen on.
+				DialogueTrigger = new SceneDialogueTrigger(11186, 3331887555, 5654, VisionsScriptGroupId, "NadiniVisionsStarted", [734490884]),
+				ReturnsActorsHome = false,
+				SkipSteps = [new SceneResumeDialogue(answersAfterTheVision), new SceneMessage("StopNadinisVisionsBGM")]
+			};
+		}
+
+		/// <summary>
+		///     For the King (12564) "Replace virgin blood with Casilda's", Tortage Volcano (4015): the player pours Casilda's
+		///     blood on the altar's supply, hides as Mithrelle comes for it and takes it to the altar, and the volcano
+		///     erupts. Every value below is from a level 20-21 barbarian capture, frames 101208-102454, timed from the
+		///     client's Play answer (frame 101218) or from the client message that cues the step.
+		/// </summary>
+		/// <remarks>
+		///     The question is asked on the <b>use</b> of the blood supply, world object 2249715934, 16 ms after the use's
+		///     echo, not on a reach: its token says so (<c>artifactused(3)</c>). The scene names no actor to a script and
+		///     starts none; the volcano's client script group runs from the zone's entry, and the server answers its
+		///     <c>ScriptMessage</c> cues. Two actors move: Mithrelle, held as usual, and the player, whom the server dismounts,
+		///     puts on the scene's spot (<c>PlayerSwitch</c>), walks and animates. Mithrelle leaves the player's view on
+		///     "SecondEruption" and is never sent home on the wire; nothing else is quit.
+		///     <para>
+		///         Retail ticks the goal 0.974 s after the answer and sends its first step at 0.087 s; here, as for every
+		///         scene, the goal is solved on the answer. The eruption particles carry retail's own points, which differ
+		///         between the two "eruption2-4" volleys, so the region script draws them; they are replayed as captured.
+		///     </para>
+		/// </remarks>
+		private static QuestCutscene ForTheKing()
+		{
+			const string mithrelle = "Mithrelle";
+			const string goHide = "GoHide", moveBack = "MoveBack", altarDance = "AltarDance", firstEruption = "FirstEruption", lateralRivers = "LateralRivers",
+				upRiver = "UpRiver", secondEruption = "SecondEruption", downOnPlayer = "DownOnPlayer";
+			var spot = new Vector3(537.11743f, 360.30893f, 406.65314f); // where the player stands to use the supply
+			var hide = new Vector3(537.9851f, 360.29047f, 407.15854f); // the step aside they hide on
+			var taken = new Vector3(536.137f, 360.65625f, 403.616f); // where Mithrelle takes the blood
+			var crater = new Vector3(514.06f, 430.46f, 358.03f);
+
+			return new QuestCutscene("For the King", 3758, 4015,
+				"<remoteformat token=\"playorskip(28)|artifactused(3)|TheVolcanoControllScript\" category=\"50023\" key=\"5AP#jii-1k2f7%@Of2_a\" knubot=\"0\"  ></remoteformat>",
+				914739, 1990227, 0,
+				[
+					new QuestCutsceneActor(mithrelle, 9164, new Vector3(556.349f, 366.93158f, 395.758f), null)
+				],
+				[
+					// The answer: the player's stance transition, the dismount, the transition's end, then the player set on
+					// the scene's spot as the client script switches to them (frames 101220-101237).
+					new(null, 0.087f, new ScenePlayerTransition(48898, 35, 53, 1, 4)),
+					new(null, 0.091f, new SceneDismount()),
+					new(null, 0.618f, new ScenePlayerLeaveSubstate(60)),
+					new(null, 0.985f, new ScenePlayerSetPos(spot, new Quaternion(0f, -0.986158f, 0f, 0.16580804f))),
+					new(null, 0.985f, new SceneMessage("PlayerSwitch")),
+
+					// "GoHide": the player crouches and steps aside, Mithrelle comes down for the blood (frames 101294-101346).
+					new(goHide, 0.083f, new ScenePlayerBehavior(41413)),
+					new(goHide, 0.083f, new SceneWalk(mithrelle,
+					[
+						new ScenePathLeg(4.0244946f, [new(556.349f, 366.93158f, 395.758f), new(552.352f, 366.88287f, 396.225f)]),
+						new ScenePathLeg(11.884407f, [new(552.352f, 367.45f, 396.225f), new(542.472f, 360.983f, 395.652f), new(537.57f, 360.983f, 401.092f)])
+					], null)),
+					new(goHide, 0.104f, new ScenePlayerWalk([new ScenePathLeg(1.0043075f, [spot, hide])],
+						new SceneFacing(hide, new Quaternion(0f, -0.881091f, 0f, 0.472947f)))),
+					new(goHide, 1.440f, new ScenePlayerSetPos(hide, new Quaternion(0f, -0.959055f, 0f, 0.28322002f))),
+					new(goHide, 1.440f, new SceneActorMessage("PlayerHide", mithrelle)),
+					new(goHide, 1.440f, new ScenePlayerBehavior(41414)),
+					new(goHide, 10.820f, new SceneWalk(mithrelle,
+						[new ScenePathLeg(2.9024043f, [new(537.57f, 360.65625f, 401.092f), taken])],
+						new SceneFacing(taken, new Quaternion(0f, -0.047884f, 0f, 0.998853f)))),
+					new(goHide, 12.446f, new SceneSetPos(mithrelle, taken, new Quaternion(0f, 0.14027578f, 0f, 0.9901125f))),
+					new(goHide, 12.446f, new SceneMessage("MithrelleTake")),
+
+					// "MoveBack": she carries it back up toward her spot (frame 101363).
+					new(moveBack, 0.081f, new SceneWalk(mithrelle,
+					[
+						new ScenePathLeg(14.780125f,
+							[taken, new(547f, 363.40848f, 394f), new(550.5f, 366.1407f, 394f), new(553.25f, 366.89853f, 394.75f), new(556.349f, 366.93158f, 395.758f)])
+					], null)),
+
+					// "AltarDance": she is stopped on the way and put at the altar (frames 101389, 101391).
+					// Retail's server answered "AltarDance" at once: the 0.082 s the capture shows is the round trip (its
+					// server-stats ping is 0.074-0.085 s). The client's script plays her altar emote 0.1 s after sending the
+					// cue, and a stop or move landing after that cancels it, so these go out on the cue.
+					new(altarDance, 0f, new SceneStop(mithrelle, new Vector3(541.8256f, 360.64252f, 398.37384f), new Quaternion(0f, 0.9146035f, 0f, 0.40435198f))),
+					new(altarDance, 0f, new SceneSetPos(mithrelle, new Vector3(571.8f, 386.64902f, 371.2f), Quaternion.Identity)),
+					// At the altar she is sent a VisualLocation (frame 101425), 1.9 s before the client script pours the blood
+					// on her (`special_mithrelle_pourblood`, 11.8 s after its "AltarDance").
+					new(altarDance, 9.891f, new SceneVisualLocation(mithrelle, [1, 271954, 0, 0, 9600, 0xFFFFFFCE, 75, 20, 700])),
+
+					// The eruptions (frames 101476-102342).
+					new(firstEruption, 0.089f, new SceneParticle("special_volcano_erupt_loop", new Vector3(478.35f, 449.7f, 352.86f))),
+					new(lateralRivers, 0.087f, new SceneParticle("environ_volcano_eruption1.particleeffect", new Vector3(578.11f, 359.88f, 398.96f))),
+					new(lateralRivers, 0.290f, new SceneParticle("environ_volcano_eruption2.particleeffect", new Vector3(569.89f, 359.53f, 404.59f))),
+					new(lateralRivers, 0.493f, new SceneParticle("environ_volcano_eruption3.particleeffect", new Vector3(561.87f, 358.89f, 402.74f))),
+					new(lateralRivers, 0.797f, new SceneParticle("environ_volcano_eruption4.particleeffect", new Vector3(552.69f, 352.51f, 416.95f))),
+					new(upRiver, 0.190f, new SceneParticle("environ_volcano_eruption1.particleeffect", new Vector3(578.11f, 359.88f, 398.96f))),
+					new(upRiver, 0.392f, new SceneParticle("environ_volcano_eruption2.particleeffect", new Vector3(569.4f, 360.86f, 393.33f))),
+					new(upRiver, 0.693f, new SceneParticle("environ_volcano_eruption3.particleeffect", new Vector3(559.84f, 366.52f, 382.02f))),
+					new(upRiver, 1.202f, new SceneParticle("environ_volcano_eruption4.particleeffect", new Vector3(547.04f, 397.08f, 357.74f))),
+					new(secondEruption, 0.092f, new SceneParticle("special_volcano_erupt_loop2", crater)),
+					new(secondEruption, 0.092f, new SceneParticle("special_volcano_erupt_big", crater)),
+					new(secondEruption, 0.097f, new SceneQuit(mithrelle)),
+
+					// "DownOnPlayer": the player is thrown down and staggers off as the meteors fall (frames 102407-102454).
+					new(downOnPlayer, 0.082f, new ScenePlayerBehavior(41413)),
+					new(downOnPlayer, 3.092f, new ScenePlayerWalk([new ScenePathLeg(3.484545f, [hide, new(538.94763f, 360.2525f, 410.5073f)])], null)),
+					new(downOnPlayer, 3.092f, new ScenePlayerBehavior(41414)),
+					new(downOnPlayer, 4.110f, new SceneParticle("special_volcano_meteor.particleeffect", new Vector3(542.08f, 354.62f, 419.09f))),
+					new(downOnPlayer, 4.514f, new SceneParticle("special_volcano_meteor.particleeffect", new Vector3(535.81f, 348.16f, 429.06f))),
+					new(downOnPlayer, 4.715f, new SceneParticle("special_volcano_meteor.particleeffect", new Vector3(540.95f, 338.52f, 448.03f))),
+
+					// The client's camera hands back 7.0 s after "DownOnPlayer" (frame 102519); retail sends nothing more.
+					new(downOnPlayer, 7.0f, new SceneEnd())
+				])
+			{
+				TriggerWorldObjectId = 2249715934,
+				Erupts = true
+			};
+		}
+
+		/// <summary>
+		///     Kira's Crypt (10223) "Open Kira's Crypt" (goal 317), map 4565: Raboz cuts his hand to open the crypt, and the
+		///     demon Glath-Gorleg (goal 2016's kill) comes out, strikes Raboz down and turns on the player. Every value below
+		///     is from a level 21-22 barbarian capture, frames 63748-63878, the only capture of the scene.
+		/// </summary>
+		/// <remarks>
+		///     No question: Raboz's "I will." (screen 15532, which carries the <c>CutHand</c> scry event) solves the goal and
+		///     starts the scene, and the goal's ReachArea pin only arms it (<see cref="QuestCutscene.Dialogue" />). Retail
+		///     streams the demon only from the answer, so he is an actor the goal reveals
+		///     (<see cref="QuestCutsceneActor.ShowsFromGoal" />).
+		///     <para>
+		///         Three clocks drive it. The answer starts the script group; the client's <c>CinematicTransition</c> 1 (3.51 s
+		///         after the answer) stops the player, closes the dialogue window and starts the server's fixed timeline; its
+		///         <c>CinematicTransition</c> 0 (1.0 s after "CryptDone") ends it. Times on a cinematic cue are the capture's
+		///         receive times less its 76 ms round trip, so they run from the moment the server read the transition. Each
+		///         cinematic cue has a fallback for a client that never sends it.
+		///     </para>
+		///     <para>
+		///         Raboz dies by script, with no damage, loot or experience; the demon takes the player on and is the ordinary
+		///         Kill goal from there.
+		///     </para>
+		/// </remarks>
+		private static QuestCutscene KirasCrypt()
+		{
+			const string raboz = "Raboz", demon = "GlathGorleg";
+			const uint crypt = 2557592052; // the WorldObjects row of Kira's Crypt, ObjectId 222041
+			const string enter = CinematicEnterCue, leave = CinematicLeaveCue;
+			var rabozStand = new Vector3(250.45f, 11.825001f, 204.4f);
+			var demonStand = new Vector3(248.17014f, 11.825001f, 202.25545f);
+
+			return new QuestCutscene("Kira's Crypt", 317, 4565, "", 0, 0, 0,
+				[
+					new QuestCutsceneActor(raboz, 5102, new Vector3(249.414f, 11.825001f, 211.257f), null),
+					new QuestCutsceneActor(demon, 5101, new Vector3(250.08089f, 11.825001f, 192.33133f), null) { ShowsFromGoal = true }
+				],
+				[
+					// The answer: Raboz gives his hand (frame 63751), and the client script group starts (63763).
+					new(null, 0f, new SceneBehavior(raboz, 41413)),
+					new(null, 0.12f, new SceneStartScriptGroup(KirasCryptScriptGroup)),
+					new(null, 6.0f, new SceneFallbackCue(enter)),
+
+					// The client's camera has taken over: the player stands, the dialogue window shuts (63778), and Raboz walks
+					// to the crypt door (63782).
+					new(enter, 0.31f, new ScenePlayerStop()),
+					new(enter, 0.31f, new ScenePlayerBoundTransition(71477, 10, 1, 0x48)),
+					new(enter, 0.31f, new SceneCloseDialogue()),
+					new(enter, 0.92f, new SceneWalk(raboz,
+						[new ScenePathLeg(6.93483f, [new(249.414f, 11.825001f, 211.257f), rabozStand])],
+						new SceneFacing(rabozStand, new Quaternion(0f, 0.99996f, 0f, -0.00873f)))),
+
+					// At the door (63793), and the crypt opens two seconds later (63797).
+					new(enter, 4.18f, new SceneFace(raboz, rabozStand, new Quaternion(0f, -0.999927818775177f, 0f, 0.012013040482997894f))),
+					new(enter, 4.18f, new SceneMessage("RabozCamera1")),
+					new(enter, 4.18f, new SceneHeldEmote(raboz, 42095)),
+					new(enter, 6.19f, new SceneObjectAnimation(crypt, "object_open")),
+
+					// The seal gives (63824-63825): the second camera, the crypt's collision goes, and Raboz is left on 1 health.
+					new(enter, 18.20f, new SceneMessage("RabozCamera2")),
+					new(enter, 18.20f, new SceneHeldEmote(raboz, 44659)),
+					new(enter, 18.21f, new SceneObjectCollision(crypt, 0)),
+					new(enter, 18.21f, new SceneHealth(raboz, 1)),
+
+					// Glath-Gorleg runs out (63832-63833) and strikes Raboz (63836-63837); Raboz turns to him (63839).
+					new(enter, 19.21f, new SceneBehavior(demon, 16985)),
+					new(enter, 19.22f, new SceneWalk(demon, [new ScenePathLeg(10.106388f, [new(250.08089f, 11.825001f, 192.33133f), demonStand])], null) { EndsAtRest = true }),
+					new(enter, 21.27f, new SceneTransition(demon, 16878, null, 4, 1)),
+					new(enter, 21.28f, new SceneLookAt(demon, raboz)),
+					new(enter, 21.28f, new SceneApproach(demon, raboz)),
+					new(enter, 21.28f, new SceneSwing(demon, raboz, 195856, 84, 48, 0xCA, 3, 3, 22)),
+					new(enter, 21.76f, new SceneLookAt(raboz, demon)),
+					new(enter, 23.62f, new SceneMessage("CryptDone")),
+					new(enter, 25.62f, new SceneFallbackCue(leave)),
+
+					// The camera is done (63860-63861): Raboz falls, and the demon turns on the player.
+					new(leave, 0.94f, new SceneScriptedDeath(raboz, 1032284393)),
+					new(leave, 0.94f, new SceneReleaseHostile(demon)),
+					new(leave, 0.95f, new SceneEnd())
+				])
+			{
+				QuestId = 10223,
+				Dialogue = new SceneDialogueLine(5102, 15532, "CutHand")
+			};
+		}
 	}
 
 	/// <summary>One in-world quest cutscene, as the capture states it.</summary>
 	/// <param name="Name">For logs and documentation.</param>
-	/// <param name="GoalId">The goal whose reach triggers the scene; it is satisfied on the player's answer.</param>
+	/// <param name="GoalId">
+	///     The goal the scene belongs to: its reach asks the question, unless a dialogue answer does
+	///     (<see cref="QuestCutscene.DialogueTrigger" />), and the answer satisfies it unless
+	///     <see cref="QuestCutscene.SolvesGoalOnAnswer" /> is off.
+	/// </param>
 	/// <param name="MapId">The playfield the scene and its actors are on.</param>
 	/// <param name="PlayOrSkipToken">The question's remoteformat, verbatim.</param>
 	/// <param name="QuestionIdType">The first half of the id pair the question carries and the answer echoes.</param>
@@ -233,7 +559,66 @@ namespace Faolan.Core.Progression
 
 		/// <summary>The scene's setup, sent once as the player draws near the trigger, or null for none.</summary>
 		public SceneSetup? Setup { get; init; }
+
+		/// <summary>
+		///     The dialogue answer that starts the scene, when an answer rather than a reached spot asks the question; null
+		///     for a reach goal's scene.
+		/// </summary>
+		public SceneDialogueTrigger? DialogueTrigger { get; init; }
+
+		/// <summary>
+		///     Whether the player's answer solves <see cref="GoalId" />. False when something later in the quest solves it,
+		///     as Nadini's dialogue does after Visions.
+		/// </summary>
+		public bool SolvesGoalOnAnswer { get; init; } = true;
+
+		/// <summary>
+		///     Whether the placed actors are walked back and turned to their spawn facing when the scene ends. False when
+		///     retail leaves them as the scene left them.
+		/// </summary>
+		public bool ReturnsActorsHome { get; init; } = true;
+
+		/// <summary>
+		///     What a Skip runs in place of the scene, at once and in order: what the client is left waiting on when the
+		///     scene does not play (a held dialogue, the scene's music). Empty for a scene that leaves nothing waiting.
+		/// </summary>
+		public ImmutableArray<SceneAction> SkipSteps { get; init; } = [];
+
+		/// <summary>
+		///     The world object whose use asks the question, when the scene is asked on a use rather than on reaching a
+		///     spot (<c>playorskip(N)|artifactused(3)|…</c>); null for a reach. Such a goal is never solved by proximity.
+		/// </summary>
+		public uint? TriggerWorldObjectId { get; init; }
+
+		/// <summary>The volcano erupts once this scene has played to its end (<see cref="VolcanoEruption" />).</summary>
+		public bool Erupts { get; init; }
+
+		/// <summary>
+		///     The dialogue line that starts the scene, for a scene retail starts from a conversation rather than a Play/Skip
+		///     question; null for a question scene. Reaching the goal's spot then only arms the scene, and the line solves
+		///     the goal and plays it.
+		/// </summary>
+		public SceneDialogueLine? Dialogue { get; init; }
+
+		/// <summary>The quest <see cref="GoalId" /> belongs to, where the scene needs it (a goal-revealed actor); 0 otherwise.</summary>
+		public uint QuestId { get; init; }
 	}
+
+	/// <summary>
+	///     A scene asked from a dialogue answer: option <paramref name="OptionId" /> (its LDB id) picked on screen
+	///     <paramref name="FromNodeId" /> while quest <paramref name="QuestId" /> is active. The answer starts client
+	///     script group <paramref name="ScriptGroupId" /> (the timeline's id; the wire carries it zigzag-encoded) instead
+	///     of serving the next screen, and the question goes out when the client's script reports
+	///     <paramref name="StartedCue" />.
+	/// </summary>
+	public sealed record SceneDialogueTrigger(uint QuestId, uint FromNodeId, uint OptionId, uint ScriptGroupId, string StartedCue, uint[]? AlsoFromNodeIds = null);
+
+	/// <summary>
+	///     The dialogue line that starts a scene: the screen <paramref name="ScreenId" /> of NPC type
+	///     <paramref name="NpcTemplateId" />, and the scry event <paramref name="EventString" /> it fires, which retail sends
+	///     with the line as a <c>SendScryEvent</c> game action.
+	/// </summary>
+	public sealed record SceneDialogueLine(uint NpcTemplateId, uint ScreenId, string EventString);
 
 	/// <summary>
 	///     A short upright cylinder the player must be inside: the measured spot, how far across from it still counts
@@ -255,7 +640,14 @@ namespace Faolan.Core.Progression
 	/// <param name="NpcTemplateId">Its type.</param>
 	/// <param name="SpawnPosition">Its placement, which picks it out among the placements of its type.</param>
 	/// <param name="ScriptParam">The name the client script knows it by, or null when the script does not name it.</param>
-	public sealed record QuestCutsceneActor(string Key, uint NpcTemplateId, Vector3 SpawnPosition, string? ScriptParam);
+	public sealed record QuestCutsceneActor(string Key, uint NpcTemplateId, Vector3 SpawnPosition, string? ScriptParam)
+	{
+		/// <summary>
+		///     The actor's placement is streamed to a player only once the scene's goal is solved (on top of any quest gate
+		///     the placement has): Glath-Gorleg is in the world for a player only from Raboz's answer on.
+		/// </summary>
+		public bool ShowsFromGoal { get; init; }
+	}
 
 	/// <summary>One step of a scene's timeline.</summary>
 	/// <param name="Cue">The client message the step waits for, or null for the start of the scene.</param>
@@ -273,7 +665,15 @@ namespace Faolan.Core.Progression
 	///     An actor walks a list of path legs, then optionally turns. Each leg carries its own trailer scalar as retail
 	///     wrote it, which is not a value the points recompute.
 	/// </summary>
-	public sealed record SceneWalk(string Actor, ImmutableArray<ScenePathLeg> Legs, SceneFacing? Then) : SceneAction;
+	public sealed record SceneWalk(string Actor, ImmutableArray<ScenePathLeg> Legs, SceneFacing? Then) : SceneAction
+	{
+		/// <summary>
+		///     Whether the list closes with a bare-position step where it has no turn. Retail's one-leg run of
+		///     Glath-Gorleg out of the crypt carries one; the dock escort's two-leg walks do not, and nothing yet says
+		///     which property of a walk decides it.
+		/// </summary>
+		public bool EndsAtRest { get; init; }
+	}
 
 	/// <summary>One path leg: its trailer scalar and its points, the first being where the leg starts.</summary>
 	public sealed record ScenePathLeg(float Scalar, ImmutableArray<Vector3> Points);
@@ -307,4 +707,114 @@ namespace Faolan.Core.Progression
 
 	/// <summary>The scene is over: its actors leave the player's view and go home.</summary>
 	public sealed record SceneEnd : SceneAction;
+
+	/// <summary>
+	///     A <c>ScriptMessage</c> to the client script that hands it an actor: the actor's live handle rides the message's
+	///     id pair as <c>50000:&lt;handle&gt;</c>.
+	/// </summary>
+	public sealed record SceneActorMessage(string Text, string Actor) : SceneAction;
+
+	/// <summary>The player is taken off their mount: a <c>StatUpdate</c> of Mount to 0.</summary>
+	public sealed record ScenePlayerDismount : SceneAction;
+
+	/// <summary>
+	///     A scene-only actor enters the world for the scene's player, spawned from its type at a spot and facing. It has
+	///     no placement, and the scene quits it (<see cref="SceneQuit" />) or its end does.
+	/// </summary>
+	public sealed record SceneSpawn(string Actor, uint NpcTemplateId, Vector3 Position, Quaternion Facing) : SceneAction;
+
+	/// <summary>A scene-spawned actor leaves the world (<c>N3ToClientQuit</c>) while the scene goes on.</summary>
+	public sealed record SceneQuit(string Actor) : SceneAction;
+
+	/// <summary>
+	///     The dialogue the scene interrupted carries on: conversation node <paramref name="NodeId" /> is served into the
+	///     window that stayed open, with no window-open and no camera shot of its own.
+	/// </summary>
+	public sealed record SceneResumeDialogue(uint NodeId) : SceneAction;
+
+	/// <summary>An actor is put where it is to stand, facing as stated (<c>SetPos</c>).</summary>
+	public sealed record SceneSetPos(string Actor, Vector3 Position, Quaternion Facing) : SceneAction;
+
+	/// <summary>The player is put where the scene wants them, facing as stated (<c>SetPos</c>).</summary>
+	public sealed record ScenePlayerSetPos(Vector3 Position, Quaternion Facing) : SceneAction;
+
+	/// <summary>The player walks a list of path legs, then optionally turns: <see cref="SceneWalk" /> on their own handle.</summary>
+	public sealed record ScenePlayerWalk(ImmutableArray<ScenePathLeg> Legs, SceneFacing? Then) : SceneAction;
+
+	/// <summary>The player runs a behaviour-control action (<see cref="SceneBehavior" /> on their own handle).</summary>
+	public sealed record ScenePlayerBehavior(uint BehaviorId) : SceneAction;
+
+	/// <summary>
+	///     The player enters a stance <c>Transition</c>: its action, its recharge and activation words, and the stance pair
+	///     the 20-byte tail opens with (from, to).
+	/// </summary>
+	public sealed record ScenePlayerTransition(uint ActionId, uint Recharge, uint Activation, uint FromStance, uint ToStance) : SceneAction;
+
+	/// <summary>The player leaves a behaviour substate (BCC phase 0x0C), which ends a transition the scene started.</summary>
+	public sealed record ScenePlayerLeaveSubstate(uint SubstateId) : SceneAction;
+
+	/// <summary>The player is set down off any mount (<c>StatUpdate</c> Mount 0).</summary>
+	public sealed record SceneDismount : SceneAction;
+
+	/// <summary>A particle effect starts at a point, for the player (<c>GameActionList</c> StartParticleEffect).</summary>
+	public sealed record SceneParticle(string Effect, Vector3 Position) : SceneAction;
+
+	/// <summary>
+	///     An actor is sent a <c>VisualLocation</c> game action (53228) under its own handle, with the values of its keys
+	///     193-201 in key order. What the keys mean is not decoded [V0: open]; the values are the capture's, and the same
+	///     nine values reach ordinary NPCs elsewhere in the corpus.
+	/// </summary>
+	public sealed record SceneVisualLocation(string Actor, uint[] Values) : SceneAction;
+
+	/// <summary>Starts a client script group (<c>ScryScriptIIR StartScriptGroupOnClient</c>) on its own, with no preload.</summary>
+	public sealed record SceneStartScriptGroup(uint GroupId) : SceneAction;
+
+	/// <summary>
+	///     Runs the steps of <paramref name="Cue" /> as if the client had sent it, unless it already has: the fallback for a
+	///     client that never reports its cinematic. A cue runs once either way.
+	/// </summary>
+	public sealed record SceneFallbackCue(string Cue) : SceneAction;
+
+	/// <summary>Closes the dialogue window the scene's line left open, with the line's own close record.</summary>
+	public sealed record SceneCloseDialogue : SceneAction;
+
+	/// <summary>A transition behaviour on the player, with its activation time and its two bound words.</summary>
+	public sealed record ScenePlayerBoundTransition(uint BehaviorId, uint? ActivationTime, uint BoundA, uint BoundB) : SceneAction;
+
+	/// <summary>A transition behaviour on an actor, with its activation time and its two bound words.</summary>
+	public sealed record SceneTransition(string Actor, uint BehaviorId, uint? ActivationTime, uint BoundA, uint BoundB) : SceneAction;
+
+	/// <summary>An actor starts an emote it holds until something aborts it (<see cref="SceneScriptedDeath" />).</summary>
+	public sealed record SceneHeldEmote(string Actor, uint AnimationId) : SceneAction;
+
+	/// <summary>A world object, found by its <c>WorldObjects</c> row, takes a new base animation (<c>object_open</c>).</summary>
+	public sealed record SceneObjectAnimation(uint WorldObjectId, string Animation) : SceneAction;
+
+	/// <summary>A world object's collision is set to a kd-tree, 0 for none.</summary>
+	public sealed record SceneObjectCollision(uint WorldObjectId, uint KdTree) : SceneAction;
+
+	/// <summary>An actor's health is set outright, with no damage behind it. <c>Health</c> is the raw wire stat (×100 the display value).</summary>
+	public sealed record SceneHealth(string Actor, uint Health) : SceneAction;
+
+	/// <summary>An actor looks at another, or drops its target when <paramref name="Target" /> is null.</summary>
+	public sealed record SceneLookAt(string Actor, string? Target) : SceneAction;
+
+	/// <summary>An actor turns to and closes on another (MoveTask approach-target).</summary>
+	public sealed record SceneApproach(string Actor, string Target) : SceneAction;
+
+	/// <summary>
+	///     An actor swings at another without damage: the swing's behaviour id and timings, and the result record's codes as
+	///     the capture carries them.
+	/// </summary>
+	public sealed record SceneSwing(string Actor, string Target, uint SwingId, uint RechargeTime, uint ActivationTime, uint ResultType, uint ResultK1, uint ResultK2,
+		uint ResultOutcome) : SceneAction;
+
+	/// <summary>
+	///     An actor dies by script: its held emote is aborted (with <paramref name="AbortAnimRandom" /> as the abort's field
+	///     4), it drops its target, stops, and plays its death. No damage, loot, experience or kill counter.
+	/// </summary>
+	public sealed record SceneScriptedDeath(string Actor, uint AbortAnimRandom) : SceneAction;
+
+	/// <summary>An actor leaves the scene and turns on the scene's player; the scene no longer sends it home.</summary>
+	public sealed record SceneReleaseHostile(string Actor) : SceneAction;
 }

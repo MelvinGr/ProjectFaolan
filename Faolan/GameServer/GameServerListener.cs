@@ -207,6 +207,7 @@ namespace Faolan.GameServer
 		private readonly StanceService _stances;
 		private readonly VistaService _vista;
 		private readonly QuestCutsceneService _cutscenes;
+		private readonly QuestGoalSceneService _goalScenes;
 
 		// The player move and the Authenticate2 hello - the two inbound cases that are handlers rather than forwards.
 		private readonly MovementService _movement;
@@ -242,7 +243,7 @@ namespace Faolan.GameServer
 			TradeskillService tradeskill, ClaimService claims, FeatService feats, SkillPointService skillPoints, WorldOutbound worldOutbound,
 			WorldEntryService worldEntry, RealmClock clock, GmCommandService gmCommands, StanceService stances, VistaService vista, QuestCutsceneService cutscenes,
 			MovementService movement, LoginHandshakeService login, BehaviorService behavior, QuestProgressionService questProgression,
-			CharacterSessionFence fence)
+			CharacterSessionFence fence, QuestGoalSceneService goalScenes)
 			: base(realm.Port, RealmLogger(loggerFactory, realm), configuration, database, new GameServerPacketTracer(RealmLogger(loggerFactory, realm)), connections)
 		{
 			_agentServerDispatcher = agentServerDispatcher;
@@ -288,6 +289,7 @@ namespace Faolan.GameServer
 			_stances = stances;
 			_vista = vista;
 			_cutscenes = cutscenes;
+			_goalScenes = goalScenes;
 			_movement = movement;
 			_behavior = behavior;
 			_questProgression = questProgression;

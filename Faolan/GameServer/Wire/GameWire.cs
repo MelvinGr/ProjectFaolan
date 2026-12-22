@@ -246,9 +246,32 @@ namespace Faolan.GameServer.Wire
 			return SendFeedback(client, new RespawnPointDiscovered(pointId, nameKey));
 		}
 
+		/// <summary>
+		///     A resurrection point's discovery visual: its effect started on the player, on attractor
+		///     <see cref="StartParticleEffectActionCodec.RezzpointAttractor" /> at angle 0 and no offset, as every captured
+		///     discovery sends it.
+		/// </summary>
+		internal static Task SendRespawnPointDiscoveredEffect(INetworkClient client, string effect)
+		{
+			var player = client.Session.Character.Id;
+			var action = new StartParticleEffectAction(effect, Vector3.Zero, StartParticleEffectActionCodec.RezzpointAttractor);
+			var tail = StartParticleEffectActionCodec.Build(action);
+			return WorldIir.Send(client, GameActionListCodec.Build(new GameActionListIIR(player, StartParticleEffectActionCodec.TypeId, GameActionInstanceId.Next(), tail)));
+		}
+
 		internal static Task SendStatUpdate(INetworkClient client, CharacterStatBlock stats, uint entityHandle)
 		{
 			return client.SendAsync(BuildStatUpdate(client, stats, entityHandle));
+		}
+
+		/// <summary>
+		///     The reply to <c>RequestWaveRespawnTimerUpdate</c>: the seconds to the next respawn wave and retail's faction
+		///     counter, 2 in both captured replies.
+		/// </summary>
+		internal static Task SendWaveRespawnTimer(INetworkClient client, float secondsLeft)
+		{
+			return client.SendAsync(new Rpc(Endpoints.Endpoint(RpcInterfaces.GameCharAgentType, 0x59), client.Endpoint(RpcInterfaces.GameCharInterfaceType),
+				GameCharInterfaceMethods.DispatchReplyWaveRespawnTimerUpdate, WaveRespawnTimerCodec.Build(new WaveRespawnTimer(secondsLeft, 2))));
 		}
 
 		internal static Task SendValidResurrectionSpots(INetworkClient client, Vector3 deathPosition, IReadOnlyList<RespawnPoint> spots)
@@ -261,8 +284,8 @@ namespace Faolan.GameServer.Wire
 		// mid-session (level-up / quest-reward / GM) without rebuilding the FullChar snapshot. Rides the same
 		// GameCharInterface conversation as the 0x2052 ability grant; the body is a single u32 spell id (decoded in
 		// tools/capture/decode_learn_spell.py, byte-exact in SpellBookChangeTests). The client pops the "learned a new
-		// spell" toast itself. The siblings RemoveSpecialAbility 0x2053 and UntrainSingleFeat 0x2011 have no capture
-		// oracle, so they are not built.
+		// spell" toast itself. The sibling UntrainSingleFeat 0x2011 has no capture oracle, so it is not built;
+		// RemoveSpecialAbility 0x2053 is captured and built (SendRemoveSpecialAbility).
 		internal static Task SendLearnSpell(INetworkClient client, uint spellId)
 		{
 			return client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), GameCharInterfaceMethods.DispatchLearnSpell,
@@ -290,6 +313,15 @@ namespace Faolan.GameServer.Wire
 		{
 			return client.SendAsync(new Rpc(sender ?? GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), GameCharInterfaceMethods.DispatchAddSpecialAbility,
 				AddSpecialAbilityCodec.Build(ability, announce)));
+		}
+
+		// Takes an ability back out of the client's list (DispatchRemoveSpecialAbility, 0x2053): ahead of the re-grant on
+		// a later rank of a feat, and after an untrain for each ability the untrained feats had granted. Same sender and
+		// conversation as the grant (RemoveSpecialAbilityCodec cites the captures).
+		internal static Task SendRemoveSpecialAbility(INetworkClient client, Ability ability)
+		{
+			return client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
+				GameCharInterfaceMethods.DispatchRemoveSpecialAbility, RemoveSpecialAbilityCodec.Build(ability)));
 		}
 
 		// Pushes a ChatTextIIR (raw remoteformat XML) to the client's chat window. Addressed to the player's

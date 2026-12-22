@@ -28,6 +28,7 @@ using Faolan.Core.Protobuf;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.CreateFlow;
 using Faolan.GameServer.Economy;
+using Faolan.GameServer.Feats;
 using Faolan.GameServer.Quest;
 using Faolan.GameServer.Scripting;
 using Faolan.GameServer.Wire;
@@ -86,11 +87,15 @@ namespace Faolan.GameServer.Session
 		// Brings the pets along on a zone change (RestoreCarriedPets).
 		private readonly PetService _pets;
 
+		// What the trained feats resolve to in combat, loaded onto the fresh entity (FeatLoadout).
+		private readonly TrainedFeatState _feats;
+
 		public WorldEntryService(ILogger logger, IDatabaseRepository database, WorldSimulation simulation, WorldBroadcaster broadcaster, QuestBroadcaster questBroadcaster,
 			NpcBroadcaster npcs, ICsPlayerAgentDispatcher csPlayerAgentDispatcher, IChatServerDispatcher agentServerDispatcher, TeleportService teleport, BuffService buffs,
-			MountService mounts, FactionService factions, EconomyOutbound economyOutbound, RealmClock clock, PetService pets)
+			MountService mounts, FactionService factions, EconomyOutbound economyOutbound, RealmClock clock, PetService pets, TrainedFeatState feats)
 		{
 			_pets = pets;
+			_feats = feats;
 			_logger = logger;
 			_database = database;
 			_simulation = simulation;
@@ -284,6 +289,14 @@ namespace Faolan.GameServer.Session
 					s => s.WriteArrayUInt32Length(startFixed3d)));
 			}
 
+			// The playfield's own client script group, which retail starts in the entry stream (MapEntryScriptGroups).
+			if (MapEntryScriptGroups.ForMap(client.Session.Character.MapId) is { } entryGroup)
+			{
+				var startGroup = QuestCutsceneService.BuildScriptGroupStart(instance, entryGroup);
+				await client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, Endpoints.Endpoint(RpcInterfaces.GameInterfaceType, instance), GameInterfaceMethods.DispatchPassBlob,
+					s => s.WriteArrayUInt32Length(startGroup)));
+			}
+
 			if (Global.EnableTutorialOverlay)
 			{
 				await client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, Endpoints.Endpoint(RpcInterfaces.GameInterfaceType, instance), GameInterfaceMethods.DispatchPassBlob,
@@ -383,9 +396,10 @@ namespace Faolan.GameServer.Session
 
 		/// <summary>
 		///     Re-emits the character's combo book on login as ComboBookIIR grants - the combo counterpart to
-		///     <see cref="GrantCharacterAbilities" />. The book is the persisted CharacterCombo rows union the class's
-		///     combos up to its level from the class-combo access map (ClassCombo); a max-level imported character never
-		///     dings, so without this its combo book would be empty. The book is not in the snapshot.
+		///     <see cref="GrantCharacterAbilities" />. The book is the persisted CharacterCombo rows, the class's combos up
+		///     to its level from the class-combo access map (ClassCombo), and the combos its trained feats gate; a
+		///     max-level imported character never dings, so without this its combo book would be empty. The book is not
+		///     in the snapshot.
 		/// </summary>
 		private async Task GrantCharacterCombos(INetworkClient client)
 		{
@@ -393,13 +407,15 @@ namespace Faolan.GameServer.Session
 
 			var instance = character.Id;
 
-			// ClassCombo is class-keyed, so a caster with no weapon combos does not re-learn Sweep/Slam on every login. It
-			// has no rows for casters and ships empty until populated from dumps, so in practice this grants the persisted
-			// CharacterCombo rows.
+			// ClassCombo is class-keyed, so a caster with no weapon combos does not re-learn Sweep/Slam on every login.
+			// The combos a trained feat gates come from the character's feats instead (a feat-tree combo, a Khitai
+			// perk, a combo book): GetClassCombos leaves them out, since retail grants them on the train, not the level.
 			var comboIds = new HashSet<uint>();
 			foreach (var combo in await _database.GetCharacterCombos(character.Id))
 				comboIds.Add(combo.ComboId);
 			foreach (var combo in await _database.GetClassCombos(character.Level, character.Class))
+				comboIds.Add(combo.Id);
+			foreach (var combo in await _database.GetCombosGrantedByFeats(await _database.GetCharacterFeats(character.Id)))
 				comboIds.Add(combo.Id);
 
 			foreach (var comboId in comboIds)
@@ -672,6 +688,18 @@ namespace Faolan.GameServer.Session
 			// carries all 6,593 entries of the client's FeatTable_t (2,939 with stat effects, 808 granting HealthMax),
 			// and a character that spends every point on class-tree abilities and spell nodes has a true zero here. The
 			// auto-trained half is never empty, and is never in a feat list either.
+			//
+			// Every login starts on the primary weapon set. Nothing on the wire tells the client which set a character
+			// had out (no spawn, snapshot or stat field carries it, and retail sends no stat update after a switch), so the
+			// client enters the world with its primary set drawn and counts that set's weapons in the maxima it draws.
+			// A secondary set stored from an earlier session would make the gear aggregate below leave the drawn
+			// weapons out: a Ranger with her bow in slot 6 regenerated stamina only to 769 while her client drew 820.
+			if (character.ActiveWeaponSet != WeaponSet.Primary)
+			{
+				character.ActiveWeaponSet = WeaponSet.Primary;
+				await _database.SaveCharacterWeaponSet(character.Id, WeaponSet.Primary);
+			}
+
 			var statBonuses = await CharacterStatBonuses.For(_database, character);
 			timing.Mark("stat-bonuses");
 			// The class/level base the character's attributes start from. The client computes this locally (retail
@@ -683,18 +711,13 @@ namespace Faolan.GameServer.Session
 					character.Class, character.Level, character.Name);
 			}
 
-			// What the character's trained feats do to their spells - "+35% on Flesh to Worms" and the like. Keyed by
-			// spell id (the feat names a line; the fan-out to its ranks is resolved in the query), so the cast path never
-			// has to look one up.
-			var spellBoosts = await _database.GetCharacterSpellBoosts(character.Id);
+			// What the character's trained feats resolve to in combat: the feat set, its procs, the "+35% on Flesh to
+			// Worms" spell boosts and the combo bonuses, all resolved here so a swing or a cast is a lookup. A feat train
+			// or reset refreshes the same loadout on the live entity (TrainedFeatState.Refresh).
+			var feats = await _feats.Load(character.Id);
 			// The handful of the character's spells that override which attribute their damage scales off. The class
 			// rule covers the rest, so this is usually empty.
 			var spellScaling = await _database.GetCharacterSpellScalingAttributes(character.Id);
-			// What the trained feats do to the character's combos - the opening/finishing weapon attacks' damage and
-			// crit, plus the whole-combo damage that rides the finisher's spell.
-			var comboBonuses = await _database.GetCharacterComboBonuses(character.Id);
-			// The procs the trained feats hang off combos and spell lines - resolved here so a landing is a list walk.
-			var featProcs = await _database.GetCharacterFeatProcs(character.Id);
 			timing.Mark("class-base+spell-mods");
 
 			// Whether the armed teleport picked the epic difficulty - consumed here (the reconnect is a new connection,
@@ -714,8 +737,10 @@ namespace Faolan.GameServer.Session
 			var zone = _simulation.EntryZone(client, map.InstanceMode, teamId, epicEntry, pvpMatch?.MatchId);
 			return await zone.Loop.Run(async () =>
 			{
-				_simulation.RegisterPlayerInWorld(client, map.InstanceMode, statBonuses, classBase, spellBoosts, spellScaling, comboBonuses, teamId, epicEntry,
-					pvpMatch?.MatchId, featProcs, zone.InstanceId);
+				_simulation.RegisterPlayerInWorld(client, map.InstanceMode, statBonuses, classBase, feats.SpellBoosts, spellScaling, feats.ComboBonuses, teamId, epicEntry,
+					pvpMatch?.MatchId, feats.Procs, zone.InstanceId);
+				if (_simulation.PlayerWorldEntity(client) is { } registered)
+					feats.ApplyTo(registered);
 
 				// The buffs held over the zone-change handoff, onto the entity the registration just built. The entity is
 				// new on every map change (PlayerRegistry is keyed by connection), so anything the previous entity held
@@ -857,7 +882,7 @@ namespace Faolan.GameServer.Session
 					.ToDictionary(i => (CharacterEquipmentSlot)i.Slot);
 				var schedules = await _database.GetClassAutotrainSchedules();
 				toSend.Add(BuildBurstlessPlayerSpawn(client, worn, playfieldToken, await _database.GetMorphTargetRegistry(), liveMax,
-					schedules.GetValueOrDefault(client.Session.Character.Class)));
+					schedules.GetValueOrDefault(client.Session.Character.Class), await _database.GetTalentTreeFeatWireIds()));
 
 				toSend.Add(snapshot);
 
@@ -1030,7 +1055,7 @@ namespace Faolan.GameServer.Session
 		/// </summary>
 		private static Rpc BuildBurstlessPlayerSpawn(INetworkClient client, IReadOnlyDictionary<CharacterEquipmentSlot, ItemInstance> worn, uint playfield,
 			IReadOnlyDictionary<string, MorphTarget> morphRegistry,
-			CharacterMaxStats maxVitals, IReadOnlyList<ClassAutotrainFeat>? autotrain)
+			CharacterMaxStats maxVitals, IReadOnlyList<ClassAutotrainFeat>? autotrain, IReadOnlySet<uint> treeFeats)
 		{
 			var character = client.Session.Character;
 			// The CharacterIIR: the fixed render template with this character's name/identity/looks/worn gear applied.
@@ -1043,7 +1068,7 @@ namespace Faolan.GameServer.Session
 				: Quaternion.Identity;
 
 			return GameWire.BuildWorldEntrySpawn(client, PlayerSpawnBuilder.BuildFromScratch(character.Id, playfield, character.Position, rotation, message, character, morphRegistry,
-				autotrain));
+				autotrain, treeFeats: treeFeats));
 		}
 
 		internal static Task ReportDimensionId(INetworkClient client, uint realmId, ProtoEndpoint sender, ProtoEndpoint receiver)

@@ -78,6 +78,16 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void ASceneActor_DoesNotPerformOne()
+		{
+			// A quest scene's client script plays the actor's emotes itself, and an idle record would replace them.
+			var (world, npc) = Idler([new AmbientAnimation(62171, 200, 10)]);
+			npc.InScene = true;
+
+			Assert.Equal(0, Count(world, 300.0));
+		}
+
+		[Fact]
 		public void TheNextAnimation_NeverStartsBeforeTheLastHasFINISHED()
 		{
 			// The measurement that pins the cadence: over 22,696 consecutive captured pairs, the gap divided by the

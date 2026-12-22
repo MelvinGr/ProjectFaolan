@@ -38,6 +38,22 @@ namespace Faolan.Tests
 			Assert.Empty(captured.Except(summons.Select(s => s.SpellId)));
 		}
 
+		// The roster the npcs module keeps out of world placements. A vanity follower is not on it - a `Mini-Pet:` named
+		// like a world creature would otherwise cost that creature its type, as the Black Dragon world boss and the
+		// `Mini-Pet: Black Dragon` show - while a combat pet that only a summon brings in stays on it.
+		[Fact]
+		public async Task SummonOnlyRoster_LeavesTheVanityFollowersOut()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var roster = await SpellEffectsModule.SummonOnlyCreatureNames(db);
+
+			Assert.DoesNotContain("black dragon", roster);
+			Assert.DoesNotContain("archfiend of gore", roster);
+			Assert.DoesNotContain("casilda", roster);
+			Assert.Contains("corruptor", roster);
+		}
+
 		// The naming rule, stated on retail's own spell names. This is the whole derivation of which creature a summon
 		// spawns, so it is worth pinning separately from the rows it produces.
 		[Theory]

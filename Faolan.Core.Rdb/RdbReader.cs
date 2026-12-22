@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
+using System.Threading;
 using Faolan.Core.Crypt;
 using Faolan.Core.Extensions;
 
@@ -26,6 +27,9 @@ namespace Faolan.Core.Rdb
 			Timeout = TimeSpan.FromSeconds(40)
 		};
 
+		// One reader serves concurrent requests (Faolan.Web shares it across the page's model and thumbnail requests),
+		// so its lazily filled caches are guarded by _sync and data is read positionally rather than seek-then-read.
+		private readonly object _sync = new();
 		private readonly Dictionary<int, FileStream> _dataFiles = [];
 		private readonly HashSet<string> _cdnMisses = [];
 		private readonly List<Entry> _entries = [];
@@ -97,7 +101,16 @@ namespace Faolan.Core.Rdb
 		// negative-cached and ReadRaw returns empty), which the asset callers already treat as "missing".
 		public bool CanRead(Entry e)
 		{
-			return e.IsLocal || (_cdnBaseUrl != null && e.Hash.Length >= 16 && !_cdnMisses.Contains(Convert.ToHexStringLower(e.Hash)));
+			if (e.IsLocal)
+				return true;
+
+			if (_cdnBaseUrl == null || e.Hash.Length < 16)
+				return false;
+
+			lock (_sync)
+			{
+				return !_cdnMisses.Contains(Convert.ToHexStringLower(e.Hash));
+			}
 		}
 		/// <summary>
 		///     The proxy URL for a CDN (file == 0xFF) entry, or null if no source is configured or the hash is absent.
@@ -159,14 +172,24 @@ namespace Faolan.Core.Rdb
 		/// </remarks>
 		public bool TryGet(uint type, uint id, out Entry entry)
 		{
-			if (_byKey == null)
+			var byKey = Volatile.Read(ref _byKey);
+			if (byKey == null)
 			{
-				_byKey = [with(_entries.Count)];
-				foreach (var e in _entries)
-					_byKey[(e.Type, e.Id)] = e;
+				lock (_sync)
+				{
+					byKey = _byKey;
+					if (byKey == null)
+					{
+						// Filled completely before it is published, so a concurrent reader never sees it half-built.
+						byKey = [with(_entries.Count)];
+						foreach (var e in _entries)
+							byKey[(e.Type, e.Id)] = e;
+						Volatile.Write(ref _byKey, byKey);
+					}
+				}
 			}
 
-			return _byKey.TryGetValue((type, id), out entry);
+			return byKey.TryGetValue((type, id), out entry);
 		}
 
 		/// <summary>Counts entries per type, for the type-inventory phase.</summary>
@@ -191,7 +214,7 @@ namespace Faolan.Core.Rdb
 				using var resp = Http.Send(new HttpRequestMessage(HttpMethod.Get, url));
 				if (!resp.IsSuccessStatusCode)
 				{
-					_cdnMisses.Add(Convert.ToHexStringLower(e.Hash));
+					MarkCdnMiss(e);
 					return [];
 				}
 
@@ -201,19 +224,30 @@ namespace Faolan.Core.Rdb
 			}
 			catch
 			{
-				_cdnMisses.Add(Convert.ToHexStringLower(e.Hash));
+				MarkCdnMiss(e);
 				return [];
+			}
+		}
+
+		private void MarkCdnMiss(Entry e)
+		{
+			lock (_sync)
+			{
+				_cdnMisses.Add(Convert.ToHexStringLower(e.Hash));
 			}
 		}
 
 		private FileStream GetDataFile(int file)
 		{
-			if (_dataFiles.TryGetValue(file, out var fs))
-				return fs;
+			lock (_sync)
+			{
+				if (_dataFiles.TryGetValue(file, out var fs))
+					return fs;
 
-			fs = File.OpenRead(Path.Combine(_rdbDir, $"{file:D2}.rdbdata"));
-			_dataFiles[file] = fs;
-			return fs;
+				fs = File.OpenRead(Path.Combine(_rdbDir, $"{file:D2}.rdbdata"));
+				_dataFiles[file] = fs;
+				return fs;
+			}
 		}
 
 		private void ParseIndex(string path)
@@ -284,12 +318,11 @@ namespace Faolan.Core.Rdb
 				return FetchCdn(e);
 
 			var fs = GetDataFile(e.File);
-			fs.Seek(e.Offset, SeekOrigin.Begin);
 			var buf = new byte[e.Size];
 			var read = 0;
 			while (read < buf.Length)
 			{
-				var n = fs.Read(buf, read, buf.Length - read);
+				var n = RandomAccess.Read(fs.SafeFileHandle, buf.AsSpan(read), e.Offset + read);
 				if (n <= 0)
 					break;
 

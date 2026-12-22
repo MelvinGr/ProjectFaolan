@@ -166,10 +166,19 @@ namespace Faolan.Core.Database.Repositories
 					await ctx.SaveChangesAsync();
 				}
 
+				// Never re-issue an id, even one a delete freed: the client keys its local per-character state on it
+				// (see IdHighWaterMark). The live maximum still counts, for a database whose characters predate the mark
+				// or were inserted by hand.
 				var maxInRange = await ctx.Characters.Where(c => c.Id <= MaxCharacterId).Select(c => (uint?)c.Id).MaxAsync() ?? FirstCharacterId - 1;
-				var nextId = maxInRange + 1;
+				var mark = await ctx.IdHighWaterMarks.FirstOrDefaultAsync(m => m.Name == IdHighWaterMark.Characters);
+				var nextId = Math.Max(maxInRange, mark?.LastIssued ?? 0) + 1;
 				if (nextId > MaxCharacterId)
 					throw new InvalidOperationException($"Character id space exhausted in the 4-byte varint range (max {MaxCharacterId:X}).");
+
+				if (mark == null)
+					ctx.IdHighWaterMarks.Add(new IdHighWaterMark { Name = IdHighWaterMark.Characters, LastIssued = nextId });
+				else
+					mark.LastIssued = nextId;
 
 				character = new Character
 				{

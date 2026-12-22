@@ -94,11 +94,18 @@ Because the answer is a **pure echo**, no script thread is involved on either si
 matches an outstanding box and the answer is not `0`, and drops the trip otherwise.
 
 Which destinations confirm is harvested, not inferred. Half the captured door walk-throughs raise no box
-at all, so "the door crosses a map" is not the rule. The corpus splits cleanly by destination — doors to the
-same map agree, and carry the same key — so `world-teleports` writes `Map.TravelConfirmKey` from the
+at all, so "the door crosses a map" is not the rule. Every box into one map carries the same key, the map's
+name string, so `world-teleports` writes `Map.TravelConfirmKey` from the
 `UseObject → DispatchScryShowMessageBox → N3Teleport` sequence, gated on `category == 520` **and** on the
 box's `id` matching the map the same sequence then teleports to. A map no capture raised a box for teleports
-straight through. See [`teleport-changemap.md`](teleport-changemap.md).
+straight through.
+
+Whether one trip shows the box is not settled by the map or by the door. The same door raises it on some
+walk-throughs and not on others, within one session: Old Tarantia to Tarantia Common District boxed 2 of 8
+times for one level-80 character, the City of Tortage door to White Sands Isle went both ways for one level-1
+character, and the Conarch Village and Spider Caverns doors into Conall's Valley were boxless at level 80 and
+boxed at level 35. What decides it is not in the captures, so a confirming map confirms every trip. See
+[`teleport-changemap.md`](teleport-changemap.md).
 
 Two things the corpus does not settle, so neither is modelled: whether a map could confirm from one door
 but not another (none observed), and what a decline looks like. We treat `0` as the decline and anything else

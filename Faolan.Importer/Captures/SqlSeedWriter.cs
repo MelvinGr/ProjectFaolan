@@ -43,7 +43,7 @@ namespace Faolan.Importer.Captures
 		/// </remarks>
 		private static readonly string[] ExcludedRoots =
 		[
-			"Characters", "Accounts", "Realms", "Guilds", "Mails", "ChatMessages", "TradepostListings", "AccountClaims"
+			"Characters", "Accounts", "Realms", "Guilds", "Mails", "ChatMessages", "TradepostListings", "AccountClaims", "IdHighWaterMarks"
 		];
 
 		/// <remarks>

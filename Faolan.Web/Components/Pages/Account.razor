@@ -63,6 +63,43 @@ else
 			}
 		</div>
 
+		<div class="card security">
+			<h2>Password</h2>
+			<form method="post" action="/auth/password">
+				<input name="current" type="password" placeholder="Current password" autocomplete="current-password" required/>
+				<input name="password" type="password" placeholder="New password" autocomplete="new-password" required/>
+				<input name="confirm" type="password" placeholder="New password again" autocomplete="new-password" required/>
+				<button class="btn primary" type="submit">Change password</button>
+			</form>
+			@switch (Pw)
+			{
+				case "ok": <p class="ok">Password changed. Use the new one in game too.</p> break;
+				case "wrong": <p class="err">The current password is wrong.</p> break;
+				case "mismatch": <p class="err">The two new passwords differ.</p> break;
+				case "empty": <p class="err">Please enter a new password.</p> break;
+				case "busy": <p class="err">The server is busy. Try again in a moment.</p> break;
+				case "throttled": <p class="err">Too many wrong passwords. Try again in a few minutes.</p> break;
+			}
+		</div>
+
+		<div class="card security">
+			<h2>Email</h2>
+			<p class="muted">Where a password-reset link goes if you forget your password. @(string.IsNullOrEmpty(_account.Email) ? "None set yet." : $"Now: {_account.Email}")</p>
+			<form method="post" action="/auth/email">
+				<input name="email" type="email" placeholder="Email address (blank to remove)" autocomplete="email" value="@_account.Email"/>
+				<input name="current" type="password" placeholder="Current password" autocomplete="current-password" required/>
+				<button class="btn primary" type="submit">Save email</button>
+			</form>
+			@switch (Mail)
+			{
+				case "ok": <p class="ok">Email saved.</p> break;
+				case "wrong": <p class="err">The current password is wrong.</p> break;
+				case "invalid": <p class="err">That email address does not look right.</p> break;
+				case "busy": <p class="err">The server is busy. Try again in a moment.</p> break;
+				case "throttled": <p class="err">Too many wrong passwords. Try again in a few minutes.</p> break;
+			}
+		</div>
+
 		<form method="post" action="/auth/logout" class="signout">
 			<button class="btn ghost" type="submit">Sign out</button>
 		</form>

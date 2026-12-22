@@ -11,7 +11,9 @@ using Faolan.Core.Database.Tables;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
+using Faolan.Importer.Captures;
 using Faolan.Importer.Rdb;
+using Faolan.Importer.Modules;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -149,10 +151,13 @@ namespace Faolan.Tests
 		// Both failures are content gaps a row count cannot see, and the map ids are hand-authored constants rather
 		// than imported rows, which is exactly the kind of thing that rots when the seed is re-harvested.
 		// The Trainer of Mages completes, and offers its reward window, on the Cramaleico answer that grants Rescue
-		// Arias, as Tina's last answer does for Trainer of Rogues (QuestGoalWiring.SeedMageTrainerChain).
+		// Arias, as Tina's last answer does for Trainer of Rogues (QuestGoalWiring.SeedMageTrainerChain). Truth Revealed
+		// completes on Tina's "[LETTER TO THE KING]" answer that grants The Stygian Refugee, not on her greeting
+		// (QuestGoalWiring.SeedTruthRevealedChain).
 		[Theory]
 		[InlineData(10928u, 10830u)]
 		[InlineData(11317u, 11176u)]
+		[InlineData(11180u, 12562u)]
 		public async Task TrainerQuests_ChainToTheStepTheirTrainerGrants(uint trainerQuest, uint next)
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
@@ -203,6 +208,23 @@ namespace Faolan.Tests
 
 			Assert.Equal(Race.Aquilonian, race.ConditionRace);
 			Assert.Equal(ConanArchetype.Mage, archetype.ConditionArchetype);
+		}
+
+		// Turach answers "Turach, can you break these shackles?" (2142) with the screen offering "[STYGIAN]You mock
+		// Stygian iron?" (17310) to a Stygian only: a Herald of Xotli capture is offered it at frame 5936, and Cimmerian
+		// and Aquilonian players get the screen without it (0xBB9D3F0A).
+		[Fact]
+		public async Task TurachsStygianIronAnswer_IsOnlyOfferedToAStygian()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var branches = await db.ConversationEdges.Where(e => e.FromNodeId == 0xF9CFB67E && e.OptionId == 2142).ToListAsync(ct);
+
+			var stygian = Assert.Single(branches, e => e.ToNodeId == 0x48E9CCF4);
+			var common = Assert.Single(branches, e => e.ToNodeId == 0xBB9D3F0A);
+			Assert.Equal(Race.Stygian, stygian.ConditionRace);
+			Assert.Null(common.ConditionRace);
 		}
 
 		[Fact]
@@ -762,19 +784,43 @@ namespace Faolan.Tests
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 			var ct = TestContext.Current.CancellationToken;
 
-			var ambushers = await db.NpcAmbushes.Select(a => a.NpcTemplateId).ToListAsync(ct);
+			var ambushes = await db.NpcAmbushes.ToListAsync(ct);
 			var bosses = await db.NpcEncounters.Select(e => e.BossNpcTemplateId).ToListAsync(ct);
-			var triggerSpawned = ambushers.Concat(bosses).ToHashSet();
+			var triggerSpawned = ambushes.Select(a => a.NpcTemplateId).Concat(bosses).ToHashSet();
 			Assert.NotEmpty(triggerSpawned); // an empty set would mean the tables were lost, not that the rule is unused
 
-			var placed = await db
-				.NpcSpawns.Where(s => triggerSpawned.Contains(s.NpcTemplateId))
-				.Select(s => new { s.NpcTemplateId, s.NpcTemplate.Name, s.MapId })
-				.ToListAsync(ct);
+			// An ambush on a fixed spot claims only its spot (`NpcAmbush.Covers`): Tapah springs at the Strong Gate and
+			// also stands in the Ruins in his own right.
+			var placed = (await db
+					.NpcSpawns.Where(s => triggerSpawned.Contains(s.NpcTemplateId))
+					.Select(s => new { s.NpcTemplateId, s.NpcTemplate.Name, s.MapId, s.PositionX, s.PositionZ })
+					.ToListAsync(ct))
+				.Where(s => bosses.Contains(s.NpcTemplateId) || ambushes.Any(a => a.Covers(s.MapId, s.NpcTemplateId, s.PositionX, s.PositionZ)))
+				.ToList();
 
 			Assert.True(placed.Count == 0,
 				"trigger-spawned types with a world placement: " +
 				string.Join(", ", placed.Select(p => $"{p.Name} ({p.NpcTemplateId}) on map {p.MapId}")));
+		}
+
+		// A scripted spawn point holds no placement of its type: the volcano's victims appear there only while the eruption
+		// runs, and a seeded row on the point would stand there permanently with a burning copy spawned on top of it.
+		[Fact]
+		public async Task NoScriptedSpawnPoint_HasAWorldPlacement()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var points = NpcsModule.ScriptedSpawnPoints;
+			var maps = points.Select(p => p.MapId).ToHashSet();
+			var types = points.Select(p => p.TemplateId).ToHashSet();
+			var candidates = await db.NpcSpawns.Where(s => maps.Contains(s.MapId) && types.Contains(s.NpcTemplateId))
+				.Select(s => new { s.Id, s.MapId, s.NpcTemplateId, s.PositionX, s.PositionY, s.PositionZ })
+				.ToListAsync(ct);
+
+			var onAPoint = candidates.Where(s => points.Any(p => p.MapId == s.MapId && p.TemplateId == s.NpcTemplateId &&
+				Vector3.Distance(p.Position, new Vector3(s.PositionX, s.PositionY, s.PositionZ)) <= NpcImportOps.ScriptedSpawnRadius)).ToList();
+			Assert.True(onAPoint.Count == 0, "placements on a scripted spawn point: " + string.Join(", ", onAPoint.Select(s => s.Id)));
 		}
 
 		// Once The Barmaid (10287) is done, day Tina offers the way back to the night on every visit: "[DAY TO NIGHT]I wish
@@ -1456,13 +1502,12 @@ namespace Faolan.Tests
 				Assert.True(!classCount.TryGetValue(ability, out var n) || n < 12,
 					$"'{ability}' reaches all 12 classes - it is held by exactly the two captured level-80 casters, so the universal-witness threshold has been weakened into treating a caster pair as the whole roster.");
 
-			// A mount ability is not class kit at all, not even narrow class kit: it comes with the mount. The corpus's two
-			// mount owners are a level-80 Necromancer and a level-80 Demonologist, so a derivation reading mount ownership
-			// as class files it under those two. The assertion is therefore zero classes, not "fewer than twelve": one row
-			// of it in ClassAbility means ownership is being read as class again.
+			// A mount ability is not class kit at all, not even narrow class kit: it comes with a riding feat. A derivation
+			// over the captured holders would file it under their classes, so the assertion is zero classes, not "fewer
+			// than twelve": one row of it in ClassAbility means riding is being read as class.
 			var mountAbilities = byName.Where(x => x.Name.StartsWith(Ability.MountAbilityNamePrefix, StringComparison.Ordinal)).Select(x => x.Name).Distinct().ToList();
 			Assert.True(mountAbilities.Count == 0,
-				$"mount abilities are in ClassAbility ({string.Join(", ", mountAbilities)}) - they hang off owning a mount, not off a class, and CharacterLoadout grants them from the character's mount summon spells.");
+				$"mount abilities are in ClassAbility ({string.Join(", ", mountAbilities)}) - they come with the riding feats, not with a class, and CharacterLoadout grants them from the character's feats.");
 		}
 
 		// A multi-goal quest's play order is the client's `Phase`. `Sequence` is a wire value and must never be
@@ -1552,6 +1597,277 @@ namespace Faolan.Tests
 			Assert.Equal(y, facing.Y, 4);
 			Assert.Equal(0, facing.Z);
 			Assert.Equal(w, facing.W, 4);
+		}
+
+		[Fact]
+		public async Task NightTina_HoldsNadinisReferral_UntilTheAwakeningIsHeld()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 2805 && r.OptionId == 3103 && r.QuestId == 11317,
+				TestContext.Current.CancellationToken));
+		}
+
+		[Fact]
+		public async Task Tina_HoldsYouNeedSomething_UntilTheVolcanoEscapeIsDone()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 2805 && r.OptionId == 9249 && r.QuestId == 14395,
+				TestContext.Current.CancellationToken));
+		}
+
+		[Fact]
+		public async Task Tina_HoldsRedriksLetter_UntilRedrikHasIt()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 2805 && r.OptionId == 10864 && r.QuestId == 12702 && r.AfterFirstGoal,
+				TestContext.Current.CancellationToken));
+		}
+
+		[Fact]
+		public async Task Tina_TellMeAboutYourself_IsNotHerFarewell()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			const uint farewell = 0x72BB4640;
+			Assert.False(await db.ConversationEdges.AnyAsync(e => e.OptionId == 2038 && e.ToNodeId == farewell, TestContext.Current.CancellationToken));
+		}
+
+		[Fact]
+		public async Task Delia_OffersRabozsSeal_OnlyWhileTheWestWallStepIsActive()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 785 && r.OptionId == 2304 && r.QuestId == 10215, ct));
+			Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w => w.NpcTemplateId == 785 && w.OptionId == 2304 && w.QuestId == 10215
+				&& w.QuestState == QuestState.Completed, ct));
+		}
+
+		[Fact]
+		public async Task Delia_OffersTheShirtsHandIn_OnlyWhileItsStepIsActive()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == 785 && r.OptionId == 2307 && r.QuestId == 10216, ct));
+			Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w => w.NpcTemplateId == 785 && w.OptionId == 2307 && w.QuestId == 10216
+				&& w.QuestState == QuestState.Completed, ct));
+		}
+
+		[Fact]
+		public async Task Padraig_WithdrawsThePrisonRevengeOffer_OnceItIsTaken()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			foreach (var state in new[] { QuestState.Active, QuestState.Completed })
+				Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w => w.NpcTemplateId == 8301 && w.OptionId == 10414 && w.QuestId == 12945
+					&& w.QuestState == state, ct), $"{state}");
+		}
+
+		[Theory]
+		[InlineData(816u, 1157u, 10163u)]
+		[InlineData(2757u, 1161u, 10289u)]
+		public async Task ALegendaryTurachStep_IsOfferedOnlyWhileActive(uint npcTemplate, uint option, uint quest)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			Assert.True(await db.ConversationOptionRequirements.AnyAsync(r => r.NpcTemplateId == npcTemplate && r.OptionId == option && r.QuestId == quest, ct));
+			Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w => w.NpcTemplateId == npcTemplate && w.OptionId == option && w.QuestId == quest
+				&& w.QuestState == QuestState.Completed, ct));
+		}
+
+		[Fact]
+		public async Task Blacksmith_WithdrawsTheDeadMensToolsPitch_OnceItIsDone()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.ConversationOptionWithdrawals.AnyAsync(w => w.NpcTemplateId == 9707 && w.OptionId == 14649 && w.QuestId == 14020
+				&& w.QuestState == QuestState.Completed, TestContext.Current.CancellationToken));
+		}
+
+		[Fact]
+		public async Task UlricsMansion_OpensOnlyForItsQuest()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			Assert.True(await db.WorldObjects.AnyAsync(o => o.DestinationMapId == 4555 && o.QuestEntryOnly, ct));
+			Assert.True(await db.QuestGoalDefinitions.AnyAsync(g => g.QuestDefinitionId == 11901 && g.MapId == 4555, ct));
+		}
+
+		[Theory]
+		[InlineData(4015u)]
+		[InlineData(4557u)]
+		public async Task QuestInstanceDoor_OpensOnlyDuringAQuestInside(uint destinationMapId)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			Assert.True(await db.WorldObjects.AnyAsync(o => o.DestinationMapId == destinationMapId, ct));
+			Assert.False(await db.WorldObjects.AnyAsync(o => o.DestinationMapId == destinationMapId && !o.QuestEntryOnly, ct));
+		}
+
+		[Fact]
+		public async Task AbandonedWarehouse_OpensWithoutAQuest()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.True(await db.WorldObjects.AnyAsync(o => o.DestinationMapId == 4579 && o.EntryAfterQuestId == null && !o.QuestEntryOnly,
+				TestContext.Current.CancellationToken));
+		}
+
+		// A spawn that carries a guild is a guild city's or battlekeep's staff: it exists only while a guild owns the
+		// site, so it is never static zone content, whatever capture streamed it.
+		[Fact]
+		public async Task NoSpawn_BelongsToAGuild()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			Assert.Empty(await db.NpcSpawns.Where(s => s.GuildId != null).Select(s => s.Id).ToListAsync(TestContext.Current.CancellationToken));
+		}
+
+		[Fact]
+		public async Task SiKhu_ArrivesWithLetterToTheKing()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var gates = await db.NpcSpawns.Where(s => s.NpcTemplate.Name == "Si-Khu").Select(s => s.ShowFromQuestId).ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.NotEmpty(gates);
+			Assert.All(gates, q => Assert.Equal(12562u, q));
+		}
+
+		[Fact]
+		public async Task TheTraitorsAlleyScene_IsStagedForTheTraitor()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var alley = await db.NpcSpawns
+				.Where(s => s.MapId == 4022 && s.PositionX > 950 && s.PositionX < 995 && s.PositionZ > 630 && s.PositionZ < 690)
+				.Select(s => new { s.NpcTemplate.Name, s.ShowWhileQuestId, s.ShowFromQuestId }).ToListAsync(ct);
+
+			var meeting = alley.Where(s => s.Name is "Ulric" or "Quesado" or "Quesado's Bodyguard").ToList();
+			Assert.Equal(9, meeting.Count);
+			Assert.All(meeting, s => Assert.Equal(11179u, s.ShowWhileQuestId));
+
+			var guards = alley.Where(s => s.Name == "Red Hand Guard").ToList();
+			Assert.Equal(4, guards.Count);
+			Assert.All(guards, s =>
+			{
+				Assert.Null(s.ShowWhileQuestId);
+				Assert.Equal(11179u, s.ShowFromQuestId);
+			});
+		}
+
+		[Fact]
+		public async Task UlricsWalk_IsStagedForTheScroll()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var walk = await db.NpcSpawns.Where(s => s.MapId == 4022 && (s.NpcTemplateId == 9746 || s.NpcTemplateId == 12792)
+			                                         && s.PositionX > 1005 && s.PositionX < 1025 && s.PositionZ > 640 && s.PositionZ < 660)
+				.Select(s => new { s.NpcTemplateId, s.ShowWhileQuestId }).ToListAsync(ct);
+
+			Assert.Equal([9746u, 12792u, 12792u], walk.Select(s => s.NpcTemplateId).Order());
+			Assert.All(walk, s => Assert.Equal(12540u, s.ShowWhileQuestId));
+			Assert.True(await db.NpcFollowPairs.AnyAsync(p => p.FollowerTemplateId == 12792 && p.LeaderTemplateId == 9746, ct));
+			var ulric = await db.NpcSpawns.Where(s => s.MapId == 4022 && s.NpcTemplateId == 9746).Select(s => s.Id).SingleAsync(ct);
+			Assert.True(await db.PatrolNodes.AnyAsync(n => n.NpcSpawnId == ulric, ct), "Ulric's walk lost its route");
+		}
+
+		[Fact]
+		public async Task ValeriasRevealAndKirasCrypt_AreStagedForTheirQuests()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var valeria = await db.NpcSpawns.Where(s => s.MapId == 4022 && s.NpcTemplateId == 5299)
+				.Select(s => new { s.ShowWhileQuestId, s.ShowFromQuestId }).SingleAsync(ct);
+			Assert.Null(valeria.ShowWhileQuestId);
+			Assert.Equal(11906u, valeria.ShowFromQuestId);
+
+			var crypt = await db.NpcSpawns.Where(s => s.MapId == 4565 && (s.NpcTemplateId == 5101 || s.NpcTemplateId == 5102))
+				.Select(s => s.ShowWhileQuestId).ToListAsync(ct);
+			Assert.Equal(2, crypt.Count);
+			Assert.All(crypt, q => Assert.Equal(10223u, q));
+		}
+
+		[Fact]
+		public async Task FindGoals_AreTypedSelectNpc()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var finds = await db.QuestGoalDefinitions.Where(g => g.Separator == (uint)QuestGoalKind.FindNpc).ToListAsync(ct);
+			Assert.True(finds.Count >= 3, $"only {finds.Count} find goals in the seed; quest 12943 carries 3.");
+
+			Assert.All(finds, g =>
+			{
+				Assert.Equal(QuestGoalType.SelectNpc, g.GoalType);
+				Assert.NotNull(QuestProgress.TargetTemplateOf(g));
+			});
+		}
+
+		[Fact]
+		public async Task TheParanoiaGuards_StandOnlyWhileTheQuestIsActive()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var docks = await db.NpcSpawns.Where(s => s.MapId == 4022 && (s.NpcTemplateId == 11419 || s.NpcTemplateId == 9548 || s.NpcTemplateId == 8289 ||
+			                                                             (s.NpcTemplateId == 12792 && s.PositionX > 1060)))
+				.Select(s => new { s.Id, s.ShowWhileQuestId })
+				.ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Equal(13, docks.Count);
+			Assert.All(docks, s => Assert.Equal(11176u, s.ShowWhileQuestId));
+		}
+
+		[Theory]
+		[InlineData(14101u, new uint[] { 29193, 29194, 29196 })] // The Smuggler
+		[InlineData(14498u, new uint[] { 31022, 31023 })] // Proxima
+		[InlineData(7370u, new uint[] { 11000, 11002 })] // Gormley
+		[InlineData(12386u, new uint[] { 25354, 25355, 25356 })] // Borcha
+		[InlineData(9512u, new uint[] { 12982, 12983 })] // Arrun of Lacheish
+		[InlineData(12236u, new uint[] { 23640, 23641, 23642 })] // Halen van Dummy
+		public async Task ADrawingNpc_RotatesOnlyAmongTheLinesItWasSeenDrawing(uint npc, uint[] drawn)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			Assert.True(await db.RotatingGreetings.AnyAsync(r => r.NpcTemplateId == npc, ct));
+			var greetings = await db.ConversationEntries.Where(e => e.NpcTemplateId == npc && e.Trigger == ConversationTrigger.Talk)
+				.Join(db.ConversationNodes, e => e.NodeId, n => n.Id, (e, n) => n.ContentKey).ToListAsync(ct);
+			var lines = greetings.Select(k => k.Split(',').First(p => p.StartsWith("50002:", System.StringComparison.Ordinal))).Distinct().Order().ToArray();
+			Assert.Equal(drawn.Select(l => $"50002:{l}").Order().ToArray(), lines);
+		}
+
+		[Fact]
+		public async Task EveryAmbush_HasExactlyOneTrigger()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ambushes = await db.NpcAmbushes.ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.NotEmpty(ambushes);
+			Assert.All(ambushes, a =>
+			{
+				Assert.Equal(a.QuestDefinitionId == null, a.GoalId == null);
+				Assert.True(a.GoalId != null ^ a.TriggerWorldObjectId != null, $"ambush of type {a.NpcTemplateId} on map {a.MapId} has {(a.GoalId == null ? "no" : "two")} triggers");
+			});
+		}
+
+		[Fact]
+		public async Task TheStrongGate_SpawnsClosed_AndSpringsTapah()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var gate = await db.WorldObjects.SingleAsync(o => o.MapId == 4025 && o.Name == "Strong Gate", ct);
+			Assert.Equal("object_closed", gate.GeometryName);
+			Assert.NotEqual(0u, gate.Kdtree);
+			Assert.Equal(1.0f, gate.OpeningSeconds);
+			Assert.Equal(955f, gate.OpenSeconds);
+
+			var ambush = await db.NpcAmbushes.SingleAsync(a => a.TriggerWorldObjectId == gate.Id, ct);
+			Assert.Equal(9745u, ambush.NpcTemplateId);
+			Assert.Equal(349.8f, ambush.SpotX!.Value, 0.1f);
+			Assert.Equal(151.2f, ambush.SpotZ!.Value, 0.1f);
+
+			var standing = await db.NpcSpawns.Where(s => s.MapId == 4025 && s.NpcTemplateId == 9745).Select(s => new { s.PositionX, s.PositionZ }).ToListAsync(ct);
+			Assert.Single(standing);
+			Assert.False(ambush.Covers(4025, 9745, standing[0].PositionX, standing[0].PositionZ));
 		}
 	}
 }

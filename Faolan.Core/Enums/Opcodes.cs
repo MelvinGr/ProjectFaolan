@@ -752,7 +752,9 @@ namespace Faolan.Core.Enums
 		LockedToChangedIIR = 0x6B0AEC58, // LockedToChangedIIR_t  (x58)
 		LookAtIIR = 0x0D155695, // LookAtIIR_t  (x812) - "SelectDeselect"
 		LootBagFullUpdateIIR = 0xF096251E, // LootBagFullUpdateIIR_c  (x102) - loot bag (NOT the player bag)
+		LootCharNeedGreedUpdateIIR = 0x8ACD1AC8, // LootCharNeedGreedUpdateIIR_c - one line of a group need/greed round (built by LootCharNeedGreedUpdateCodec)
 		LootRemoveItemsIIR = 0x70010162, // LootRemoveItemsIIR_c  (x42)
+		LootSpecialLootUpdateIIR = 0xE9EB9694, // LootSpecialLootUpdateIIR_c - a group bag's reserved slots and their owners
 		MagicBuffIIR = 0x6B87E316, // MagicBuffIIR_c  (x728) - a magic buff/effect ("ApplySpell")
 		MoveInventoryItemIIR = 0x2A8A1B49, // MoveInventoryItemIIR_t  (x16) - "MoveItemInInventory"
 		MoveTaskIIR = 0x96C46740, // MoveTaskIIR_c  (x5564) - movement task (the float-heavy state block)
@@ -825,9 +827,7 @@ namespace Faolan.Core.Enums
 		//   Int32StatIIR                 0xA2F53610  [auth: Int32StatIIR]
 		//   KnubotBaseIIR                0x9ECCA4B0  [auth: KnubotBaseIIR_c]
 		//   LootBagIIR                   [alias] base of LootBagFullUpdateIIR 0xF096251E, already emitted
-		//   LootCharNeedGreedUpdateIIR   0x8ACD1AC8  [auth: LootCharNeedGreedUpdateIIR_c]
 		//   LootDeleteItemsIIR           0x6AC7B325  [auth: LootDeleteItemsIIR]
-		//   LootSpecialLootUpdateIIR     0xE9EB9694  [auth: LootSpecialLootUpdateIIR_c]
 		//   LootUpdateAllowedLootersIIR  0x51BEF2CB  [auth: LootUpdateAllowedLootersIIR]
 		//   MassivePvPDamageLocationIIR  0x156687CC  [auth: MassivePvPDamageLocationIIR_c]
 		//   MassivePvpScoreIIR           0x3C5DDB2A  [auth: MassivePvpScoreIIR_c]

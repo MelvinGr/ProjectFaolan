@@ -35,8 +35,9 @@ help morphs.
 
 Other carriers that are not morphs:
 - **DPPM** = depth-pre-pass / alpha-safe mesh (assert *"DPP mesh for alpha-safe mesh %d"*).
-- **INF0** (`FUN_00e51b40`) = bbox/pivot floats into `mesh+0x2f0` + a **vertex-lighting** buffer ("unable
-  to create vertex lighting buffer"). Not morphs.
+- **INF0** (`FUN_00e51b40`) = floats into `mesh+0x2f0`, the first four being the SHORT2N texture-coordinate
+  scale and offset (`rendermesh-grammar.md`), + a **vertex-lighting** buffer ("unable to create vertex lighting
+  buffer"). Not morphs.
 - The body mesh-index (1102540) bundles two extra resources (`type=5204334`, `type=9398638`) — both turned
   out to be **PNG textures**, not morph geometry.
 

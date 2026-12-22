@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createHairSim } from "./hairsim.js";
 
 const states = new Map(); // canvasId -> { renderer, scene, camera, controls, model }
 if (typeof window !== "undefined")
@@ -9,11 +10,15 @@ if (typeof window !== "undefined")
 
 function setup(canvas)
 {
-	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+	// A canvas marked data-backdrop="css" draws on a transparent background with no floor grid, so the page's own
+	// backdrop shows behind the model (the character page's equipment window).
+	const cssBackdrop = canvas.dataset.backdrop === "css";
+	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: cssBackdrop });
 	renderer.setPixelRatio(window.devicePixelRatio);
 
 	const scene = new THREE.Scene();
-	scene.background = new THREE.Color(0x1b1d22);
+	if (!cssBackdrop)
+		scene.background = new THREE.Color(0x1b1d22);
 
 	const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 100);
 	camera.position.set(0, 1, 3);
@@ -32,7 +37,8 @@ function setup(canvas)
 	const rim = new THREE.DirectionalLight(0xffffff, 0.6);
 	rim.position.set(0, 2, -4);
 	scene.add(rim);
-	scene.add(new THREE.GridHelper(4, 8, 0x444444, 0x333333));
+	if (!cssBackdrop)
+		scene.add(new THREE.GridHelper(4, 8, 0x444444, 0x333333));
 
 	const state = { renderer, scene, camera, controls, model: null };
 	states.set(canvas.id, state);
@@ -72,6 +78,7 @@ function setup(canvas)
 		// An authentic ANIMSYS clip (if one is selected) drives the rig via its mixer; otherwise hold the bind+pose.
 		if (state.mixer)
 			state.mixer.update(dt);
+		state.hair?.step(dt);
 		renderer.render(scene, camera);
 	})();
 
@@ -170,6 +177,12 @@ export async function show(canvasId, url, keepCamera)
 		}
 	});
 
+	// The game's data is Direct3D left-handed and the glb carries it as-is, so in three.js's right-handed world the
+	// character is its own mirror image: rig_bone_RightHand, the right eye and a main-hand weapon all land on her left.
+	// Mirroring the root in X puts every side back where the game shows it; poses and clips act in bone space, so they
+	// carry over, and three.js flips the face winding for a negative-determinant transform.
+	model.scale.x = -1;
+
 	// Box3.setFromObject mis-measures a SkinnedMesh whose skeleton hasn't been posed yet (it collapsed our model to
 	// ~0.6 tall and framed the camera onto the legs). Union each mesh's POSITION-based geometry box instead.
 	model.updateWorldMatrix(true, true);
@@ -199,6 +212,9 @@ export async function show(canvasId, url, keepCamera)
 		}
 	});
 	applyPose(state); // re-apply the current pose across a reload
+	state.hair = state.skinned
+		? createHairSim(model)
+		: null;
 
 	state.scene.add(model);
 	state.model = model;
@@ -361,9 +377,13 @@ export function stopAnimation(canvasId)
 	return null;
 }
 
+// The clip a model loads in when the caller names none: the game's standing idle, rather than the bind pose's T-stance.
+const DefaultClip = "movement_idle";
+
 // Populate a <select> with the skeleton's authentic clips (/api/animations) and wire it to play the chosen one. The
-// first option is "none" (bind pose). Rebuilt on each character select; JS owns the element (no Blazor round-trip).
-export async function buildAnimationControls(canvasId, selectId, skeleton)
+// first option is "none" (bind pose); `defaultClip` (else DefaultClip) is selected and played when the list has it.
+// Rebuilt on each character select; JS owns the element (no Blazor round-trip).
+export async function buildAnimationControls(canvasId, selectId, skeleton, defaultClip)
 {
 	const sel = document.getElementById(selectId);
 	if (!sel)
@@ -394,8 +414,12 @@ export async function buildAnimationControls(canvasId, selectId, skeleton)
 		sel.append(o);
 	}
 
-	sel.value = "0";
+	// Several clip names share one rdbname, so the option is picked by name, not by value.
+	const idle = clips.find(c => c.name === (defaultClip ?? DefaultClip));
+	sel.selectedIndex = idle ? clips.indexOf(idle) + 1 : 0;
 	sel.onchange = () => playAnimation(canvasId, +sel.value);
+	if (idle)
+		await playAnimation(canvasId, idle.rdbname);
 }
 
 // Set one pose control to `deg` degrees (0 = rest). Driven by the per-joint sliders.
@@ -462,6 +486,65 @@ export function buildPoseControls(canvasId, containerId)
 	host.append(reset);
 }
 
+// Start the Pose and Edit windows on the character stage, either side of the head slot (Pose left, Edit right), their
+// title bars level with it, the way the game's equipment window frames them. They follow the stage as the layout
+// changes until the player drags one, which then stays where it was put. Called after every render, because a re-render
+// puts a window's own anchors back.
+const draggedTo = new Map();
+
+export function placeStageWindows(leftId, rightId)
+{
+	const canvas = document.getElementById("char-canvas");
+	const slot = canvas?.closest(".equip-grid")?.querySelector(".center-slot.top");
+	if (!canvas || !slot)
+		return;
+
+	const place = () =>
+	{
+		const c = canvas.getBoundingClientRect();
+		const h = slot.getBoundingClientRect();
+		if (c.width === 0)
+			return;
+
+		const mid = h.left + h.width / 2;
+		for (const [id, centre, side] of [[leftId, mid - c.width / 4, -1], [rightId, mid + c.width / 4, 1]])
+		{
+			const win = document.getElementById(id);
+			if (!win)
+				continue;
+
+			const at = draggedTo.get(id);
+			if (at)
+			{
+				Object.assign(win.style, { left: at.left, top: at.top, right: "auto", bottom: "auto" });
+				continue;
+			}
+
+			const w = win.getBoundingClientRect();
+			const bar = win.querySelector(".win-bar")?.getBoundingClientRect().height ?? w.height;
+			// On a narrow stage, still keep each window on its own side of the head slot rather than over it.
+			const gap = 12;
+			const wanted = side < 0
+				? Math.min(centre - w.width / 2, h.left - gap - w.width)
+				: Math.max(centre - w.width / 2, h.right + gap);
+			const left = Math.min(Math.max(wanted, 8), window.innerWidth - w.width - 8);
+			win.style.left = left + "px";
+			win.style.top = Math.max(h.top + h.height / 2 - bar / 2, 8) + "px";
+			win.style.right = "auto";
+			win.style.bottom = "auto";
+		}
+	};
+
+	place();
+	if (!canvas.dataset.stageWindows)
+	{
+		canvas.dataset.stageWindows = "1";
+		new ResizeObserver(place).observe(canvas);
+		window.addEventListener("resize", place);
+		window.addEventListener("scroll", place, { passive: true });
+	}
+}
+
 // Make a floating window draggable by its title bar. Idempotent (guarded by a dataset flag) so it can be re-called
 // after each Blazor re-render. Switches the window to left/top positioning on first drag so it moves regardless of the
 // initial right-anchored CSS.
@@ -503,6 +586,7 @@ export function makeDraggable(windowId, handleId)
 				return;
 			win.style.left = (originX + e.clientX - startX) + "px";
 			win.style.top = (originY + e.clientY - startY) + "px";
+			draggedTo.set(windowId, { left: win.style.left, top: win.style.top });
 		});
 	const end = e =>
 	{

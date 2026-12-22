@@ -34,15 +34,17 @@ namespace Faolan.GameServer.World
 		private readonly ConcurrentDictionary<uint, MapHazard[]> _mapHazards = new ConcurrentDictionary<uint, MapHazard[]>();
 		private readonly ConcurrentDictionary<uint, MapRegion[]> _noMountRegions = new ConcurrentDictionary<uint, MapRegion[]>();
 		private readonly IEnvironmentOutbound _output;
+		private readonly WorldTrapService _traps;
 
-		public EnvironmentService(IWorldRepository database, IEnvironmentOutbound output, ILogger logger)
+		public EnvironmentService(IWorldRepository database, IEnvironmentOutbound output, WorldTrapService traps, ILogger logger)
 		{
 			_database = database;
 			_output = output;
+			_traps = traps;
 			_logger = logger;
 		}
 
-		/// <summary>Every accepted player move runs through here.</summary>
+		/// <summary>Every accepted player move runs through here: falls, hazard regions, traps, no-mount volumes.</summary>
 		/// <param name="position">
 		///     The accepted position, which the spellweave trance pins, so a rooted caster cannot be pushed into a
 		///     hazard by a move the server rejected.
@@ -51,6 +53,7 @@ namespace Faolan.GameServer.World
 		{
 			await TrackFall(client, entity, position, flags, verticalSpeed);
 			await CheckHazards(client, entity, position);
+			await _traps.OnPlayerMoved(client, entity, position);
 			await CheckNoMount(client, entity, position);
 		}
 

@@ -74,47 +74,131 @@ namespace Faolan.Core.Rdb.Assets
 		}
 
 		/// <summary>
-		///     The named clips available for a skeleton, sorted by name and de-duplicated by name, since the master
-		///     lists a few clip aliases that share an rdbname. Empty when the master catalog or the skeleton entry is
-		///     unavailable.
+		///     The skeleton whose ANIMSYS sets hold a player character's clips: 30677 for a woman, 9612 for a man.
+		///     The shared player rig (<see cref="RdbAssetExtractor.HumanoidSkeletonId" />) lists only a small male
+		///     combat set in the master catalog; each sex's own full set, its standing idle included, is its own ANIMSYS
+		///     record (1010511:12520 and 1010511:12465, twins of the plain-text 1010200 records), and
+		///     <see cref="ListClips" /> takes that set's clips ahead of any other set declared for the skeleton.
+		/// </summary>
+		public static uint PlayerSkeleton(bool female)
+		{
+			return female
+				? 30677u
+				: 9612u;
+		}
+
+		/// <summary>
+		///     The clip a player character stands in when nothing else plays. The female set names it
+		///     <c>female_movement_idle</c> (3465239), the clip every female weapon-draw blends its legs over
+		///     (<c>baseanim</c>). The male set 12465 has no <c>movement_idle</c>; its standing idle is
+		///     <c>male_movement_idle002_v03</c> (11859), the clip most other 9612 sets map <c>movement_idle</c> to.
+		/// </summary>
+		public static string PlayerIdle(bool female)
+		{
+			return female
+				? "female_movement_idle"
+				: "male_movement_idle002_v03";
+		}
+
+		/// <summary>
+		///     A player skeleton's own ANIMSYS set (1010511 record id), whose clips win a name clash with the other sets
+		///     declared for that skeleton.
+		/// </summary>
+		private static readonly IReadOnlyDictionary<uint, uint> OwnSet = new Dictionary<uint, uint>
+		{
+			[30677] = 12520,
+			[9612] = 12465
+		};
+
+		/// <summary>
+		///     The named clips available for a skeleton, sorted by name and de-duplicated by name, since a set lists a
+		///     few clip aliases that share an rdbname. They come from the skeleton's entry in the master catalog and
+		///     from every other ANIMSYS record declared for that skeleton. Empty when none is readable.
 		/// </summary>
 		public static IReadOnlyList<ClipInfo> ListClips(RdbReader rdb, uint skeletonId)
 		{
 			return _clipsBySkeleton.GetOrAdd(skeletonId, sk =>
 			{
-				if (!rdb.TryGet(AnimSysType, MasterId, out var e) || !rdb.CanRead(e))
-					return [];
-
-				var lmxb = new Lmxb(rdb.ReadDecompressed(e));
-				var skText = sk.ToString();
-				foreach (var animsys in lmxb.Children(lmxb.Root()))
+				var skText = sk.ToString(CultureInfo.InvariantCulture);
+				var ownSet = OwnSet.GetValueOrDefault(sk);
+				var own = new Dictionary<string, ClipInfo>();
+				var offered = new Dictionary<string, List<ClipInfo>>();
+				foreach (var e in rdb.EntriesOfType(AnimSysType))
 				{
-					if (lmxb.Attrs(animsys).GetValueOrDefault("skeleton") != skText)
+					if (!rdb.CanRead(e))
 						continue;
 
-					var clips = new List<ClipInfo>();
-					var seen = new HashSet<string>();
-					foreach (var group in lmxb.Children(animsys))
+					Lmxb lmxb;
+					try
 					{
-						foreach (var node in lmxb.Children(group))
-						{
-							if (lmxb.Name(node) != "animation")
-								continue;
+						lmxb = new Lmxb(rdb.ReadDecompressed(e));
+					}
+					catch
+					{
+						continue;
+					}
 
-							var a = lmxb.Attrs(node);
-							if (a.TryGetValue("name", out var name) && a.TryGetValue("rdbname", out var rdbText) && uint.TryParse(rdbText, out var rid) && seen.Add(name))
+					// The master's root holds one animsys per skeleton; every other record is one animsys itself.
+					var root = lmxb.Root();
+					var sets = e.Id == MasterId
+						? lmxb.Children(root)
+						: [root];
+					foreach (var animsys in sets)
+					{
+						if (lmxb.Attrs(animsys).GetValueOrDefault("skeleton") != skText)
+							continue;
+
+						foreach (var clip in Collect(lmxb, animsys).DistinctBy(c => c.Name))
+						{
+							if (e.Id == ownSet && e.Id != MasterId)
+								own.TryAdd(clip.Name, clip);
+							else
 							{
-								float.TryParse(a.GetValueOrDefault("duration"), CultureInfo.InvariantCulture, out var dur);
-								clips.Add(new ClipInfo(name, rid, dur));
+								if (!offered.TryGetValue(clip.Name, out var list))
+									offered[clip.Name] = list = [];
+								list.Add(clip);
 							}
 						}
 					}
-
-					return clips.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
 				}
 
-				return [];
+				// A name several sets define resolves to the player's own set's clip, else to the clip most sets map it
+				// to (the first on a tie). Catalog order alone is not enough: for 9612 the first set's movement_idle is
+				// 118143, a prop clip that animates only rig_bone_Box* bones and tips the body over by its root track.
+				var clips = own.Values.ToList();
+				foreach (var (name, list) in offered)
+				{
+					if (own.ContainsKey(name))
+						continue;
+
+					clips.Add(list.GroupBy(c => c.Rdbname)
+						.OrderByDescending(g => g.Count())
+						.ThenBy(g => list.IndexOf(g.First()))
+						.First()
+						.First());
+				}
+
+				return clips.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
 			});
+		}
+
+		private static IEnumerable<ClipInfo> Collect(Lmxb lmxb, Lmxb.Node animsys)
+		{
+			foreach (var group in lmxb.Children(animsys))
+			{
+				foreach (var node in lmxb.Children(group))
+				{
+					if (lmxb.Name(node) != "animation")
+						continue;
+
+					var a = lmxb.Attrs(node);
+					if (a.TryGetValue("name", out var name) && a.TryGetValue("rdbname", out var rdbText) && uint.TryParse(rdbText, out var rid))
+					{
+						float.TryParse(a.GetValueOrDefault("duration"), CultureInfo.InvariantCulture, out var dur);
+						yield return new ClipInfo(name, rid, dur);
+					}
+				}
+			}
 		}
 
 		/// <summary>

@@ -34,10 +34,15 @@ is named by the item template itself, not by client code behind an indirect look
   Tortage building). It does not drive the mesh.
 - **The real mapping:** each equipped item's decrypted 1000020 template carries its worn armour meshindex(es)
   in a **byte-packed trailing sub-record tagged by field-id 9** — `... 09 00 00 00 <meshIndexId u32> ...`. The
-  value resolves to a `MESHINDEXFILE` (1010030) under `items\armor`. A word-aligned template scan misses
-  it because the sub-record is UNALIGNED. An item may carry several field-9 entries: a male/female pair of one
-  garment (pick by character sex) OR distinct pieces (the Slave Manacles carry both the handcuff mesh `700842`
-  and a base cotton body `700815` — keep both).
+  value resolves to a `MESHINDEXFILE` (1010030), usually under `items\armor` but not always: outfits also come
+  from `items\social_npc` (the Faded Blue Vest 873941 wears the pirate-sailor meshes 740315 / 295667),
+  `items\social`, `items\weapon` (quivers) and `items\underwear`, so the folder is no filter. Every field-9 value
+  in the 10,566 decryptable templates that resolves to a `MESHINDEXFILE` is an item mesh. A word-aligned template scan misses
+  it because the sub-record is UNALIGNED. An item carries a field-9 entry per sex variant: when one names the
+  character's sex in its export path, the other sex's are dropped (gender-neutral paths are kept). The names of a
+  pair need not match: the Slave Manacles carry `700842` (`0269_global_cloth_cotton_male_startup_with_handcuffs`)
+  and `700815` (`0270_set_global_cotton_female`), both wrist-only meshes (cluster `ItemWrist`) sized to their sex's
+  bind pose, so drawing both puts a second, male-sized cuff off a female hand.
 - Verified for **Darkandskiny** (Cimmerian female; Chest = Silver Gown 324139, Legs = Silver Bottom 324171,
   Wrist = Slave Manacles 3361557): field-9 yields exactly `{323713, 323725, 700842, 700815}`, matching the
   in-client capture. Generalises across plate/cloth/helms/boots (each gives its M+F variants); weapons carry no
@@ -69,4 +74,28 @@ just overlay statically:
   `alpha<128` test mistakes for transparency and carves into ragged holes). `SubMesh.Alpha` (enum) drives
   `GlbWriter`.
 
-Weapons/held items and non-armour slots carry no field-9 armour mesh, so they are not auto-dressed.
+**Hair under head gear:** a head item's stat 47 (`hairtype`) picks what happens to the hair, from two static tables
+(`HairReplacementTable`): 1000080:0 gives each hair type a default (0 removes the hair, 0xFFFFFFFF keeps it) and
+1000081:0 swaps particular hair render meshes for a replacement, usually a cropped style. Type 1 (bandanas) and type 3
+(most caps and helms) default to removing the hair; types 0 and 4 keep it. Evidence: the client's FUN_0100d330 /
+FUN_0100d6c0; the Violet Headgear 873929 is type 1. [V3: HairReplacementTableTests.ReplacementWinsOverTheTypeDefault]
+
+**Rigid worn pieces:** some worn meshes have no skin (the Violet Headgear's 720775). The rigged character binds each
+to the nearest bone of the body's main chain (hips, spine, neck, head, arms, legs), since the glb only carries a
+skeleton when every part is skinned; hair, cloak and weapon-holder bones swing on their own and are never used.
+
+Weapons/held items and non-armour slots carry no field-9 armour mesh, so they are not dressed into the body.
+Held items are hung from the skeleton instead: the item's display model (template property field 12) is parented to
+an ANIMSYS attractor bone (`skeleton-grammar.md`). Which attractor, drawn and put away, comes from the item's own
+template stats the way the client's item holder reads them (FUN_01124b60, `WeaponAttachPoints`):
+
+| Slot | Drawn | Put away |
+| --- | --- | --- |
+| 6 main hand | stat 460, else 1 `RightHand` (`rig_bone_blade`) | stat 94, else 11 `LeftHip` (`rig_bone_offhand_hip`) |
+| 8 off hand | stat 461, else 2 `LeftHand` (`rig_bone_offhand`) | stat 95, else 12 `RightHip` (`rig_bone_blade_hip`) |
+| 20 ranged | stat 96 | stat 96 |
+| 21 ammo | stat 97 | stat 97 |
+
+The Faolan.Web viewer serves these as `/api/character/{id}/weapons` and its Sheathed/Drawn toggle moves the items
+between the two. Evidence: the client's FUN_01124b60; the Marlin Spike
+(3735601) carries 460=1 461=2 94=11 95=12. [V3: WeaponAttachPointTests.MainHand_UsesItsStatsElseTheRightHandAndLeftHip]

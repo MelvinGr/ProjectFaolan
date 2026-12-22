@@ -8,6 +8,7 @@ using Faolan.Core.Database.Interfaces;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
@@ -355,6 +356,9 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public async Task BroadcastEntityFade(WorldEntity entity)
 		{
+			if (entity.IsLoot)
+				ScheduleLootBagQuit(entity);
+
 			var fade = N3ToClientFadeCodec.Build(EntityClass.LootBag, entity.Handle);
 			var consumed = UpdateSimpleDynelCodec.Build(entity.Handle);
 			foreach (var viewer in _sim.World.ZoneForEntity(entity).PlayersInRange(entity.Position, WorldSimulation.PlayerInterestRange))
@@ -367,6 +371,37 @@ namespace Faolan.GameServer.World
 				await viewer.Client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, viewer.Client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
 					s => s.WriteArrayUInt32Length(consumed)));
 			}
+		}
+
+		/// <summary>
+		///     How long after a loot bag's fade retail removes it: the median of the 1,703 fade-to-quit pairs in the corpus,
+		///     which cluster between 3.5 s (10th percentile) and 4.0 s (90th).
+		/// </summary>
+		public static readonly TimeSpan LootBagQuitDelay = TimeSpan.FromSeconds(3.7);
+
+		/// <summary>
+		///     Removes a faded loot bag from every client that holds it, <see cref="LootBagQuitDelay" /> after the fade:
+		///     the fade and the consumed visual alone leave the object, and with it the lootable sparkle and name, on every
+		///     client that did not loot it. [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 1548, the
+		///     bag's n3ToClientQuit after its fade at frame 1491]
+		/// </summary>
+		private void ScheduleLootBagQuit(WorldEntity bag)
+		{
+			if (bag.LootRecipients.Count == 0)
+				return;
+
+			var zone = _sim.World.ZoneForEntity(bag);
+			var recipients = bag.LootRecipients.ToArray();
+			bag.LootRecipients.Clear();
+			Task.RunAfter(LootBagQuitDelay, () => WorldSimulation.RunInZone(zone, async () =>
+			{
+				foreach (var recipient in recipients)
+				{
+					// Only the same player object, still in this zone: a relogged player's new client never got the bag.
+					if (recipient.Client != null && zone.TryGet(recipient.Handle, out var current) && ReferenceEquals(current, recipient))
+						await SendWorldDespawn(recipient.Client, zone.PlayfieldToken, bag.Handle, EntityClass.LootBag);
+				}
+			}), _logger);
 		}
 
 		/// <summary>
@@ -487,6 +522,18 @@ namespace Faolan.GameServer.World
 
 				await WorldIir.Send(viewer.Client, record);
 			}
+		}
+
+		/// <summary>
+		///     Relays a record about <paramref name="player" /> - a RegenIIR tick or a StatDamageIIR - to every other client
+		///     that has them spawned, as retail does: a groupmate's 500 regen ticks and 388 health StatDamage records reach
+		///     the capturing client in the 5-10 group capture.
+		/// </summary>
+		public Task RelayPlayerRecordToViewers(INetworkClient player, byte[] record)
+		{
+			return _sim.PlayerWorldEntity(player) is { } entity
+				? BroadcastToViewersOf(entity, entity.Handle, record)
+				: Task.CompletedTask;
 		}
 
 		/// <summary>
@@ -745,25 +792,6 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     Sets the player's active weapon set explicitly: the .weaponset GM bootstrap forces a set, where the live
-		///     SwitchWeaponsButton toggles through <see cref="TogglePlayerWeaponSet" />. Persists it and mirrors it on the
-		///     live entity.
-		/// </summary>
-		public async Task<WeaponSet> SetPlayerWeaponSet(INetworkClient client, WeaponSet set)
-		{
-			var player = _sim.PlayerWorldEntity(client);
-			player?.ActiveWeaponSet = set;
-
-			if (client.Session.Character is { } character)
-			{
-				character.ActiveWeaponSet = set;
-				await _database.SaveCharacterWeaponSet(character.Id, set);
-			}
-
-			return set;
-		}
-
-		/// <summary>
 		///     `.togglenpcgroup`: flips the dev spawn-area nameplate labels for this world host, then re-applies them to
 		///     every labelled NPC the caller already knows in their zone - pushing the area label when turning on, or
 		///     restoring the plain creature name (which matches the client's LDB name) when turning off - so the toggle is
@@ -790,25 +818,6 @@ namespace Faolan.GameServer.World
 			}
 
 			return (_debugAreaLabels, affected);
-		}
-
-		/// <summary>
-		///     Flips the player's active weapon loadout (Primary to Secondary and back), persists it so the drawn set and
-		///     the login-time gear-stat aggregation - which counts only the active set's weapons - survive a relog, and
-		///     mirrors it on the live entity.
-		/// </summary>
-		/// <remarks>
-		///     The SwitchWeaponsButton action (0x2E) is the set switch, not a draw or sheathe: the acting player's
-		///     newly-active weapon main slot alternates 6 and 20 in the captures. Defaults Primary to Secondary if the
-		///     player is not in the world yet.
-		/// </remarks>
-		/// <returns>The now-active set.</returns>
-		public Task<WeaponSet> TogglePlayerWeaponSet(INetworkClient client)
-		{
-			var current = _sim.PlayerWorldEntity(client)?.ActiveWeaponSet ?? client.Session.Character?.ActiveWeaponSet ?? WeaponSet.Primary;
-			return SetPlayerWeaponSet(client, current == WeaponSet.Primary
-				? WeaponSet.Secondary
-				: WeaponSet.Primary);
 		}
 
 		/// <summary>
@@ -1121,7 +1130,8 @@ namespace Faolan.GameServer.World
 				: SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader;
 			return PlayerSpawnBuilder.BuildFromScratch(character.Id, playfieldToken, subject.Position, rotation,
 				PlayerCharacterIirs.ForCharacter(character, worn, subject.Vitals?.ToMaxStats()!), character,
-				await _database.GetMorphTargetRegistry(), (await _database.GetClassAutotrainSchedules()).GetValueOrDefault(character.Class), header);
+				await _database.GetMorphTargetRegistry(), (await _database.GetClassAutotrainSchedules()).GetValueOrDefault(character.Class), header,
+				await _database.GetTalentTreeFeatWireIds());
 		}
 
 		private static Rpc BuildWorldSpawnRecord(INetworkClient recipient, WorldEntity subject, uint playfieldToken, bool spawnAnimation = false)
@@ -1210,12 +1220,32 @@ namespace Faolan.GameServer.World
 
 		public void ScheduleQuestAmbush(INetworkClient client, NpcAmbush ambush)
 		{
-			_encounters.ScheduleQuestAmbush(client, ambush);
+			_encounters.ScheduleAmbush(client, ambush);
+		}
+
+		public void ScheduleAmbush(INetworkClient client, NpcAmbush ambush)
+		{
+			_encounters.ScheduleAmbush(client, ambush);
 		}
 
 		public Task SummonMinions(WorldEntity summoner, WorldEntity target)
 		{
 			return _encounters.SummonMinions(summoner, target);
+		}
+
+		public Task RunBossStep(WorldEntity boss, BossStep step)
+		{
+			return _encounters.RunBossStep(boss, step);
+		}
+
+		public Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
+		{
+			return _encounters.RunWorldBossStep(zone, run, step);
+		}
+
+		public Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss)
+		{
+			return _encounters.SpawnDeathSpawn(zone, spawn, boss);
 		}
 	}
 }

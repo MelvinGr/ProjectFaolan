@@ -27,6 +27,9 @@ namespace Faolan.GameServer.Combat
 	/// </remarks>
 	public sealed class PetService
 	{
+		// The types a world boss's summoning puts in the world, which no summon spell may resolve to.
+		private static readonly uint[] WorldBossEventTypes = WorldBossEvents.TemplateIds.ToArray();
+
 		private readonly WorldBroadcaster _broadcaster;
 		private readonly CarriedPetHold _carried = new CarriedPetHold();
 		private readonly NpcBroadcaster _npcs;
@@ -167,7 +170,8 @@ namespace Faolan.GameServer.Combat
 			// Spawn the pet from its creature type (StatCore, Equipment and Morphs columns), with no world placement.
 			// Fall back to the placement path only for a world-placed creature, so a creature whose stat core has not
 			// been lifted to the type can still be summoned as a follower.
-			var npcType = await _database.GetNpcByName(petTemplate);
+			// Never a world boss or its heralds: `Mini-Pet: Black Dragon` shares the Tarantia world boss's name.
+			var npcType = await _database.GetNpcByName(petTemplate, WorldBossEventTypes);
 			var entity = npcType != null
 				? await _npcs.SpawnPetForPlayer(client, npcType)
 				: await _npcs.SpawnNpcForPlayer(client, petTemplate);

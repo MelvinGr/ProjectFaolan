@@ -76,6 +76,21 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		Task SummonMinions(WorldEntity summoner, WorldEntity target);
 
+		/// <summary>Carry out one step of a raid boss's script (<see cref="BossScript" />): a line, a wave, a reset or its death.</summary>
+		Task RunBossStep(WorldEntity boss, BossStep step);
+
+		/// <summary>Carry out one step of a world boss's summoning (<see cref="WorldBossRun" />) in <paramref name="zone" />.</summary>
+		Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step);
+
+		/// <summary>Bring in a boss's death spawn whose delay has passed (<see cref="PendingDeathSpawns" />).</summary>
+		Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss);
+
+		/// <summary>
+		///     An NPC that no player killed - a creature's spell struck it down - drops its target, freezes in its death
+		///     pose and plays its death, for everyone who can see it.
+		/// </summary>
+		Task BroadcastNpcDeath(WorldEntity npc);
+
 		/// <summary>
 		///     Broadcast an NPC's tick step - its MoveTask transform - to the players who can see it, whether it is
 		///     chasing a target or returning home.
@@ -200,6 +215,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		Task ApplySelfBuff(INetworkClient client, uint wireSpellId);
 
+		/// <summary>Puts Shield of the Risen on the player, as retail does at world entry and at every respawn.</summary>
+		Task SendShieldOfTheRisen(INetworkClient client);
+
 		/// <summary>
 		///     The floating combat-damage number over the player when an NPC hits them: <c>DamageResultIIR</c> with the
 		///     player as target and the NPC as attacker, to the player and to every other player who can see them. The
@@ -223,6 +241,12 @@ namespace Faolan.GameServer.World
 		///     bcc_state 29. Sent at the end of the death sequence.
 		/// </summary>
 		Task SendDeathBcc(INetworkClient client, uint dyingHandle);
+
+		/// <summary>
+		///     Shows a player's death to everyone else who has them spawned: their target dropped, the death pose, the kill
+		///     record and the death animation, the same records the dying player is sent, without the release screen.
+		/// </summary>
+		Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint);
 
 		/// <summary>
 		///     The death-pose MoveTask (movement type 0x06) retail forces onto the dying player just before the kill
@@ -283,6 +307,14 @@ namespace Faolan.GameServer.World
 		///     <c>FormatFeedbackCodec.BuildRespawnPointDiscoveredXml</c>.
 		/// </param>
 		Task SendRespawnPointDiscoveredBanner(INetworkClient client, uint pointId, string? nameKey);
+
+		/// <summary>
+		///     The particle effect retail plays on a player who has just discovered a resurrection point: a
+		///     <c>StartParticleEffect</c> GameAction naming the point's effect, sent after the banner and the spots re-send
+		///     (<see cref="Faolan.Core.Network.Codecs.World.StartParticleEffectActionCodec" />).
+		/// </summary>
+		/// <param name="effect">The point's <c>RespawnPoint.DiscoveryEffect</c>.</param>
+		Task SendRespawnPointDiscoveredEffect(INetworkClient client, string effect);
 
 		/// <summary>The kill-chain announcement, <c>ChainKillIIR</c> on the player's own handle.</summary>
 		/// <remarks>
@@ -369,7 +401,7 @@ namespace Faolan.GameServer.World
 		///     The victim handles rather than a count: the caller has to put the effect itself on each victim, so it
 		///     needs to know who they were.
 		/// </returns>
-		Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets);
+		Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets, float? coneHalfAngleDegrees = null);
 
 		/// <summary>
 		///     The ApplySpell (<c>MagicBuffIIR</c>) carrier for a buff landing on someone other than the caster - the

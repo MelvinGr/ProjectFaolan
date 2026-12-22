@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
 using Faolan.Core.Constants;
@@ -32,6 +33,20 @@ namespace Faolan.GameServer.Combat
 		// The loop's step. Short, because the first push after a sprint starts from a full bar is what tells the client
 		// the pool has left the max (EnergyPool), and retail sends it within ~20 ms of the grant.
 		private const int EnergyTickMs = 100;
+
+		/// <summary>The Dash button's <c>PerformSpecialAction</c> selector.</summary>
+		public const uint DashAction = 0x4E6;
+
+		/// <summary>The Dash ability, the template its <c>DispatchLockTemplate</c> greys.</summary>
+		public const uint DashTemplateId = 4931272;
+
+		private const uint MeleeDashSpellId = 4934961;
+		private const uint CasterDashSpellId = 4934960;
+		private const float DashLockSeconds = 30f;
+		private const uint DashPercent = 33;
+
+		// When each character may Dash again, as a TimeProvider timestamp.
+		private readonly ConcurrentDictionary<uint, long> _dashReadyAt = new ConcurrentDictionary<uint, long>();
 
 		private readonly BuffService _buffs;
 		private readonly ILogger _logger;
@@ -184,6 +199,107 @@ namespace Faolan.GameServer.Combat
 		internal static CharacterStatBlock EnergyStat(uint energy)
 		{
 			return new CharacterStatBlock().SetRaw(CharacterStatId.Energy, energy);
+		}
+
+		/// <summary>
+		///     The Dash button (<c>PerformSpecialAction</c> 0x4E6, ability 4931272 at <c>Abilities.Slot</c> 1254): a third
+		///     of the energy pool back, paid for with a third of stamina (melee) or mana (casters), and a 30 s lock.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Retail answers 58 of the 63 captured presses in one frame: the sprint bar at the new energy, the energy
+		///         record, <c>DispatchLockTemplate</c> 4931272 for 30 s, and the cost record. The client then usually starts
+		///         sprinting by itself (<c>SetSprintInputState 01 01</c> within ~0.3 s), which <see cref="TrackSprintEnergy" />
+		///         grants, so the run-speed half of Dash needs nothing from here
+		///         [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 34726-34736].
+		///     </para>
+		///     <para>
+		///         The energy delta is the change applied, <c>min(max / 3, max - current)</c>, and no energy record goes out
+		///         when that is 0. The 49 full gains (4620 of a 14000 pool, 4785 of 14500) never end at the max; the two
+		///         short ones both land exactly on it (+2989 and +1443 to 14000); and the 7 presses made at full energy carry
+		///         the sprint bar, the lock and the cost only, all three caster presses among them
+		///         [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frame 34726 and
+		///         NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 698]. The sprint bar is not
+		///         re-sent while the client regenerates, so the last bar before a press understates the energy it starts from.
+		///     </para>
+		///     <para>
+		///         The spell follows the stamina pool, not the archetype. Each spell's cost is gated on its own pool:
+		///         Melee Dash 4934961 on <c>PercentRemainingStamina</c> (stat 1356) more than 33, Caster Dash 4934960 on
+		///         <c>PercentRemainingMana</c> (1357) more than 33 (<c>SpellStatEffectCriteria</c> seq 0, operator 2,
+		///         <see cref="CriteriaOperator.Larger" />). A class with
+		///         no stamina pool can only pass the second. In the corpus that is every necromancer, demonologist and
+		///         Priest of Mitra, whose stat lists carry <c>MaxStamina</c> 0 at every level from 1 to 80, and they are the
+		///         Caster Dash presses. A Herald of Xotli is a mage with a stamina pool, and retail answers its press with
+		///         Melee Dash and a stamina cost [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 5977 and
+		///         NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 272].
+		///     </para>
+		///     <para>
+		///         The cost is a third of the pool's max on every press, whether or not the pool was full: 4620 of 14000
+		///         stamina, 31185 of 94500, 215259 of 652300 mana. The energy record names the spell that was cast: under
+		///         Caster Dash it is the same record naming 4934960, +2970 of a 9000 pool, followed by the mana cost
+		///         [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json frame 28468].
+		///     </para>
+		///     <para>
+		///         A press whose pool is not above 33 % is ignored: nothing is sent, no energy is granted and no lock
+		///         starts. Every captured cost record starts from 72 % of the pool or more, so no capture shows what retail
+		///         sends below the gate; retail is captured ignoring presses, so silence is a captured answer where a clamped
+		///         cost record is not (<c>docs/protocol/gaps.md</c>).
+		///     </para>
+		/// </remarks>
+		public async Task Dash(INetworkClient client)
+		{
+			var session = client.Session;
+			if (session.Character is not { } character || _sim.PlayerWorldEntity(client) is not { IsDead: false } entity)
+				return;
+
+			// The client greys the button for the lock, so a press inside it is a client that does not know about the
+			// lock (a relog): refuse it rather than grant a second Dash.
+			var now = TimeProvider.System.GetTimestamp();
+			if (_dashReadyAt.TryGetValue(character.Id, out var readyAt) && now < readyAt)
+			{
+				_logger.LogInformation("Dash: '{Name}' pressed it inside the {Seconds} s lock - refused.", character.Name, DashLockSeconds);
+				return;
+			}
+
+			// Melee Dash needs a stamina pool to pass its 33 % stamina gate; without one, Caster Dash spends mana.
+			var vitals = entity.Vitals;
+			var caster = vitals.MaxStamina == 0;
+			var spell = caster ? CasterDashSpellId : MeleeDashSpellId;
+			var level = (uint)character.Level;
+			var (pool, current, max) = caster
+				? (CharacterStatId.ManaCurrent, vitals.Mana, vitals.MaxMana)
+				: (CharacterStatId.StaminaCurrent, vitals.Stamina, vitals.MaxStamina);
+
+			// The spell's gate: the pool must be more than 33 % full. At or below it, ignore the press.
+			if ((ulong)current * 100 <= (ulong)max * DashPercent)
+			{
+				_logger.LogInformation("Dash: '{Name}' has {Pool} {Current}/{Max}, not above {Percent} % - ignored.", character.Name, pool, current, max, DashPercent);
+				return;
+			}
+
+			_dashReadyAt[character.Id] = now + (long)(DashLockSeconds * TimeProvider.System.TimestampFrequency);
+
+			EnsureEnergyLoop(client);
+			// The change actually applied: a third of the max, cut by the cap. Retail sends no energy record when it is 0.
+			var gain = Math.Min(session.EnergyMax * DashPercent / 100, session.EnergyMax - Math.Min(session.Energy, session.EnergyMax));
+			session.Energy += gain;
+
+			await SendSprintBar(client, session.Energy);
+			if (gain > 0)
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.SelfSpell(character.Id, (uint)CharacterStatId.Energy, session.Energy, (int)gain, spell, level)));
+			await client.SendAsync(new Rpc(GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType),
+				GameCharInterfaceMethods.DispatchLockTemplate, s => s.WriteArray(LockTemplateCodec.Build(DashTemplateId, DashLockSeconds))));
+
+			// The cost, on the x100 wire scale the pool records carry. The gate above keeps it below the pool.
+			var cost = max * DashPercent;
+			var remaining = current * 100 - cost;
+			if (caster)
+				vitals.Mana = remaining / 100;
+			else
+				vitals.Stamina = remaining / 100;
+			await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.SelfSpell(character.Id, (uint)pool, remaining, -(int)cost, spell, level)));
+
+			_logger.LogInformation("Dash: '{Name}' energy +{Gain} to {Energy}/{Max}, {Pool} -{Cost}.", character.Name, gain, session.Energy, session.EnergyMax, pool, cost / 100.0);
 		}
 
 		public static Task SendSprintBar(INetworkClient client, uint energy)

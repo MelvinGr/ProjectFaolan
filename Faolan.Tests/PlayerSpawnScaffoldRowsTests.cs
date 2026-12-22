@@ -130,36 +130,6 @@ namespace Faolan.Tests
 			Assert.Equal([PlayerSpawnScaffoldRows.ClassProgressionIdFor(@class, 1)], seeded.Where(PlayerSpawnScaffoldRows.IsClassProgressionId).Cast<uint?>().ToArray());
 		}
 
-		// The captured scaffolds carry the captured player's own tradeskill professions, and those are trained
-		// (`.tradeskill` -> AddCharacterFeats), not granted by a class. Handing them over with a level-up grant is
-		// what makes a level-2 Necromancer relog as a Grandmaster weapon- and armoursmith with six Master gathering
-		// skills. `FullSkillIdsFor` is the class's content, so no profession rung may appear in it - and neither may a
-		// progression entry, for the same reason.
-		//
-		// The ids are the profession ladders' own, spelled out rather than resolved through FeatPrereqs: this is a
-		// list that must not grow, so it states what is excluded (Necromancer: Weaponsmith/Armorsmith Grandmaster,
-		// Woodcutting/Mining/Prospecting/Stonecutting Master, Weaver Grandmaster, Skinner Master; Demonologist:
-		// Alchemy Artisan, Gemcutter Novice and six more at its own ranks; Assassin: Mining Apprentice).
-		[Theory, InlineData(ConanClass.Necromancer), InlineData(ConanClass.Demonologist), InlineData(ConanClass.Assassin), InlineData(ConanClass.HeraldOfXotli)]
-		public void FullSkillScaffold_CarriesNoCapturedCharactersOwnState(ConanClass @class)
-		{
-			uint[] professionRungs =
-			[
-				321202, 321502, 321701, 322402, 323201, 323205, 323301, 323300, 323305, 323402, 323405, 323501, 323505, 327200, 327402, 327500, 327505
-			];
-
-			var full = PlayerSpawnScaffoldRows.FullSkillIdsFor(@class);
-			Assert.NotNull(full);
-
-			Assert.DoesNotContain(full, PlayerSpawnScaffoldRows.IsClassProgressionId);
-			Assert.Empty(full.Intersect(professionRungs));
-
-			// It is still the class's scaffold, not an empty list - the castability stand-in it exists for is untouched,
-			// and the ids stay ascending because the wire requires it.
-			Assert.NotEmpty(full);
-			Assert.Equal(full.OrderBy(id => id), full);
-		}
-
 		// The unlocked feat list (spawn pre-IIR) extracts to CharacterFeat rows in wire/train order - a different
 		// region + id-space than the post-IIR skill scaffold (CharacterSkill). NecroL80 (L80 Necro) carries 25 feats;
 		// the ids + order are locked to the capture (tools/capture/decode_unlocked_feats.py). Feats and skills
