@@ -86,7 +86,7 @@ namespace Faolan.Tests
 			var goal = await db.QuestGoalDefinitions.AsNoTracking().SingleAsync(g => g.QuestDefinitionId == 13666 && g.GoalId == 5997, TestContext.Current.CancellationToken);
 			Assert.Equal(QuestGoalType.UseWorldObject, goal.GoalType);
 			Assert.Equal(731190u, goal.QuestItemId);
-			Assert.Equal("Murder Weapon", (await db.WorldObjects.AsNoTracking().SingleAsync(o => o.Id == goal.TargetWorldObjectId, TestContext.Current.CancellationToken)).Name);
+			Assert.Equal("Altar", (await db.WorldObjects.AsNoTracking().SingleAsync(o => o.Id == goal.TargetWorldObjectId, TestContext.Current.CancellationToken)).Name);
 		}
 
 		// Every scene's goal is a goal of its quest in the shipped seed, and the NPC that raises its event exists.

@@ -1709,6 +1709,25 @@ namespace Faolan.Tests
 				TestContext.Current.CancellationToken));
 		}
 
+		// A world object's display reference is the name the client shows, and one reference is one string, so the
+		// objects that share a reference share a name. Retail's name field on these objects is a leftover that changes
+		// from capture to capture; `rdb-world-object-names` names them from the display text instead, and a harvest
+		// that stored the name field again shows here as one reference carrying two names.
+		[Fact]
+		public async Task ObjectsSharingADisplayReference_ShareAName()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var rows = await db.WorldObjects.AsNoTracking()
+				.Where(o => o.DisplayKind == InnerElementKind.RemoteFormat && o.DisplayId != null)
+				.Select(o => new { o.DisplayCategory, o.DisplayId, o.Name })
+				.ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.NotEmpty(rows);
+			Assert.Empty(rows.GroupBy(o => (o.DisplayCategory, o.DisplayId))
+				.Where(g => g.Select(o => o.Name).Distinct().Count() > 1)
+				.Select(g => $"{g.Key.DisplayCategory}:{g.Key.DisplayId} {string.Join(" / ", g.Select(o => o.Name).Distinct())}"));
+		}
+
 		// A spawn that carries a guild is a guild city's or battlekeep's staff: it exists only while a guild owns the
 		// site, so it is never static zone content, whatever capture streamed it.
 		[Fact]

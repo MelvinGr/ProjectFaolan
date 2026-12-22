@@ -137,7 +137,10 @@ the module fails with that instruction rather than silently finding nothing ([mo
 RDB-sourced (require `--Content:RdbDir`, **not** in the default group — opt-in via `--only`):
 `rdb-inventory` (read-only type-count report), `rdb-morphs`, `rdb-appearance`,
 `rdb-spells` (the spell catalog + the 155-row mount catalog, [mounts.md](../subsystems/mounts.md)),
-`rdb-ldb-names` (backfills empty spell names from the English LDB page), `rdb-achievements` (the achievement
+`rdb-ldb-names` (backfills empty spell names from the English LDB page), `rdb-world-object-names` (names each
+world object with a remote-format display reference from that reference's English LDB text, the name the client
+shows: retail's name field on those objects is a leftover that changes between captures, so `world-objects` stores
+whichever it read last; renames, so it runs as `--mode overwrite --allow-overwrite`), `rdb-achievements` (the achievement
 catalog behind `DispatchAddTag` — LDB 55701 titles + 55700 descriptions, keyed by TAG id; see
 [achievements.md](../subsystems/achievements.md)), `rdb-factions`, `rdb-ldb-abilities`, `rdb-abilities`,
 `rdb-combos`, `rdb-feats`, `rdb-maps`, `rdb-playfield-pvp` (each map's PvP ruleset word, RDB 1000509; see
@@ -291,6 +294,7 @@ Rules and edge cases:
   2. `--only quests,quest-wiring,quest-rewards,quest-reward-items --skip items,spell-effects,spells,npcs,maps,world-objects`
   3. the NPC append and its follow-ups (above)
   4. `--only world-objects --mode insert --skip items,spell-effects,spells,npcs,maps,quests`
+     and then `--only rdb-world-object-names --mode overwrite --allow-overwrite`, which names the new objects
   5. the conversations append, then `--only rdb-quest-text` (above)
 
   Steps 2 and 4 are upserts, and the guard keeps what they would replace: a value captured at one moment (a quest's
