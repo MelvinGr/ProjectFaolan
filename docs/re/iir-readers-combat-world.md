@@ -147,28 +147,26 @@ WorldObjectDynelColumnTests]. It is not opaque geometry - it opens with an RDB a
   geometry (298), **1010201** MONSTERDATA (126) - see [`../rdb/rdb-type-catalog.md`](../rdb/rdb-type-catalog.md).
   `assetId` has 199 distinct values.
 - The node list is almost always empty, and the nodes that exist are **not geometry**. They are a
-  standing particle effect and the bone it hangs on:
+  standing particle effect and where it stands:
 
   ```
-  [effect] [0] [0] [0] [0] [attractor]
+  [effect] [x*100] [y*100] [z*100] [0] [attractor]
   ```
 
-  - **`effect`** (ordinal 0) is an RDB **1010207** record — the particle-effect type. All **11** shipped ids
-    resolve there in the client's own RDB, checked one at a time (`--report rdb-id`).
+  - **`effect`** (ordinal 0) is an RDB **1010207** record — the particle-effect type (`--report rdb-id`).
   - **`attractor`** (ordinal 5) is the attachment point — the same slot
-    `SimpleDynelVisualChangeCodec.StartParticleEffect` carries. It takes exactly **{34, 35}** and no other value,
-    and it is **constant per effect id** (4998690 and 3139195 always hang on 34, the other nine always on 35).
-    That is what an attachment point is; a coordinate could not be.
+    `SimpleDynelVisualChangeCodec.StartParticleEffect` carries. **34 / 35** hang the effect on that bone, and the
+    position words are zero; **0** leaves it free-standing at the position, the same rule as the client's
+    `if (attractor < 1)` branch for the visual-change payload.
+  - **position** (ordinals 1–3) is three floats in world centimetres, the x100 scale the `StartParticleEffect` game
+    action uses. Three captured objects fill it, all with attractor 0. Two state their own position exactly
+    ((1010.62, 148.45, 758.88) carries (101062.5, 14844.9, 75888.5)); the map 3020 "Bounty Hunter Contract" at
+    (458.60, 48.34, 1003.83) carries (45699.6, 4861.9, 99894.9), about 5 m away.
+  - **Ordinal 4 is `0` in every captured node.** The visual-change payload's rotation is the one field left for it,
+    but no capture shows a value.
 
-  **It is not the visual-change payload with its columns rotated.** That payload's order is client-confirmed
-  from the reader itself (the `if (attractor < 1)` branch): `[effect][attractor][rotation][x][y][z]`, attractor
-  at index **1**. Here it is at index **5**. Two different layouts over the same six semantic fields, not one
-  layout read two ways.
-
-  **The middle four (ordinals 1–4) are `0` in every one of the 127 shipped nodes**, so which is the rotation
-  and which are the offset is **corpus-undecidable**. `[effect][four zeros][attractor]` is the whole of what the
-  data supports. (A smaller corpus — 24 nodes, two effect ids, attractor always 34 — makes the id look like it
-  co-varies with the asset; the full population does not.)
+  **It is not the visual-change payload with its columns rotated.** That payload's order is client-confirmed:
+  `[effect][attractor][rotation][x][y][z]`, attractor at index **1** where the node has it at index **5**.
 - An object with no bounds writes the inverted-box sentinel rather than zeros - min `+FLT_MAX` (`0x7f7fffee`),
   max `-FLT_MAX` (`0xff7fff..`).
 - The only name seen in the corpus is `object_closed` (23 rows, all `DoorFullUpdateIIR`-adjacent MONSTERDATA).
@@ -233,7 +231,8 @@ name:
 
 **The six-word "node" in the bounds struct above is the same thing:** 34/35 is precisely the attractor word, and
 every node id (`4998690`, `3198555`, `3198574`, `3139195`, …) is a type-1010207 record. So a signpost's "second
-client-side resource reference" is a standing particle effect plus the bone it hangs on, not geometry.
+client-side resource reference" is a standing particle effect plus the bone it hangs on (or, with attractor 0, the
+position it stands at), not geometry.
 
 ## No-op / out-of-band readers
 

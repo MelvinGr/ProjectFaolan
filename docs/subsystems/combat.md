@@ -448,10 +448,15 @@ into `DestructibleTypes` / `DestructibleVisualSteps`, taking each phase's modal 
 The Pict Hut (221312) is ChangeMesh to the damaged mesh plus a particle on the hit, the rubble mesh on the break, and
 the intact mesh and its collision back on the restore, 60.2 s after the break over six rebuilds.
 
-Only the hut was captured standing again. A kind with no harvested restore stays broken: the Acheronian weak gate
+Eleven kinds were captured breaking (35 breaks), and four of them standing again: the hut, 229245 after 60.0 s, 14680 after
+62.4 s (the median of seven, one at 39.2) and 150550 after 300.1 s. A kind with no harvested restore stays broken: the Acheronian weak gate
 re-spawns broken more than 16 minutes after its break (10-13 barbarian, handle 0x76DE, fr7555 break, re-spawns
 fr14073-32119), and in every 18-20 spawn of handle 0x44DF. With no zone reload modelled, it stays down until a restart.
 Open work tracked in #60.
+
+An ore vein is locked and released the same way when it is mined, and its intact mesh comes back a moment later; the
+harvest skips a "break" that restores the object's own mesh. A break particle on attractor 0 stands at the object's own
+position, in centimetres; the step stores no position and the server fills it in.
 
 A broken object reaches a late viewer through its spawn alone; nothing follows it. The spawn states the object as its
 Break steps left it (`LiveWorldObject.Look`, `WorldObjectLook`): `SetBaseAnim` sets the geometry record's resting

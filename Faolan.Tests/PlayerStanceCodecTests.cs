@@ -123,7 +123,12 @@ namespace Faolan.Tests
 			Assert.Equal(41953u, CombatStances.For(30013, null, Sex.Female)!.Value.Sheathe.Action); // 1H blunt alone
 			Assert.Equal(42047u, CombatStances.For(null, null, Sex.Male)!.Value.Draw.Action); // both hands empty
 			Assert.Null(CombatStances.For(30016, null, Sex.Male)); // a polearm: no capture
-			Assert.Null(CombatStances.For(30011, 30005, Sex.Female)); // a shield
+			Assert.Equal(CombatStances.For(30015, null, Sex.Male), CombatStances.For(30015, 30009, Sex.Male)); // a focus off hand plays as an empty one
+			Assert.Equal(new StanceTransition(41949, 35, 50), CombatStances.For(30015, null, Sex.Male)!.Value.Sheathe);
+			Assert.Equal(new StanceTransition(49737, 43, 45), CombatStances.For(30015, 30015, Sex.Male)!.Value.Sheathe); // two daggers
+			Assert.Equal(new StanceTransition(134509, 39, 52), CombatStances.For(30013, 30005, Sex.Female)!.Value.Draw); // 1H blunt and shield
+			Assert.Null(CombatStances.For(30011, 30005, Sex.Female)); // 1H edge and shield: only its sheathe is captured
+			Assert.Null(CombatStances.For(30015, 30015, Sex.Female)); // a female's two daggers: no capture
 			Assert.Null(CombatStances.For(30012, null, Sex.Male)); // a male 2H edge: only its sheathe is captured
 			Assert.Null(CombatStances.For(null, null, Sex.Female)); // a female empty-handed: no capture
 		}
