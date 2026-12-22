@@ -8,24 +8,22 @@ namespace Faolan.Core.Database.Tables
 	public enum WorldObjectWordKind : byte
 	{
 		// A node of the object's kd-tree/bounds node list, 6 words per node. Not kd-tree geometry: it is a
-		// standing particle effect and the bone it hangs on -
+		// standing particle effect and where it stands -
 		//
-		//     [effect] [0] [0] [0] [0] [attractor]
+		//     [effect] [x*100] [y*100] [z*100] [0] [attractor]
 		//
-		// `effect` (ordinal 0) is an RDB 1010207 record - the particle-effect type. All 11 shipped ids resolve
-		// there in the client's own RDB, checked one by one. `attractor` (ordinal 5) is the attachment point, the
-		// same slot `SimpleDynelVisualChangeCodec.StartParticleEffect` carries: it takes exactly {34, 35} and no
-		// other value, and it is constant per effect id (4998690 and 3139195 always hang on 34, the other nine
-		// always on 35) - which is what an attachment point is and what a coordinate could not be.
+		// `effect` (ordinal 0) is an RDB 1010207 record - the particle-effect type. `attractor` (ordinal 5) is the
+		// attachment point, the same slot `SimpleDynelVisualChangeCodec.StartParticleEffect` carries. 34 or 35 hangs the
+		// effect on that bone and the position is zero; 0 leaves it free-standing at the position, the client's own
+		// `if (attractor < 1)` rule for the visual-change payload.
 		//
-		// It is not the visual-change payload with its columns rotated. That payload's order is client-confirmed from
-		// the reader itself (the `if (attractor < 1)` branch): `[effect][attractor][rotation][x][y][z]`, attractor at
-		// index 1. Here it is at index 5. Two different layouts over the same six semantic fields, not one layout
-		// read two ways.
+		// The position (ordinals 1-3) is floats in world centimetres, the scale `StartParticleEffectActionCodec` uses.
+		// Three captured objects fill it: on two it is the object's own position exactly, on the "Bounty Hunter
+		// Contract" of map 3020 a point about 5 m from it. Ordinal 4 is 0 in every captured node; the payload's
+		// rotation is the one field left for it, but nothing captured shows it.
 		//
-		// The middle four (ordinals 1-4) are 0 in every one of the 127 shipped nodes, so which of them is the
-		// rotation and which are the offset is corpus-undecidable. `[effect][four zeros][attractor]` is the whole of
-		// what the data supports; naming them would be inventing the order.
+		// The order differs from the visual-change payload's `[effect][attractor][rotation][x][y][z]`: two layouts
+		// over the same fields, not one layout read two ways.
 		GeometryNode = 0,
 
 		// The per-class trailer after the geometry record: 5 words for Destructible, 1 for Door and Climbing,
@@ -37,7 +35,7 @@ namespace Faolan.Core.Database.Tables
 	// (WorldObjectId, Kind, Ordinal) - like [[PatrolNodeWord]] - and cascade-deleted with its object.
 	//
 	// Replaces part of the KdTreeTail blob. Values stay raw u32 bits rather than floats: the node words'
-	// types are only partly known (see GeometryNode - two of the six are named, the other four are zero throughout),
+	// types are only partly known (see GeometryNode - all but ordinal 4 are named),
 	// and the record has to round-trip bit-for-bit.
 	[PrimaryKey(nameof(WorldObjectId), nameof(Kind), nameof(Ordinal))]
 	public class WorldObjectWord
