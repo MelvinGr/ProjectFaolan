@@ -1497,19 +1497,19 @@ the dynel (`HandleWorldEntrySpawnPoll`, the same structural gate the idle assert
 Retail restates the running `Exp` total (0x034) in a `StatIIR` on every grant, so a kill's pay is the delta of the
 push in its death burst, sent after the kill's `ChainKillIIR` and before the dying creature's LimboDeath behaviour.
 `--report kill-xp` pairs every push with its death and tabulates it; `KillExperienceRules` is what it measured:
-- **Base**, keyed on the creature's level: `ceil(110 x 1.05^(level - 8))` from level 6 up (exact at every captured
-  level 6-19), and 20 / 20 / 30 / 40 / 50 at levels 1-5. Above 19 the curve is extrapolated: no capture holds a kill
-  there.
+- **Base**, keyed on the creature's level: `ceil(110 x 1.05004^(level - 8))` from level 6 up (measured at levels
+  6-31 and 33-35), and 20 / 20 / 30 / 40 / 50 at levels 1-5. Above 35 the curve is extrapolated.
 - **Level gap** (creature minus player): x1.10 / 1.05 / 1 / 0.95 / 0.90 / 0.80 / 0.65 / 0.45 / 0.30 / 0.15 from +2
   down to -7; at -8 and below every kill pays 1. Gaps above +2 are unobserved and pay the +2 rate.
 - **Kill chain**, only on a creature at or above the player's level: chain count 2 / 3 / 4 pays x1.15 / 1.25 / 1.35.
 - **Tier** (`NpcStatCore.NpcType`): 3 (named) pays x1.6; 1 (minion) pays a tenth of the player's own base whatever
-  the creature's level.
+  the creature's level, and 0.70 / 0.45 / 0.20 of that tenth at gaps of -5 / -6 / -7. 2 (elite) pays x1.15, on 6 of
+  the 8 captured elite kills.
 
-Each step truncates. Over the solo levelling captures (player levels 1-19) this is exact on 332 of 435 kills, and 49
-more pay exactly twice the amount. That doubling, a x1.25 seen on a few stretches of kills, and the reduced pay of a
+Each step is a 32-bit float product, truncated. Over 2,213 captured kills of creatures of levels 1-35 this is exact on
+1,465, and 226 more pay exactly twice the amount. That doubling, a x1.25 seen on a few stretches of kills, and the reduced pay of a
 grouped kill are not modelled. Open work tracked in #93 (the doubling), #94 (grouped kills), #95 (the x1.25),
-#96 (NpcType 2 elites, Saddur and the Ape King) and #97 (levels above 19, gaps above +2, chains above 4).
+#96 (Saddur and the Ape King) and #97 (creature levels above 35, gaps above +2, chains above 4).
 
 ## Level-up feedback
 On a ding (XP-driven or the GM `.level` set) retail sends, in order: a burst of **`AttributeChanged`/`Increased`**

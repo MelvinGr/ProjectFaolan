@@ -41,6 +41,45 @@ namespace Faolan.Tests
 			Assert.Equal(expected, KillExperienceRules.KillXp(player, creature, 1, Ordinary));
 		}
 
+		// Creatures above level 19. At 27, 28, 30, 31 and 35 a growth of 1.05 even would pay one less.
+		[Theory]
+		[InlineData(27u, 27u, 279u)]
+		[InlineData(28u, 28u, 293u)]
+		[InlineData(30u, 30u, 323u)]
+		[InlineData(31u, 31u, 339u)]
+		[InlineData(35u, 35u, 412u)]
+		public void AHighLevelKill_FollowsTheSameCurve(uint player, uint creature, uint expected)
+		{
+			Assert.Equal(expected, KillExperienceRules.KillXp(player, creature, 1, Ordinary));
+		}
+
+		// NpcType 2, the elite tier, pays x1.15.
+		[Theory]
+		[InlineData(21u, 16u, 83u)] // Prota-Vogis
+		[InlineData(22u, 20u, 204u)] // Sakumbe
+		[InlineData(24u, 22u, 225u)] // Hodr Frostblood
+		[InlineData(25u, 21u, 155u)] // Taskmaster Olaf
+		[InlineData(25u, 23u, 236u)] // Arnulf Iceblade
+		[InlineData(26u, 25u, 276u)] // Torgrim Blackfrost
+		public void AnEliteKill_PaysOnePointOneFiveTimes(uint player, uint creature, uint expected)
+		{
+			Assert.Equal(expected, KillExperienceRules.KillXp(player, creature, 1, 2));
+		}
+
+		// A minion five or more levels below the player pays only a share of the tenth.
+		[Theory]
+		[InlineData(22u, 18u, 21u)] // four below: still the whole tenth
+		[InlineData(16u, 11u, 11u)]
+		[InlineData(20u, 15u, 13u)]
+		[InlineData(21u, 16u, 14u)]
+		[InlineData(20u, 14u, 8u)]
+		[InlineData(22u, 16u, 9u)]
+		[InlineData(35u, 28u, 8u)]
+		public void AMinionFarBelowThePlayer_PaysAShareOfTheTenth(uint player, uint creature, uint expected)
+		{
+			Assert.Equal(expected, KillExperienceRules.KillXp(player, creature, 1, 1));
+		}
+
 		// Below level 6 the base is a table, read off the Tortage levelling captures.
 		[Theory]
 		[InlineData(1u, 1u, 20u)] // Scavenger Tuut
