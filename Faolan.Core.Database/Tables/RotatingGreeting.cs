@@ -20,6 +20,13 @@ namespace Faolan.Core.Database.Tables
 	///         drawn from the lines of all its greetings. Authored from the captures, not harvested, so a conversations
 	///         re-import keeps it.
 	///     </para>
+	///     <para>
+	///         The evidence is <c>--report quest-conformance</c>'s greeting-draw census: a re-opened greeting whose line
+	///         changes over the same menu, map and captured quest state, and comes back (A, B, A) in one session. An NPC
+	///         is listed only when every line its greetings carry was seen drawn that way, because the draw takes any of
+	///         them: Valeria, Rhiderch, Delia, Battlemaster Bronwith and Blaine draw too, but each carries a greeting line
+	///         no capture caught in the draw, which may belong to a quest state.
+	///     </para>
 	/// </remarks>
 	public class RotatingGreeting
 	{

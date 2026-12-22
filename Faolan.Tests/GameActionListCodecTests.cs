@@ -43,6 +43,21 @@ namespace Faolan.Tests
 			Assert.Equal(captured, Convert.ToHexStringLower(bytes));
 		}
 
+		// The captured records read back their script; any other action names none.
+		[Theory]
+		[InlineData("f508f4c10000c3500131b54f00000007e20000cfed000033e8000000040000000000000001000000000000000100000000000047570000000000", 18263u)]
+		[InlineData("f508f4c10000c3500000fa0000000007e20000cfed00004531000000040000000000000001000000000000000100000000003178850000000000", 3242117u)]
+		public void ClientScriptId_ReadsTheCapturedScript(string captured, uint scriptId)
+		{
+			Assert.Equal(scriptId, GameActionListCodec.Parse(Convert.FromHexString(captured)).ClientScriptId);
+		}
+
+		[Fact]
+		public void ClientScriptId_IsNullForAnotherAction()
+		{
+			Assert.Null(GameActionListCodec.Parse(Convert.FromHexString(EmoteBody)).ClientScriptId);
+		}
+
 		[Fact]
 		public void Parse_DecodesTheCreateEditorTemplateChoiceRecord()
 		{

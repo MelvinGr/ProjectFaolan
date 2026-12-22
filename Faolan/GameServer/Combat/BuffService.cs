@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -11,6 +12,7 @@ using Faolan.Core.Network.Codecs.FullCharSnapshot;
 using Faolan.Core.Network.Codecs.Text;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Rdb;
+using Faolan.GameServer.Wire;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
 
@@ -36,7 +38,7 @@ namespace Faolan.GameServer.Combat
 		// The buff ids owned by a dedicated per-entry re-applier - Shield of the Risen (SendShieldOfTheRisen) and the
 		// mount ride buff (RestoreMount). These are re-asserted on every world entry from that flush, so the generic buff
 		// persistence must skip them or the client renders a duplicate icon on relog.
-		private static readonly HashSet<uint> DedicatedRestoreBuffIds = [ShieldOfTheRisenBase1 << 8, ShieldOfTheRisenBase2 << 8, MountCatalog.RideSpell];
+		private static readonly HashSet<uint> DedicatedRestoreBuffIds = [ShieldOfTheRisenBase1 << 8, ShieldOfTheRisenBase2 << 8];
 
 		private readonly WorldBroadcaster _broadcaster;
 
@@ -54,6 +56,12 @@ namespace Faolan.GameServer.Combat
 
 		// The `CastNano` chain edges - "when this spell lands, also run X".
 		private readonly SpellAreaCatalog _spellAreas;
+
+		/// <summary>How many chain edges <see cref="ChainClimbsLadderOf" /> follows: Fires of Gehenna's ladder is one edge down.</summary>
+		private const int LadderSearchDepth = 3;
+
+		/// <summary><see cref="ChainClimbsLadderOf" />'s answers, which depend on the catalog alone.</summary>
+		private readonly ConcurrentDictionary<(uint Carrier, uint Spell), bool> _climbsLadder = new();
 		private readonly WorldSimulation _sim;
 
 		// The registry of buffs on mobs, which the world tick expires and a kill ends.
@@ -95,7 +103,13 @@ namespace Faolan.GameServer.Combat
 		public static bool ShouldPersistBuff(WorldEntity entity, ActiveBuff buff)
 		{
 			// The spellweave trance is session state and is excluded outright - see SpellweaveCatalog.IsTranceBuff.
-			return buff.CasterHandle == entity.Handle && !DedicatedRestoreBuffIds.Contains(buff.BuffId) && !SpellweaveCatalog.IsTranceBuff(buff.BuffId);
+			// The ride buff is re-seated from the persisted mount (MountService.RestoreOnWorldEntry), not resumed here.
+			// A world boss's Slayer buff has no caster and still lasts its 32 days across logins, as retail re-sends it.
+			if (WorldBossEvents.IsSlayerSpell(buff.BuffId >> 8))
+				return true;
+
+			return buff.CasterHandle == entity.Handle && !DedicatedRestoreBuffIds.Contains(buff.BuffId) && buff.BuffId != entity.MountRideBuff &&
+				!SpellweaveCatalog.IsTranceBuff(buff.BuffId);
 		}
 
 		/// <summary>
@@ -137,8 +151,9 @@ namespace Faolan.GameServer.Combat
 		{
 			var spell = await _catalog.GetSpell(spellId) ?? await _catalog.GetSpell(spellId >> 8);
 
-			// Seed the walk with the record that is landing here, so an edge pointing back at it terminates.
-			chain ??= new SpellChainWalk();
+			// Seed the walk with the record that is landing here, so an edge pointing back at it terminates. An original
+			// landing also snapshots what the subject carries, which is what a rank table's gates read.
+			chain ??= new SpellChainWalk { RunningAtStart = RunningOn(client, applyTo) };
 			chain.TryEnter(spell?.Id ?? spellId >> 8);
 
 			// A cast spell can carry no effect of its own and name a separate record that is the actual buff - the
@@ -149,6 +164,17 @@ namespace Faolan.GameServer.Combat
 			// would build a zero-duration record that renders no icon and tracks no buff.
 			if (spell is { DurationMs: 0, EffectSpell: > 0 } && await _catalog.GetSpell(spell.EffectSpell) is { } effect)
 			{
+				// A castable whose chain climbs a ladder its own effect spell is a rung of leaves the rung to the ladder.
+				// `Fires of Gehenna (Rank 1)` names `Incinerate (1)` as its effect and chains the Incinerate ladder
+				// (1148652); retail never sends a stray stack 1 beside the climb (xxx_mage-demo_login_play_beach-to-enter-
+				// tortage_city fr4783: end (2), apply (3), nothing else).
+				if (await ChainClimbsLadderOf(spell.Id, effect.Id))
+				{
+					_logger.LogDebug("Cast {Cast} ('{Name}') chains a ladder its effect spell {Effect} is a rung of; the ladder picks the rung.", spell.Id, spell.Name, effect.Id);
+					await ApplyChainedSpells(client, applyTo, applyFrom, spell.Id, chain);
+					return;
+				}
+
 				var effectWireId = effect.Id << 8;
 				_logger.LogInformation("Cast {Cast} ('{Name}') carries no effect of its own; applying its effect spell {Effect} ('{EffectName}').", spell.Id, spell.Name, effect.Id, effect.Name);
 				await SendMagicBuffIir(client, applyTo, applyFrom, effectWireId, MagicBuffDatas.ApplyNow(effect.Id, effect.DurationMs / 10, CasterLevel(client), CasterIsPlayer(client, applyFrom)));
@@ -354,6 +380,14 @@ namespace Faolan.GameServer.Combat
 				}
 
 				var spellBase = buff.BuffId >> 8;
+				if (WorldBossEvents.IsSlayerSpell(spellBase))
+				{
+					// Registered at the shortened time, so the next save keeps it (WorldBossEvents.SlayerResendCentiseconds).
+					await ApplyCasterless(client, spellBase, WorldBossEvents.SlayerResendCentiseconds(remainingCs), attributed: true);
+					restored++;
+					continue;
+				}
+
 				// Duration is the remaining time, not the spell's full duration, because that is what retail sends.
 				// Measured over the corpus with `--report buff-durations`, which prints each spell's catalogue duration
 				// beside every duration retail actually put on the wire: 51 of 256 spells carry at least one below-full
@@ -366,12 +400,70 @@ namespace Faolan.GameServer.Combat
 				// the corpus. The stamp is sourced from the same remaining time, which also keeps it correct before the
 				// client has learned this server's clock: it learns that only from a DispatchPong, and world entry can
 				// precede the first LatencyCheck.
+				//
+				// A restored stance buff comes with its CombatFlags word just ahead of it: the barbarian captures send
+				// 0x40E = 8 and then Blood Rage 1093373 at world entry and at each later entry
+				// [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json fr775]. Retail puts Shield of the Risen
+				// before the pair; here the shield follows the restored buffs (WorldEntryService.RestoreEntryBuffs).
+				if (StanceService.CombatFlagsOf(spellBase) is { } stanceFlags)
+				{
+					await WorldIir.Send(client, StanceService.CombatFlagsRecord(self, stanceFlags));
+					if (_sim.PlayerWorldEntity(client) is { } entity)
+						entity.StanceCombatFlags = stanceFlags;
+				}
+
 				await SendMagicBuffIir(client, self, self, buff.BuffId, MagicBuffDatas.ApplyNow(spellBase, remainingCs, CasterLevel(client), casterIsPlayer: true));
 				restored++;
 			}
 
 			if (restored > 0)
 				_logger.LogInformation("Restored {Count} persisted buff(s) for {Name}.", restored, character.Name);
+		}
+
+		/// <summary>
+		///     Ends, on the player's own bar, what <paramref name="buffBase" />'s attack procs put there: each proc's
+		///     self spell (the carrier) and each spell that carrier chains - Blood Rage's ranks, Reaver Stance's damage
+		///     buffs. A stance that ends takes them with it (<c>StanceService.PlanPress</c>).
+		/// </summary>
+		public async Task EndProcProducts(INetworkClient client, uint buffBase)
+		{
+			if (_sim.PlayerWorldEntity(client) is not { } player)
+				return;
+
+			var procs = await _catalog.GetSpellProcs();
+			var chains = new Dictionary<uint, IReadOnlyList<uint>>();
+			foreach (var carrier in Carriers(buffBase, procs))
+				chains[carrier] = (await _spellAreas.ChainedSpells(carrier)).Select(link => link.EffectSpellId).ToList();
+
+			var products = ProcProducts(buffBase, procs, chains);
+
+			foreach (var wireId in player.ActiveBuffs.Keys)
+			{
+				if (products.Contains(wireId >> 8) && player.ActiveBuffs.TryGetValue(wireId, out var running))
+					await SendBuffRemoval(client, player.Handle, running.CasterHandle, wireId);
+			}
+		}
+
+		/// <summary>
+		///     The spells <paramref name="buffBase" />'s procs put on the carrier: each proc's self spell and every spell
+		///     <paramref name="chains" /> says that spell chains.
+		/// </summary>
+		internal static HashSet<uint> ProcProducts(uint buffBase, IEnumerable<SpellProc> procs, IReadOnlyDictionary<uint, IReadOnlyList<uint>> chains)
+		{
+			var products = new HashSet<uint>();
+			foreach (var carrier in Carriers(buffBase, procs))
+			{
+				products.Add(carrier);
+				if (chains.TryGetValue(carrier, out var chained))
+					products.UnionWith(chained);
+			}
+
+			return products;
+		}
+
+		private static IEnumerable<uint> Carriers(uint buffBase, IEnumerable<SpellProc> procs)
+		{
+			return procs.Where(p => p.SpellId == buffBase).Select(p => p.SelfSpellId).OfType<uint>().Distinct();
 		}
 
 		/// <summary>
@@ -408,7 +500,10 @@ namespace Faolan.GameServer.Combat
 				self.ActiveBuffs.TryRemove(appliedSpellId, out _);
 
 			var endId = (appliedSpellId & 0xFFFFFF00u) | 0x01u; // form 1 = the "end" twin of the applied buff id
-			var body = MagicBuffCodec.Build(applyTo, applyFrom, endId, []);
+			// A buff with no caster ends with no caster too: Defender of Hyboria's end twin carries both words zero
+			// [V2: the White Sands world boss captures].
+			var body = MagicBuffCodec.Build(new MagicBuffIIR(applyTo, 0x00, MagicBuffIds.BaseOf(endId), MagicBuffIds.FormOf(endId),
+				appliedSpellId >> 8 == WorldBossEvents.DefenderSpellId ? null : applyFrom, []));
 
 			await WorldIir.Send(client, body);
 
@@ -416,6 +511,30 @@ namespace Faolan.GameServer.Combat
 			// a buff the other clients were told to start must be told to stop, or their copy of it never ends. The
 			// spellweave trance makes it obvious - a viewer holds the weave pose forever - but it applies to every buff.
 			await _broadcaster.BroadcastSpellToViewers(client, body);
+		}
+
+		/// <summary>
+		///     A buff no one cast, on the client's own player, for <paramref name="durationCentiseconds" />, tracked so it
+		///     expires with its end twin. A world boss's Defender of Hyboria and a freshly given Slayer buff have no caster
+		///     at all (both caster words zero); a Slayer buff sent again at world entry is <paramref name="attributed" /> to
+		///     the null character (its class word and a zero instance). All carry the casterless data form, at the player's level
+		///     [V2: the White Sands world boss captures; MagicBuffCodec takes both caster shapes].
+		/// </summary>
+		public async Task ApplyCasterless(INetworkClient client, uint spellBaseId, uint durationCentiseconds, bool attributed)
+		{
+			var self = client.Session.Character.Id;
+			var wireId = spellBaseId << 8;
+			var live = _sim.PlayerWorldEntity(client);
+			if (live != null && live.ActiveBuffs.TryRemove(wireId, out var previous))
+				await SendBuffRemoval(client, self, previous.CasterHandle, wireId);
+
+			var body = MagicBuffCodec.Build(new MagicBuffIIR(self, 0x00, spellBaseId, MagicBuffIds.FormApply, attributed ? 0u : null,
+				MagicBuffDataCodec.Build(MagicBuffDatas.ApplyNowNoCaster(spellBaseId, durationCentiseconds, CasterLevel(client)))));
+			await WorldIir.Send(client, body);
+			await _broadcaster.BroadcastSpellToViewers(client, body);
+
+			if (live != null && durationCentiseconds > 0)
+				live.ActiveBuffs[wireId] = new ActiveBuff(wireId, 0, DateTimeOffset.UtcNow, durationCentiseconds / 100f);
 		}
 
 		/// <summary>
@@ -455,6 +574,12 @@ namespace Faolan.GameServer.Combat
 				// The same one-instance rule on a mob, whose entry the world tick owns. Retail re-casting Rebuke on a
 				// mob still carrying its Spiritual Wrack ends the old one in the same frame as it applies the new.
 				await SendBuffRemoval(client, applyTo, mobPrevious.CasterHandle, spellId);
+			}
+			else if (SubjectEntity(client, applyTo) is { IsPlayer: true } victim && victim.ActiveBuffs.TryRemove(spellId, out var victimPrevious))
+			{
+				// The same rule on another player (PvP). The end twin goes out through the victim's own client, which
+				// relays it to everyone who sees them - the caster included.
+				await SendBuffRemoval(PlayerClient(victim) ?? client, applyTo, victimPrevious.CasterHandle, spellId);
 			}
 
 			// The ApplySpell carrier body - the same layout for player and NPC casts (NpcSpellCastCodecTests). Built
@@ -507,8 +632,20 @@ namespace Faolan.GameServer.Combat
 			// its corpse.
 			if (entity.Handle != applyTo)
 			{
-				if (SubjectEntity(client, applyTo) is { IsPlayer: false } target)
-					_buffTicks.TrackEffect(target, applyFrom, spellId, durationMs);
+				switch (SubjectEntity(client, applyTo))
+				{
+					case { IsPlayer: false } target:
+						_buffTicks.TrackEffect(target, applyFrom, spellId, durationMs);
+						break;
+
+					// Landing on another player: their own bar takes it, so their expiry sweep ends it and their death
+					// strips it. The debuff's stat deltas come onto the victim's stats, synced through their client.
+					case { IsPlayer: true } victim when PlayerClient(victim) is { } victimClient:
+						if (BuffTickService.TrackPlayerEffect(victim, applyFrom, spellId, durationMs))
+							await SyncBuffStats(victimClient);
+						break;
+				}
+
 				return;
 			}
 
@@ -518,13 +655,15 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Re-reads the character's equipped gear into the live entity's <see cref="WorldEntity.GearBonuses" /> and
-		///     re-syncs the stats that derive from it. Call after any change to what is worn.
+		///     Re-reads the character's stat bonuses - equipped gear and trained feats, <see cref="CharacterStatBonuses" />
+		///     - into the live entity's <see cref="WorldEntity.GearBonuses" /> and re-syncs the stats that derive from
+		///     them. Call after any change to what is worn or to the trained feats.
 		/// </summary>
 		/// <remarks>
 		///     <c>GearBonuses</c> is a cache, written once by <c>RegisterPlayerInWorld</c> at world entry, and the buff
 		///     recompute reads gear plus buffs off it - so without this an equip changes nothing until the next relog, and
-		///     a buff applied afterwards re-asserts the stale gear half on top.
+		///     a buff applied afterwards re-asserts the stale gear half on top. A feat train or reset (<c>FeatService</c>)
+		///     calls it for the same reason: a feat's stat effects sit in the same aggregate.
 		///     <para>
 		///         The refresh goes through <c>SetMaxFromBonus</c> (via the buff sync), not a reseed, so the semantics
 		///         are right for gear: a bigger max leaves current where it is and fills by regen, a smaller one clamps
@@ -532,20 +671,19 @@ namespace Faolan.GameServer.Combat
 		///         <c>CombatService.ReseedFromMaxStats</c> - that one is for a level change, where full pools are correct.
 		///     </para>
 		///     <para>
-		///         Nothing is pushed to the client. Retail's post-equip <c>0x96B8DC59</c> does carry the current pools
-		///         (<c>0x001B</c>, <c>0x01F8</c>, <c>0x01FA</c>, never a max - a level-up is the contrary case, with all
-		///         six), but the pool values here are wrong at the source, and emitting them makes the HUD render a mana
+		///         Nothing is pushed to the client except a current the shrink clamped down, which regen would never
+		///         restate since the pool is then at the server's max. Retail's post-equip <c>0x96B8DC59</c> does
+		///         carry the current pools (<c>0x001B</c>, <c>0x01F8</c>, <c>0x01FA</c>, never a max - a level-up is the
+		///         contrary case, with all six), but the pool values here are wrong at the source, and emitting them makes the HUD render a mana
 		///         bar an Assassin should not have. The recompute is the whole job until the values are right; there is
 		///         more detail at the call site.
 		///     </para>
 		///     <para>
-		///         Wired into equip and unequip, but not into the weapon-set swap in <c>WorldBroadcaster</c>, which
-		///         changes <c>ActiveWeaponSet</c>: <c>GetEquippedStatItems(characterId, set)</c> is set-dependent, so
-		///         swapping sets changes the gear aggregate just as equipping does. That needs a seam from the
-		///         broadcaster back to here.
+		///         Wired into equip, unequip and the weapon-set swap (<c>StanceService.TradeWeaponSets</c>), which moves
+		///         a different set into the drawn cells 6/8 and so changes the aggregate just as equipping does.
 		///     </para>
 		/// </remarks>
-		public async Task RefreshGearBonuses(INetworkClient client)
+		public async Task RefreshStatBonuses(INetworkClient client)
 		{
 			if (_sim.PlayerWorldEntity(client) is not { } entity)
 				return; // not in the world yet - world entry will build the aggregate itself
@@ -556,9 +694,14 @@ namespace Faolan.GameServer.Combat
 			// Recompute the derived live fields off the new aggregate - max pools (which clamps current when a max
 			// shrinks), magic damage, the regen rates. The returned change list is deliberately discarded: it is what a
 			// buff change would push, and retail's post-equip update carries none of it.
+			var before = entity.Vitals is { } v ? (v.Health, v.Stamina, v.Mana) : default;
 			await _buffStats.Sync(entity);
 
-			// Nothing is pushed to the client here, on purpose - the internal recompute above is the whole job.
+			// A pool the shrink clamped is the one current that has to be told - see EntityVitals.ToLoweredCurrentsBlock.
+			if (entity.Vitals?.ToLoweredCurrentsBlock(before) is { Records.Count: > 0 } clamped)
+				await GameWire.SendStatUpdate(client, clamped, character.Id);
+
+			// Beyond a clamp, nothing is pushed to the client here, on purpose - the internal recompute is the job.
 			//
 			// Retail does send the current pools after an equip (0x001B, 0x01F8, 0x01FA, never a max - the client
 			// derives the max from the item itself). That is not done yet, because the values that would be sent are
@@ -636,8 +779,8 @@ namespace Faolan.GameServer.Combat
 		///         playfield, the 10h base 3666828 in the shared open world - the castle-exit transition removes the 1h and
 		///         applies the 10h (NecroL80_..._castle-exit rec#165, then rec#735 remove and rec#736 apply). Applying both
 		///         at once makes the client render a second, description-less duplicate, so the prior shield's icon is
-		///         removed with retail's form-1 end twin before the new one is applied. Every map is currently
-		///         InstanceMode.Shared, so this resolves to the 10h everywhere.
+		///         removed with retail's form-1 end twin before the new one is applied. A map that is not
+		///         InstanceMode.Shared (the Tortage beach, the night playfields, the armories) gets the 1h.
 		///     </para>
 		/// </remarks>
 		public async Task SendShieldOfTheRisen(INetworkClient client)
@@ -671,6 +814,128 @@ namespace Faolan.GameServer.Combat
 		/// </remarks>
 		public const float ShieldGraceSeconds = 22f;
 
+		/// <summary>Whether <paramref name="appliedId" />, a live buff key, is either Shield of the Risen.</summary>
+		public static bool IsShieldOfTheRisen(uint appliedId)
+		{
+			return DedicatedRestoreBuffIds.Contains(appliedId);
+		}
+
+		/// <summary>
+		///     Ends, on the subject's bar, the ranks a landing ladder rung replaces: each other rung of the same ladder the
+		///     subject carries, other than the rung landing. A rung re-applied over itself is the ordinary same-id refresh
+		///     <see cref="SendMagicBuffIir" /> already handles.
+		/// </summary>
+		/// <remarks>
+		///     The subject is the player or a mob alike. A debuff ladder climbs on its victim - Incinerate's five stacks
+		///     on the mob - and left in place each rank below keeps its own countdown, damage-over-time and splash aura,
+		///     so a mob at stack 5 burned and splashed for all five at once. Every other rung goes, not only the one the
+		///     gates name: over the corpus timelines a landing rung ends the subject's other rungs of its ladder 15,203
+		///     times against 55. On a per-caster (operator 94) ladder that is the caster's own rungs only, and on any
+		///     ladder only rungs up when the landing began.
+		/// </remarks>
+		/// <param name="caster">
+		///     For a per-caster (operator 94) ladder, the caster whose rungs alone are ended; null ends a rung whoever cast it.
+		/// </param>
+		/// <param name="rungs">The targets of the landing edge's own ladder (<see cref="RankLadders.RungsBeside" />).</param>
+		/// <param name="before">
+		///     The walk's <see cref="SpellChainWalk.RunningAtStart" />: only a rung up when the landing began is ended, never
+		///     one this walk has applied. Null leaves that filter off.
+		/// </param>
+		private async Task EndReplacedRungs(INetworkClient client, uint applyTo, uint? caster, uint landing, IReadOnlySet<uint> rungs,
+			IReadOnlyDictionary<uint, uint>? before)
+		{
+			if (SubjectEntity(client, applyTo) is not { } subject)
+				return;
+
+			foreach (var (wireId, buff) in subject.ActiveBuffs.ToArray())
+			{
+				if (!IsReplacedRung(wireId, buff.CasterHandle, caster, landing, rungs, before))
+					continue;
+
+				// The player's own registry is removed from inside SendBuffRemoval as well; a mob's entry is the world
+				// tick's, so it is taken out here, as SendMagicBuffIir's mob re-apply does.
+				if (!subject.ActiveBuffs.TryRemove(wireId, out var replaced))
+					continue;
+
+				await SendBuffRemoval(client, applyTo, replaced.CasterHandle, wireId);
+			}
+		}
+
+		/// <summary>
+		///     The rungs a landing ladder edge replaces: the spells its <c>MustHavePassiveAbilityRunning</c> gates
+		///     name that are other rungs of the same ladder (<paramref name="rungs" />), never the rung landing itself.
+		/// </summary>
+		internal static IEnumerable<uint> RungsReplaced(IReadOnlyList<ItemTemplateStatModifiers.Criterion> conditions, uint landing, IReadOnlySet<uint> rungs)
+		{
+			return conditions
+				.Where(gate => CriteriaEvaluator.IsSpellRunningGate(gate.Operator) && gate.Value != landing && rungs.Contains(gate.Value))
+				.Select(gate => gate.Value)
+				.Distinct();
+		}
+
+		/// <summary>
+		///     Whether a landing rung ends the subject's buff <paramref name="wireId" />: another rung of the same ladder,
+		///     up when the landing began, and for a per-caster ladder cast by <paramref name="caster" />.
+		/// </summary>
+		internal static bool IsReplacedRung(uint wireId, uint buffCaster, uint? caster, uint landing, IReadOnlySet<uint> rungs,
+			IReadOnlyDictionary<uint, uint>? before)
+		{
+			var spellBase = wireId >> 8;
+			return spellBase != landing
+			       && rungs.Contains(spellBase)
+			       && (before == null || before.ContainsKey(wireId))
+			       && (caster == null || buffCaster == caster);
+		}
+
+		// What the subject carries right now, wire id to caster handle, for a walk's RunningAtStart. Null when the subject
+		// does not resolve, so the gates fall back to reading the live registry (which then answers false for it too).
+		private IReadOnlyDictionary<uint, uint>? RunningOn(INetworkClient client, uint handle)
+		{
+			return SubjectEntity(client, handle) is { } subject
+				? subject.ActiveBuffs.ToDictionary(b => b.Key, b => b.Value.CasterHandle)
+				: null;
+		}
+
+		/// <summary>
+		///     Whether a ladder reachable through <paramref name="carrierBase" />'s chain, within a few edges, has
+		///     <paramref name="spellBase" /> as a rung.
+		/// </summary>
+		private async Task<bool> ChainClimbsLadderOf(uint carrierBase, uint spellBase)
+		{
+			if (_climbsLadder.TryGetValue((carrierBase, spellBase), out var known))
+				return known;
+
+			var found = false;
+			var visited = new HashSet<uint> { carrierBase };
+			var frontier = new List<uint> { carrierBase };
+			for (var depth = 0; depth < LadderSearchDepth && frontier.Count > 0 && !found; depth++)
+			{
+				var next = new List<uint>();
+				foreach (var node in frontier)
+				{
+					var links = await _spellAreas.ChainedSpells(node);
+					var runs = new List<(uint Target, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)>(links.Count);
+					foreach (var link in links)
+						runs.Add((link.EffectSpellId, await _spellAreas.CriteriaFor(link)));
+
+					var ladders = new RankLadders(runs);
+					for (var edge = 0; edge < links.Count; edge++)
+					{
+						if (ladders.IsRung(edge) && links[edge].EffectSpellId == spellBase)
+							found = true;
+
+						if (visited.Add(links[edge].EffectSpellId))
+							next.Add(links[edge].EffectSpellId);
+					}
+				}
+
+				frontier = next;
+			}
+
+			_climbsLadder[(carrierBase, spellBase)] = found;
+			return found;
+		}
+
 		/// <summary>
 		///     Walks the `CastNano` (53051) chain - "when this spell lands, also run X", on the same subject.
 		/// </summary>
@@ -698,18 +963,35 @@ namespace Faolan.GameServer.Combat
 		private async Task ApplyChainedSpells(INetworkClient client, uint applyTo, uint applyFrom, uint carrierBase, SpellChainWalk chain)
 		{
 			var subject = SubjectEntity(client, applyTo);
+			var links = await _spellAreas.ChainedSpells(carrierBase);
 
-			foreach (var link in await _spellAreas.ChainedSpells(carrierBase))
+			// A rank ladder is one choice, not a list: of its rungs the walk takes the first that passes and skips the
+			// rest, while every edge outside a ladder lands as usual (RankLadders says which edges are rungs). Retail
+			// lands exactly one Blood Rage rank per proc (Captchabarb_rogue-barbarian_login_level15-17 fr3930: the
+			// carrier, the rank below ended, the next rank). The stacking-line claim below states the same rule, but
+			// only for spells the catalog gives a line; the Blood Rage ranks carry none.
+			var runs = new List<(uint Target, IReadOnlyList<ItemTemplateStatModifiers.Criterion> Run)>(links.Count);
+			foreach (var link in links)
+				runs.Add((link.EffectSpellId, await _spellAreas.CriteriaFor(link)));
+
+			var ladders = new RankLadders(runs);
+
+			for (var edge = 0; edge < links.Count; edge++)
 			{
-				// The edge's own condition run, which on a rank table is the selection itself. Each edge of such a
-				// table is gated on `MustHavePassiveAbilityRunning <the rank below it>`, the edges are stored
-				// highest-rank-first, and the top one ORs in itself - so evaluating in order and taking the first that
-				// passes is a one-rank-per-proc upgrade: nothing running gets rank 1, rank 5 running gets rank 6, and
-				// someone at the cap refreshes. Taking the walk's arrival order instead would hand the top of a ladder
-				// to a character who had never proc'd it.
-				var conditions = await _spellAreas.CriteriaFor(link);
+				var link = links[edge];
+				if (ladders.Skips(edge))
+					continue;
+
+				// The edge's own condition run, which on a ladder is the selection itself. Each rung is gated on
+				// `MustHavePassiveAbilityRunning <the rank below it>`, the rungs are stored highest-rank-first, and the
+				// top one ORs in itself - so evaluating in order and taking the first that passes is a one-rank-per-proc
+				// upgrade: nothing running gets rank 1, rank 5 running gets rank 6, and someone at the cap refreshes.
+				// Taking the walk's arrival order instead would hand the top of a ladder to a character who had never
+				// proc'd it.
+				var conditions = runs[edge].Run;
 				var unevaluated = 0;
-				if (conditions.Count > 0 && !CriteriaEvaluator.Permits(conditions, SubjectStat, SubjectStat, out unevaluated, HasRunning))
+				if (conditions.Count > 0 && !CriteriaEvaluator.Permits(conditions, SubjectStat, SubjectStat, out unevaluated, HasRunning, subject is { IsPlayer: true } ? HasFeat : null,
+					    hasOwnRunning: HasOwnRunning))
 				{
 					_logger.LogDebug("Spell {Carrier}'s edge to {Chained} is gated by {Count} criteria that do not hold on 0x{Target:X8} - not applied.",
 						carrierBase, link.EffectSpellId, conditions.Count, applyTo);
@@ -729,8 +1011,17 @@ namespace Faolan.GameServer.Combat
 				if (!chain.TryEnter(link.EffectSpellId, await _spellAreas.StackingLineOf(link.EffectSpellId)))
 					continue;
 
+				// A ladder rung replaces the rank it was gated on. Retail ends that rank in the same frame, just ahead of
+				// the new one: Blood Rage's proc ends 1093375 and applies 1093379, ends 1093379 and applies 1093380
+				// (Captchabarb_rogue-barbarian_login_level15-17 fr3930, fr3974). Outside a ladder a
+				// MustHavePassiveAbilityRunning gate is a precondition, and the spell it names stays running.
+				if (ladders.IsRung(edge))
+					await EndReplacedRungs(client, applyTo, ladders.IsPerCaster(edge) ? applyFrom : null, link.EffectSpellId, ladders.RungsBeside(edge),
+						chain.RunningAtStart);
+
 				_logger.LogDebug("Spell {Carrier} chains {Chained} onto 0x{Target:X8}.", carrierBase, link.EffectSpellId, applyTo);
 				await ApplySpell(client, applyTo, applyFrom, link.EffectSpellId << 8, chain);
+				ladders.Landed(edge);
 			}
 
 			if (chain.Truncated)
@@ -738,22 +1029,35 @@ namespace Faolan.GameServer.Combat
 
 			return;
 
+			// The subject's trained feats, for the HasFeat / HasNotFeat gates. Only a player has them, so for anyone else
+			// no reader is passed and the gate is left unevaluated rather than read as "not trained".
+			bool HasFeat(uint featId)
+			{
+				return subject is { IsPlayer: true } player && player.TrainedFeats.Contains(featId);
+			}
+
 			// `MustHavePassiveAbilityRunning` names a spell, and the registry is keyed by the wire id
 			// (`base << 8`), so the comparison has to shift rather than equate. An unresolvable subject answers
 			// false rather than null: an entity with no registry has no buff running, which is a fact about it,
 			// where letting the condition through unevaluated would put the whole ladder back on arrival order.
 			bool HasRunning(uint spellBase)
 			{
-				if (subject == null)
-					return false;
+				return Carries(spellBase, null);
+			}
 
-				foreach (var wireId in subject.ActiveBuffs.Keys)
-				{
-					if (wireId >> 8 == spellBase)
-						return true;
-				}
+			// Operator 94's question: the subject carries the spell from this caster (CriteriaEvaluator.SpellRunningOperator).
+			bool HasOwnRunning(uint spellBase)
+			{
+				return Carries(spellBase, applyFrom);
+			}
 
-				return false;
+			// Read from the walk's snapshot where there is one, so a rung this walk has landed does not count.
+			bool Carries(uint spellBase, uint? caster)
+			{
+				if (chain.RunningAtStart is { } before)
+					return before.Any(b => b.Key >> 8 == spellBase && (caster == null || b.Value == caster));
+
+				return subject != null && subject.ActiveBuffs.Any(b => b.Key >> 8 == spellBase && (caster == null || b.Value.CasterHandle == caster));
 			}
 
 			// The subject's sheet for the comparison operators, on the same null-means-unevaluated contract
@@ -788,6 +1092,18 @@ namespace Faolan.GameServer.Combat
 				: _sim.World.ZoneForEntity(player).TryGet(handle, out var other)
 					? other
 					: null;
+		}
+
+		/// <summary>The connected client playing <paramref name="player" />, or null when nobody is.</summary>
+		private INetworkClient? PlayerClient(WorldEntity player)
+		{
+			foreach (var pair in _sim.Players)
+			{
+				if (ReferenceEquals(pair.Value, player))
+					return pair.Key;
+			}
+
+			return null;
 		}
 
 		private async Task SendShieldBuff(INetworkClient client, uint self, uint spellBase)

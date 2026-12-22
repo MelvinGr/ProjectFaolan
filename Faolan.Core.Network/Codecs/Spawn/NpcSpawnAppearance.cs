@@ -54,7 +54,7 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			// means the stream is more than the appearance and is not what the from-database build reproduces. Both
 			// keep this classifier narrower than the reader it runs on.
 			//
-			// Word2 is appearance data and must not disqualify a table: it is a dense ordinal over a contiguous prefix,
+			// Word2 is appearance data and must not disqualify a table: it is a dense ordinal over its carrying entries,
 			// carried only on *texscript_* entries, on 13 of 3,440 captured sends with a morph list (--report
 			// spawn-diff). NpcSpawnBuilder emits the column, so a lifted table carrying it still round-trips
 			// byte-exact; the argument is on NpcSpawnMorph.Word2.

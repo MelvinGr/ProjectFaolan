@@ -119,6 +119,20 @@ namespace Faolan.Core.Database.Tables
 		/// </summary>
 		public int DotDelta { get; set; }
 
+		/// <summary>
+		///     The damage-over-time tick per level of an NPC caster, in wire units (x100 of displayed health); negative =
+		///     a bleed, 0 = not measured. The median of <c>delta / casterLevel</c> over the captured ticks an NPC of level
+		///     5 or more landed on a player.
+		/// </summary>
+		/// <remarks>
+		///     <see cref="DotDelta" /> is one captured tick, and an NPC's tick scales with its level (<c>--report
+		///     dot-damage</c>): Ripper Volley ticks -8 from a level-3 beach archer, -276 at level 10, -537 at 20 and -878
+		///     at 30, so the most common tick in the corpus - the beach - is a hundredth of a level-30 one. Below level 5
+		///     the ticks sit far under the line (the beach mobs), so they are left out of the rate; a level-1 tick is
+		///     under one displayed point either way.
+		/// </remarks>
+		public int DotDeltaPerLevel { get; set; }
+
 		[MaxLength(128)]
 		public string Name { get; set; } = null!;
 
@@ -283,9 +297,17 @@ namespace Faolan.Core.Database.Tables
 		/// </summary>
 		/// <remarks>
 		///     This goes on the wire: it is <c>f2</c> of the <c>PetIIR</c> owner-assign's kind triple, which is what
-		///     the client's pet-point bar counts. The accounting is client-side - stat 0x1C8 <c>PetPoints</c> appears
-		///     in zero updates across all 59 necromancer captures - so this triple is the only place the server ever
-		///     states a cost. See <c>PetBindings.CombatKind</c>.
+		///     the client's pet-point bar counts, and the pet's own stat 0x1C8 <c>PetPoints</c> in the stat update that
+		///     follows it. The server also holds the owner to the cap with it (<c>PetPointBudget</c>). See
+		///     <c>PetBindings.CombatKind</c>.
+		///     <para />
+		///     <c>rdb-spells</c> writes the RDB's <c>pointCost</c>, and the <c>pet-costs</c> module, run after it,
+		///     replaces a stated cost with the one retail assigns (<c>CapturePetCostImporter</c>). That makes the five
+		///     demonologist demons, Cacodemon and Corrupt Soul 4 where their params say 1: retail assigns every captured
+		///     one of their summon script <c>8S9B</c> with <c>f2</c> = 4 (e.g.
+		///     <c>DemoL80_mage-demonologist_login_randomActions-very_long_loading_screen_after_field_change</c>, assign
+		///     frame 8261, its <c>PetPoints</c> 4 stat update frame 8265), and the <c>Demonologist</c> feat's cap of 4
+		///     holds one demon.
 		/// </remarks>
 		public uint? SummonPointCost { get; set; }
 

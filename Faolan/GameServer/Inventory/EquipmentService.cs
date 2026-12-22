@@ -35,6 +35,43 @@ namespace Faolan.GameServer.Inventory
 			_logger = logger;
 		}
 
+		/// <summary>
+		///     The worn cells a weapon-set swap trades, as (drawn, alternate) pairs: exactly the main hands (6, 20), their
+		///     vanity overlays (1006, 1020) and the off hands (8, 21) - the cells retail re-stamps at a swap, and no others.
+		///     Listed in the order retail re-stamps them: 6, 20, 1006, 1020, 8, 21 - the record ids it hands out climb in
+		///     that order.
+		///     [V2: xxx_rogue-assassin_login_level80_20260720-1102 - 6, 20, 1006, 8, 21 then 6, 20, 1020, 8, 21]
+		/// </summary>
+		private static readonly (int Drawn, int Alternate)[] WeaponSetPairs =
+		[
+			((int)CharacterEquipmentSlot.MainWeapon, (int)CharacterEquipmentSlot.RangedWeapon),
+			(VanityBase + (int)CharacterEquipmentSlot.MainWeapon, VanityBase + (int)CharacterEquipmentSlot.RangedWeapon),
+			((int)CharacterEquipmentSlot.OffHandWeapon, (int)CharacterEquipmentSlot.Ammo)
+		];
+
+		// A vanity cell is 1000 + the base equip slot (CharacterEquipmentSlot).
+		private const int VanityBase = 1000;
+
+		/// <summary>
+		///     Persists a Switch Weapons press: the two weapon sets trade cells, so the set drawn is always the one in 6/8.
+		///     That is retail's model, not a flag: a barbarian holding a single two-hander in slot 6 has slot 20 re-stamped
+		///     on the first press and slot 6 on the second, the item moving with each press, and nothing in a login says
+		///     which set is out because the drawn set is simply the one in the main cells.
+		///     [V2: Captchabarb_rogue-barbarian_login_level30-33 fr88693/fr88707 - 6, 20, 21 then 6, 20, 8]
+		/// </summary>
+		/// <returns>The weapon cells holding an item after the swap, in retail's re-stamp order.</returns>
+		public async Task<IReadOnlyList<int>> PersistWeaponSetSwap(INetworkClient client)
+		{
+			var characterId = client.Session.Character.Id;
+			await _database.SwapEquippedSlots(characterId, WeaponSetPairs);
+
+			var worn = (await _database.GetCharacterItems(characterId, ContainerKind.Equipped)).Select(i => i.Slot).ToHashSet();
+			var occupied = WeaponSetPairs.SelectMany(p => new[] { p.Drawn, p.Alternate }).Where(worn.Contains).ToArray();
+			_logger.LogInformation("Persisted WEAPON SWAP for character {CharacterId}: weapon cells now holding an item {Slots}.", characterId, string.Join(", ", occupied));
+
+			return occupied;
+		}
+
 		// Persists an item drop (DropItem - the client sends only the source side of ProtoMoveInventoryItemIIR) by
 		// clearing the source cell, so the dropped item does not reappear in the bag on relog. (Whether a ground
 		// loot bag spawns is a separate world-sim concern; this only removes it from the player's persisted bag.)
@@ -91,6 +128,54 @@ namespace Faolan.GameServer.Inventory
 			_logger.LogInformation("BOUND on equip: {Name} ({Id}) is now bound to character {CharacterId}.", source.Template.Name, source.TemplateId, character.Id);
 
 			return source;
+		}
+
+		/// <summary>
+		///     Empties the worn slots an equip of <paramref name="itemHandle" /> into <paramref name="targetSlot" />
+		///     pushes out (<see cref="EquipSlotResolver.Displaced" />), each into the lowest free backpack cell. Run it
+		///     before <see cref="PersistEquip" />: the bag cell the incoming item still occupies is then not free, so the
+		///     displaced item does not take the cell the swap is about to fill, which is retail's choice too.
+		/// </summary>
+		/// <returns>
+		///     What moved, in order, for the caller to announce; empty when nothing was in the way. Null when the backpack
+		///     has no room for everything in the way: nothing moved, and the equip must not be persisted, or two worn
+		///     items would share one pair of hands.
+		/// </returns>
+		public async Task<IReadOnlyList<EquipmentMove>?> ClearSlotsFor(INetworkClient client, CharacterEquipmentSlot targetSlot, uint itemHandle, int fromBagSlot,
+			int backpackCapacity)
+		{
+			var characterId = client.Session.Character.Id;
+			var source = await _database.GetCharacterItemSlot(characterId, ContainerKind.Bag, fromBagSlot);
+			if (source?.Template == null || source.TemplateId != itemHandle)
+				return [];
+
+			var worn = (await _database.GetCharacterItems(characterId, ContainerKind.Equipped))
+				.Where(i => i.Template != null)
+				.ToDictionary(i => (CharacterEquipmentSlot)i.Slot, i => i);
+			var displaced = EquipSlotResolver.Displaced(source.Template, targetSlot, worn.ToDictionary(p => p.Key, p => p.Value.Template!));
+			if (displaced.Count == 0)
+				return [];
+
+			var free = await FreeBagSlots(characterId, backpackCapacity);
+			if (free.Count < displaced.Count)
+			{
+				_logger.LogInformation("Equip refused: {Name} into {Slot} pushes out {Count} worn item(s) and the backpack has {Free} free cell(s), for character {CharacterId}.",
+					source.Template.Name, targetSlot, displaced.Count, free.Count, characterId);
+				return null;
+			}
+
+			var moves = new List<EquipmentMove>();
+			foreach (var slot in displaced)
+			{
+				var item = worn[slot];
+				var target = free[moves.Count];
+				await _database.MoveCharacterItem(characterId, ContainerKind.Equipped, (int)slot, ContainerKind.Bag, target);
+				moves.Add(new EquipmentMove(item.TemplateId, item.Template.Name, ContainerKind.Equipped, (int)slot, ContainerKind.Bag, target));
+				_logger.LogInformation("Persisted UNEQUIP (displaced by {Incoming}): {Name} ({Id}) from {Slot} -> bag[{BagSlot}] for character {CharacterId}.", source.Template.Name,
+					item.Template.Name, item.TemplateId, slot, target, characterId);
+			}
+
+			return moves;
 		}
 
 		// Persists a within-inventory item move (MoveItemInInventory / ProtoMoveInventoryItemIIR) so bag slot

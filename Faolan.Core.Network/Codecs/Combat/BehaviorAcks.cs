@@ -203,6 +203,20 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     The abort echo: the request echoed under its command number like <see cref="EchoAck" />, carried at seq 0x0007.
+		/// </summary>
+		/// <remarks>
+		///     Retail answers a talk click (UseCharacter on an NPC) with the begin and this abort back to back, ahead of the
+		///     dialogue window, then commits the client's seq-0x0002 follow-up (play2 capture frames 298 -> 300 begin, abort
+		///     -> 304 -> 307 commit). Left unanswered, the client keeps the interaction pending and re-sends it later, which
+		///     re-opens the conversation wherever the player has walked to.
+		/// </remarks>
+		public static BehaviorControlCenterIIR AbortEcho(byte[] rawPayload, uint instance, uint phase)
+		{
+			return Ack(ParseRequest(rawPayload), instance, phase, null, AbortSeq);
+		}
+
+		/// <summary>
 		///     The channel-complete ack: the same echo emitted as form 0x000A instead of following the request's own seq
 		///     progression. It closes the cast bar at the end of a server-timed channel - a spell cast, and both directions of
 		///     the mount toggle.
@@ -312,13 +326,84 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 			var block = HitResultBlock([.. splash.Select(s => s.VictimHandle)], results, fatality: fatality,
 				directionAbility: fatality is null ? directionAbility : DirectionAbility(direction),
-				comboEcho: comboStep && fatality is null ? RequestMiddle(request.Tail) : null);
+				comboEcho: comboStep ? RequestMiddle(request.Tail) : null);
 			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)behavior, args.ToProtobuf(), block);
 		}
 
 		/// <summary>
+		///     One record of a player's bow or crossbow shot (Combat:Ranged, behaviour 0x10): the begin, sent at once, or
+		///     the complete, sent when the shot's activation time has run. Both carry the same body; only the seq differs.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Retail answers every player shot with this pair, and the client holds the draw until the complete
+		///         arrives: a shot answered with the begin alone leaves the ranger frozen mid-draw. In 1-5 ranger fr18724
+		///         to fr18733 the request, the begin (+0.08 s) and the complete (+0.79 s, the request's activation_time of
+		///         81 centiseconds) differ only in seq; all 21 captured player shots have the same shape.
+		///     </para>
+		///     <para>
+		///         The block echoes the request's middle words - the charge (word 0) and the direction ability (word 5)
+		///         - where the melee ack writes its own; a combo shot adds bit 5 to word 2, as a combo swing does. A shot
+		///         with no victim (<paramref name="victimHandle" /> 0) carries an empty result list but is still a pair
+		///         (fr18830/fr18840), so a refused shot also releases the client.
+		///     </para>
+		///     <para>
+		///         The result's <see cref="HitResult.K1" /> follows the direction: 0xC9 -> 2, 0xCA -> 1, 0xCB -> 3 on all 40
+		///         of the capture's ranged results (<see cref="DirectionK1" />).
+		///     </para>
+		/// </remarks>
+		/// <param name="seq">
+		///     <see cref="BehaviorAnimations.RangedBeginSeq" /> or <see cref="BehaviorAnimations.RangedCompleteSeq" />.
+		/// </param>
+		/// <param name="animRandom">
+		///     A combo shot's complete carries anim_random (field 4): all three captured player combo completes do
+		///     (fr18670, fr18971, fr19181) and no plain one. Null leaves it out.
+		/// </param>
+		public static BehaviorControlCenterIIR RangedHitAck(byte[] rawPayload, uint instance, uint phase, ushort seq, uint victimHandle, uint damage, SwingDirection direction,
+			bool combo, uint? animRandom = null)
+		{
+			var request = ParseRequest(rawPayload);
+			var args = request.Args.FromProtobuf<CommandMessage>();
+			args.CommandqueueServerId = phase;
+			if (animRandom is { } random)
+				args.AnimRandom = random;
+			// A shot that reaches nobody echoes the args without the target the client named (fr18829 -> fr18830).
+			if (victimHandle == 0)
+				args.Target = null;
+
+			var middle = RequestMiddle(request.Tail) ?? (uint[])MiddleWords.Clone();
+			if (combo)
+				middle[FlagsIndex(middle.Length)] |= ComboStepFlags;
+
+			HitResult[] results = victimHandle == 0
+				? []
+				: [new HitResult(victimHandle, damage, SwingDirectionCode(direction), DirectionK1(direction), Outcome: combo ? FinisherOutcome : 0)];
+			var block = AttackResultBlockCodec.Build(new AttackResultBlock([], middle, results, true));
+			return new BehaviorControlCenterIIR(instance, seq, (uint)BehaviorId.CombatRanged, args.ToProtobuf(), block);
+		}
+
+		/// <summary>
+		///     The result word after the outcome, as the direction it states: 0xC9 Upper Left -> 2, 0xCA Upper Right -> 1,
+		///     0xCB Overhead -> 3.
+		/// </summary>
+		/// <remarks>
+		///     All 40 ranged results in 1-5 ranger follow it, and 1,522 of the 1,611 directional melee results across 1-5
+		///     ranger, 1-10 barbarian and 15-17 barbarian do. No captured result states a lower direction; those take their side's value [V0: inferred].
+		/// </remarks>
+		internal static uint DirectionK1(SwingDirection direction)
+		{
+			return direction switch
+			{
+				SwingDirection.UpperLeft or SwingDirection.LowerLeft => 2,
+				SwingDirection.UpperRight or SwingDirection.LowerRight => 1,
+				_ => 3
+			};
+		}
+
+		/// <summary>
 		///     The middle words of a swing request's tail (<c>[u32 count][count x (class, handle)][words 0..5+]</c>) as the
-		///     ack's eight, zero past what the request states; null when the tail carries none or the nine-word form.
+		///     ack's eight or nine (the selector in word 1 decides), zero past what the request states; null when the tail
+		///     carries none or a selector no captured ack uses.
 		/// </summary>
 		internal static uint[]? RequestMiddle(ReadOnlySpan<byte> tail)
 		{
@@ -330,12 +415,37 @@ namespace Faolan.Core.Network.Codecs.Combat
 			if (count > 64 || tail.Length < at + 6 * sizeof(uint))
 				return null;
 
-			// A request states up to word 5 (retail's Sweep finisher request ends on its ability); the ack's 6/7 are the
-			// server's.
-			var words = new uint[8];
+			// Word 1 is the selector, and it sets the form: 1 is the eight-word middle, 2 through 10 the nine-word one, a
+			// word longer ahead of the flags. A request states every word up to its ability (word 5, or 6 in the
+			// nine-word form; retail's Sweep finisher request ends there); the last two are the server's.
+			var selector = tail.ReadU32Be((int)at + sizeof(uint));
+			var length = selector switch
+			{
+				1 => 8,
+				>= 2 and <= AttackResultBlockCodec.MaxNineWordSelector => 9,
+				_ => 0
+			};
+			if (length == 0)
+				return null;
+
+			var words = new uint[length];
 			for (var i = 0; i < words.Length && at + (i + 1) * sizeof(uint) <= tail.Length; i++)
 				words[i] = tail.ReadU32Be((int)at + i * sizeof(uint));
-			return words[1] == 1 ? words : null;
+			return words;
+		}
+
+		/// <summary>
+		///     The index of the flags word in a middle of <paramref name="length" /> words: word 2 in the eight-word form,
+		///     word 3 in the nine-word one. Every later word moves with it - the direction ability, the fatality pair.
+		/// </summary>
+		/// <remarks>
+		///     Retail's acks fix it: a combo step's ack is its request's middle with 0x20 on that word and nothing else
+		///     changed, on 4,349 eight-word acks (word 2) and 2,023 nine-word ones (word 3), and a fatality's 0x30 and its
+		///     finisher pair sit on words 3, 7 and 8 of the 165 nine-word fatal acks.
+		/// </remarks>
+		private static int FlagsIndex(int length)
+		{
+			return 2 + (length - MiddleWords.Length);
 		}
 
 		/// <summary>
@@ -448,7 +558,11 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     and only the five Attack commands answer with the field; no call through that slot sits in the combat
 		///     module, so its reader is elsewhere. What the pair carries is settled by the captures, not the reader: it is
 		///     the fatality's finisher (<see cref="FatalityMark" />).
-		///     <para>Word 1 must stay 1: it is the selector, and any other value changes the block's own length.</para>
+		///     <para>
+		///         Word 1 is the selector, and it changes the block's own length: 1 is this eight-word form, 2 through 10
+		///         the nine-word one, which has one more word ahead of the flags. A combo step's ack takes its request's
+		///         (<see cref="RequestMiddle" />).
+		///     </para>
 		/// </remarks>
 		private static readonly uint[] MiddleWords = [0, 1, 0, 0, 0, 0, 0, 0];
 
@@ -462,29 +576,40 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// <param name="directionAbility">Middle word 5: the swing's direction as an Abilities id, or zero to leave it unnamed.</param>
 		/// <param name="comboEcho">
 		///     A combo step's request middle words (<see cref="RequestMiddle" />): retail's combo ack echoes the request's
-		///     charge (word 0), word 4 and direction ability (word 5), and sets bit 5 of word 2 (<see cref="ComboStepFlags" />).
+		///     middle and sets bit 5 of its flags word (<see cref="ComboStepFlags" />) - word 2 of the eight-word form, word 3
+		///     of the nine-word one, which it keeps whole, selector included, because a client answered with any other
+		///     selector drops the ack and never applies the hit.
 		/// </param>
 		internal static byte[] HitResultBlock(IReadOnlyList<uint> targets, IReadOnlyList<HitResult> results, bool ranged = false, FatalityMark? fatality = null,
-			uint directionAbility = 0, uint[]? comboEcho = null)
+			uint directionAbility = 0, uint[]? comboEcho = null, bool comboStep = false)
 		{
 			ArgumentNullException.ThrowIfNull(targets);
 			ArgumentNullException.ThrowIfNull(results);
 
-			uint[] middle = [.. MiddleWords];
-			middle[DirectionAbilityWord] = directionAbility;
-			if (comboEcho is { Length: 8 })
+			// A nine-word echo keeps its form even on a fatality: the selector is the request's, and an ack that states a
+			// different one is dropped by the client. An eight-word fatal ack starts from the plain words, as retail's 17 do.
+			var nineWord = comboEcho is { Length: 9 };
+			var middle = (uint[])MiddleWords.Clone();
+			if (nineWord)
+				middle = (uint[])comboEcho!.Clone();
+			var flags = FlagsIndex(middle.Length);
+			if (directionAbility != 0 || !nineWord)
+				middle[flags + 3] = directionAbility;
+			if (comboEcho is { Length: 8 } && fatality is null)
 			{
 				middle[0] = comboEcho[0];
-				middle[2] = comboEcho[2] | ComboStepFlags;
+				middle[2] = comboEcho[2];
 				middle[4] = comboEcho[4];
 				if (directionAbility == 0)
 					middle[DirectionAbilityWord] = comboEcho[DirectionAbilityWord];
 			}
+			if ((comboEcho != null || comboStep) && fatality is null)
+				middle[flags] |= ComboStepFlags;
 			if (fatality is { } mark)
 			{
-				middle[2] = FatalityFlags;
-				middle[6] = mark.GroupId;
-				middle[7] = mark.Index;
+				middle[flags] = FatalityFlags;
+				middle[flags + 4] = mark.GroupId;
+				middle[flags + 5] = mark.Index;
 			}
 
 			return AttackResultBlockCodec.Build(new AttackResultBlock([.. targets.Select(t => new AttackTarget(EntityClass.Character, t))], middle, results, ranged));
@@ -589,9 +714,15 @@ namespace Faolan.Core.Network.Codecs.Combat
 		public const uint FinisherOutcome = 7;
 
 		/// <summary>The executed victim's result on a fatal ack: its direction, plus the lead and outcome marking it.</summary>
+		internal static HitResult ExecutedResult(uint victimHandle, uint damage, uint resultType, uint k1 = 1, uint k2 = 2)
+		{
+			return new HitResult(victimHandle, damage, resultType, k1, k2, ExecutedLead, ExecutedOutcome);
+		}
+
+		/// <inheritdoc cref="ExecutedResult(uint, uint, uint, uint, uint)" />
 		internal static HitResult ExecutedResult(uint victimHandle, uint damage, SwingDirection direction)
 		{
-			return new HitResult(victimHandle, damage, SwingDirectionCode(direction), Lead: ExecutedLead, Outcome: ExecutedOutcome);
+			return ExecutedResult(victimHandle, damage, SwingDirectionCode(direction));
 		}
 
 		/// <summary>

@@ -202,8 +202,6 @@ namespace Faolan.GameServer.Progression
 			// The race's dance, at the level retail grants it. Not a class spell, so it rides its own table.
 			if (StartingData.RaceDanceCrossed(character.Race, previousLevel, character.Level) is { } dance && await _progression.AddCharacterSpell(character.Id, dance))
 				await _outbound.LearnSpell(client, dance);
-
-			await GrantCastabilityFor(character);
 		}
 
 		// Raises the player's live vitals to the new max and refills them (a ding heals), then pushes the new Level +
@@ -257,42 +255,6 @@ namespace Faolan.GameServer.Progression
 				ids.Add(progression);
 
 			return ids.Select(id => CharacterActionCodec.Build(new CharacterActionIIR(instance, id)));
-		}
-
-		// What makes a just-learned spell castable: the class skill scaffold, and nothing else.
-		//
-		// The server must not train the feats that teach those spells, even though the client's criteria evaluator
-		// refuses a cast until the character carries the teaching feat (`YouCanNotUseYet`). The client trains them
-		// itself:
-		//
-		//   * Its feat-class table (`FeatClassEntry`, RDB 1000043) marks 3,839 of its 9,916 rows `Autotrain` and builds
-		//     a per-class level -> feat map from them (`FUN_0078c990`, which logs "Autotrain feat: <id> for class:
-		//     <class> at level: <level>"). `Spell Unlocking 20-40`, `<Class> Class Feat NNN` and `Pet Mastery` are
-		//     exactly those rows.
-		//   * Retail therefore never puts one in a character's trained-feat list (it grants them as the ding's
-		//     CharacterActionIIRs instead, see DingFeatGrants), and the captures agree without exception: all 56 trained
-		//     feat ids across the four captured characters are `Autotrain = false`, and the level-80 Necromancer casts all 109 of her
-		//     spells carrying 25 tree feats and not one automatic feat.
-		//   * `FeatHolder::TrainFeat` (`Feat\FeatHolder.cpp:74`) refuses a class feat outright and logs "called
-		//     TrainFeat on class feat : %d ( will break feats! )", so sending one is harmful rather than redundant.
-		//
-		// The scaffold only covers the four classes with a high-level capture (Necromancer, Demonologist, Assassin,
-		// Herald of Xotli) - `FullSkillIdsFor` returns null for the other eight. That gap is not a reason to put feats
-		// retail does not send into a character's list.
-		//
-		// It takes effect on the next world entry: the scaffold rides the spawn's post-IIR frame, so there is no
-		// mid-session packet to send and none is invented here.
-		//
-		// The scaffold is a captured character's id list, so what it may grant is the class's content and never that
-		// character's own state. In particular the captured character's class-progression entry (which the client reads
-		// as the character's level, and draws level-80 attributes and health from) and their trained tradeskill rungs
-		// are out of FullSkillIdsByClass: the progression entry is derived per character at spawn time
-		// (PlayerSpawnScaffoldRows.ClassProgressionIdFor) and a profession is trained, not dinged into.
-		private async Task GrantCastabilityFor(Character character)
-		{
-			var fullScaffold = PlayerSpawnScaffoldRows.FullSkillIdsFor(character.Class);
-			if (fullScaffold != null)
-				await _progression.EnsureCharacterSkills(character.Id, fullScaffold);
 		}
 
 		// Pushes a 0x96B8DC59 stat block to the player, addressed to their own handle (shared wire builder on

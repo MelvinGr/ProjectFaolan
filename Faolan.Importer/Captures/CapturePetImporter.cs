@@ -16,7 +16,7 @@ namespace Faolan.Importer.Captures
 	///     Harvests the summonable pet creatures out of the captures so a player-cast pet-summon spell renders.
 	/// </summary>
 	/// <remarks>
-	///     Like mounts (<see cref="CaptureMountImporter" />), a pet's captured FA015807 stat core + equipment + morphs
+	///     A pet's captured FA015807 stat core + equipment + morphs
 	///     are lifted onto the creature type, and the server spawns it from the type at the summoner's position
 	///     (NpcSpawnBuilder.TryBuildFromType) with no world placement at all. It is resolved at summon time by name
 	///     (SummonPetForPlayer -> GetNpcByName), the name the SummonPet effect rows map each summon-spell id to.

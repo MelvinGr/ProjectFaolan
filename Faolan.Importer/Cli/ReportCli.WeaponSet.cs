@@ -8,31 +8,18 @@ using Faolan.Importer.Captures;
 
 namespace Faolan.Importer.Cli
 {
-	// `--report weapon-set`: can a capture say which weapon set a character had drawn?
+	// `--report weapon-set`: what does a captured weapon-set swap put on the wire?
 	//
-	// `Character.ActiveWeaponSet` is never set by the character importer, so every imported character gets the CLR
-	// default (Primary). That is a real data gap: the column is load-bearing, since it decides which weapons the gear
-	// aggregate counts, and recovering it from the capture is the fix.
+	// A swap is `BehaviorId.SwapAlternateEquipmentCommand` (46), followed by `DispatchSetItemStat` records - one stat
+	// on one container slot each. This report prints the whole (kind, slot, stat) alphabet of those records and, per
+	// capture, the `Equipped` weapon-slot records that sit next to a swap.
 	//
-	// The route: retail's swap is `BehaviorId.SwapAlternateEquipmentCommand` (46), *accompanied by*
-	// `DispatchSetItemStat` — one stat on one container slot. So if a slot stat marks a weapon as DRAWN, it is in
-	// those records, and the importer could read it off a login rather than defaulting.
-	//
-	// This prints the evidence, it does not decide. A stat that appears on a weapon slot is not thereby the
-	// drawn-flag — the same message carries the bank's per-slot registration (stat 0x17) — so the report shows the
-	// whole (kind, slot, stat, value) alphabet and where the swap records sit in it.
-	//
-	// The answer, over 6,331 records and 30 swaps: the drawn set is on the wire, as a stat-0x17 re-registration on
-	// the newly-active `Equipped` weapon slot, emitted with the swap. The slots alternate 6 <-> 20, corroborated by a
-	// second message in which the acting player's newly-active weapon main slot alternates the same way.
-	// `demol80-demonologist_login_gameplay_annotated_2` runs `6->20->8->6->20->21->6->20->8->6->20->21` and ends on a
-	// secondary slot, which is the case a first-slot heuristic cannot decide.
-	//
-	// But it is not readable at login. Every equipped slot carries stat 0x17 as its ordinary per-slot
-	// registration (Equipped 16 x119, 18 x113, 6 x112, 5 x108,...), so a fresh snapshot has no drawn-flag to
-	// read: only the change at a swap identifies the set. So recovering `ActiveWeaponSet` means replaying a
-	// capture's swaps, and it only works for a character whose capture contains one — 30 swap records across 132
-	// captures, on 6 characters.
+	// What it shows: the swap re-stamps (stat 0x17, the per-slot record id) each weapon cell that holds an item after
+	// the exchange, so a lone weapon alternates 6 <-> 20 from one press to the next. Retail trades the two sets' cells
+	// rather than flipping a flag: the drawn set is always the one in 6/8, so there is no per-character state to
+	// recover, and `Character.ActiveWeaponSet` stays Primary. At login every equipped slot carries stat 0x17 as its
+	// ordinary registration, so a snapshot marks no set either - none is needed. The server's side of the exchange is
+	// `EquipmentService.PersistWeaponSetSwap`.
 	public static partial class ReportCli
 	{
 		// The weapon slots, from `NpcWeapon` / `CharacterEquipmentSlot`: the melee pair and the ranged pair.
@@ -103,8 +90,8 @@ namespace Faolan.Importer.Cli
 			}
 
 			Console.WriteLine();
-			Console.WriteLine("⭐ the EQUIPPED weapon-slot registrations at a SWAP, in capture order - the newly-active");
-			Console.WriteLine("   slot is the one re-registered, so the LAST one is the set the character ended on:");
+			Console.WriteLine("⭐ the EQUIPPED weapon cells re-stamped at a SWAP, in capture order - each is a cell holding");
+			Console.WriteLine("   an item after the two sets traded cells:");
 			foreach (var g in nearSwap.GroupBy(x => x.Capture).OrderBy(g => g.Key, StringComparer.Ordinal))
 			{
 				var seq = g.OrderBy(x => x.Index)
@@ -113,16 +100,13 @@ namespace Faolan.Importer.Cli
 				if (seq.Count == 0)
 					continue;
 
-				var last = seq[^1].Stat.Slot;
-				var set = last is 20 or 21 ? "Secondary" : "Primary";
-				Console.WriteLine($"  {Trim(g.Key, 58),-58} slots {string.Join("->", seq.Select(x => x.Stat.Slot))}   ends on {set}");
+				Console.WriteLine($"  {Trim(g.Key, 58),-58} slots {string.Join("->", seq.Select(x => x.Stat.Slot))}");
 			}
 
 			Console.WriteLine();
 			Console.WriteLine(byShape.Keys.Any(k => WeaponSetSlots.Contains(k.Slot))
 				? "  A weapon slot DOES carry a slot stat - read the alphabet above before calling any of it the drawn flag."
-				: "  ⛔ NO captured DispatchSetItemStat targets a weapon slot at all, so the drawn set is not recoverable\n"
-				  + "     from this message and `ActiveWeaponSet` stays a default.");
+				: "  ⛔ NO captured DispatchSetItemStat targets a weapon slot at all, so this message shows no swap.");
 		}
 	}
 }

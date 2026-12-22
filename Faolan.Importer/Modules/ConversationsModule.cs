@@ -16,15 +16,19 @@ namespace Faolan.Importer.Modules
 	///     is a global partition over every harvested walk - which screens merge, and which need a Discriminator, is
 	///     decided by comparing them against each other - and the merge rule ("the most complete capture of a screen
 	///     wins") runs inside it. That is correct only over a corpus that is a superset of the one that built the table.
-	///     Insert adds what the given captures hold to the stored graph and deletes or changes nothing
-	///     (<see cref="ConversationImportOps.AppendConversations" />), for adding new captures when the corpus that
-	///     built the graph is not at hand.
+	///     Insert adds what the given captures hold to the stored graph and changes nothing, but for moving a stored
+	///     map-less root onto the map a capture shows it on (<see cref="ConversationImportOps.AppendConversations" />),
+	///     for adding new captures when the corpus that built the graph is not at hand.
 	/// </remarks>
 	public sealed class ConversationsModule : IImportModule
 	{
 		// Conversation nodes FK NpcTemplateId (NpcsModule) and GrantQuestId (QuestsModule) - both must import
 		// first so the references resolve (FK is enforced on every provider; no import-time deferral).
-		public IReadOnlyList<string> DependsOn => [nameof(NpcsModule), nameof(QuestsModule)];
+		// A root keeps its TriggerWorldObjectId only when the object is stored (WorldObjectsModule), and the variant
+		// split prefers the gate of a quest aimed at the NPC, which is a goal's TargetTemplateId: quest-wiring resolves
+		// most of those. Running before either, a run would gate and wire on what the previous run stored, and the next
+		// run would add the roots this one should have.
+		public IReadOnlyList<string> DependsOn => [nameof(NpcsModule), nameof(QuestsModule), nameof(WorldObjectsModule), nameof(QuestWiringModule)];
 
 		public IReadOnlySet<WriteMode> SupportedModes => new HashSet<WriteMode>
 		{
@@ -66,7 +70,7 @@ namespace Faolan.Importer.Modules
 
 			// The roots harvested before the map was recorded, for an NPC on more than one map: see PlaceMaplessRoots.
 			var (placed, duplicates, left) = await ConversationImportOps.PlaceMaplessRoots(ctx.Db);
-			ctx.Out.WriteLine($"[conversations] map-less roots of multi-map NPCs: {placed} given a map, {duplicates} dropped as copies of a mapped root, {left} left on every map");
+			ctx.Out.WriteLine($"[conversations] map-less roots: {placed} given a map, {duplicates} dropped as copies of a mapped root, {left} of multi-map NPCs left on every map");
 
 			var held = result.Protected > 0 ? $", {result.Protected} left as hand-verified" : "";
 

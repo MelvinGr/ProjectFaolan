@@ -427,24 +427,13 @@ captured 179); and, at level, the four captured characters' world-entry pushes �
 (Demonologist L80) 5830 mana. Ten of the eleven measurable pools land exactly; the eleventh (DemoL80's health) is
 177 low because our item data for that character is short.
 
-That 177 is not one thing. `ActiveWeaponSet` is never set by the character importer, so every imported character defaults to `Primary` — and DemoL80's SECONDARY set (Jagged Cut +12
-Constitution and Fetish of Caged Fiends +35, against Mindraker's +34) is worth 13 more Constitution, i.e. 104 more
-health, taking the shortfall to **73**. The remaining 73 is **not** Constitution — 73 is not a multiple of the
-health weight 8, so no attribute total produces it — so it is a flat `HealthMax` record our item data does not
-carry. It is not the vanity slots either, which is worth recording because they look like the obvious candidate:
-DemoL80's Canvas Belt (+4 Con) and Northfur Cloak (+23 Con) would add 216 health, overshooting by 143, so excluding
-them is right. Feats are ruled out separately.
-
-Which weapon set was actually drawn is **not recoverable from the corpus**, measured by `--report weapon-set-drawn`. The swap is observable — the server stamps the newly-active main slot
-on a `SwitchWeaponsButton` — but a login carries no such event, and the obvious second route does not work either:
-a spawn's worn list is what every other client renders the character from, so if it carried one set at a time it
-would state the answer. It does not. Across the 10,990 captured spawns carrying a weapon slot, **138 carry a
-primary (6/8) and a secondary (20/21) at once**, and DemoL80's own spawns are among them (`[6, 20, 21]`). The list
-is the whole equipment container, exactly as the client-side-display reading says.
-
-The same report explains why NecroL80 landing exactly validates nothing: **NecroL80's spawns carry slot 6 and
-nothing else**, so she owns no second set and the `Primary` default is right for her by construction. So the
-177 → 73 is arithmetic that fits, not a measurement.
+That 177 is not the weapon sets. A Switch Weapons press trades the two sets' cells (6/8 with 20/21) rather than
+flipping a flag, so the drawn set is always the one in 6/8 and the gear aggregate counts exactly those: DemoL80's
+drawn set is Mindraker, and her secondary set (Jagged Cut, Fetish of Caged Fiends) rightly counts for nothing. A spawn
+lists the whole equipment container, both sets included (138 of 10,990 captured spawns with a weapon slot carry 6/8
+and 20/21 at once, `--report weapon-set-drawn`), which is consistent with that. Nor is it the vanity slots: DemoL80's
+Canvas Belt (+4 Con) and Northfur Cloak (+23 Con) would add 216 health, overshooting by 39, so excluding them is
+right. Feats are ruled out separately. The shortfall is item data we do not carry.
 [V3: CharacterMaxStatsTests.EveryClass_AtLevelOne_ReproducesItsCapturedSheet]
 [V3: EntityVitalsGearTests.AssassinL23_AtLevel23_MatchesTheCapturedRetailPools]
 
@@ -948,6 +937,12 @@ Resolving every playfield id against `Maps` partitions the 13 rulesets along exa
 Three playfields that look like they belong here are in **neither** table: `5003 PvP - TEAM DEATHMATCH`,
 `5200 PvP CTF 1` and `5100 Border Kingdoms - Massive PvP`. The shipped rules cover the five live minigame maps
 and the Border Kingdoms ends, not those.
+
+**The ruleset reaches the client in `PlayfieldFIIR`.** The word before its flags is the ruleset id; the client looks
+it up in 1000510 on world entry (logging the "Data is borked" line above when it is missing), and skips the lookup for
+0. Retail sends the 1000509 ruleset, except that ruleset 1 and an unlisted playfield go out as 0: every world entry in
+the corpus agrees, 53 playfields with no exception (`PlayfieldPvpTable.WireRuleset`). Ruleset 7 (all zero) is what the
+starting areas and towns get, so it is the no-PvP ruleset; 6 is the siege ruleset.
 
 ## Decoded: 1065103 `PvPConRating_c` — a per-LEVEL con rating, and the shipped file neutralises itself
 

@@ -49,6 +49,11 @@ namespace Faolan.Core.Network.Server.CsPlayerAgent
 			return Provider?.TeamIdOf(characterId);
 		}
 
+		public GroupLootRules? LootRulesOf(uint characterId)
+		{
+			return Provider?.LootRulesOf(characterId);
+		}
+
 		public PvpMatchWorldEntry? PvpMatchEntryOf(uint characterId, uint mapId)
 		{
 			return Provider?.PvpMatchEntryOf(characterId, mapId);

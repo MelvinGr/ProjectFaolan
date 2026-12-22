@@ -65,15 +65,25 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public void AScreenIsGated_OnlyWhenEveryAnswerAgrees()
+		public void AScreenIsGated_WhenEveryTaggedAnswerAgrees()
 		{
 			var rogue = RdbDialoguePlayerGateImporter.TagOf("[ROGUE]a");
 			var mage = RdbDialoguePlayerGateImporter.TagOf("[MAGE]b");
 
 			Assert.Equal(ConanArchetype.Rogue, RdbDialoguePlayerGateImporter.GateOf([rogue, RdbDialoguePlayerGateImporter.TagOf("[ROGUE]c")])!.Archetype);
 			Assert.Null(RdbDialoguePlayerGateImporter.GateOf([rogue, mage]));
-			Assert.Null(RdbDialoguePlayerGateImporter.GateOf([rogue, null]));
+			Assert.Null(RdbDialoguePlayerGateImporter.GateOf([null, null]));
 			Assert.Null(RdbDialoguePlayerGateImporter.GateOf([]));
+		}
+
+		// Turach's "That's piss-poor Stygian work" offers "[STYGIAN]You mock Stygian iron?" beside two common answers,
+		// to a Stygian only: the untagged answers do not keep the screen open to everyone.
+		[Fact]
+		public void OneTaggedAnswer_AmongCommonOnes_GatesTheScreen()
+		{
+			var stygian = RdbDialoguePlayerGateImporter.TagOf("[STYGIAN]You mock Stygian iron? The metalcraft of my homeland?");
+
+			Assert.Equal([Race.Stygian], RdbDialoguePlayerGateImporter.GateOf([null, null, stygian])!.Races);
 		}
 
 		[Fact]

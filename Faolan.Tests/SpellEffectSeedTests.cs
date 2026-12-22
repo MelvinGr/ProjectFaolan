@@ -38,6 +38,22 @@ namespace Faolan.Tests
 			Assert.Empty(captured.Except(summons.Select(s => s.SpellId)));
 		}
 
+		// The roster the npcs module keeps out of world placements. A vanity follower is not on it - a `Mini-Pet:` named
+		// like a world creature would otherwise cost that creature its type, as the Black Dragon world boss and the
+		// `Mini-Pet: Black Dragon` show - while a combat pet that only a summon brings in stays on it.
+		[Fact]
+		public async Task SummonOnlyRoster_LeavesTheVanityFollowersOut()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var roster = await SpellEffectsModule.SummonOnlyCreatureNames(db);
+
+			Assert.DoesNotContain("black dragon", roster);
+			Assert.DoesNotContain("archfiend of gore", roster);
+			Assert.DoesNotContain("casilda", roster);
+			Assert.Contains("corruptor", roster);
+		}
+
 		// The naming rule, stated on retail's own spell names. This is the whole derivation of which creature a summon
 		// spawns, so it is worth pinning separately from the rows it produces.
 		[Theory]
@@ -121,6 +137,42 @@ namespace Faolan.Tests
 			{
 				return $"{e.SpellId}/{e.Trigger}#{e.Sequence} {e.Kind} target={e.TargetSpellId} template={e.Template} combat={e.Combat} dur={e.DurationMs} cap={e.MaxDurationMs}";
 			}
+		}
+
+		// npcs reads the summon-only roster before spell-effects writes this run's rows, so the roster comes from the
+		// catalog's summon spells. Over the shipped database it must name the same creatures the stored rows do.
+		[Fact]
+		public async Task SummonOnlyRoster_FromTheCatalog_MatchesTheStoredRows()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var fromRows = (await db.SpellEffects.AsNoTracking()
+					.Where(e => e.Kind == SpellEffectKind.SummonPet && e.Template != null)
+					.Join(db.Spells, e => e.SpellId, s => s.Id, (e, s) => new { e.Template, SpellName = s.Name })
+					.ToListAsync(ct))
+				.Select(x => (x.Template!, (string?)x.SpellName));
+			var templates = (await db.NpcTemplates.AsNoTracking().Where(t => t.Name != null).Select(t => t.Name!).ToListAsync(ct))
+				.Select(n => n.ToLowerInvariant())
+				.ToHashSet();
+
+			var fromCatalog = await SpellEffectsModule.SummonOnlyCreatureNames(db);
+
+			Assert.Equal(SpellEffectsModule.SummonOnlyCreatureNames(fromRows).Order(), fromCatalog.Where(templates.Contains).Order());
+		}
+
+		// A `Companion:` spell alone vouches for a creature that stands in the world; a pet spell naming it too does not.
+		[Fact]
+		public void SummonOnlyRoster_ExemptsACreatureOnlyACompanionSpellNames()
+		{
+			var roster = SpellEffectsModule.SummonOnlyCreatureNames([
+				("Courtesan", "Companion: Courtesan"),
+				("Chicken", "Companion: Chicken"),
+				("Chicken", "Pet: Chicken"),
+				("Corruptor", "Undead Minion: Corruptor")
+			]);
+
+			Assert.Equal(new[] { "chicken", "corruptor" }, roster.Order());
 		}
 
 		// SpellEffect.SpellId is an FK to Spells, so every effect's spell must be cataloged - and a TargetSpellId the

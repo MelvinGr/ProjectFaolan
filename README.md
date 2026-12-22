@@ -237,7 +237,7 @@ we've seen_, and names the gaps). Regenerate with
 
 - ✅ **Necromancer pets** — summon minions by type and have them follow; which spell summons which minion is
   imported content, so a newly decoded summon is a database row
-- 🟡 **Mounts** — working; importing more from captures
+- ✅ **Mounts** — all 155 mounts in the client's spell catalog, imported from the RDB
 - ⬜ Mounted combat — the mount abilities are granted, but a lance charge needs a capture
 
 ### Group PvE content
@@ -277,6 +277,8 @@ we've seen_, and names the gaps). Regenerate with
 
 - ✅ **Wireshark dissector** — full Conan-protocol decoding for capture analysis
 - ✅ **Client launcher** — drives the game client unattended, straight into the world
+- ✅ **Player launcher** — `PlayFaolan.exe`, one native exe a player drops into their Steam install to play on a
+  Faolan server, leaving the install untouched for retail ([docs](docs/tooling/play-faolan.md))
 - ✅ **Content-CDN mirror** — serves the client's streamed assets so it loads cleanly offline
 - ✅ **In-process MCP server** — live database + session inspection for tooling
 - ✅ **Client debug channels** — switches on the retail client's own logging, so it reports every stat it applies
@@ -404,6 +406,9 @@ account starts without one. To give it one:
   ```sh
   dotnet run --project Faolan.Web
   ```
+
+  Accounts can carry an email address (at `/register` or on `/account`), which `/forgot` mails a reset link to once
+  `Smtp` and `Web:PublicUrl` are configured. To put the site on a public URL, see `docs/tooling/web-hosting.md`.
 
 - **Password checking** works like this:
   1. Generate a keypair with the command below.
@@ -574,12 +579,14 @@ catalog's — `--help` on any of the executables lists the same values for the s
 | Key | Meaning |
 | --- | --- |
 | `Database` `{ Provider, ConnectionString }` | `Sqlite` (default; `Data Source=faolan.db`) or `Postgres` + its connection string |
-| `Server` `{ ListenAddress, PublicAddress, UniverseAgentPort, PlayerAgentPort, WelcomeString, PrivateKey, PublicKey, CompressGameStream, HeartbeatSeconds, InboundRateLimits, ValidateMovement }` | `CompressGameStream` (default off) sends the GameServer's download direction as one zlib stream, as retail does, so the world-entry burst arrives in fewer bytes; the other tiers always stay raw. `HeartbeatSeconds` (default 0, off; retail uses 66) is how often every Conan connection sends the client a heartbeat frame. `InboundRateLimits` (default off) gives each connection token buckets for movement, combat, chat and economy frames: a frame over its limit is dropped and five in a row disconnect the client (`docs/protocol/00-transport.md`). `ValidateMovement` (default off) refuses a player move faster than 30 units a second and snaps the client back, as retail does (`docs/subsystems/movement-validation.md`). Also: the interface the server binds (`0.0.0.0`); the address the login tier advertises to clients (no port, must be reachable from the client - it may be a DNS name); its two listen ports (7010 is the fixed client entry point); the login MOTD; and the login DH keypair. An unset `PrivateKey` (the default) means no password is ever checked and every client is accepted on its account name; setting it requires every client to be patched (`Faolan.ClientLauncher --patch-login`), since a client the server cannot decrypt has proved only that name. Failed logins are throttled (`LoginThrottle`): 5 per account name or 20 per address within 15 minutes, after which that name or address is refused until its oldest failure ages out; Faolan.Web's sign-in applies the same rule, and its registration allows 5 accounts per address per hour |
+| `Server` `{ ListenAddress, PublicAddress, UniverseAgentPort, PlayerAgentPort, WelcomeString, PrivateKey, PublicKey, CompressGameStream, HeartbeatSeconds, InboundRateLimits, ValidateMovement }` | `CompressGameStream` (default off) sends the GameServer's download direction as one zlib stream, as retail does, so the world-entry burst arrives in fewer bytes; the other tiers always stay raw. `HeartbeatSeconds` (default 0, off; retail uses 66) is how often every Conan connection sends the client a heartbeat frame. `InboundRateLimits` (default off) gives each connection token buckets for movement, combat, chat and economy frames: a frame over its limit is dropped and five in a row disconnect the client (`docs/protocol/00-transport.md`). `ValidateMovement` (default off) refuses a player move faster than 30 units a second and snaps the client back, as retail does (`docs/subsystems/movement-validation.md`). Also: the interface the server binds (`0.0.0.0`); the address the login tier advertises to clients (no port, must be reachable from the client - it may be a DNS name); its two listen ports (7010 is the fixed client entry point); the login MOTD; and the login DH keypair. An unset `PrivateKey` (the default) means no password is ever checked and every client is accepted on its account name; setting it requires every client to be patched (`Faolan.ClientLauncher --patch-login`), since a client the server cannot decrypt has proved only that name. Failed logins are throttled (`LoginThrottle`): 5 per account name or 20 per address within 15 minutes, after which that name or address is refused until its oldest failure ages out; Faolan.Web's sign-in applies the same rule, and its registration allows 5 accounts per address per hour. Password hashing is bounded per process (`PasswordHashGate`): half the cores hash at once. A game-client login waits for a slot however long it takes, since retail never sends a busy reason; on Faolan.Web 32 more sign-ins may wait up to 5 s, any beyond that are refused as busy and not counted as failures |
 | `Realms` | the realms this deployment serves: each one's static half (name, address, ports, type, language), reconciled into the `Realm` table at startup. A deployment that declares none gets the default realm |
 | `Content` `{ TerrainDir, RdbDir, ClientVersion, KillStreaks }` | where the game data lives: the baked-terrain dir for ground-snap and line-of-sight (default `./terrain`), the client's RDB folder (optional - part of the game INSTALL, so it has no committed default), and the client build the protocol was decoded against; plus whether a player's kill streak is announced (default on) |
 | `Mcp` `{ Enabled, Port }` | the in-process MCP endpoint the game server hosts: off by default, port 7099 |
 | `Cdn` `{ Store, ListenAddress, ListenPort, PublicAddress }` | the `Faolan.Web.Content` mirror's store dir + the interface it binds; `PublicAddress` is the address written into the patch config it serves back — **required by the mirror**, which will not start without it, since it is not the bind address and cannot be derived — **and the address every mirror CLIENT dials** — the importer's on-demand RDB fetches and `Faolan.Web`'s viewer, so a mirror on another box is this one key |
 | `Log` `{ File, PacketBytes }` | log-file path; whether packet log lines include the raw byte dump |
+| `Smtp` `{ Host, Port, StartTls, UserName, Password, From }` | the mail server `Faolan.Web` sends password-reset links through (default port 587 with STARTTLS). Mail also needs `Web:PublicUrl`. Without both, no mail is sent: only staff can hand out a reset link, from the account's admin page. Keep `Password` in `faolan.user.json` or the environment |
+| `Web` `{ PublicUrl, ForwardedHeaders, KeysDir }` | hosting `Faolan.Web` for the public: the URL reset links point at (required for reset mail), trusting `X-Forwarded-*` from a proxy on this machine, and where the cookie and reset-link signing keys are kept. See `docs/tooling/web-hosting.md` |
 | `Account` `{ Premium, PremiumCharSlots, FreeCharSlots }` | subscription state advertised to every account in the character list (default: premium, 10 slots / 4 free) |
 
 **One name per setting, whatever the input method.** A key is spelled the same in `faolan.json`, in the
@@ -620,6 +627,17 @@ dotnet run --project Faolan.ClientLauncher -- --console --patch-universeaddr -u 
 
 See `docs/tooling/client-launcher.md` for the full flag set and the loopback-capture testing workflow.
 
+For players, `Faolan.Play` builds `PlayFaolan.exe`: a single native exe that goes into the player's Steam Age of
+Conan folder and starts the game against your server without editing the install, so Steam still plays retail.
+Build it with your server's address and hand it out:
+
+```powershell
+dotnet publish Faolan.Play -c Release -r win-x64 -p:PlayFaolanServer=play.example.org:7010 -o publish
+```
+
+Add `-p:PlayFaolanLoginKey=<public key>` when the server sets `Server:PrivateKey`, so players' passwords are checked.
+See `docs/tooling/play-faolan.md` for how it works and what the publish needs.
+
 ## Rebuild the game database
 
 `faolan.sql` is the game data the repository ships; the server builds `faolan.db` from it on first start. To rebuild
@@ -654,6 +672,7 @@ dotnet run --project Faolan.Importer -- --report terrain-export   # one <mapId>.
 | `Faolan.Importer/`       | CLI that (re)builds `faolan.db` from packet captures + the client RDB.                                                                                                                 |
 | `Faolan.Mcp/`            | The in-process MCP endpoint the server hosts when `Mcp:Enabled` is set: DB queries, live-session inspection and GM commands for tooling. A library, not an executable. |
 | `Faolan.ClientLauncher/` | Launches the game client unattended (patcher stand-in).                                                                                                                                |
+| `Faolan.Play/`           | `PlayFaolan.exe`, the player launcher: runs a Steam install's client against a Faolan server without editing the install.                                                              |
 | `Faolan.Web.Content/`    | Store-and-forward proxy for the client's content CDN (fixes the loading hang).                                                                                                         |
 | `Faolan.Wireshark/`      | A Wireshark/tshark C plugin that fully dissects the Conan protocol (the canonical capture tool).                                                                                       |
 | `Faolan.Web/`            | Blazor web app: public character/equipment 3D viewer + armory, plus admin/GM tools (live map radar, GM console, ban, mail) for GameMaster accounts, and for Administrators also account types, GM masks and three content editors — a generic `faolan.db` one plus purpose-built quest and spell screens. |

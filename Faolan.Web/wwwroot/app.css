@@ -278,6 +278,20 @@ h1:focus { outline: none; }
 
 .auth-card .alt a { color: var(--gold); }
 
+.auth-card .alt + .alt { margin-top: .4rem; }
+
+.auth-card .ok {
+	color: #7fc98a;
+	font-size: .9rem;
+	margin: 0 0 1rem;
+}
+
+.auth-card .hint {
+	color: var(--muted);
+	font-size: .9rem;
+	margin: 0 0 1rem;
+}
+
 /* ---- Validation + Blazor framework chrome ---------------------------------- */
 
 .valid.modified:not([type=checkbox]) { outline: 1px solid #26b050; }

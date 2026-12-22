@@ -8,6 +8,7 @@ using Faolan.Core.Database.Interfaces;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
@@ -355,6 +356,9 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public async Task BroadcastEntityFade(WorldEntity entity)
 		{
+			if (entity.IsLoot)
+				ScheduleLootBagQuit(entity);
+
 			var fade = N3ToClientFadeCodec.Build(EntityClass.LootBag, entity.Handle);
 			var consumed = UpdateSimpleDynelCodec.Build(entity.Handle);
 			foreach (var viewer in _sim.World.ZoneForEntity(entity).PlayersInRange(entity.Position, WorldSimulation.PlayerInterestRange))
@@ -367,6 +371,37 @@ namespace Faolan.GameServer.World
 				await viewer.Client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, viewer.Client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
 					s => s.WriteArrayUInt32Length(consumed)));
 			}
+		}
+
+		/// <summary>
+		///     How long after a loot bag's fade retail removes it: the median of the 1,703 fade-to-quit pairs in the corpus,
+		///     which cluster between 3.5 s (10th percentile) and 4.0 s (90th).
+		/// </summary>
+		public static readonly TimeSpan LootBagQuitDelay = TimeSpan.FromSeconds(3.7);
+
+		/// <summary>
+		///     Removes a faded loot bag from every client that holds it, <see cref="LootBagQuitDelay" /> after the fade:
+		///     the fade and the consumed visual alone leave the object, and with it the lootable sparkle and name, on every
+		///     client that did not loot it. [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 1548, the
+		///     bag's n3ToClientQuit after its fade at frame 1491]
+		/// </summary>
+		private void ScheduleLootBagQuit(WorldEntity bag)
+		{
+			if (bag.LootRecipients.Count == 0)
+				return;
+
+			var zone = _sim.World.ZoneForEntity(bag);
+			var recipients = bag.LootRecipients.ToArray();
+			bag.LootRecipients.Clear();
+			Task.RunAfter(LootBagQuitDelay, () => WorldSimulation.RunInZone(zone, async () =>
+			{
+				foreach (var recipient in recipients)
+				{
+					// Only the same player object, still in this zone: a relogged player's new client never got the bag.
+					if (recipient.Client != null && zone.TryGet(recipient.Handle, out var current) && ReferenceEquals(current, recipient))
+						await SendWorldDespawn(recipient.Client, zone.PlayfieldToken, bag.Handle, EntityClass.LootBag);
+				}
+			}), _logger);
 		}
 
 		/// <summary>
@@ -427,6 +462,93 @@ namespace Faolan.GameServer.World
 				foreach (var record in records)
 					await WorldIir.Send(viewer.Client, record);
 			}
+		}
+
+		/// <summary>
+		///     Sends a hit's record to every player who can see its <paramref name="target" />, except the
+		///     <paramref name="attacker" />, whose own client is sent it directly.
+		/// </summary>
+		/// <remarks>
+		///     Retail tells a bystander about another player's hit on an NPC with that player's <c>DamageResultIIR</c>
+		///     and never with the NPC's health: in the 15-17 barbarian capture, all 74 hits by other players on NPCs reach
+		///     the capturing client as a <c>DamageResultIIR</c>, and none brings a <c>StatUpdateIIR</c> for the NPC within
+		///     a second.
+		/// </remarks>
+		public Task BroadcastHitToOtherViewers(WorldEntity target, WorldEntity? attacker, byte[] record)
+		{
+			return BroadcastToViewersOf(target, attacker?.Handle ?? 0, record);
+		}
+
+		/// <summary>
+		///     Sends an NPC's attack on <paramref name="victim" />'s player to every other player who can see
+		///     <paramref name="subjectHandle" />: the NPC itself for its attack records, the victim for the hit's
+		///     <c>DamageResultIIR</c>. The victim is sent it directly.
+		/// </summary>
+		/// <remarks>
+		///     Retail shows a bystander a creature's attack on another player exactly as it shows the victim: across the
+		///     13-15, 15-17 and 17-18 barbarian captures, 199 of 201 NPC hits on other players reach the capturing client
+		///     as the creature's own attack record naming the victim, beside the hit's <c>DamageResultIIR</c>. The attack
+		///     record plays the creature's swing on the bystander's screen. Neither record moves the victim's health bar
+		///     there: the client skips a <c>DamageResultIIR</c> whose source is a dynel it has loaded (<c>0x148bf20</c>),
+		///     and applies the attack record's result to its own player only.
+		/// </remarks>
+		public Task BroadcastNpcAttackToViewers(INetworkClient victim, uint subjectHandle, byte[] record)
+		{
+			ArgumentNullException.ThrowIfNull(victim);
+			ArgumentNullException.ThrowIfNull(record);
+
+			var player = _sim.PlayerWorldEntity(victim);
+			if (player == null)
+				return Task.CompletedTask;
+
+			if (subjectHandle == player.Handle)
+				return BroadcastToViewersOf(player, player.Handle, record);
+
+			return _sim.World.ZoneForEntity(player).TryGet(subjectHandle, out var subject)
+				? BroadcastToViewersOf(subject, player.Handle, record)
+				: Task.CompletedTask;
+		}
+
+		/// <summary>
+		///     Sends <paramref name="record" /> to every player in range whose client has <paramref name="subject" />
+		///     loaded, except <paramref name="exceptHandle" />.
+		/// </summary>
+		private async Task BroadcastToViewersOf(WorldEntity subject, uint exceptHandle, byte[] record)
+		{
+			foreach (var viewer in _sim.World.ZoneForEntity(subject).PlayersInRange(subject.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client == null || viewer.Handle == exceptHandle || !viewer.Knowledge.Known.Contains(subject.Handle))
+					continue;
+
+				await WorldIir.Send(viewer.Client, record);
+			}
+		}
+
+		/// <summary>
+		///     Relays a record about <paramref name="player" /> - a RegenIIR tick or a StatDamageIIR - to every other client
+		///     that has them spawned, as retail does: a groupmate's 500 regen ticks and 388 health StatDamage records reach
+		///     the capturing client in the 5-10 group capture.
+		/// </summary>
+		public Task RelayPlayerRecordToViewers(INetworkClient player, byte[] record)
+		{
+			return _sim.PlayerWorldEntity(player) is { } entity
+				? BroadcastToViewersOf(entity, entity.Handle, record)
+				: Task.CompletedTask;
+		}
+
+		/// <summary>
+		///     Puts a player who has just finished loading in play for every client that already has them spawned
+		///     (CharInPlayIIR, addressed to the viewer and naming the player).
+		/// </summary>
+		/// <remarks>
+		///     Those viewers were sent the player not in play (SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader), and their
+		///     client applies no hit and no stat update to a character until it is in play, so the player's health bar
+		///     would stay full on their screen. Retail sends this record to the watching clients when a player who
+		///     arrived loading comes into play (327 of the 363 such spawns across the retail corpus, 325 of them within a minute).
+		/// </remarks>
+		public Task BroadcastCharInPlay(WorldEntity player)
+		{
+			return BroadcastToViewersOf(player, player.Handle, CharInPlayCodec.Build(new CharInPlayIIR(player.Handle)));
 		}
 
 		/// <summary>
@@ -542,7 +664,7 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     A player's stat change that other players must see. The mount is the clearest case: the ride buff is relayed
-		///     by SendMagicBuffIir, but the client renders the horse from the StatUpd carrying Mount and MountSpeed, so
+		///     by SendMagicBuffIir, but the client renders the horse from the StatUpd carrying Mount and MountMonsterScale, so
 		///     without this the actor sits on a mount only on their own screen.
 		/// </summary>
 		/// <remarks>
@@ -670,25 +792,6 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     Sets the player's active weapon set explicitly: the .weaponset GM bootstrap forces a set, where the live
-		///     SwitchWeaponsButton toggles through <see cref="TogglePlayerWeaponSet" />. Persists it and mirrors it on the
-		///     live entity.
-		/// </summary>
-		public async Task<WeaponSet> SetPlayerWeaponSet(INetworkClient client, WeaponSet set)
-		{
-			var player = _sim.PlayerWorldEntity(client);
-			player?.ActiveWeaponSet = set;
-
-			if (client.Session.Character is { } character)
-			{
-				character.ActiveWeaponSet = set;
-				await _database.SaveCharacterWeaponSet(character.Id, set);
-			}
-
-			return set;
-		}
-
-		/// <summary>
 		///     `.togglenpcgroup`: flips the dev spawn-area nameplate labels for this world host, then re-applies them to
 		///     every labelled NPC the caller already knows in their zone - pushing the area label when turning on, or
 		///     restoring the plain creature name (which matches the client's LDB name) when turning off - so the toggle is
@@ -715,25 +818,6 @@ namespace Faolan.GameServer.World
 			}
 
 			return (_debugAreaLabels, affected);
-		}
-
-		/// <summary>
-		///     Flips the player's active weapon loadout (Primary to Secondary and back), persists it so the drawn set and
-		///     the login-time gear-stat aggregation - which counts only the active set's weapons - survive a relog, and
-		///     mirrors it on the live entity.
-		/// </summary>
-		/// <remarks>
-		///     The SwitchWeaponsButton action (0x2E) is the set switch, not a draw or sheathe: the acting player's
-		///     newly-active weapon main slot alternates 6 and 20 in the captures. Defaults Primary to Secondary if the
-		///     player is not in the world yet.
-		/// </remarks>
-		/// <returns>The now-active set.</returns>
-		public Task<WeaponSet> TogglePlayerWeaponSet(INetworkClient client)
-		{
-			var current = _sim.PlayerWorldEntity(client)?.ActiveWeaponSet ?? client.Session.Character?.ActiveWeaponSet ?? WeaponSet.Primary;
-			return SetPlayerWeaponSet(client, current == WeaponSet.Primary
-				? WeaponSet.Secondary
-				: WeaponSet.Primary);
 		}
 
 		/// <summary>
@@ -777,14 +861,14 @@ namespace Faolan.GameServer.World
 						await SendWorldSpawn(recipient, ev.Subject);
 
 						// A mounted player's spawn record cannot show the mount: the client renders the horse from the
-						// Mount and MountSpeed stats, so those are sent straight after the spawn. Without them, walking
+						// Mount and MountMonsterScale stats, so those are sent straight after the spawn. Without them, walking
 						// up to a mounted player shows them on foot.
 						if (ev.Subject is { IsPlayer: true, IsMounted: true, MountRideStat: > 0 })
 						{
 							await recipient.SendAsync(GameWire.BuildStatUpdate(recipient, new CharacterStatBlock
 							{
 								[CharacterStatId.Mount] = ev.Subject.MountRideStat,
-								[CharacterStatId.MountSpeed] = 100
+								[CharacterStatId.MountMonsterScale] = ev.Subject.MountRideScale
 							}, ev.Subject.Handle));
 						}
 
@@ -1038,9 +1122,16 @@ namespace Faolan.GameServer.World
 			//
 			// The vitals in the record are the subject's live ceiling - the same value they see on their own sheet - so a
 			// third party's health bar reads what its owner's does rather than a gear-less class curve.
+			//
+			// A subject already in play is sent in play, as retail sends another player; one still loading is sent not in
+			// play, and BroadcastCharInPlay puts them in play for its viewers once the load is done.
+			var header = PlayerKnowledge.IsInPlay(subject.Client!)
+				? SimpleCharFullUpdateIIR.InPlayPlayerCoreCharIirHeader
+				: SimpleCharFullUpdateIIR.DefaultCoreCharIirHeader;
 			return PlayerSpawnBuilder.BuildFromScratch(character.Id, playfieldToken, subject.Position, rotation,
 				PlayerCharacterIirs.ForCharacter(character, worn, subject.Vitals?.ToMaxStats()!), character,
-				await _database.GetMorphTargetRegistry(), (await _database.GetClassAutotrainSchedules()).GetValueOrDefault(character.Class));
+				await _database.GetMorphTargetRegistry(), (await _database.GetClassAutotrainSchedules()).GetValueOrDefault(character.Class), header,
+				await _database.GetTalentTreeFeatWireIds());
 		}
 
 		private static Rpc BuildWorldSpawnRecord(INetworkClient recipient, WorldEntity subject, uint playfieldToken, bool spawnAnimation = false)
@@ -1129,12 +1220,32 @@ namespace Faolan.GameServer.World
 
 		public void ScheduleQuestAmbush(INetworkClient client, NpcAmbush ambush)
 		{
-			_encounters.ScheduleQuestAmbush(client, ambush);
+			_encounters.ScheduleAmbush(client, ambush);
+		}
+
+		public void ScheduleAmbush(INetworkClient client, NpcAmbush ambush)
+		{
+			_encounters.ScheduleAmbush(client, ambush);
 		}
 
 		public Task SummonMinions(WorldEntity summoner, WorldEntity target)
 		{
 			return _encounters.SummonMinions(summoner, target);
+		}
+
+		public Task RunBossStep(WorldEntity boss, BossStep step)
+		{
+			return _encounters.RunBossStep(boss, step);
+		}
+
+		public Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
+		{
+			return _encounters.RunWorldBossStep(zone, run, step);
+		}
+
+		public Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss)
+		{
+			return _encounters.SpawnDeathSpawn(zone, spawn, boss);
 		}
 	}
 }

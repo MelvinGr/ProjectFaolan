@@ -377,6 +377,29 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     A scripted behaviour an NPC plays on the server's word: no target, no duration, no tail. The Dragon Cultists'
+		///     ritual is one - the <c>BccAction</c> 41413 they take it up with, then the <c>Emote</c> 220047 every step of it
+		///     - and the Black Dragon's arrival another (<c>BccAction</c> 16984). Byte-exact against frames 43858, 44763 and
+		///     46648 of the Tarantia world boss capture.
+		/// </summary>
+		/// <param name="actor">The NPC.</param>
+		/// <param name="behavior">The behaviour class: <see cref="BehaviorId.BccAction" /> or <see cref="BehaviorId.Emote" />.</param>
+		/// <param name="actionId">The action or emote id.</param>
+		/// <param name="tick">The NPC's behaviour counter.</param>
+		public static BehaviorControlCenterIIR ScriptedBehavior(uint actor, BehaviorId behavior, uint actionId, uint tick)
+		{
+			var args = new CommandMessage
+			{
+				BccActionId = actionId,
+				CommandqueueServerId = tick,
+				Flags = 0x18,
+				ExecutionStatus = 0
+			}.ToProtobuf();
+
+			return new BehaviorControlCenterIIR(actor, SeqBegin, (uint)behavior, args, []);
+		}
+
+		/// <summary>
 		///     The NPC counter-attack animation ack - see docs/subsystems/combat.md. Structurally the same record as the
 		///     player's targeted-hit attack ack with the roles swapped: the top-level actor is the NPC, args.Target and the
 		///     result-block target are the player it hit, and the args carry no Mode field (that one is player-only, and is
@@ -424,8 +447,16 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// </summary>
 		public const uint NpcShotBehaviorType = 77817;
 
+		/// <summary>
+		///     One NPC attack ack at <paramref name="sequence" />. A <paramref name="fatality" /> makes it a fatal swing,
+		///     as a world boss's finisher is: its result block names the finisher the client plays
+		///     (<see cref="BehaviorAcks.FatalityMark" />) and marks its victim executed [V2: the White Sands world boss
+		///     capture, frame 6125]. A <paramref name="finisherStep" /> is the same combo's swing on a target it will not
+		///     kill: the combo-step flag and a finisher's outcome, with no fatality.
+		/// </summary>
 		public static BehaviorControlCenterIIR NpcAttackAck(uint npcHandle, uint playerHandle, uint damage, uint typeId, uint swingCounter, ushort sequence, BehaviorId behavior, uint f5 = 24,
-			uint f11 = 64, uint f12 = 56, byte resultType = 0xCB, uint resultK1 = 1, uint resultK2 = 2, uint comboId = 0)
+			uint f11 = 64, uint f12 = 56, byte resultType = 0xCB, uint resultK1 = 1, uint resultK2 = 2, uint comboId = 0, BehaviorAcks.FatalityMark? fatality = null,
+			bool finisherStep = false)
 		{
 			// args protobuf: {f1=TypeId, f3=swingCounter, f5, f6=0, f7=combo, f10=Target{f1=0xC350, f2=player}, f11, f12}.
 			// No f2/Mode: that field is present only on player-initiated actions. CommandMessage field 10 is the target,
@@ -448,7 +479,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 			// The result block is BehaviorAcks': the player's targeted-hit ack sends the same 81 bytes with the roles
 			// swapped. A ranged shot's block closes with one extra 0x00, the only difference between the two.
 			var ranged = behavior == BehaviorId.CombatRanged;
-			return new BehaviorControlCenterIIR(npcHandle, sequence, (uint)behavior, args, BehaviorAcks.HitResultBlock(playerHandle, damage, resultType, resultK1, resultK2, ranged));
+			var result = fatality != null
+				? BehaviorAcks.HitResultBlock([], [BehaviorAcks.ExecutedResult(playerHandle, damage, resultType, resultK1, resultK2)], ranged, fatality)
+				: finisherStep
+					? BehaviorAcks.HitResultBlock([], [new BehaviorAcks.HitResult(playerHandle, damage, resultType, resultK1, resultK2, Outcome: BehaviorAcks.FinisherOutcome)], ranged,
+						comboStep: true)
+					: BehaviorAcks.HitResultBlock(playerHandle, damage, resultType, resultK1, resultK2, ranged);
+			return new BehaviorControlCenterIIR(npcHandle, sequence, (uint)behavior, args, result);
 		}
 
 		/// <summary>
@@ -549,6 +586,27 @@ namespace Faolan.Core.Network.Codecs.Combat
 			tail.WriteUInt32(4).WriteUInt32(0x27).WriteUInt32(0).WriteUInt32(0).WriteUInt32(0);
 
 			return new BehaviorControlCenterIIR(caster, SeqBegin, 1, message.ToProtobuf(), tail.ToArray());
+		}
+
+		/// <summary>The weapon-set swap animation played with the weapon sheathed.</summary>
+		public const uint WeaponSwapSheathedAction = 75123;
+
+		/// <summary>The weapon-set swap animation played with the weapon drawn.</summary>
+		public const uint WeaponSwapDrawnAction = 75108;
+
+		/// <summary>
+		///     The weapon-set swap, retail's answer to the Switch Weapons button (PerformSpecialAction 0x103): slot
+		///     <c>BehaviorId.SwapAlternateEquipmentCommand</c>, form 4, the shared args prefix with flags 8 and no tail.
+		///     The animation is the weapon's state, not the class's: 75108 follows a fight (attacks just before the press),
+		///     75123 a sheathed weapon (a sheathe <c>Transition</c> before it), on the same barbarian in one session, and
+		///     the client picks the same pair for its own c2s form.
+		///     [V2: Captchabarb_rogue-barbarian_login_level30-33 fr88693 (75108, after Overhead Attack) and fr97155 (75123, after Transition
+		///     41952); Character20035170_rogue-ranger_create_level1-5 fr24694 - <c>08f3ca04 1863 2808 3000</c>, no tail]
+		/// </summary>
+		public static BehaviorControlCenterIIR WeaponSwap(uint actor, bool weaponDrawn, uint phase)
+		{
+			var message = ArgsPrefix(weaponDrawn ? WeaponSwapDrawnAction : WeaponSwapSheathedAction, phase, 0);
+			return new BehaviorControlCenterIIR(actor, SeqBegin, (uint)BehaviorId.SwapAlternateEquipmentCommand, message.ToProtobuf(), []);
 		}
 
 		/// <summary>
@@ -677,17 +735,22 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     Xotli alike, all carry it. The activation word 2050 is the Resting spell row's own 20,500 ms cast time in
 		///     centiseconds. The 22-byte tail is byte-identical in every sighting and carries the wire spell id
 		///     (base &lt;&lt; 8 | rank).
+		///     <para>
+		///         <paramref name="complete" /> builds the record that ends a rest run to its full length: the begin again
+		///         with seq 0x000A and the tail's last byte 1 (13-15 barbarian capture frames 6211 begin and 6369
+		///         complete, 20.5 s apart; the two differ in exactly those two places).
+		///     </para>
 		/// </remarks>
-		public static BehaviorControlCenterIIR RestCast(uint actor, uint phase)
+		public static BehaviorControlCenterIIR RestCast(uint actor, uint phase, bool complete = false)
 		{
 			var message = ArgsPrefix(RestCastAction, phase, 0);
 			message.Target = Target(EntityClass.Character, actor);
 			message.ActivationTime = RestActivation;
 
 			using var tail = new FaolanStream();
-			tail.WriteUInt32(1).WriteUInt32(RestingSpell).WriteByte(0x01).WriteArray(new byte[10]).WriteByte(0x08).WriteByte(0x02).WriteByte(0x00);
+			tail.WriteUInt32(1).WriteUInt32(RestingSpell).WriteByte(0x01).WriteArray(new byte[10]).WriteByte(0x08).WriteByte(0x02).WriteByte(complete ? (byte)0x01 : (byte)0x00);
 
-			return new BehaviorControlCenterIIR(actor, SeqBegin, 4, message.ToProtobuf(), tail.ToArray());
+			return new BehaviorControlCenterIIR(actor, complete ? SeqComplete : SeqBegin, 4, message.ToProtobuf(), tail.ToArray());
 		}
 
 		/// <summary>
@@ -703,7 +766,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     under sequence 0x0007 (frames 60096 and 62138); without it a cast whose caster gives up leaves the
 		///     target's client showing the cast in progress for good. The args flags word is 24,
 		///     the NPC-originated value melee and ranged swings carry too, and the activation (field 12) repeats the
-		///     tail's.
+		///     tail's. An instant cast leaves field 12 out: none of the captured begin and complete records of the
+		///     T6 raids' instant casts carries it (Abject Darkness in the level 80 Slithering Chaos capture, frame 12728,
+		///     has 20 bytes of args).
 		///     <para>
 		///         <paramref name="lead" /> is 1 on every player cast and 45 on every Poison Spit record. [V0: what it
 		///         encodes is not decoded; it is a per-ability capture value.]
@@ -719,9 +784,10 @@ namespace Faolan.Core.Network.Codecs.Combat
 				CommandqueueServerId = counter,
 				Flags = 24,
 				ExecutionStatus = 0,
-				Target = Target(EntityClass.Character, targetHandle),
-				ActivationTime = activationCentiseconds
+				Target = Target(EntityClass.Character, targetHandle)
 			};
+			if (activationCentiseconds > 0)
+				message.ActivationTime = activationCentiseconds;
 
 			using var tail = new FaolanStream();
 			tail.WriteUInt32(lead).WriteUInt32(spellBaseId).WriteByte(0x01).WriteArray(new byte[10]).WriteUInt16(activationCentiseconds).WriteByte(complete ? (byte)1 : (byte)0);

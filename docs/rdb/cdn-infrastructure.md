@@ -103,3 +103,21 @@ content (`gameupdate`, `update`); the control/manifest host (`control`) is serve
 `cdn-web-nj4.funcom.com` (`37.18.192.0/24`), the same NJ4 datacenter as the live game server. The control host
 still serves `PatchInfoClient.txt` + `LocalConfig.xml`, but the bulk file manifests are gone — only Akamai's
 on-demand `rdb/res/` layer remains for content.
+
+## Keeping a full copy
+
+`Faolan.Web.Content` stores every blob it serves in the directory its `Cdn:Store` setting names (`./cdn-store`,
+resolved against the working directory; gitignored) and serves a
+stored blob without any upstream, so a record fetched once survives the CDN going away and one never fetched does
+not. The `cdn-prefetch` report walks `le.idx` and counts every on-demand (file `0xFF`) entry against that store, by
+RDB type, reading `Cdn:Store` from the same configuration the mirror does (`--Cdn:Store <dir>` overrides it for both);
+`--report-arg fetch` downloads the missing ones through the running mirror, eight at a time.
+
+```zsh
+dotnet run --project Faolan.Importer -- --report cdn-prefetch              # count only
+dotnet run --project Faolan.Importer -- --report cdn-prefetch --report-arg fetch
+```
+
+The on-demand layer is large: 446,694 distinct blobs, about 53 GB by the index's sizes, against the local packs'
+share. The index size does not always match the stored blob (on one partly filled store, 190,229 of 230,465
+stored blobs matched), so the total is an estimate; the report prints the match count for the store it reads.

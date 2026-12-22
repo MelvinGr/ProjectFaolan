@@ -480,7 +480,7 @@ namespace Faolan.GameServer.Gm
 				["target"] = (client, _) => TargetInfoCommand(client),
 				["togglenpcgroup"] = (client, _) => ToggleNpcGroupCommand(client),
 				["graduatenpcgroup"] = GraduateNpcGroupCommand,
-				["weaponset"] = WeaponSetCommand,
+				["worldboss"] = WorldBossCommand,
 				// The retail client's own observability verbs, on the client's own grammar.
 				//
 				// `time` is not here on purpose. Retail's `/time` manipulates frame times (the deltatimer system); the
@@ -630,7 +630,7 @@ namespace Faolan.GameServer.Gm
 			["target"] = GmPrivileges.GetStats,
 			["togglenpcgroup"] = GmPrivileges.NpcCommands,
 			["graduatenpcgroup"] = GmPrivileges.NpcCommands,
-			["weaponset"] = GmPrivileges.Developer,
+			["worldboss"] = GmPrivileges.NpcCommands,
 			["waypoint"] = GmPrivileges.Developer,
 			["resist"] = GmPrivileges.SetStats,
 			["matchstart"] = GmPrivileges.Developer,
@@ -1312,13 +1312,12 @@ namespace Faolan.GameServer.Gm
 
 		/// <summary>
 		///     `.knockback [distance]` - shoves the player away from their current target, or with no target away from the
-		///     direction they are facing, using the real wire path: the forced-move MoveTask and SetPos pair plus the
-		///     "Knockback immunity" buff retail applies alongside it.
+		///     direction they are facing, using the real wire path (<see cref="KnockbackService" />). With no distance it
+		///     takes a player victim's own, 3.0.
 		/// </summary>
 		/// <remarks>
-		///     The standard GM bootstrap for a feature whose retail trigger is not wired. Here the trigger is genuinely
-		///     unknown rather than merely unbuilt: the corpus has one knockback, and the ApplySpell in that batch names the
-		///     immunity guard rather than the ability that did the knocking, so nothing says which attacks knock back.
+		///     The standard GM bootstrap for being knocked back: the knockbacks the player lands come from their combos
+		///     (<c>ComboFinisher</c>), but which NPC attacks knock a player back is not wired.
 		/// </remarks>
 		private async Task KnockbackCommand(INetworkClient client, string arguments)
 		{
@@ -1330,9 +1329,11 @@ namespace Faolan.GameServer.Gm
 				return;
 			}
 
-			var distance = Knockback.DefaultDistance;
+			float? distance = null;
 			var arg = (arguments ?? string.Empty).Trim();
-			if (arg.Length > 0 && !float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out distance))
+			if (arg.Length > 0 && float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out var given))
+				distance = given;
+			else if (arg.Length > 0)
 			{
 				await _agentServerDispatcher.SendSystemMessage(characterId, "Usage: .knockback [distance]");
 				return;
@@ -1354,7 +1355,7 @@ namespace Faolan.GameServer.Gm
 			}
 
 			if (await _knockback.Knock(entity, source, distance))
-				await _agentServerDispatcher.SendSystemMessage(characterId, $"Knocked back {distance:F2} units.");
+				await _agentServerDispatcher.SendSystemMessage(characterId, $"Knocked back {distance ?? Knockback.PlayerDistance:F2} units.");
 			else
 				await _agentServerDispatcher.SendSystemMessage(characterId, ChatMarkup.Color("red", "Not displaced (no direction to push along, or fully resisted)."));
 		}
@@ -1575,6 +1576,59 @@ namespace Faolan.GameServer.Gm
 		// resolves to an RDB spawn area shows that area's "group | tier xN" over its head (pushed via SetNameIIR, since
 		// the client draws NPC names from the template LDB and ignores the spawn name). Pairs with .setnpcgroup: read
 		// the area off the nameplate, assign with .setnpcgroup. Off by default; the toggle re-applies to nearby NPCs now.
+		/// <summary>
+		///     `.worldboss [start | calendar]` - the caller's map's world boss summoning (<see cref="WorldBossRun" />): with
+		///     no argument, whether one is under way or when the next comes; `start` begins one now, in or out of its
+		///     month; `calendar` lists every world boss's window.
+		/// </summary>
+		private async Task WorldBossCommand(INetworkClient client, string arguments)
+		{
+			var characterId = client.Session.Character.Id;
+			var argument = arguments.Trim();
+			if (argument.Equals("calendar", StringComparison.OrdinalIgnoreCase))
+			{
+				await _agentServerDispatcher.SendSystemMessage(characterId, WorldBossCalendarText(_simulation.World.WorldBossCalendar, DateTime.UtcNow));
+				return;
+			}
+
+			var player = _simulation.PlayerWorldEntity(client);
+			if (player == null || _simulation.World.ZoneForEntity(player).WorldBoss is not { } run)
+			{
+				await _agentServerDispatcher.SendSystemMessage(characterId, "No world boss is summoned on this map. `.worldboss calendar` lists where and when they are.");
+				return;
+			}
+
+			var start = argument.Equals("start", StringComparison.OrdinalIgnoreCase);
+			if (start && run.StartNow())
+			{
+				await _agentServerDispatcher.SendSystemMessage(characterId, $"The {run.Event.Name}'s summoning begins: it arrives in {run.Event.BossSeconds:F0}s.");
+				return;
+			}
+
+			await _agentServerDispatcher.SendSystemMessage(characterId, run.UnderWay
+				? $"The {run.Event.Name}'s summoning is under way{(run.Boss is { } boss ? $" (boss 0x{boss:X8})" : string.Empty)}."
+				: run.SecondsToSummoning is { } seconds
+					? $"The {run.Event.Name}'s summoning begins in {TimeSpan.FromSeconds(seconds):hh\\:mm\\:ss}."
+					: run.Calendar is { } calendar
+						? $"The {run.Event.Name} is summoned in its window: next {calendar.NextWindow(run.Event, DateTime.UtcNow).Start:yyyy-MM-dd HH:mm} UTC."
+						: $"The {run.Event.Name} is not summoned on a schedule here. `.worldboss start` begins a summoning.");
+		}
+
+		/// <summary>The `.worldboss calendar` reply: each world boss's map, month and window, open or next.</summary>
+		internal static string WorldBossCalendarText(WorldBossCalendar? calendar, DateTime utcNow)
+		{
+			if (calendar == null)
+				return "World bosses are not on a calendar (WorldBosses:Enabled is off): only `.worldboss start` summons one.";
+
+			return string.Join("\n", WorldBossEvents.All.OrderBy(e => e.Month).Select(e =>
+			{
+				var month = System.Globalization.CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(e.Month);
+				return calendar.OpenWindow(e, utcNow) is { } open
+					? $"{e.Name} (map {e.MapId}, {month}): window open until {open.End:yyyy-MM-dd HH:mm} UTC."
+					: $"{e.Name} (map {e.MapId}, {month}): next window {calendar.NextWindow(e, utcNow).Start:yyyy-MM-dd HH:mm} UTC.";
+			}));
+		}
+
 		private async Task ToggleNpcGroupCommand(INetworkClient client)
 		{
 			var (on, affected) = await _broadcaster.ToggleAreaLabels(client);
@@ -1642,39 +1696,10 @@ namespace Faolan.GameServer.Gm
 			}
 
 			var trainedCount = await _database.AddCharacterFeats(characterId, ladder.RankFeatIds.Take(wanted + 1));
+			await _feats.RefreshLiveState(client);
 			await _agentServerDispatcher.SendSystemMessage(characterId,
 				$"Trained {ladder.Name} to {TradeskillLadder.RankName(wanted)} ({trainedCount} feat row(s) written). Reopen the crafting window to see the book.");
 			_logger.LogInformation("GM: {Character} trained {Profession} to {Rank}.", client.Session.Character.Name, ladder.Name, TradeskillLadder.RankName(wanted));
-		}
-
-		/// <summary>
-		///     `.weaponset [primary | secondary]` - the server-side test bootstrap for the SwitchWeaponsButton set switch.
-		///     No argument, or "swap"/"toggle", flips the active loadout; "primary"/"secondary" (or 1/2) forces one.
-		/// </summary>
-		/// <remarks>
-		///     Persists the set and mirrors it on the live entity so the login-time gear-stat aggregation, which counts
-		///     only the active set's weapons, uses it. This drives the model only - the cross-player swap relay needs the
-		///     real BCC payload, so exercise that with the retail weapon-swap key against a live viewer.
-		/// </remarks>
-		private async Task WeaponSetCommand(INetworkClient client, string arguments)
-		{
-			var characterId = client.Session.Character.Id;
-			var arg = (arguments ?? "").Trim();
-
-			WeaponSet set;
-			if (arg.Equals("secondary", StringComparison.OrdinalIgnoreCase) || arg == "2")
-				set = WeaponSet.Secondary;
-			else if (arg.Equals("primary", StringComparison.OrdinalIgnoreCase) || arg == "1")
-				set = WeaponSet.Primary;
-			else
-			{
-				var toggled = await _broadcaster.TogglePlayerWeaponSet(client);
-				await _agentServerDispatcher.SendSystemMessage(characterId, $"Weapon set toggled -> {toggled} (persisted).");
-				return;
-			}
-
-			await _broadcaster.SetPlayerWeaponSet(client, set);
-			await _agentServerDispatcher.SendSystemMessage(characterId, $"Weapon set -> {set} (persisted).");
 		}
 
 		private static float AreaDistanceSq(NpcSpawnArea a, Vector3 pos)

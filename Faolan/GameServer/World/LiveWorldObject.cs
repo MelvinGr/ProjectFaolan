@@ -53,6 +53,12 @@ namespace Faolan.GameServer.World
 		public bool Opened { get; set; }
 
 		/// <summary>
+		///     The ambushes opening this object springs (<c>NpcAmbush.TriggerWorldObjectId</c>): the Strong Gate's Tapah.
+		///     Read once with the zone's objects, so a use asks nothing of the database.
+		/// </summary>
+		public IReadOnlyList<NpcAmbush> Ambushes { get; init; } = [];
+
+		/// <summary>
 		///     True once an opened door's collision has dropped (<see cref="Zone.DoorCollisionDropSeconds" /> after the
 		///     open) until the close restores it.
 		/// </summary>

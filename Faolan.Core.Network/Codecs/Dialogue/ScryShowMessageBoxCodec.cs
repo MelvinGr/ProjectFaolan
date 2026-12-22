@@ -16,10 +16,11 @@ namespace Faolan.Core.Network.Codecs.Dialogue
 	///     pick with no box at all, and every captured box follows the player selecting a door (the box at t=810.4 in
 	///     NecroL80_..._chat-annotated-4 follows door 0x863 at t=809.8, and the answer drives the redirect at t=812.9).
 	///     <para>
-	///         The box is scoped to the destination map: across the corpus's 14 travel boxes and 17 harvested door
-	///         walk-throughs, doors to the same destination agree and carry the same key, and the confirming destinations
-	///         are a subset of the reachable ones - so which maps confirm is harvested onto <c>Map.TravelConfirmKey</c>
-	///         rather than inferred from "the door crosses a map".
+	///         The box's key is the destination map's: every box into one map carries the same key, and the confirming
+	///         destinations are a subset of the reachable ones - so which maps confirm is harvested onto
+	///         <c>Map.TravelConfirmKey</c> rather than inferred from "the door crosses a map". Whether one trip shows the
+	///         box is not settled by map or door - the same door raises it on some walk-throughs and not others (the
+	///         remarks on <c>Map.TravelConfirmKey</c> list them) - so a confirming map confirms every trip.
 	///     </para>
 	///     <para>
 	///         The body, decoded from the three zone-line boxes in NecroL80_..._chat-annotated-4 and re-checked against all

@@ -72,3 +72,34 @@
 }
 
 .signout { margin: .5rem 0 2rem; }
+
+.security form {
+	display: flex;
+	flex-direction: column;
+	gap: .55rem;
+}
+
+.security input {
+	background: var(--field);
+	border: 1px solid #46484f;
+	border-radius: 6px;
+	color: var(--text);
+	font: inherit;
+	padding: .55rem .7rem;
+}
+
+.security input:focus {
+	border-color: var(--gold-dim);
+	outline: none;
+}
+
+.security .btn { align-self: flex-start; }
+
+.security .ok, .security .err {
+	font-size: .85rem;
+	margin: .65rem 0 0;
+}
+
+.security .ok { color: #7fc98a; }
+
+.security .err { color: var(--danger); }

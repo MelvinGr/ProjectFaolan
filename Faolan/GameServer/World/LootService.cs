@@ -6,6 +6,7 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Economy;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Protocol;
 using Faolan.GameServer.Economy;
 using Faolan.GameServer.Quest;
@@ -37,14 +38,17 @@ namespace Faolan.GameServer.World
 	public sealed class LootService
 	{
 		private readonly ICharacterInventoryRepository _database;
+		private readonly GroupLootService _groupLoot;
 		private readonly IEconomyOutbound _outbound;
 		private readonly ILogger _logger;
 		private readonly QuestProgressionService _questProgression;
 		private readonly LootBroadcaster _loot;
 
-		public LootService(LootBroadcaster loot, IEconomyOutbound outbound, ICharacterInventoryRepository database, QuestProgressionService questProgression, ILogger logger)
+		public LootService(LootBroadcaster loot, GroupLootService groupLoot, IEconomyOutbound outbound, ICharacterInventoryRepository database, QuestProgressionService questProgression,
+			ILogger logger)
 		{
 			_loot = loot;
+			_groupLoot = groupLoot;
 			_outbound = outbound;
 			_database = database;
 			_questProgression = questProgression;
@@ -102,7 +106,8 @@ namespace Faolan.GameServer.World
 		/// <returns>False for a non-loot or unknown object, so the caller can surface the gap.</returns>
 		public async Task<bool> OpenLootBag(INetworkClient client, uint objectHandle)
 		{
-			if (client.Session.Character is { } character)
+			// A group's bag is shared, so one member's quest log does not get to take another's quest item out of it.
+			if (client.Session.Character is { } character && !_loot.Bags.IsGroupBag(client, objectHandle))
 			{
 				var unneeded = new List<uint>();
 				foreach (var (position, itemTemplateId) in await _loot.Bags.QuestItemsInBag(client, objectHandle))
@@ -121,6 +126,18 @@ namespace Faolan.GameServer.World
 			}
 
 			return await _loot.OpenLootBag(client, objectHandle);
+		}
+
+		/// <summary>c2s DoNeedGreedRollForItem - a Need or Greed press on a group bag's roll popup.</summary>
+		public Task HandleNeedGreedRoll(INetworkClient client, FaolanStream body)
+		{
+			return _groupLoot.HandleRoll(client, NeedGreedChoiceCodec.Parse(body.ReadRemainingArray()));
+		}
+
+		/// <summary>c2s PassNeedGreedForItem - a Pass press on a group bag's roll popup.</summary>
+		public Task HandleNeedGreedPass(INetworkClient client, FaolanStream body)
+		{
+			return _groupLoot.HandlePass(client, PassNeedGreedCodec.Parse(body.ReadRemainingArray()));
 		}
 
 		/// <summary>The client closed the loot window without taking everything.</summary>

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Faolan.Importer.Captures;
 using Faolan.Importer.Cli;
+using Faolan.Importer.Rdb;
 
 namespace Faolan.Importer.Modules
 {
@@ -50,7 +51,13 @@ namespace Faolan.Importer.Modules
 			var (ccInserted, _) = await CaptureAbilityImporter.DeriveClassCombosAsync(ctx.Db);
 			var (ucInserted, _) = await CaptureAbilityImporter.DeriveUniversalCombosFromCreatesAsync(ctx.Db, ctx.CreateCaptures);
 			ccInserted += ucInserted;
-			return new ImportResult($"{aRows} ability rows ({aChars} chars), {cRows} combo rows ({cChars} chars); {caInserted} ClassAbility, {ccInserted} ClassCombo rows.");
+			// The client's own schedule wins over every pass above: they read a login's holder level as the unlock
+			// level (only an upper bound), pool levels across classes, and fan combos out by class-name prefix. It
+			// needs the RDB; without one the captured levels stand until `rdb-feats` runs.
+			var scheduled = string.IsNullOrEmpty(ctx.RdbDir)
+				? 0
+				: await RdbFeatImporter.ApplyClassSchedulesAsync(ctx.Db, ctx.RdbDir, ctx.RdbProxyBase);
+			return new ImportResult($"{aRows} ability rows ({aChars} chars), {cRows} combo rows ({cChars} chars); {caInserted} ClassAbility, {ccInserted} ClassCombo rows; {scheduled} set from the featclass schedule.");
 		}
 	}
 }

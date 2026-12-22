@@ -85,6 +85,15 @@ namespace Faolan.Tests
 			Assert.Equal(Bytes(hex), BehaviorControlCenterCodec.Build(BehaviorAnimations.RestCast(actor, phase)));
 		}
 
+		// A rest run to its full length ends with this complete, 20.5 s after its begin (13-15 barbarian capture frame
+		// 6369; its begin, frame 6211, is the record above with seq 0x0004 and a last byte of 0).
+		[Theory]
+		[InlineData("642CD3D60000C3500131B54F000A000000040000001808C0E80A182528083000520908D0860310CFEAC60960821000000001003047F30100000000000000000000080201", 0x0131B54Fu, 0x25u)]
+		public void RestComplete_MatchesTheCapturedRecord(string hex, uint actor, uint phase)
+		{
+			Assert.Equal(Bytes(hex), BehaviorControlCenterCodec.Build(BehaviorAnimations.RestCast(actor, phase, complete: true)));
+		}
+
 		// The weapon draw and sheathe (`--report weapon-stance`): a Transition whose tail opens with the stance pair, (4, 1)
 		// to draw and (1, 4) to sheathe. The action is the weapon loadout's and the two timing words are the character's
 		// sex: the same 2H blunt draw carries (47, 38) on the female barbarian and (56, 40) on a male dark templar, and the

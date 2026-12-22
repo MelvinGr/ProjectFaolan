@@ -56,6 +56,17 @@ namespace Faolan.Tests
 			Assert.InRange(stamp - durationMs, before, after);
 		}
 
+		// Retail sign-extends the low 32 bits: the fresh 32-day Slayer buffs are the only captured stamps past 2^31 ms, and
+		// all 45 carry FFFFFFFF in the high word. The client then finds no time left and keeps the Duration field.
+		[Theory]
+		[InlineData(0x1503B5D9uL, 0x1503B5D9uL)]
+		[InlineData(0x7FFFFFFFuL, 0x7FFFFFFFuL)]
+		[InlineData(0xAFC1AEDDuL, 0xFFFFFFFF_AFC1AEDDuL)]
+		public void AnExpiryPast2To31Ms_IsSignExtended(ulong uptimeMs, ulong stamp)
+		{
+			Assert.Equal(stamp, ServerUptimeClock.ExpiryAt(uptimeMs));
+		}
+
 		// The whole chain, end to end, through the real pong handler and the real buff factory: take the clock the
 		// client would be holding, then run Activate's formula over the payload we would send it.
 		[Fact]

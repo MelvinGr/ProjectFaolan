@@ -225,10 +225,11 @@ the client does not ship are indistinguishable.
 ### The confirmation step
 
 Some destinations ask first: *"Do you want to travel to Ymir's Pass?"* — a `DispatchScryShowMessageBox` sent
-between the use and the teleport, whose answer drives the redirect. It is per destination map, not per
-door and not "the door crosses a map": half the captured walk-throughs raise no box at all, and the ones that
-do split cleanly by destination. `world-teleports` harvests it into `Map.TravelConfirmKey` alongside the
-destination; an empty key means the door teleports straight through. Full grammar in
+between the use and the teleport, whose answer drives the redirect. It is not "the door crosses a map": half
+the captured walk-throughs raise no box at all. Its key is the destination map's, and `world-teleports` harvests
+it into `Map.TravelConfirmKey` alongside the destination; an empty key means the door teleports straight
+through. The same door can box on one trip and not the next, on a condition the captures do not show, so a
+map with a key confirms every trip. Full grammar in
 [`scry-message-box.md`](scry-message-box.md).
 
 ## A door that moves nobody opens, then closes itself
@@ -238,8 +239,8 @@ A door with no destination, the City of Tortage West Gate among them, opens on u
 corpus opens, at a median 0.44 s (p10 0.31 s, p90 0.51 s). The 15 corpus closes of objects with no collision of their own send no `SetKdTree`.
 It closes the door 15.4-15.7 s after the open on 60 of the 63 open/close pairs in the corpus (median 15.48 s):
 `object_closed` and the collision restored to the object's own `Kdtree`, in one frame. The other three are King
-Conan's Throne Room (map 2040), which closes at about 10 s; the open time is per object, and this server closes every
-door at 15.5 s, that one included.
+Conan's Throne Room (map 2040), which closes at about 10 s; the open time is per object, and this server closes a
+door at 15.5 s unless its row states its own (`WorldObject.OpenSeconds`), the Throne Room's included.
 
 `WorldObjectService.OpenWorldObject` plays the open and starts two countdowns on the zone: the collision drop
 (`Zone.DoorCollisionDropSeconds`, 0.44 s, run by `WorldObjectService.DropDoorCollision`) and the close
@@ -247,6 +248,13 @@ door at 15.5 s, that one included.
 animation alone. A second use while the door stands open restarts the close countdown. A spawn sent while the door is
 open draws it open (`LiveWorldObject.Look`): `object_open`, with collision 0 once the drop has come, and field 12
 still set, as retail's seven open spawns of the 4020 West Gate show.
+
+Some doors swing through a transition instead (`WorldObject.OpeningSeconds`). The Acheronian Ruins (4025) Strong
+Gate is one: all three captured uses send, in the use's own frame, `SetKdTree` 0 and then `object_opening`, and
+`object_open` 1.0 s later. For such a door the use drops the collision at once and the zone's second countdown sends
+`object_open` instead of the drop. The Strong Gate also never closes while a capture stays in its instance: it stands
+open 955 s after its use at the longest, so its row states that lower bound as its `OpenSeconds`. Its one captured
+close is a fresh instance resetting it. Opening it from closed springs Tapah (`NpcAmbush`, quests.md).
 
 ## Decode coverage
 

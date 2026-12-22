@@ -96,12 +96,38 @@ exactly the route a mob kill, a fall or lava does. What the PvP path owns is the
 the login snapshot carries as stats `0x290` / `0x292` (`Character.PvpKills` / `PvpDeaths`, persisted per kill),
 and the match's own kill credit, which is what can end the match on its score limit.
 
-**Not built: open-world PvP.** Retail also allows PvP by playfield, and the client ships that table — RDB
-1000509/1000510/1000512 `PlayfieldPvPData_c`, decoded in
-[`../rdb/client-data-tables.md`](../rdb/client-data-tables.md), where ruleset 7 is the all-zero default on 186
-playfields and rulesets 1/8, 6, 2, 11, 12 partition the real PvP zone types. The ruleset columns are not named,
-so nothing reads them and open-world PvP — with its murder-point / criminal half — stays refused. A
-minigame needs no such table: the sides are locked and the fight is the point.
+**Open-world PvP follows the realm type and the playfield's ruleset** (`PvpZoneRules`). On a PvP realm (`PvP`,
+`PvP2`, `PvPByFaction`) a player may fight another player anywhere except on a no-PvP playfield, and never a groupmate
+or a player still under Shield of the Risen. Nobody attacks out of a no-PvP playfield either. On any other realm only
+minigame opponents may fight. A refused swing is answered as an air swing (`CombatService.SwingTarget`): a reply
+naming the player would empty their bar on every client while the server, refusing the damage, kept them full, so they
+would neither die nor regenerate.
+
+There is no safe radius around a respawn pad. The protection after a respawn is Shield of the Risen, which retail
+applies at the respawn and ends 22 s later (`BuffService.ShieldGraceSeconds`) or on the player's first attack. After
+the level 5-10 Bear Shaman's White Sands PvP death the player stood 6 to 21 m from the pad and the shield ended 22.2 s
+after the respawn, on the timer; the client's tweak table holds no pad radius either.
+
+The shield does not change a player's name colour. The client draws another player red (target action 12 or 13, the
+client's target-action function at `0x1104080`) only when its C.A.R.S. rules allow the hostile select (action 1). Those rules are
+client data (RDB 1010216, the merged file 142683), and none of the player hostile-select rules tests a buff: the only
+values they name are the states 19 and 63 (charmed, drunk) and the stats 33, 89 and 112. So a shielded player is drawn
+exactly as an unshielded one, and the protection is the server's refusal alone.
+
+A PvP death puts the victim's resurrect window into wave mode, as retail does: the client signs up for the next
+respawn wave (`SignUpForWaveRespawn`) and asks for the time left (`RequestWaveRespawnTimerUpdate`, answered by
+`WaveRespawnTimerCodec`), and the server revives everyone signed up on each wave boundary
+(`PlayerDeathService.WavePeriodSeconds`, 15 s, the client's `WaveRespawnTime` tweak) at the spot they chose, then
+applies Shield of the Risen.
+
+A playfield's ruleset is the word `PlayfieldFIIR` carries (`Map.PlayfieldFieldC`), which the client looks up in its
+ruleset table, RDB 1000510 (decoded in [`../rdb/client-data-tables.md`](../rdb/client-data-tables.md)). Retail sends
+the playfield's ruleset from RDB 1000509, except that the open-world ruleset 1 and an unlisted playfield go out as 0:
+measured over every world entry in the corpus, 53 playfields, with no exception (`PlayfieldPvpTable.WireRuleset`).
+So 7, every column zero, is no-PvP: Tortage Island, City of Tortage, the night Underhalls, Old Tarantia, Khemi,
+Conarch Village. 0 is open ground: White Sands, the day Underhalls, Acheronian Ruins, Conall's Valley, Kheshatta. 6 is
+the siege ruleset: the Border Kingdoms ends and Border to Kush. The `rdb-playfield-pvp` importer module writes the
+word for every map from 1000509. The murder-point / criminal half of open-world PvP is not built.
 
 ## The match-owned instance
 

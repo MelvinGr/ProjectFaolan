@@ -102,6 +102,30 @@ The decoded case is lava, whose whole sequence the annotated capture shows end t
 Containment is a point-in-polygon walk with a Y-range and AABB pre-filter. The AABB is only a reject filter: the
 volumes are concave ribbons tracing a flow, so their bounding boxes cover a lot of safe ground.
 
+## Traps
+
+A trap is a world object that kills a player who **sprints** past it, with its own spell and a flash of its particle
+effect. Traps are listed in `WorldTrapCatalog`, and `WorldTrapService` springs them from every accepted move
+(`EnvironmentService.OnPlayerMoved`). The one decoded is the Black Pyramid's decapitation trap (server script
+`halloweendecaptrap`), the "XX Coin" (world object 3300321870) in the floor of the first corridor on map 3027. Its
+first victim is the slave of the 19443 scene in [`quests.md`](quests.md).
+
+One capture shows it fire on a player, 12.6 s after it killed the slave:
+
+- **The player was sprinting.** Their move 4.68 units from the coin, with sprint on (move flag `0x3A`, speed 8.5),
+  brought the hit 73 ms later. The sprinting move before it, 6.37 units out, did not. The same player later ran
+  straight across the coin at ordinary speed (flag `0x1A`, 5.3; samples 4.02 and 3.95 units either side) and nothing
+  fired. The trigger is a 5.5-unit cylinder, between those two bounds, and it fires only on the server's granted
+  sprint state (`IsSprinting`).
+- **The hit is the slave's:** a `StatDamageIIR` with the player as their own caster, for five times their health
+  pool (death reason 10, magnitude 33, Decapitation 3976932), then a `GameActionListIIR` `CastNano` of the same
+  spell on them. From there the death is the ordinary one (pose, release screen, death penalty), which the death
+  tick sends once the health is zero.
+- **The flash** is `SimpleDynelVisualChangeIIR` `StartParticleEffect` 0x4CA5AB at attractor 35 on the coin, to
+  everyone near it, and its stop 2.0 s later, the same both times it fired. It fired twice 12.6 s apart, so it rearms
+  within that; we rearm it as its flash ends, separately in each instance of the map.
+- A `.godmode` player is not sprung.
+
 ## The death penalty
 
 **The tiers stack — they are not one debuff that escalates.** In `chat-annotated-4` the playfield reload at
@@ -123,8 +147,8 @@ A fourth death inside 30 minutes adds nothing — there is no "Death Penalty 4" 
 
 ## Knockback
 
-Not environmental strictly speaking — it is a creature ability — but it lands in the same place: the server moves
-the player without the player asking, and it shares the "displace a victim, then pin it" plumbing.
+Not environmental strictly speaking — it is a combat effect — but it lands in the same place: the server moves the
+victim without the victim asking. `KnockbackService` sends it, for NPC and player victims alike.
 
 **There is no knockback message.** The displacement is a `MoveTaskIIR` in **mode 0x05**, a *forced move*, addressed
 to the victim's own handle:
@@ -133,50 +157,76 @@ to the victim's own handle:
 [u16 0][from vec3][0x05][0x00][3 floats 1.0, 1.0, 0.0][anchor vec3][to vec3][0x00]     65-byte body
 ```
 
-What identifies it is rarity. In the annotated dungeon capture there are **1,219** s2c `MoveTaskIIR`s; only **11**
-name the player as *subject*, nine of those are trivial 31–32 byte anchors, and exactly **one** is this long form —
-at the instant the player's own annotation says `knockbacked`. A **`SetPosIIR`** pins the destination 1.7 s later,
-and that record appears **twice in the whole capture**: world entry, and here.
+The corpus holds 918 of them, every one with the same three floats; the first is the slide's duration, 1.0 s
+[V3: KnockbackTests.ForcedMove_IsByteIdenticalToTheCapturedKnockback]. `anchor` equals `from` in all of them.
 
-The batch also applies spell **4784832**, which the database names **"Knockback immunity"** (10 ms) — the mechanic
-naming itself, and the strongest single confirmation in the window.
-[V3: KnockbackTests.ForcedMove_IsByteIdenticalToTheCapturedKnockback]
+### The sequence
 
-### The second knockback settles the geometry
+Retail's knockback is five records, the same across the 15-17 barbarian capture's Clobbers on pirates, snakes and
+apes and the bearshaman captures' player victims:
 
-`annotated_3` carries an inbound knockback on the player from a Wharf Rat, at the second the player's own
-annotation says `got knockedback` [V3: KnockbackTests.ForcedMove_IsByteIdenticalToTheSecondCapturedKnockback].
-Two independent events, different attackers, different sessions — and they agree:
-
-| | displacement | attacker→victim |
+| when | record | to whom |
 |---|---|---|
-| first (`chat-annotated`) | 3.01 | — |
-| second (`annotated_3`) | **3.000** | **3.255 → 6.255** |
+| 0 | `StopIIR` at the spot it stands | NPC victims only: ends the walk in flight |
+| 0 | the forced `MoveTaskIIR`, `from` → `to` | |
+| 0 | `BehaviorControlCenterIIR` Transition: the **stagger** | the animation it slides in |
+| +0.35 s | `BehaviorControlCenterIIR` Transition: the **recovery** | it gets back up (p10 0.31, p90 0.41 s) |
+| +1.7 s | `SetPosIIR` at `to` | player victims only (1.68 and 1.77 s in the two captures) |
 
-So the two questions one head-on sample cannot answer are answered. The distance is a **constant 3.0**, not
-something scaled per ability or per level; and the push is along the **attacker→victim ray**, because the
-attacker-to-victim distance grows by exactly the displacement — a push along the attacker's *facing* would not
-have to.
+An NPC victim is never pinned with a `SetPosIIR`, and a pin sent with the slide makes the client snap the victim
+to the destination at once: the warp. Without the stagger the client slides a standing model. Both behaviour
+records ride slot 1 at seq 0x0004 with args `{f1 action, f3 counter, f5 8, f6 0, [f12 activation]}`; the counter is
+the victim's next command number (an NPC's swing counter: abort 21, stagger 22, recovery 23 in frame 4020). Each is
+byte-exact against a retail record [V3: KnockbackSequenceTests.HumanoidStagger_IsByteExact]
+[V3: KnockbackSequenceTests.HumanoidRecover_IsByteExact]. The actions are the victim's skeleton's
+(`NpcBodies.KnockbackActions`), because the client plays an action only from its own skeleton's family:
 
-The second sample also shows the batch is bigger than the immunity buff. In one instant retail sends
-`Knockback immunity` **and** `Recently Impaired` on the victim (once as a 50-byte apply, three times as a 46-byte
-variant), `DispatchAddSpellResistance [0x1AB][0x64]`, and **`Successful Knockback`** (`0x10B1A6`) applied to the
-**attacker** as a self-marker — then the forced-move `MoveTask`, then the `SetPosIIR` 1.7 s later. We send the
-immunity buff and the move pair; the rest are decoded but unwired, because `Recently Impaired` reads like a
-general impair diminishing-returns marker rather than a knockback record, and wiring it here would be a guess
-about a system nobody has decoded.
+| body | stagger | tail lead | recovery | recovery activation |
+|---|---|---|---|---|
+| humanoid (and every player) | 41938 | 0 | 41376 | 317 |
+| creature rig | 87968 | 4 | 214200 | 96 (modal; spread) |
+| quadruped | 215380 (activation 59) | 0 | 215377 | 180 |
 
-The packets are decoded and reproduced byte-exact, and the geometry has two measurements — but the three floats
-are deliberately unnamed (duration/speed/gravity are all equally
-plausible), and `KnockbackResistance` (0x040D) is read but its scaling curve is **invented**: both captured
-victims' values are unknown, so no curve is derivable.
+[V3: KnockbackSequenceTests.CreatureStagger_IsByteExact] [V3: KnockbackSequenceTests.QuadrupedPair_IsByteExact]
+
+The same instant also carries buffs: **"Knockback immunity"** (4784832) on a player victim, and **"Successful
+Knockback"** (`0x10B1A6`) on the attacker as a self-marker. Both are sent. Retail also aborts the victim's action in
+flight (its swing record again under seq 0x0007), sends `Recently Impaired` and `DispatchAddSpellResistance
+[0x1AB][0x64]` on a player victim, and a `Mount = 0` stat update on every victim; none of those are sent.
+
+A knocked-back NPC is down until it is back on its feet (`WorldEntity.KnockbackHoldSeconds`, set from
+`KnockbackActionSet.DownSeconds`): it neither moves, swings nor casts, and a cast it was winding up is called off. The
+down time is the median delay from the forced move to the victim's first move or new seq-4 behaviour (attacks
+included) over the captured NPC knockbacks:
+
+| Body | Knockbacks | Median down time | Held for |
+|---|---|---|---|
+| Humanoid | 584 | 4.03 s (clustered 4.03-4.07) | 4.0 s |
+| Creature rig | 129 | 2.07 s | 2.0 s |
+| Quadruped | 77 | 2.02 s | 2.0 s |
+
+[V3: KnockbackSequenceTests.NpcVictim_GetsStopSlideAndStagger_AndNoSetPos]
+
+A rooted creature (`WorldEntity.Rooted`, the Flesheater) is not knocked at all: the corpus has no move record of any
+kind for a Flesheater handle, so it is neither shoved nor put down and keeps fighting from its spawn
+[V3: KnockbackSequenceTests.RootedVictim_IsNotKnocked]. No capture shows a knockback landing on one, so we send no stagger either.
+
+### Distance and direction
+
+The distance is the victim's: an NPC slides **1.80** (611 of the 636 that move; 25 slide 0.60 and 236 more stagger
+in place), a player **3.00** (33 of 48, from NPC and PvP attackers alike). The push runs along the
+**attacker→victim ray**: in `annotated_3`'s inbound knockback from a Wharf Rat
+[V3: KnockbackTests.ForcedMove_IsByteIdenticalToTheSecondCapturedKnockback] the attacker-to-victim distance goes
+3.255 → 6.255, exactly the displacement, which a push along the attacker's *facing* would not have to do.
+
+`KnockbackResistance` (0x040D) is read but its scaling curve is **invented**: no captured victim's value is known,
+so no curve is derivable.
 
 **What triggers it.** The finisher of a `knockback`-category player combo (see [`combos.md`](combos.md)), and the
-GM command `.knockback [distance]`. The captured knockback came from an NPC ability, but the `ApplySpell` in that
-batch is the immunity guard rather than the ability that did the knocking, so the corpus does not say which NPC
-attacks knock back — and guessing would put a shove on attacks that never had one.
+GM commands `.knockback [distance]` and `.areaknockback <distance>`. Which NPC attacks knock a player back is not
+wired.
 
 ## Scope
 
-Only the lava hazard family is imported; the other hazard families the client ships (traps, spikes, drowning,
-poison fog, …) have no wire evidence for what they do.
+Only the lava hazard family is imported, plus the one trap above; the other hazard families the client ships (other
+traps, spikes, drowning, poison fog, …) have no wire evidence for what they do.

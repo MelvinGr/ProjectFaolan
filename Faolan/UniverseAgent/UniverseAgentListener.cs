@@ -96,9 +96,13 @@ namespace Faolan.UniverseAgent
 					{
 						if (ClientLoginEncryption.Decrypt(loginKey, privateKey) is { } credentials)
 						{
-							authenticated = credentials.Username == account.UserName &&
-							                credentials.Challenge == account.AuthChallenge.ToString("N") &&
-							                PasswordHashing.Verify(credentials.Password, account.Password);
+							authenticated = false;
+							if (credentials.Username == account.UserName && credentials.Challenge == account.AuthChallenge.ToString("N"))
+							{
+								// Bounded (PasswordHashGate), but never refused as busy: retail has no captured busy reason,
+								// so a login waits for a slot and gets the usual success or InvalidLogin reply.
+								authenticated = await PasswordHashGate.Shared.RunAsync(() => Task.FromResult(PasswordHashing.Verify(credentials.Password, account.Password)));
+							}
 
 							if (authenticated)
 								Logger.LogInformation("UniverseAgent login: password validated for {UserName} (patched client).", account.UserName);

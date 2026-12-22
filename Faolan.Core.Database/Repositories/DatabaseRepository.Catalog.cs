@@ -15,13 +15,9 @@ namespace Faolan.Core.Database.Repositories
 		Task<Ability[]> GetClassAbilitiesUnlockedBetween(ConanClass @class, uint fromLevelExclusive, uint toLevelInclusive);
 
 		/// <summary>
-		///     The mount abilities a character has earned by owning a mount - empty for a character that owns none.
+		///     The combos <paramref name="class" /> has by level <paramref name="level" />: its <see cref="ClassCombo" />
+		///     rows, less the ones a trained feat grants instead (see <see cref="DatabaseRepository.GetCombosGrantedByFeats" />).
 		/// </summary>
-		/// <remarks>
-		///     Mount abilities hang off ownership, not class or level, and owning a mount is knowing its summon spell
-		///     (<c>Mount.Id</c> is the spell id), so this is one join away from the character's spell book.
-		/// </remarks>
-		Task<Ability[]> GetMountAbilities(uint characterId);
 		Task<Combo[]> GetClassCombos(uint level, ConanClass @class);
 		Task<Combo[]> GetClassCombosUnlockedBetween(ConanClass @class, uint fromLevelExclusive, uint toLevelInclusive);
 
@@ -48,6 +44,8 @@ namespace Faolan.Core.Database.Repositories
 		Task<Item[]> GetItems(params IReadOnlyList<uint> ids);
 		Task<IReadOnlyDictionary<string, MorphTarget>> GetMorphTargetRegistry();
 		Task<Mount?> GetMount(uint id);
+		Task<uint?> GetMountRideBuff(uint mountId);
+		Task<MountCreature[]> GetMountCreatures(uint mountId);
 		Task<Recipe?> GetRecipe(uint id);
 		Task<Recipe[]> GetRecipes();
 		Task<Spell?> GetSpell(uint id);
@@ -59,8 +57,12 @@ namespace Faolan.Core.Database.Repositories
 		Task<uint[]> LockedTemplateIdsForConsumableLine(uint lockSpellLine);
 		Task<SpellEffect[]> GetSpellEffects();
 		Task<SpellAreaEffect[]> GetSpellAreaEffects();
+
+		/// <summary>Every buff-carried proc (<see cref="SpellProc" />), read whole for <c>ProcService</c>'s cache.</summary>
+		Task<SpellProc[]> GetSpellProcs();
 		Task<SpellAreaEffectCriterion[]> GetSpellAreaEffectCriteria();
 		Task<SpellSpellStatModifier[]> GetSpellStatModifiers();
+		Task<SpellSpellStatModifierCriterion[]> GetSpellStatModifierCriteria();
 		Task<(uint Line, uint SpellId)[]> GetSpellLineMembers();
 		Task<SpellStatEffect[]> GetSpellStatEffects();
 		Task<ILookup<(uint SpellId, uint Sequence), SpellStatEffectCriterion>> GetSpellStatEffectCriteria();
@@ -87,23 +89,6 @@ namespace Faolan.Core.Database.Repositories
 			return await ctx.ClassAbilities.Where(ca => ca.Class == @class && ca.Level <= level).Include(ca => ca.Ability).Select(ca => ca.Ability).OrderBy(a => a.Slot).ToArrayAsync();
 		}
 
-		/// <remarks>
-		///     Which mount grants which ability is not modelled, because nothing states it: the two mount owners in the
-		///     corpus both own a horse and a mammoth and both hold all six captured mount abilities, so no capture
-		///     separates "Mammoth Charge comes with the mammoth" from "these six come with owning any mount". Granting
-		///     the observed set on any ownership is what the evidence supports; per-mount attribution would be invention.
-		///     [V0: which mount grants which mount ability]
-		/// </remarks>
-		public async Task<Ability[]> GetMountAbilities(uint characterId)
-		{
-			await using var ctx = await _contextFactory.CreateDbContextAsync();
-			if (!await ctx.CharacterSpells.AnyAsync(cs => cs.CharacterId == characterId && ctx.Mounts.Any(m => m.Id == cs.SpellId)))
-				return [];
-
-			var prefix = Ability.MountAbilityNamePrefix;
-			return await ctx.Abilities.Where(a => a.Name.StartsWith(prefix)).OrderBy(a => a.Slot).ThenBy(a => a.Id).ToArrayAsync();
-		}
-
 		public async Task<Ability[]> GetClassAbilitiesUnlockedBetween(ConanClass @class, uint fromLevelExclusive, uint toLevelInclusive)
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
@@ -119,13 +104,33 @@ namespace Faolan.Core.Database.Repositories
 		public async Task<Combo[]> GetClassCombos(uint level, ConanClass @class)
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
-			return await ctx.ClassCombos.Where(cc => cc.Class == @class && cc.Level <= level).Include(cc => cc.Combo).Select(cc => cc.Combo).ToArrayAsync();
+			return await LevelGrantedCombos(ctx, @class, ctx.ClassCombos.Where(cc => cc.Class == @class && cc.Level <= level)).ToArrayAsync();
 		}
 
 		public async Task<Combo[]> GetClassCombosUnlockedBetween(ConanClass @class, uint fromLevelExclusive, uint toLevelInclusive)
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
-			return await ctx.ClassCombos.Where(cc => cc.Class == @class && cc.Level > fromLevelExclusive && cc.Level <= toLevelInclusive).Include(cc => cc.Combo).Select(cc => cc.Combo).ToArrayAsync();
+			return await LevelGrantedCombos(ctx, @class, ctx.ClassCombos.Where(cc => cc.Class == @class && cc.Level > fromLevelExclusive && cc.Level <= toLevelInclusive))
+				.ToArrayAsync();
+		}
+
+		/// <summary>
+		///     The combos of <paramref name="rows" /> that come with the level, leaving out every combo whose gating feat
+		///     the class must acquire.
+		/// </summary>
+		/// <remarks>
+		///     A combo's gating feat (<see cref="Combo.FeatId" />) is on the class's feat schedule with or without
+		///     auto-train. Without it the combo is a purchase, a tree feat such as <c>Combo - Earth Shatter</c>, an
+		///     alternate-advancement perk such as <c>Rout</c>, or a skill book's feat such as <c>Impede Life II</c>, and
+		///     retail hands it over when the feat is trained, never on a ding: the one captured grant of such a combo
+		///     follows the Barbarian's <c>FeatIIR</c> train of Earth Shatter in the same frame.
+		/// </remarks>
+		private static IQueryable<Combo> LevelGrantedCombos(DatabaseContext ctx, ConanClass @class, IQueryable<ClassCombo> rows)
+		{
+			return rows.Select(cc => cc.Combo)
+				.Where(c => c.FeatId == null
+				            || !ctx.FeatClassEntries.Any(e => e.FeatId == c.FeatId && (e.Class == @class || e.Class == null))
+				            || ctx.FeatClassEntries.Any(e => e.FeatId == c.FeatId && (e.Class == @class || e.Class == null) && e.Autotrain));
 		}
 
 		public async Task<uint[]> GetClassAutotrainFeatsAt(ConanClass @class, uint level)
@@ -359,9 +364,10 @@ namespace Faolan.Core.Database.Repositories
 		///     which are in <c>ClassSpells</c> for the class.
 		///     <para>
 		///         It also makes every granted spell castable. The client refuses a cast until the character carries
-		///         the feat that teaches the spell (<c>YouCanNotUseYet</c>), which is what
-		///         <c>LevelUpService.GrantCastabilityFor</c> exists to satisfy; with this gate there is by construction
-		///         always such a feat to train.
+		///         the feat that teaches the spell (<c>YouCanNotUseYet</c>). Those are the class's auto-trained feats,
+		///         which the client trains itself and the player spawn carries at the character's level
+		///         (<c>PlayerSpawnScaffoldRows.WithClassAutotrain</c>); with this gate there is by construction always such
+		///         a feat.
 		///     </para>
 		///     <para>
 		///         Per class, and not a tuned threshold. The population is bimodal with nothing in between: Barbarian,
@@ -485,6 +491,36 @@ namespace Faolan.Core.Database.Repositories
 			return await ctx.Mounts.Include(m => m.Spell).FirstOrDefaultAsync(m => m.Id == id);
 		}
 
+		/// <summary>
+		///     The "Mounted" buff a mount's summon puts on its rider (e.g. 3272182 "Mounted on dapple gray horse"), as a
+		///     base spell id. Null when the summon states none.
+		/// </summary>
+		/// <remarks>
+		///     Each summon spell states two CastNano links: the 1-second "Dismount" every mount shares and its own 24-hour
+		///     "Mounted" buff - true of all 155 summons. The ride buff is the longer of the two. It is per mount, and the
+		///     client reads the rider's steed off it, so one buff id for every mount seats the wrong steed.
+		/// </remarks>
+		public async Task<uint?> GetMountRideBuff(uint mountId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.SpellAreaEffects
+				.Where(e => e.SpellId == mountId && e.Kind == SpellAreaEffect.CastNanoKind)
+				.Join(ctx.Spells, e => e.EffectSpellId, s => s.Id, (e, s) => new { s.Id, s.DurationMs })
+				.OrderByDescending(x => x.DurationMs)
+				.Select(x => (uint?)x.Id)
+				.FirstOrDefaultAsync();
+		}
+
+		/// <summary>
+		///     The creatures a mount can seat its rider on, in its ride buff's order - the first whose feat condition the
+		///     rider meets is the one (see <see cref="MountCreature" />).
+		/// </summary>
+		public async Task<MountCreature[]> GetMountCreatures(uint mountId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.MountCreatures.AsNoTracking().Where(c => c.MountId == mountId).OrderBy(c => c.Sequence).ToArrayAsync();
+		}
+
 		public async Task<Spell?> GetSpell(uint id)
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
@@ -555,6 +591,12 @@ namespace Faolan.Core.Database.Repositories
 			return await ctx.SpellAreaEffects.AsNoTracking().OrderBy(a => a.SpellId).ThenBy(a => a.Sequence).ToArrayAsync();
 		}
 
+		public async Task<SpellProc[]> GetSpellProcs()
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.SpellProcs.AsNoTracking().OrderBy(p => p.SpellId).ThenBy(p => p.Sequence).ToArrayAsync();
+		}
+
 		/// <summary>
 		///     The conditions on those links, read whole and by the same caller for the same reason. Ordered by
 		///     <c>Pos</c> because the run is a postfix expression - re-ordering it changes what it means.
@@ -574,6 +616,14 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.SpellSpellStatModifiers.AsNoTracking().OrderBy(m => m.SpellId).ThenBy(m => m.Sequence).ToArrayAsync();
+		}
+
+		/// <summary>The conditions on those modifiers, in wire order - read whole beside them, for the same cache.</summary>
+		public async Task<SpellSpellStatModifierCriterion[]> GetSpellStatModifierCriteria()
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.SpellSpellStatModifierCriteria.AsNoTracking()
+				.OrderBy(c => c.SpellId).ThenBy(c => c.Sequence).ThenBy(c => c.Pos).ToArrayAsync();
 		}
 
 		/// <summary>

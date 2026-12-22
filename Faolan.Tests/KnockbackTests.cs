@@ -10,7 +10,7 @@ namespace Faolan.Tests
 	// measurement, and these tests are careful to assert only what each half actually supports.
 	public class KnockbackTests
 	{
-		// The one knockback in the corpus: NecroL80_mage-necromancer_login_gameplay_chat-annotated, 18:49:54.284, the
+		// A player knockback: NecroL80_mage-necromancer_login_gameplay_chat-annotated, 18:49:54.284, the
 		// packet the player's own `knockbacked` annotation names. A 69-byte MoveTaskIIR addressed to the player -
 		// 1 of only 11 s2c MoveTasks in 1,219 that name the player as subject, and the only long form among them.
 		//
@@ -35,7 +35,7 @@ namespace Faolan.Tests
 			Assert.Equal(captured, built);
 		}
 
-		// The second knockback, and it is what turns the one measurement above into a constant. An inbound
+		// A second player knockback, the one that pins the geometry. An inbound
 		// knockback on the player in NecroL80_mage-necromancer_login_gameplay_annotated_3 frame 7790, at the second the
 		// player's own annotation says "got knockedback".
 		//
@@ -76,7 +76,7 @@ namespace Faolan.Tests
 			// Within a tenth of a unit of the position retail's own SetPosIIR pinned.
 			Assert.Equal(815.60f, to.X, 1);
 			Assert.Equal(799.88f, to.Z, 1);
-			Assert.Equal(Knockback.DefaultDistance, Vector3.Distance(new Vector3(from.X, 0f, from.Z), new Vector3(to.X, 0f, to.Z)), 2);
+			Assert.Equal(Knockback.PlayerDistance, Vector3.Distance(new Vector3(from.X, 0f, from.Z), new Vector3(to.X, 0f, to.Z)), 2);
 		}
 
 		// The mode byte is what distinguishes this from every other MoveTask form, so it is pinned explicitly rather

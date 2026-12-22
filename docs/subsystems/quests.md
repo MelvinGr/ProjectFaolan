@@ -593,6 +593,14 @@ and its Jack of Ale only after `KnubotFinishTrade` takes the Sparkling Blue Ston
 around a captured hand-in (14 of 14). So `ConversationService` holds the answer's grant while the window is open
 (`ConversationTradeGrantQuestId`) and serves it with the rest of the screen.
 
+**A hand-in the player cannot pay is not offered.** Every capture reaches a hand-in holding the goods: Turach's
+"[HAS WAGON]I've got your stonebricks." appears only after The Quarry's (12371) three stonebricks are collected,
+and his "Hand them over." opens the trade window that takes them (a level 1-10 barbarian capture, frames
+30809-30858). `QuestProgressionService.OwesUnpayableDelivery` says whether an open delivery goal aimed at the NPC
+still waits on an earlier goal or on goods the player does not hold in full. While it does, the option leading to
+the hand-in screen is left off the menu (`ConversationService.LeadsToHandIn`), and an answer that reaches the
+screen anyway closes the window instead of playing the line on and granting the next quest.
+
 **Keep hands nothing over.** `KnubotFinishTrade`'s flag word is 1 when the player pressed Keep
 (`KnubotFinishTradeIIR.Kept`). Retail answers all 11 captured Keeps the same way: `DispatchAbortTrade`, the
 `TradeWasAborted` feedback line, then the NPC's own refusal ("You didn't give me anything.") and the menu the
@@ -1080,6 +1088,15 @@ it when that NPC's dialogue hands over a quest. While it is open the NPC wears t
 (Laranga is 0x04 until the pick, 0x01 after it, in both captures). Solving it by proximity first leaves the player past the greeting
 retail serves at that moment, gated on the quest still being active, so the NPC has nothing to say.
 
+### A spot the client does not ship
+
+Some goals are reached at a spot no client trigger volume covers, and their catalog row is not even typed
+`ReachArea`, so nothing would ever solve them. The spot is retail's server-side region script, and it is measured from
+the captures into `QuestReachSpots`, a short upright cylinder per goal: the height bound keeps a goal on a roof from
+firing from the street or a ladder under it. `LoadReachGoals` tracks a goal with a spot whatever its type. The Awakening
+I's "Climb to the Rooftops" (11179, goal 1766) is one: retail credited it as the player stepped off the ladder onto the
+roof at (964.8, 178.1, 636.3), and none of the ladder's positions below it (`QuestReachSpotTests`).
+
 ### A reach goal can play a cutscene first
 
 Some reach goals are a scene, not just a place. Reaching Paranoia's "Sneak after Arias" (11176, goal 1763) on night
@@ -1135,6 +1152,218 @@ The Traitor's "Eavesdrop on Quesado" (11179, goal 1767) is the second scene, fro
   lines (`{stock_49}`-`{stock_51}` Ulric's, `{stock_113}`-`{stock_115}` Quesado's) are the scene. As the script
   starts the server stops the player and turns them toward the alley, and 3.24 s after the client's "Leave" the
   two leave the player's view (`UlricAndQuesadoCutsceneTests`).
+
+Visions (11186, goal 1774 "Talk to Nadini") is the third, from a level 20-21 barbarian capture, frames 86042-86308;
+its token is `playorskip(30)|nadinivision(5)|NadiniFix`. A dialogue answer asks it, and the dialogue goes on around
+it:
+
+- **A dialogue answer asks it.** Picking "What do the gods whisper, prophetess?" (LDB 50001:5654) on Nadini's screen
+  3331887555 does not serve the next screen. Retail starts client script group 3272998 instead, 76 ms after the pick;
+  the client answers with the `ScriptMessage` "NadiniVisionsStarted", and the question goes out 76 ms after that.
+  The catalog row's `SceneDialogueTrigger` names the screen, the option, the script group and that cue. The listener
+  offers every `KnubotAnswer` to `QuestCutsceneService.TryStartFromDialogue` first, which takes it only while the
+  quest is active; otherwise the conversation serves the answer as usual. The same option on another of her screens
+  (734490884) asks nothing.
+- **The answer solves nothing.** Goal 1774 is solved by the dialogue, on a later Nadini screen's `{resolvegoal}`,
+  86 s after the answer, so the row sets `SolvesGoalOnAnswer` off and the scene starts straight from the answer.
+- **The dialogue waits in its open window.** Retail sends no line for the pick and never closes the window. 0.091 s
+  after the client's "NadiniVisionsCamDone" it sends the next screen's answers ("Strom found the medallion." /
+  "Goodbye!", node 3816096916) as an AnswerList alone. `SceneResumeDialogue` serves that node through
+  `ConversationService.ResumeInOpenWindow`, with no window-open and no camera shot; the service gets that one
+  operation as a bound seam where `ConversationService` is registered.
+- **An actor comes from its type.** Nadini is a placed actor: she is turned, handed to the client script as the
+  entity parameter of the `ScriptMessage` "StartVisionsAction" (`50000:<handle>` in the message's id pair), and left
+  where the scene turned her (`ReturnsActorsHome` off). Strom has no placement. `SceneSpawn` builds him from his type
+  (14163) at the captured spot 5.095 s after the answer (`NpcBroadcaster.SpawnSceneActor`), sends him to the scene's
+  player alone, and numbers his behaviour records from 1 as retail does for a new dynel. His BccAction 41413 and the
+  `ScriptMessage` "StromInfo" naming him follow. On "NadiniVisionsStromWalk" he plays emote 167861 7.088 s later;
+  `SceneQuit` quits him 0.080 s after "NadiniVisionsKillStrom".
+- **The player is dismounted** (`ScenePlayerDismount`, a `StatUpdate` of Mount 0) 0.085 s after the answer, and 10.089 s
+  after "NadiniVisionsCamDone" the `ScriptMessage` "StopNadinisVisionsBGM" ends the scene's music and the scene.
+- **No capture holds a Skip.** A Skip, or a Play whose actor is not free, runs the row's `SkipSteps` at once: the
+  dialogue's next answers and the music's stop, the two things the client is otherwise left waiting on. Both are
+  inferred.
+
+Every record but one is byte-exact against the capture (`VisionsCutsceneTests`). Strom's spawn is retail's except for
+its pre-IIR block, which every NPC spawn built from columns carries as the generic scaffold; the resumed AnswerList
+is the conversation's own construction.
+
+For the King's "Replace virgin blood with Casilda's" (12564, goal 3758) is the fourth scene, on Tortage Volcano (4015):
+a level 20-21 barbarian capture, frames 101208-102454, token `playorskip(28)|artifactused(3)|TheVolcanoControllScript`.
+It differs from the first two in four ways:
+
+- **It asks on a use, not a reach.** Retail asked 16 ms after echoing the use of the blood supply (world object
+  2249715934), with nothing of the object's own action in between. The catalog row names the object
+  (`QuestCutscene.TriggerWorldObjectId`). `BehaviorService`'s use path hands the use to
+  `QuestProgressionService.TryAskUseObjectCutscene` while the goal is open, and the use then does nothing else, neither
+  sending the player through the object (its row is a zone line) nor opening it. The goal's row is typed ReachArea with
+  its pin on the supply, so `LoadReachGoals` skips a goal whose scene is asked on a use.
+- **No script is started and no actor is named to one.** The volcano's client script group runs from zone entry. The
+  server answers its eight cues (GoHide, MoveBack, AltarDance, FirstEruption, LateralRivers, UpRiver, SecondEruption,
+  DownOnPlayer) and hands it Mithrelle in a `ScriptMessage` that carries her handle as an entity param ("PlayerHide",
+  `SceneActorMessage`).
+- **The player is an actor.** On the answer the server puts the player through a stance `Transition` (48898) and leaves
+  its substate 0.53 s later, sends `StatUpdate` Mount 0 (`SceneDismount`), then `SetPos`es them on the scene's spot as
+  the script switches to them ("PlayerSwitch"). From the cues on, the player is walked (MoveTask on their own handle),
+  set down again and given behaviours 41413/41414, numbered from the session's command counter.
+- **The volcano erupts in particles.** Fourteen `GameActionList` StartParticleEffect actions (0xCFF6,
+  `StartParticleEffectActionCodec`), each a constructed action with a live instance id, carry an effect name and a
+  world point in hundredths of a unit. They are replayed at retail's points, which differ between the two volleys of
+  the same effects, so the region script draws them. Mithrelle leaves the player's view on SecondEruption
+  (`SceneQuit`). She stays held and out of view (`WorldEntity.SceneQuit`) until the scene ends 7 s after
+  DownOnPlayer, when the client's camera hands back (`VolcanoCutsceneTests`).
+
+The volcano erupts once the scene has played to its end (`QuestCutscene.Erupts`), and keeps erupting until the player
+leaves map 4015. `VolcanoEruptionService` runs it per player from the same capture, frames 102537-105701; the timings
+and records are `VolcanoEruption`'s:
+
+- **Meteors.** 1.12 s after the camera hands back, the server starts client script 0x37E444
+  (`StartClientSideScryScriptWithParams`) in three phases, stopping the first two at retail's times. The third runs
+  until the player leaves, and is stopped before a teleport out. The client draws the meteors and reports no hits.
+- **Scorched Skin (193459) on the player.** It lands 4.287 s in and again every 14.5 s, wherever the player stands, and
+  ticks four times a second apart for 5% of max health (`StatDamage`, magnitude the player's level). The tick is the
+  whole update: retail sends no health `StatUpdate` during a burn (frames 102687-102804), and the client takes the
+  health from the `StatDamage`. Godmode skips the damage; a death is an ordinary environmental one.
+- **Burning victims.** Retail does not damage NPCs a meteor lands near. It spawns nine scripted victims in four groups
+  as the player comes down the escape path, each group when the player comes within 15 units of where retail's player
+  stood as it appeared. Each victim appears burning (Volcanic Burn 3800370, no caster), flees two legs, plays emote
+  42026 3.25 s before its death, and dies by script with no loot or credit. Its body goes through the world tick's
+  ordinary corpse sequence, faded out `WorldEntity.CorpseFadeSeconds` after the death and quit
+  `WorldEntity.CorpseQuitDelaySeconds` after that, with `WorldEntity.DropsNoLoot` skipping the bag. Their
+  appearance points are scripted spawn points (`NpcsModule.ScriptedSpawnPoints`): the `npcs` import takes no placement
+  within 0.05 units of one for that type, so a capture of the eruption does not leave its victims standing in the world.
+
+Every record is byte-exact against the capture (`VolcanoEruptionTests`). The 15-unit trigger radius is inferred. A
+Skip, or a login on the volcano after the scene, starts no eruption, because no capture shows either.
+
+Retail switches the meteor phases where the player stands, not by a clock. The two switches (a Stop, then the next
+phase's Start 0.3-0.6 s later) come at (571.5, 302.4, 482.3) and (683.3, 287.8, 453.6), frames 103804-103814 and
+104712-104729, and the last Stop at (788.7, 239.1, 441.5), frame 105701. Before the scene the same script's Stop
+arrives alone, with no Start, as a player climbs past the same places: (682.8, 287.9, 455.2), (574.7, 302.2, 479.4)
+and (537.8, 356.1, 417.4) in the eruption capture (frames 94675, 98523, 101179), and four times along the foot of the
+path, from (683.7, 227.2, 502.5) to (736.0, 231.2, 488.4), in another capture that never ran the eruption. So the
+volcano has trigger volumes that stop the script on entry and, while it erupts, start the volume's phase. The server
+does not model them. It runs the phases on retail's clock from the scene's end and stops the last before the player
+teleports out, which matches retail for a player who walks down at that capture's pace. The climb's lone Stops, of a
+script that is not running, are not sent either. The volumes' extent is not in any
+capture, only the points where one player crossed them.
+
+### A dialogue answer can play a scene
+
+Kira's Crypt (10223) has a scene with no question. Goal 317, "Investigate the crypt", is typed ReachArea, but retail
+does not solve it at the crypt. It solves it when the player answers Raboz (type 5102) "I will." on screen 15532. In
+the same burst retail sends the scry event "CutHand" to Raboz, the goal's completion, the knubot close, and client
+script group 1109669 (one capture on map 4565, frames f63750-f63860). The catalog row carries this as
+`SceneDialogueTrigger` (NPC type, screen id, event string):
+
+- **Reaching the crypt only arms the scene.** `TryAsk` stores the run on the session and asks nothing. The player can
+  still reach the goal by the answer from any distance.
+- **The answer plays it.** `ConversationService` asks `QuestProgressionService.DialogueSceneFor` whether the screen it
+  serves is a scene trigger with the goal still open. If it is, the screen's close-window record is held back, and
+  `PlayDialogueScene` sends the scry event (`ScryEventActionCodec`), solves the goal and starts the timeline. If the
+  cast cannot be held, the close goes out and nothing plays.
+- **The client's cinematic paces it.** The client answers the script group with `CinematicTransition` 1 and later 0.
+  `QuestCutsceneService.OnCinematic` turns these into the cues `<cinematic enter>` and `<cinematic leave>`, ahead of the
+  listener's login-time handling of the same message. That handling stays login-only. Each cue fires once and has a
+  fallback (6 s after the answer, 25.6 s after the enter).
+- **The demon shows from the goal, not the quest.** Glath-Gorleg (5101) and Raboz are both staged for quest 10223,
+  but retail spawns the demon only after the answer. The actor's `ShowsFromGoal` flag sets
+  `WorldEntity.ShowFromGoalId`, and the viewer must have the goal solved (`PlayerKnowledge.SolvedSceneGoalIds`,
+  loaded by `QuestMarkerResolver` with the active quests). The gate hides the demon from aggro as well as from view.
+- **The scene's steps:**
+  - the crypt opens (`object_open` and the kd-tree, to the scene's player only);
+  - "RabozCamera1", "RabozCamera2" and "CryptDone" are sent as `ScriptMessage`s;
+  - Raboz drops to raw health 1, with no damage;
+  - the demon runs out, transitions, looks at Raboz, closes on him and swings (an unarmed swing whose result block
+    carries no damage);
+  - on the leave cue Raboz dies by script, with no loot and no kill credit. The emote abort, the death pose and the
+    death behaviour go out together, and the demon is released hostile toward the player.
+
+Every record is byte-exact against the capture (`KirasCryptCutsceneTests`). A walk with no closing turn ends in a
+bare-position step only where the row says so (`SceneWalk.EndsAtRest`). The demon's one-leg run has one, and the dock
+escort's two-leg walks do not.
+
+### Quest camera paths
+
+The ship Naglfar's "Tug the winch on the crane" (10293, goal 406) is not a Play/Skip scene. Using the crane plays a
+camera path, and the goal follows once the path has run. Two own uses and one bystander's (a level 10-13 capture,
+frames 90419-90457, and a level 5-10 capture, frames 76447-76517) agree:
+
+- **The use triggers it, not the marker.** The goal row is typed ReachArea, but in both captures the player stood
+  about 14 units from its marker for 4-8 s after the grant and nothing fired until the use.
+  `QuestCameraPathCatalog` owns the goal, so `LoadReachGoals` does not track it.
+- **In the use's own frame**, the crane plays `PlayActionAnim "action"` and a `GameActionListIIR` starts client
+  script 28395 (`questmodulelibraryclientside`) with `CameraPathName=NaglfarDropCrate;CameraPathDuration=8;`
+  `MessageName=PlayCameraPath;InstantTrigger=1`, framed on the player. Everyone who sees the crane gets both.
+- **The goal is a timer.** It is satisfied 8.05-8.10 s after the script starts, the path's duration. Nothing waits
+  on the client: its `CinematicTransition` pair brackets the camera on its side, and the leave comes about 0.9 s
+  after the goal. `BehaviorService` starts it on the use's begin phase (`TryStartCameraPath`), and
+  `WorldObjectService.PlayCameraPath` sends it (`QuestCameraPathTests`).
+
+The same script with the same path also turned up next to Captain Redrik's note (10163, goal 214). That was another
+player's crane use in view: retail sends the script to bystanders, framed on the user. Redrik's hand-in is dialogue
+and a trade, with no camera.
+
+### A goal's solve can carry a scene behind it
+
+Some goals end in a scene that neither asks Play or Skip nor holds the goal back. The goal is solved by its own
+trigger (a dialogue's `{resolvegoal}`, an object's use), and in that same frame, behind the completion burst, retail
+starts the scene. `QuestGoalSceneCatalog` holds the measured ones, keyed by goal, and `QuestGoalSceneService` plays
+them: `QuestProgressionService` queues every satisfied goal, and the scene runs once the solving work is done, so it
+follows the successor's grant and the spent item as retail's does. The steps, in retail's order:
+
+| step | record | shipped on |
+|---|---|---|
+| a scry event raised on an NPC, addressed to the player | `GameActionListIIR` `SendScryEvent`, framed on the NPC (`ScryEventActionCodec`) | Thut-Shotan `Knockout` (19439/14166), the Victim of the Night `death` (19440/14168) |
+| a client script on the player | `GameActionListIIR` `StartClientSideScryScript`, template-loaded | 5027510 `copy_of_halloween2014knockout` |
+| a script group on the player | `ScryScriptIIR` `StartScriptGroupOnClient` | 3804489 `blessedcavecampath` ("Blood Corruption", 13666/5997) |
+| the player stopped, the NPC's emote | `StopIIR`, a BCC slot-5 registration | the knockout |
+| the move on, after the client's cue | `ScriptMessage "End"` from the client, then a teleport 7.4 s later | the knockout, into the Black Pyramid (Upper Floors) |
+
+- **The event is keyed by the goal, not by the NPC.** `NpcScriptEvents` holds every event an NPC fires, and
+  `ConversationService` fires those on any close of its window: Thut-Shotan's goodbye must not knock the player out.
+- **The key-39 word is per event, not a counter.** Every captured `Knockout` and `combat` carries 0x961, the one
+  `death` 0x962.
+- **A scene with an exit does not wait forever.** The cue routes to `QuestGoalSceneService.OnScript` while the
+  session holds the scene; without it the player is still moved on 45 s after the start.
+- **The altar goal is a use, not a reach.** "Use the Lotus on the Altar" (13666/5997) stands on its own marker, so
+  the location rule typed it ReachArea and it completed on approach. `SeedBlessedCavesAltar` makes it a use of the
+  "Murder Weapon" object holding the Lotus (731190), which is what retail completes it on.
+
+A scene can also be tied to a spot rather than a solve. Walking down the Black Pyramid's first corridor while
+"[Halloween 2014] Thirst of the Serpent God" (19443) is active, the player is stopped and client script
+5027935 (`halloweencamerafordecap`) starts. The slave in the corridor runs for the far end, and the "XX Coin" trap
+under the floor kills him with his own Decapitation (3976932). The player is then put down facing the trap, and the
+server ends the script 16 s in. The scene's `Spot` and its timed `Beats` carry this:
+
+| at | beat | record |
+|---|---|---|
+| 0 s | the player stopped, the script started | `StopIIR`, `GameActionListIIR` `StartClientSideScryScript` |
+| 2.0 s | the slave's run, two legs as retail wrote them | `MoveTaskIIR` |
+| 4.8 s | his death: the hit, the cast on him, the pose, the death behaviour; the trap's particle effect | `StatDamageIIR`, `GameActionListIIR` `CastNano`, `MoveTaskIIR`, BCC `LimboDeath`, `SimpleDynelVisualChangeIIR` |
+| 5.1 s | the player put down facing the trap, where the client resumes | `StopIIR` |
+| 6.8 s | the trap's effect stopped | `SimpleDynelVisualChangeIIR` |
+| 16.0 s | the script stopped | `GameActionListIIR` `StopScryScript` |
+
+- **The spot is checked on every move**, beside the reach goals (`QuestGoalSceneService.CheckSpots`). It is the
+  cylinder between the player's last two positions before retail's stop. The gate is the quest being active: its
+  first goal, 14171, opens with the grant and is solved long after the scene.
+- **It plays once per character, and only while the slave lives.** Retail's player crossed the spot again with the
+  slave dead and nothing played. We hold the "seen" set in memory, so a server restart plays it again.
+- **The self-kill's hit is five times the victim's pool**, death reason 10, magnitude 33. The player's own death on
+  the same trap carries the same rule: the trap is `WorldTrapService`, which kills anyone who sprints into it, and
+  both deaths build their hit there ([`environmental-damage.md`](environmental-damage.md)). The slave's death has no
+  killer: no experience, no kill goal. His corpse runs the ordinary fade and respawn but drops no bag, as retail's
+  left none (`WorldEntity.DropsNoLoot`, the volcano victims' mark). His respawn clears it, so a later ordinary kill of
+  him drops as usual.
+- **A spot scene is never played on its goal's solve** (`QuestGoalSceneCatalog.For` skips it), since 14171 is solved
+  much later.
+
+An NPC's use can play a scene too: using Nephtammon on Old Tarantia's square opens no window, and retail answers
+with script group 987809 (`tarantiarespondingcrowd_client`) and the message `PreacherCrowdInit` every time.
+`NpcUseSceneCatalog` holds it, and `BehaviorService` plays it ahead of the talk click's begin and abort: retail answers the use
+with the begin alone. All of it is gated by
+`QuestGoalSceneTests` against the captured bodies.
 
 ## Wiring is bootstrap-only
 
@@ -1236,11 +1465,20 @@ NPC spawn in that capture; everything else arrives in the world-entry stream.
 - **Anchored on the player**, not the interacted object: retail measures from the brick, we measure from the
   player standing at it, which is the same spot to within the interaction range and needs no object identity to
   reach the progression engine.
-- **No authored hate list.** The capture shows the Bat Demon arriving with `HateListUpdateIIR` already naming the
-  player; ours spawns hostile and the simulation's own aggro pass picks the player up on the next tick.
+- **Sprung on the player.** The capture shows the Bat Demon arriving with `HateListUpdateIIR` already naming the
+  player; ours spawns hostile with the player as its grudge (`LastAttackerHandle`), so the simulation's aggro pass
+  engages them on its next tick whatever its sight range.
+
+An object's opening can spring one too (`NpcAmbush.TriggerWorldObjectId`, with no goal): using the Acheronian
+Ruins (4025) Strong Gate springs the demon Tapah. In the level 21-22 barbarian capture his spawn rides the gate's
+use frame (41010) at (349.8, 44.6, 151.2), 18 u from the gate, with the user on his hate list a frame later (41027);
+the level 20-21 capture springs him on the same spot (38257). So the row carries that fixed spot (`SpotX/Y/Z`)
+instead of a distance from the player, and it fires only on a use that opens the gate from closed. The gate itself
+is a transition door that stands open a long time (`WorldObject.OpeningSeconds` / `OpenSeconds`; see
+teleport-changemap.md). A row has exactly one trigger (`SeedContentTests.EveryAmbush_HasExactlyOneTrigger`).
 
 Like `NpcEncounter`, the rows are hand-authored — nothing on the wire states a trigger or a delay — and gated
-by `QuestAmbushTests`.
+by `QuestAmbushTests` and `SeedContentTests.TheStrongGate_SpawnsClosed_AndSpringsTapah`.
 
 ### A trigger-spawned type is never a world placement
 
@@ -1248,7 +1486,7 @@ Two kinds of creature are put in play by a *script* rather than by a placement, 
 
 | kind | trigger | table |
 |---|---|---|
-| ambusher | a quest goal advances | `NpcAmbush` |
+| ambusher | a quest goal advances, or an object opens | `NpcAmbush` |
 | encounter boss | a proximity lure swaps into it | `NpcEncounter.BossNpcTemplateId` |
 
 A capture that caught either one caught the trigger firing, so harvesting it as a placement is the summoned-pet
@@ -1256,7 +1494,9 @@ failure one level over. `NpcImportOps.BuildBurstTruthSpawns` excludes both from 
 excludes summoned pets, and for the reason already written beside that exclusion: *a trigger spawn is not a world
 placement, and a type with no `NpcSpawn` row is an established shape.* The type still survives via
 `observedTypes` — that is what the trigger spawns from. `ZonePopulationLoader.EnsureZoneNpcs` skips them too, as the
-second net for a database built before the rule.
+second net for a database built before the rule. An ambush on a fixed spot claims only the placements on that spot
+(`NpcAmbush.Covers`, within `NpcAmbush.SpotRadius`), because its type can stand elsewhere in its own right: a second
+Tapah stands 70 u further into the Ruins and streams before the gate is ever used.
 
 A position dedup is not a substitute: the encounter boss spawns on the exact spot her lure vacated, so a dedup drops
 her only until a capture catches the swap a few units off. `SeedContentTests.NoTriggerSpawnedType_HasAWorldPlacement`
@@ -1512,3 +1752,138 @@ Applying it wires nothing, for these reasons:
 **A talk goal needs conversation data, not just an NPC.** `AdvanceTalkGoals` runs only after a greeting is
 served (`TryReplayConversation` returns early when no screen matches), so an NPC with no `ConversationNode` rows
 can never complete one. Any auto-typing rule must gate on both — exactly as the delivery rule gates on the recipient being in the catalog.
+
+## Auditing a quest after import
+
+`--report quest-audit` (`QuestAudit`, DB-only) checks every quest step for what a playable quest needs, so an import
+is measured rather than played through:
+
+| guarantee | codes | how |
+|---|---|---|
+| the offer can be taken | `no-grant`, `offer-unreachable`, `giver-unspawned` | a quest is reachable when a dialogue edge grants it or a reachable quest chains to it; the giver's graph is walked from the greeting a player would get |
+| the offer goes once taken | `offer-shown-while-active`; `offer-shown-after-complete` (information) | the same walk with the quest held active, then completed; a grant still reachable is reported with its click path. Retail often offers a completed quest's path again (the grant never repeats), so the completed case is information: the server drops it only where a capture shows retail dropping it (`SpentOffers`) |
+| the turn-in cannot come first | `turnin-same-phase`, `partly-wired` | a closing talk goal sharing a phase with a kill or collect; a quest with an untyped goal next to typed ones, which can never complete |
+| every objective can fire | `unwired`, `*-target-unknown`, `*-target-unspawned`, `talk-target-no-dialogue`, `collect-no-source`, `reach-no-spot`, `use-no-object`, `map-not-imported`, `rank-gated`, `no-live-goals` | the trigger's target exists in the world the server loads |
+| scenes | `has-scene` | the goal has a `QuestCutsceneCatalog` scene |
+
+The dialogue walk is the server's own rules, called rather than copied: the greeting is chosen by
+`ConversationService.EligibleRoots`, `AtCurrentGoal`, `AimedAt`, `PickByLatestQuest` and `FullestMenu`, each screen's
+options are trimmed by `SpentOffers` and `BlockedOptions`, and an answer takes its branch as `PickConversationEdge`
+does (a lone branch is taken whatever its gate; an option never walked out of a screen borrows its one branch from
+another). The states tried before an offer are: nothing held; each quest the giver's dialogue gates on, active, active
+past its first goal, or completed; and, for each route from a greeting to the grant, the state its own gates ask for.
+The player's map, level, archetype, race and sex are not evaluated, which can only make the walk reach more.
+
+`QuestAuditTests` holds a ceiling per Fail code over the shipped seed, so an import or hand edit that breaks a quest
+fails the suite. Lower a ceiling when a fix lands.
+
+### Against the captures
+
+Whether a quest's dialogue and scenes match what retail showed needs the captures. `--report quest-conformance`
+(`--captures <data-repo>/Captures`) measures that.
+
+**Dialogue.** It replays every player-opened conversation retail served (`ConversationExtractor`) and compares each
+screen with the one the server would serve at the same moment, using the same `QuestAudit.NpcGraph` walk. A greeting
+is matched against the root `Opening` picks. A later screen is matched against the branch `Pick` takes for the
+clicked option, starting from retail's previous screen, so one wrong screen does not spread to the rest of the
+conversation.
+
+The player's quest state at each screen is built in this order:
+
+1. the login snapshot's active and completed journals (`SnapshotJournalReader`), oldest;
+2. then every quest flip and full update the capture shows, in order;
+3. the goals it saw satisfied up to that screen, so a hand-in earlier in the same conversation counts;
+4. the grants earlier in the same conversation.
+
+A held quest's `NextQuestId` predecessors count as completed. A quest held at login whose goals the capture never saw
+move counts as having all its goals met, because the snapshot does not say which objectives were met before it. That
+is the most permissive state, so it can only hide a finding, never invent one.
+
+| code | meaning |
+|---|---|
+| `extra-offer` | we show an option that leads to a quest grant where retail did not: an accept path that should be hidden at that state |
+| `missing-offer` | retail showed an option leading to a grant that we hide or lack |
+| `extra-option`, `missing-option` | the same, for an option that grants nothing |
+| `different-screen` | our greeting or branch says a different line |
+| `greeting-not-rotating` | retail drew another of the NPC's greeting lines over the same menu, but the NPC has no `RotatingGreetings` row |
+| `greeting-line-not-imported` | a rotating NPC said a line none of its greetings carries |
+| `no-greeting`, `no-branch`, `parent-not-imported`, `npc-has-no-dialogue` | the screen or the NPC's dialogue is missing |
+
+The player is read off the capture as well. The class comes from `CaptureCharacterImporter.DetectPlayedClass`; race,
+sex and level come from the player's own spawn, and level-ups move the level on. The class, race and sex pick
+branches the way `ConversationService.ForPlayer` does, and the level applies the offer band
+(`ConversationService.OffersAboveLevel`).
+
+Every offer difference is given a cause, from where retail's exact screen sits in our graph:
+
+| cause | meaning |
+|---|---|
+| `same-screen` | we serve retail's very screen; the offer rules took the option away or left it |
+| `other-greeting` | retail's screen is another of the NPC's greetings, and our greeting choice took a different one |
+| `other-branch` | a branch leads to retail's screen, and our pick took a different one |
+| `screen-unreachable` | retail's screen is stored, but no greeting or branch leads to it: the importer kept one branch for the option and dropped this one, because no quest gate tells them apart (the conversation import's graph check lists these as "unreachable in game") |
+| `screen-not-stored` | no screen of the NPC carries retail's menu |
+
+A `same-screen` offer difference also names the rule that hid our option (`same-screen:spent`, `:blocked`, `:level`).
+`accept shown, quest completed` counts the screens where retail put a quest's own accept on screen for a player who
+had completed it.
+
+For each difference, the TSV also records the first sighting's context: where in the conversation it was, the map, the
+size of the login journal, the player, both menus, and the goals met.
+
+Retail offers a quest's successor while the quest before it still has objectives open, so the offer rules do not
+hold a successor back. For example, Laranga offers The Blacksmith (10320) before City of Tortage's (12373) "Enter the
+City of Tortage" is met; the Buccaneer offers The ship Naglfar (10293) with The Buccaneers (10289) open; and Arias
+offers Without Mercy (12700) with 12699 open. Hiding such an offer until the earlier quest was ready to hand in fixed
+none of the `extra-offer` rows and added five `missing-offer` rows.
+
+**Scenes.** It lists every scene step retail sent:
+
+- each `ScryScriptIIR` Play/Skip question, preload, script-group start and script message;
+- each `StartClientSideScryScript` game action;
+- each `StartClientSideScryScriptWithParams` game action, except the achievement vista's camera.
+
+Each step is listed with the first quest goal retail satisfied within 600 packets after it. A step counts as ours
+when one of these sends it:
+
+- a `QuestCutsceneCatalog` scene or its setup;
+- a dialogue screen's `ClientScriptId`;
+- a token or constant in the server's assemblies.
+
+A step seen before goals of three or more quests is generic (the interior `GoingInside`/`GoingOutside` transition),
+so it is listed apart from the quest scenes.
+
+Both sections write every row to `quest-conformance.tsv` in the temp dir, or to the `.tsv` path given.
+
+### Playing every quest headless
+
+`--report quest-playthrough` (`QuestPlaythrough`) plays every quest through the server's own `QuestProgressionService`
+on a scratch copy of the database, as a level 80 character holding nothing:
+
+1. It grants the quest, which must leave it active.
+2. It fires each objective of a later phase before the phases ahead of it are done. That objective must not land and
+   the quest must not complete. An objective aimed at the same target as an earlier one is left out, because its trigger
+   rightly settles the earlier one first: The Barmaid's letter for Tina and the Nadini question for her are one
+   conversation.
+3. It fires every objective's trigger in play order, as the world would, and checks that each one lands. The
+   triggers are a kill of the target type, a greeting of the talk target (and the answer that grants the successor
+   where the NPC's own dialogue grants it), the item arriving in the bag for a loot, collect or use, standing inside a
+   reach goal's loaded target (a scene asked there is answered with Play), the use of the world object, a select, an
+   escort and a destroy.
+4. A quest left active with every objective done waits for its turn-in at an NPC that grants it, on the rule the
+   dialogue's turn-in uses (`QuestProgressionService.TurnInDue`).
+5. A completed quest with a successor must have handed it over.
+
+| outcome | meaning |
+|---|---|
+| `completes` | it played to the end |
+| `early-advance`, `early-complete` | a later objective landed, or the quest completed, before the earlier phases were done |
+| `goal-stuck` | an objective's trigger fired and it did not land |
+| `no-turn-in` | every objective landed but the turn-in is never due |
+| `successor-not-granted`, `grant-failed`, `crash` | as named |
+| `blocked` | an objective cannot fire for want of imported data (an item, a reach target, the target NPC type), a server feature (faction ranks), or a dialogue that grants the quest to turn it in at |
+| `untyped` | a goal has no trigger type, so the quest is not played (`quest-audit` reports these as `unwired`) |
+
+Whether a player can reach the quest at all, the dialogue that offers it and whether its targets are spawned, is the
+audit's part, not this one. `QuestPlaythroughTests` holds each logic-failure outcome to its count on the shipped data,
+as `QuestAuditTests` does for the audit.

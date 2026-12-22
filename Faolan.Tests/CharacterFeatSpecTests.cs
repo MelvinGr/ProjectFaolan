@@ -154,6 +154,29 @@ namespace Faolan.Tests
 				PreIirBytes(PlayerSpawnScaffoldRows.FreshPreFrame(ConanClass.Guardian, 0, specs)));
 		}
 
+		// The spawn's feat list carries only talent-tree feats: a riding rank the character holds stays off the wire,
+		// as in every captured player's list, while the tree feats keep their train order.
+		[Fact]
+		public void TheFeatList_LeavesOutFeatsOutsideTheTree()
+		{
+			var character = new Character
+			{
+				Id = 7,
+				Class = ConanClass.Barbarian,
+				FeatSpecs = [new CharacterFeatSpec { CharacterId = 7, Index = 0, Name = "" }],
+				Feats =
+				[
+					new CharacterFeat { CharacterId = 7, FeatId = 299903, Sequence = 0 },
+					new CharacterFeat { CharacterId = 7, FeatId = 122304, Sequence = 1 },
+					new CharacterFeat { CharacterId = 7, FeatId = 122401, Sequence = 2 }
+				]
+			};
+
+			var specs = PlayerSpawnScaffoldRows.SpecsOf(character, new HashSet<uint> { 122304, 122401 });
+
+			Assert.Equal([122304u, 122401u], specs[0].FeatIds);
+		}
+
 		// A multi-spec frame built from rows is a valid scaffold, and it is 11 bytes + the name per extra spec longer
 		// than the single-spec one - the sublist entry's own width, not a guess.
 		[Fact]

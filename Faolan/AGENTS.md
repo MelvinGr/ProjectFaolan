@@ -110,9 +110,10 @@ upload settings for) is checked against the session's account.
 - **A player's wire handle, `Account.ClientInstance` and `Character.Id` are one number** by construction. NPC
   handles are spawn handles, unrelated to any character id.
 - **Resolve a zone with `ZoneForEntity`, never `WorldState.TryGetZone(mapId)`**, which returns only the default
-  instance. Tortage (4010), where most in-client testing happens, is one of the four `MapInstanceMode.Solo` maps, so
-  a `TryGetZone` lookup there resolves nothing, and a guard that passes on an unresolved lookup silently disables its
-  feature. A gameplay refusal logs at Information, so a play session read back from `faolan.log` shows it.
+  instance. Tortage (4010), where most in-client testing happens, is a `MapInstanceMode.Solo` map (as are the night
+  playfields and the armories), so a `TryGetZone` lookup there resolves nothing, and a guard that passes on an
+  unresolved lookup silently disables its feature. A gameplay refusal logs at Information, so a play session read back
+  from `faolan.log` shows it.
   `MeleeReachTests` is the pattern for testing the instanced case.
 - **An entity spawned straight into a player's zone** (a pet, a GM spawn, any summon) takes `player.InstanceId` and
   joins the viewer's `Known` set at spawn, or the client drops it: the zone token would name the default instance,

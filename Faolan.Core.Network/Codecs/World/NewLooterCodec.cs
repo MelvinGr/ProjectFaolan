@@ -75,6 +75,15 @@ namespace Faolan.Core.Network.Codecs.World
 			return For(IirTypes.NewAllowedLooterIIR, bagHandle, playerHandle);
 		}
 
+		/// <summary>
+		///     A group's bag: the allowed looter is the team itself, <c>(0xDEA9, teamId)</c>, as retail names every group
+		///     bag (bag 0x12dd: <c>1e2e0139 0000c87a 000012dd 00 0000dea9 000f1321</c>).
+		/// </summary>
+		public static NewLooterIIR AllowedGroup(uint bagHandle, uint teamId)
+		{
+			return new NewLooterIIR(IirTypes.NewAllowedLooterIIR, bagHandle, 0x00, EntityClass.Team, teamId);
+		}
+
 		private static NewLooterIIR For(IirTypes subOpcode, uint bagHandle, uint playerHandle)
 		{
 			return new NewLooterIIR(subOpcode, bagHandle, 0x00, playerHandle == 0

@@ -11,7 +11,8 @@ See also `docs/re/quests-and-combat.md`.
 - `behaviorId` names a command in the client's own classmap — `BehaviorId` carries all 34 under the client's
   names, and the full grammar (including the one phase that carries an extra word here) is
   [behaviorcontrolcenter-grammar.md](../re/behaviorcontrolcenter-grammar.md). The ones this page is about:
-  **0x0F Combat:Melee** (armed swing), **0x11 Combat:Unarmed** (empty main hand; behavior TypeIds 1089xx),
+  **0x0F Combat:Melee** (armed swing), **0x10 Combat:Ranged** (bow or crossbow shot),
+  **0x11 Combat:Unarmed** (empty main hand; behavior TypeIds 1089xx),
   0x09 Equip (see `docs/subsystems/inventory.md`), 0x2E SwapAlternateEquipment, 0x16 UseCharacter (talk),
   0x12 UseDynel. `CombatService.SendNormalAttackResponse` is our name for the armed-swing reply; the client
   calls the command Combat:Melee.
@@ -60,7 +61,22 @@ See also `docs/re/quests-and-combat.md`.
    retail punches lists a second victim, where the corpus's armed swings list one on 31% of swings.
    [V2: multiclass_login_unarmed-punches_level1-80.tshark.json frame 161801]
    [V2: Character20035170_rogue-ranger_create_level1-5.tshark.json frame 6939]
-5. Equip moves (0x09) ack with the identity-block variant + a 0x201C record - `docs/subsystems/inventory.md`.
+5. **Bow and crossbow shots** (`0x10` Combat:Ranged) are answered with a pair, not one ack: a begin (seq `0x0004`)
+   at once and a complete (seq `0x000A`) when the request's own `activation_time` has run, then the
+   `DamageResultIIR` (school 2, Piercing) and the vitals application (`CombatService.SendRangedAttackResponse`). The
+   client holds the draw until the complete arrives, so a shot answered with the begin alone leaves the ranger frozen
+   mid-draw. The two records are one body under two seqs (`BehaviorAcks.RangedHitAck`): the result block echoes the
+   request's middle words (the charge, word 0, and the direction ability, word 5), closes with the extra ranged byte,
+   and states `K1` by direction (`0xC9` -> 2, `0xCA` -> 1, `0xCB` -> 3 on all 40 captured ranged results). A shot that
+   reaches nobody is still a pair, with no result and the request's target dropped from the args; a combo shot sets
+   bit 5 of word 2, states outcome 7, and its complete carries `anim_random`. Retail's complete lands 0.79 s after a
+   plain shot (activation 81) and 1.32 s after a combo shot (activation 135). Every viewer gets both records too, not
+   the generic relay's lone echo: retail sends a bystander the shooter's own begin and complete (5,254 and 5,125 such
+   records in the dumps), and a viewer given the begin alone sees the shooter frozen mid-draw.
+   [V3: RangedShotAckTests.PlainShot_MatchesCapture]
+   [V3: RangedShotAckTests.ShotThatReachesNobody_IsStillAPair_WithNoResultAndNoTarget]
+   [V3: RangedShotAckTests.ComboShot_MatchesCapture_AndItsCompleteCarriesAnimRandom]
+6. Equip moves (0x09) ack with the identity-block variant + a 0x201C record - `docs/subsystems/inventory.md`.
 
 The `B2 90 80 5C 29 E6 27 CA` 8-byte sequence is the standard null-identity filler wherever an item
 identity quad would go (behavior acks, the 0xF result block, 0x2052 grants).
@@ -213,6 +229,13 @@ triggers** — decoded from
   `[subop][0000C350][dyingHandle][00][01][0000C350][killerEndpoint]`, built by `SimpleCharKilledByUpdateCodec`
   (byte-exact golden). `PlayerDeathService.SendDeathScreen` sends it (along with the death-pose + death-Bcc) for the
   player before `DispatchValidResurrectionSpots`.
+  Everyone else who has the player spawned is shown the death too (`WorldOutbound.RelayDeathToViewers`): a
+  `LookAtIIR` dropping their target, the death-pose `MoveTaskIIR`, the `SimpleCharKilledByUpdateIIR` and the death
+  `BehaviorControlCenterIIR`, without the release screen. Retail sends the capturing client exactly these about its
+  groupmate, within a few milliseconds of the groupmate's own (5-10 group capture, frames 28143-28153 and
+  100888-100889), and the groupmate's revive record when they respawn (frames 28391 and 100985), which `SendRevive`
+  relays the same way. A character logging in dead is not shown dying again: others see the dead state from its
+  spawn.
 
 **Player death/resurrect is verified in-client.** Full flow: release window (`CharacterStats.bcc_state=29`) →
 **instant** respawn (the `killerEndpoint` must be the actual mob, not the player's own handle, or the client's
@@ -287,15 +310,26 @@ frames where ordering by id holds in only 16/23
 [V3: DispatchValidResurrectionSpotsTests.ValidResurrectionSpotsBody_TwoSpots_MatchCapture_OrderedNearestFirstWhateverTheInputOrder]. `spotType` (0xC7A0 login / 0xC79E create-flow / 0xC79C once)
 stays undecoded and is **not** a property of the point — point 790836 appears under both 0xC79C and 0xC7A0.
 
-**Discovery = a banner + a re-send, verified in-client.** Walking near an undiscovered point sends two
-things in the same frame [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 7862]:
+**Discovery = a banner, a re-send and an effect, verified in-client.** Walking near an undiscovered point sends
+three things in the same frame [V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 7862]:
 
 1. a **`FormatFeedbackIIR` FIFO banner** — the toast the player sees (`RespawnPointDiscoveredCodec`,
    `typeFlags` = FIFO banner, footer 1, same framing as the area-name banner);
-2. the **spots re-send** above, with the new point now in the list, so the release screen has it next death.
+2. the **spots re-send** above, with the new point now in the list, so the release screen has it next death;
+3. the **discovery effect**: a `GameActionListIIR` on the player's handle carrying a `StartParticleEffect` (0xCFF6)
+   with attractor 35, angle 0 and a zero offset, so it plays on the player
+   [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 12087 and 17755]. **Which effect is the
+   point's own**, not a constant. Over the 49 discoveries in the corpus (19 points): 34 at 15 points name
+   `special_rezzpoint_player`; 12 at the two Khemi festival points (5022445 Safe Zone, 5027440 Needle of Set) name
+   the asset `special_rezzpoint_player.particleeffect`; and the 3 at the two guild-city points (3512713, 3529796)
+   start no effect at all, only the banner and the spots list
+   [V2: Captchabarb_rogue-barbarian_login_level27-29.tshark.json frame 88788].
+   The RDB's `resurrectionpoint` element names no effect, so the choice is harvested per point
+   (`RespawnPoint.DiscoveryEffect`, the `respawn-effects` module): "" where retail sends none, null where no capture
+   discovers the point, and both send nothing.
 
 The banner is sent with the **live** position to a **living** player and does not open the release screen (that is
-`SimpleCharKilledByUpdateIIR`'s job). `PlayerDeathService.DiscoverNearbyRespawnPoints` drives both.
+`SimpleCharKilledByUpdateIIR`'s job). `PlayerDeathService.DiscoverNearbyRespawnPoints` drives all three.
 
 The banner XML identifies its string by **`id=`**, not the `token=` every other feedback message uses:
 
@@ -804,6 +838,38 @@ Decode: `CombatDamageCodecTests` (98/98 frames of the strickenbla capture). Buil
 The animation/result params (`typeId`/`swingCounter`/`f5`/`f11`/`f12`/`resultType`/`resultK*`) are not
 semantically decoded - capture-typical defaults for the live send.
 
+Every other player who can see the NPC gets the same attack records, and every player who can see the victim gets
+the hit's `DamageResultIIR`, as retail sends them: across the 13-15, 15-17 and 17-18 barbarian captures, 199 of 201
+NPC hits on another player reach the capturing client as the NPC's attack record naming the victim, and all 201 as
+the `DamageResultIIR` (`WorldBroadcaster.BroadcastNpcAttackToViewers`). That plays the NPC's swing for bystanders.
+
+The bystander's health bar for the victim moves through the attack record, not the `DamageResultIIR`: the client skips
+a `DamageResultIIR` whose source is a dynel it has loaded (`DamageResultIIR_c::Apply`, 0x148bf20). The attack
+record's hit reaches `CoreCombatManager::dealDamage` (0x743f50), which lowers the victim's health (stat `0x1B`), and
+the bar redraws from that write. `dealDamage` refuses a target that is not in play (stat `0xC2`, logging "tried to
+deal damage to %s witch is not in play!"), and the client also drops a character's stat updates until it is in play,
+so another player must reach a bystander in play:
+- **Spawned in play:** bit 1 of the word ahead of the character message (`SimpleCharFullUpdateIIR.CoreCharIirHeader`)
+  is the in-play stat. Across the retail corpus the client's own character arrives with `0x8208` (541 of 565 spawns),
+  and another player with `0x820A` (4309 of 4672); `WorldBroadcaster.BuildPlayerSpawnBody` sends `0x820A` for a player
+  already in play.
+- **Put in play later:** a player spawned while still loading arrives with `0x8208`, and retail follows with a
+  `CharInPlayIIR` for that player to the watching client (327 of 363 such spawns, 325 of them within a minute).
+  `WorldBroadcaster.BroadcastCharInPlay` sends it when the player's ready burst completes.
+
+The client's own character is not in play on its own client before its `CharInPlayIIR`, and an NPC's hit on it then
+logs the same error; its own bar moves through the attack record's result block.
+
+A bystander applies an NPC's hit only by playing the swing to its hit frame, so a swing it does not play through
+(its window in the background, the NPC out of view) is lost. Retail sends a bystander another player's own pool
+changes: across the corpus the capturing client receives 24,934 `RegenIIR` and 15,077 health `StatDamageIIR` records
+about other players, not only groupmates (in a crowded level-80 dump 57 of the 66 spawned players are named by a
+`RegenIIR`). This server relays the player's own regen ticks and health `StatDamageIIR` records, the rest channel's
+included, to everyone who has them spawned (`WorldBroadcaster.RelayPlayerRecordToViewers`). Retail also sends a
+bystander 3,230 absolute health `StatUpdateIIR`s about other players, arriving together with that player's regen and
+`StatDamageIIR` stream (median gap 0.0 s) and mostly restating their highest health; the event they ride with is not
+identified, and this server sends none.
+
 ## Hostile-coloured is not hostile-behaved
 
 The Town Crier shows why: template 14572 is `cCategory = 1`
@@ -1085,6 +1151,21 @@ straight line. 68% of those corners sit exactly on a half-unit grid (no endpoint
 corners recur across separate chases: a server-side nav graph. The client does not ship it (RDB 1000069, once a
 candidate, is an image set), so `NavGrid` plans its own on the same half-unit grid over the baked terrain.
 
+`NavGrid` plans only on a map whose terrain file has a heightmap. On any other map every step is open and level, so
+a chaser walks straight at its target at its own height. A playfield that ships no 1066611 heightmap but does ship a
+collision mesh (53 of them, Acheronian Ruins 4025, Conall's Valley, Kheshatta and Kara Korum among them) gets its tilemap's
+GHM1 ground grid (`RdbGroundGrid`, RDB 1066604) baked in its place by `--report terrain-export`. GHM1 is bare ground,
+so a playfield with neither stays unplanned: on Skull Gate Pass (20010) every spawn stands 7-19u above it.
+A playfield's tilemap comes from its 1070003 descriptor and is never guessed: a playfield whose descriptor is unreadable
+or names no tilemap bakes collision only, and the export says so.
+
+`--report terrain-spawns` scores a bake against the NPC spawns. On the shipped seed, 13 of the 16 GHM1 maps with spawns
+stand 100% of them (rounded) at their placed height and box in none. The other three are Purple Lotus Swamp (3050: 96%
+stand, 4% boxed), Border Kingdoms, Cimmerian End (11040: 93%, 7%) and Border to Kush (13050, on 3050's tilemap: 89%,
+11%). Every one of their boxed spawns is placed 1.4-8.7u above the baked surface, so each step from its placed height is
+a drop deeper than a step allows. The report's `grounded` column scores them again from the standing height the world
+snaps an NPC to (5u): none is boxed on 11040 or 13050, and 2% on 3050, which are placed 7.5-8.7u up, past the snap.
+
 - **The walk surface** is `TerrainService.Step`: one short step lands at the standing height (`StandingHeight`, so a
   bridge deck or a rock keeps the walker on top), is refused for a rise over `MaxStepRise` or a drop over
   `MaxStepDrop`, and is refused when the collision mesh crosses the walker's knee or chest along it. These limits are
@@ -1150,21 +1231,22 @@ candidate, is an image set), so `NavGrid` plans its own on the same half-unit gr
   bent records do. The client walks it the same way, and it keeps the stream and the server's model in step
   segment by segment.
 
-`--report chase-paths` replays the retail chase segments on the 12 maps with baked terrain through the planner:
+`--report chase-paths` replays the retail chase segments on the 31 maps with baked terrain through the planner:
 
 | | |
 |---|---|
-| straight retail segments the planner also walks straight | 5,768 of 5,953 (96.9%) |
-| ...of the other 185: routed round and reaching the end / ending short / no route | 173 / 6 / 6 |
-| bent retail segments whose straight line the planner also finds blocked | 835 of 1,282 (65.1%); line of sight alone: 27% |
-| ...of those, routes reaching the end | 827 (99.0%) |
-| our route length against retail's, reached routes | median 0.89, p90 0.97 |
-| a retail corner's distance from our route | median 1.25u, p90 3.04u |
-| straight-line check | median 0.04 ms, max 5.9 ms |
-| plan | median 2.5 ms, p99 41 ms, max 139 ms |
+| straight retail segments the planner also walks straight | 39,346 of 40,821 (96.4%) |
+| ...of the other 1,475: routed round and reaching the end / ending short / no route | 1,186 / 141 / 148 |
+| bent retail segments whose straight line the planner also finds blocked | 3,982 of 5,659 (70.4%) |
+| ...of those, routes reaching the end | 3,916 (98.3%) |
+| our route length against retail's, reached routes | median 0.88, p90 0.96 |
+| a retail corner's distance from our route | median 1.35u, p90 3.54u |
+| straight-line check | median 0.01 ms, max 15.3 ms |
+| plan | median 0.75 ms, p99 15 ms, max 100 ms |
 
-The 6 "ending short" are why a short route ends in a straight walk rather than a stand: our surface still blocks a
-few lines retail walked, and a chaser frozen there would be worse than one pressing on. The remaining gap - retail bends
+Khemi (3000) is the weakest of them on straight segments, 94 of 176 (53%); of the maps on a GHM1 grid it is Kara Korum
+(6200), 413 of 516 (80%). The "ending short" segments are why a short route ends in a straight walk rather than a stand:
+our surface still blocks a few lines retail walked, and a chaser frozen there would be worse than one pressing on. The remaining gap - retail bends
 round things the walk surface does not see, and walks lines it thinks blocked - is the baked surface, not the planner.
 Its collision grid (`RdbCollisionMesh`) is 4u cells with per-triangle bounding boxes, which is what makes a half-unit
 step cheap enough for the tick.
@@ -1484,8 +1566,9 @@ catches the rows up with what the character's level grants: `GetStartingSpells` 
 race dance (`StartingData.RaceDance`, level 5). A ding grants only the band it crosses, so a character that dinged
 before a grant was known would otherwise never learn it. Spells bought in the feat tree are not in that set.
 
-The sibling ops `DispatchForgetSpell 0x200B`, `RemoveSpecialAbility 0x2053`, `UntrainSingleFeat 0x2011` and
-`PassiveAbilityEquip/Unequip` have zero packets on this class in any capture, so no byte-exact oracle.
+The sibling ops `DispatchForgetSpell 0x200B`, `UntrainSingleFeat 0x2011` and `PassiveAbilityEquip/Unequip` have
+zero packets on this class in any capture, so no byte-exact oracle. `RemoveSpecialAbility 0x2053` is captured on a
+feat's later rank and on an untrain (`RemoveSpecialAbilityCodec`, `docs/subsystems/feats.md`).
 
 ## Buffs: ApplySpell self-buffs, the mount buff, the login shield
 Buffs ride **`0x6B87E316` ApplySpell (MagicBuff)**, the same op as a combat cast. A **self-buff** is
@@ -1520,7 +1603,7 @@ no-mount King Conan castle into a mountable zone, retail emits five adjacent rec
 
 ```
 FullPlayerCharacterIIR  ->  GameTimeIIR  ->  ride buff 0x31EB1500  ->  Shield of the Risen 0x3DFA4800
-                                          ->  StatUpd (Mount 0x00BA = 0x313C9B00, MountSpeed 0x00BB = 100)
+                                          ->  StatUpd (Mount 0x00BA = 0x313C9B00, MountMonsterScale 0x00BB = 100)
 ```
 
 That entry-restore ride buff is byte-identical to a player-initiated mount cast **except for the remaining
@@ -1590,7 +1673,7 @@ body** the actor's own client receives, only the frame receiver differs. Two rel
 
   Exactly one id is excluded: **`Mount`**, 100 s2c records every one an echo-ack, over 25 captures that all
   carried foreign BCC actors — *a miss needs that control*, because a zero is otherwise just "nobody else did it
-  nearby". It has a mechanism too: the viewer's mount visual is the ride buff + `StatUpd(Mount, MountSpeed)` that
+  nearby". It has a mechanism too: the viewer's mount visual is the ride buff + `StatUpd(Mount, MountMonsterScale)` that
   `MountService.SeatAndPersist` already broadcasts, so relaying the BCC would double-send it.
 
   `Search` (n=4), `Climbing` (4) and `Tradeskill` (2) are zero-relay as well and are deliberately not
@@ -1718,12 +1801,12 @@ finishers) are drawn. The stealth, class-exclusive, Khitai and scripted groups n
 model. A killer with no world entity gets an ordinary kill rather than an execution, because the corpse has to be
 posed at the killer's position.
 
-`CombatService.AnnounceFatality` rolls it on a lethal finisher (`FatalityService.ChooseMelee`: the level's chance,
+`CombatService.AnnounceFatality` rolls it on a lethal finisher (`FatalityService.ChooseMelee`: the finisher chance,
 then a group and entry). Lethal counts the finisher's whole damage: its swing and its combo spell, which
 `ComboFinisher.RollDamage` rolls before the ack and `ComboFinisher.Deliver` then lands, since on this server the spell
 carries most of a finisher's damage. It then sends the first frame and marks the victim `WorldEntity.BeingExecuted`,
 which keeps the world tick and every other hit off it; `ScheduleFatalityKill` lands the blow and the burst after the delay. A melee
-kill that was not announced is an ordinary death: the burst-only roll is for spell kills.
+kill that was not announced is an ordinary death: the burst-only roll is for spell kills, and a pet's kill never rolls.
 
 **Frozen Hatred's pet.** The necro spell `4377207` applies buff `4377209`, and its tooltip reads: *"When you
 or your group perform a fatality and this buff is active, the Frozen Hatred pet appears and is under your control
@@ -1732,16 +1815,43 @@ seconds. This timer is capped at 5 minutes."* That is implemented as `SummonTime
 `WorldEntity.DespawnAt`, which the tick fades (`TimedDespawn`) — one field carrying both the lifetime and its
 extension, clamped to the cap. The pet is NPC template **14580 "Frozen Hatred"**.
 
-**The roll comes from the client's data.** RDB **1010219** holds 58 `<fatalitygroup criteria="…">` records with 205
-real `<fatality fatalitychance="N" minlevel="M" …/>` entries (plus 3 dev rows at 9980%). `fatalitychance` is a
-straight **percent**, and its tiers map 1:1 onto `minlevel`:
+**The roll is retail's rate per kind of killing blow.** `--report fatality-rate` classifies every NPC death in the
+corpus by the blow that landed it and pairs each fatality burst with its death (347 of 353 pair):
+
+| killing blow | kills | fatal | rate | 95% CI |
+|---|---|---|---|---|
+| combo finisher | 1444 | 213 | 14.8% | 13.0–16.7% |
+| earlier combo step | 95 | 0 | 0% | 0–3.9% |
+| plain swing | 236 | 0 | 0% | 0–1.6% |
+| unarmed | 40 | 0 | 0% | 0–8.8% |
+| spell (cast, area effect, DoT tick) | 476 | 127 | 26.7% | 22.9–30.8% |
+| someone else's blow, mostly pets | 1908 | 7 | 0.4% | 0.2–0.8% |
+
+Both rates are flat. Finisher kills run 14.3%, 14.0%, 14.6% and 14.1% at killer levels 1–4, 5–9, 10–19 and 20–29.
+By level gap (killer minus victim, all levels) they run 14.3% at ≤0, 16.1% at 1–3, 11.9% at 4–6 and 19.8% at 7+.
+Spell kills run 22.1%, 29.9%, 25% and 23.8% over the same gaps. Level 80 runs 19% on finishers (26 / 137) and 22% on
+spells (19 / 85), within the sample of the lower levels. The corpus has no kills between levels 30 and 79.
+
+So `FatalityService.MeleeChancePercent` is 15 and `FatalityService.SpellChancePercent` is 27, gated by
+`FatalityBurstTests`. A pet's kill does not roll.
+
+RDB **1010219**'s `fatalitychance` is not the roll. Its 58 `<fatalitygroup criteria="…">` records carry 205 real
+`<fatality fatalitychance="N" minlevel="M" …/>` entries, plus 3 dev rows at 9980%. The value is a percent, tiered by
+`minlevel`:
 
 | minlevel | 1 | 5 | 30 | 40 | 60 | 80 |
 |---|---|---|---|---|---|---|
 | fatalitychance | 5% | 10% | 15% | 20% | 20% | 30% |
 
-so a character rolls the best tier its level qualifies for — `FatalityService.FatalityChancePercent`, gated by
-`FatalityBurstTests`.
+Retail fires at 15% straight through the 5% and 10% tiers, and level 80's 26 / 137 rejects 30%. Retail never states
+the chance on the wire: the client's `FatalityChance` (0x177) and `SpellFatalityChance` (0x17C) stats are in no
+snapshot.
+
+The spell rate does vary by caster. The Priest of Mitra's 3145430 runs 9 / 63 (14%), against about 30% for the
+necromancer's and demonologist's main nukes. There are too few kills to model that per class.
+
+The rates are measured, not stated by the client, so re-run `--report fatality-rate` and retune both constants as the
+capture corpus grows.
 
 **The animation is client-side — the server's only lever is order.** Three things the corpus establishes:
 
@@ -1840,8 +1950,45 @@ begin×2 / cancel×1; every cast in the ice-strike/casilda/casting captures is b
 
   **[V0]** fallbacks cover a spell the client states neither for. Deathly Blizzard is exactly that case
   for the radius: it states a channel interval and no area at all, so its blast is server-side and
-  `GroundAoeRadiusUnits` (5 m, where the client's own radius distribution centres) stands in. A `ConeFormula`
-  spell's arc (keys 212/213) is not modelled — it blasts as a ring of the same reach.
+  `GroundAoeRadiusUnits` (5 m, where the client's own radius distribution centres) stands in.
+- **Channelled self-centred area:** a cast with a cast time and a channel interval whose castable carries area
+  elements (`Waves of Flame`, `Thunderclap`, `Let Them Burn`, `Parasitic Soul Swarm`) applies those areas every
+  `ChannelingIntervalMs` (after the caster's cast modifiers, stat 447) while the channel runs
+  (`CastService.ChannelAreas`), from where the caster stands and faces at each tick; an interrupt stops it. The
+  channel's end belongs to the completion alone, so it ticks once per interval strictly before it
+  (`CastService.ChannelTicks`): `Waves of Flame (Rank 1)` is a 5 s channel at 1 s and retail ticks it four times,
+  then completes at 5 s (the beach-to-Tortage demonologist capture, both full channels: begins fr9240 and fr9764,
+  four ticks each, completes fr9283 and fr9813). Each tick lands the area's effect spell whole. The completion
+  leaves those areas alone, and the single-target hit too unless the castable states one of its own: Waves of
+  Flame's castable states none, while `Grip of Death` (3047249) states three health hits beside its 5 m area
+  (`CombatService.StatesOwnHit`).
+  [V3: ChannelledAreaTests.TheChannelEnd_IsTheCompletionsAlone]
+
+  A cast's areas, instant and channelled, apply only when their own criteria hold (`CastService.AreasThatHold`),
+  and one effect stated twice is two alternatives: `Waves of Flame (Rank 4)` states its cone at 5 m under
+  operator 101 on `Ring of Fire` (4282304, not running) and at 8 m under operator 91 on it (running), and
+  `Petrifying Gaze` (4379678) states the same pair. A running-gate behind selector 18 reads the cast's target and
+  every other gate the caster: `Rebuke`'s second stage (4887864) is gated `18, 91 4882958, 91 4887864, Or` and
+  lands once the target carries either stage, as retail's does (Priest of Mitra create-to-level-5 capture, fr7021
+  then fr7216). For the caster a spell runs when it is on their buff bar or is a passive they know
+  (`PassiveSpells`: no cast, a 10 ms duration and no mana, the shape of 113 feat-taught spells). The rule does
+  not read the recast: 83 of the 113 state one, `Ring of Fire`'s 60 s among them.
+  Knowing a castable is not having it up: `Life of Set`'s 3770009 area needs `Storm Blood` (3074161, a 10 s buff)
+  not running, and the 4-hour Mitra prayers run only while their buff is.
+  [V3: ChannelledAreaTests.RingOfFire_PicksTheWiderCone] [V3: AreaCriteriaTests.Rebuke_SecondStage_ReadsTheTarget]
+  [V3: AreaCriteriaTests.LifeOfSet_NeedsStormBloodDown]
+
+  The channel interval takes the caster's cast modifiers (stat 447) as the cast time takes stat 294, and a known
+  passive's modifier rows reach the cast (`SpellModifierService`). `Ring of Fire` states one row per feat rank on
+  each stat, row n gated `93 HasFeat <rank n>, 103 HasNotFeat <rank n+1>, 4 And` on wire feats 1100600..1100604
+  (`SpellSpellStatModifierCriterion`), so only the trained rank's row applies: -0.1..-0.5 s off the interval and
+  -1..-5 s off the cast. A fully trained Rank 4 is a 5 s channel at 0.5 s, nine ticks, the most any captured
+  Rank 4 channel shows.
+  [V3: AreaCriteriaTests.RingOfFire_TheTrainedRanksRowAlone_Holds]
+- **Cones:** a `ConeFormula` area keeps only what is inside its arc in front of the source
+  (`CombatTargeting.SpellConeHalfAngleDegrees`). The arc is the element's key 213 and is not imported; 45 degrees
+  either side is what every `Waves of Flame` rank states (213 = 90), and a cone with another arc takes it too.
+  [V3: ChannelledAreaTests.TheCone_IsNinetyDegreesInFront]
 
 ### A cast is two s2c behaviour records, and the cooldown rule has two exemptions
 
@@ -1892,11 +2039,14 @@ A brand-new beach character is seeded its slave outfit in `CharacterCreationServ
 - **Clothing by sex** (`Character.Sex`): male = bare chest + Red Loincloth (legs, `StartingMaleLegsItem`); female =
   gown (chest) + matching bottom (legs), one of `StartingFemaleOutfits`. Garment colour is randomised per character
   in retail, so one representative set is picked at random per female character.
-- **Weapon by class** (main-hand-**left** slot 0x06, `StartingData.StartingWeapon`): Assassin → Marlin Spike,
-  Barbarian → Broken Oar (23246), Necromancer → Broken Bottle (0x33D0A0), Tempest of Set → Broken Bottle (215711,
-  the other bottle). **Per-class, not per-archetype** (Conqueror + Guardian are both Soldiers and do
-  not share a weapon). Coverage is only the classes the create dumps contain; the rest start unarmed. The Fleshy
-  Club (a level-2 char) is not a create-flow starter and is excluded.
+- **Weapon by class** (main-hand-**left** slot 0x06, `StartingData.StartingWeapon`), all twelve classes from their
+  create captures: Barbarian, Ranger, Guardian, Conqueror, Dark Templar, Bear Shaman and Herald of Xotli → Broken Oar
+  (23246); Priest of Mitra and Tempest of Set → Broken Bottle (215711); Necromancer and Demonologist → the other Broken
+  Bottle (0x33D0A0); Assassin → Marlin Spike. **Per-class, not per-archetype**: the Mage archetype splits between the
+  oar and a bottle, the Priest archetype likewise. Every class with two create captures shows the same item in both.
+  The assassin's is the one row not read off the hand-over: its only create capture stops 5 s after `IntroDone`,
+  before the grant, and the Marlin Spike comes from that character's next login. The Fleshy Club (a level-2 char) is
+  not a create-flow starter and is excluded. [V3: StartingKitTests.EachClassStartsWithItsCapturedWeapon]
 - **When each piece goes on.** The outfit and the manacles are worn from creation, so they show in the beach
   cutscene; retail equips them right after `CharCreationFinished`, before the beach teleport. The weapon is not:
   `StarterWeaponService` follows retail's beach sequence. On the beach cutscene's `IntroDone` the server sends
@@ -2090,6 +2240,14 @@ curve, it does not bypass the rest of the pipeline.
 practice — an unarmed swing's ability id, an NPC cast, any spell with no template row. A stated hit of 0 means "this spell says
 nothing", not "this spell does nothing".
 
+**A hit stated below one point is still a stated hit, of 1.** The rows are hundredths, so `Intense Heat` (1136581,
+Incinerate's splash) at `-42 .. -275` over levels 20-100 is 0.42 at level 5 and divides to 0. Read as "states
+nothing", it took the placeholder and a level-5 splash hit for 45 beside a 39-46 point `Fires of Gehenna (Rank 1)`.
+`StatedHit` decides "states a hit" from the stored sign, before the division. Retail lands the fraction itself
+(Incinerate (1)'s splash sends -20 and -27 hundredths); rounding up to 1 is a limit of this server's whole-point
+health pools, not something the client asks for.
+[V3: SpellStatedDamageTests.ASubPointStatedHit_IsOnePoint_NotThePlaceholder]
+
 **A periodic row is the DoT engine's**, and it is excluded from the instant path: the period is what separates two
 mechanics stated on one stat (`Daggamalt`'s 405 HP at once against its 67.5 HP every second), and **726** shipped
 spells state both — counting the ticks as instant magnitude would apply them at the moment the spell lands. The ticking half is `Spell.DotDelta` / `DotIntervalMs`.
@@ -2209,6 +2367,17 @@ disagree; the stored column stays wire so its captured provenance stays readable
 too hard — worse than an unconverted melee curve, which is bounded by the mob's level, because a DoT is a flat
 constant that ignores both level and pool: `Rend` at −54/1.5s would empty a level-1 player's 88-point pool in three
 ticks, and the corpus reaches −258,352 (`Chill (Rank 5)`).
+
+**An NPC's tick scales with the NPC's level.** One spell's ticks span two orders of magnitude across the corpus
+(`--report dot-damage`, every NPC tick by spell, caster level and victim level): Ripper Volley ticks −8 wire from a
+level-3 beach archer, −276 at level 10, −537 at 20 and −878 at 30; Rend −8 at level 1, −186 at 12, −333 at 20. The
+victim's level moves it far less. `Spell.DotDelta` is the tick the corpus caught most, which for both is the beach's,
+so spent flat it ticked every Ripper Volley for the floor of 1. `Spell.DotDeltaPerLevel` is the median
+`delta / casterLevel` over the ticks an NPC of level 5 or more landed on a player (the level 1-4 beach mobs sit far
+under the line, ~2.7 per level for Ripper Volley against ~26 above it), harvested by the `dot-effects` module, and
+`BuffTickService.NpcDotEffect` spends `rate × npcLevel` for an NPC's cast. The rate only rescales a spell that is
+already a DoT: it is measured from every health record naming the spell, which for a spell with an instant hit
+includes that hit. A player's DoT keeps its captured tick.
 
 **What that delta does at the other end: it is the only field that moves a health bar.** The client's apply is
 `StatDamageIIR_t` vtable slot 2, `FUN_008d5960`, and its whole stat write is one line —
@@ -2427,7 +2596,8 @@ whose level sits at very different distances from the player's. Attributed per t
 player's level alongside, two effects separate out that the buckets render as one apparent cliff:
 
 - a **level-gap penalty** - see below.
-- **ranged mobs deal ~0.2 of same-level melee** even at gap 0 - see below.
+- **beach archers (level 1-5) deal ~0.2 of same-level melee** even at gap 0; above the beach a ranged mob hits like
+  a melee one - see below.
 
 ### A shot is a different record from a swing
 
@@ -2496,39 +2666,37 @@ reach and wait. `WorldEntity.WindUpAttack` gives the same: while a mob or pet is
 running down without firing, so it swings as it arrives once `WorldState.NpcAttackInterval` has passed since it took
 the target or last swung, and a target stepping briefly out of reach does not restart the wait.
 
-### The level-gap penalty is a cliff, not a slope
+### The level-gap penalty is a slope that ends in a floor
 
-A mob well below the player barely scratches them, and the drop happens over **two levels**:
+A mob below the player hits for less, gradually at first and then hardly at all. `--report npc-hit-levels` takes
+the victim's level at the moment of each hit (a per-capture "player level" read from the end of a levelling capture
+scores every early fight several levels too wide) and compares each template's hits at a gap with the same template
+and level at gap 0 or below, levels 6-40:
 
-| gap (player level − mob level) | measured `x model` | evidence |
-|---|---|---|
-| 0–1 | 0.77 – 1.57 | 11 beach templates, 700+ hits |
-| 5 | 0.96, 0.99, 1.35 | 43 hits, 3 templates at level 75 |
-| **6** | **0.42** (11 hits), 0.76 (1) | template 15441 at level 74 |
-| 7 | 0.11, 0.13 | 14 hits, 15437/15441 at level 73 |
-| 8–10 | 0.10 – 0.14 | 26 hits, 15436/15441 at level 70–72 |
-| 20–21 | 0.11 | 9 hits, Striped Boar at level 59/60 |
-| 27+ | 0.03 – 0.11 | drifts slightly lower; one floor covers it |
+| gap (player level − mob level) | ≤ 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8+ |
+|---|---|---|---|---|---|---|---|---|---|
+| hit × the template's own gap-0 hit | 1 | 0.90 | 0.95 | 0.69 | 0.61 | 0.50 | 0.16 | 0.04 | 0.05 |
+| hits | | 727 | 281 | 418 | 530 | 286 | 131 | 54 | 186 |
 
-`CombatResolver.LevelGapPercent` reproduces that as `100 / 42 / 11` percent at gap `≤5 / 6 / ≥7`, and
+`CombatResolver.LevelGapPercent` reproduces that as `100 / 90 / 90 / 70 / 60 / 50 / 20 / 6` percent, and
 `ResolveNpcAttackDamage` takes the defender's level for it.
 
-The clincher is one template against one player: `Hired Bodyguard` (15441) versus the same level-80 necromancer
-deals 729 at level 70, 732 at 71, 938 at 73, 3125 at 74 and 7402 at 75. Ten-fold, across five of the attacker's
-own levels, with the defender, its gear and the attacker's template all held fixed. That is also what rules
-**armour** out — a level-normalised mitigation term cannot differ 8× over three levels of attacker — and the
-same fight carries the client's combat log, so the wire numbers are confirmed against 7–14 and 67–92 displayed.
+The high end measures the same slope once the level band (below) is in. Against one level-80 necromancer,
+`Hired Bodyguard` (15441) deals 729 at level 70, 732 at 71, 938 at 73, 3125 at 74 and 7402 at 75 - ten-fold
+across five of its own levels with the defender, its gear and the template held fixed, which is also what rules
+**armour** out. Over the 2.0× band those are 0.05-0.06 (gap 7+), 0.21 (gap 6) and 0.49 (gap 5), and the same
+fight carries the client's combat log, so the wire numbers are confirmed against 7–14 and 67–92 displayed.
+Gaps 20-21 (`Striped Boar`, level 59/60) land 0.11 × line, the same floor.
 
 **Measured, not recovered.** Retail decides this server-side and the client carries nothing to read: RDB
 1000516 has only `TWK_TargetPerLevelArmor` / `TWK_TargetPerLevelProtection` / `TWK_Consequence_XPGainDecayRate`,
-and it is undocumented publicly. The two plateaus are well sampled; the step between them rests on one
-template's 12 hits.
+and it is undocumented publicly.
 
-**The mirror case is deliberately not modelled.** A mob *above* the player measures 5.15 and 6.99 at gap −19,
-which points the right way but is one hit each — and a higher-level mob already hits harder through `level × 100`.
+**The mirror case is not modelled.** Mobs one to three levels *above* the player land 1.68-1.80 × line against
+1.40 at gap 0, which the level band already covers; the two single hits at gap −19 (5.15, 6.99) are not enough to
+amplify on.
 
-**The top of the level range sits ~3× above this table**, and ranged mobs a fifth below it. Both are independent
-of the gap, so neither is evidence against the curve — see below.
+**The full hit grows faster than the level**, and beach archers sit a fifth below it - see below.
 
 Still thin: caster NPCs above level ~10, and any capture pinning the player's own Critical Damage Rating.
 
@@ -2562,7 +2730,7 @@ the display value, a level-1 `Pillager` reads as "139× the model" instead of 1.
 `Gaud Guardsman` (23.97×) is a **city guard**: 304,944 health and `Normalset = 32`, exactly like
 `Tarantia City Guard`, `Poitain Guard` and every other town guard. It is not an ordinary combat NPC.
 
-### The top of the level range hits ~2.8× the line
+### The top of the level range hits ~2.8× the line, and the band below it climbs
 
 What survives the scrub is not a boss row. The client's own rank tag (`NpcStatCore.NpcType`) refutes the boss
 reading:
@@ -2580,22 +2748,33 @@ reading:
 the band hits like the "bosses" do, so the factor is about the band. The two that really are `MiniBoss`
 sit about 1.25× above the untitled ones — which is the size an elite premium would be, and is two templates.
 
-The comparison is clean rather than a gap artifact: **both bands sit where the gap penalty does nothing**
-(gap 0–2 up here, gap 5 at level 75), so only the base curve is in play.
+**The whole range follows a level band, not the line.** `--report npc-hit-levels`, every hit at gap 5 or less
+divided by the gap slope above:
 
-| attacker | level | `NpcType` | hits | `x model` |
+| levels | full hit × `level × 100` | hits |
+|---|---|---:|
+| 1-7 | ~1.0 (0.83 – 1.43) | 1,803 |
+| 9-21 | ~1.5 (1.20 – 1.81) | 8,000+ |
+| 22-30 | ~2.0 (1.78 – 2.14) | 2,128 |
+| 75 | 1.92 (0.96 at gap 5) | 78 |
+| 78-82 | 2.81 – 3.11 | ~290 |
+
+`CombatResolver.LevelBandPercent` interpolates `100 %` at level 7, `150 %` from 9 to 21, `200 %` from 30 to 77 and
+applies `280 %` from 78. The 9-21 and 30 anchors were tuned against every (mob level, victim level) bucket at levels
+6-40 with 10 or more hits, where they leave no overall bias; archetypes still spread about ±22 % around them.
+Levels 31-74 carry almost no captured hits and hold the value the 30 and 75 rows agree on. The level-75 templates
+sit at gap 5 against a level-80 player, so their 0.96-1.35 is the band at half, not the line:
+
+| attacker | level | `NpcType` | hits | `x line` |
 |---:|---:|---:|---:|---:|
 | `Hired Bodyguard` | 74 | 4 | 11 | 1.01 |
 | `Zingaran Operative` | 75 | 4 | 10 | 0.96 |
 | `Hired Bodyguard` | 75 | 4 | 19 | 0.99 |
 | `Zingaran Stockpiler` | 75 | 4 | 14 | 1.35 |
 
-So the per-level line holds to 75 and is 2.8× low from 78. `CombatResolver.TopBandPercent` applies 280 % on
-levels **78–80 only** — the untitled median (2.72–3.00 over 82 hits) rather than the median of all six, because
-under-hitting is the cheap direction to be wrong in.
-
-**76 and 77 keep the base line.** The corpus has no NPC→player hit at either, so the knee sits somewhere in
-(75, 78] and placing it would be inventing.
+The top factor is the untitled median (2.72–3.00 over 82 hits) rather than the median of all six, because
+under-hitting is the cheap direction to be wrong in. Level 77 has seven captured hits (2.76), too few to move the
+knee off 78.
 
 **Health does not replace level as the base.** An elite's pool is what makes it an elite, so
 `damage = k × the attacker's own max health` would explain "elites hit harder" with no archetype column at all.
@@ -2603,9 +2782,10 @@ Over the rows with ≥ 8 hits at |gap| ≤ 2 the two predictors are near-equival
 base of the damage model. The exact figures move as the corpus grows (the health spread reads 0.54–5.37 % over 25
 rows, median 2.06 %), so read them off a run rather than from here. `--report npc-damage` prints the head-to-head.
 
-### A mob that shoots deals a fifth of one that swings
+### A beach archer deals a fifth of a mob that swings
 
-Independent of the level gap, and visible at gap 0-1 where the per-level curve itself is verified. Measured by
+Only on the beach (levels 1-5); above it a mob that shoots hits like one that swings. Independent of the level
+gap, and visible at gap 0-1 where the per-level curve itself is verified. Measured by
 joining `--report npc-damage`'s BY ATTACKER rows to each attacker's **main-hand weapon class**
 (`Items.SearchCategory`, the client's own catalog value - never a name match):
 
@@ -2622,7 +2802,22 @@ joining `--report npc-damage`'s BY ATTACKER rows to each attacker's **main-hand 
 The factor is taken from the three **well-sampled** bow templates rather than the median of seven rows of wildly
 different weight: `Poacher Marksman` 8758 at 0.17 (31 hits), `Poacher Marksman` 13961 at 0.18 (18) and
 `Bat Pict Archer` 937 at 0.21 (70) - 119 hits, three templates, two zones, all at gap 0-1.
-`CombatResolver` uses **19 %**.
+`CombatResolver` uses **19 %**, up to level 5.
+
+Those three templates are all level 2-4, and the factor stops at the beach. `--report npc-hit-levels`, which takes
+the victim's level at the moment of each hit, puts bow-holding attackers against the same `level × 100` line:
+
+| levels | gap | templates | hits | median `x line` | melee, same band |
+|---|---|---:|---:|---:|---:|
+| 1-5 | ≤ 0 | 4 | 393 | **0.18** | 0.99 |
+| 6-20 | ≤ 0 | 17 | 256 | 1.96 | 1.54 |
+| 6-20 | 1-5 | 15 | 421 | 1.52 | 1.26 |
+| 21-40 | 1-5 | 5 | 226 | 1.88 | 1.64 |
+
+The first jungle archers sit on the melee line (`Panther Pict Archer` and `Red Hand Sentry` at level 6: 0.98 and
+0.59; `Bat Pict Hunter` 1.37-1.96 from level 11), so `CombatResolver.RangedPercentAt` returns 100 % from level 6.
+Applied at every level, the beach factor made every archer a 1-point hit: a level-10 shot is 190 wire, 1.9
+displayed, truncated to 1.
 
 Every melee class sits at ~1.0, which is what makes this a *ranged* factor rather than a per-weapon damage
 model. A weapon roll would not produce it: the bow's own catalog damage (819-5733) is **higher** than the 1h
@@ -2631,7 +2826,7 @@ edge's (505-2864) - the opposite of what is measured.
 `NpcWeapon.IsRanged` decides it from the spawn's `Pos 6` item, and `WorldEntity.RangedAttacker` carries it to the
 tick. All 258 captured bow placements are at `Pos 6` and none anywhere else, so the main hand alone decides.
 Crossbow (30018) and thrown (30019) count too - neither appears on an NPC in the corpus, but they are the same
-kind of weapon and the measurement is "a mob that shoots you deals a fifth", not "item class 30017 does".
+kind of weapon and the beach measurement is "a mob that shoots you deals a fifth", not "item class 30017 does".
 
 Applied to the mob's swing only, not to its spell: the factor is measured on `DamageResultIIR` hits, and it is the
 arrow that lands soft. And it cannot hold at the bottom of the range - a level-3 archer's fifth
@@ -2875,6 +3070,20 @@ So `BuffTickService.ApplyAreaEffect` owns the whole operation: `ApplySpellArea` 
 hit, and each of them then gets the effect itself — the `ApplySpell` carrier so the client draws the icon on
 the mob, plus a tracked `ActiveBuff` carrying its duration and DoT.
 
+**An area hit's number goes out ahead of the victim's vitals and death records**, through the damage funnel's
+`onDamaged` as a targeted cast's does, and it names the player as the caster even when the area radiates from an
+infected mob. Sent after the death records, the client was told a corpse took damage after its death pose, and the
+splashed mob stood at 0 health with its hostility gone; named after the emitting mob, it reads as a mob-on-mob hit.
+The same number goes to every other player who can see the victim (`WorldBroadcaster.BroadcastHitToOtherViewers`),
+for every spell and damage-over-time hit, not only area ones. Retail relays it: across the multi-player dumps a
+bystander receives other players' `StatDamageIIR` on NPCs (419 naming another character as caster in one demonologist
+dump), and the client applies its delta to the target's bar itself, so it is the bar as well as the number there.
+
+**A player in an area is a victim when the caster may fight them**, the same `MayFight` rule a targeted hit meets: a
+PvP zone or a minigame opponent, never a groupmate, and never the caster, even when the area radiates from a mob
+they infected. NPCs still need `Hostile`. This holds for the self-centred areas (`ApplySpellArea`, so a channelled
+`Waves of Flame` cone) and the ground blast alike. The effect record itself still lands only on NPCs.
+
 **The second job is worthless without a tick behind it.** `TickBuffExpiry`, `TickDots` and `TickAuras` all
 walk `Players`, so a buff sitting on a mob needs its own tick to expire it, bleed it or emit its areas.
 `TickNpcBuffs` is that half: it
@@ -2971,7 +3180,32 @@ elements' own **criteria** — the `[id][value][operator]` run every GameAction 
 ```
 
 The operator is `MustHavePassiveAbilityRunning` (91), whose operand is a **spell**, and each edge requires the
-rank below it. Read in the order the record stores them — highest rank first — and taking the first that passes,
+rank below it. A debuff ladder states the same gate with operator **94** behind the target selector 18: the
+Demonologist's `Incinerate` (carrier 1148652) climbs stacks 1-5 on the mob, each requiring the stack below. 94 is
+unnamed in the client; all 73 of its sightings in the spell-element criteria follow selector 18 and every one of
+its 38 values is a spell, so `CriteriaEvaluator.SpellRunningOperator` reads it as "the subject carries this spell".
+Unevaluated, every first cast went straight to stack 5.
+[V3: RankTableLadderTests.Incinerate_ClimbsOneStackPerCast]
+
+**94 is per caster; 91 is not.** Over the corpus timelines, a 94-gated rung landing ends the same player's other
+rung of its ladder on that target 1219 times and keeps it never, but ends another player's rung only 76 times and
+keeps it 1841 times; a 91-gated rung ends a rung from anyone else 2278 times against 1. So 94 reads "the subject
+carries this spell **from me**": a player with no Incinerate on a mob lands stack 1 beside another player's stack
+(Spicytruffle_mage-demonologist_login_level80_a fr54235, the other stack 5 up until fr54388). A ladder linked by 94
+(`RankLadders.IsPerCaster`) reads its gates from the caster's own rungs and ends only those. Two players on the
+*same* rung still share one entry, because a mob's `ActiveBuffs` is keyed by spell id.
+[V3: RankLadderCasterTests.AnotherCastersStack_StaysUp_AndMineStartsAtOne]
+
+The gates read what the subject carried **when the landing began** (`SpellChainWalk.RunningAtStart`), not what the
+walk has put there so far, and a rung that lands ends every other rung of its ladder (`RankLadders.RungsBeside`)
+that was up then, on a mob as on the player, so a mob at stack 5 carries one Incinerate and one splash aura rather
+than five. A rung the same walk has applied stays: `Weakened Protection` (3803427) lands 3803428 and then 3803449
+of one ladder, and retail lets 3803428 run its full 1 s (4490 of 4524 landings end 0.3 to 1.5 s later).
+[V3: RankLadderCasterTests.ARungThisWalkLanded_IsNotEndedByTheNext]
+A castable whose chain climbs a ladder its own effect spell is a rung of leaves that rung to the ladder:
+`Fires of Gehenna (Rank 1)` names `Incinerate (1)` as its effect and chains the ladder, and retail never sends a
+stray stack 1 beside the climb (xxx_mage-demo_login_play_beach-to-enter-tortage_city fr4783: end (2), apply (3)).
+[V3: RankLadderCasterTests.MyStack_ClimbsByOne_WithNoStrayFirstStack] Read in the order the record stores them — highest rank first — and taking the first that passes,
 the table is a **one-rank-per-proc upgrade ladder**: nothing running gives rank 1, rank 5 running gives rank 6.
 
 **The top edge ORs in itself, and nothing else in the table does.** That single asymmetry is what makes a

@@ -72,6 +72,14 @@ namespace Faolan.GameServer.Combat
 		public const float SwingHalfAngleDegrees = 50f;
 
 		/// <summary>
+		///     Half the arc of a spell's <c>ConeFormula</c> area. The arc is the element's own key 213 and is not
+		///     imported into <c>SpellAreaEffects</c>, so this is the one every Demonologist `Waves of Flame` rank
+		///     states (213 = 90, 212 = -45; <c>docs/rdb/spell-record-fields.md</c>). Cones with another arc (mount
+		///     sweeps state 60-140) take this one until the column exists.
+		/// </summary>
+		public const float SpellConeHalfAngleDegrees = 45f;
+
+		/// <summary>
 		///     Inside this distance the target is in contact with the attacker and the facing test does not apply.
 		/// </summary>
 		/// <remarks>

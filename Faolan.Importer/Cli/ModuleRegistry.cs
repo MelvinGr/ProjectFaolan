@@ -20,16 +20,19 @@ namespace Faolan.Importer.Cli
 	{
 		/// <remarks>
 		///     Registered in default-run order so a no-flag run sequences the same every time; the topological sort is
-		///     stable by this order. The RDB modules and mounts are opt-in (InDefaultSet is false).
+		///     stable by this order. The RDB modules are opt-in (InDefaultSet is false).
 		/// </remarks>
 		public static IReadOnlyList<IImportModule> All { get; } =
 		[
 			// --- capture modules ---
 			new ListingsModule(), new StockPhrasesModule(), new ItemsModule(), new ChatItemRefModule(), new QuestRewardItemModule(), new MapsModule(), new SpellsModule(), new StatDamageModule(), new SpellEffectsModule(), new AbilitiesModule(),
 			new StartingSpellsModule(),
-			new CharactersModule(), new ConversationsModule(), new CharacterStateModule(), new LearnedSpellsModule(), new ClassSpellsFromKnownModule(), new CharacterAbilitiesModule(), new CharacterQuestsModule(),
+			new CharactersModule(), new CharacterStateModule(), new LearnedSpellsModule(), new ClassSpellsFromKnownModule(), new CharacterAbilitiesModule(), new CharacterQuestsModule(),
 			new CharacterBankModule(), new CharacterSocketsModule(), new ShopsModule(), new NpcsModule(), new NpcPlacementsModule(), new NpcDispositionModule(), new NpcTypeAppearanceModule(), new NpcScriptEventsModule(), new NpcComboClassModule(), new NpcDeathBehaviorsModule(), new NpcAmbientAnimationsModule(), new NpcFollowPairsModule(), new NpcChatterModule(), new WorldObjectsModule(), new QuestPickupsModule(),
-			new WorldTeleportsModule(), new DestructiblesModule(), new MapLootModule(), new QuestsModule(), new QuestWiringModule(), new QuestRewardsModule(), new TravelWiringModule(), new MountsModule(), // opt-in
+			new WorldTeleportsModule(), new DestructiblesModule(), new MapLootModule(), new QuestsModule(), new QuestWiringModule(),
+			// After quest-wiring, whose goal targets its variant split reads, and registered here rather than only
+			// depending on it, so the dependency does not pull quest-wiring ahead of the modules it follows.
+			new ConversationsModule(), new QuestRewardsModule(), new TravelWiringModule(),
 			new PetsModule(), // opt-in
 			new ConsumableUsesModule(), // consumable on-use spells -> Items.OnUseSpell
 			new ClaimsModule(), // opt-in (account claims -> AccountClaim)
@@ -41,12 +44,13 @@ namespace Faolan.Importer.Cli
 			new StarterSpellLevelsModule(), // capture-sourced, and the create kit is a LIST, not a level query
 			// --- rdb modules (opt-in, require --rdb) ---
 			new RdbInventoryModule(), new RdbMorphsModule(), new RdbAppearanceModule(), new RdbSpellsModule(), new RdbLdbNamesModule(), new RdbAchievementsModule(), new RdbFactionsModule(), new RdbMovementModule(), new RdbLdbAbilitiesModule(), new RdbAbilitiesModule(), new RdbCombosModule(), new RdbFeatsModule(),
-			new RdbMapsModule(), new RdbNameFilterModule(), new RdbRespawnsModule(), new RdbQuestCatalogModule(), new RdbItemsModule(), new RdbItemStacksModule(), new RdbNpcSpawnsModule(), new RdbQuestTextModule(), new RdbDialogueTeleportsModule(), new RdbDialogueScriptsModule(), new RdbDialoguePlayerGatesModule(), new ConversationTradesModule(), new QuestSpentItemsModule(), new NpcQuestDropsModule(), new QuestChainsModule(), new NpcFillModule(), new RdbRegionsModule(), new ClassAttributeBaseModule(), new ClassComboScalingModule(), new RdbFatalitiesModule(),
+			new RdbMapsModule(), new RdbPlayfieldPvpModule(), new RdbNameFilterModule(), new RdbRespawnsModule(), new RespawnEffectsModule() /* capture-sourced; after rdb-respawns, whose rows it annotates */, new RdbQuestCatalogModule(), new RdbItemsModule(), new RdbItemStacksModule(), new RdbNpcSpawnsModule(), new RdbQuestTextModule(), new RdbDialogueTeleportsModule(), new RdbDialogueScriptsModule(), new RdbDialoguePlayerGatesModule(), new ConversationTradesModule(), new QuestSpentItemsModule(), new NpcQuestDropsModule(), new QuestChainsModule(), new NpcFillModule(), new RdbRegionsModule(), new ClassAttributeBaseModule(), new ClassComboScalingModule(), new RdbFatalitiesModule(),
 			// --- corrections that must outrank an rdb module ---
 			// Last on purpose: rdb-spells writes Spells.DurationMs unconditionally, so a capture-sourced duration for
 			// the rows its property run leaves empty has to be applied after it. Registration order is the topological
-			// sort's tie-break, so this placement is the ordering.
-			new BuffDurationsModule()
+			// sort's tie-break, so this placement is the ordering. pet-costs likewise outranks the summon point cost
+			// rdb-spells writes.
+			new BuffDurationsModule(), new PetCostsModule()
 		];
 
 		/// <summary>
@@ -66,7 +70,8 @@ namespace Faolan.Importer.Cli
 
 		/// <summary>
 		///     Expands a requested set with its transitive dependencies and returns it in dependency order,
-		///     dependencies before dependents. Registration order in <see cref="All" /> breaks ties, so runs are
+		///     dependencies before dependents, and each module after the planned modules it names in
+		///     <see cref="IImportModule.RunsAfter" />. Registration order in <see cref="All" /> breaks ties, so runs are
 		///     deterministic.
 		/// </summary>
 		public static IReadOnlyList<IImportModule> Plan(IEnumerable<IImportModule> requested)
@@ -107,6 +112,13 @@ namespace Faolan.Importer.Cli
 
 				foreach (var dep in m.DependsOn)
 					Visit(Find(dep)!);
+				foreach (var before in m.RunsAfter)
+				{
+					var other = Find(before) ?? throw new InvalidOperationException($"Module '{m.Name}' runs after unknown module '{before}'.");
+					if (wanted.Contains(other.Name))
+						Visit(other);
+				}
+
 				onStack.Remove(m.Name);
 				done.Add(m.Name);
 				ordered.Add(m);

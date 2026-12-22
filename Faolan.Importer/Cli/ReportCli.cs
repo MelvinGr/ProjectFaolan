@@ -131,6 +131,18 @@ namespace Faolan.Importer.Cli
 				await TerrainLos(ctx.Arg);
 				return 0;
 			}),
+			new("quest-playthrough", "Plays every quest headless through the server's quest engine on a scratch copy of the DB: granted, later objectives fired too early (nothing may land), then each objective's trigger fired in order to completion and the successor. Arg: quest ids (detail) or a .tsv path.", Needs.None, async ctx =>
+			{
+				return await QuestPlaythroughReport(ctx.Arg);
+			}),
+			new("quest-audit", "DB-only: can every quest step be taken from dialogue, is its offer gone once taken, can its turn-in come before its objectives, and can the world fire every objective. Arg: quest ids (detail) or a .tsv path.", Needs.None, async ctx =>
+			{
+				return await QuestAuditReport(ctx.Arg);
+			}),
+			new("quest-conformance", "Captures + DB: every dialogue screen retail showed against the one our server would serve at that quest state (extra/missing offers, wrong screens), and every scene retail started against the ones we send. Arg: a .tsv path.", Needs.Captures, async ctx =>
+			{
+				return await QuestConformance(ctx.Captures, ctx.Arg);
+			}),
 			new("quest-line-order", "does any SHIPPED column order the steps of a quest line? Scores each candidate against the lines whose captured JournalSequence is complete. DB-only, so it runs from a plain clone.", Needs.None, async ctx =>
 			{
 				await QuestLineOrder();
@@ -539,6 +551,8 @@ namespace Faolan.Importer.Cli
 				DailyKills(ctx.Captures);
 				return 0;
 			}),
+			new("fatality-rate", "retail's fatality rate per killing blow (combo finisher, plain swing, spell, someone else's), by killer level and level gap, against this server's roll over the same kills", Needs.Captures,
+				ctx => FatalityRate(ctx.CapturesDir)),
 			new("spell-damage-ratio", "every captured spell hit against what the spell's own template STATES, split by the TARGET - which is what the ~4.7x actually varies with. Same caster, same spell, same session: 2.53 to 8.02 across targets, and the spell's own roll within one.", Needs.Captures, async ctx =>
 			{
 				await SpellDamageRatio(ctx.Captures);
@@ -713,6 +727,16 @@ namespace Faolan.Importer.Cli
 				NpcDamageCensus(ctx.Captures);
 				return 0;
 			}),
+			new("dot-damage", "Every NPC spell tick by spell, caster level and victim level - how a captured damage-over-time delta scales with its caster (the evidence for BuffTickService's DoT scaling).", Needs.Captures, async ctx =>
+			{
+				DotDamage(ctx.Captures);
+				return 0;
+			}),
+			new("npc-hit-levels", "Every NPC hit on a player, melee/ranged and spell, by attacker template, attacker level and the victim's level at that moment - the evidence for the NPC damage curve's level-gap and ranged terms.", Needs.Captures, async ctx =>
+			{
+				NpcHitLevels(ctx.Captures);
+				return 0;
+			}),
 			new("npc-generic-stats", "", Needs.Captures, async ctx =>
 			{
 				NpcGenericStats(ctx.Captures);
@@ -756,6 +780,11 @@ namespace Faolan.Importer.Cli
 			new("chase-paths", "Corpus + baked terrain: does our chase path planner (NavGrid) route where retail's chasers routed, and walk straight where they did?", Needs.Captures, async ctx =>
 			{
 				ChasePaths(ctx.Captures);
+				return 0;
+			}),
+			new("terrain-spawns", "DB + baked terrain (--terrain-out to score a bake before installing it): per map, how many NPC spawns the walk surface stands where they are placed, and how many it boxes in.", Needs.None, async _ =>
+			{
+				await TerrainSpawns();
 				return 0;
 			}),
 			new("ranged-standoff", "", Needs.Captures, async ctx =>
@@ -893,6 +922,8 @@ namespace Faolan.Importer.Cli
 				RdbNames(RdbDir(), ctx.Arg);
 				return 0;
 			}),
+			new("cdn-prefetch", "Counts every on-demand RDB record (le.idx file 0xFF) against the content mirror's store; --report-arg fetch downloads the missing ones through the mirror. The store is the Cdn:Store setting.", Needs.None,
+				async ctx => await CdnPrefetch(RdbDir(), _options.Configuration[Keys.CdnStore]!, ctx.Arg)),
 			new("rdb-text-scan", "", Needs.Captures, async ctx =>
 			{
 				RdbTextScan(RdbDir(), ctx.Arg);
@@ -928,6 +959,7 @@ namespace Faolan.Importer.Cli
 				FeatEffectKinds(RdbDir(), ctx.Arg);
 				return 0;
 			}),
+			new("feat-ability-grants", "", Needs.Captures, async ctx => await FeatAbilityGrants(RdbDir())),
 			new("feat-record", "", Needs.Captures, async ctx =>
 			{
 				FeatRecord(RdbDir(), ctx.Arg);

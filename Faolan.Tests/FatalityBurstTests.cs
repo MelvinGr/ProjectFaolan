@@ -51,22 +51,15 @@ namespace Faolan.Tests
 			Assert.Equal(791221u, FatalityService.FatalityBuffB);
 		}
 
-		// The roll, from the client's own fatality groups (RDB 1010219): fatalitychance is a percent and its tiers map
-		// 1:1 onto minlevel - 1 -> 5%, 5 -> 10%, 30 -> 15%, 40/60 -> 20%, 80 -> 30% across the 58 groups / 205 real
-		// entries. A character rolls the best tier its level qualifies for.
-		[Theory]
-		[InlineData(1u, 5)]
-		[InlineData(4u, 5)]
-		[InlineData(5u, 10)]
-		[InlineData(29u, 10)]
-		[InlineData(30u, 15)]
-		[InlineData(40u, 20)]
-		[InlineData(60u, 20)]
-		[InlineData(79u, 20)]
-		[InlineData(80u, 30)]
-		public void FatalityChance_FollowsTheClientTiers(uint level, int expected)
+		// The roll is the rate retail shows per kind of killing blow, flat over killer level and level gap
+		// (`--report fatality-rate`): 213 of 1,444 finisher kills (14.8%) and 127 of 476 spell kills (26.7%). RDB
+		// 1010219's level-tiered fatalitychance (5% at level 1, 10% at 5, ... 30% at 80) is not the roll: retail fires
+		// at 15% straight through the 5% and 10% tiers.
+		[Fact]
+		public void FatalityChance_IsTheRetailRatePerKillingBlow()
 		{
-			Assert.Equal(expected, FatalityService.FatalityChancePercent(level));
+			Assert.Equal(15, FatalityService.MeleeChancePercent);
+			Assert.Equal(27, FatalityService.SpellChancePercent);
 		}
 
 		// A Fatality row's 53051 elements are a candidate registry, not a "when this lands, also run X" list, so the
@@ -86,7 +79,7 @@ namespace Faolan.Tests
 			var outbound = new RecordingSelfBuffs();
 			var service = new FatalityService(NullLogger.Instance, outbound, new SpellEffectService(null!, outbound, NullLogger.Instance));
 			var client = new RecordingNetworkClient(0x01000001);
-			client.Session.Character.Level = 80; // the 30% tier, so 200 rolls miss with probability ~1e-31
+			client.Session.Character.Level = 80; // 200 rolls at 27% all miss with probability ~1e-27
 			var victim = new WorldEntity(0x01400001, 4010, false, "Scavenger Lackey", null!);
 
 			for (var i = 0; i < 200; i++)

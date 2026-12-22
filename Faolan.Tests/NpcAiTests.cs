@@ -673,7 +673,7 @@ namespace Faolan.Tests
 		// (level * 100) while every live pool is the /100 display value, so reading it at the wrong scale has a level-1
 		// mob swinging 100 into a 63-point pool and a level-3 swinging 300 into a level-1 player's 88, killing on
 		// contact. The monotonic-and-floored test above is true on either scale and cannot see it; this pins the ratio
-		// instead, which is what retail actually measures (~1.5% of a same-level pool per hit).
+		// instead, which is what retail actually measures (a few percent of a same-level pool per hit).
 		[Fact]
 		public void ResolveNpcAttackDamage_IsASmallFractionOfASameLevelPool_NotWireUnits()
 		{
@@ -685,91 +685,106 @@ namespace Faolan.Tests
 				var pool = CombatResolver.NpcMaxHealthForLevel(level);
 
 				// A same-level fight lasts tens of hits, not one. On the wire scale every one of these is >= 100% and
-				// the whole range fails, which is the regression this exists to catch.
-				Assert.InRange(swing * 100.0 / pool, 0.5, 5.0);
+				// the whole range fails, which is the regression this exists to catch. The ceiling is retail's own:
+				// level-10 mobs at gap 0-2 land 3.3-8.7% of a same-level pool a hit (`--report npc-damage`, hit%hp).
+				Assert.InRange(swing * 100.0 / pool, 0.5, 10.0);
 			}
 		}
 
-		// The level-gap penalty, pinned to the measurement it was built from rather than to its own constants.
-		// Each row is (mob level, player level, the measured `x model` band from `--report npc-damage`'s by attacker
-		// section) - so if the table is ever retuned, this fails against retail, not against a copy of the code.
-		//
-		// The gap-6 row is the loose one on purpose: it is one template's 11 hits at 0.42, with a single 0.76 sighting
-		// from an above-curve archetype beside it.
+		// The level-gap penalty against a player well above the mob, pinned to retail's measured hits over the per-level
+		// line (`--report npc-hit-levels`, `x line`) rather than to the model's own constants - so if the table is ever
+		// retuned, this fails against retail, not against a copy of the code.
 		[Theory]
-		// Same-level and near-level: full damage. 11 beach templates measure 0.77-1.57 at gap 0-1.
-		[InlineData(1u, 1u, 0.9, 1.1)]
-		[InlineData(5u, 6u, 0.9, 1.1)]
-		// Gap 5: three templates at level 75 against a level-80 player measure 0.96 / 0.99 / 1.35 - still full.
-		[InlineData(75u, 80u, 0.9, 1.1)]
-		// Gap 6: the one step. Templates 15441 / 15434 at level 74 measure 0.42 (11 hits) and 0.76 (1 hit).
-		[InlineData(74u, 80u, 0.35, 0.8)]
+		// The beach: ~1.0 at gap 0.
+		[InlineData(1u, 1u, 0.8, 1.2)]
+		// Gap 5: three templates at level 75 against a level-80 player measure 0.96 / 0.99 - the 2.0x band at half.
+		[InlineData(75u, 80u, 0.85, 1.15)]
+		// Gap 6: template 15441 at level 74, 0.42 over 11 hits.
+		[InlineData(74u, 80u, 0.3, 0.55)]
 		// Gap 7 through 21: the floor. 0.10-0.14 over 39 hits and six templates.
 		[InlineData(73u, 80u, 0.08, 0.16)]
 		[InlineData(70u, 80u, 0.08, 0.16)]
 		[InlineData(59u, 80u, 0.08, 0.16)]
-		// A mob above the player is deliberately un-penalised (two single-hit rows are not enough to amplify on).
-		[InlineData(42u, 23u, 0.9, 1.1)]
 		public void ResolveNpcAttackDamage_ReproducesTheMeasuredLevelGapCurve(uint npcLevel, uint playerLevel, double low, double high)
 		{
-			// The measured ratio is over `level * 100` in wire units; the resolver answers in display units, so the
-			// comparison is against the same curve in display units.
-			var unpenalised = CombatResolver.ResolveNpcAttackDamage(npcLevel, npcLevel);
-			var actual = CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel);
+			var line = CombatResolver.NpcAttackDamagePerLevel * npcLevel;
+			var actual = CombatResolver.NpcAttackDamageWire(npcLevel, playerLevel);
 
-			Assert.InRange((double)actual / unpenalised, low, high);
+			Assert.InRange(actual / (double)line, low, high);
 		}
 
-		// The per-level line breaks at the top of the range. Pinned to the measurement rather than to the
-		// constant, in the same style as the gap table above: each row is a level and the `x model` band
-		// `--report npc-damage` measures for the attackers at it, scored against the same unpenalised curve the
-		// report scores against (`level * 100`), so retuning the model fails this against retail.
-		//
-		// The rows at 78-80 include `Wharf Rat Thug` / `Boros` / `Ravenous Crocodile Follower`, all `NpcType = 4`
-		// (no nameplate rank at all) - which is what says the factor is the band and not a boss multiplier.
+		// The gap is a slope, not a cliff at 5: each template against itself at gap 0, levels 6-40, measures 0.90 at
+		// gap 1, 0.69 at 3, 0.50 at 5, 0.16 at 6 and 0.04-0.05 from 7 (`--report npc-hit-levels`).
 		[Theory]
-		// Below the knee: the line holds. Level 74-75 measure 0.96-1.35 over 54 hits, four templates.
-		[InlineData(74u, 0.9, 1.4)]
-		[InlineData(75u, 0.9, 1.4)]
-		// 76 and 77 have no captured hits, so they deliberately keep the lower line - the knee is somewhere in
-		// (75, 78] and placing it would be inventing. This row pins that choice, not a measurement.
-		[InlineData(76u, 0.9, 1.4)]
-		[InlineData(77u, 0.9, 1.4)]
-		// The band: 2.72 / 2.74 / 2.80 / 3.00 over 82 untitled hits, and 3.41 / 3.53 for the two MiniBoss rows.
-		[InlineData(78u, 2.5, 3.6)]
-		[InlineData(79u, 2.5, 3.6)]
-		[InlineData(80u, 2.5, 3.6)]
-		public void ANpcAtTheTopOfTheRange_HitsAboutThreeTimesThePerLevelLine(uint npcLevel, double low, double high)
+		[InlineData(12u, 13u, 0.8, 1.0)]
+		[InlineData(12u, 15u, 0.6, 0.8)]
+		[InlineData(12u, 17u, 0.4, 0.6)]
+		[InlineData(12u, 18u, 0.1, 0.3)]
+		[InlineData(12u, 19u, 0.02, 0.1)]
+		// A mob above the player is not amplified (gaps -1 to -3 sit at 1.7-1.8 x line, the band already).
+		[InlineData(42u, 23u, 0.95, 1.05)]
+		public void TheLevelGap_IsASlope(uint npcLevel, uint playerLevel, double low, double high)
 		{
-			// The line itself, in the report's own terms: level x NpcAttackDamagePerLevel, unpenalised. Compared in wire
-			// units on both sides, which is the report's own scale - NpcAttackDamageWire is the entry point it scores
-			// against, and taking the display value here would divide one side and not the other.
+			var full = CombatResolver.NpcAttackDamageWire(npcLevel, npcLevel);
+			var actual = CombatResolver.NpcAttackDamageWire(npcLevel, playerLevel);
+
+			Assert.InRange(actual / (double)full, low, high);
+		}
+
+		// The full hit grows faster than the level above the beach. Each row is a level and the full-hit `x line` band
+		// `--report npc-hit-levels` measures there (hits at gap 1-5 divided by the gap slope): ~1.0 on the beach, 1.2-1.8
+		// (fitted to 1.5 across every bucket) at 9-21, 1.8-2.1 at 22-30, 1.92 at 75, and 2.8-3.1 from 78. The rows at 78-80 include `Wharf Rat
+		// Thug` / `Boros` / `Ravenous Crocodile Follower`, all untitled, which is what says the top factor is the band
+		// and not a boss multiplier.
+		[Theory]
+		[InlineData(3u, 0.8, 1.2)]
+		[InlineData(10u, 1.3, 1.7)]
+		[InlineData(15u, 1.3, 1.7)]
+		[InlineData(20u, 1.3, 1.8)]
+		[InlineData(25u, 1.7, 2.2)]
+		[InlineData(30u, 1.8, 2.2)]
+		[InlineData(75u, 1.8, 2.2)]
+		[InlineData(78u, 2.5, 3.6)]
+		[InlineData(80u, 2.5, 3.6)]
+		public void TheFullHit_FollowsTheMeasuredLevelBand(uint npcLevel, double low, double high)
+		{
 			var line = CombatResolver.NpcAttackDamagePerLevel * npcLevel;
 			var actual = CombatResolver.NpcAttackDamageWire(npcLevel, npcLevel);
 
 			Assert.InRange(actual / (double)line, low, high);
 		}
 
-		// A mob that shoots deals about a fifth of what one that swings does, and the factor is independent of
-		// the level gap. Pinned to the three well-sampled bow templates (`Poacher Marksman` 8758 at 0.17 over 31
-		// hits, 13961 at 0.18 over 18, `Bat Pict Archer` 937 at 0.21 over 70 - all at gap 0-1, where the per-level
-		// curve itself is verified).
+		// A beach archer deals about a fifth of what a melee mob of the same level does. Pinned to the three
+		// well-sampled bow templates (`Poacher Marksman` 8758 at 0.17 over 31 hits, 13961 at 0.18 over 18, `Bat Pict
+		// Archer` 937 at 0.21 over 70 - all level 2-4, at gap 0-1). The ratio is asserted on the wire curve: in display
+		// units the floor of 1 swallows it.
 		[Theory]
-		[InlineData(20u, 20u)]
-		[InlineData(40u, 40u)]
-		[InlineData(80u, 80u)]
-		[InlineData(75u, 80u)] // and it composes with the level gap rather than replacing it
-		public void ARangedMob_DealsAboutAFifthOfAMeleeOneOfTheSameLevel(uint npcLevel, uint playerLevel)
+		[InlineData(2u)]
+		[InlineData(3u)]
+		[InlineData(5u)]
+		public void ABeachArcher_DealsAboutAFifthOfAMeleeMob(uint level)
 		{
-			var melee = CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel);
-			var ranged = CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel, true);
+			var melee = CombatResolver.NpcAttackDamageWire(level, level);
+			var ranged = CombatResolver.NpcAttackDamageWire(level, level, true);
 
 			Assert.InRange((double)ranged / melee, 0.15, 0.25);
 		}
 
-		// The ratio cannot hold at the bottom of the range, and that is the floor doing its job rather than the
-		// factor failing: a level-3 archer's fifth is 0.57 of a display point, and a hit that lands for 0 reads as a
-		// miss. So the low levels are asserted as "still lands, still softer than a swing" instead.
+		// Above the beach an archer hits like a swing (`--report npc-hit-levels`: 1.5-2.0x the line at levels 6-40,
+		// where melee is 1.3-1.8x). The beach factor applied everywhere made every archer a 1-point hit.
+		[Theory]
+		[InlineData(6u, 6u)]
+		[InlineData(10u, 12u)]
+		[InlineData(20u, 20u)]
+		[InlineData(80u, 80u)]
+		[InlineData(75u, 80u)] // and it composes with the level gap rather than replacing it
+		public void AnArcherAboveTheBeach_HitsLikeAMeleeMob(uint npcLevel, uint playerLevel)
+		{
+			Assert.Equal(CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel), CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel, true));
+		}
+
+		// A low-level archer still lands: a level-3 archer's fifth is 0.57 of a display point, and a hit that lands
+		// for 0 reads as a miss.
 		[Theory]
 		[InlineData(1u)]
 		[InlineData(2u)]

@@ -293,9 +293,6 @@ namespace Faolan.GameServer.World
 				// Cache the worn-gear natural mana/stamina regen added onto the base regen tick.
 				NaturalManaRegen = (uint)Math.Max(0, statBonuses?.GetValueOrDefault(CharacterStatId.NaturalManaRegen) ?? 0),
 				NaturalStaminaRegen = (uint)Math.Max(0, statBonuses?.GetValueOrDefault(CharacterStatId.NaturalStaminaRegen) ?? 0),
-				// Seed the live drawn weapon set from the persisted value so a mid-session swap starts from the set the
-				// character last had out; the statBonuses above were aggregated for that same set.
-				ActiveWeaponSet = character.ActiveWeaponSet,
 				// Keep the gear bonuses themselves, not just their sum into the fields above: they are the baseline a
 				// buff's stat delta is added to, and removed from, by BuffStatEffects.
 				GearBonuses = statBonuses ?? new Dictionary<CharacterStatId, int>(),
@@ -812,21 +809,42 @@ namespace Faolan.GameServer.World
 						case WorldTickEffectType.NpcCastAttackBegin:
 						{
 							if (NpcAutoAttackEnabled)
-								await _npcCombat.BeginCastAttack(effect.Entity, effect.Target!);
+								await _npcCombat.BeginCastAttack(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
 							break;
 						}
 
 						case WorldTickEffectType.NpcCastAttackComplete:
 						{
 							if (NpcAutoAttackEnabled)
-								await _npcCombat.CompleteCastAttack(effect.Entity, effect.Target!);
+								await _npcCombat.CompleteCastAttack(effect.Entity, effect.Target!, CastVictimsInReach(effect.Entity));
+							break;
+						}
+
+						case WorldTickEffectType.NpcExecutionStrike:
+						{
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.StrikeExecution(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
+							break;
+						}
+
+						case WorldTickEffectType.NpcExecutionLapsed:
+						{
+							// Not gated on NpcAutoAttackEnabled: the mark went out, and only its end takes it off.
+							await NpcCombatService.LapseExecution(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
+							break;
+						}
+
+						case WorldTickEffectType.NpcAuraPulse:
+						{
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.PulseAura(effect.Entity, CastVictimsInReach(effect.Entity));
 							break;
 						}
 
 						case WorldTickEffectType.NpcCastAttackAbort:
 						{
 							// Not gated on NpcAutoAttackEnabled: a begin already went out, and only the abort closes it.
-							await _npcCombat.AbortCastAttack(effect.Entity, effect.Target!);
+							await _npcCombat.AbortCastAttack(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
 							break;
 						}
 
@@ -834,6 +852,14 @@ namespace Faolan.GameServer.World
 						{
 							if (NpcAutoAttackEnabled)
 								await _output.SummonMinions(effect.Entity, effect.Target!);
+							break;
+						}
+
+						case WorldTickEffectType.BossScriptSteps:
+						{
+							// Not gated on NpcAutoAttackEnabled: a reset or a death must still be carried out.
+							while (effect.Entity.BossSteps.TryDequeue(out var step))
+								await _output.RunBossStep(effect.Entity, step);
 							break;
 						}
 
@@ -872,7 +898,7 @@ namespace Faolan.GameServer.World
 							{
 								await _output.BroadcastNpcCombatMode(effect.Entity, effect.Type == WorldTickEffectType.NpcEnterCombat);
 								// On engage, also push the aggro so the threat is visible; on disengage, release it.
-								if (effect is { Type: WorldTickEffectType.NpcEnterCombat, Target: not null })
+								if (effect is { Type: WorldTickEffectType.NpcEnterCombat, Target.IsPlayer: true })
 									await _output.BroadcastNpcAggro(effect.Entity, effect.Target);
 								else if (effect is { Type: WorldTickEffectType.NpcExitCombat, Target: not null })
 									await _output.ReleaseNpcAggro(effect.Entity, effect.Target);
@@ -1020,6 +1046,13 @@ namespace Faolan.GameServer.World
 				await _playerDeaths.DiscoverNearbyRespawnPoints(zone);
 				await TickAreaBanners(zone);
 
+				if (zone.WorldBoss is { } worldBoss)
+					while (worldBoss.Steps.TryDequeue(out var step))
+						await _output.RunWorldBossStep(zone, worldBoss, step);
+
+				foreach (var (spawn, boss) in zone.DeathSpawns.Advance(dt))
+					await _output.SpawnDueDeathSpawn(zone, spawn, boss);
+
 				if (clocks.Regen.Advance(dt, out var regenElapsed))
 					await RegenerateConnectedPlayers(zone, regenElapsed);
 
@@ -1139,6 +1172,25 @@ namespace Faolan.GameServer.World
 			public TickAccumulator InterestSweep { get; } = new TickAccumulator(InterestSweepIntervalSeconds);
 			public TickAccumulator AmbientMaintain { get; } = new TickAccumulator(AmbientMaintainIntervalSeconds);
 			public TickMetrics Metrics { get; } = new TickMetrics(1.0 / BaseTickSeconds);
+		}
+
+		/// <summary>
+		///     Whom a landing cast may strike: the players near the caster, and the performers of the ritual that brought
+		///     it in (<see cref="WorldEntity.RitualFor" />). <see cref="NpcCombatService.Victims" /> picks from these.
+		/// </summary>
+		private List<WorldEntity> CastVictimsInReach(WorldEntity caster)
+		{
+			var zone = World.ZoneForEntity(caster);
+			var players = NearbyPlayers(caster);
+			return zone.WorldBoss?.Boss == caster.Handle
+				? players.Concat(zone.Entities.Where(e => e.RitualFor == caster.Handle)).ToList()
+				: players;
+		}
+
+		/// <summary>The players within <see cref="PlayerInterestRange" /> of an entity: who may be shown what it does.</summary>
+		private List<WorldEntity> NearbyPlayers(WorldEntity entity)
+		{
+			return World.ZoneForEntity(entity).PlayersInRange(entity.Position, PlayerInterestRange).ToList();
 		}
 	}
 }

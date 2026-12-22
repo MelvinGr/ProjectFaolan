@@ -45,6 +45,53 @@ namespace Faolan.Importer.Extractors
 		// budget - refinement is monotone (classes only ever split), so it cannot oscillate.
 		private const int MaxRefinementRounds = 32;
 
+		/// <summary>
+		///     Whether <paramref name="candidate" /> is the better greeting for a root slot that <paramref name="current" />
+		///     holds: it is one well-formed screen where the current one is not, or, both being well-formed or both not,
+		///     it offers every option the current one does and more.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         One root per (NPC, trigger, gate, repeat, map) is all the graph keeps, and retail's greeting at one gate
+		///         is not one menu: it offers what the player's level and progress allow, so captures taken at different
+		///         points show different subsets. The runtime trims a menu to the player (spent offers, withdrawn options,
+		///         offers above their level), so the fullest menu is the one that serves every state: Mayur the Meat
+		///         Merchant's ungated greeting carries the "Something of a Delicacy" path (9940, granting 12865) and
+		///         Tetkafri's the "[THE RAIDED TOMB]" offer (16381), each in a level 30-33 Khemi capture, beside captures of
+		///         the same slot without them.
+		///     </para>
+		///     <para>
+		///         Well-formed is an NPC line (<c>50002:</c>) first and no second line after the options: a key that opens
+		///         on an option, or chains several screens, is a harvest of something other than one greeting (Mayur's
+		///         stored <c>50001:0,50002:20824</c>). Neither rule replaces an equal or overlapping menu, so a greeting
+		///         whose line rotates over the same menu keeps the first.
+		///     </para>
+		/// </remarks>
+		internal static bool IsFullerRoot(string candidate, string current)
+		{
+			var formed = WellFormedScreen(candidate);
+			if (formed != WellFormedScreen(current))
+				return formed;
+
+			var options = OptionsOf(candidate);
+			return options.IsProperSupersetOf(OptionsOf(current));
+
+			static HashSet<string> OptionsOf(string key)
+			{
+				return [.. key.Split(',').Where(p => p.StartsWith(OptionPrefix, StringComparison.Ordinal))];
+			}
+
+			static bool WellFormedScreen(string key)
+			{
+				var parts = key.Split(',');
+				return parts[0].StartsWith(LinePrefix, StringComparison.Ordinal) &&
+				       !parts.SkipWhile(p => p.StartsWith(LinePrefix, StringComparison.Ordinal)).Any(p => p.StartsWith(LinePrefix, StringComparison.Ordinal));
+			}
+		}
+
+		private const string LinePrefix = "50002:";
+		private const string OptionPrefix = "50001:";
+
 		public static Graph Fold(IReadOnlyList<Harvested> harvested)
 		{
 			ArgumentNullException.ThrowIfNull(harvested);
@@ -104,6 +151,7 @@ namespace Faolan.Importer.Extractors
 			// --- 4. edges and entries ----------------------------------------------------------------------------
 			var edges = new Dictionary<(uint From, uint Option, uint? Quest, QuestState? State), Edge>();
 			var entries = new Dictionary<(uint, ConversationTrigger, uint?, uint?, QuestState?, bool?, uint?), Entry>();
+			var keyOfNode = nodes.ToDictionary(n => n.Id, n => n.ContentKey);
 
 			foreach (var h in walks)
 			{
@@ -113,10 +161,19 @@ namespace Faolan.Importer.Extractors
 					var trigger = TriggerOf(h.Walk);
 					var key = (h.Walk.NpcTemplateId!.Value, trigger, h.Walk.TriggerWorldObjectId, h.Walk.ConditionQuestId, h.Walk.ConditionQuestState, h.Walk.RequiresRepeatGreeting,
 						h.Walk.MapId);
-					if (!entries.TryAdd(key, new Entry(h.Walk.NpcName, h.Walk.NpcTemplateId.Value, trigger, h.Walk.TriggerWorldObjectId, h.Walk.ConditionQuestId, h.Walk.ConditionQuestState,
-							h.Walk.RequiresRepeatGreeting, toId, h.Walk.MapId))
-						&& entries[key].NodeId != toId)
-						report.Add($"{h.Walk.NpcName}: two different screens open the same {trigger} root under the same gate - kept the first");
+					var entry = new Entry(h.Walk.NpcName, h.Walk.NpcTemplateId.Value, trigger, h.Walk.TriggerWorldObjectId, h.Walk.ConditionQuestId, h.Walk.ConditionQuestState,
+						h.Walk.RequiresRepeatGreeting, toId, h.Walk.MapId);
+					if (!entries.TryAdd(key, entry) && entries[key].NodeId != toId)
+					{
+						var kept = keyOfNode[entries[key].NodeId];
+						if (IsFullerRoot(contentKeys[h], kept))
+						{
+							entries[key] = entry;
+							report.Add($"{h.Walk.NpcName}: two different screens open the same {trigger} root under the same gate - kept the fuller {contentKeys[h]} over {kept}");
+						}
+						else
+							report.Add($"{h.Walk.NpcName}: two different screens open the same {trigger} root under the same gate - kept the first");
+					}
 
 					continue;
 				}

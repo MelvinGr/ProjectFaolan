@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.GameServer.Quest;
 using Xunit;
@@ -43,6 +44,18 @@ namespace Faolan.Tests
 		public void AnUntouchedLineAtThePlayersLevel_LightsSilver()
 		{
 			Assert.True(QuestMarkerResolver.LightsSilver([Quest(10925, UnstartedLine, 20)], new HashSet<uint>(), 20));
+		}
+
+		// A template stands on several maps, and a goal pins the one it sends the player to: Mithrelle 9164 is the
+		// "Talk to Mithrelle" target of line 379 on maps 4557 and 4562, which says nothing about her at the Tortage
+		// volcano (4015). A goal with no map is not pinned anywhere, so it still counts.
+		[Fact]
+		public void AGoalPinnedOnAnotherMap_DoesNotRunThroughThisOne()
+		{
+			QuestGoalTarget[] targets = [new(10820, 4557), new(10827, 4562), new(10840, null)];
+
+			Assert.Equal([10840u], QuestMarkerResolver.TargetingQuestsHere(targets, 4015));
+			Assert.Equal([10820u, 10840u], QuestMarkerResolver.TargetingQuestsHere(targets, 4557));
 		}
 
 		// The condition that is easiest to miss: it is the line, not the quest. Casilda is the target of

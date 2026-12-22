@@ -131,7 +131,7 @@ namespace Faolan.GameServer.CreateFlow
 				AcgHash.ForWire(template, held.Template.Hash), held.Template.Key)));
 
 			var justBound = await _equipment.PersistEquip(client, slot, template, held.Slot);
-			await _buffs.RefreshGearBonuses(client);
+			await _buffs.RefreshStatBonuses(client);
 			await WorldEntryService.Send0X201CEntry(client, GameEndpoints.LoginWorld201CSenderEndpoint, client.Endpoint(RpcInterfaces.GameCharInterfaceType), 0x00000065, (uint)slot,
 				0x00160000u + ((uint)Environment.TickCount & 0xFFFF));
 			if (justBound != null)

@@ -98,7 +98,9 @@ derived public key, and the server half recovers the exact `username|challenge|p
   remember to configure a static key before the first login.
 - Static-initializer order still matters within the class: `N` and `G` must initialize before anything calls
   `ModPow`, or it sees `N = 0` and throws. Nothing derived from them is a field initializer for that reason.
-- Patch tooling: the launcher's `--patch-login` (`Faolan.ClientLauncher/ClientExePatcher.cs`).
+- Patch tooling: the key slot and its edit are `Faolan.Core/Crypt/ClientLoginKeySlot.cs`, used by the developer
+  launcher's `--patch-login` (`Faolan.ClientLauncher/ClientExePatcher.cs`) and by `PlayFaolan.exe` with a login key
+  ([play-faolan.md](../tooling/play-faolan.md)).
 
 ## See also
 

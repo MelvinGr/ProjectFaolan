@@ -28,10 +28,10 @@ namespace Faolan.Core.Database.Tables
 		// runtime state - reading it as state disqualifies the whole appearance table for Turach (template 951),
 		// Kincaid (7371) and Valkyrie Skalla (22982), spawning them bald. Three things say so:
 		//
-		//   * it is a dense ordinal - the carrying entries are a contiguous prefix of the table and their values are a
-		//     permutation of 1..N. Runtime state accrued in play would be scattered and arbitrary.
-		//     Not sorted, though: Turach's run is 1/2/3 but Kincaid's is 3/1/2/4, so it does not ordinal the
-		//     table's own position - it orders something else.
+		//   * it is a dense ordinal - the carrying entries' values are a permutation of 1..N. Runtime state accrued
+		//     in play would be arbitrary. Not sorted, though, and not always a prefix: Turach's run is 1/2/3,
+		//     Kincaid's 3/1/2/4, and Reave Ox-Heart's table runs 4/0/3/2/1, so it does not ordinal the table's own
+		//     position - it orders something else.
 		//   * every entry that carries it is a `*texscript_*` morph - a texture script, never a face/body slider or
 		//     a hair mesh (9 of 26,930 shipped rows, all texscripts). Runtime state would not confine itself to one
 		//     kind of entry.

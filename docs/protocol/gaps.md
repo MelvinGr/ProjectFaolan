@@ -54,6 +54,13 @@ attribute a Dexterity-class weapon scales with, Strength from worn gear beyond t
 and anything above level 19. Open work tracked in #84.
 `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
 
+### A barbarian stance that ends without a press
+Retail ends and re-applies a barbarian's stance buff with no press, near a `Mount` stat record of 0, and leaves
+`CombatFlags` at 8 when it does (`docs/subsystems/player-actions.md`, *The barbarian stances*). What triggers it is not
+identified, and this server never ends a stance that way. Leaving a stance by a press is also taken to end its
+running proc buffs, as a switch does, but no capture has a rank running when a stance is left without a switch.
+`[V0: the trigger for retail's pressless stance end and re-apply (Captchabarb_rogue-barbarian_login_level29-30 fr4163, fr4287-4299), and whether leaving a stance ends its running ranks]`
+
 ### What a quest pays in XP and cash
 Completing a quest awards nothing on our server, and the payout cannot be measured here.
 
@@ -326,6 +333,28 @@ a `cTeam` are five fields, not one blob: `[u32 lootMode][u8 useNeedGreed][u8 fla
 has `TeamSetMasterLooter(const ID32&)` / `DispatchTeamMasterLooterChanged` for company, but every captured roster
 carries `(0, 0)`, so nothing observed distinguishes it from two more zero words; the second flag has no c2s
 counterpart at all. A capture of a group that sets a master looter closes both at once.
+
+### Group loot: every mode but free-for-all need/greed
+The corpus holds group loot under one rule set only: free-for-all with need-before-greed, threshold 2 (every
+captured `TeamSetLootOption` is `00000000 01 00000002`). That flow is decoded and byte-exact
+([group-loot.md](../subsystems/group-loot.md)), and the server runs it whatever loot mode a group picks:
+
+- [V0: group loot modes other than 0] No capture sets a loot mode other than 0 or turns need/greed off, and none
+  shows a master looter (`TeamSetMasterLooter`, `MasterLooterOpenIIR`, the offer / answer / cancel-offer
+  messages), so round robin and the master looter are not built and those requests are unhandled.
+- [V0: what retail's canNeed flag keys on] Retail clears `canNeed` on 21 of the 61 captured roll lines (9 `01 01`,
+  31 `00 01`, 21 `00 00`, never `01 00`), and one cleared line answers a Need press: retail refused that Need and
+  rolled it as Greed. The item does not decide it: one character gets both values on Devilsmead at item level 30
+  within one session, and two members get different values on the same Scourgewater. Roll timing does not either.
+  The flag does not change who wins: a cleared roll of 53 beat a set one of 46 on bag 0x12dd slot 3
+  (Bshamcap_priest-bearshaman_login_level5-10_b.tshark.json frame 154074). The server sends `canNeed = 1` on every roll,
+  the majority form, and so grants every Need; it cannot reproduce retail's refusals yet.
+- [V0: retail's answer to opening another group's bag] No capture shows an outsider opening a group's bag; the
+  server refuses silently.
+
+Also unbuilt: the locked-items dialog (`DispatchOpenDialogForLockedItemsInLootBag`, `LootLockedItem`), the
+`SetPassOnLootLevel` auto-pass, and the repeated empty `LootSpecialLootUpdateIIR` / `LootRemoveItemsIIR` pairs retail
+sends after a slot settles. A capture of a group that changes its loot mode or sets a master looter closes the first.
 
 ### The two unnamed trade replies
 [V0: the two unnamed trade replies 0x206B and 0x206D] Both are EMPTY-bodied s2c replies in
@@ -664,3 +693,20 @@ level. It is state rather than a trained rank: the same Dark Templar at the same
 capture and `14400` an hour later in another. No buff, guild-city perk or other id in the list separates the 7 from
 the lists that match. The server keeps a stored rank above the schedule's, so it drops nothing; it cannot produce
 this rank on its own.
+
+## What else makes retail ignore a Dash press
+
+[V0: what else makes retail ignore a Dash press] Four `PerformSpecialAction 0x4E6` presses draw no answer at all and
+fall outside any visible 30 s lock (one multiclass level 21-80 capture, frames 76840, 99094 and 99110, and a
+level-80 assassin capture, frame 29207). A fifth, 0.8 s after an answered press, is the lock itself. Whatever the
+other refusal condition is, `EnergyService.Dash` refuses only inside its own lock and below the 33 % gate.
+
+## Whether the 33 % gate is how retail refuses a Dash press
+
+[V0: whether the 33 % gate is how retail refuses a Dash press] Each Dash spell's cost is gated on its pool being more
+than 33 % full (`SpellStatEffectCriteria` seq 0: Melee Dash on stat 1356, Caster Dash on 1357, operator 2). Every
+captured cost record starts from 72 % of the pool or more, so no capture shows a press below the gate.
+`EnergyService.Dash` ignores such a press (nothing sent, no lock), the answer retail is captured giving to the presses
+above; whether retail instead answers with a message, a partial answer or something else needs a capture of a press
+made with the pool at 33 % or less. The four unexplained presses are not this gate: the last stamina seen before
+each is well above 33 %.

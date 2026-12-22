@@ -38,6 +38,7 @@ interface IImportModule
     bool InDefaultSet => Source is ImportSource.Captures or ImportSource.Tsv;   // false = opt-in
     IReadOnlyList<string> DependsOn { get; }    // module names that must run first
     IReadOnlyList<string> RequiredAfter => [];  // modules that must run after this one when it runs
+    IReadOnlyList<string> RunsAfter => [];      // modules this one follows when both are planned (not pulled in)
     IReadOnlySet<WriteMode> SupportedModes { get; }
     Task<ImportResult> RunAsync(ImportContext ctx);
 }
@@ -49,13 +50,28 @@ sealed record ImportResult(string Summary);     // the one-line "X seen, Y new, 
 the captures/RDB dirs, the raw packet bytes, the chosen `WriteMode`, and the `DryRun` flag.
 
 `ModuleRegistry.All` lists every module in default-run order. The runner resolves the requested set (plus
-`DependsOn` and `RequiredAfter`), topologically sorts by `DependsOn` (registration order is the stable
-tie-break), and runs them in order, printing each `Summary`.
+`DependsOn` and `RequiredAfter`), topologically sorts by `DependsOn` and `RunsAfter` (registration order is the
+stable tie-break), and runs them in order, printing each `Summary`.
+
+**One run is the final state.** A module that reads rows another module of the default run writes is ordered after
+it, so a second run over the same corpus changes no row and adds none. Ordered before its writer, the reader sees the
+previous run's rows, and the next run adds what this one should have:
+- `spell-effects` resolves a summon's creature against the NPC templates, so it runs after `npcs` (`RunsAfter`, so
+  `--only spell-effects` still needs no captures). `npcs` reads the summon-only roster off the catalog's summon
+  spells (`SpellEffectsModule.SummonOnlyCreatureNames`), not off this run's `SpellEffect` rows.
+- `conversations` gates a variant on the quest whose goal targets the NPC, a `TargetTemplateId` that `quest-wiring`
+  resolves, and keeps a root's trigger object only when `world-objects` stored it, so it depends on both. It is
+  registered after `quest-wiring` so that dependency does not move `quest-wiring` ahead of the modules it follows.
+- The conversations append treats a harvested map-less root with the rules `PlaceMaplessRoots` applies afterwards
+  (a copy of twins on every map the NPC stands on is skipped, a multi-map NPC's root is placed), so it never inserts
+  a root that the placement then drops.
 
 `buff-durations` is registered **last of all**, after the RDB group, and that placement is load-bearing:
 `rdb-spells` writes `Spells.DurationMs` unconditionally, so a capture-sourced duration for the rows its property
 run leaves empty has to be applied after it. `RdbSpellsModule.RequiredAfter` names it for the same reason, so
-`--only rdb-spells` pulls it in rather than leaving those rows back at 0/1 ms.
+`--only rdb-spells` pulls it in rather than leaving those rows back at 0/1 ms. `pet-costs` follows it for the same
+reason: `rdb-spells` writes `Spells.SummonPointCost` from the summon params, and the demons' captured cost of 4
+must replace the params' 1 after that.
 
 ## Module registry (one row = one `--only`/`--skip` token)
 
@@ -73,11 +89,10 @@ Capture- and DB-sourced, in the default set:
 | `maps` | maps from MapChange packets | — |
 | `spells` | spell ids from ApplySpell packets | — |
 | `dot-effects` | DoT per-tick deltas + measured tick intervals | `spells` |
-| `spell-effects` | server-acted spell effects: pet summons + the fatality proc (DB-sourced, needs no captures) | — |
+| `spell-effects` | server-acted spell effects: pet summons + the fatality proc (DB-sourced, needs no captures) | — (runs after `npcs`) |
 | `abilities` | ability grants | — |
 | `class-spells` | per-class spell access map (create grants): one row per class a grant was captured under; a race dance (`StartingData.RaceDance`) and a grant in a capture that selects no class are held out and counted | — |
 | `characters` | captured characters (incl. other players) and their bodies/gear | `items` |
-| `conversations` | the NPC dialogue graph (whole-corpus rebuild; `insert` appends new captures) | `npcs`, `quests` |
 | `character-state` | wallets, hotbar | `characters` |
 | `learned-spells` | per-character learned spell sets | `characters`, `spells` |
 | `character-abilities` | per-character ability sets + combo books | `characters`, `abilities`, `character-state` |
@@ -85,7 +100,7 @@ Capture- and DB-sourced, in the default set:
 | `character-bank` | per-character bank contents | `characters`, `items` |
 | `character-sockets` | gems socketed into characters' items | `characters`, `items` |
 | `shops` | vendor shop windows | `items`, `npcs` |
-| `npcs` | NPC spawns/types/spells/patrol (overwrite is scoped to the maps the run saw; `insert` appends new captures) | `items`, `spell-effects` |
+| `npcs` | NPC spawns/types/spells/patrol (overwrite is scoped to the maps the run saw; `insert` appends new captures) | `items` |
 | `npc-placements` | pools the stationary spawn rows the corpus proves are one NPC seen twice (`PlacementId`) | — |
 | `npc-disposition` | NPC hostility disposition (from `RequestAggroStatus`) | — |
 | `npc-type-appearance` | lifts each creature's morph table + worn equipment from a placement onto its TYPE (DB-sourced) | — |
@@ -102,11 +117,14 @@ Capture- and DB-sourced, in the default set:
 | `map-loot` | per-map loot pool (overwrite-only) | `items` |
 | `quests` | quest definitions + areas + objective goals | `maps` |
 | `quest-wiring` | the hand-decoded quest wiring (trigger fields, chains) onto the harvested definitions | `quests`, `maps`, `world-objects` |
+| `conversations` | the NPC dialogue graph (whole-corpus rebuild; `insert` appends new captures) | `npcs`, `quests`, `world-objects`, `quest-wiring` |
 | `quest-rewards` | each quest's own reward set (granted + choose-one) + the line rewards' quantities | `quests`, `items`, `quest-reward-items` |
 | `travel-wiring` | local travel: the dialogue branch that sells each trip, its fare and arrival | `maps`, `conversations` |
 | `consumable-uses` | consumable on-use spells → `Items.OnUseSpell` | `items`, `spells` |
 | `starter-spells` | marks create-granted spells as each class's starter kit + the levels later grants land at | `class-spells` |
+| `respawn-effects` | the particle effect each resurrection point plays on discovery (`RespawnPoint.DiscoveryEffect`): the effect after each captured discovery banner, "" where retail sends none; registered after `rdb-respawns`, whose rows it annotates ([combat.md](../subsystems/combat.md)) | — |
 | `buff-durations` | the duration retail states, for spell rows whose RDB record leaves property field 8 empty (registered last, see above) | `spells` |
+| `pet-costs` | the summon point cost retail assigns (PetIIR `f2`) per summon script, over a stated RDB cost that differs (registered last, see above) | — |
 
 Opt-in (run only when named via `--only`): `class-spells-known` (class↔spell membership derived from the captured
 spellbooks — DB-sourced; `characters` is deliberately not a dependency, which would drag its destructive rebuild
@@ -122,7 +140,8 @@ RDB-sourced (require `--Content:RdbDir`, **not** in the default group — opt-in
 `rdb-ldb-names` (backfills empty spell names from the English LDB page), `rdb-achievements` (the achievement
 catalog behind `DispatchAddTag` — LDB 55701 titles + 55700 descriptions, keyed by TAG id; see
 [achievements.md](../subsystems/achievements.md)), `rdb-factions`, `rdb-ldb-abilities`, `rdb-abilities`,
-`rdb-combos`, `rdb-feats`, `rdb-maps`, `rdb-name-filter` (the client's forbidden-word list for character names,
+`rdb-combos`, `rdb-feats`, `rdb-maps`, `rdb-playfield-pvp` (each map's PvP ruleset word, RDB 1000509; see
+[pvp-minigames.md](../subsystems/pvp-minigames.md)), `rdb-name-filter` (the client's forbidden-word list for character names,
 RDB 1065100 — stored HASHED, see [character-names.md](../subsystems/character-names.md)), `rdb-respawns`
 (+ CDN fetch), `rdb-quest-catalog` (the client's quest catalog, RDB 1000104 — quest lines/quests/goals + their
 plaintext names; see [quest-catalog-1000104.md](../rdb/quest-catalog-1000104.md)), `rdb-items` (template decrypt),
@@ -178,6 +197,15 @@ holds for every module, so none needs its own rule for it, and a `--dry-run` sho
   `npc-placements` re-key the whole cluster, so the stored members keep their key and the newcomer joins it rather
   than standing alone as a second NPC. A column joins that table only by such an invariant, never because a newer capture
   disagrees: a quest's level band, an item's type, a door's open state or a measured vote is what the guard keeps.
+- **Row rules** (`KeepExistingGuard.RowRules`) cover the tables whose module moves a stored row to a new derived key
+  by filling one column of its identity. Such a key cannot be updated in place, so the move is a delete and an insert,
+  which the general rule would undo and leave both rows. `ConversationEntries` is the one table: a root harvested before
+  its map was recorded answers a click on every map, and the `conversations` module moves it onto the map its twin
+  (same NPC, trigger, trigger object, quest gate, goal, greeting count and screen) is captured on, or drops it where that
+  twin already stands on every map the NPC does (`ConversationImportOps.PlaceMaplessRoots`,
+  `ConversationImportOps.AppendConversations`). A deleted map-less root is not put back when the table now holds such a
+  twin with a map; a map-less root with no twin, or whose mapped row differs in gate or screen, is another greeting
+  and comes back. The run prints the moves with the column-rule changes, as `ConversationEntries: N row(s) moved`.
 
 `--allow-overwrite` turns it off for the run, for a deliberate rebuild or a fix to importer logic that must rewrite
 existing values. `--mode overwrite`, globally or for one module, is refused without it. A restored row that collides
@@ -204,10 +232,11 @@ Rules and edge cases:
     over a corpus that is a superset of the one that built the table. Over a smaller set it deletes every screen the
     missing captures produced.
   - **`insert` appends** (`ConversationImportOps.AppendConversations`): the given captures are folded on their own and
-    each screen, branch and root is inserted only where its derived id is not stored yet. Nothing is deleted or
-    changed, so a hand-verified row is never touched. This is the mode for adding new captures to a `faolan.db` whose
+    each screen, branch and root is inserted only where its derived id is not stored yet. Nothing is changed, so a
+    hand-verified row is never touched, and the one row it deletes is a stored map-less root the captures show on a
+    map: the root moves to the mapped id rather than a second row keeping it live on every map. This is the mode for adding new captures to a `faolan.db` whose
     corpus is not at hand:
-    `--only conversations --mode conversations=insert --skip npcs,quests,items,maps,world-objects,spell-effects,spells`.
+    `--only conversations --mode conversations=insert --skip npcs,quests,quest-wiring,items,maps,world-objects,spell-effects,spells`.
     The `--skip` keeps the dependencies from running, because `npcs` would rebuild the spawns of every map the
     captures visit. The append still needs each speaking NPC's template to be stored: a walk naming one that is not
     is dropped and counted, so append the captures' NPCs first (`npcs` in `insert`, below). Follow it with
@@ -237,7 +266,17 @@ Rules and edge cases:
   New types are added and stored types are left untouched. A route attaches only to a spawn the run added, and
   (type, spell) pairs are only added. The report lists every addition per map, which is the line to read before
   committing. NPCs that a quest script spawns (a dialogue `{spawn ...}`, a cutscene) become permanent placements
-  here exactly as they do in overwrite; only `NpcAmbushes` and `NpcEncounters` keep a trigger spawn out.
+  here exactly as they do in overwrite. Only `NpcAmbushes` and `NpcEncounters` (by type, an ambush on a fixed spot
+  only on that spot, `NpcAmbush.Covers`) and `NpcsModule.ScriptedSpawnPoints` (by type and spot, within
+  `NpcImportOps.ScriptedSpawnRadius`) keep a trigger spawn out.
+
+  The radius collapses a group: a camp of NPCs of one name standing within 25u of each other appends as the few
+  the first capture's stored rows cover. Follow an append with the opt-in `npc-fill` module (`NpcFillModule`,
+  `--module-arg <mapId>[:<name>]` to narrow it), which counts instead: it records, across all the run's captures, how
+  many NPCs of a name were live on the client at each instant, and tops each spot (`NpcFillModule.SpotRadius`) up to
+  the largest such count without exceeding it anywhere. It keys on the name rather than the template, because a
+  spawn point rolls one of several templates of a name, and it ends by printing any spot left above the captured
+  maximum (the target is none).
 
   The type-level follow-ups re-measure from the run's captures; in `upsert` the guard puts back every value the
   stored corpus measured, and only `--allow-overwrite` lets the re-measure replace one. `npc-disposition`, `npc-combo-class`, `npc-death-behaviors` and `npc-ambient-animations` take
@@ -654,6 +693,21 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
 
 ### Items and quests
 
+- **`quest-audit`** — DB-only, so run it after every quest or conversation import. Audits every quest step for the
+  four things a playable quest needs, and ranks each finding Fail (the data or engine is wrong), Blocked (the world
+  lacks an NPC, spawn or drop source) or Info. With no arg it prints counts by code and the logic failures on quests a
+  player can be handed, and writes every finding to `quest-audit.tsv` in the temp dir (or to the `.tsv` path given);
+  `--report-arg 10287,10359` prints those quests in full. How the checks work: [quests](../subsystems/quests.md#auditing-a-quest-after-import).
+- **`quest-conformance`** — captures and DB. It replays every captured conversation and compares each screen retail
+  showed with the one our server would serve at the same quest state. An `extra-offer` is an accept path we show where
+  retail had hidden it. It also lists every scene step retail sent next to the quest goal it resolved, and whether we
+  send that step. It writes `quest-conformance.tsv` in the temp dir, or to the `.tsv` path given. How it works:
+  [quests](../subsystems/quests.md#against-the-captures).
+- **`quest-playthrough`** — DB only. It plays every quest headless through the server's quest engine on a scratch
+  copy of the database: it grants the quest, fires its later objectives too early (none may land), then fires each
+  objective's trigger in order to completion, turn-in and successor. It prints the outcomes and their causes, and
+  writes `quest-playthrough.tsv` in the temp dir (or to the `.tsv` path given); `--report-arg 12057,13085` prints those
+  quests. How it works: [quests](../subsystems/quests.md#playing-every-quest-headless).
 - **`acg-pair`** — every ProtoAcgItem in the dumps, tabulated by how template2 relates to template1, with BOTH halves of
   each differing pair decrypted and diffed field by field: they differ only in LEVEL, so the pair is a low/high
   endpoint range.

@@ -54,6 +54,10 @@ namespace Faolan.Importer.Modules
 
 		public IReadOnlyList<string> DependsOn => [];
 
+		// A summon resolves against the NPC templates, and `npcs` adds the ones its harvest first sees: running before it
+		// would store those summons only on the next run. Not a dependency, so `--only spell-effects` needs no captures.
+		public IReadOnlyList<string> RunsAfter => [nameof(NpcsModule)];
+
 		// In the default set despite needing no captures: these rows are core content, and a database without them
 		// silently loses pet summons (SpellEffectService warns at load, but the fix belongs here).
 		public bool InDefaultSet => true;
@@ -150,33 +154,59 @@ namespace Faolan.Importer.Modules
 		//
 		//   Pet: · Undead Minion: · Summon Horde: · Deathless Acolyte: · Dread Archmage: · (bare `Demon *`)
 		//        combat pets - they exist only while summoned, and must never become scenery
-		//   Companion:
+		//   Companion: · Mini-Pet:
 		//        a vanity follower modelled on an NPC that stands in the world - `Companion: Courtesan`,
-		//        `Companion: Drunk Pirate`, `Companion: Snake Charmer`, `Companion: Wolf Pict Warrior`
+		//        `Companion: Drunk Pirate`, `Companion: Snake Charmer`, `Companion: Wolf Pict Warrior`,
+		//        `Mini-Pet: Black Dragon` (a level-5 copy of the Tarantia world boss)
 		//
 		// `Companion: Casilda` is the one that cost us: the beach's chained Casilda is the NPC the whole Tortage
 		// rescue chain hangs off, and the flat roster deleted her placement for 10 days because a
 		// vanity spell shares her name. She is not a pet - freeing her makes her follow.
 		//
-		// A name is exempted only when every summon spell naming it is a `Companion:`. `Chicken` is both
+		// The world boss is why `Mini-Pet:` is exempt: the level-80 Black Dragon (21508) that the Dragon Cultists
+		// summon in the Tarantia Noble District shares the vanity pet's name, and under the name net its sighting is
+		// dropped and its type never harvested. A vanity follower does not need this net: all 32 captured sightings
+		// of a mini-pet carry the owner-binding (`PetOwner` or a PetIIR) that `SummonedHandles` already reads.
+		//
+		// A name is exempted only when every summon spell naming it is a vanity one. `Chicken` is both
 		// `Companion: Chicken` and `Pet: Chicken`, so it stays excluded - one vanity spell cannot vouch for a
 		// creature a hunter also summons.
 		//
 		// Residual gap, stated rather than hidden: this still excludes the placed `Pet:` animals (Chicken, Sheep,
 		// Panther, Cobra, Rocknose stand in the world too). Separating those needs per-spawn evidence - the
 		// `SummonedHandles` owner-binding - not a type-level roster, and the corpus has no PetIIR for them.
+		// Read from the summon spells in the catalog, not from the SummonPet rows: `npcs` reads this before
+		// spell-effects runs (spell-effects resolves its rows against the templates `npcs` stores, see RunsAfter), so
+		// the rows of this run do not exist yet. A spell's pet name is what its row would store, lower-cased; a name no
+		// template carries excludes nothing.
 		public static async Task<IReadOnlySet<string>> SummonOnlyCreatureNames(IDatabaseContext db)
 		{
-			var summons = await db.SpellEffects
-				.Where(e => e.Kind == SpellEffectKind.SummonPet && e.Template != null)
-				.Join(db.Spells, e => e.SpellId, s => s.Id, (e, s) => new { e.Template, SpellName = s.Name })
-				.ToListAsync();
+			var summonSpells = await db.Spells.Where(s => s.SummonSpawnHash != null).Select(s => s.Name).ToListAsync();
+			var procs = BuildRows().Where(r => r is { Kind: SpellEffectKind.SummonPet, Template: not null }).ToList();
+			var procIds = procs.Select(r => r.SpellId).ToList();
+			var procSpells = await db.Spells.Where(s => procIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name);
+			return SummonOnlyCreatureNames(summonSpells.Select(n => (PetNameOf(n ?? ""), n))
+				.Concat(procs.Select(r => (r.Template!, procSpells.GetValueOrDefault(r.SpellId)))));
+		}
 
+		/// <summary>
+		///     The creatures a summon names that no <c>Companion:</c> spell vouches for alone: each pair is a pet name and
+		///     the name of a spell that summons it.
+		/// </summary>
+		public static IReadOnlySet<string> SummonOnlyCreatureNames(IEnumerable<(string Pet, string? SpellName)> summons)
+		{
 			return summons
-				.GroupBy(x => x.Template!.ToLowerInvariant())
-				.Where(g => g.Any(x => !(x.SpellName ?? string.Empty).StartsWith("Companion: ", StringComparison.Ordinal)))
+				.Where(x => x.Pet.Length > 0)
+				.GroupBy(x => x.Pet.ToLowerInvariant())
+				.Where(g => g.Any(x => !IsVanitySummon(x.SpellName)))
 				.Select(g => g.Key)
 				.ToHashSet();
+		}
+
+		// A vanity follower's summon spell, by retail's naming convention; see SummonOnlyCreatureNames.
+		private static bool IsVanitySummon(string? spellName)
+		{
+			return spellName != null && (spellName.StartsWith("Companion: ", StringComparison.Ordinal) || spellName.StartsWith("Mini-Pet: ", StringComparison.Ordinal));
 		}
 
 		// The pet a summon spell is named after: the part of the spell name after the first ": ", or the whole name

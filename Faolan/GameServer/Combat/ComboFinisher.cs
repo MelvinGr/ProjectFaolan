@@ -154,7 +154,7 @@ namespace Faolan.GameServer.Combat
 			if (_sim.World.ZoneForEntity(caster) is not { } zone || !zone.TryGet(targetHandle, out var victim))
 				return;
 
-			if (await _knockback.Knock(victim, caster.Position))
+			if (await _knockback.Knock(victim, caster.Position, attacker: client))
 				_logger.LogInformation("Combo '{Combo}' knocked {Victim} back.", swing.Combo.Name, victim.Name);
 		}
 	}

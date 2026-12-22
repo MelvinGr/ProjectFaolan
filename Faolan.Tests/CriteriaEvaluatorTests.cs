@@ -142,5 +142,44 @@ namespace Faolan.Tests
 			Assert.False(CriteriaEvaluator.Permits(criteria, sheet, null, out var unevaluated));
 			Assert.Equal(0, unevaluated); // a selector is handled, not "unknown"
 		}
+
+		// Operator 94 asks whether the selected subject carries a spell, as 91 does; with no reader it stays unevaluated.
+		[Fact]
+		public void SpellRunningOperator_ReadsTheSubjectsBuffs()
+		{
+			var gate = new[] { new ItemTemplateStatModifiers.Criterion(0, 0, 18), new ItemTemplateStatModifiers.Criterion(0, 1148647, CriteriaEvaluator.SpellRunningOperator) };
+
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out var none, s => s == 1148647));
+			Assert.Equal(0, none);
+			Assert.False(CriteriaEvaluator.Permits(gate, Sheet(), null, out _, _ => false));
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out var unevaluated));
+			Assert.Equal(1, unevaluated);
+		}
+
+		// Operator 101 is 91's negation: Waves of Flame (Rank 4)'s 5 m cone holds only while Ring of Fire is not running.
+		[Fact]
+		public void SpellNotRunningOperator_IsTheNegation()
+		{
+			var gate = new[] { new ItemTemplateStatModifiers.Criterion(0, 0, 26), new ItemTemplateStatModifiers.Criterion(0, 4282304, CriteriaEvaluator.SpellNotRunningOperator) };
+
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out var none, _ => false));
+			Assert.Equal(0, none);
+			Assert.False(CriteriaEvaluator.Permits(gate, Sheet(), null, out _, s => s == 4282304));
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out var unevaluated));
+			Assert.Equal(1, unevaluated);
+		}
+
+		// Selector 18 points a running-gate at the target when the caller can answer for it, and at the caster otherwise.
+		[Fact]
+		public void TargetSelector_PointsRunningGatesAtTheTarget()
+		{
+			var gate = new[] { new ItemTemplateStatModifiers.Criterion(0, 0, 18), new ItemTemplateStatModifiers.Criterion(0, 4882958, 91) };
+
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out _, _ => false, null, s => s == 4882958));
+			Assert.False(CriteriaEvaluator.Permits(gate, Sheet(), null, out _, s => s == 4882958, null, _ => false));
+			Assert.True(CriteriaEvaluator.Permits(gate, Sheet(), null, out _, s => s == 4882958));
+			var self = new[] { new ItemTemplateStatModifiers.Criterion(0, 0, 100), new ItemTemplateStatModifiers.Criterion(0, 4882958, 91) };
+			Assert.False(CriteriaEvaluator.Permits(self, Sheet(), null, out _, _ => false, null, _ => true));
+		}
 	}
 }

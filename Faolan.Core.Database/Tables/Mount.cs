@@ -26,10 +26,10 @@ namespace Faolan.Core.Database.Tables
 		[ForeignKey(nameof(Id))]
 		public virtual Spell Spell { get; set; } = null!;
 
-		// RDB field 186's value: the mount creature id. This is what the server puts in the `Mount` stat
-		// (CharacterStatId.Mount, 0x0BA) alongside the ride buff, and it is what the client animates the whole
-		// horse-runs-up-and-mount from - retail spawns no server-side horse entity. The mount capture's
-		// frame-520 StatUpd carries 0x00313C9B = 3226779, which is exactly field 186 of spell 4076785.
+		// RDB field 186's value, the client's `Mount` stat id on the summon record. It is NOT what the server seats
+		// the rider on: that is MountCreature, off the ride buff's SummonMount element. The two agree on 127 of the
+		// 155 mounts (the capture's frame-520 Mount = 3226779 is both); on the other 28 field 186 names a sibling
+		// creature or, for the Zath mounts, the spider's mesh file, which the client cannot seat anyone on.
 		//
 		// Not unique: "Killer Rhino" and "War Mammoth" each have two summon spells naming one creature, and the
 		// three "Ridden Death" spells name three different ones. The mount ID is the key, not the creature.
@@ -41,8 +41,8 @@ namespace Faolan.Core.Database.Tables
 		///     Null when the record carries no such field, which is every plain and barded horse.
 		/// </summary>
 		/// <remarks>
-		///     This is what separates a mount's variants from each other, and the record carries no speed field at all,
-		///     so <c>MountSpeed</c> cannot come from the data. Field 499 is the only field that
+		///     This is what separates a mount's variants from each other, and the record carries no speed field at all.
+		///     Field 499 is the only field that
 		///     differs between "Fading Black Horse" (none), "Swift Fading Black Horse" (2) and "Azure-barded Fading
 		///     Black Horse" (none) - every other field of all three is identical bar the icon and the creature id.
 		///     <para>
@@ -51,11 +51,6 @@ namespace Faolan.Core.Database.Tables
 		///         3 <c>Rare</c> for the war wolves and Hyrkanian mounts, 4 <c>Epic</c> for the Yothian War-Mares and
 		///         Vaaghasan Slaughter Steeds, 5 <c>Legendary</c> for Blood of Zath and Abomination of Selkhet. 1
 		///         <c>Superior</c> never occurs - the same sparse use of the ladder gear shows.
-		///     </para>
-		///     <para>
-		///         So <c>MountSpeed</c> stays the capture-proven flat 100 (mount capture frame 520). Deriving a speed
-		///         from a rarity tier would be an invention, and the one mount a capture pins - the tierless Fading
-		///         Black Horse - is already at 100, so there is not even a baseline to scale from.
 		///     </para>
 		/// </remarks>
 		[ConstrainToEnumValues]

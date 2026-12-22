@@ -66,6 +66,14 @@ namespace Faolan.CSPlayerAgent
 				: null;
 		}
 
+		// The raid's loot options, which govern every team in it.
+		public TeamSettings? SettingsOf(uint raidId)
+		{
+			return _raids.TryGetValue(raidId, out var raid)
+				? raid.Settings
+				: null;
+		}
+
 		public IReadOnlyList<uint> TeamsOf(uint raidId)
 		{
 			return _raids.TryGetValue(raidId, out var raid)

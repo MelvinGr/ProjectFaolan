@@ -63,7 +63,11 @@ namespace Faolan.GameServer.World
 		///     Build this zone's pools from its resolved spawn areas and fill each to its <c>MaxCount</c>. Nothing is
 		///     streamed: this runs on first entry to the zone, before anyone is watching it.
 		/// </summary>
-		public async Task LoadAsync(uint mapId, uint instanceId, Zone zone)
+		/// <param name="fillOnce">
+		///     The map's creatures stay dead (<c>Map.NpcsStayDead</c>): the pools are filled now and never registered for
+		///     <see cref="Replenish" />, so a killed member is not replaced.
+		/// </param>
+		public async Task LoadAsync(uint mapId, uint instanceId, Zone zone, bool fillOnce = false)
 		{
 			var clock = System.Diagnostics.Stopwatch.StartNew();
 			var areas = await _database.GetResolvedSpawnAreas(mapId);
@@ -79,7 +83,7 @@ namespace Faolan.GameServer.World
 				if (type?.StatCore?.IirHeader == null)
 					continue; // the resolved creature has no buildable stat core, so its body cannot be constructed
 
-				var points = area.Points.Select(p => p.Position).ToArray();
+				var points = area.Points.Select(p => OnGround(_sim.Terrain, mapId, area, p.Position)).ToArray();
 				if (points.Length == 0)
 					continue;
 
@@ -97,9 +101,7 @@ namespace Faolan.GameServer.World
 					comboSets[o] = new ComboSet(await _combos.NpcMeleeComboId(kit), await _combos.NpcClassComboIds(kit, level, type.StatCore?.ComboClass));
 				}
 
-				var pool = new AmbientPool(area.Id, area.MaxCount, points, type, outfits, comboSets, level, level > 0
-					? CombatResolver.NpcMaxHealthForLevel(level)
-					: 1u, type.StatCore?.Disposition ?? WorldEntity.DispositionFriendly, SpawnAreaLabels.FormatAreaLabel(area));
+				var pool = new AmbientPool(area.Id, area.MaxCount, points, type, outfits, comboSets, level, EntityVitals.TypeMaxHealth(type.StatCore), type.StatCore?.Disposition ?? WorldEntity.DispositionFriendly, SpawnAreaLabels.FormatAreaLabel(area));
 				pools.Add(pool);
 
 				// The captured spawns linked to this area are already in the zone as pool members, so only the deficit
@@ -117,7 +119,8 @@ namespace Faolan.GameServer.World
 				}
 			}
 
-			_pools[(mapId, instanceId)] = pools;
+			if (!fillOnce)
+				_pools[(mapId, instanceId)] = pools;
 			if (spawned > 0)
 				_logger.LogInformation("World: +{Count} ambient NPC(s) across {Pools} spawn-area pool(s) on map {Map} in {Ms} ms.", spawned, pools.Count, mapId, clock.ElapsedMilliseconds);
 		}
@@ -184,6 +187,7 @@ namespace Faolan.GameServer.World
 			// like it, which is what says whether the member is humanoid when the stat core does not.
 			var npcBody = NpcBodies.Of(pool.Type.StatCore, wearing is { Morphs.Count: > 0 });
 			entity.Swing = NpcWeapon.Swing(wearing?.Equipment, npcBody);
+			entity.Body = npcBody;
 			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(pool.Type.DeathBehaviorId, npcBody);
 			entity.DeathActivationTime = pool.Type.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(wearing?.Equipment, WorldState.NpcMeleeRange);
@@ -203,6 +207,35 @@ namespace Faolan.GameServer.World
 			zone.Add(entity);
 			return entity;
 		}
+
+		/// <summary>
+		///     A pool point put on the ground inside its area's box, looked for from the point's own height.
+		/// </summary>
+		/// <remarks>
+		///     About half the client's points carry no height of their own and sit at the box floor (<c>BoundsMinY</c>), so
+		///     on rising ground a member spawned there stands under the terrain the client draws it on - up to the box's
+		///     height below the player beside it, and out of reach of a swing measured in 3D. The rest carry a height
+		///     inside the box: on a deck, a jetty or a rock. Looking from the point's own height lifts a floor point onto
+		///     the slope and keeps a raised point on what it stands on, where looking from the box floor would pull it down
+		///     to the ground beneath (<see cref="TerrainService.StandingHeight" /> searches collision floors only to
+		///     <see cref="TerrainService.FloorReachAbove" /> over the height it is given). With no terrain, or no ground
+		///     inside the box, the point keeps its height.
+		/// </remarks>
+		public static Vector3 OnGround(TerrainService? terrain, uint mapId, NpcSpawnArea area, Vector3 point)
+		{
+			if (terrain is not { Available: true })
+				return point;
+
+			var tolerance = area.BoundsMaxY - area.BoundsMinY + AreaGroundSlack;
+			return terrain.StandingHeight(mapId, point.X, point.Z, point.Y, tolerance) is { } ground
+			       && ground >= area.BoundsMinY - AreaGroundSlack && ground <= area.BoundsMaxY + AreaGroundSlack
+				? point with { Y = ground }
+				: point;
+		}
+
+		// How far outside its area's box the ground may read and still be the ground the area is on: the half-unit
+		// terrain grid's error. Ours.
+		private const float AreaGroundSlack = 1f;
 
 		/// <summary>
 		///     A pool point with no live member sitting on it, so a refill lands on an empty spot rather than on top of

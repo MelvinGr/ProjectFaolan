@@ -55,6 +55,7 @@ namespace Faolan.Tests
 				QuestFullUpdate(13479), // at the greeting -> not a grant (and remembered)
 				Answer(0),
 				Response(0x2000, 0x4A3D899A), // "0" screen
+				Response(0x2000, 0xF164A4A5),
 				QuestFullUpdate(13479), // already seen -> not a grant
 				Answer(0),
 				Response(0x2000, 0x4A3D899A), // "0>0" screen
@@ -109,6 +110,105 @@ namespace Faolan.Tests
 			Assert.Contains(entries, e => e.AnswerPath == "0");
 		}
 
+		// A lossy capture can carry the player's picks ahead of the screens they answer. A pick with no answer list in
+		// front of it is that signature, and every reply after it would be filed under the wrong pick, so the screens
+		// already collected are kept and the rest of the instance is dropped.
+		[Fact]
+		public void Extract_APickAheadOfItsScreen_DropsTheRestOfTheInstance()
+		{
+			var packets = new List<CapturedPacket>
+			{
+				Talk(42008, 1, 0, 0x9D42, 0x02000005),
+				Response(0x2000, AppendText),
+				Response(0x2000, AnswerList), // "" screen
+				Answer(0),
+				Answer(0), // ahead of the "0" screen it answers
+				Response(0x2000, AppendText),
+				Response(0x2000, AnswerList),
+				Response(0x2000, AppendText),
+				Response(0x2000, AnswerList)
+			};
+
+			var entries = ConversationExtractor.Extract(packets);
+
+			Assert.Equal([""], entries.Select(e => e.AnswerPath));
+			Assert.Equal(2, entries[0].Packets.Count);
+		}
+
+		// A screen ends in its answer list. A line after it with no pick between them belongs to a pick the capture lost:
+		// the screen is kept up to its answer list and the rest of the instance is dropped.
+		[Fact]
+		public void Extract_ALineAfterTheAnswerList_KeepsTheScreenAndDropsTheRest()
+		{
+			var packets = new List<CapturedPacket>
+			{
+				Talk(42008, 1, 0, 0x9D42, 0x02000005),
+				Response(0x2000, OpenWindow),
+				Response(0x2000, AppendText),
+				Response(0x2000, AnswerList),
+				Response(0x2000, OpenWindow), // a reply to a lost pick, re-opening the window
+				Response(0x2000, AppendText),
+				Response(0x2000, AnswerList),
+				Answer(0),
+				Response(0x2000, AppendText),
+				Response(0x2000, AnswerList)
+			};
+
+			var entries = ConversationExtractor.Extract(packets);
+
+			Assert.Equal([""], entries.Select(e => e.AnswerPath));
+			Assert.Equal(3, entries[0].Packets.Count);
+		}
+
+		// Only the click (phase 3) opens a conversation. A double click's refused second click sends a phase-2 follow-up
+		// with no server id, which is not a greeting and must not reset the instance after its screen arrived.
+		[Fact]
+		public void Extract_ARefusedClicksFollowUp_DoesNotResetTheGreeting()
+		{
+			var packets = new List<CapturedPacket>
+			{
+				Talk(42008, 1, 0, 0x9D42, 0x02000005),
+				Talk(42008, 1, 0, 0x9D42, 0x02000005), // the double click
+				Response(0x2000, OpenWindow),
+				Response(0x2000, AppendText),
+				Response(0x2000, AnswerList),
+				Talk(42008, 1, 0, 0x9D42, 0x02000005, 0x0002), // the refused click's follow-up
+				Answer(0),
+				Response(0x2000, AppendText),
+				Response(0x2000, AnswerList)
+			};
+
+			var byPath = ConversationExtractor.Extract(packets).ToDictionary(e => e.AnswerPath);
+
+			Assert.Equal(["", "0"], byPath.Keys.Order());
+			Assert.Equal(3, byPath[""].Packets.Count);
+		}
+
+		// A repeat click on the NPC whose window is up is refused and opens nothing; once the player closes the window,
+		// a click on the same NPC is a new greeting again.
+		[Fact]
+		public void Extract_ARepeatClickOnAnOpenWindow_IsIgnoredUntilTheWindowCloses()
+		{
+			var packets = new List<CapturedPacket>
+			{
+				Talk(42008, 1, 0, 0x9D42, 0x02000005),
+				Response(0x2000, OpenWindow),
+				Response(0x2000, AnswerList),
+				Talk(42008, 1, 0, 0x9D42, 0x02000005), // the window is up: refused
+				Answer(0),
+				Response(0x2000, AppendText),
+				Response(0x2000, AnswerList),
+				new(0, false, 0x2000, CloseWindow, Frame(new byte[8])), // the player closes it
+				Talk(42008, 1, 0, 0x9D42, 0x02000005), // a new greeting
+				Response(0x2000, OpenWindow),
+				Response(0x2000, AnswerList)
+			};
+
+			var paths = ConversationExtractor.Extract(packets).Select(e => e.AnswerPath).Order();
+
+			Assert.Equal(["", "", "0"], paths);
+		}
+
 		[Fact]
 		public void Extract_ResolvesNpcNameFromSpawn()
 		{
@@ -147,6 +247,8 @@ namespace Faolan.Tests
 		// A client KnubotAnswer (0x4D7D9123) carrying the picked option index - the branch key. Built through the
 		// codec: the pick is a full Knubot record (KnubotBase header then the index), and the extractor reads it as
 		// one - hand-laid bytes whose only real content is a trailing u32 are not that record.
+		private const uint OpenWindow = 0x045B0B0F, AppendText = 0x4A3D899A, AnswerList = 0xF164A4A5, CloseWindow = 0xC4AF39EB;
+
 		private static CapturedPacket Answer(uint index)
 		{
 			var record = KnubotCodec.Build(new KnubotAnswerIIR(0x02000005, 0x9D42, 0, index));
@@ -216,7 +318,7 @@ namespace Faolan.Tests
 			return new CapturedPacket(0, true, 0x2000, 0xFA015807, Frame(body));
 		}
 
-		private static CapturedPacket Talk(uint typeId, uint mode, uint field3, uint npc, uint instance)
+		private static CapturedPacket Talk(uint typeId, uint mode, uint field3, uint npc, uint instance, ushort phase = 0x0003)
 		{
 			var args = BuildInteractArgs(typeId, mode, field3, npc);
 
@@ -227,8 +329,8 @@ namespace Faolan.Tests
 			body.WriteU32Be(12, instance);
 			// The BCC phase. Retail never sends 0 - the corpus carries 2/3/4/5/7/0xA/0xB/0xC/0xE/0xF/0x10 and nothing
 			// else, and the client's reader ends the record at the phase word for anything it does not list, so a zero
-			// is a record with no command at all. 2 is what a c2s UseCharacter (0x16) talk carries.
-			body.WriteU16Be(16, 0x0002);
+			// is a record with no command at all. A talk click is 3; its follow-up is 2.
+			body.WriteU16Be(16, phase);
 			body.WriteU32Be(18, 0x16);
 			body.WriteU32Be(22, (uint)args.Length);
 			args.CopyTo(body, 26);

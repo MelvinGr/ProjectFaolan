@@ -168,18 +168,12 @@ namespace Faolan.Core.Network.Codecs.World
 		}
 
 		// mode-05: a forced move - the server displacing an entity along a segment it did not ask for. This is how
-		// knockback reaches the wire; there is no dedicated knockback message.
+		// knockback reaches the wire; there is no dedicated knockback message. The stagger animation and the rest of the
+		// sequence around it are KnockbackService's (docs/subsystems/environmental-damage.md).
 		//
-		// What makes this form identifiable is its rarity. In the annotated dungeon capture there are 1,219 s2c
-		// MoveTaskIIRs; only 11 name the player as subject, nine of those are the trivial 31-32 byte anchor records,
-		// and exactly one is this long form - at the instant the player's own annotation says `knockbacked`. Its `to`
-		// is the position the player ends up at, which a SetPosIIR then pins 1.7 s later.
-		//
-		// That is one sample, and `anchor` equals `from` in it, so whether the two can ever differ is unknown: the
-		// parameter is kept separate rather than collapsed, because collapsing it would bake in an assumption the
-		// capture does not test. The header's duration/remaining pair (1.0, 1.0) and the leading ballistic word (0.0)
-		// are likewise single-observation and deliberately unnamed - duration/speed/gravity are all plausible and
-		// nothing distinguishes them - so they are sent verbatim.
+		// All 918 captured forced moves carry the same header pair (1.0, 1.0) and leading word (0.0), and `anchor` equals
+		// `from` in every one. The 1.0 is the slide's duration: a knocked-back NPC sends nothing of its own for at least
+		// that long. `anchor` stays a separate parameter because nothing shows what it would mean for it to differ.
 		public static MoveTaskNode ForcedMove(Vector3 to, Vector3 anchor)
 		{
 			return new MoveTaskNode
