@@ -362,7 +362,7 @@ namespace Faolan.GameServer.Combat
 
 			await lockRecast();
 
-			var enter = BehaviorControlCenterCodec.Build(BehaviorAnimations.DanceStanceEnter(character.Id, dance, phase));
+			var enter = BehaviorControlCenterCodec.Build(BehaviorAnimations.DanceStanceEnter(character.Id, dance, character.Sex, phase));
 			await WorldIir.Send(client, enter);
 			await broadcaster.BroadcastBehaviorToViewers(client, enter);
 			logger.LogInformation("Dance: '{Name}' entered dance stance 0x{Stance:X} (action {Action}).", character.Name, dance.Stance, dance.Action);

@@ -399,17 +399,22 @@ dancer that nothing closes, so the watcher never plays the exit. Once in the sta
 `*_Dance_combo1..3`; those, and the client's own `Transition` out of the stance (tail `(1, stance)`), are
 answered by the generic echo-ack and relayed.
 
-| Dance | spell | action | stance | activation |
-|---|---:|---:|---:|---:|
-| Cimmerian | 4307375 | 234786 | `0x5E` | 79 |
-| Aquilonian | 4307373 | 185063 | `0x5F` | 67 |
-| Stygian | 4307374 | 234788 | `0x60` | 139 |
-| Khitan | 4307372 | 234787 | `0x61` | 171 |
+The enter record's timing words are the dance and the dancer's sex, whatever their race. All 43 captured enter records
+agree, with the sex read from each dancer's own spawn:
+
+| Dance | spell | action | stance | male | female |
+|---|---:|---:|---:|---:|---:|
+| Cimmerian | 4307375 | 234786 | `0x5E` | 131 | 79 |
+| Aquilonian | 4307373 | 185063 | `0x5F` | 98, recharge 1 | 67 |
+| Stygian | 4307374 | 234788 | `0x60` | 139 | 159 |
+| Khitan | 4307372 | 234787 | `0x61` | 171 | 159 |
+
+The male Aquilonian words come from two NPCs (Aquilonian Folk Dancer); no male player was captured dancing it. In the five
+other cells that hold both, NPCs and players carry the same words.
 
 `CastService` routes a dance's completed cast to `StanceService.EnterDance` instead of the buff path.
 [V3: PlayerStanceCodecTests.DanceStance_MatchesTheCapturedRecords]
-[V0: the activation word varies by character — a Cimmerian dance in a NecroL80 capture carries 131 — and
-what selects it is not decoded; `DanceStances` sends the value the recorded characters carry.]
+[V3: PlayerStanceCodecTests.DanceStanceEnter_TimesTheDanceBySex]
 
 ## `SetShadowCoverageIIR` (0xD6C1F0CC)
 

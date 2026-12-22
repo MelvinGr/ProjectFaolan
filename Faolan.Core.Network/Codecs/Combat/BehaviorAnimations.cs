@@ -708,15 +708,18 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
-		///     Entering the dance stance: the <c>Transition</c> begin, form 4, flags 8, with the dance's activation word and a
+		///     Entering the dance stance: the <c>Transition</c> begin, form 4, flags 8, with the dance's timing words for the dancer's sex and a
 		///     20-byte tail that opens with the stance pair - the dance stance, then idle - and is zero after it, the shape
 		///     of <see cref="CombatStance" />. It shares the prepare record's command number. [1-10 barbarian f67781,
 		///     1-5 priest of Mitra f16057]
 		/// </summary>
-		public static BehaviorControlCenterIIR DanceStanceEnter(uint actor, DanceStance dance, uint phase)
+		public static BehaviorControlCenterIIR DanceStanceEnter(uint actor, DanceStance dance, Sex sex, uint phase)
 		{
 			var message = ArgsPrefix(dance.Action, phase, 0);
-			message.ActivationTime = dance.Activation;
+			var timing = dance.TimingFor(sex);
+			message.ActivationTime = timing.Activation;
+			if (timing.Recharge is { } recharge)
+				message.RechargeTime = recharge;
 
 			using var tail = new FaolanStream();
 			tail.WriteUInt32(dance.Stance).WriteUInt32(CombatStanceIdle).WriteArray(new byte[12]);
