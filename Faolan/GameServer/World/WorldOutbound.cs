@@ -316,20 +316,20 @@ namespace Faolan.GameServer.World
 			if (gains.Health > 0)
 			{
 				// The health gain reaches the player's watchers too, like every other health StatDamageIIR about them.
-				var health = StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.HealthCurrent, vitals.Health * 100, (int)gains.Health * 100));
+				var health = StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.HealthCurrent, vitals.Health * 100, (int)gains.Health * 100, client.Session.Character.Level));
 				await WorldIir.Send(client, health);
 				await _broadcaster.RelayPlayerRecordToViewers(client, health);
 			}
 			if (gains.Stamina > 0)
-				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.StaminaCurrent, vitals.Stamina * 100, (int)gains.Stamina * 100)));
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.StaminaCurrent, vitals.Stamina * 100, (int)gains.Stamina * 100, client.Session.Character.Level)));
 			if (gains.Mana > 0)
-				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.ManaCurrent, vitals.Mana * 100, (int)gains.Mana * 100)));
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.ManaCurrent, vitals.Mana * 100, (int)gains.Mana * 100, client.Session.Character.Level)));
 
 			// Retail puts the sprint bar at the new energy in front of energy's own Resting record.
 			if (energyGain > 0)
 			{
 				await EnergyService.SendSprintBar(client, energy);
-				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.Energy, energy, (int)energyGain)));
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.Energy, energy, (int)energyGain, client.Session.Character.Level)));
 			}
 		}
 
