@@ -182,17 +182,19 @@ item). Two things decide the record:
 | 2H edge (30012) | any | `42040` / `41954` | - / (35, 52) | (41, 51) / (27, 64) |
 | 1H edge (30011) | 1H edge / 1H blunt | `42028` / `41942` | - | (58, 34) / (38, 52) |
 | 1H edge (30011) | empty | `42027` / `41941` | (38, 42) / (45, 44) | (51, 43) / (21, 67) |
-| dagger (30015) | empty | `42038` / `41949` | - | (46, 44) / (39, 45) |
+| 1H edge (30011) | focus (30009) | `42027` / `41941` | - | (51, 43) / (21, 67) |
+| dagger (30015) | empty / focus | `42038` / `41949` | (54, 36) / (35, 50) | (46, 44) / (39, 45) |
 | 1H blunt (30013) | empty | `42048` / `41953` | - | (47, 42) / (24, 69) |
 | empty | empty | `42047` / `41952` | (3, 42) / (19, 58) | - |
-| dagger (30015) | dagger | `49738` / - | (45, 46) / - | - |
+| 1H blunt (30013) | shield (30005) | `134509` / `134510` | - | (39, 52) / (43, 46) |
+| dagger (30015) | dagger | `49738` / `49737` | (45, 46) / (43, 45) | - |
 
 About 4% of every action's records carry (100, 100) instead, on both sexes; no trigger for it has been found and the
 server does not send it.
 
-`CombatStances` holds the table. A loadout or sex no capture shows (the dashes above, a polearm, a shield, a bow) has
-no pair and sends nothing, because a borrowed pair would play another weapon's or another body's animation and read
-as working.
+`CombatStances` holds the table. A loadout or sex no capture shows (the dashes above, a polearm, a bow, a 1H edge with a
+shield, of which only the sheathe `134510` is captured) has no pair and sends nothing, because a borrowed pair would
+play another weapon's or another body's animation and read as working. A focus is an off-hand tome, totem or seal.
 
 **The server draws and sheathes, not only the toggle.** In the corpus the player's draw lands on the tick a mob
 engages them (beside its hate-list record), and the sheathe ~0.1 s after the threat level drops to 0 once the last

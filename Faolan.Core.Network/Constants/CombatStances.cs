@@ -28,16 +28,18 @@ namespace Faolan.Core.Network.Constants
 	///     2H blunt (30014), staff (30044)    48899 / 48898    (56,40) / (33,53)  71/84, 8  (47,38) / (35,53) 110/144, 3
 	///     2H edge  (30012)                   42040 / 41954    - / (35,52)         0/1, 1   (41,51) / (27,64) 181/221, 1
 	///     1H edge  (30011) + 1H off hand      42028 / 41942    -                            (58,34) / (38,52) 102/107, 1
-	///     1H edge  (30011), empty off hand    42027 / 41941    (38,42) / (45,44)    6/9, 1  (51,43) / (21,67)   16/23, 1
-	///     dagger   (30015), empty off hand    42038 / 41949    -                            (46,44) / (39,45)   60/72, 6
+	///     1H edge  (30011), empty or focus    42027 / 41941    (38,42) / (45,44)    6/9, 1  (51,43) / (21,67)   30/50, 2
+	///     dagger   (30015), empty or focus    42038 / 41949    (54,36) / (35,50)  85/105, 2  (46,44) / (39,45)   82/91, 7
 	///     1H blunt (30013), empty off hand    42048 / 41953    -                            (47,42) / (24,69)   13/23, 2
 	///     both hands empty                   42047 / 41952    (3,42) / (19,58)    12/15, 2  -
-	///     dagger + dagger (30015)            49738 / -        (45,46) / -          1/0, 1   -
+	///     dagger + dagger (30015)            49738 / 49737    (45,46) / (43,45)  47/115, 2  -
+	///     1H blunt (30013) + shield (30005)  134509 / 134510  -                            (39,52) / (43,46)     1/1, 1
 	///     </code>
-	///     The 1H off hand is a 1H edge or a 1H blunt. A 2H weapon plays its pair whatever the off-hand slot holds.
+	///     A focus is an off-hand tome, totem or seal (30009); a male 1H edge was only captured with an empty off hand. The 1H off
+	///     hand is a 1H edge or a 1H blunt. A 2H weapon plays its pair whatever the off-hand slot holds.
 	///     About 4% of every action's records carry (100, 100) instead, on both sexes, with no trigger found; they are not
 	///     reproduced.
-	///     A loadout or sex no capture shows has no pair - the dashes above, a polearm, a shield, a bow - and nothing is
+	///     A loadout or sex no capture shows has no pair - the dashes above, a polearm, a bow, a 1H edge with a shield (only its sheathe, 134510) - and nothing is
 	///     sent, because a borrowed pair would play another body's or weapon's animation and read as working. Open work
 	///     tracked in #88.
 	/// </remarks>
@@ -49,6 +51,8 @@ namespace Faolan.Core.Network.Constants
 		private const uint TwoHandBlunt = 30014;
 		private const uint Dagger = 30015;
 		private const uint Staff = 30044;
+		private const uint Shield = 30005;
+		private const uint Focus = 30009;
 
 		private static readonly CombatStancePair TwoHandBluntMale = new(new StanceTransition(48899, 56, 40), new StanceTransition(48898, 33, 53));
 		private static readonly CombatStancePair TwoHandBluntFemale = new(new StanceTransition(48899, 47, 38), new StanceTransition(48898, 35, 53));
@@ -56,8 +60,11 @@ namespace Faolan.Core.Network.Constants
 		private static readonly CombatStancePair OneHandEdgeDualFemale = new(new StanceTransition(42028, 58, 34), new StanceTransition(41942, 38, 52));
 		private static readonly CombatStancePair OneHandEdgeMale = new(new StanceTransition(42027, 38, 42), new StanceTransition(41941, 45, 44));
 		private static readonly CombatStancePair OneHandEdgeFemale = new(new StanceTransition(42027, 51, 43), new StanceTransition(41941, 21, 67));
+		private static readonly CombatStancePair DaggerMale = new(new StanceTransition(42038, 54, 36), new StanceTransition(41949, 35, 50));
+		private static readonly CombatStancePair DaggerDualMale = new(new StanceTransition(49738, 45, 46), new StanceTransition(49737, 43, 45));
 		private static readonly CombatStancePair DaggerFemale = new(new StanceTransition(42038, 46, 44), new StanceTransition(41949, 39, 45));
 		private static readonly CombatStancePair OneHandBluntFemale = new(new StanceTransition(42048, 47, 42), new StanceTransition(41953, 24, 69));
+		private static readonly CombatStancePair OneHandBluntShieldFemale = new(new StanceTransition(134509, 39, 52), new StanceTransition(134510, 43, 46));
 		private static readonly CombatStancePair UnarmedMale = new(new StanceTransition(42047, 3, 42), new StanceTransition(41952, 19, 58));
 
 		/// <summary>The pair for these weapons on a character of this sex, or null for a combination no capture shows.</summary>
@@ -70,9 +77,12 @@ namespace Faolan.Core.Network.Constants
 				(TwoHandEdge, _, Sex.Female)                                 => TwoHandEdgeFemale,
 				(OneHandEdge, OneHandEdge or OneHandBlunt, Sex.Female)       => OneHandEdgeDualFemale,
 				(OneHandEdge, null, Sex.Male)                                => OneHandEdgeMale,
-				(OneHandEdge, null, Sex.Female)                              => OneHandEdgeFemale,
+				(OneHandEdge, null or Focus, Sex.Female)                     => OneHandEdgeFemale,
 				(OneHandBlunt, null, Sex.Female)                             => OneHandBluntFemale,
-				(Dagger, null, Sex.Female)                                   => DaggerFemale,
+				(OneHandBlunt, Shield, Sex.Female)                           => OneHandBluntShieldFemale,
+				(Dagger, null or Focus, Sex.Male)                            => DaggerMale,
+				(Dagger, null or Focus, Sex.Female)                          => DaggerFemale,
+				(Dagger, Dagger, Sex.Male)                                   => DaggerDualMale,
 				(null, null, Sex.Male)                                       => UnarmedMale,
 				_                                                            => null
 			};
