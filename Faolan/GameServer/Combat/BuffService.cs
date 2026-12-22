@@ -382,7 +382,8 @@ namespace Faolan.GameServer.Combat
 				var spellBase = buff.BuffId >> 8;
 				if (WorldBossEvents.IsSlayerSpell(spellBase))
 				{
-					await ApplyCasterless(client, spellBase, remainingCs, attributed: true);
+					// Registered at the shortened time, so the next save keeps it (WorldBossEvents.SlayerResendCentiseconds).
+					await ApplyCasterless(client, spellBase, WorldBossEvents.SlayerResendCentiseconds(remainingCs), attributed: true);
 					restored++;
 					continue;
 				}

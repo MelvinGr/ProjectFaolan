@@ -425,9 +425,11 @@ Black Dragon, in the level 80 Demonologist's Tarantia capture.
   276,480,000 cs, with both caster words zero, and none is to a player seen carrying the buff. Their expiry stamp runs
   past 2^31 ms, so its high word is `FFFFFFFF` (`ServerUptimeClock.ExpiryAt`). A defender who carries it keeps it as it
   is. It is kept across logins (`BuffService.ShouldPersistBuff`) and sent again at world entry, now attributed to the
-  null character (the class word, then a zero instance); every captured one has a zero high word. Ours carries the time
-  left. Retail's does not: no captured one is over 18,779,852 cs (52.2 h), and two players given the full 32 days are
-  sent about 52 h when they are next loaded, 98 s and 416 s later.
+  null character (the class word, then a zero instance); every captured one has a zero high word. Its time left is
+  retail's 32-bit arithmetic (`WorldBossEvents.SlayerResendCentiseconds`): the time left times 100, wrapped to 32 bits,
+  divided by 100. The full 32 days come back as 18,781,962 cs (52.17 h), and that shortened time is what the buff then
+  has; a time up to 42,949,672 cs comes back unchanged, so it wraps once. None of the 366 captured re-sends is above
+  18,781,962, and the three that follow a grant in the same session are within 6 s of the rule.
 
 Not given yet. In the captures Hunter's Troves follow all eight deaths and Slayer's Caches five of them; no Protector of
 Hyboria follows any:

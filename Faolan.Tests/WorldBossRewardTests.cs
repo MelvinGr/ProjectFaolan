@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Reflection;
 using System.Threading.Tasks;
 using Faolan.Core;
+using Faolan.Core.Database.Repositories;
+using Faolan.Core.Database.Tables;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Protocol;
 using Faolan.GameServer.Combat;
@@ -112,6 +115,67 @@ namespace Faolan.Tests
 			{
 				return [.. client.Sent.Select(p => Rpc.Parse(p).Body[4..].ToArray()).Select(b => MagicBuffCodec.Parse(b)).Where(b => b.ApplyTo == self)
 					.Select(b => (b.SpellBaseId, b.ApplyFrom != null, MagicBuffDataCodec.Parse(b.Data).Duration))];
+			}
+		}
+
+		[Theory]
+		[InlineData(276_480_000u, 18_781_962u)] // the full 32 days
+		[InlineData(276_470_162u, 18_772_124u)] // 0x1305C48, 98.4 s after its grant (retail sent 18,772,334)
+		[InlineData(18_781_962u, 18_781_962u)] // a second re-send leaves it alone
+		[InlineData(42_949_673u, 0u)]
+		[InlineData(42_949_672u, 42_949_672u)]
+		public void TheSlayerResend_WrapsTheTimeLeftAsRetailDoes(uint remaining, uint sent)
+		{
+			Assert.Equal(sent, WorldBossEvents.SlayerResendCentiseconds(remaining));
+		}
+
+		[Fact]
+		public async Task AFreshSlayerBuff_RestoresAtRetailsShortenedTime_AndAgainUnchanged()
+		{
+			var slayer = WorldBossEvents.BlackOneExecutioner.SlayerSpellId;
+			var stored = new CharacterBuff { BuffId = slayer << 8 };
+			var stats = DispatchProxy.Create<ICharacterStatRepository, BuffStore>();
+			((BuffStore)(object)stats).Buffs = [stored];
+			var sim = TestWorld.Simulation();
+			var buffs = new BuffService(null!, stats, null!, sim, TestWorld.Broadcaster(sim), null!, null!, null!, null!, NullLogger.Instance);
+			var client = new RecordingNetworkClient(Player);
+			var entity = new WorldEntity(Player, 10800, true, "P", client);
+			sim.World.ZoneFor(10800).Add(entity);
+			sim.Players[client] = entity;
+
+			stored.ExpiresAt = DateTimeOffset.UtcNow.AddDays(32);
+			await buffs.RestoreBuffs(client);
+			var first = Sent(client);
+			Assert.InRange(first.Duration, 18_781_900u, 18_781_962u);
+			Assert.Equal(first.Duration / 100f, entity.ActiveBuffs[slayer << 8].DurationSeconds!.Value, 1f);
+
+			// The next save keeps the shortened time; restored again, it is sent as it is.
+			client.Sent.Clear();
+			stored.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(first.Duration / 100.0);
+			await buffs.RestoreBuffs(client);
+			Assert.InRange(Sent(client).Duration, first.Duration - 100, first.Duration);
+			return;
+
+			static (uint Duration, uint Stamp) Sent(RecordingNetworkClient c)
+			{
+				var apply = c.Sent.Select(p => Rpc.Parse(p).Body[4..].ToArray()).Select(b => MagicBuffCodec.Parse(b)).Single(b => b.Form == MagicBuffIds.FormApply);
+				var data = MagicBuffDataCodec.Parse(apply.Data);
+				Assert.Equal(0u, apply.ApplyFrom); // attributed: the class word, then a zero instance
+				Assert.Equal(0ul, data.ExpiryStamp >> 32); // as every captured re-send
+				return (data.Duration, (uint)(data.ExpiryStamp >> 32));
+			}
+		}
+
+		// The one call RestoreBuffs makes on the stat repository.
+		public class BuffStore : DispatchProxy
+		{
+			public CharacterBuff[] Buffs { get; set; } = [];
+
+			protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+			{
+				return targetMethod?.Name == nameof(ICharacterStatRepository.GetCharacterBuffs)
+					? Task.FromResult(Buffs)
+					: throw new NotSupportedException(targetMethod?.Name);
 			}
 		}
 

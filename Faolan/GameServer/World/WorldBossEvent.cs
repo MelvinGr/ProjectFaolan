@@ -354,6 +354,18 @@ namespace Faolan.GameServer.World
 		/// <summary>The Slayer buffs' 32 days, the spells' own duration, in centiseconds.</summary>
 		public const uint SlayerDurationCentiseconds = 276_480_000;
 
+		/// <summary>
+		///     The time left a Slayer buff is re-sent with at world entry: retail multiplies the time left by 100 in 32 bits
+		///     and divides it back, so the full 32 days come back as 18,781,962 cs (52.17 h) and anything up to
+		///     42,949,672 cs comes back unchanged. The shortened time is what the buff then has: it wraps once, not on every
+		///     send [V2: the 366 re-sends in the White Sands and Tarantia world boss captures, none above 18,781,962; the
+		///     three that follow a grant in the same session, within 6 s of the rule].
+		/// </summary>
+		public static uint SlayerResendCentiseconds(uint remainingCentiseconds)
+		{
+			return unchecked(remainingCentiseconds * 100u) / 100u;
+		}
+
 		/// <summary>Every world boss event.</summary>
 		public static IReadOnlyList<WorldBossEvent> All { get; } = [BlackOneExecutioner, BlackDragon];
 
