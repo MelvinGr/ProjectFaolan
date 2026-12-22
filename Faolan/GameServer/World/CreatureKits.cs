@@ -216,6 +216,12 @@ namespace Faolan.GameServer.World
 		///     thing, such as The Whisperer's acid and flame orbs (both type 22232). Null for the type's kit.
 		/// </summary>
 		public CreatureKit? Kit { get; init; }
+
+		/// <summary>
+		///     A channelled cast that leaves a set every this many seconds while it is cast, counted from its begin,
+		///     rather than one set when it lands; 0 for a cast that leaves its set on landing.
+		/// </summary>
+		public double EverySeconds { get; init; }
 	}
 
 	/// <summary>
@@ -1180,6 +1186,251 @@ namespace Faolan.GameServer.World
 			}
 		};
 
+		// The level 80 dungeons, read the same way off the captured clears: the Sepulcher of the Wyrm (map 3077), from
+		// two runs that killed or pulled each boss, and the Caravan Raider's Hideout (map 3033), from two runs of the
+		// Hideout. Each first time is from the boss's first cast or swing, each interval the median between its begins;
+		// a cast seen once in every fight is cast once. [V2: the level 80 Sepulcher of the Wyrm captures, map 3077, and
+		// the level 80 Caravan Raider's Hideout capture, map 3033.]
+
+		/// <summary>
+		///     Jarl-Kosh's Poisonous Helicoid (4927142: range 100, cast 2 s), at a player, back to back: his attack, since
+		///     he never swings. A median 2,026 poison.
+		/// </summary>
+		public static readonly CreatureCastAttack PoisonousHelicoid = new(HumanoidCastAction, 4927142, 100f, 200, 0)
+			{ Damage = 2026, School = DamageSchool.Poison };
+
+		/// <summary>
+		///     Jarl-Kosh's Poisonous Barrage (4927133: cast 2.5 s, AreaRadius 50), on himself, at the pull: its effect
+		///     (4927136) a median 1,834 poison round him.
+		/// </summary>
+		public static readonly CreatureCastAttack PoisonousBarrageOpener = new(HumanoidCastAction, 4927133, 20f, 250, 20.0)
+			{ OnSelf = true, Area = 50f, HitSpellId = 4927136, Damage = 1834, School = DamageSchool.Poison, MaxCasts = 1 };
+
+		/// <summary>The same Poisonous Barrage once the Lotus Powder is in him: 22.5 s apart from 36.8 s in.</summary>
+		public static readonly CreatureCastAttack PoisonousBarrage = PoisonousBarrageOpener with { MaxCasts = null, IntervalSeconds = 22.5, FirstSeconds = 36.8 };
+
+		/// <summary>
+		///     Jarl-Kosh's Corruptive Blitz (4927143: cast 15.5 s), on himself, 10.5 s in, once in all four fights
+		///     captured (the longest 83 s). Every 2.5 s of the channel a lotus copy of him (type 21284,
+		///     <see cref="LotusCopy" />) rises where each of six players stands, six sets in all, each for 8.4 s.
+		/// </summary>
+		public static readonly CreatureCastAttack CorruptiveBlitz = new(HumanoidCastAction, 4927143, 20f, 1550, 60.0)
+			{ OnSelf = true, Damage = 0, FirstSeconds = 10.5, MaxCasts = 1, Summon = new CastSummon(21284, CastSummonPlace.Players, 8.4) { Count = 6, EverySeconds = 2.5 } };
+
+		/// <summary>
+		///     Jarl-Kosh's Consume Lotus Powder (4927122: cast 2.2 s), on himself, once, 34.6 s in. It cuts off the
+		///     Catalyze channel (4927383) he opens 6 s before it, whose 1.5 s pulses of 4927382 are left unscripted.
+		/// </summary>
+		public static readonly CreatureCastAttack ConsumeLotusPowder = new(HumanoidCastAction, 4927122, 10f, 220, 0)
+			{ OnSelf = true, Damage = 0, FirstSeconds = 34.6, MaxCasts = 1 };
+
+		/// <summary>
+		///     The Osseous Abomination's Ground Slam (4927173: cast 3 s), on itself: 27.7 s apart from 7.5 s in; no health
+		///     record names it. Its tail leads with 0, not 45.
+		/// </summary>
+		public static readonly CreatureCastAttack GroundSlam = new(RaidCreatureCastAction, 4927173, 4f, 300, 20.0, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 27.7, FirstSeconds = 7.5 };
+
+		/// <summary>
+		///     The Abomination's Cave-in (4927175: range 4, cast 2.5 s, AreaRadius 3), at a player: 26.9 s apart from 11.3 s
+		///     in, its effect (4927177) a median 5,580 crushing. It leaves rubble where the player stood (a Cave-in, type
+		///     21180, <see cref="CaveInRubble" />) for the rest of the fight: one hurt a player 60 s after it fell.
+		/// </summary>
+		public static readonly CreatureCastAttack CaveIn = new(RaidCreatureCastAction, 4927175, 4f, 250, 20.0)
+		{
+			Area = 3f, HitSpellId = 4927177, Damage = 5580, School = DamageSchool.Crushing, IntervalSeconds = 26.9, FirstSeconds = 11.3,
+			Summon = new CastSummon(21180, CastSummonPlace.Target, 300.0)
+		};
+
+		/// <summary>
+		///     The Abomination's Violent Swipe (4927171: cast 2 s, AreaRadius 5), on itself: 17.9 s apart from 13.8 s in,
+		///     its effect (4927172) a median 3,983 crushing.
+		/// </summary>
+		public static readonly CreatureCastAttack ViolentSwipe = new(RaidCreatureCastAction, 4927171, 4f, 200, 15.0)
+			{ OnSelf = true, Area = 5f, HitSpellId = 4927172, Damage = 3983, School = DamageSchool.Crushing, IntervalSeconds = 17.9, FirstSeconds = 13.8 };
+
+		/// <summary>
+		///     The Abomination's Seeing Red (4927179: range 100, cast 3 s), at a player, once it has fought 66.5 s: 7.2 s
+		///     apart. It marks the player (Marked, 4938134-8) and winds the Abomination up (Seeing Red I-V); no health
+		///     record names it.
+		/// </summary>
+		public static readonly CreatureCastAttack SeeingRed = new(RaidCreatureCastAction, 4927179, 100f, 300, 0)
+			{ Damage = 0, IntervalSeconds = 7.2 };
+
+		/// <summary>
+		///     The Pulverize V (4927202: cast 1.5 s, AreaRadius 50) each Seeing Red ends in, 5.5 s after it: its effect
+		///     (4927204) a median 5,790 crushing on every player round the Abomination. Its tail leads with 0.
+		/// </summary>
+		public static readonly CreatureCastAttack PulverizeV = new(RaidCreatureCastAction, 4927202, 2f, 150, 0, 0)
+			{ OnSelf = true, Area = 50f, HitSpellId = 4927204, Damage = 5790, School = DamageSchool.Crushing, IntervalSeconds = 7.2, FirstSeconds = 5.5 };
+
+		/// <summary>
+		///     The Custodian of Yoth's Censure Outsider (4927305: range 100, cast 2.5 s), at a player: 10.7 s apart from the
+		///     pull, a median 2,964 piercing.
+		/// </summary>
+		public static readonly CreatureCastAttack CensureOutsider = new(CreatureCastAction, 4927305, 100f, 250, 7.0)
+			{ Damage = 2964, School = DamageSchool.Piercing, IntervalSeconds = 10.7 };
+
+		/// <summary>The Supernal Custodian's Censure Outsider: 10.5 s apart from the pull, a median 1,754 piercing.</summary>
+		public static readonly CreatureCastAttack SupernalCensureOutsider = CensureOutsider with { Damage = 1754, IntervalSeconds = 10.5 };
+
+		/// <summary>The Supernal Custodian's Conjure Yoth-Gate (4927266: cast 2 s), on itself: 62.8 s apart from 10.9 s in.</summary>
+		public static readonly CreatureCastAttack ConjureYothGate = new(CreatureCastAction, 4927266, 4f, 200, 60.0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 62.8, FirstSeconds = 10.9 };
+
+		/// <summary>The Supernal Custodian's Assemble Support (4935111: cast 1.5 s), on itself, once, 28.1 s in.</summary>
+		public static readonly CreatureCastAttack AssembleSupport = new(CreatureCastAction, 4935111, 4f, 150, 80.0)
+			{ OnSelf = true, Damage = 0, FirstSeconds = 28.1, MaxCasts = 1 };
+
+		/// <summary>The Supernal Custodian's Reunion (4932880: cast 2 s), on itself, once, 100.3 s in.</summary>
+		public static readonly CreatureCastAttack Reunion = new(CreatureCastAction, 4932880, 4f, 200, 0)
+			{ OnSelf = true, Damage = 0, FirstSeconds = 100.3, MaxCasts = 1 };
+
+		/// <summary>
+		///     A Forsaken Child of Yig's Chide (4927306: range 100, cast 2 s), at a player: 2.4 s apart from 1.6 s after it
+		///     engages, between swings, a median 170 piercing.
+		/// </summary>
+		public static readonly CreatureCastAttack Chide = new(RaidCreatureCastAction, 4927306, 100f, 200, 0)
+			{ Damage = 170, School = DamageSchool.Piercing, IntervalSeconds = 2.4, FirstSeconds = 1.6 };
+
+		/// <summary>A Forlorn Child of Yig's Chide: a median 311 piercing, from 3.4 s after it engages.</summary>
+		public static readonly CreatureCastAttack ForlornChide = Chide with { Damage = 311, FirstSeconds = 3.4 };
+
+		/// <summary>Medjian the Unholy's Abyssal Frost Bolt (4266520: range 20, cast 2.5 s), at a player, back to back: a median 2,019 cold.</summary>
+		public static readonly CreatureCastAttack AbyssalFrostBolt = new(HumanoidCastAction, 4266520, 20f, 250, 0)
+			{ Damage = 2019, School = DamageSchool.Cold };
+
+		/// <summary>
+		///     Medjian's Frost Void (4928986: cast 5 s, AreaRadius 6), on himself: 32.5 s apart from 5.9 s in. The void
+		///     comes down on his target, its effect (4231676) a median 2,340 cold.
+		/// </summary>
+		public static readonly CreatureCastAttack FrostVoid = new(HumanoidCastAction, 4928986, 20f, 500, 25.0)
+		{
+			OnSelf = true, LandsOnTarget = true, Area = 6f, HitSpellId = 4231676, Damage = 2340, School = DamageSchool.Cold, IntervalSeconds = 32.5,
+			FirstSeconds = 5.9
+		};
+
+		/// <summary>Medjian's Forgotten Soul (4928088: cast 1.75 s), on himself, once, 17.4 s in.</summary>
+		public static readonly CreatureCastAttack ForgottenSoul = new(HumanoidCastAction, 4928088, 0f, 175, 30.0)
+			{ OnSelf = true, Damage = 0, FirstSeconds = 17.4, MaxCasts = 1 };
+
+		/// <summary>Medjian's Soul Binder (4928091: range 100, cast 1 s), at a player, once, 19.1 s in; no health record names it.</summary>
+		public static readonly CreatureCastAttack SoulBinder = new(HumanoidCastAction, 4928091, 100f, 100, 0)
+			{ Damage = 0, FirstSeconds = 19.1, MaxCasts = 1 };
+
+		/// <summary>Vral the Wrathful's Ritualist's Shield (4928131: cast 1.8 s), on himself: at the pull, then 26.1 s apart.</summary>
+		public static readonly CreatureCastAttack RitualistsShield = new(HumanoidCastAction, 4928131, 0f, 180, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 26.1 };
+
+		/// <summary>
+		///     Vral's Bleeding Wounds (4928128: range 25, cast 2.2 s), at a player: 24.9 s apart from 6.2 s in. It bleeds
+		///     the player (4820917), a median 40 slashing a tick.
+		/// </summary>
+		public static readonly CreatureCastAttack VralBleedingWounds = new(HumanoidCastAction, 4928128, 25f, 220, 15.0)
+			{ HitSpellId = 4820917, Damage = 40, School = DamageSchool.Slashing, IntervalSeconds = 24.9, FirstSeconds = 6.2 };
+
+		/// <summary>Vral's Invocation (4928172: cast 2.25 s), on himself: 48.3 s apart from 8.4 s in. It lights the Ritual Flames (21145).</summary>
+		public static readonly CreatureCastAttack Invocation = new(HumanoidCastAction, 4928172, 0f, 225, 35.0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 48.3, FirstSeconds = 8.4 };
+
+		/// <summary>Vral's Reign in Blood (4928130: cast 12 s), on himself: 24 s apart from 11.7 s in; no health record names it.</summary>
+		public static readonly CreatureCastAttack ReignInBlood = new(HumanoidCastAction, 4928130, 0f, 1200, 0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 24.0, FirstSeconds = 11.7 };
+
+		/// <summary>
+		///     Vral's Bloody Tongue (4928124: range 4.5, cast 2.2 s, AreaRadius 5), on himself, once, 33.2 s in: its effect
+		///     (4928126) a median 1,009 slashing round him.
+		/// </summary>
+		public static readonly CreatureCastAttack BloodyTongue = new(HumanoidCastAction, 4928124, 4.5f, 220, 15.0)
+			{ OnSelf = true, Area = 5f, HitSpellId = 4928126, Damage = 1_009, School = DamageSchool.Slashing, FirstSeconds = 33.2, MaxCasts = 1 };
+
+		/// <summary>Jathred the Life-Drinker's Drain the Blood (4820915: range 4.5, cast 2 s), at a player: 26 s apart from 4.9 s in.</summary>
+		public static readonly CreatureCastAttack DrainTheBlood = new(HumanoidCastAction, 4820915, 4.5f, 200, 16.0)
+			{ Damage = 0, IntervalSeconds = 26.0, FirstSeconds = 4.9 };
+
+		/// <summary>
+		///     Jathred's Mark of the Life-Drinker (4832559: range 30, cast 1.5 s), at a player: 25.6 s apart from 21.6 s in,
+		///     its Essence of the Life-Drinker (4832558) a median 362.
+		/// </summary>
+		public static readonly CreatureCastAttack MarkOfTheLifeDrinker = new(HumanoidCastAction, 4832559, 30f, 150, 0)
+			{ HitSpellId = 4832558, Damage = 362, IntervalSeconds = 25.6, FirstSeconds = 21.6 };
+
+		/// <summary>Jathred's Essence of the Life-Drinker (4832557: cast 4 s), on himself, once, 17.6 s in.</summary>
+		public static readonly CreatureCastAttack EssenceOfTheLifeDrinker = new(HumanoidCastAction, 4832557, 0f, 400, 0)
+			{ OnSelf = true, Damage = 0, FirstSeconds = 17.6, MaxCasts = 1 };
+
+		/// <summary>Sethik Bloodblade's Incapacitate Foe (4934778: range 3, cast 2 s), on himself: 24.9 s apart from 4.9 s in; it snares.</summary>
+		public static readonly CreatureCastAttack IncapacitateFoe = new(HumanoidCastAction, 4934778, 3f, 200, 22.0)
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 24.9, FirstSeconds = 4.9 };
+
+		/// <summary>Sethik's Capture (4826762: range 15, cast 1.8 s), at a player: 33 s apart from 7 s in; no health record names it.</summary>
+		public static readonly CreatureCastAttack Capture = new(HumanoidCastAction, 4826762, 15f, 180, 30.0)
+			{ Damage = 0, IntervalSeconds = 33.0, FirstSeconds = 7.0 };
+
+		/// <summary>Sethik's Blood Ward (4821484: cast 1.8 s), on himself, once, 15.5 s in.</summary>
+		public static readonly CreatureCastAttack BloodWard = new(HumanoidCastAction, 4821484, 0f, 180, 30.0)
+			{ OnSelf = true, Damage = 0, FirstSeconds = 15.5, MaxCasts = 1 };
+
+		/// <summary>
+		///     Sethik's Blood for the Blood God (4826764: cast 20 s, AreaRadius 30), on himself, once, 34.6 s in. Both
+		///     captured casts were interrupted, so what it does on landing is not on the wire.
+		/// </summary>
+		public static readonly CreatureCastAttack BloodForTheBloodGod = new(HumanoidCastAction, 4826764, 0f, 2000, 0)
+			{ OnSelf = true, Damage = 0, FirstSeconds = 34.6, MaxCasts = 1 };
+
+		/// <summary>
+		///     Jarl-Kosh the Lotus-Haunted (21086), a caster that never swings. Catalyze is left out: see
+		///     <see cref="ConsumeLotusPowder" />. [V2: the Sepulcher captures, four fights of 56-83 s, the kill pulled at
+		///     frame 35369.]
+		/// </summary>
+		private static readonly CreatureKit JarlKosh = new(false, true, 0, [PoisonousBarrageOpener, PoisonousBarrage, CorruptiveBlitz, ConsumeLotusPowder, PoisonousHelicoid]);
+
+		/// <summary>
+		///     A lotus copy of Jarl-Kosh (21284): Paralytic Toxin I (4927164) each second within 4 from 2.2 s after it rises,
+		///     a median 259 poison; retail stacks it to V on a player who stays.
+		/// </summary>
+		private static readonly CreatureKit LotusCopy = Hazard(Pulse(4927452, 4927164, 4f, 259, DamageSchool.Poison, 1.0, 2.2));
+
+		/// <summary>
+		///     The Osseous Abomination (21087): melee and three casts, then from 66.5 s Seeing Red and the Pulverize it ends
+		///     in. [V2: the Sepulcher captures, the kill pulled at frame 57778.]
+		/// </summary>
+		private static readonly CreatureKit OsseousAbomination = new(false, false, 0, [GroundSlam, CaveIn, ViolentSwipe])
+			{ Phases = [new CreatureKitPhase(66.5, [SeeingRed, PulverizeV])], Script = new BossScript(null, []) };
+
+		/// <summary>The rubble a Cave-in leaves (21180): Aftermath (4927178) each second within 3, a median 1,996 crushing.</summary>
+		private static readonly CreatureKit CaveInRubble = Hazard(Pulse(4927176, 4927178, 3f, 1996, DamageSchool.Crushing, 1.0, 1.2));
+
+		/// <summary>
+		///     The Supernal Custodian of Yoth (21167): melee and Censure Outsider, with Forsaken Children of Yig (21090)
+		///     coming in pairs at the room's two side doors every 20.2 s from 3 s in, and one at the Yoth-Gate every 20 s
+		///     from 12.9 s. In two pairs of six retail sends a Forlorn Child (21091) in place of one. [V2: the Sepulcher
+		///     captures, the Custodian pulled at frames 77983 and 49496.]
+		/// </summary>
+		private static readonly CreatureKit SupernalCustodian = new(false, false, 0, [SupernalCensureOutsider, ConjureYothGate, AssembleSupport, Reunion])
+		{
+			Script = new BossScript(null, [],
+				new BossWave([21090, 21090], [new Vector3(411.3f, 173.9f, 273.4f), new Vector3(411.4f, 173.9f, 248.6f)], false, 3.0, 20.2))
+			{
+				Hazards = [new BossWave([21090], [new Vector3(417.5f, 173.9f, 261.1f)], false, 12.9, 20.0)]
+			}
+		};
+
+		/// <summary>Medjian the Unholy (12127): Frost Bolts back to back, between which he seldom swings.</summary>
+		private static readonly CreatureKit Medjian = new(false, false, 0, [FrostVoid, ForgottenSoul, SoulBinder, AbyssalFrostBolt]);
+
+		/// <summary>Vral the Wrathful (12126): melee and five casts.</summary>
+		private static readonly CreatureKit Vral = new(false, false, 0, [RitualistsShield, VralBleedingWounds, Invocation, ReignInBlood, BloodyTongue]);
+
+		/// <summary>
+		///     Jathred the Life-Drinker (12128): melee and three casts. His Sanguinary Revival and Blood for the Blood God
+		///     came at different times in the two fights captured, so they are left out.
+		/// </summary>
+		private static readonly CreatureKit Jathred = new(false, false, 0, [DrainTheBlood, EssenceOfTheLifeDrinker, MarkOfTheLifeDrinker]);
+
+		/// <summary>Sethik Bloodblade (10230): melee and four casts.</summary>
+		private static readonly CreatureKit Sethik = new(false, false, 0, [IncapacitateFoe, Capture, BloodWard, BloodForTheBloodGod]);
+
 		/// <summary>Every cast attack in the catalog, for the test that holds them to the spell rows.</summary>
 		public static IReadOnlyList<CreatureCastAttack> AllCasts { get; } =
 		[
@@ -1188,6 +1439,10 @@ namespace Faolan.GameServer.World
 			HypothermicTouch, JusticeOfYun, WatchfulEyeOfYun, GenerosityOfYun, DreamsOfYun, WrathOfTheEntity, ProjectingImage,
 			AcquiringTargets, EntityPhotonBeam, KnockoutCleave, TotalKnockout, Vaporize, SilenceOfTheVoid, HolyRadiance, AidOfYag,
 			PredatoryTorment, FuneralFlamesOpener, FuneralFlames, DarkFlames, Shockwave, Fireball,
+			PoisonousHelicoid, PoisonousBarrageOpener, PoisonousBarrage, CorruptiveBlitz, ConsumeLotusPowder, GroundSlam, CaveIn, ViolentSwipe, SeeingRed,
+			PulverizeV, CensureOutsider, SupernalCensureOutsider, ConjureYothGate, AssembleSupport, Reunion, Chide, ForlornChide, AbyssalFrostBolt, FrostVoid,
+			ForgottenSoul, SoulBinder, RitualistsShield, VralBleedingWounds, Invocation, ReignInBlood, BloodyTongue, DrainTheBlood, MarkOfTheLifeDrinker,
+			EssenceOfTheLifeDrinker, IncapacitateFoe, Capture, BloodWard, BloodForTheBloodGod,
 			AvatarAttack, AvatarSmite, AbjectDarkness, Eradicate, Primacy, Undertow, SpinesOfSet, ResplendentBeam, AvatarLaterAttack,
 			LaterUndertow, LaterPrimacy, LaterSpinesOfSet, AvatarFinalAttack,
 			AvatarFinalSmite, FinalPrimacy, FinalSpinesOfSet, Rapture, AbjectDarknessBurst, BaptismByFire, HorrorOfYig, Castigate, Censure,
@@ -1276,7 +1531,21 @@ namespace Faolan.GameServer.World
 			[22217] = EthramFal,
 			[22297] = LotusSpore,
 			[22348] = LotusMortar,
-			[22292] = CorrodingSporeCloud
+			[22292] = CorrodingSporeCloud,
+			// The Sepulcher of the Wyrm (map 3077).
+			[21086] = JarlKosh,
+			[21284] = LotusCopy,
+			[21087] = OsseousAbomination,
+			[21180] = CaveInRubble,
+			[21088] = new(false, false, 0, [CensureOutsider]), // Custodian of Yoth: melee and Censure Outsider
+			[21167] = SupernalCustodian,
+			[21090] = new(false, false, 0, [Chide]), // Forsaken Child of Yig
+			[21091] = new(false, false, 0, [ForlornChide]), // Forlorn Child of Yig
+			// The Caravan Raider's Hideout (map 3033).
+			[12127] = Medjian,
+			[12126] = Vral,
+			[12128] = Jathred,
+			[10230] = Sethik
 		};
 
 		/// <summary>

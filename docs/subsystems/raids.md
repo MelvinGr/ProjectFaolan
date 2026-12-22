@@ -294,6 +294,48 @@ name no health record or whose trigger the capture does not show; the Memories o
 of Life, Augmented Lotus Fiends and the lotus copies that cast his Viscous Seed and Syphon; the Yothians' Devour and
 Berserk; the three lines that close the Zelandra fight and the Envoy's four.
 
+## Dungeon bosses: the Sepulcher of the Wyrm and the Caravan Raider's Hideout
+
+Two level 80 dungeons are scripted the same way: the Sepulcher of the Wyrm (map 3077), from two runs that pulled each
+boss (Jarl-Kosh four times, the kill among them), and the Caravan Raider's Hideout (map 3033), from two runs. Every value
+is in the kits' doc comments. Each cast's begin and complete is rebuilt from its kit and held to the bytes retail sent,
+byte for byte, in `DungeonBossTests`. The Hideout's bosses cast on 52738, the Custodians on 66765, the Osseous
+Abomination and the Children of Yig on 230513, and Jarl-Kosh on 52738. Every cast leads with 45 except the
+Abomination's Ground Slam and Pulverize V, which lead with 0. None of these bosses speaks a line.
+
+| boss | casts kept |
+| --- | --- |
+| Jarl-Kosh the Lotus-Haunted (21086) | Poisonous Barrage at the pull and from 36.8 s, Corruptive Blitz, Consume Lotus Powder, Poisonous Helicoid back to back (he never swings) |
+| Osseous Abomination (21087) | Ground Slam, Cave-in, Violent Swipe; from 66.5 s Seeing Red and Pulverize V in their place |
+| Custodian of Yoth (21088) | Censure Outsider |
+| Supernal Custodian of Yoth (21167) | Censure Outsider, Conjure Yoth-Gate, Assemble Support, Reunion |
+| Forsaken and Forlorn Children of Yig (21090, 21091) | Chide |
+| Medjian the Unholy (12127) | Abyssal Frost Bolt back to back, Frost Void (on its target), Forgotten Soul, Soul Binder |
+| Vral the Wrathful (12126) | Ritualist's Shield, Bleeding Wounds, Invocation, Reign in Blood, Bloody Tongue |
+| Jathred the Life-Drinker (12128) | Drain the Blood, Essence of the Life-Drinker, Mark of the Life-Drinker |
+| Sethik Bloodblade (10230) | Incapacitate Foe, Capture, Blood Ward, Blood for the Blood God |
+
+**A channelled summon.** Jarl-Kosh's 15.5 s Corruptive Blitz raises a lotus copy of him (21284) where each of six
+players stands every 2.5 s of its channel, six sets in all, and none when it lands. `CastSummon.EverySeconds` carries
+this: a cast whose summon has it leaves a set at each multiple of it from the begin, and nothing on landing. Each copy
+stands 8.4 s and pulses Paralytic Toxin within 4 each second. The Abomination's Cave-in leaves rubble (21180) where its
+target stood, which hurts whoever stands in it for the rest of the fight. The Supernal Custodian's Children of Yig come
+on its fight's clock: a pair at the room's two side doors every 20.2 s from 3 s, and one at the Yoth-Gate every 20 s
+from 12.9 s.
+
+Not scripted:
+- Jarl-Kosh's Catalyze, whose 20.5 s channel Consume Lotus Powder cuts off after 4.5 to 6 s.
+- The Yoth-Gates the Supernal Custodian conjures.
+- The Forlorn Child that replaces a Forsaken one in two of six pairs.
+- The Serpent Pillars.
+- Medjian's Forgotten Soul creature.
+- Vral's Blood pools and Ritual Flames, which name no health record.
+- Jathred's Sanguinary Revival and Blood for the Blood God, and Medjian's, which came at different times in the two
+  fights.
+- The Powder Kegs the Hell Walker Saboteurs set.
+
+Every captured Blood for the Blood God was interrupted, so what it does on landing is not on the wire.
+
 ## World boss: the Black Dragon
 
 The Black Dragon (type 21508, level 80, 20,125,000 health) is the world boss of the Tarantia Noble District (map 2010),

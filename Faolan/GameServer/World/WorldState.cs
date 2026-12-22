@@ -1300,7 +1300,19 @@ namespace Faolan.GameServer.World
 						return false;
 					}
 
+					var channelled = inFlight.Cast.CastSeconds - inFlight.SecondsToLand;
 					inFlight.SecondsToLand -= deltaSeconds;
+
+					// A channelled summon drops a set every EverySeconds of the cast, counted from its begin, rather than
+					// one when it lands.
+					if (inFlight.Cast.Summon is { EverySeconds: > 0 } channel)
+					{
+						var reached = Math.Min(inFlight.Cast.CastSeconds - inFlight.SecondsToLand, inFlight.Cast.CastSeconds);
+						for (var drops = (int)(reached / channel.EverySeconds) - (int)(channelled / channel.EverySeconds); drops > 0; drops--)
+							foreach (var spot in SummonSpots(z, e, aimedAt, inFlight.Cast, channel))
+								QueueBossStep(e, new BossStep.Summon(channel, spot));
+					}
+
 					if (inFlight.SecondsToLand > 0)
 						return true;
 
@@ -1309,7 +1321,7 @@ namespace Faolan.GameServer.World
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackComplete, aimedAt));
 					if (kit.SpentAfterCasts && kit.Casts.All(c => c.MaxCasts <= e.CastsMade.GetValueOrDefault(c)))
 						e.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(SpentDespawnSeconds);
-					if (inFlight.Cast.Summon is { } summon)
+					if (inFlight.Cast.Summon is { EverySeconds: <= 0 } summon)
 						foreach (var spot in SummonSpots(z, e, aimedAt, inFlight.Cast, summon))
 							QueueBossStep(e, new BossStep.Summon(summon, spot));
 					return true;
