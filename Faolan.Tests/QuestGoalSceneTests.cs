@@ -89,6 +89,27 @@ namespace Faolan.Tests
 			Assert.Equal("Murder Weapon", (await db.WorldObjects.AsNoTracking().SingleAsync(o => o.Id == goal.TargetWorldObjectId, TestContext.Current.CancellationToken)).Name);
 		}
 
+		// Thut-Shotan's goal is a talk with him that waits for "I will not submit to this!" (36831), the one answer of his
+		// that grants the successor: a reach of its marker would complete outside the tavern, without the knockout.
+		[Fact]
+		public async Task ThutShotansGoal_WaitsForTheAnswerThatGrantsTheSuccessor()
+		{
+			const uint thutShotan = 21903;
+			var ct = TestContext.Current.CancellationToken;
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var quest = await db.QuestDefinitions.AsNoTracking().Include(q => q.Goals).SingleAsync(q => q.QuestId == 19439, ct);
+			var goal = Assert.Single(quest.Goals);
+			Assert.Equal(14166u, goal.GoalId);
+			Assert.Equal(QuestGoalType.TalkToNpc, goal.GoalType);
+			Assert.Equal(thutShotan, goal.TargetTemplateId);
+			Assert.Equal(19440u, quest.NextQuestId);
+
+			var grant = await db.ConversationEdges.AsNoTracking().Include(e => e.From).SingleAsync(e => e.GrantQuestId == 19440, ct);
+			Assert.Equal(36831u, grant.OptionId);
+			Assert.Equal(thutShotan, grant.From!.NpcTemplateId);
+		}
+
 		// Every scene's goal is a goal of its quest in the shipped seed, and the NPC that raises its event exists.
 		[Fact]
 		public async Task EverySceneNamesARealGoalAndNpc()
