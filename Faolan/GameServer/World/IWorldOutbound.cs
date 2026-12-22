@@ -294,10 +294,10 @@ namespace Faolan.GameServer.World
 		///     Retail's per-tick vitals regen delta (<c>RegenIIR</c>): health, mana and stamina deltas in the x100 wire
 		///     scale, added to the client's current bars so they regen smoothly rather than jumping a full stat block.
 		/// </summary>
+		Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta);
+
 		/// <summary>States a player's health to their watchers when a heal has just filled it (<see cref="WorldBroadcaster.RelayFullHealthToViewers" />).</summary>
 		Task RelayFullHealthToViewers(INetworkClient client, EntityVitals vitals, uint healthBefore);
-
-		Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta);
 
 		/// <summary>
 		///     One rest tick on the resting player: a <c>Resting</c> StatDamageIIR per pool that rose, in retail's order -
