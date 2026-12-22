@@ -166,6 +166,40 @@ namespace Faolan.Tests
 			}
 		}
 
+		[Theory]
+		[InlineData(24.0, 10_141_962u)] // 18,781,962 cs less 24 h
+		[InlineData(60.0, 0u)] // past the shortened time: lapsed, nothing sent
+		public async Task AGrantSavedAtOnce_ComesBackWithTheShortenedTimeLessTheTimeOffline(double hoursOffline, uint expected)
+		{
+			var slayer = WorldBossEvents.BlackOneExecutioner.SlayerSpellId;
+			var sim = TestWorld.Simulation();
+			var client = new RecordingNetworkClient(Player);
+			var entity = new WorldEntity(Player, 10800, true, "P", client);
+			sim.World.ZoneFor(10800).Add(entity);
+			sim.Players[client] = entity;
+			var granted = DateTimeOffset.UtcNow;
+			entity.ActiveBuffs[slayer << 8] = new ActiveBuff(slayer << 8, 0, granted, WorldBossEvents.SlayerDurationCentiseconds / 100f);
+
+			// Logged out where the boss died: saved at once, then loaded hoursOffline later.
+			var saved = Assert.Single(PlayerPersistenceService.BuffRows(entity, granted));
+			saved.ExpiresAt = saved.ExpiresAt!.Value.AddHours(-hoursOffline); // the same as restoring that much later
+			var stats = DispatchProxy.Create<ICharacterStatRepository, BuffStore>();
+			((BuffStore)(object)stats).Buffs = [saved];
+			var buffs = new BuffService(null!, stats, null!, sim, TestWorld.Broadcaster(sim), null!, null!, null!, null!, NullLogger.Instance);
+			entity.ActiveBuffs.Clear();
+
+			await buffs.RestoreBuffs(client);
+
+			var applies = client.Sent.Select(p => Rpc.Parse(p).Body[4..].ToArray()).Select(b => MagicBuffCodec.Parse(b)).Where(b => b.Form == MagicBuffIds.FormApply).ToList();
+			if (expected == 0)
+			{
+				Assert.Empty(applies);
+				return;
+			}
+
+			Assert.InRange(MagicBuffDataCodec.Parse(Assert.Single(applies).Data).Duration, expected - 100, expected);
+		}
+
 		// The one call RestoreBuffs makes on the stat repository.
 		public class BuffStore : DispatchProxy
 		{

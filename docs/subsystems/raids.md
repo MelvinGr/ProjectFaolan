@@ -428,7 +428,8 @@ Black Dragon, in the level 80 Demonologist's Tarantia capture.
   null character (the class word, then a zero instance); every captured one has a zero high word. Its time left is
   retail's 32-bit arithmetic (`WorldBossEvents.SlayerResendCentiseconds`): the time left times 100, wrapped to 32 bits,
   divided by 100. The full 32 days come back as 18,781,962 cs (52.17 h), and that shortened time is what the buff then
-  has; a time up to 42,949,672 cs comes back unchanged, so it wraps once. None of the 366 captured re-sends is above
+  has; a time up to 42,949,672 cs comes back unchanged, so it wraps once. The time is shortened when the buff is saved
+  (`PlayerPersistenceService.BuffRows`), so time offline comes off the shortened time and never off the 32 days. None of the 366 captured re-sends is above
   18,781,962, and the three that follow a grant in the same session are within 6 s of the rule.
 
 Not given yet. In the captures Hunter's Troves follow all eight deaths and Slayer's Caches five of them; no Protector of
