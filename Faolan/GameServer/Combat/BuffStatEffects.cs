@@ -123,7 +123,10 @@ namespace Faolan.GameServer.Combat
 		///         53110 / 53221 are overrides (see <see cref="OverrideKinds" />).
 		///     </para>
 		/// </remarks>
-		private static readonly HashSet<uint> FlatKinds = [53045, 53220];
+		private static readonly HashSet<uint> FlatKinds = [AddToStatKind, 53220];
+
+		/// <summary>The flat kind that states one constant amount.</summary>
+		private const uint AddToStatKind = 53045;
 
 		/// <summary>
 		///     The kinds whose Amount replaces the stat instead of adding to it.
@@ -333,6 +336,30 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     The percentage the entity's live buffs add to the experience a kill pays: the sum of their
+		///     <see cref="CharacterStatId.XpModifier" /> amounts, 0 without one.
+		/// </summary>
+		/// <remarks>
+		///     Read at the kill rather than synced as a live stat, because no capture shows the server stating this stat to
+		///     a client. The amount is a plain percentage: <c>+50% PvE XP</c> (4857628) carries 50 and its kills pay x1.5.
+		///     That is the one XP buff captured on kills; the others state the same stat with the same kind. That two of
+		///     them add is an assumption, no capture has two at once.
+		/// </remarks>
+		public async Task<int> KillXpBonus(WorldEntity? entity)
+		{
+			return entity == null ? 0 : KillXpBonus(entity, await EnsureLoaded());
+		}
+
+		internal static int KillXpBonus(WorldEntity entity, Catalog catalog)
+		{
+			var bonus = 0;
+			foreach (var buffId in entity.ActiveBuffs.Keys)
+				bonus += catalog.KillXpBySpellBase?.GetValueOrDefault(buffId >> 8) ?? 0;
+
+			return bonus;
+		}
+
+		/// <summary>
 		///     Whether this stat is one the engine can express at all - the stat half of <see cref="Classify" />, on
 		///     its own.
 		/// </summary>
@@ -404,11 +431,19 @@ namespace Faolan.GameServer.Combat
 			var honored = new Dictionary<uint, List<Delta>>();
 			var derivedOf = new Dictionary<uint, List<Delta>>();
 			var percent = new Dictionary<uint, List<Delta>>();
+			var killXp = new Dictionary<uint, int>();
 			int percentSkipped = 0, kindSkipped = 0, statSkipped = 0, derivedSkipped = 0;
 			// `DistinctBy(Statement)`: a record can state the same element twice (`Hellfire Stream` repeats two of its
 			// five bands verbatim), and a repeated statement is one statement - see `SpellStatEffect.Statement`.
 			foreach (var row in rows.DistinctBy(r => r.Statement))
 			{
+				// Not a synced stat, so the gate below does not know it: the kill path reads it (KillXpBonus).
+				if (row is { EffectKind: AddToStatKind, StatId: CharacterStatId.XpModifier })
+				{
+					killXp[row.SpellId] = killXp.GetValueOrDefault(row.SpellId) + row.Amount;
+					continue;
+				}
+
 				switch (Classify(row))
 				{
 					case Gate.UnhandledKind:
@@ -472,7 +507,7 @@ namespace Faolan.GameServer.Combat
 
 			return new Catalog(honored.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray()),
 				percent.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray()), percentSkipped, kindSkipped, statSkipped, derivedSkipped,
-				derivedOf.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray()));
+				derivedOf.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray()), killXp);
 		}
 
 		/// <summary>
@@ -799,6 +834,7 @@ namespace Faolan.GameServer.Combat
 			int KindSkipped,
 			int StatSkipped,
 			int DerivedSkipped = 0,
-			IReadOnlyDictionary<uint, Delta[]>? DerivedBySpellBase = null);
+			IReadOnlyDictionary<uint, Delta[]>? DerivedBySpellBase = null,
+			IReadOnlyDictionary<uint, int>? KillXpBySpellBase = null);
 	}
 }

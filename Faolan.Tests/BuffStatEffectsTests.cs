@@ -463,6 +463,22 @@ namespace Faolan.Tests
 			Assert.Equal(250u, entity.ArmorRating); // back to gear alone, not 0 and not still buffed
 		}
 
+		// The kill bonus is read off the live buffs and never synced as a stat, so Recompute must stay silent about it.
+		[Fact]
+		public void AnXpBuff_IsReadAtTheKill_NotPushedAsAStat()
+		{
+			var catalog = BuffStatEffects.BuildCatalog([Row(4857628, CharacterStatId.XpModifier, AttributeKind, 50)]);
+			var entity = Player();
+			Assert.Equal(0, BuffStatEffects.KillXpBonus(entity, catalog));
+
+			entity.ActiveBuffs[4857628 << 8] = new ActiveBuff(4857628 << 8, entity.Handle, System.DateTimeOffset.UtcNow, 3600f);
+			Assert.Equal(50, BuffStatEffects.KillXpBonus(entity, catalog));
+			Assert.Empty(BuffStatEffects.Recompute(entity, catalog));
+
+			entity.ActiveBuffs.Clear();
+			Assert.Equal(0, BuffStatEffects.KillXpBonus(entity, catalog));
+		}
+
 		// Applying the same buff twice (a refresh, or a relog re-apply) must not stack it - the sum is recomputed from
 		// the live buff set, so a re-apply is idempotent.
 		[Fact]

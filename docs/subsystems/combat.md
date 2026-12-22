@@ -1598,6 +1598,10 @@ push in its death burst, sent after the kill's `ChainKillIIR` and before the dyi
 - **Tier** (`NpcStatCore.NpcType`): 3 (named) pays x1.6; 1 (minion) pays a tenth of the player's own base whatever
   the creature's level, and 0.70 / 0.45 / 0.20 of that tenth at gaps of -5 / -6 / -7. 2 (elite) pays x1.15, on 6 of
   the 8 captured elite kills.
+- **XP buffs**: the killer's `XpModifier` (stat 319) buffs add up to a percentage, applied last (`BuffStatEffects.KillXpBonus`).
+  Under `+50% PvE XP` (4857628) 51 captured kills pay exactly x1.5, minions included, and no kill under it pays the
+  ordinary amount. The other XP buffs state the same stat but were never captured on a kill.
+  No capture spends a Fresh Kill under an XP buff either; its quarter is taken on the buffed amount.
 
 Each step is a 32-bit float product, truncated. Over all 2,301 captured kills that are neither grey nor
 minions (creature levels 1-35) this is exact on 1,516, and 234 more pay exactly twice the amount. That doubling and
