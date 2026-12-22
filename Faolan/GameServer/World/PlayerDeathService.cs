@@ -51,10 +51,13 @@ namespace Faolan.GameServer.World
 		private readonly PlayerRegistry _players;
 		private readonly WorldState _world;
 
+		private readonly PvpKillService? _pvpKills;
+
 		private IWorldOutbound _output = null!;
 
-		public PlayerDeathService(WorldState world, PlayerRegistry players, ICharacterRepository characters, IWorldRepository worldData, ILogger logger)
+		public PlayerDeathService(WorldState world, PlayerRegistry players, ICharacterRepository characters, IWorldRepository worldData, ILogger logger, PvpKillService? pvpKills = null)
 		{
+			_pvpKills = pvpKills;
 			_world = world;
 			_players = players;
 			_characters = characters;
@@ -595,11 +598,15 @@ namespace Faolan.GameServer.World
 					var diedNow = !character.IsDead;
 					character.IsDead = true;
 					// The NPC death counter, which is what the character sheet shows. A death to a player is counted on
-					// the PvP pair instead (PvpDeaths, sent as 0x292), by CombatService when the killing blow lands.
+					// the PvP pair instead (PvpDeaths, sent as 0x292), by PvpKillService.
 					if (!KilledByPlayer(pair.Value))
 						character.NpcDeaths++;
 					await _characters.SaveCharacterDeadState(character.Id, true);
 					await _characters.SetCharacterNpcKillCounts(character.Id, character.NpcKills, character.NpcDeaths);
+					// A death a player's swing or spell did not finish (that one is already credited): a bleed, or a
+					// creature landing the last blow on someone a player had just hurt.
+					if (_pvpKills != null)
+						await _pvpKills.Credit(client, pair.Value, KilledByPlayer(pair.Value));
 					await SendDeathScreen(client, character, pair.Value, pair.Value.Position, diedNow);
 				}
 			}

@@ -152,11 +152,9 @@ default**, so the binary's fallbacks are not the game's numbers.
 
 What the two kill counters count (`--report daily-kills`):
 
-- **`1000070` advances once per NPC death the client is told about**: where a capture's deaths stay under 20 its
-  increments equal the death count exactly (9=9, 10=10, 11=11, … on 7 of 15), and four captures running
-  29 / 34 / 37 / 39 deaths all stop dead on 20 — its own `DailyPvPKillsCap`, in three independent captures
-  (`xxx_mage-demo…beach-to-enter-tortage`, `xxx_mage-necromancer…play1`, `Hoxxling…gameplay`). So the server clamps
-  it — under a PvP name, in a corpus with no PvP.
+- **`1000070` advances once per creature kill that pays the player experience, and stops at 20**, its own
+  `DailyPvPKillsCap`. PvP kills credited to the player tick it too, without that limit. See
+  [daily-challenges.md](../subsystems/daily-challenges.md).
 - **`1000069` is the daily fatality count**: the report pairs 49 of 49 of its bumps with the Fatality self-buffs
   landing on the player (and 49 of 49 applies with a bump), the lifetime `1379 PvEFatalities` riding the same
   burst. It passes its cap of 5 without stalling, reaching 13: that cap is the daily fatality challenge's

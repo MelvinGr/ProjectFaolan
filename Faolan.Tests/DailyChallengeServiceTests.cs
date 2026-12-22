@@ -153,6 +153,83 @@ namespace Faolan.Tests
 				Assert.Equal((uint)now.ToUnixTimeSeconds(), sheet[stamp]);
 		}
 
+		// The captured record, with the character id replaced by this test's.
+		private const string FirstKill = "00000015f98e10b30000c3500100000101000f428600000001";
+
+		private static string Sent(Harnessed h)
+		{
+			return h.Client.SentHex();
+		}
+
+		private static int Count(string haystack, string needle)
+		{
+			return haystack.Split(needle).Length - 1;
+		}
+
+		[Fact]
+		public async Task AMonsterKill_SendsTheCounterAlone_AsRetailDoes()
+		{
+			// Level 13-15 barbarian, frame 4735: the day's first kill is one StatIIR and no StatUpdateIIR.
+			var h = await Harness();
+			await h.Service.RecordMonsterKill(h.Client, Character, DateTimeOffset.UtcNow);
+
+			Assert.Single(h.Client.Sent);
+			Assert.Contains(FirstKill, Sent(h));
+		}
+
+		[Fact]
+		public async Task MonsterKills_StopAtTheCap_AndCompleteTheChallengeThere()
+		{
+			// The same capture, frames 18716-18721: the twentieth kill sends the counter, the four challenge tallies one
+			// by one, then a StatUpdateIIR with those four alone. Kills after it tick nothing.
+			var h = await Harness();
+			for (var i = 0; i < 19; i++)
+				await h.Service.RecordMonsterKill(h.Client, Character, DateTimeOffset.UtcNow);
+
+			h.Client.Sent.Clear();
+			Assert.NotNull(await h.Service.RecordMonsterKill(h.Client, Character, DateTimeOffset.UtcNow));
+
+			Assert.Equal(6, h.Client.Sent.Count);
+			var update = Convert.ToHexStringLower(h.Client.Sent[5]);
+			Assert.Contains("96b8dc59", update);
+			Assert.Contains("000f428a00000001000f428b00000001000f428c00000001000f428d00000001", update);
+			Assert.DoesNotContain("000f4286", update);
+
+			h.Client.Sent.Clear();
+			Assert.Null(await h.Service.RecordMonsterKill(h.Client, Character, DateTimeOffset.UtcNow));
+			Assert.Empty(h.Client.Sent);
+			Assert.Equal(20u, (await ReadSheet(h.Database))[CharacterStatId.DailyPvPKills]);
+		}
+
+		[Fact]
+		public async Task AFatality_SendsItsCounterTwice_AndTheFifthCompletesTheChallenge()
+		{
+			// The same capture, frame 14403: the counter twice and no StatUpdateIIR. Frames 31820-31821: at five the four
+			// tallies go out between the two.
+			var h = await Harness();
+			await h.Service.RecordFatality(h.Client, Character, DateTimeOffset.UtcNow);
+			Assert.Equal(2, h.Client.Sent.Count);
+			Assert.Equal(h.Client.Sent[0], h.Client.Sent[1]);
+
+			for (var i = 0; i < 5; i++)
+				await h.Service.RecordFatality(h.Client, Character, DateTimeOffset.UtcNow);
+
+			var sheet = await ReadSheet(h.Database);
+			Assert.Equal(6u, sheet[CharacterStatId.DailyPvEKills]); // past its cap of 5, as retail's runs
+			Assert.Equal(1u, sheet[CharacterStatId.CounterDailyChallenges]);
+		}
+
+		[Fact]
+		public async Task TheResetStamps_NeverReachTheClient()
+		{
+			// No capture carries one, and the first tick of a fresh character stores all three.
+			var h = await Harness();
+			await h.Service.RecordQuestLineCompleted(h.Client, Character, DateTimeOffset.UtcNow);
+
+			foreach (var (_, _, stamp, _) in DailyChallengeService.Metas)
+				Assert.Equal(0, Count(Sent(h), $"{(uint)stamp:x8}"));
+		}
+
 		[Fact]
 		public async Task ANonCategoryStat_IsRefused()
 		{

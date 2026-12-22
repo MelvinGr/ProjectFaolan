@@ -629,14 +629,13 @@ more harvested fields, not a decode: `--report gem-slots` already prints them (a
 `[12,13,14,15]`, a 3-slot item `[7,8,9,0]`).
 
 ### The two daily kill caps are daily-challenge completion targets (decoded; no gap)
-`1000069` is the daily fatality count and `1000070` every witnessed kill, clamped at 20 (`--report daily-kills` has
-both identifications). Crossing a cap fires the daily-challenge completion burst: the instant `DailyPvEKills`
+`1000069` is the daily fatality count. `1000070` counts the kills that pay experience up to 20, and the PvP kills
+credited to the player without that limit. Crossing a cap fires the daily-challenge completion burst: the instant `DailyPvEKills`
 reaches 5, and the instant `DailyPvPKills` reaches 20, the server pushes
 `DailyDailyCounter`/`DailyWeeklyCounter`/`DailyMonthlyCounter` + lifetime `CounterDailyChallenges` together with
 level-scaled cash and a `DispatchDisplayItemLootChatMessage` announce. Observed at exactly the cap crossing in
 four independent sessions (three PvE completions, four PvP) and annotated by the player in one ("daily challenge
-compelted"). Full measurement in [daily-challenges.md](../subsystems/daily-challenges.md); the residual clamp
-asymmetry (`DailyPvPKills` alone saturates at its target) is in the reset-timestamps entry below.
+compelted"). Full measurement in [daily-challenges.md](../subsystems/daily-challenges.md).
 
 ## The daily-challenge reset timestamps are never on the wire
 
@@ -656,9 +655,19 @@ carries one, that is the moment to check it rather than to assume this was right
 
 **A neighbouring question this does answer**, for the daily kill caps above: a cap is a completion threshold rather
 than a clamp on at least two counters — the corpus runs `DailyQuestsCompleted` to **7** against a cap of 3 and
-`DailyPvEKills` to **13** against a cap of 5. But it does not generalise cleanly: `DailyPvPKills` stops dead on
-exactly **20**, its own cap, in three independent captures. So the two behaviours coexist and the remaining
-question is why that one counter is bounded when the other two are not.
+`DailyPvEKills` to **13** against a cap of 5. `DailyPvPKills` stops at its cap of **20** only for creature kills; PvP
+kills carry it past (209 and 274 are captured).
+
+## What bounds a PvP kill's credit
+
+[V0: how long a hit keeps its claim] A creature landing the last blow leaves the credit with the player who hurt the victim, up to 25.2 s later
+in the captures. Nothing bounds it from above; `PvpKillService.ClaimSeconds` is 30.
+
+[V0: whether a group is credited for an enemy's death, and from how far away] In all six captured group
+credits the victim was in the credited group. The server credits the group members in the victim's zone.
+
+[V0: the level gap at which a PvP kill stops counting] One example: a level 80 killing a player of about level 37 is
+paid nothing. `PvpKillService.UncreditedLevelGap` borrows the gap at which a creature turns grey.
 
 ## How many vulnerability-window changes a guild gets
 

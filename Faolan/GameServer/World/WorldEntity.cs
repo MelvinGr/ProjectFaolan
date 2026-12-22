@@ -1102,6 +1102,16 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     For a player: the last player to hurt them, and when. A creature that lands the last blow replaces
+		///     <see cref="LastAttackerHandle" /> but not this, which is what a PvP kill is credited from
+		///     (<c>PvpKillService</c>). Null once a death has been credited.
+		/// </summary>
+		public PlayerHit? LastPlayerHit;
+
+		/// <summary>A hit one player landed on another.</summary>
+		public sealed record PlayerHit(uint AttackerId, DateTimeOffset At);
+
+		/// <summary>
 		///     Everyone who has hit this creature since it was last read, for a world boss (null on every other creature):
 		///     its defender pulse rewards exactly those (<see cref="WorldBossRun.Defenders" />). Fed by
 		///     <see cref="LastAttackerHandle" />, which every hit on a creature already sets.
