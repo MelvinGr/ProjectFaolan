@@ -230,8 +230,9 @@ triggers** — decoded from
   (byte-exact golden). `PlayerDeathService.SendDeathScreen` sends it (along with the death-pose + death-Bcc) for the
   player before `DispatchValidResurrectionSpots`.
   Everyone else who has the player spawned is shown the death too (`WorldOutbound.RelayDeathToViewers`): a
-  `LookAtIIR` dropping their target, the death-pose `MoveTaskIIR`, the `SimpleCharKilledByUpdateIIR` and the death
-  `BehaviorControlCenterIIR`, without the release screen. Retail sends the capturing client exactly these about its
+  `LookAtIIR` dropping their target, a `PetIIR` remove for each pet they had out, the death-pose `MoveTaskIIR`, the `SimpleCharKilledByUpdateIIR` and the death
+  `BehaviorControlCenterIIR`, without the release screen. The end records of the player's buffs reach the same
+  watchers through `BuffService.SendBuffRemoval`, as the death strips them. Retail sends the capturing client exactly these about its
   groupmate, within a few milliseconds of the groupmate's own (5-10 group capture, frames 28143-28153 and
   100888-100889), and the groupmate's revive record when they respawn (frames 28391 and 100985), which `SendRevive`
   relays the same way. A character logging in dead is not shown dying again: others see the dead state from its
@@ -865,10 +866,11 @@ A bystander applies an NPC's hit only by playing the swing to its hit frame, so 
 changes: across the corpus the capturing client receives 24,934 `RegenIIR` and 15,077 health `StatDamageIIR` records
 about other players, not only groupmates (in a crowded level-80 dump 57 of the 66 spawned players are named by a
 `RegenIIR`). This server relays the player's own regen ticks and health `StatDamageIIR` records, the rest channel's
-included, to everyone who has them spawned (`WorldBroadcaster.RelayPlayerRecordToViewers`). Retail also sends a
-bystander 3,230 absolute health `StatUpdateIIR`s about other players, arriving together with that player's regen and
-`StatDamageIIR` stream (median gap 0.0 s) and mostly restating their highest health; the event they ride with is not
-identified, and this server sends none.
+included, to everyone who has them spawned (`WorldBroadcaster.RelayPlayerRecordToViewers`). A
+heal that fills another player's health is followed by an absolute health `StatUpdateIIR` about them, within 0.3 s in
+9,972 of 10,028 captured cases; `WorldBroadcaster.RelayFullHealthToViewers` sends it, which also corrects a watcher
+whose copy had drifted. Retail sends the same update after a minority of the changes that do not fill the pool (11,136
+of 164,685 smaller heals, 2,650 of 32,628 damage records); what selects those is not known, and this server sends none.
 
 ## Hostile-coloured is not hostile-behaved
 

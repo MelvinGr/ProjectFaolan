@@ -259,7 +259,15 @@ A necromancer's Mutilators in a level 5-10 bear shaman capture (36 pets over the
 
 The pet bar's Follow and Cease Fire hold a pet's fire, and Assist or Defend lift it (`PetService.HandlePetCommand`).
 
+## The owner's death
+
+A player's death releases every pet they have out: one `PetIIR` remove per pet, to the player and to everyone watching
+them, between the `LookAtIIR` that drops the player's target and the death pose. The pet itself stays in the world a
+while longer: of 500 captured, 369 quit 13 s after the death, 35 at 14 s and most of the rest within 8 s.
+`PlayerDeathService` sends the records and lets the pet go after 13 s (`PlayerDeathService.ReleasedPetSeconds`). A
+released pet costs no pet points and does not follow its owner to another map.
+
 ## Not modelled
 
-The Defend stance as distinct from Assist, Attack-tag, the Mutilation damage-over-time one pet applies, pets kept over
-a logout, and despawn on the owner's death.
+The Defend stance as distinct from Assist, Attack-tag, the Mutilation damage-over-time one pet applies, and pets kept over
+a logout.
