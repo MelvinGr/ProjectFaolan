@@ -72,6 +72,39 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void TheMark_LandsOnAPrisoner_AndTheFinisherStrikesItOnceTheBossIsOnIt()
+		{
+			var (world, boss, near, _) = Arena();
+
+			var effects = TickUntil(world, e => e.Type == WorldTickEffectType.NpcExecutionStrike);
+
+			Assert.Contains(effects, e => e is { Type: WorldTickEffectType.NpcCastAttackComplete } && e.Target == near);
+			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcCastAttackAbort);
+			var strike = effects.Last();
+			Assert.Same(near, strike.Target);
+			Assert.Same(boss, strike.Entity);
+			Assert.InRange(WorldState.HorizontalDistance(boss.Position, near.Position), 0f, 4f);
+			Assert.True(boss.Execution!.Struck);
+		}
+
+		[Fact]
+		public void AMarkedPlayerTheBossCannotReachInTime_IsNotStruck_AndTheMarkRunsOut()
+		{
+			var (world, boss, near, far) = Arena();
+			Kill(near);
+			Kill(far);
+			var player = Player(2, new Vector3(1f, 0, 0));
+			world.ZoneFor(10800).Add(player);
+			boss.Execution = new PendingExecution(player.Handle, CreatureKits.ExecutionersMark.Execution!);
+			player.Position = new Vector3(400f, 0, 0); // further off than the boss can run in the mark's 10 s
+
+			var effects = TickUntil(world, e => e.Type is WorldTickEffectType.NpcExecutionLapsed or WorldTickEffectType.NpcExecutionStrike);
+
+			Assert.Equal(WorldTickEffectType.NpcExecutionLapsed, effects.Last().Type);
+			Assert.Same(player, effects.Last().Target);
+		}
+
+		[Fact]
 		public void OnceThePrisonersAreDead_TheBossEngagesAPlayer_AndSendsTheAggro()
 		{
 			var (world, boss, near, far) = Arena();

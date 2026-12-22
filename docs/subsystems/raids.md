@@ -372,15 +372,25 @@ It is captured in fourteen sessions from 6 to 11 August 2026, inside its week, t
 **The execution.** It walks to the nearer Prisoner, marks it (Executioner's Mark, on its opening animation 177217) and
 kills it, then does the same to the other, 9.8 s later in the capture, and only then turns on the players, whoever is
 next to it (`WorldBossEvent.ExecutesHeralds`). The Prisoners die as the cultists do (`LimboDeath` 41877). It is seen
-350 m from its spot mid-fight, so it has no leash (`WorldBossEvent.Roams`). On retail the mark is a debuff, and a melee
-finisher (`combo_npc_blackone_execute`, a Fatality) does the killing; here the mark itself deals the finisher's median.
+350 m from its spot mid-fight, so it has no leash (`WorldBossEvent.Roams`).
+
+**The execution** is two parts, as on retail (`CreatureKits.ExecutionersFinisher`). The mark deals nothing: it lands a
+10 s debuff from the boss on its target, and the boss's melee swing with `combo_npc_blackone_execute` (4991771) begins
+at once. The boss walks to its target and strikes once it is in reach, 1.0 to 10.7 s after the mark in the captures
+(median 3.7 s); a mark that runs out first ends with no strike. The strike is a melee hit (`DamageResultIIR`,
+slashing), with no health record naming a spell: a median 33,124 over the 59 captured strikes on players (15,638 to
+105,233). Retail decides at the swing whether it kills. A killing swing is a fatality naming one of the nine finishers
+of the 2H-Sword group (3964232), each at its own recharge and activation; as it lands the mark ends, the target dies and
+the boss takes Fatality (5070797) for 10 cs. A swing on a target that will survive is the combo's plain step. The
+mark's apply carries 1 in `Descriptor[4]` on all 113 captured marks, which no other buff here does; what that word
+states is not decoded. `ExecutionFinisherCaptureTests` holds each of these records to its captured bytes.
 
 **The fight**, timed from its arrival (it takes on the first Prisoner as it lands; the 40.4 s to its first mark is
 its walk over):
 
 | spell | first | then | effect |
 | --- | --- | --- | --- |
-| Executioner's Mark (4991790) | 40.4 s | bursts of three, 12.4 s apart, every 93 s | 35,820 slashing to its target (31,377 to 36,443 on the level 80 Assassin) |
+| Executioner's Mark (4991790) | 40.4 s | bursts of three, 12.4 s apart, every 93 s | a 10 s debuff on its target, which the finisher then strikes |
 | Lightning Storm (4991791) | 72.2 s | a median 23.5 s | leaves a storm (type 21558) where its target stands |
 | Executioner's Mask (4991773) | 131.3 s | every 93 s, 2.2 s before each later burst of marks | on itself |
 
@@ -389,7 +399,8 @@ player within 3 m every 2 s from 2.2 s in, a median 990 electrical (4991793). Th
 spell's own; each captured storm dies 91 to 107 s after it appears.
 
 Not modelled: the instant spell 4991795 it casts as it first strikes a player, its one 4,728 electrical hit (4991794),
-and the 31 s the Prisoners' bodies lie before they go. `ExecutionerWorldBossTests` pins the clock, the order of its
+the 31 s the Prisoners' bodies lie before they go, the other swing animation (96406) some of retail's finishers open on,
+and the tenth of a second retail leaves between the Fatality and its end (here the end follows at once). `ExecutionerWorldBossTests` pins the clock, the order of its
 victims and the storm; `CreatureKitCaptureTests` holds each cast to its captured record.
 
 The White Sands imports kept nine of this fight's creatures as permanent placements, standing level 80 in a level 10

@@ -820,6 +820,20 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
+						case WorldTickEffectType.NpcExecutionStrike:
+						{
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.StrikeExecution(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
+							break;
+						}
+
+						case WorldTickEffectType.NpcExecutionLapsed:
+						{
+							// Not gated on NpcAutoAttackEnabled: the mark went out, and only its end takes it off.
+							await NpcCombatService.LapseExecution(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
+							break;
+						}
+
 						case WorldTickEffectType.NpcAuraPulse:
 						{
 							if (NpcAutoAttackEnabled)

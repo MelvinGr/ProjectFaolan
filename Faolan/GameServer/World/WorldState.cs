@@ -826,6 +826,12 @@ namespace Faolan.GameServer.World
 					}
 				}
 
+				// A creature that owes a finisher goes after the target its mark landed on, and neither casts nor swings
+				// until it strikes. The mark runs out on its own clock whether or not anyone is in sight.
+				var executing = TickExecution(zone, entity, deltaSeconds);
+				if (executing && zone.TryGet(entity.Execution!.VictimHandle, out var marked))
+					target = marked;
+
 				// A rooted creature fights from its spawn and takes none of the movement below: no chase, no leash, no
 				// wander, no walk home.
 				if (entity.Rooted)
@@ -1025,7 +1031,7 @@ namespace Faolan.GameServer.World
 
 				// A kit caster casts whenever a cast is ready and the target is in its range, approach or not, and stands
 				// still for it: the walk in flight is finished and stopped, and it turns to its target.
-				if (TickCasts(zone, entity, target, targetDistance))
+				if (!executing && TickCasts(zone, entity, target, targetDistance))
 				{
 					EndMove(entity, true);
 					if (entity.FacingTargetHandle != target.Handle && entity.SegmentEnd == null)
@@ -1136,7 +1142,7 @@ namespace Faolan.GameServer.World
 
 				// In range and between casts: a pure caster waits for its next cast rather than swinging, and a world boss
 				// waits for its mark rather than swinging at a herald (a swing lands only on a player).
-				if (standOff || !target.IsPlayer)
+				if (standOff || !target.IsPlayer || executing)
 					continue;
 
 				if (entity.TickAttackReady(deltaSeconds, NpcAttackInterval))
@@ -1317,7 +1323,7 @@ namespace Faolan.GameServer.World
 					// Aimed at someone who has gone (logged out, zoned, died) or who has walked out of the spell's reach:
 					// the cast is called off rather than landed.
 					// A cast on the caster itself lands wherever its target has gone: it needs no reach to anyone.
-					if (!z.TryGet(inFlight.TargetHandle, out var aimedAt) || !aimedAt.IsPlayer || aimedAt.Vitals is { IsDead: true }
+					if (!z.TryGet(inFlight.TargetHandle, out var aimedAt) || !(aimedAt.IsPlayer || aimedAt.RitualFor == e.Handle) || aimedAt.Vitals is { IsDead: true }
 					    || (!inFlight.Cast.OnSelf && HorizontalDistance(e.Position, aimedAt.Position) > inFlight.Cast.Range + RangeCheckSlack))
 					{
 						AbortCast(z, e);
@@ -1331,6 +1337,8 @@ namespace Faolan.GameServer.World
 					e.CastInFlight = null;
 					e.CastResolved = inFlight;
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackComplete, aimedAt));
+					if (inFlight.Cast.Execution is { } finisher)
+						e.Execution = new PendingExecution(aimedAt.Handle, finisher);
 					if (kit.SpentAfterCasts && kit.Casts.All(c => c.MaxCasts <= e.CastsMade.GetValueOrDefault(c)))
 						e.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(SpentDespawnSeconds);
 					if (inFlight.Cast.Summon is { } summon)
@@ -1375,6 +1383,48 @@ namespace Faolan.GameServer.World
 					{ SecondsToLand = next.CastSeconds };
 				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));
 				return true;
+			}
+
+			// The finisher a landed mark is owed (CastExecution): it strikes once the creature is in melee reach of its
+			// target and the least time has run, and the mark runs out with no strike once its debuff has. True while
+			// the finisher is still owed and on the tick it strikes, so the caller neither casts nor swings. The mark on
+			// a target the strike left standing ends when its time does.
+			bool TickExecution(Zone z, WorldEntity e, double dt)
+			{
+				if (e.Execution is not { } owed)
+					return false;
+
+				owed.Seconds += dt;
+				var inZone = z.TryGet(owed.VictimHandle, out var victim);
+				var alive = inZone && victim!.Vitals is not { IsDead: true };
+				var marked = owed.Seconds < owed.Finisher.MarkCentiseconds / 100.0;
+				if (owed.Struck)
+				{
+					// The strike's own handler ended the mark on a target it killed.
+					if (alive && marked)
+						return false;
+
+					e.Execution = null;
+					if (alive)
+						effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcExecutionLapsed, victim!));
+					return false;
+				}
+
+				if (alive && owed.Seconds >= owed.Finisher.EarliestSeconds && HorizontalDistance(e.Position, victim!.Position) <= NpcMeleeRange
+				    && MathF.Abs(victim.Position.Y - e.Position.Y) <= NpcMeleeVerticalReach)
+				{
+					owed.Struck = true;
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcExecutionStrike, victim));
+					return true; // the strike is this tick's swing
+				}
+
+				if (alive && marked)
+					return true;
+
+				e.Execution = null;
+				if (inZone)
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcExecutionLapsed, victim!));
+				return false;
 			}
 
 			// Where a landed cast's summons appear: see CastSummonPlace.

@@ -567,7 +567,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     selector drops the ack and never applies the hit.
 		/// </param>
 		internal static byte[] HitResultBlock(IReadOnlyList<uint> targets, IReadOnlyList<HitResult> results, bool ranged = false, FatalityMark? fatality = null,
-			uint directionAbility = 0, uint[]? comboEcho = null)
+			uint directionAbility = 0, uint[]? comboEcho = null, bool comboStep = false)
 		{
 			ArgumentNullException.ThrowIfNull(targets);
 			ArgumentNullException.ThrowIfNull(results);
@@ -589,7 +589,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 				if (directionAbility == 0)
 					middle[DirectionAbilityWord] = comboEcho[DirectionAbilityWord];
 			}
-			if (comboEcho != null && fatality is null)
+			if ((comboEcho != null || comboStep) && fatality is null)
 				middle[flags] |= ComboStepFlags;
 			if (fatality is { } mark)
 			{
@@ -700,9 +700,15 @@ namespace Faolan.Core.Network.Codecs.Combat
 		public const uint FinisherOutcome = 7;
 
 		/// <summary>The executed victim's result on a fatal ack: its direction, plus the lead and outcome marking it.</summary>
+		internal static HitResult ExecutedResult(uint victimHandle, uint damage, uint resultType, uint k1 = 1, uint k2 = 2)
+		{
+			return new HitResult(victimHandle, damage, resultType, k1, k2, ExecutedLead, ExecutedOutcome);
+		}
+
+		/// <inheritdoc cref="ExecutedResult(uint, uint, uint, uint, uint)" />
 		internal static HitResult ExecutedResult(uint victimHandle, uint damage, SwingDirection direction)
 		{
-			return new HitResult(victimHandle, damage, SwingDirectionCode(direction), Lead: ExecutedLead, Outcome: ExecutedOutcome);
+			return ExecutedResult(victimHandle, damage, SwingDirectionCode(direction));
 		}
 
 		/// <summary>

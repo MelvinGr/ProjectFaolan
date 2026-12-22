@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Faolan.Core;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Constants;
@@ -243,8 +244,167 @@ namespace Faolan.GameServer.World
 			var cast = landed.Cast;
 			await SendCastPhase(npc, target, nearby, landed, NpcCastPhase.Complete);
 
+			if (cast.Execution is { } finisher)
+			{
+				await MarkForExecution(npc, target, cast, finisher, nearby);
+				return;
+			}
+
 			foreach (var victim in Victims(npc, target, nearby, cast).ToList())
 				await LandCastHit(npc, victim, cast, nearby);
+		}
+
+		/// <summary>
+		///     A mark landing (<see cref="CreatureCastAttack.Execution" />): its debuff from the caster on its target, and
+		///     the finisher's swing beginning at once, carrying the hit the strike will land. No health record goes out
+		///     for the mark; the world tick has the caster strike once it is on its target.
+		/// </summary>
+		private static async Task MarkForExecution(WorldEntity npc, WorldEntity victim, CreatureCastAttack mark, CastExecution finisher, IReadOnlyList<WorldEntity> nearby)
+		{
+			var debuff = MarkRecord(victim.Handle, npc.Handle, mark, npc.Level, victim.Level, ServerUptimeClock.ExpiryFromNow(finisher.MarkCentiseconds * 10UL));
+			await SendToViewers(victim, nearby, debuff);
+			// Retail decides at the swing whether it kills: a fatal swing names its finisher, any other is the combo's step.
+			uint? position = victim.Vitals is { } vitals && vitals.Health <= finisher.Damage && !victim.GodMode
+				? (uint)Random.Shared.Next(1, finisher.FatalTimings.Count + 1)
+				: null;
+			await SendToViewers(npc, nearby, FinisherSwingRecord(npc.Handle, victim.Handle, finisher, finisher.Damage, ++npc.AttackSwingCounter, position));
+		}
+
+		/// <summary>
+		///     The finisher strikes (<see cref="CastExecution" />): its melee hit on the marked target, to every player
+		///     who can see it. As it kills, the mark ends, the target dies, and the caster takes its Fatality, in retail's
+		///     order; a target it leaves standing keeps the mark until it runs out (<see cref="LapseExecution" />).
+		/// </summary>
+		/// <remarks>
+		///     Retail ends the Fatality a tenth of a second after it lands; here the end follows it at once.
+		/// </remarks>
+		public async Task StrikeExecution(WorldEntity npc, WorldEntity victim, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.IsDead || npc.Execution?.Finisher is not { } finisher || victim.Vitals is { IsDead: true })
+				return;
+
+			var hit = StrikeRecord(victim.Handle, npc.Handle, finisher, finisher.Damage);
+			var vitals = victim.IsPlayer && victim.Client?.Session.Character is { } character
+				? victim.Vitals ??= EntityVitals.FromCharacter(character, victim.GearBonuses, victim.ClassBase)
+				: victim.Vitals;
+			if (vitals == null || victim.GodMode)
+			{
+				await SendToViewers(victim, nearby, hit);
+				return;
+			}
+
+			if (victim.IsPlayer)
+			{
+				victim.LastAttackerHandle = npc.Handle;
+				victim.LastCombatAt = DateTimeOffset.UtcNow;
+			}
+
+			vitals.ApplyHealthDelta(-finisher.Damage);
+			if (!vitals.IsDead)
+			{
+				await SendToViewers(victim, nearby, hit);
+				if (victim.Client is { } survivor)
+					await _output.PushVitals(survivor, vitals);
+				return;
+			}
+
+			await SendToViewers(victim, nearby, BuffEndRecord(victim.Handle, npc.Handle, MarkSpellOf(npc)));
+			if (victim.IsPlayer)
+			{
+				await _output.PushVitals(victim.Client!, vitals);
+				_logger.LogInformation("Combat: {Player} was executed by {Npc}.", victim.Name, npc.Name);
+			}
+			else
+			{
+				victim.DropsNoLoot = true;
+				victim.MarkDead();
+				await _buffTicks.EndBuffsOnDeath(victim);
+				await _output.BroadcastNpcDeath(victim);
+				_logger.LogInformation("Combat: {Victim} 0x{Handle:X8} was executed by {Npc}.", victim.Name, victim.Handle, npc.Name);
+			}
+
+			await SendToViewers(npc, nearby, FatalityRecord(npc.Handle, finisher, npc.Level, ServerUptimeClock.ExpiryFromNow(finisher.FatalityCentiseconds * 10UL)));
+			await SendToViewers(victim, nearby, hit);
+			await SendToViewers(npc, nearby, BuffEndRecord(npc.Handle, npc.Handle, finisher.FatalitySpellId));
+		}
+
+		/// <summary>A mark that ran out, or whose target died or left before the finisher struck: the mark's end.</summary>
+		public static Task LapseExecution(WorldEntity npc, WorldEntity victim, IReadOnlyList<WorldEntity> nearby)
+		{
+			return SendToViewers(victim, nearby, BuffEndRecord(victim.Handle, npc.Handle, MarkSpellOf(npc)));
+		}
+
+		/// <summary>The mark's debuff on <paramref name="victim" /> from <paramref name="npc" />; see <see cref="MarkForExecution" />.</summary>
+		internal static byte[] MarkRecord(uint victim, uint npc, CreatureCastAttack mark, uint casterLevel, uint targetLevel, ulong expiryStamp)
+		{
+			var data = MagicBuffDatas.Apply(mark.SpellBaseId, mark.Execution!.MarkCentiseconds, expiryStamp, casterLevel, casterIsPlayer: false, targetLevel);
+			var descriptor = (uint[])data.Descriptor.Clone();
+			descriptor[4] = MarkDescriptorWord4;
+			return MagicBuffCodec.Build(new MagicBuffIIR(victim, 0x00, mark.SpellBaseId, MagicBuffIds.FormApply, npc, MagicBuffDataCodec.Build(data with { Descriptor = descriptor })));
+		}
+
+		// Descriptor[4] of the mark's apply: 1 on all 113 captured marks, on players and Prisoners alike, where the
+		// Fatality's and a plain cast's carry 0. What it states is not decoded.
+		private const uint MarkDescriptorWord4 = 1;
+
+		/// <summary>
+		///     The finisher's swing: the caster's melee begin on its swing animation and combo, carrying the hit the
+		///     strike lands. A <paramref name="finisherPosition" /> makes it the fatal swing naming that finisher of the
+		///     group, at that finisher's timing; null makes it the step a target survives.
+		/// </summary>
+		internal static byte[] FinisherSwingRecord(uint npc, uint victim, CastExecution finisher, double damage, uint swingCounter, uint? finisherPosition)
+		{
+			var timing = finisherPosition is { } p ? finisher.FatalTimings[(int)p - 1] : finisher.SurvivedTiming;
+			return BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npc, victim, (uint)Math.Round(damage * 100), finisher.SwingActionId, swingCounter,
+				BehaviorAnimations.NpcMeleeAckSeq, BehaviorId.CombatMelee, FinisherFlags, timing.Recharge, timing.Activation, FinisherResultType, resultK2: FinisherResultK2,
+				comboId: finisher.ComboId, fatality: finisherPosition is { } position ? new BehaviorAcks.FatalityMark(finisher.FatalityGroupId, position) : null,
+				finisherStep: finisherPosition == null));
+		}
+
+		/// <summary>The strike's melee hit, which names no spell [V2: the White Sands world boss capture, frame 6229].</summary>
+		internal static byte[] StrikeRecord(uint victim, uint npc, CastExecution finisher, double damage)
+		{
+			return DamageResultCodec.Build(victim, npc, (uint)Math.Round(damage * 100), finisher.School);
+		}
+
+		/// <summary>The Fatality the caster puts on itself as the strike kills.</summary>
+		internal static byte[] FatalityRecord(uint npc, CastExecution finisher, uint level, ulong expiryStamp)
+		{
+			return MagicBuffCodec.Build(new MagicBuffIIR(npc, 0x00, finisher.FatalitySpellId, MagicBuffIds.FormApply, npc,
+				MagicBuffDataCodec.Build(MagicBuffDatas.Apply(finisher.FatalitySpellId, finisher.FatalityCentiseconds, expiryStamp, level, casterIsPlayer: false))));
+		}
+
+		/// <summary>The end of <paramref name="spellBaseId" />'s buff on <paramref name="applyTo" />, naming its caster.</summary>
+		internal static byte[] BuffEndRecord(uint applyTo, uint applyFrom, uint spellBaseId)
+		{
+			return MagicBuffCodec.Build(new MagicBuffIIR(applyTo, 0x00, spellBaseId, MagicBuffIds.FormEnd, applyFrom, []));
+		}
+
+		// What every one of the 114 captured finisher swings carries: flags 8, result type 0xCA and closing word 1
+		// [V2: the White Sands world boss captures; CreatureKits.ExecutionersFinisher].
+		private const uint FinisherFlags = 8;
+		private const byte FinisherResultType = 0xCA;
+		private const uint FinisherResultK2 = 1;
+
+		// The spell of the mark that set the creature's finisher going.
+		private static uint MarkSpellOf(WorldEntity npc)
+		{
+			return npc.Kit?.Casts.FirstOrDefault(c => c.Execution != null)?.SpellBaseId ?? 0;
+		}
+
+		// One record to the victim's own client and every player who has its handle streamed.
+		private static async Task SendToViewers(WorldEntity subject, IReadOnlyList<WorldEntity> nearby, byte[] record)
+		{
+			var sent = new HashSet<uint>();
+			foreach (var viewer in nearby.Prepend(subject))
+			{
+				if (viewer.Client is not { } client || !sent.Add(viewer.Handle))
+					continue;
+				if (!ReferenceEquals(viewer, subject) && !viewer.Knowledge.Known.Contains(subject.Handle))
+					continue;
+
+				await WorldIir.Send(client, record);
+			}
 		}
 
 		/// <summary>
