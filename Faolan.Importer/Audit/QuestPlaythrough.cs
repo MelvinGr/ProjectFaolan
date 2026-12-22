@@ -470,7 +470,7 @@ namespace Faolan.Importer.Audit
 			public void ForgetQuestMarkers(uint characterId) { }
 			public void ScheduleQuestAmbush(INetworkClient client, NpcAmbush ambush) { }
 			public Task RefreshQuestVisibility(INetworkClient client) => Task.CompletedTask;
-			public Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null) => Task.CompletedTask;
+			public Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null, bool announce = false) => Task.CompletedTask;
 			public Task SendQuestLogList(INetworkClient client, QuestDefinition trackedDef, IReadOnlyList<uint> activeQuestIds) => Task.CompletedTask;
 			public Task SendQuestLogRemove(INetworkClient client, uint questLineId) => Task.CompletedTask;
 			public Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update) => Task.CompletedTask;

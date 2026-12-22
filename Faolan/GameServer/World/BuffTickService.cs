@@ -604,9 +604,11 @@ namespace Faolan.GameServer.World
 					if (entity.GodMode && buff.DotDelta < 0)
 						continue;
 
+					var healthBefore = vitals.Health;
 					vitals.ApplyHealthDelta(buff.DotDelta);
 					await _output.SendStatDamage(client, entity.Handle, vitals.Health, buff.DotDelta, buff.DotType, buff.CasterHandle,
 						buff.BuffId >> 8); // a health record names the real base spell id, as retail's does
+					await _output.RelayFullHealthToViewers(client, vitals, healthBefore);
 					await _output.PushVitals(client, vitals);
 
 					if (vitals.IsDead)

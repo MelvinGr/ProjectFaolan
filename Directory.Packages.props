@@ -6,7 +6,7 @@
 
 	<ItemGroup>
 		<PackageVersion Include="JetBrains.Annotations" Version="2026.2.0" />
-		<PackageVersion Include="protobuf-net" Version="3.4.51" />
+		<PackageVersion Include="protobuf-net" Version="3.4.68" />
 		<PackageVersion Include="System.CommandLine" Version="3.0.1" />
 	</ItemGroup>
 
@@ -32,8 +32,8 @@
 
 	<ItemGroup>
 		<!-- Server (Faolan.Mcp) and client (Faolan.Web, the status page's live presence) of the same SDK: keep them in step. -->
-		<PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
-		<PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+		<PackageVersion Include="ModelContextProtocol" Version="2.5.0" />
+		<PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
 	</ItemGroup>
 
 	<ItemGroup>

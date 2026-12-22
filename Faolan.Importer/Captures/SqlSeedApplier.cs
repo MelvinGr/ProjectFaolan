@@ -52,7 +52,9 @@ namespace Faolan.Importer.Captures
 			var staging = Path.Combine(Path.GetTempPath(), $"faolan-seed-{Guid.NewGuid():N}.db");
 			try
 			{
-				using var desired = new DatabaseContext(DatabaseExtensions.BuildOptions(FaolanDbProvider.Sqlite, $"Data Source={staging}"));
+				// Unpooled: a pooled connection keeps the file open after the context is gone, and Windows refuses to
+				// delete an open file.
+				using var desired = new DatabaseContext(DatabaseExtensions.BuildOptions(FaolanDbProvider.Sqlite, $"Data Source={staging};Pooling=False"));
 				desired.Database.Migrate();
 				ExecuteScript(desired, seedPath);
 

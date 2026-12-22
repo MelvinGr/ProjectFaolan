@@ -601,6 +601,7 @@ namespace Faolan.GameServer.World
 				// same setter StatUpdateIIR's apply uses (entity+0x10c vtable +0xc), so this is retail's own channel for
 				// moving the bars without a full stat block.
 				await _output.SendRegen(client, entity.Handle, (int)(vitals.Health - beforeH) * 100, (int)(vitals.Mana - beforeM) * 100, (int)(vitals.Stamina - beforeS) * 100);
+				await _output.RelayFullHealthToViewers(client, vitals, beforeH);
 				// Then the authoritative 0x96B8DC59 block, which is the in-client-verified channel and what actually
 				// makes regen visible. The delta alone does not: regen stops ticking in-client even though the packet is
 				// byte-identical in shape to all 1,502 captured retail RegenIIRs (len 29, env 0, class 0xC350, three
@@ -633,9 +634,11 @@ namespace Faolan.GameServer.World
 				if (gains is { Health: 0, Stamina: 0, Mana: 0 } && energyGain == 0)
 					continue;
 
+				var healthBefore = vitals.Health;
 				vitals.Regenerate(gains.Health, gains.Stamina, gains.Mana);
 				session.Energy += energyGain;
 				await _output.SendRestTick(pair.Key, entity.Handle, gains, vitals, energyGain, session.Energy);
+				await _output.RelayFullHealthToViewers(pair.Key, vitals, healthBefore);
 				await _output.PushVitals(pair.Key, vitals);
 			}
 		}

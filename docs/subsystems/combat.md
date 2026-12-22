@@ -230,8 +230,9 @@ triggers** — decoded from
   (byte-exact golden). `PlayerDeathService.SendDeathScreen` sends it (along with the death-pose + death-Bcc) for the
   player before `DispatchValidResurrectionSpots`.
   Everyone else who has the player spawned is shown the death too (`WorldOutbound.RelayDeathToViewers`): a
-  `LookAtIIR` dropping their target, the death-pose `MoveTaskIIR`, the `SimpleCharKilledByUpdateIIR` and the death
-  `BehaviorControlCenterIIR`, without the release screen. Retail sends the capturing client exactly these about its
+  `LookAtIIR` dropping their target, a `PetIIR` remove for each pet they had out, the death-pose `MoveTaskIIR`, the `SimpleCharKilledByUpdateIIR` and the death
+  `BehaviorControlCenterIIR`, without the release screen. The end records of the player's buffs reach the same
+  watchers through `BuffService.SendBuffRemoval`, as the death strips them. Retail sends the capturing client exactly these about its
   groupmate, within a few milliseconds of the groupmate's own (5-10 group capture, frames 28143-28153 and
   100888-100889), and the groupmate's revive record when they respawn (frames 28391 and 100985), which `SendRevive`
   relays the same way. A character logging in dead is not shown dying again: others see the dead state from its
@@ -865,10 +866,11 @@ A bystander applies an NPC's hit only by playing the swing to its hit frame, so 
 changes: across the corpus the capturing client receives 24,934 `RegenIIR` and 15,077 health `StatDamageIIR` records
 about other players, not only groupmates (in a crowded level-80 dump 57 of the 66 spawned players are named by a
 `RegenIIR`). This server relays the player's own regen ticks and health `StatDamageIIR` records, the rest channel's
-included, to everyone who has them spawned (`WorldBroadcaster.RelayPlayerRecordToViewers`). Retail also sends a
-bystander 3,230 absolute health `StatUpdateIIR`s about other players, arriving together with that player's regen and
-`StatDamageIIR` stream (median gap 0.0 s) and mostly restating their highest health; the event they ride with is not
-identified, and this server sends none.
+included, to everyone who has them spawned (`WorldBroadcaster.RelayPlayerRecordToViewers`). A
+heal that fills another player's health is followed by an absolute health `StatUpdateIIR` about them, within 0.3 s in
+9,972 of 10,028 captured cases; `WorldBroadcaster.RelayFullHealthToViewers` sends it, which also corrects a watcher
+whose copy had drifted. Retail sends the same update after a minority of the changes that do not fill the pool (11,136
+of 164,685 smaller heals, 2,650 of 32,628 damage records); what selects those is not known, and this server sends none.
 
 ## Hostile-coloured is not hostile-behaved
 
@@ -1497,19 +1499,21 @@ the dynel (`HandleWorldEntrySpawnPoll`, the same structural gate the idle assert
 Retail restates the running `Exp` total (0x034) in a `StatIIR` on every grant, so a kill's pay is the delta of the
 push in its death burst, sent after the kill's `ChainKillIIR` and before the dying creature's LimboDeath behaviour.
 `--report kill-xp` pairs every push with its death and tabulates it; `KillExperienceRules` is what it measured:
-- **Base**, keyed on the creature's level: `ceil(110 x 1.05^(level - 8))` from level 6 up (exact at every captured
-  level 6-19), and 20 / 20 / 30 / 40 / 50 at levels 1-5. Above 19 the curve is extrapolated: no capture holds a kill
-  there.
-- **Level gap** (creature minus player): x1.10 / 1.05 / 1 / 0.95 / 0.90 / 0.80 / 0.65 / 0.45 / 0.30 / 0.15 from +2
-  down to -7; at -8 and below every kill pays 1. Gaps above +2 are unobserved and pay the +2 rate.
+- **Base**, keyed on the creature's level: `ceil(110 x 1.05004^(level - 8))` from level 6 up (measured at levels
+  6-31 and 33-35), and 20 / 20 / 30 / 40 / 50 at levels 1-5. Above 35 the curve is extrapolated.
+- **Level gap** (creature minus player): x1.50 / 1.30 / 1.15 / 1.10 / 1.05 / 1 / 0.95 / 0.90 / 0.80 / 0.65 / 0.45 /
+  0.30 / 0.15 from +5 down to -7; at -8 and below every kill pays 1. The +5 rate is inferred from two grouped kills.
+  Gaps above +5 are unobserved and pay the +5 rate.
 - **Kill chain**, only on a creature at or above the player's level: chain count 2 / 3 / 4 pays x1.15 / 1.25 / 1.35.
+  Chains up to 20 are captured, but none above 4 on a kill that shows a bonus; those pay the count-4 rate.
 - **Tier** (`NpcStatCore.NpcType`): 3 (named) pays x1.6; 1 (minion) pays a tenth of the player's own base whatever
-  the creature's level.
+  the creature's level, and 0.70 / 0.45 / 0.20 of that tenth at gaps of -5 / -6 / -7. 2 (elite) pays x1.15, on 6 of
+  the 8 captured elite kills.
 
-Each step truncates. Over the solo levelling captures (player levels 1-19) this is exact on 332 of 435 kills, and 49
-more pay exactly twice the amount. That doubling, a x1.25 seen on a few stretches of kills, and the reduced pay of a
+Each step is a 32-bit float product, truncated. Over all 2,301 captured kills that are neither grey nor
+minions (creature levels 1-35) this is exact on 1,516, and 234 more pay exactly twice the amount. That doubling, a x1.25 seen on a few stretches of kills, and the reduced pay of a
 grouped kill are not modelled. Open work tracked in #93 (the doubling), #94 (grouped kills), #95 (the x1.25),
-#96 (NpcType 2 elites, Saddur and the Ape King) and #97 (levels above 19, gaps above +2, chains above 4).
+#96 (Saddur and the Ape King) and #97 (creature levels above 35, gaps above +5, chains above 4).
 
 ## Level-up feedback
 On a ding (XP-driven or the GM `.level` set) retail sends, in order: a burst of **`AttributeChanged`/`Increased`**

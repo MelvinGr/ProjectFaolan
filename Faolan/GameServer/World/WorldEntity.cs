@@ -1082,6 +1082,12 @@ namespace Faolan.GameServer.World
 		public uint? OwnerHandle { get; set; }
 
 		/// <summary>
+		///     The owner's death ended this pet's bond (<see cref="PlayerDeathService.ReleasePets" />): it takes no more
+		///     orders, is not carried to another map, and leaves at <see cref="DespawnAt" />.
+		/// </summary>
+		public bool PetReleased { get; set; }
+
+		/// <summary>
 		///     The mob a pet is fighting for its owner (<see cref="WorldState" />'s pet assist); null while it follows.
 		/// </summary>
 		public uint? PetTargetHandle { get; set; }

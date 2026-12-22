@@ -83,12 +83,11 @@ namespace Faolan.Core.Network.Codecs.Quest
 	///     The trailing byte, the client's QuestFullUpdateIIR +0x30. ReadSubClass (FUN_00917e20) reads it as a bool after
 	///     the record, and Activate (FUN_00918080) passes it to CoreQuestHolder::AddQuest (FUN_0080f430) as its second
 	///     argument: when it is set, and the character's own +0x378 flag is, AddQuest also emits the holder's +0x28 signal
-	///     (FUN_008115b0, every callback kind 0..2) beside the ordinary AddQuest signal (+0x08, kinds 0..1). It is set on 3
-	///     of the 641 captured full-updates, and each of the three is the grant of a quest the player started by using a
-	///     world object rather than by talking to an NPC: 12409 "The Bloodied Spear" follows a UseDynel/ObjectInteraction
-	///     on frame 69845 of Captchabarb_rogue-barbarian_login_level29, and 13787 and 14635 follow the same
-	///     BehaviorControlCenter exchange. What the +0x28 listeners draw is not decoded, and the server always sends 0.
-	///     Open work tracked in #133.
+	///     (FUN_008115b0, every callback kind 0..2) beside the ordinary AddQuest signal (+0x08, kinds 0..1). It is set on 4
+	///     of the 748 captured full-updates, and each of the four is the grant of a quest the player started by using a
+	///     world object rather than by talking to an NPC (QuestStartObjectCatalog): 12409 follows a UseDynel on frame
+	///     69845 of Captchabarb_rogue-barbarian_login_level29, and 13787, 14635 and 19439 follow the same exchange. What
+	///     the +0x28 listeners draw is not decoded. Open work tracked in #133.
 	/// </param>
 	public sealed record QuestFullUpdateIIR(uint PlayerHandle, QuestcRecord Record, bool Announce = false);
 }

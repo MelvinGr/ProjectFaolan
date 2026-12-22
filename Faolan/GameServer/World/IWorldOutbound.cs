@@ -245,8 +245,12 @@ namespace Faolan.GameServer.World
 		/// <summary>
 		///     Shows a player's death to everyone else who has them spawned: their target dropped, the death pose, the kill
 		///     record and the death animation, the same records the dying player is sent, without the release screen.
+		///     <paramref name="releasedPets" /> are the pets the death released, one PetIIR remove each.
 		/// </summary>
-		Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint);
+		Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint, IReadOnlyList<uint> releasedPets);
+
+		/// <summary>Tells a player that <paramref name="petHandle" /> is no longer their pet (PetIIR remove).</summary>
+		Task SendPetRemoval(INetworkClient client, uint petHandle);
 
 		/// <summary>
 		///     The death-pose MoveTask (movement type 0x06) retail forces onto the dying player just before the kill
@@ -291,6 +295,9 @@ namespace Faolan.GameServer.World
 		///     scale, added to the client's current bars so they regen smoothly rather than jumping a full stat block.
 		/// </summary>
 		Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta);
+
+		/// <summary>States a player's health to their watchers when a heal has just filled it (<see cref="WorldBroadcaster.RelayFullHealthToViewers" />).</summary>
+		Task RelayFullHealthToViewers(INetworkClient client, EntityVitals vitals, uint healthBefore);
 
 		/// <summary>
 		///     One rest tick on the resting player: a <c>Resting</c> StatDamageIIR per pool that rose, in retail's order -

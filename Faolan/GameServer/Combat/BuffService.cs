@@ -250,6 +250,7 @@ namespace Faolan.GameServer.Combat
 				return;
 
 			var vitals = _sim.GetOrAddPlayerVitals(client);
+			var healthBefore = vitals.Health;
 			var moved = false;
 			foreach (var effect in effects)
 			{
@@ -289,8 +290,11 @@ namespace Faolan.GameServer.Combat
 				_logger.LogInformation("Spell {Spell} moved {Name}'s {Pool} by {Amount}.", spellBase, client.Session.Character.Name, effect.Pool, amount);
 			}
 
-			if (moved)
-				await SendStatUpdate(client, vitals.ToCurrentsBlock(), client.Session.Character.Id);
+			if (!moved)
+				return;
+
+			await SendStatUpdate(client, vitals.ToCurrentsBlock(), client.Session.Character.Id);
+			await _broadcaster.RelayFullHealthToViewers(client, vitals, healthBefore);
 		}
 
 		/// <summary>
