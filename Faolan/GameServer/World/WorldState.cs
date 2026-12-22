@@ -2121,9 +2121,6 @@ namespace Faolan.GameServer.World
 			return (_terrain == null || _terrain.HasLineOfSight(zone.MapId, from, to)) && !zone.BreakableBlocksSight(from, to);
 		}
 
-		// The closest player within `range` of the NPC (its aggro target), or null if none. `sight` is the aggro question
-		// and skips a player the NPC is too far below to notice (IgnoresByLevel); an encounter's trigger radius is not
-		// aggro and passes false.
 		/// <summary>The nearest living herald of the ritual that brought <paramref name="boss" /> in, or null.</summary>
 		private static WorldEntity? NextHeraldToExecute(Zone zone, WorldEntity boss)
 		{
@@ -2132,6 +2129,9 @@ namespace Faolan.GameServer.World
 				.FirstOrDefault();
 		}
 
+		// The closest player within `range` of the NPC (its aggro target), or null if none. `sight` is the aggro question
+		// and skips a player the NPC is too far below to notice (IgnoresByLevel); an encounter's trigger radius is not
+		// aggro and passes false.
 		private WorldEntity? NearestPlayerInRange(Zone zone, WorldEntity npc, float range, bool sight = true)
 		{
 			WorldEntity? nearest = null;

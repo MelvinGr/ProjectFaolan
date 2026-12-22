@@ -514,9 +514,9 @@ namespace Faolan.GameServer.Combat
 
 		/// <summary>
 		///     A buff no one cast, on the client's own player, for <paramref name="durationCentiseconds" />, tracked so it
-		///     expires with its end twin. A world boss sends two: Defender of Hyboria with no caster at all (both caster
-		///     words zero), and the Slayer buff <paramref name="attributed" /> to the null character (its class word and a
-		///     zero instance). Both carry the casterless data form, at the player's level
+		///     expires with its end twin. A world boss's Defender of Hyboria and a freshly given Slayer buff have no caster
+		///     at all (both caster words zero); a Slayer buff sent again at world entry is <paramref name="attributed" /> to
+		///     the null character (its class word and a zero instance). All carry the casterless data form, at the player's level
 		///     [V2: the White Sands world boss captures; MagicBuffCodec takes both caster shapes].
 		/// </summary>
 		public async Task ApplyCasterless(INetworkClient client, uint spellBaseId, uint durationCentiseconds, bool attributed)

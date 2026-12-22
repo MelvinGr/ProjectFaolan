@@ -356,7 +356,7 @@ usual timer. `WorldBossEventTests` pins the clock, the records and the cultists'
 ## World boss: the Black One Executioner
 
 The Black One Executioner (type 21549, level 80, 10,350,000 health) is August's world boss, in White Sands (map 10800).
-It is captured in fourteen sessions from 6 to 11 August 2026, inside its week, though never dying.
+It is captured in fourteen sessions from 6 to 11 August 2026, inside its week, and dies seven times in one of them.
 `WorldBossEvents.BlackOneExecutioner` holds the summoning and `CreatureKits` its casts.
 
 **The summoning** is the Black Dragon's, with Prisoners as the heralds:
@@ -381,7 +381,8 @@ at once. The boss walks to its target and strikes once it is in reach, 1.0 to 10
 slashing), with no health record naming a spell: a median 33,124 over the 59 captured strikes on players (15,638 to
 105,233). Retail decides at the swing whether it kills. A killing swing is a fatality naming one of the nine finishers
 of the 2H-Sword group (3964232), each at its own recharge and activation; as it lands the mark ends, the target dies and
-the boss takes Fatality (5070797) for 10 cs. A swing on a target that will survive is the combo's plain step. The
+the boss takes Fatality (5070797) for 10 cs. A swing on a target that will survive is the combo's plain step, and if the
+target weakens enough to die to that strike anyway, the boss takes no Fatality. The
 mark's apply carries 1 in `Descriptor[4]` on all 113 captured marks, which no other buff here does; what that word
 states is not decoded. `ExecutionFinisherCaptureTests` holds each of these records to its captured bytes.
 
@@ -409,20 +410,27 @@ the NPC import no longer harvests them.
 
 ## World bosses: what the defenders get
 
-Every world boss hands out the same two buffs, neither with a caster (`WorldBossRun`, carried out by `WorldOutbound`):
+Every world boss hands out the same two buffs, neither with a caster (`WorldBossRun`, carried out by `WorldOutbound`).
+The captures hold eight deaths: seven of the Executioner, in the level 80 Assassin's White Sands capture, and one of the
+Black Dragon, in the level 80 Demonologist's Tarantia capture.
 
 - **Defender of Hyboria** (4999750, 90 s): every 60.6 s from the boss's arrival, all at once, to each player who has
   hit it since the last pulse, a pet's hits counting for its owner. The first comes 60.1 s after the Black Dragon
   lands, the pulses then run 60.5 to 61.1 s apart, and in the Executioner's fight the first reaches no one, since it is
   still killing its Prisoners. Both caster words are zero, on the apply and on the end twin, in the Tarantia and
-  White Sands world boss captures.
-- **Slayer of the ...** (`WorldBossEvent.SlayerSpellId`, 32 days): to every player a pulse reached, and whoever hit it
-  after the last pulse, when the boss falls. Its caster is the null character (the class word, then a zero
-  instance). It is kept across logins (`BuffService.ShouldPersistBuff`) and re-sent at world entry with the time left,
-  as retail sends it right after the player's `FullPlayerCharacterIIR` in the White Sands captures. No capture holds a boss's death, so the moment it is given is
-  inferred.
+  White Sands world boss captures. When the boss dies a last round goes out with the Slayer buffs, off the pulse clock,
+  to every defender still there: 5.4 s after a pulse in one kill, to all 52 players that pulse reached and 8 more.
+- **Slayer of the ...** (`WorldBossEvent.SlayerSpellId`, 32 days): 1.03 to 1.15 s after the boss's `LimboDeath`, to each
+  defender who does not carry it yet, right after its Defender of Hyboria. The 45 captured grants are all the full
+  276,480,000 cs, with both caster words zero, and none is to a player seen carrying the buff. Their expiry stamp runs
+  past 2^31 ms, so its high word is `FFFFFFFF` (`ServerUptimeClock.ExpiryAt`). A defender who carries it keeps it as it
+  is. It is kept across logins (`BuffService.ShouldPersistBuff`) and sent again at world entry, now attributed to the
+  null character (the class word, then a zero instance); every captured one has a zero high word. Ours carries the time
+  left. Retail's does not: no captured one is over 18,779,852 cs (52.2 h), and two players given the full 32 days are
+  sent about 52 h when they are next loaded, 98 s and 416 s later.
 
-Not given yet. The captures and the client text show the loot, but no capture shows it dropping:
+Not given yet. In the captures Hunter's Troves follow all eight deaths and Slayer's Caches five of them; no Protector of
+Hyboria follows any:
 
 - a Hunter's Trove (the Executioner's 4993302, the Black Dragon's 4993293);
 - a Slayer's Cache (4993314 and 4993305);
@@ -432,7 +440,7 @@ Not given yet. The captures and the client text show the loot, but no capture sh
 
 In the captures, players carry 13 troves to one cache, and one is seen receiving a relic and a trove together. The
 item rows are stubs with no name or quality, and the relic has none, so the boxes could not be opened yet.
-`WorldBossRewardTests` holds the three captured buff records byte for byte.
+`WorldBossRewardTests` holds the four captured buff records byte for byte.
 
 ## Gates
 

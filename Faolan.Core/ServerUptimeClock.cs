@@ -54,7 +54,22 @@ namespace Faolan.Core
 		/// </summary>
 		public static ulong ExpiryFromNow(ulong durationMilliseconds)
 		{
-			return Milliseconds + durationMilliseconds;
+			return ExpiryAt(Milliseconds + durationMilliseconds);
+		}
+
+		/// <summary>
+		///     The stamp retail writes for an expiry at <paramref name="uptimeMilliseconds" />: the low 32 bits,
+		///     sign-extended to 64.
+		/// </summary>
+		/// <remarks>
+		///     Only an expiry 2^31 ms (24.9 days) or more into the uptime shows it. In the corpus those are the 45 fresh
+		///     32-day Slayer buffs, all with a high word of <c>FFFFFFFF</c>; every other stamp has a zero one. The client
+		///     reads such a stamp as already past and counts down the Duration field instead, so nothing expires early
+		///     [V2: the level 80 Assassin's White Sands capture, frame 563172].
+		/// </remarks>
+		public static ulong ExpiryAt(ulong uptimeMilliseconds)
+		{
+			return unchecked((ulong)(int)uptimeMilliseconds);
 		}
 	}
 }

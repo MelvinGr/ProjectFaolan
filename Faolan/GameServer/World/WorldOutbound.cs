@@ -441,20 +441,35 @@ namespace Faolan.GameServer.World
 						await _buffs.ApplyCasterless(defender.Client, WorldBossEvents.DefenderSpellId, WorldBossEvents.DefenderDurationCentiseconds, attributed: false);
 					return;
 
-				// Whoever hit it after the last pulse helped bring it down as well.
+				// Whoever hit it after the last pulse helped bring it down as well. Every defender still here gets a last
+				// Defender of Hyboria, whatever the pulse clock says, and then its Slayer buff if it has none
+				// [V2: the level 80 Assassin's White Sands capture, frames 563172 to 563260].
 				case WorldBossStep.Slain:
 					FreshDefenders(zone, run);
 
 					foreach (var handle in run.Defenders)
 					{
-						if (zone.TryGet(handle, out var slayer) && slayer.IsPlayer)
-							await _buffs.ApplyCasterless(slayer.Client, run.Event.SlayerSpellId, WorldBossEvents.SlayerDurationCentiseconds, attributed: true);
+						if (!zone.TryGet(handle, out var slayer) || !slayer.IsPlayer)
+							continue;
+
+						await _buffs.ApplyCasterless(slayer.Client, WorldBossEvents.DefenderSpellId, WorldBossEvents.DefenderDurationCentiseconds, attributed: false);
+						if (EarnsSlayer(slayer, run.Event))
+							await _buffs.ApplyCasterless(slayer.Client, run.Event.SlayerSpellId, WorldBossEvents.SlayerDurationCentiseconds, attributed: false);
 					}
 
 					return;
 			}
 
 			await _broadcaster.RunWorldBossStep(zone, run, step);
+		}
+
+		/// <summary>
+		///     Whether a boss's fall gives <paramref name="defender" /> its Slayer buff: only when it does not carry it.
+		///     None of the 45 captured grants is to a player seen carrying it, and a carrier's buff is left as it is.
+		/// </summary>
+		internal static bool EarnsSlayer(WorldEntity defender, WorldBossEvent worldBoss)
+		{
+			return !defender.ActiveBuffs.ContainsKey(worldBoss.SlayerSpellId << 8);
 		}
 
 		/// <summary>

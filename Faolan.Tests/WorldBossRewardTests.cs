@@ -2,9 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
+using Faolan.Core;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Protocol;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
+using Microsoft.Extensions.Logging.Abstractions;
 using Faolan.Tests.Support;
 using Xunit;
 
@@ -20,7 +24,8 @@ namespace Faolan.Tests
 		private const uint Player = 0x01318b96;
 
 		// The records the White Sands world boss capture sends the capturing player: Defender of Hyboria's apply and its
-		// end 90 s later, and the Slayer of the Executioner on its login snapshot.
+		// end 90 s later, and the Slayer of the Executioner on its login snapshot. The grant is the level 80 Assassin's
+		// capture, frame 563172, 1.13 s after the Executioner died.
 		private const string DefenderApply =
 			"6b87e3160000c35001318b9600004c4a4600000000000000000000000000000000000000232800000000000100000000004c4a460000000000000000000000000000000000000001000000000a2399a1";
 
@@ -28,6 +33,9 @@ namespace Faolan.Tests
 
 		private const string SlayerApply =
 			"6b87e3160000c35001318b9600004c4988000000c35000000000000000000000000000e6263200000000000100000000004c49880000000000000000000000000000000000000001000000001503b5d9";
+
+		private const string SlayerGrant =
+			"6b87e3160000c3500112110200004c49880000000000000000000000000000000000107ac00000000000000100000000004c49880000000000000000000000000000000000000050ffffffffafc1aedd";
 
 		[Theory]
 		[InlineData(DefenderApply, WorldBossEvents.DefenderSpellId, false)]
@@ -42,6 +50,69 @@ namespace Faolan.Tests
 				MagicBuffDataCodec.Build(MagicBuffDatas.ApplyNoCaster(spellBaseId, data.Duration, data.ExpiryStamp, data.CastingLevel))));
 
 			Assert.Equal(captured, Convert.ToHexString(built).ToLowerInvariant());
+		}
+
+		[Fact]
+		public void TheSlayerGrant_IsTheCapturedRecord()
+		{
+			const uint uptime = 0x0AF62EDD; // the server's clock as the boss's defenders were rewarded, in ms
+			var stamp = ServerUptimeClock.ExpiryAt(uptime + WorldBossEvents.SlayerDurationCentiseconds * 10UL);
+
+			var built = MagicBuffCodec.Build(new MagicBuffIIR(0x01121102, 0x00, WorldBossEvents.BlackOneExecutioner.SlayerSpellId, MagicBuffIds.FormApply, null,
+				MagicBuffDataCodec.Build(MagicBuffDatas.ApplyNoCaster(WorldBossEvents.BlackOneExecutioner.SlayerSpellId, WorldBossEvents.SlayerDurationCentiseconds, stamp, 80))));
+
+			Assert.Equal(SlayerGrant, Convert.ToHexString(built).ToLowerInvariant());
+		}
+
+		[Fact]
+		public async Task TheBosssFall_GivesEveryDefenderADefenderBuff_ThenTheSlayerBuffToWhoeverLacksIt()
+		{
+			var worldBoss = WorldBossEvents.BlackOneExecutioner;
+			var sim = TestWorld.Simulation();
+			var broadcaster = TestWorld.Broadcaster(sim);
+			var buffs = new BuffService(null!, null!, null!, sim, broadcaster, null!, null!, null!, null!, NullLogger.Instance);
+			var output = new WorldOutbound(broadcaster, null!, null!, null!, buffs, null!, null!, null!, null!, null!);
+			var zone = sim.World.ZoneFor(worldBoss.MapId);
+			var boss = WorldEntity.ForNpc(Boss, worldBoss.MapId, Vector3.Zero, Quaternion.Identity, "B", EntityVitals.FromMax(10_350_000, 0, 10_350_000), 21549);
+			zone.Add(boss);
+			var (first, firstClient) = Enter(0x01000001); // rewarded by an earlier pulse, silent since
+			var (carrier, carrierClient) = Enter(0x01000002);
+			var (late, lateClient) = Enter(0x01000003); // hit it only after the last pulse
+			var (_, bystander) = Enter(0x01000004);
+			var slayer = worldBoss.SlayerSpellId << 8;
+			var carried = new ActiveBuff(slayer, 0, DateTimeOffset.UtcNow, 1000f);
+			carrier.ActiveBuffs[slayer] = carried;
+			boss.Attackers = [late.Handle];
+			var run = new WorldBossRun(worldBoss) { Boss = Boss };
+			run.Defenders.Add(first.Handle);
+			run.Defenders.Add(carrier.Handle);
+
+			await output.RunWorldBossStep(zone, run, new WorldBossStep.Slain());
+
+			(uint, bool, uint)[] both = [(WorldBossEvents.DefenderSpellId, false, 9000), (worldBoss.SlayerSpellId, false, 276_480_000)];
+			Assert.Equal(both, Buffs(firstClient, first.Handle));
+			Assert.Equal(both, Buffs(lateClient, late.Handle));
+			Assert.Equal(both[..1], Buffs(carrierClient, carrier.Handle));
+			Assert.Empty(bystander.Sent);
+			Assert.Same(carried, carrier.ActiveBuffs[slayer]);
+			return;
+
+			(WorldEntity, RecordingNetworkClient) Enter(uint handle)
+			{
+				var client = new RecordingNetworkClient(handle);
+				client.Session.Character.MapId = worldBoss.MapId;
+				var entity = new WorldEntity(handle, worldBoss.MapId, true, $"P{handle}", client);
+				zone.Add(entity);
+				sim.Players[client] = entity;
+				return (entity, client);
+			}
+
+			// The applies a player was sent about itself: spell, whether a caster is named, duration.
+			static (uint, bool, uint)[] Buffs(RecordingNetworkClient client, uint self)
+			{
+				return [.. client.Sent.Select(p => Rpc.Parse(p).Body[4..].ToArray()).Select(b => MagicBuffCodec.Parse(b)).Where(b => b.ApplyTo == self)
+					.Select(b => (b.SpellBaseId, b.ApplyFrom != null, MagicBuffDataCodec.Parse(b.Data).Duration))];
+			}
 		}
 
 		[Fact]
@@ -89,7 +160,8 @@ namespace Faolan.Tests
 			Assert.Equal(2, pulses.Count);
 			Assert.InRange(pulses[0] - 304.4, 60.5, 60.7);
 			Assert.InRange(pulses[1] - pulses[0], 60.5, 60.7);
-			Assert.Single(steps, s => s.Step is WorldBossStep.Slain);
+			var slain = Assert.Single(steps, s => s.Step is WorldBossStep.Slain);
+			Assert.InRange(slain.At - 440, 1.0, 1.2); // it died on the tick after 440 s
 			Assert.DoesNotContain(steps, s => s.Step is WorldBossStep.DefenderPulse && s.At > 440);
 		}
 

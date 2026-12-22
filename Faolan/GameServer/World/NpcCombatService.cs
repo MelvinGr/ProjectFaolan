@@ -267,13 +267,15 @@ namespace Faolan.GameServer.World
 			uint? position = victim.Vitals is { } vitals && vitals.Health <= finisher.Damage && !victim.GodMode
 				? (uint)Random.Shared.Next(1, finisher.FatalTimings.Count + 1)
 				: null;
+			if (npc.Execution is { } owed)
+				owed.Fatal = position != null;
 			await SendToViewers(npc, nearby, FinisherSwingRecord(npc.Handle, victim.Handle, finisher, finisher.Damage, ++npc.AttackSwingCounter, position));
 		}
 
 		/// <summary>
 		///     The finisher strikes (<see cref="CastExecution" />): its melee hit on the marked target, to every player
-		///     who can see it. As it kills, the mark ends, the target dies, and the caster takes its Fatality, in retail's
-		///     order; a target it leaves standing keeps the mark until it runs out (<see cref="LapseExecution" />).
+		///     who can see it. As it kills, the mark ends, the target dies, and the caster of a fatal swing takes its
+		///     Fatality, in retail's order; a target it leaves standing keeps the mark until it runs out (<see cref="LapseExecution" />).
 		/// </summary>
 		/// <remarks>
 		///     Retail ends the Fatality a tenth of a second after it lands; here the end follows it at once.
@@ -323,9 +325,14 @@ namespace Faolan.GameServer.World
 				_logger.LogInformation("Combat: {Victim} 0x{Handle:X8} was executed by {Npc}.", victim.Name, victim.Handle, npc.Name);
 			}
 
-			await SendToViewers(npc, nearby, FatalityRecord(npc.Handle, finisher, npc.Level, ServerUptimeClock.ExpiryFromNow(finisher.FatalityCentiseconds * 10UL)));
+			// A target that weakened between a step swing and its strike dies to a plain hit: the Fatality belongs to the
+			// swing that announced it.
+			var fatal = npc.Execution.Fatal;
+			if (fatal)
+				await SendToViewers(npc, nearby, FatalityRecord(npc.Handle, finisher, npc.Level, ServerUptimeClock.ExpiryFromNow(finisher.FatalityCentiseconds * 10UL)));
 			await SendToViewers(victim, nearby, hit);
-			await SendToViewers(npc, nearby, BuffEndRecord(npc.Handle, npc.Handle, finisher.FatalitySpellId));
+			if (fatal)
+				await SendToViewers(npc, nearby, BuffEndRecord(npc.Handle, npc.Handle, finisher.FatalitySpellId));
 		}
 
 		/// <summary>A mark that ran out, or whose target died or left before the finisher struck: the mark's end.</summary>

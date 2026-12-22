@@ -50,8 +50,8 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     The 32-day "Slayer of the ..." buff each of its defenders carries once it falls (Slayer of the Black Dragon
-		///     4999552, Slayer of the Executioner 4999560). Retail re-sends it at every world entry, with its time left
-		///     [V2: the White Sands world boss captures, the Slayer of the Executioner on the player's login snapshot].
+		///     4999552, Slayer of the Executioner 4999560). It goes only to a defender who does not carry it yet, and it is
+		///     sent again at every world entry [V2: the White Sands world boss captures].
 		/// </summary>
 		public required uint SlayerSpellId { get; init; }
 	}
@@ -78,7 +78,7 @@ namespace Faolan.GameServer.World
 		/// <summary>The defender pulse: Defender of Hyboria on everyone who hit the boss since the last one.</summary>
 		public sealed record DefenderPulse : WorldBossStep;
 
-		/// <summary>The boss has fallen: its defenders are rewarded.</summary>
+		/// <summary>The boss has fallen, <see cref="WorldBossEvents.SlainSeconds" /> ago: its defenders are rewarded.</summary>
 		public sealed record Slain : WorldBossStep;
 	}
 
@@ -103,6 +103,7 @@ namespace Faolan.GameServer.World
 		private readonly WorldBossCalendar? _calendar;
 		private readonly Func<double> _unit;
 		private bool _bossOut;
+		private double _sinceDeath;
 		private double _sincePulse;
 		private bool _slain;
 		private bool _scheduled;
@@ -192,7 +193,9 @@ namespace Faolan.GameServer.World
 					return;
 				}
 
-				if (!_slain && (bossDead || bossGone))
+				// The rewards follow the death by a moment. A boss that leaves the world sooner is rewarded as it goes.
+				_sinceDeath += deltaSeconds;
+				if (!_slain && (bossGone || _sinceDeath >= WorldBossEvents.SlainSeconds))
 				{
 					_slain = true;
 					Steps.Enqueue(new WorldBossStep.Slain());
@@ -235,6 +238,7 @@ namespace Faolan.GameServer.World
 				_scheduled = false;
 				_summoning = 0;
 				_sincePulse = 0;
+				_sinceDeath = 0;
 				_slain = false;
 				Defenders.Clear();
 				Steps.Enqueue(new WorldBossStep.SpawnHeralds());
@@ -309,7 +313,8 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		/// <remarks>
 		///     The Prisoners die as the cultists do (LimboDeath 41877), and their bodies go about 31 s later. The boss is
-		///     seen 350 m from its spot in a fight, so it <see cref="WorldBossEvent.Roams" />. No capture holds its death.
+		///     seen 350 m from its spot in a fight, so it <see cref="WorldBossEvent.Roams" />. The Assassin's capture holds
+		///     seven of its deaths (<see cref="SlainSeconds" />).
 		/// </remarks>
 		public static readonly WorldBossEvent BlackOneExecutioner = new("Black One Executioner", 10800,
 			[
@@ -338,6 +343,13 @@ namespace Faolan.GameServer.World
 		///     Executioner is still killing its Prisoners, then more at each pulse as players join.
 		/// </summary>
 		public const double DefenderPulseSeconds = 60.6;
+
+		/// <summary>
+		///     How long after a boss's <c>LimboDeath</c> its defenders are rewarded: 1.07 to 1.15 s over seven deaths of
+		///     the Executioner, 1.03 s over the Black Dragon's one [V2: the level 80 Assassin's White Sands capture, frames
+		///     562970 and 563172; the level 80 Demonologist's Tarantia capture, frames 140058 and 140177].
+		/// </summary>
+		public const double SlainSeconds = 1.1;
 
 		/// <summary>The Slayer buffs' 32 days, the spells' own duration, in centiseconds.</summary>
 		public const uint SlayerDurationCentiseconds = 276_480_000;

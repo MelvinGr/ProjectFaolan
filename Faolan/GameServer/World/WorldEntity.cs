@@ -1388,6 +1388,9 @@ namespace Faolan.GameServer.World
 		/// <summary>World-tick seconds since the mark landed.</summary>
 		public double Seconds { get; set; }
 
+		/// <summary>The swing named a fatality: only then does the strike that kills put the Fatality on its caster.</summary>
+		public bool Fatal { get; set; }
+
 		/// <summary>The finisher has struck; a target it left standing keeps the mark until the mark runs out.</summary>
 		public bool Struck { get; set; }
 	}

@@ -1,10 +1,16 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
+using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Protocol;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Faolan.Tests.Support;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Faolan.Tests
@@ -85,6 +91,35 @@ namespace Faolan.Tests
 			Assert.Same(boss, strike.Entity);
 			Assert.InRange(WorldState.HorizontalDistance(boss.Position, near.Position), 0f, 4f);
 			Assert.True(boss.Execution!.Struck);
+		}
+
+		// The swing decides whether the strike is a fatality. A player who weakens after a step swing still dies to the
+		// strike, with no Fatality on the boss.
+		[Theory]
+		[InlineData(20_000, 20_000, true)]
+		[InlineData(100_000, 20_000, false)]
+		public async Task AKillingStrike_PutsAFatalityOnTheBoss_OnlyAfterAFatalSwing(int healthAtSwing, int healthAtStrike, bool fatality)
+		{
+			var combat = new NpcCombatService(TestWorld.Build().BuffTicks, NullLogger.Instance);
+			combat.BindOutbound(new RecordingWorldOutbound());
+			var boss = Npc(Boss, 21549, Vector3.Zero);
+			var player = Player(2, new Vector3(1f, 0, 0));
+			player.Knowledge.Known.Add(Boss);
+			player.Vitals!.ApplyHealthDelta(healthAtSwing - (int)player.Vitals.Health);
+			var finisher = CreatureKits.ExecutionersMark.Execution!;
+			boss.CastResolved = new PendingCast(player.Handle, 1, CreatureKits.ExecutionersMark);
+			boss.Execution = new PendingExecution(player.Handle, finisher);
+
+			await combat.CompleteCastAttack(boss, player, [player]);
+			player.Vitals.ApplyHealthDelta(healthAtStrike - healthAtSwing);
+			await combat.StrikeExecution(boss, player, [player]);
+
+			Assert.True(player.Vitals.IsDead);
+			var forms = ((RecordingNetworkClient)player.Client!).Sent.Select(p => Rpc.Parse(p).Body[4..].ToArray())
+				.Where(b => BinaryPrimitives.ReadUInt32BigEndian(b) == (uint)IirTypes.MagicBuffIIR).Select(b => MagicBuffCodec.Parse(b))
+				.Where(b => b.SpellBaseId == finisher.FatalitySpellId).Select(b => b.Form);
+			byte[] expected = fatality ? [MagicBuffIds.FormApply, 1] : [];
+			Assert.Equal(expected, forms);
 		}
 
 		[Fact]
