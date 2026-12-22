@@ -170,6 +170,38 @@ namespace Faolan.Tests
 				backward.Edges.Select(e => (e.FromNodeId, e.OptionId, e.ToNodeId)).OrderBy(e => e.FromNodeId).ThenBy(e => e.OptionId));
 		}
 
+		// One root per gate slot, and retail's greeting at one gate offers what the player's state allows, so two captures
+		// of the slot can show different menus. The fuller one serves every state once the runtime trims it, whichever
+		// capture came first (Mayur the Meat Merchant's offer path 9940 sits beside a greeting without it).
+		[Fact]
+		public void AContestedRoot_KeepsTheFullerGreeting_InEitherOrder()
+		{
+			List<ConversationGraph.Harvested> walks =
+			[
+				Walk("", Line(100), Options(7615, 0)),
+				Walk("", Line(101), Options(9940, 7615, 0))
+			];
+
+			foreach (var order in new[] { walks, [.. Enumerable.Reverse(walks)] })
+			{
+				var graph = ConversationGraph.Fold(order);
+				var root = graph.Nodes.Single(n => n.Id == graph.Entries.Single().NodeId);
+				Assert.Contains("50001:9940", root.ContentKey);
+			}
+		}
+
+		[Theory]
+		[InlineData("50002:16250,50001:9940,50001:9954,50001:0", "50001:0,50002:20824", true)] // a key opening on an option is no greeting
+		[InlineData("50002:23742,50001:16381,50001:14621,50001:0", "50002:23740", true)] // options over none
+		[InlineData("50002:23440,50001:14406,50001:16459,50001:0", "50002:23439,50001:16459,50001:0", true)] // a strict superset
+		[InlineData("50002:23440,50001:14395,50001:0", "50002:23439,50001:16459,50001:0", false)] // overlapping menus: keep the stored
+		[InlineData("50002:16251,50001:9940,50001:0", "50002:16250,50001:9940,50001:0", false)] // a rotated line over the same menu
+		[InlineData("50002:1,50001:5,50001:6,50001:0,50002:2,50001:0", "50002:3,50001:5,50001:0", false)] // two screens chained are no greeting
+		public void IsFullerRoot_PrefersOneWellFormedScreenWithMoreOptions(string candidate, string current, bool fuller)
+		{
+			Assert.Equal(fuller, ConversationGraph.IsFullerRoot(candidate, current));
+		}
+
 		// A branch off a screen whose option list was never captured has no durable name, so it is dropped and said -
 		// inventing an index-shaped id would put a branch in the graph that nothing on the wire supports.
 		[Fact]

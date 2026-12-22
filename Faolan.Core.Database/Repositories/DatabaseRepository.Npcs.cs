@@ -63,7 +63,7 @@ namespace Faolan.Core.Database.Repositories
 		Task<NpcEncounter?> GetNpcEncounter(uint mapId, uint lureTemplateId);
 		Task<NpcEncounter[]> GetNpcEncounters(uint mapId);
 
-		// The quest-triggered ambushes on `mapId` - the NPCs that appear only when a goal advances. Read once
+		// The triggered ambushes on `mapId` - the NPCs that appear only when a goal advances or an object is used. Read once
 		// per zone load, both to arm the trigger and to skip the captured placements of those types.
 		Task<NpcAmbush[]> GetNpcAmbushes(uint mapId);
 

@@ -130,6 +130,54 @@ namespace Faolan.GameServer.Inventory
 			return source;
 		}
 
+		/// <summary>
+		///     Empties the worn slots an equip of <paramref name="itemHandle" /> into <paramref name="targetSlot" />
+		///     pushes out (<see cref="EquipSlotResolver.Displaced" />), each into the lowest free backpack cell. Run it
+		///     before <see cref="PersistEquip" />: the bag cell the incoming item still occupies is then not free, so the
+		///     displaced item does not take the cell the swap is about to fill, which is retail's choice too.
+		/// </summary>
+		/// <returns>
+		///     What moved, in order, for the caller to announce; empty when nothing was in the way. Null when the backpack
+		///     has no room for everything in the way: nothing moved, and the equip must not be persisted, or two worn
+		///     items would share one pair of hands.
+		/// </returns>
+		public async Task<IReadOnlyList<EquipmentMove>?> ClearSlotsFor(INetworkClient client, CharacterEquipmentSlot targetSlot, uint itemHandle, int fromBagSlot,
+			int backpackCapacity)
+		{
+			var characterId = client.Session.Character.Id;
+			var source = await _database.GetCharacterItemSlot(characterId, ContainerKind.Bag, fromBagSlot);
+			if (source?.Template == null || source.TemplateId != itemHandle)
+				return [];
+
+			var worn = (await _database.GetCharacterItems(characterId, ContainerKind.Equipped))
+				.Where(i => i.Template != null)
+				.ToDictionary(i => (CharacterEquipmentSlot)i.Slot, i => i);
+			var displaced = EquipSlotResolver.Displaced(source.Template, targetSlot, worn.ToDictionary(p => p.Key, p => p.Value.Template!));
+			if (displaced.Count == 0)
+				return [];
+
+			var free = await FreeBagSlots(characterId, backpackCapacity);
+			if (free.Count < displaced.Count)
+			{
+				_logger.LogInformation("Equip refused: {Name} into {Slot} pushes out {Count} worn item(s) and the backpack has {Free} free cell(s), for character {CharacterId}.",
+					source.Template.Name, targetSlot, displaced.Count, free.Count, characterId);
+				return null;
+			}
+
+			var moves = new List<EquipmentMove>();
+			foreach (var slot in displaced)
+			{
+				var item = worn[slot];
+				var target = free[moves.Count];
+				await _database.MoveCharacterItem(characterId, ContainerKind.Equipped, (int)slot, ContainerKind.Bag, target);
+				moves.Add(new EquipmentMove(item.TemplateId, item.Template.Name, ContainerKind.Equipped, (int)slot, ContainerKind.Bag, target));
+				_logger.LogInformation("Persisted UNEQUIP (displaced by {Incoming}): {Name} ({Id}) from {Slot} -> bag[{BagSlot}] for character {CharacterId}.", source.Template.Name,
+					item.Template.Name, item.TemplateId, slot, target, characterId);
+			}
+
+			return moves;
+		}
+
 		// Persists a within-inventory item move (MoveItemInInventory / ProtoMoveInventoryItemIIR) so bag slot
 		// positions survive logout - the world-entry snapshot rebuilds the containers from these instances
 		// (FullCharacterRoots.Containers), so without this the client's re-arrangement reverts on relog.

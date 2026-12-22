@@ -131,6 +131,18 @@ namespace Faolan.Importer.Cli
 				await TerrainLos(ctx.Arg);
 				return 0;
 			}),
+			new("quest-playthrough", "Plays every quest headless through the server's quest engine on a scratch copy of the DB: granted, later objectives fired too early (nothing may land), then each objective's trigger fired in order to completion and the successor. Arg: quest ids (detail) or a .tsv path.", Needs.None, async ctx =>
+			{
+				return await QuestPlaythroughReport(ctx.Arg);
+			}),
+			new("quest-audit", "DB-only: can every quest step be taken from dialogue, is its offer gone once taken, can its turn-in come before its objectives, and can the world fire every objective. Arg: quest ids (detail) or a .tsv path.", Needs.None, async ctx =>
+			{
+				return await QuestAuditReport(ctx.Arg);
+			}),
+			new("quest-conformance", "Captures + DB: every dialogue screen retail showed against the one our server would serve at that quest state (extra/missing offers, wrong screens), and every scene retail started against the ones we send. Arg: a .tsv path.", Needs.Captures, async ctx =>
+			{
+				return await QuestConformance(ctx.Captures, ctx.Arg);
+			}),
 			new("quest-line-order", "does any SHIPPED column order the steps of a quest line? Scores each candidate against the lines whose captured JournalSequence is complete. DB-only, so it runs from a plain clone.", Needs.None, async ctx =>
 			{
 				await QuestLineOrder();

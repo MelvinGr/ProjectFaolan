@@ -188,30 +188,35 @@ the client never asks the question of an ordinary cast. [V1: docs/re/gameaction-
 `Tiger Charge` is also the only one whose `GameAction_TemplateID` is 0. Its ability twin is
 `Mount Ability: Tiger Charge` (4707293), an adjacent id.
 
-**The abilities exist and are granted.** The catalog holds 14 `Mount Ability: …` rows, and six of them
-carry real captured grant keys and bar slots — so retail's own `AddSpecialAbility` grant for them was observed:
+**The abilities exist and are granted.** The catalog holds 14 `Mount Ability: …` rows, and ten of them
+carry real captured grant keys and bar slots — so retail's own `AddSpecialAbility` grant for them was observed.
+Each comes with a riding feat, by the feat's own `SpecialAbility` elements ([feats.md](feats.md)):
 
-| slot | ability |
-|---|---|
-| 269 | Mount Ability: Mammoth Charge |
-| 270 | Mount Ability: Mammoth Sweep |
-| 273 | Mount Ability: Cavalry Charge |
-| 274 | Mount Ability: Trample |
-| 275 | Mount Ability: Hind Leg Kick |
-| 284 | Mount Ability: Quick Dismount |
+| slot | ability | feat (wire) |
+|---|---|---|
+| 249 | Mount Ability: Quick Dismount (3499211) | Basic Riding 299900+, rogues |
+| 284 | Mount Ability: Quick Dismount (3907149) | Basic Riding 299900+, everyone else |
+| 273 | Mount Ability: Cavalry Charge | Basic Riding 299901+ |
+| 274 | Mount Ability: Trample | Basic Riding 299901+ |
+| 275 | Mount Ability: Hind Leg Kick | Basic Riding 299901+ |
+| 269 | Mount Ability: Mammoth Charge | Mammoth Abilities 330500 |
+| 270 | Mount Ability: Mammoth Sweep | Mammoth Abilities 330500 |
+| 271 | Mount Ability: Rhino Charge | Rhino Abilities 330600 |
+| 272 | Mount Ability: Rhino Sweep | Rhino Abilities 330600 |
+| 1257 | Mount Ability: Venomous Spit | Spider Mount Training 331500 |
 
-The other eight (Rhino Charge/Sweep, Tiger Charge, Equestrian Bow/Dance, Maul, Venomous Spit, a second Quick
-Dismount) are LDB-identity only — no capture ever granted them, and a grant needs the per-ability TEA key,
-which is random.
+The other four (Tiger Charge, Equestrian Bow/Dance, Maul) are LDB-identity only — no capture ever granted them,
+and a grant needs the per-ability TEA key, which is random. Their feats are imported all the same (Equestrian
+Bow 330900, Equestrian Dance 330800, Tiger Charge 331100), so a capture of one fills the gap.
 
-Those six ids appear in the **login** burst of many unrelated captures, not in the three mount captures. So
-retail grants the mount abilities like every other ability, at world entry, and the client itself decides
+Retail grants the mount abilities like every other ability, at world entry, and the client itself decides
 whether the button is usable — which is what `GameAction_CanUseIfMounted` is for. Our server sends
 them on the same path as every other ability; nothing mounted-specific is needed to put them on the bar.
 
-They are not in `ClassAbilities`: the only captured holders are a level-80 Necromancer and a level-80
-Demonologist, so a class derivation would read mount ownership as class. A mount ability comes with the mount,
-and `CharacterLoadout` grants it from the character's mount summon spells ([player-actions.md](player-actions.md)).
+They are not in `ClassAbilities`: they come with the riding feats, which a skill book trains — `Basic Riding
+Training` carries `FeatID=299900`, `Mammoth Riding Training` `FeatID=330500` (`Item.TrainsFeatId`). Using the book
+trains the feat (`FeatService.TrainFromBook`), and `CharacterLoadout` grants the feat's abilities at every login
+([player-actions.md](player-actions.md)). Owning a mount grants none of them.
 
 ### Charge magnitudes are in the client
 

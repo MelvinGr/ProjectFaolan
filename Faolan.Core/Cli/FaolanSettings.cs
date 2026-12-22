@@ -58,6 +58,15 @@ namespace Faolan.Core.Cli
 			Setting<ushort>(Keys.ServerUniverseAgentPort, "The port the UniverseAgent binds - where a client enters, and the only port it has to be told about.", 7010),
 			Setting(Keys.ServerValidateMovement, "Refuse a player move faster than 30 units a second (with two seconds of travel banked, so a stall does not trip it) and snap the client back with a SetPos, as retail does. Height is not counted, so falls are unaffected.", false),
 			Setting(Keys.ServerWelcomeString, "The message a client is greeted with at login. $BUILDSTRING expands to this server's build.", "Welcome to Project Faolan!"),
+			Optional<string>(Keys.SmtpFrom, "The From address of the mail Faolan.Web sends (password-reset links). Unset, Smtp:UserName is used."),
+			Optional<string>(Keys.SmtpHost, "The SMTP server Faolan.Web sends password-reset mail through; mail also needs Web:PublicUrl. Unset, no mail is sent and only staff can hand out a reset link (the account's admin page)."),
+			Optional<string>(Keys.SmtpPassword, "The SMTP password. A secret: set it in faolan.user.json or the environment (Smtp__Password), never in faolan.json."),
+			Setting<ushort>(Keys.SmtpPort, "The SMTP server's port. 587 is submission with STARTTLS; implicit TLS on 465 is not supported.", 587),
+			Setting(Keys.SmtpStartTls, "Upgrade the SMTP connection with STARTTLS before signing in.", true),
+			Optional<string>(Keys.SmtpUserName, "The SMTP sign-in name. Unset, mail is sent without signing in (a local relay)."),
+			Setting(Keys.WebForwardedHeaders, "Trust X-Forwarded-For and X-Forwarded-Proto from a reverse proxy or tunnel on this machine (loopback only), so login throttling counts the visitor's address rather than the proxy's. Turn it on only behind such a proxy.", false),
+			Optional<string>(Keys.WebKeysDir, "Where Faolan.Web keeps the keys that sign its sign-in cookies and reset links. Unset, the platform default, which a container loses on recreate - signing everyone out."),
+			Optional<string>(Keys.WebPublicUrl, "The site's public URL, scheme included (https://faolan.example.org). Links in password-reset mail point here, and without it no reset mail is sent: a link built from the address a request came in on would follow its Host header, which the sender chooses."),
 			Setting(Keys.WorldBossesEnabled, "Summon each world boss in its month's window, again 30-60 minutes after each kill. Off, only the `.worldboss start` GM command summons one.", true),
 			Setting(Keys.WorldBossesStartHourUtc, "The hour (UTC) a world boss's window opens on its Wednesday.", 0u),
 			Setting(Keys.WorldBossesWindowDays, "How many days a world boss's window stays open from the first Wednesday of its month (the third in December).", 7u)
@@ -141,6 +150,17 @@ namespace Faolan.Core.Cli
 			public uint WorldBossesWindowDays => Value<uint>(config, Keys.WorldBossesWindowDays);
 
 			public string ServerWelcomeString => config[Keys.ServerWelcomeString] ?? "";
+
+			public string? SmtpFrom => config[Keys.SmtpFrom];
+			public string? SmtpHost => config[Keys.SmtpHost];
+			public string? SmtpPassword => config[Keys.SmtpPassword];
+			public ushort SmtpPort => Value<ushort>(config, Keys.SmtpPort);
+			public bool SmtpStartTls => Value<bool>(config, Keys.SmtpStartTls);
+			public string? SmtpUserName => config[Keys.SmtpUserName];
+
+			public bool WebForwardedHeaders => Value<bool>(config, Keys.WebForwardedHeaders);
+			public string? WebKeysDir => config[Keys.WebKeysDir];
+			public string? WebPublicUrl => config[Keys.WebPublicUrl];
 		}
 
 		public static string DefaultJson()
@@ -242,6 +262,15 @@ namespace Faolan.Core.Cli
 			public const string ServerUniverseAgentPort = "Server:UniverseAgentPort";
 			public const string ServerValidateMovement = "Server:ValidateMovement";
 			public const string ServerWelcomeString = "Server:WelcomeString";
+			public const string SmtpFrom = "Smtp:From";
+			public const string SmtpHost = "Smtp:Host";
+			public const string SmtpPassword = "Smtp:Password";
+			public const string SmtpPort = "Smtp:Port";
+			public const string SmtpStartTls = "Smtp:StartTls";
+			public const string SmtpUserName = "Smtp:UserName";
+			public const string WebForwardedHeaders = "Web:ForwardedHeaders";
+			public const string WebKeysDir = "Web:KeysDir";
+			public const string WebPublicUrl = "Web:PublicUrl";
 			public const string WorldBossesEnabled = "WorldBosses:Enabled";
 			public const string WorldBossesStartHourUtc = "WorldBosses:StartHourUtc";
 			public const string WorldBossesWindowDays = "WorldBosses:WindowDays";

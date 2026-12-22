@@ -396,9 +396,10 @@ namespace Faolan.GameServer.Session
 
 		/// <summary>
 		///     Re-emits the character's combo book on login as ComboBookIIR grants - the combo counterpart to
-		///     <see cref="GrantCharacterAbilities" />. The book is the persisted CharacterCombo rows union the class's
-		///     combos up to its level from the class-combo access map (ClassCombo); a max-level imported character never
-		///     dings, so without this its combo book would be empty. The book is not in the snapshot.
+		///     <see cref="GrantCharacterAbilities" />. The book is the persisted CharacterCombo rows, the class's combos up
+		///     to its level from the class-combo access map (ClassCombo), and the combos its trained feats gate; a
+		///     max-level imported character never dings, so without this its combo book would be empty. The book is not
+		///     in the snapshot.
 		/// </summary>
 		private async Task GrantCharacterCombos(INetworkClient client)
 		{
@@ -406,13 +407,15 @@ namespace Faolan.GameServer.Session
 
 			var instance = character.Id;
 
-			// ClassCombo is class-keyed, so a caster with no weapon combos does not re-learn Sweep/Slam on every login. It
-			// has no rows for casters and ships empty until populated from dumps, so in practice this grants the persisted
-			// CharacterCombo rows.
+			// ClassCombo is class-keyed, so a caster with no weapon combos does not re-learn Sweep/Slam on every login.
+			// The combos a trained feat gates come from the character's feats instead (a feat-tree combo, a Khitai
+			// perk, a combo book): GetClassCombos leaves them out, since retail grants them on the train, not the level.
 			var comboIds = new HashSet<uint>();
 			foreach (var combo in await _database.GetCharacterCombos(character.Id))
 				comboIds.Add(combo.ComboId);
 			foreach (var combo in await _database.GetClassCombos(character.Level, character.Class))
+				comboIds.Add(combo.Id);
+			foreach (var combo in await _database.GetCombosGrantedByFeats(await _database.GetCharacterFeats(character.Id)))
 				comboIds.Add(combo.Id);
 
 			foreach (var comboId in comboIds)

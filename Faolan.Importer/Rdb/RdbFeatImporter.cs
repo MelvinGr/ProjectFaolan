@@ -89,6 +89,7 @@ namespace Faolan.Importer.Rdb
 			var featSpellMods = new Dictionary<uint, IReadOnlyList<SpellHitPercentModifier>>();
 			var featSpellStatMods = new Dictionary<uint, IReadOnlyList<ItemTemplateStatModifiers.SpellStatModifier>>();
 			var featSpellGrants = new Dictionary<uint, IReadOnlyList<uint>>();
+			var featAbilityGrants = new Dictionary<uint, IReadOnlyList<SpecialAbilityGrant>>();
 			var featComboMods = new Dictionary<uint, IReadOnlyList<ComboModifier>>();
 			var featComboAttackMods = new Dictionary<uint, IReadOnlyList<ComboAttackModifier>>();
 			var featProcs = new Dictionary<uint, IReadOnlyList<Proc>>();
@@ -133,6 +134,7 @@ namespace Faolan.Importer.Rdb
 				featSpellStatMods[e.Id] = ItemTemplateStatModifiers.ParseSpellStatModifiers(body, out var misSliced);
 				misSlicedElements += misSliced;
 				featSpellGrants[e.Id] = ParseSpellGrants(body);
+				featAbilityGrants[e.Id] = ParseSpecialAbilityGrantList(body);
 				featComboMods[e.Id] = ParseComboModifiers(body);
 				featComboAttackMods[e.Id] = ParseComboAttackModifiers(body);
 				featProcs[e.Id] = ParseProcs(body);
@@ -314,6 +316,26 @@ namespace Faolan.Importer.Rdb
 				}
 			}
 
+			// The abilities a feat grants, on the same delete+reinsert rule - see FeatAbilityGrant.
+			var abilityGrantRows = 0;
+			db.FeatAbilityGrants.RemoveRange(await db.FeatAbilityGrants.Where(g => spellTouched.Contains(g.FeatId)).ToListAsync());
+			foreach (var (featId, list) in featAbilityGrants.Where(kv => kv.Value.Count > 0))
+			{
+				for (var i = 0; i < list.Count; i++)
+				{
+					db.FeatAbilityGrants.Add(new FeatAbilityGrant
+					{
+						FeatId = featId,
+						Sequence = i,
+						AbilityTag = list[i].Tag,
+						CriterionStat = list[i].Criterion?.Id,
+						CriterionValue = list[i].Criterion?.Value,
+						CriterionOperator = list[i].Criterion?.Operator
+					});
+					abilityGrantRows++;
+				}
+			}
+
 			// Effects are delete+reinsert per feat: the list is wholly derived from the record, so reconciling element
 			// by element would only risk leaving a stale tail behind.
 			// The combo upgrades, on the same delete+reinsert rule and the same parsed scope as the three above.
@@ -417,7 +439,7 @@ namespace Faolan.Importer.Rdb
 				}
 			}
 
-			if (added > 0 || updated > 0 || effectRows > 0 || stale.Count > 0 || mapRows > 0 || prereqRows > 0 || spellStatModRows > 0 || spellGrantRows > 0 || comboModRows > 0 || comboAttackModRows > 0 || procRows > 0 || classRows > 0)
+			if (added > 0 || updated > 0 || effectRows > 0 || stale.Count > 0 || mapRows > 0 || prereqRows > 0 || spellStatModRows > 0 || spellGrantRows > 0 || abilityGrantRows > 0 || comboModRows > 0 || comboAttackModRows > 0 || procRows > 0 || classRows > 0)
 				await db.SaveChangesAsync();
 
 			var grantLevels = await DeriveClassSpellGrantLevels(db, logger);
@@ -430,10 +452,10 @@ namespace Faolan.Importer.Rdb
 				logger?.LogWarning("RdbFeatImporter: {MisSliced} spell stat-modifier elements rejected as mis-sliced (a slot held a GameAction type id).", misSlicedElements);
 
 			logger?.LogInformation(
-				"RdbFeatImporter: {Found} feat templates ({Unnamed} unnamed, skipped); {Added} added, {Updated} updated, {Effects} effects, {Map} id-map rows, {Prereq} prereq edges, {SpellMods} spell modifiers, {SpellStats} spell stat modifiers, {Grants} spell grants, {ComboMods} combo upgrades, {ComboAttackMods} combo-attack modifiers, {Procs} procs, {ClassRows} featclass rows, {PerkCostRows} AA perk costs, {GrantLevels} class-spell grant levels, {AbilityLevels} class-ability and class-combo levels.",
-				found.Count, skippedUnnamed, added, updated, effectRows, mapRows, prereqRows, spellModRows, spellStatModRows, spellGrantRows, comboModRows, comboAttackModRows, procRows, classRows, perkCostRows, grantLevels, abilityLevels);
+				"RdbFeatImporter: {Found} feat templates ({Unnamed} unnamed, skipped); {Added} added, {Updated} updated, {Effects} effects, {Map} id-map rows, {Prereq} prereq edges, {SpellMods} spell modifiers, {SpellStats} spell stat modifiers, {Grants} spell grants, {AbilityGrants} ability grants, {ComboMods} combo upgrades, {ComboAttackMods} combo-attack modifiers, {Procs} procs, {ClassRows} featclass rows, {PerkCostRows} AA perk costs, {GrantLevels} class-spell grant levels, {AbilityLevels} class-ability and class-combo levels.",
+				found.Count, skippedUnnamed, added, updated, effectRows, mapRows, prereqRows, spellModRows, spellStatModRows, spellGrantRows, abilityGrantRows, comboModRows, comboAttackModRows, procRows, classRows, perkCostRows, grantLevels, abilityLevels);
 
-			return new Result(found.Count, added, updated, skippedUnnamed, effectRows, mapRows, prereqRows, spellModRows, spellStatModRows, spellGrantRows, comboModRows, comboAttackModRows, procRows, classRows, perkCostRows, grantLevels, abilityLevels);
+			return new Result(found.Count, added, updated, skippedUnnamed, effectRows, mapRows, prereqRows, spellModRows, spellStatModRows, spellGrantRows, abilityGrantRows, comboModRows, comboAttackModRows, procRows, classRows, perkCostRows, grantLevels, abilityLevels);
 		}
 
 		// Splits a catalog name into its tree / group / base / rank. The client encodes all four in the string:
@@ -920,12 +942,18 @@ namespace Faolan.Importer.Rdb
 		/// <summary>
 		///     The level each class is granted each special ability at, by the client's own schedule: the lowest level at
 		///     which the featclass table auto-trains, for that class, a feat whose template grants the ability (kind
-		///     53182 <c>SpecialAbility</c>, see <see cref="ParseSpecialAbilityGrants" />). Keyed by the ability's tag,
+		///     53182 <c>SpecialAbility</c>, see <see cref="ParseSpecialAbilityGrantList" />). Keyed by the ability's tag,
 		///     which is <see cref="Ability.Data0" /> on the ability side.
 		/// </summary>
 		/// <remarks>
 		///     Read from <c>FeatClassEntries</c> and <c>FeatIdMaps</c> as this module stored them, plus the feat
 		///     template bodies, so it answers for the report the same as for the import.
+		///     <para>
+		///         A grant's own condition is evaluated per class (<see cref="FeatAbilityGrant.Applies" />). Fury of the
+		///         Slave is auto-trained for every class at levels 1 to 4, but grants Furious Inspiration only where
+		///         SpecializedClass == 22: read without the condition it hands the Conqueror's ability to all twelve,
+		///         and the captured level-80 Barbarian and Tempest of Set hold no such thing.
+		///     </para>
 		/// </remarks>
 		public static async Task<Dictionary<(ConanClass Class, uint Tag), byte>> ClassAbilityLevels(DatabaseContext db, RdbReader rdb)
 		{
@@ -934,7 +962,7 @@ namespace Faolan.Importer.Rdb
 				select new { Class = entry.Class!.Value, entry.Level, map.TemplateId }).ToListAsync();
 
 			var templates = autotrained.Select(a => a.TemplateId).ToHashSet();
-			var tags = new Dictionary<uint, IReadOnlyList<uint>>();
+			var tags = new Dictionary<uint, IReadOnlyList<SpecialAbilityGrant>>();
 			foreach (var e in rdb.EntriesOfType(TemplateType))
 			{
 				if (e.Size == 0 || !templates.Contains(e.Id))
@@ -942,7 +970,7 @@ namespace Faolan.Importer.Rdb
 
 				try
 				{
-					tags[e.Id] = ParseSpecialAbilityGrants(rdb.ReadDecompressed(e));
+					tags[e.Id] = ParseSpecialAbilityGrantList(rdb.ReadDecompressed(e));
 				}
 				catch
 				{
@@ -956,9 +984,14 @@ namespace Faolan.Importer.Rdb
 				if (a.Level > byte.MaxValue || !tags.TryGetValue(a.TemplateId, out var list))
 					continue;
 
-				foreach (var tag in list)
-					if (!levels.TryGetValue((a.Class, tag), out var have) || a.Level < have)
-						levels[(a.Class, tag)] = (byte)a.Level;
+				foreach (var grant in list)
+				{
+					if (!FeatAbilityGrant.Applies(grant.Criterion?.Id, grant.Criterion?.Value, grant.Criterion?.Operator, a.Class))
+						continue;
+
+					if (!levels.TryGetValue((a.Class, grant.Tag), out var have) || a.Level < have)
+						levels[(a.Class, grant.Tag)] = (byte)a.Level;
+				}
 			}
 
 			return levels;
@@ -1247,14 +1280,53 @@ namespace Faolan.Importer.Rdb
 		/// </summary>
 		public static IReadOnlyList<uint> ParseSpecialAbilityGrants(byte[] body)
 		{
-			return body.Length <= 12
-				? []
-				: [.. ItemTemplateStatModifiers.ParseElements(body.AsSpan(12))
-					.Where(e => e.Kind == SpecialAbilityKind)
-					.Select(e => e.Value(SpecialAbilityHashKey) ?? 0)
-					.Where(hash => hash != 0)
-					.Distinct()];
+			return [.. ParseSpecialAbilityGrantList(body).Select(g => g.Tag).Distinct()];
 		}
+
+		/// <summary>
+		///     <see cref="ParseSpecialAbilityGrants" /> with each grant's condition: the single comparison the element's
+		///     criteria run makes, past the subject selector (<c>[0, 0, 26]</c>) that pushes nothing.
+		/// </summary>
+		/// <remarks>
+		///     18 of the catalog's 1,723 elements carry one, all of the same shape - Archetype or SpecializedClass,
+		///     Equal or Unequal (see <see cref="FeatAbilityGrant.CriterionStat" />). An element whose run is anything
+		///     else is left out rather than granted unconditionally, because what it gates is then unknown.
+		/// </remarks>
+		public static IReadOnlyList<SpecialAbilityGrant> ParseSpecialAbilityGrantList(byte[] body)
+		{
+			if (body.Length <= 12)
+				return [];
+
+			var grants = new List<SpecialAbilityGrant>();
+			foreach (var e in ItemTemplateStatModifiers.ParseElements(body.AsSpan(12)).Where(e => e.Kind == SpecialAbilityKind))
+			{
+				if ((e.Value(SpecialAbilityHashKey) ?? 0) is not (var tag and not 0))
+					continue;
+
+				var comparisons = e.Criteria.Where(c => !(c.Id == 0 && c.Value == 0 && c.Operator == SubjectSelectorOperator)).ToList();
+				if (comparisons.Count > 1 || comparisons.Any(c => !IsGrantCondition(c)))
+					continue;
+
+				var grant = new SpecialAbilityGrant(tag, comparisons.Count == 1 ? comparisons[0] : null);
+				if (!grants.Contains(grant))
+					grants.Add(grant);
+			}
+
+			return grants;
+		}
+
+		private static bool IsGrantCondition(ItemTemplateStatModifiers.Criterion c)
+		{
+			return c.Id is FeatAbilityGrant.ArchetypeStat or FeatAbilityGrant.SpecializedClassStat
+				&& (CriteriaOperator)c.Operator is CriteriaOperator.Equal or CriteriaOperator.Unequal;
+		}
+
+		/// <summary>One ability grant on a feat: the ability's tag, and the condition it applies under, if any.</summary>
+		public readonly record struct SpecialAbilityGrant(uint Tag, ItemTemplateStatModifiers.Criterion? Criterion);
+
+		// The no-operand criterion that opens a SpecialAbility element's condition run: a subject selector, which
+		// pushes nothing for the comparison after it to read (docs/re/criteria-grammar.md).
+		private const uint SubjectSelectorOperator = 26;
 
 		// `SpecialAbility`'s keys are [39 Value, 77 Hash, 84 Level, 174 Substate] (docs/re/gameaction-keylists.tsv).
 		private const int SpecialAbilityHashKey = 77;
@@ -1473,6 +1545,6 @@ namespace Faolan.Importer.Rdb
 		public readonly record struct Parsed(string? Tree, string? Group, string BaseName, int Rank);
 
 		public readonly record struct Result(int Found, int Added, int Updated, int Unnamed, int Effects, int MapRows, int PrereqEdges, int SpellModifiers, int SpellStatModifiers,
-			int SpellGrants, int ComboModifiers, int ComboAttackModifiers, int Procs, int ClassRows, int PerkCostRows, int GrantLevels, int AbilityLevels);
+			int SpellGrants, int AbilityGrants, int ComboModifiers, int ComboAttackModifiers, int Procs, int ClassRows, int PerkCostRows, int GrantLevels, int AbilityLevels);
 	}
 }

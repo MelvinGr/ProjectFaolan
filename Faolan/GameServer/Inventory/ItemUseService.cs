@@ -9,6 +9,7 @@ using Faolan.Core.Network.Protocol;
 using Faolan.Core.Network.Server.ChatServer;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.Economy;
+using Faolan.GameServer.Feats;
 using Faolan.GameServer.Quest;
 using Faolan.GameServer.Wire;
 using Faolan.GameServer.World;
@@ -17,7 +18,7 @@ using Microsoft.Extensions.Logging;
 namespace Faolan.GameServer.Inventory
 {
 	public sealed class ItemUseService(ICatalogRepository catalog, ICharacterInventoryRepository inventory, ILogger logger, BuffService buffs, IChatServerDispatcher agentServerDispatcher, WorldSimulation simulation,
-		QuestProgressionService questProgression, PlayerDeathService playerDeaths, EconomyOutbound economyOutbound, TeleportService teleport)
+		QuestProgressionService questProgression, PlayerDeathService playerDeaths, EconomyOutbound economyOutbound, TeleportService teleport, FeatService feats)
 	{
 		// Totem of Origins template: a non-spell on-use item that returns the player to their racial home city, not to
 		// the bind point, which is what the Path of Asura spell does. The only special-cased use left; buff consumables
@@ -98,6 +99,30 @@ namespace Faolan.GameServer.Inventory
 			logger.LogDebug("Locked {Count} template(s) on consumable line {Line} for {Seconds}s after using '{Item}'.", locked.Length, line, seconds, item.Name);
 		}
 
+		// What the player is told when a book does nothing is ours: no capture shows retail refusing one. The client
+		// shows the trained case itself, through the ability toasts the feat's grants bring.
+		private async Task UseSkillBook(INetworkClient client, Item item, int slot, uint featId)
+		{
+			var characterId = client.Session.Character.Id;
+			var book = string.IsNullOrEmpty(item.Name) ? "that book" : $"'{item.Name}'";
+			switch (await feats.TrainFromBook(client, featId))
+			{
+				case FeatService.BookTraining.Trained:
+					await economyOutbound.ConsumeFromBackpack(client, slot);
+					await questProgression.AdvanceUseGoals(client, item.Id);
+					break;
+				case FeatService.BookTraining.AlreadyKnown:
+					await agentServerDispatcher.SendSystemMessage(characterId, $"You already know what {book} teaches.");
+					break;
+				case FeatService.BookTraining.MissingPrerequisite:
+					await agentServerDispatcher.SendSystemMessage(characterId, $"You cannot learn from {book} yet.");
+					break;
+				case FeatService.BookTraining.NotForClass:
+					await agentServerDispatcher.SendSystemMessage(characterId, $"Your class cannot learn from {book}.");
+					break;
+			}
+		}
+
 		// The domain side of a player using (right-clicking) an item from a bag: the RightClickItem inbound handler
 		// resolves the item by its inventory location and this routes on the item's on-use effect. Buff consumables
 		// (potions, food, drink, Double XP) are data-driven through Items.OnUseSpell; the Totem recall is the one
@@ -129,6 +154,13 @@ namespace Faolan.GameServer.Inventory
 				// the player did anything. After the effect, so an item that is both a consumable and an objective
 				// does both.
 				await questProgression.AdvanceUseGoals(client, item.Id);
+				return;
+			}
+
+			// A skill book trains its feat (Item.TrainsFeatId) and is used up; one the character cannot learn from stays.
+			if (item.TrainsFeatId is { } featId)
+			{
+				await UseSkillBook(client, item, slot, featId);
 				return;
 			}
 

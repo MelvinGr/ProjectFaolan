@@ -43,6 +43,8 @@ data comes from.
   `0x5633534D` "V3SM" on Hide In Shadows, `0x454F4854` "EOHT" on the crafting ranks). It accounts for 480 of 561
   bad rows; dropping the whole kind rather than the rows that fail a stat lookup leaves a residue of **81 rows**.
   The 1,145 of its rows that land on named stats are just as bogus - a small index is often a valid stat id.
+  The FOURCC is the granted ability's tag, `Ability.Data0` on the 0x2052 side; the kind is imported as
+  `FeatAbilityGrant` (see *The ability is granted with the trained feat* below).
   17 stat ids remain unnamed by LDB 615, including the `1084..1094` family (values 100..900) which looks
   deliberate - identify those before anyone adds a whitelist, which would silence exactly them.
 - **Two record shapes carry the name**, and every feat the captured characters hold uses the second:
@@ -385,9 +387,14 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
     `FeatIIR` state `0x05` ack (echoes the list, byte-exact via `FeatCodec`).
   - **Reset** (untrain-all) — c2s `UntrainFeat` (`0x2041`) → server sends the **confirm dialog**
     `DispatchFeatUntrainMessageBox` (`0x2064`, `FeatUntrainMessageBoxCodec`, byte-exact) → client confirms with
-    `FeatUntrainAnswer` (`0x203E`, echoes the dialog's 16-byte payload + a leading `0x01`) → `ClearCharacterFeats`
-    → world reload (`DoTeleport` to the current spot), so the fresh spawn carries the cleared list (retail's "loading
-    screen"). A session token in the dialog is matched against the answer so a stray answer can't reset.
+    `FeatUntrainAnswer` (`0x203E`, echoes the dialog's 16-byte payload + a leading `0x01`) → `RemoveCharacterFeats`
+    on the talent-tree feats → a `DispatchRemoveSpecialAbility` (`0x2053`) for each ability they had granted → world
+    reload (`DoTeleport` to the current spot), so the fresh spawn carries the cleared list (retail's "loading
+    screen"). A session token in the dialog is matched against the answer so a stray answer can't reset. Only the
+    feats a point bought are untrained (retail's trainer offers it as "Untrain currently active Feat
+    Specialization"): a skill book's feat (riding, a combo book's) was paid for with the book, which is used up, and
+    an alternate-advancement perk with tokens the untrain does not refund, so both stay. No capture shows an untrain
+    by a character holding either.
   - **Prerequisite guard** — `FeatService` rejects a train that would exceed the character's feat-point budget
     (`FeatRules.PointBudget`, off the client's own RDB 1000044 per-level table: 79 points at L80, not the 71 a
     flat 1/level from L10 gives) **or** leave a prerequisite unmet (`FeatRules.MissingPrerequisites` over
@@ -488,6 +495,48 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
 
   Idempotent by construction — `AddCharacterSpell` reports whether the row was new and only a new one is
   announced — so re-training a feat re-toasts nothing.
+- **The ability is granted with the trained feat** — `FeatAbilityGrants` (1,643 rows; GameAction kind
+  `53182 SpecialAbility` on a feat template, its key-77 `Hash` the ability's tag, which a 0x2052 grant carries as
+  `Ability.Data0`). `GetAbilitiesGrantedByFeats` resolves a feat set to its abilities for a class, following each
+  feat's sole prerequisite down (riding runs past its last granting rank, 299903, into the 3097xx ranks). Two consumers:
+  `FeatService` announces the abilities of the feats a train adds, and `CharacterLoadout.ResolveAbilities` unions
+  the character's feat abilities into every login grant, so nothing is persisted and the class kit keeps growing
+  with level. The oracle is the captured level-80 Barbarian: her 37 abilities are the class kit, the mount
+  abilities and eight that only her trained "Ability - <name>" feats grant (Blitz, Haste, Dance of Death, Too Many
+  to Count, Savage Fury, Impale, Armageddon Falls, Overpower). `Ability - Excellent Balance` grants none.
+  **A later rank re-grants.** Every rank of an ability feat carries its own `SpecialAbility` element, and training
+  one whose ability the feats already held granted sends `DispatchRemoveSpecialAbility` (`0x2053`), then the same
+  grant announced again, then the `FeatIIR` ack — once per ability, however many ranks the request carries
+  (Blitz, 120101-120104: [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json frames 37899 and 85437],
+  [V2: Captchabarb_rogue-barbarian_login_level17-18.tshark.json frame 24344],
+  [V2: Captchabarb_rogue-barbarian_login_level18-20.tshark.json frame 21755]; Finishing Blow, 123701 + 123702 in one
+  request: [V2: Captchabarb_rogue-barbarian_login_level30-33.tshark.json frame 110397]). The first rank sends the
+  grant alone [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json frame 84418, 120100]. The combos are not re-sent on a later rank.
+  **An untrain takes the ability back:** the same `DispatchRemoveSpecialAbility` follows the untrain answer for
+  each ability the untrained feats had granted, ahead of the reload [V2: Captchabarb_rogue-barbarian_login_level22-23.tshark.json
+  frame 88475, Blitz after `FeatUntrainAnswer` at 88469]. The body is the grant's up to and including the two null
+  identities, 72 bytes, without the trailer pair and the announce byte (`RemoveSpecialAbilityCodec`).
+- **A grant can carry a condition.** 18 of the 1,723 `SpecialAbility` elements have a criteria run, always one
+  comparison on `Archetype` (stat 31) or `SpecializedClass` (stat 67), `Equal` or `Unequal`, after a subject
+  selector (`[0, 0, 26]`). `FeatAbilityGrant.Applies` evaluates it for the character's class, in the trained-feat
+  path and in the class schedule alike:
+
+  | feat | grants | where |
+  |---|---|---|
+  | Basic Riding | Quick Dismount 3499211 / 3907149 | Archetype == 3 (rogue) / otherwise |
+  | Fury of the Slave | Furious Inspiration | SpecializedClass == 22 (Conqueror) |
+  | Charge | Charge 4231696 (NXSX) / XUHV, uncaptured | Conqueror / otherwise |
+  | Ability - Tome of Erlik | GTRW / AG6S | SpecializedClass == 41 (Necromancer) / otherwise |
+
+  The captures agree: the level-80 Barbarian (a rogue) holds 3499211 and the Tempest of Set 3907149, and only the
+  Conqueror holds Furious Inspiration.
+- **Skill books train feats.** A book's decrypted template carries `FeatID=<wire id>` (`Basic Riding Training`
+  `FeatID=299900;DeepTeleport=0`), imported as `Item.TrainsFeatId`: 19 items, the riding books (Basic 299900,
+  Advanced 299901, Mammoth 330500, the Equestrian Bow and Dance tricks), the `Combo:` books and War Mammoth.
+  `FeatService.TrainFromBook` trains it when the character does not already hold it, holds its prerequisites,
+  and is of the class and level the feat's schedule row names (a combo book's feat is one class's, at level 80; a
+  riding feat's rows name no class), then grants what it teaches, the combo of a combo book included
+  ([combos.md](combos.md)); `ItemUseService` consumes the book on success.
 
 ## `FeatProcs.Amount` is a percent chance, and >100 means "always"
 

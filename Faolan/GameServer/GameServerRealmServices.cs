@@ -144,6 +144,8 @@ namespace Faolan.GameServer
 			// The in-world quest cutscenes: a reach goal's Play/Skip question and the scene that follows. Before the quest
 			// services, which ask it; it reaches the quest side only through the quest port.
 			services.AddSingleton<QuestCutsceneService>();
+			// The scenes behind a goal's solve (QuestGoalSceneCatalog) and an NPC's use scene; the quest services queue them.
+			services.AddSingleton<QuestGoalSceneService>();
 			// Bind: the post-grant collect-goal tick. EconomyOutbound is built above the quest services and needs one op
 			// back from them, so it is wired the moment that op's owner exists.
 			services.AddSingleton(sp =>
@@ -151,7 +153,7 @@ namespace Faolan.GameServer
 				var progression = new QuestProgressionService(sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<IQuestOutbound>(),
 					sp.GetRequiredService<IEconomyOutbound>(), sp.GetRequiredService<TortageIntroService>(), sp.GetRequiredService<IChatServerDispatcher>(),
 					sp.GetRequiredService<QuestRewardService>(), sp.GetRequiredService<DailyChallengeService>(), sp.GetRequiredService<QuestCutsceneService>(),
-					sp.GetRequiredService<ILogger>());
+					sp.GetRequiredService<ILogger>(), sp.GetRequiredService<QuestGoalSceneService>());
 				sp.GetRequiredService<EconomyOutbound>().BindCollectGoals(progression.AdvanceCollectGoals);
 				return progression;
 			});
@@ -234,11 +236,12 @@ namespace Faolan.GameServer
 			services.AddSingleton<GuildBankService>();
 			services.AddSingleton<TradeskillService>();
 			services.AddSingleton<ClaimService>();
-			// Single-op seams: a feat's world reload is a teleport, a feat that teaches grants a spell, and a feat's stat
+			// Single-op seams: a feat's world reload is a teleport, a feat that teaches grants a spell or an ability, and a feat's stat
 			// effects are re-read the way an equip re-reads gear.
 			services.AddSingleton(sp => new FeatService(sp.GetRequiredService<ICharacterProgressionRepository>(), sp.GetRequiredService<ICatalogRepository>(), sp.GetRequiredService<ILogger>(),
 				sp.GetRequiredService<IChatServerDispatcher>(), (id, map, pos) => sp.GetRequiredService<TeleportService>().DoTeleport(id, map, pos),
-				GameWire.SendLearnSpell, GameWire.SendForgetSpell, sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<TrainedFeatState>(),
+				GameWire.SendLearnSpell, GameWire.SendForgetSpell, (client, ability) => GameWire.SendAddSpecialAbility(client, ability), GameWire.SendRemoveSpecialAbility,
+				sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<TrainedFeatState>(),
 				sp.GetRequiredService<BuffService>().RefreshStatBonuses));
 			services.AddSingleton<SkillPointService>();
 
@@ -246,6 +249,7 @@ namespace Faolan.GameServer
 			services.AddSingleton<MountService>();
 			services.AddSingleton(sp => new EnvironmentOutbound(sp.GetRequiredService<BuffService>(), sp.GetRequiredService<MountService>().Dismount));
 			services.AddSingleton<IEnvironmentOutbound>(sp => sp.GetRequiredService<EnvironmentOutbound>());
+			services.AddSingleton<WorldTrapService>();
 			services.AddSingleton<EnvironmentService>();
 
 			// The player stances (search, hide, rest, the weapon draw/sheathe); the tick draws and sheathes through it.

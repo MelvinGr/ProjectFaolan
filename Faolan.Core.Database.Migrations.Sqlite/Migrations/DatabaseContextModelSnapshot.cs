@@ -15,7 +15,7 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
         // If you encounter a merge conflict in the line below, it means you need to
         // discard one of the migration branches and recreate its migrations on top of
         // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-        public override string LastMigrationId => "20261219070640_SpellStatModifierCriteria";
+        public override string LastMigrationId => "20261220051627_AbilityGrantTrailer";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -36,6 +36,12 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<uint>("Slot")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("TrailerKind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("TrailerValue")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
@@ -65,6 +71,10 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTimeOffset>("CreationDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
                     b.Property<uint?>("GmLevel")
@@ -1271,7 +1281,7 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<int>("QuestState")
                         .HasColumnType("INTEGER");
 
-                    b.HasKey("NpcTemplateId", "OptionId", "QuestId");
+                    b.HasKey("NpcTemplateId", "OptionId", "QuestId", "QuestState");
 
                     b.HasIndex("QuestId");
 
@@ -1605,6 +1615,31 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Feats");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatAbilityGrant", b =>
+                {
+                    b.Property<uint>("FeatId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("AbilityTag")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("CriterionOperator")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("CriterionStat")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("CriterionValue")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("FeatId", "Sequence");
+
+                    b.ToTable("FeatAbilityGrants");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.FeatClassEntry", b =>
@@ -2050,6 +2085,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<uint?>("TemplateId2")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint?>("TrainsFeatId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("Type")
@@ -2555,10 +2593,22 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<float>("DelaySeconds")
                         .HasColumnType("REAL");
 
-                    b.Property<uint>("GoalId")
+                    b.Property<uint?>("GoalId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<uint>("QuestDefinitionId")
+                    b.Property<uint?>("QuestDefinitionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<float?>("SpotX")
+                        .HasColumnType("REAL");
+
+                    b.Property<float?>("SpotY")
+                        .HasColumnType("REAL");
+
+                    b.Property<float?>("SpotZ")
+                        .HasColumnType("REAL");
+
+                    b.Property<uint?>("TriggerWorldObjectId")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("MapId", "NpcTemplateId");
@@ -2568,6 +2618,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasIndex("NpcTemplateId");
 
                     b.HasIndex("QuestDefinitionId");
+
+                    b.HasIndex("TriggerWorldObjectId");
 
                     b.ToTable("NpcAmbushes");
                 });
@@ -4630,6 +4682,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint?>("EffectQuestId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<uint?>("EntryAfterQuestId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<uint?>("GateQuestId")
                         .HasColumnType("INTEGER");
 
@@ -4685,6 +4740,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
 
                     b.Property<float>("PositionZ")
                         .HasColumnType("REAL");
+
+                    b.Property<bool>("QuestEntryOnly")
+                        .HasColumnType("INTEGER");
 
                     b.Property<uint?>("QuestItemEffect")
                         .HasColumnType("INTEGER");
@@ -5398,6 +5456,17 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Navigation("Group");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.FeatAbilityGrant", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
+                        .WithMany()
+                        .HasForeignKey("FeatId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Feat");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.FeatComboAttackModifier", b =>
                 {
                     b.HasOne("Faolan.Core.Database.Tables.Feat", "Feat")
@@ -5808,8 +5877,7 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasOne("Faolan.Core.Database.Tables.QuestGoalDefinition", "Goal")
                         .WithMany()
                         .HasForeignKey("GoalId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
                         .WithMany()
@@ -5826,8 +5894,12 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "QuestDefinition")
                         .WithMany()
                         .HasForeignKey("QuestDefinitionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Faolan.Core.Database.Tables.WorldObject", "TriggerWorldObject")
+                        .WithMany()
+                        .HasForeignKey("TriggerWorldObjectId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Goal");
 
@@ -5836,6 +5908,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Navigation("NpcTemplate");
 
                     b.Navigation("QuestDefinition");
+
+                    b.Navigation("TriggerWorldObject");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatter", b =>

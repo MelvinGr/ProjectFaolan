@@ -132,8 +132,11 @@ namespace Faolan.GameServer.World
 		///     A player used a static world object that is not a loot bag - a door or gate. It plays its open animation
 		///     to everyone who can see it - the client is told when the doors other players open - and drops its collision
 		///     <see cref="Zone.DoorCollisionDropSeconds" /> later (<see cref="DropDoorCollision" />), then closes itself
-		///     <see cref="Zone.DoorOpenSeconds" /> after the open (<see cref="CloseDoor" />). A spawn sent while it stands
-		///     open shows it open (<see cref="LiveWorldObject.Opened" />).
+		///     <see cref="Zone.DoorOpenSeconds" /> after the open, or its row's own <c>OpenSeconds</c>
+		///     (<see cref="CloseDoor" />). A transition door (<c>OpeningSeconds</c>) drops its collision and plays
+		///     <c>object_opening</c> at once, and <c>object_open</c> follows. A spawn sent while it stands open shows it
+		///     open (<see cref="LiveWorldObject.Opened" />). Opening it from closed springs its ambushes
+		///     (<see cref="LiveWorldObject.Ambushes" />).
 		/// </summary>
 		/// <remarks>
 		///     Setting the kd-tree to 0 is what removes the collision, and <c>object_open</c> is a base animation name
@@ -154,10 +157,38 @@ namespace Faolan.GameServer.World
 			var typeTag = WorldObjectColumns.TypeTagForClass(live.SubOpcode);
 
 			var zone = _sim.World.ZoneForEntity(player);
+			var wasOpen = live.Opened;
 			live.Opened = true;
-			zone.MarkOpen(live);
-			await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_open")));
+			if (obj.OpeningSeconds != null && !wasOpen)
+			{
+				// A transition door, in retail's order and one frame: the collision goes first, then `object_opening`;
+				// the tick sends `object_open` when the transition is over (MarkOpen arms it). The Strong Gate's three
+				// captured opens all do this.
+				if (obj.Kdtree != 0)
+				{
+					live.CollisionDropped = true;
+					await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, handle, 0)));
+				}
+
+				zone.MarkOpen(live);
+				await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_opening")));
+			}
+			else
+			{
+				zone.MarkOpen(live);
+				await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_open")));
+			}
+
 			_logger.LogInformation("Object: {Player} opened '{Obj}' 0x{Handle:X8}.", player.Name, obj.Name ?? WorldObjectDisplay.ToWire(obj) ?? "object", handle);
+
+			// Opening it from closed can spring an ambush (the Strong Gate's Tapah, in the use's own frame). Only from
+			// closed: a use of a door already standing open restarts its countdown and springs nothing.
+			if (!wasOpen)
+			{
+				foreach (var ambush in live.Ambushes)
+					_broadcaster.ScheduleAmbush(client, ambush);
+			}
+
 			return true;
 		}
 
@@ -252,7 +283,7 @@ namespace Faolan.GameServer.World
 				teleport = new ZoneLineDestination(0, null, name);
 			}
 
-			return Task.FromResult(new UsedObjectInteraction(obj.InteractAction, teleport, obj.Id));
+			return Task.FromResult(new UsedObjectInteraction(obj.InteractAction, teleport, obj.Id, obj.QuestEntryOnly, obj.EntryAfterQuestId));
 		}
 
 		/// <summary>
@@ -488,11 +519,20 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     An opened door's collision drop came due, which the tick calls: its kd-tree goes to 0 for everyone who can
-		///     see it. Nothing is sent for a door with no collision of its own, or one whose collision is already down.
+		///     An opened door's second step came due, which the tick calls. For the common door that is the collision
+		///     drop: its kd-tree goes to 0 for everyone who can see it, and nothing is sent for a door with no collision
+		///     of its own or one whose collision is already down. For a transition door it is the end of the transition:
+		///     <c>object_open</c> after its <c>object_opening</c>, the collision having dropped with the use.
 		/// </summary>
 		public static async Task DropDoorCollision(Zone zone, LiveWorldObject door)
 		{
+			if (door.Opened && door.Row.OpeningSeconds != null)
+			{
+				var tag = WorldObjectColumns.TypeTagForClass(door.SubOpcode);
+				await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(tag, door.Handle, "object_open")));
+				return;
+			}
+
 			if (!door.Opened || door.CollisionDropped || door.Row.Kdtree == 0)
 				return;
 

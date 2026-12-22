@@ -15,6 +15,26 @@ namespace Faolan.Tests
 	// that NPC's dialogue - but only when that is one unambiguous answer.
 	public class ConversationSameOptionTests
 	{
+		// Laranga: "Hail, I am Wall-Captain Laranga." (0x0873F55E) offers "[HAS SHACKLES]I seek to enter the city."
+		// (1062), "I'm looking for Nadini." (1061) and Goodbye, and no capture picked 1062 there. Elsewhere it leads to
+		// "I can't let you in." twice: out of her Nadini screen (0x0B31B896, no 1061) to the variant without the Nadini
+		// option (0x810D201F), and out of her other greeting (0xB4100B08, the same three options) to the variant with it
+		// (0x07D6E5DF). The greeting's own menu picks the second.
+		private const uint LarangaGreeting = 0x0873F55E;
+		private const uint SeekToEnterTheCity = 1062;
+		private const uint CannotLetYouInWithNadiniOption = 0x07D6E5DF;
+
+		// A stored screen with a second NPC line after its options is a re-sent screen glued to the reply: the reply is
+		// what stays on display. Consecutive lines before any option are one screen's own text.
+		[Fact]
+		public void TheScreenLeftShowing_IsTheReplyAfterAGluedReSend()
+		{
+			Assert.Equal("50002:1377,50001:12484,50001:0",
+				ConversationService.ScreenLeftShowing("50002:20142,50001:1062,50001:0,50002:1377,50001:12484,50001:0"));
+			Assert.Equal("50002:17016,50002:17015,50001:10373,50001:0",
+				ConversationService.ScreenLeftShowing("50002:17016,50002:17015,50001:10373,50001:0"));
+		}
+
 		[Fact]
 		public void SameMenuBranches_KeepGates_AndIgnoreOtherMenus()
 		{
@@ -111,7 +131,26 @@ namespace Faolan.Tests
 				[Edge(7, 0xA, from: "50002:2,50001:7,50001:0"), Edge(7, 0xB, from: "50002:3,50001:7,50001:0")], displayed));
 		}
 
-		// The tie-break never overrides a gate: a gated branch anywhere still borrows nothing.
+		// A gated branch beside an unconditional one leading to the same screen is the same answer recorded in two quest
+		// states: it does not block the borrow.
+		[Fact]
+		public void AGatedTwinOfAnOpenBranch_IsBorrowed()
+		{
+			Assert.Equal(0xAu, ConversationService.BorrowSameOption([Edge(7, 0xA, gate: 10320), Edge(7, 0xA)])?.ToNodeId);
+		}
+
+		// Equally close menus: the one with no button the display lacks decides.
+		[Fact]
+		public void EquallyCloseMenus_TakeTheOneWithFewerForeignButtons()
+		{
+			const string displayed = "50002:1,50001:5,50001:6,50001:7,50001:0";
+			var borrowed = ConversationService.BorrowSameOption(
+				[Edge(7, 0xA, from: "50002:2,50001:7,50001:0"), Edge(7, 0xB, from: "50002:3,50001:8,50001:7,50001:0")], displayed);
+
+			Assert.Equal(0xAu, borrowed?.ToNodeId);
+		}
+
+		// The tie-break never overrides a gate: a gated branch answering differently from the rest borrows nothing.
 		[Fact]
 		public void TheSameMenu_NeverBorrowsPastAGate()
 		{
@@ -134,6 +173,51 @@ namespace Faolan.Tests
 		{
 			public DatabaseContext CreateDbContext() => new DatabaseContext(options);
 			public Task<DatabaseContext> CreateDbContextAsync(CancellationToken ct = default) => Task.FromResult(new DatabaseContext(options));
+		}
+
+		[Theory]
+		[InlineData(0xB4100B08u, 0x0B31B896u)]
+		[InlineData(0x07D6E5DFu, 0x1CD31597u)]
+		public async Task Laranga_LookingForNadini_IsBorrowedPastItsGatedTwins(uint screen, uint expected)
+		{
+			const uint lookingForNadini = 1061;
+			var repo = new DatabaseRepository(new Factory(TestDb.ReadOnly(TestDb.GameDatabase)));
+
+			Assert.DoesNotContain(await repo.GetConversationEdges(screen), e => e.OptionId == lookingForNadini);
+			var borrowed = ConversationService.BorrowSameOption(await repo.GetSameOptionEdgesElsewhere(screen, lookingForNadini),
+				await repo.GetConversationContentKey(screen));
+
+			Assert.Equal(expected, borrowed?.ToNodeId);
+		}
+
+		[Fact]
+		public async Task Laranga_SeekToEnterTheCity_IsBorrowedFromHerNadiniScreen()
+		{
+			var repo = new DatabaseRepository(new Factory(TestDb.ReadOnly(TestDb.GameDatabase)));
+
+			Assert.DoesNotContain(await repo.GetConversationEdges(LarangaGreeting), e => e.OptionId == SeekToEnterTheCity);
+			var borrowed = ConversationService.BorrowSameOption(await repo.GetSameOptionEdgesElsewhere(LarangaGreeting, SeekToEnterTheCity),
+				await repo.GetConversationContentKey(LarangaGreeting));
+
+			Assert.NotNull(borrowed);
+			Assert.Equal(CannotLetYouInWithNadiniOption, borrowed.ToNodeId);
+			Assert.Null(borrowed.GrantQuestId);
+		}
+
+		[Fact]
+		public async Task Laranga_ShacklesRemoved_TakesTheSameMenuGreetingsGatedBranches()
+		{
+			var repo = new DatabaseRepository(new Factory(TestDb.ReadOnly(TestDb.GameDatabase)));
+			const uint tortageGreeting = 0x2A3FFF71;
+			const uint shacklesRemoved = 1064;
+
+			Assert.Contains(await repo.GetConversationEdges(tortageGreeting), e => e is { OptionId: shacklesRemoved, ToNodeId: 0x1D7A2BEE });
+			var lent = ConversationService.SameMenuBranches(await repo.GetSameOptionEdgesElsewhere(tortageGreeting, shacklesRemoved),
+				await repo.GetConversationContentKey(tortageGreeting));
+
+			// Past The Blacksmith (10320 completed), as both captures were: "Why, how rare!", on to the letter.
+			Assert.Contains(lent, e => e is { ConditionQuestId: 10320, ConditionQuestState: QuestState.Completed, ToNodeId: 0x1D7A2BEE });
+			Assert.Contains(lent, e => e.ConditionQuestId == null);
 		}
 	}
 }

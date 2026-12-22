@@ -616,7 +616,7 @@ namespace Faolan.GameServer.Combat
 			// Apply to the target's live vitals (world-authoritative), push its health bar, and run the kill
 			// lifecycle (despawn + scheduled respawn) on death. A melee fatality is decided at the ack above, so a kill
 			// reaching here is an ordinary one.
-			await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}", fatality: false);
+			await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}", fatality: false, hitInAck: true);
 
 			// The procs the player's running buffs hang off a weapon hit (Blood Rage, Reaver Stance).
 			if (_procs != null)
@@ -1308,7 +1308,7 @@ namespace Faolan.GameServer.Combat
 			foreach (var (victim, damage) in splash)
 			{
 				await SendDamageNumber(client, victim.Handle, instance, damage, DamageSchool.Crushing);
-				await ApplyNpcDamage(client, victim.Handle, (int)damage, $"melee cleave from 0x{instance:X8}", fatality: false);
+				await ApplyNpcDamage(client, victim.Handle, (int)damage, $"melee cleave from 0x{instance:X8}", fatality: false, hitInAck: true);
 			}
 		}
 
@@ -1329,11 +1329,13 @@ namespace Faolan.GameServer.Combat
 		///     pose (546) and BccIIR (549).
 		/// </param>
 		/// <param name="fatality">Passed through to <see cref="ApplyNpcDamage" />.</param>
-		private async Task ApplyDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null)
+		/// <param name="hitInAck">Passed through to <see cref="ApplyNpcDamage" />.</param>
+		private async Task ApplyDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
+			bool hitInAck = false)
 		{
 			if (PlayerTarget(client, targetHandle) is not { } victim)
 			{
-				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality);
+				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality, hitInAck);
 				return;
 			}
 
@@ -1426,7 +1428,17 @@ namespace Faolan.GameServer.Combat
 		///     burst alone), true is an execution landing (<see cref="ScheduleFatalityKill" />), false is an ordinary
 		///     melee or pet kill.
 		/// </param>
-		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null)
+		/// <param name="hitInAck">
+		///     The hit was stated in the attacker's swing ack (a melee, unarmed or cleave result record), which the client
+		///     applies to the target's health itself. Retail sends no health update after such a hit: across ~2,800
+		///     distinct player melee hits on NPCs in the corpus none is followed by a <c>StatUpdateIIR</c> stat 27 for the
+		///     target, the only one being an Evade reset to full (1-10 barbarian fr97569). A pin of our own on top of the
+		///     client's application made a melee mob's bar jump up by roughly one hit mid-fight in-client; the likely
+		///     reading [V0: inferred, not traced in the client] is that the pin lands before the swing's impact applies the
+		///     ack's damage, so the hit is taken twice and the next pin lifts it back. A lethal hit still sends its zero.
+		/// </param>
+		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
+			bool hitInAck = false)
 		{
 			var target = ResolveNpcVitals(client, targetHandle, out var npcEntity);
 			if (target == null)
@@ -1479,11 +1491,23 @@ namespace Faolan.GameServer.Combat
 			if (onDamaged != null)
 				await onDamaged();
 
-			// A hit moves a pool, so retail's currents-only form is what goes out here.
-			await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
+			// A hit moves a pool, so retail's currents-only form is what goes out here - unless the swing ack already
+			// carried the hit to the client (see hitInAck).
+			if (PinsHealthAfterHit(hitInAck, target.IsDead))
+				await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
 
 			if (target.IsDead)
 				await OnNpcKilled(client, targetHandle, npcEntity!, cause);
+		}
+
+		/// <summary>
+		///     Whether a hit on an NPC is followed by a <c>StatUpdateIIR</c> pinning its health for the attacker. Not when
+		///     the swing ack already carried the hit, which the client applies itself, unless the hit killed - see
+		///     <c>hitInAck</c> on <see cref="ApplyNpcDamage" />.
+		/// </summary>
+		internal static bool PinsHealthAfterHit(bool hitInAck, bool targetDead)
+		{
+			return !hitInAck || targetDead;
 		}
 
 		// A kill's share of the killer's advancement: the XP the creature is worth, handed to the progression service
@@ -1663,7 +1687,7 @@ namespace Faolan.GameServer.Combat
 		{
 			await SendHitNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
 
-			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}", fatality: false);
+			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}", fatality: false, hitInAck: true);
 		}
 
 		/// <summary>
@@ -1698,6 +1722,18 @@ namespace Faolan.GameServer.Combat
 
 			var instance = client.Session.Character.Id;
 			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, CommandNumber(client, rawPayload))));
+		}
+
+		/// <summary>
+		///     The abort twin of <see cref="SendBehaviorEchoAck" /> under the same command number: see
+		///     <c>BehaviorAcks.AbortEcho</c>. No-op for a malformed (too-short) payload.
+		/// </summary>
+		public static Task SendBehaviorAbortEcho(INetworkClient client, byte[] rawPayload)
+		{
+			if (rawPayload.Length < 26)
+				return Task.CompletedTask;
+
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.AbortEcho(rawPayload, client.Session.Character.Id, CommandNumber(client, rawPayload))));
 		}
 
 		/// <summary>

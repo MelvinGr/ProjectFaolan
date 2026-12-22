@@ -360,6 +360,18 @@ trees above is complete and single-class while the archetype/racial ones keep al
 - **Grant** — `GetClassCombos` returns **every rank the character qualifies for** (Hell Strikes I *and* II), and
   `GrantCharacterCombos` + the level-up dings emit them all. Showing only the highest rank of a line is a
   **client-side display filter**, not something the server does.
+- **A combo whose gating feat the class must acquire comes with the feat, not the level.** The class schedule
+  (`FeatClassEntry`) lists every gating feat with or without auto-train. Without it the combo is a purchase: a tree
+  feat (`Combo - Earth Shatter`), a Khitai alternate-advancement perk (`Rout`), an `Ability - <name>` feat
+  (`Ability - Blitz`) or a combo book's feat (`Combo: Impede Life II`, `Item.TrainsFeatId`). The corpus holds four
+  such grants, all from one Barbarian, and each is the same exchange in one frame: the `FeatIIR` train request,
+  a `ComboBookIIR` for every combo the feat gates, then the `FeatIIR` ack
+  [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json frame 38816]. No ding grants one, across 116
+  captured ding grants. So `GetClassCombos` and `GetClassCombosUnlockedBetween` leave those 93 class-map combos
+  out, `GetCombosGrantedByFeats` resolves a feat set to the combos it gates (by `Combos.FeatId` alone: the two
+  Charge combos `Ability - Finishing Blow` brings are in no class's map), `FeatService` sends them on a train or a
+  book ahead of the ack, and world entry adds them from the character's feats. A combo book's feat sits on one
+  class's schedule at level 80, so another class cannot learn it.
 - **`ComboActionParser`** (`Faolan/GameServer/Combat/ComboActionParser.cs`) — normalises the catalog's `Actions`
   token spellings into the `ComboInput` enum (4 quadrants + Up/Head/Thrust); returns false for the non-directional
   markers (spellweaving / reactive). The normalisation is the point: the same key appears as `UR`,

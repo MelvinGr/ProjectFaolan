@@ -67,12 +67,15 @@ namespace Faolan.Importer.Modules
 			// so it must not become a permanent world spawn. The type still survives (via observedTypes), which is what
 			// the trigger spawns from. A world boss's heralds and boss, and whatever a creature's kit calls up (the
 			// Black One Executioner's storms), are the same failure, and are known to the server's own tables.
-			var triggerSpawnedTypes = await ctx.Db.NpcAmbushes.Select(a => a.NpcTemplateId)
-				.Concat(ctx.Db.NpcEncounters.Select(e => e.BossNpcTemplateId))
-				.ToHashSetAsync();
-			triggerSpawnedTypes.UnionWith(WorldBossEvents.TemplateIds);
-			triggerSpawnedTypes.UnionWith(CreatureKits.SummonedTemplateIds);
-			var (spawns, patrols, observedTypes) = NpcImportOps.BuildBurstTruthSpawns(ctx.Captures, petNames, classSpecificMaps, triggerSpawnedTypes, ScriptedSpawnPoints);
+			// An ambush on a fixed spot claims only the spawns on that spot (`NpcAmbush.Covers`), because its type may also
+			// stand elsewhere in its own right; a boss and a spotless ambusher claim their whole type.
+			var ambushes = await ctx.Db.NpcAmbushes.ToListAsync();
+			var bossTypes = await ctx.Db.NpcEncounters.Select(e => e.BossNpcTemplateId).ToHashSetAsync();
+			bossTypes.UnionWith(WorldBossEvents.TemplateIds);
+			bossTypes.UnionWith(CreatureKits.SummonedTemplateIds);
+			bool TriggerSpawned(uint mapId, uint templateId, float x, float z) =>
+				bossTypes.Contains(templateId) || ambushes.Any(a => a.Covers(mapId, templateId, x, z));
+			var (spawns, patrols, observedTypes) = NpcImportOps.BuildBurstTruthSpawns(ctx.Captures, petNames, classSpecificMaps, TriggerSpawned, ScriptedSpawnPoints);
 			var npcSpells = NpcSpellExtractor.Merge(ctx.Captures.SelectMany(c => NpcSpellExtractor.Extract(c.Packets)));
 
 			if (ctx.ModeFor(Name) == WriteMode.Insert)

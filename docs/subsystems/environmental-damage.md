@@ -102,6 +102,30 @@ The decoded case is lava, whose whole sequence the annotated capture shows end t
 Containment is a point-in-polygon walk with a Y-range and AABB pre-filter. The AABB is only a reject filter: the
 volumes are concave ribbons tracing a flow, so their bounding boxes cover a lot of safe ground.
 
+## Traps
+
+A trap is a world object that kills a player who **sprints** past it, with its own spell and a flash of its particle
+effect. Traps are listed in `WorldTrapCatalog`, and `WorldTrapService` springs them from every accepted move
+(`EnvironmentService.OnPlayerMoved`). The one decoded is the Black Pyramid's decapitation trap (server script
+`halloweendecaptrap`), the "XX Coin" (world object 3300321870) in the floor of the first corridor on map 3027. Its
+first victim is the slave of the 19443 scene in [`quests.md`](quests.md).
+
+One capture shows it fire on a player, 12.6 s after it killed the slave:
+
+- **The player was sprinting.** Their move 4.68 units from the coin, with sprint on (move flag `0x3A`, speed 8.5),
+  brought the hit 73 ms later. The sprinting move before it, 6.37 units out, did not. The same player later ran
+  straight across the coin at ordinary speed (flag `0x1A`, 5.3; samples 4.02 and 3.95 units either side) and nothing
+  fired. The trigger is a 5.5-unit cylinder, between those two bounds, and it fires only on the server's granted
+  sprint state (`IsSprinting`).
+- **The hit is the slave's:** a `StatDamageIIR` with the player as their own caster, for five times their health
+  pool (death reason 10, magnitude 33, Decapitation 3976932), then a `GameActionListIIR` `CastNano` of the same
+  spell on them. From there the death is the ordinary one (pose, release screen, death penalty), which the death
+  tick sends once the health is zero.
+- **The flash** is `SimpleDynelVisualChangeIIR` `StartParticleEffect` 0x4CA5AB at attractor 35 on the coin, to
+  everyone near it, and its stop 2.0 s later, the same both times it fired. It fired twice 12.6 s apart, so it rearms
+  within that; we rearm it as its flash ends, separately in each instance of the map.
+- A `.godmode` player is not sprung.
+
 ## The death penalty
 
 **The tiers stack — they are not one debuff that escalates.** In `chat-annotated-4` the playfield reload at
@@ -204,5 +228,5 @@ wired.
 
 ## Scope
 
-Only the lava hazard family is imported; the other hazard families the client ships (traps, spikes, drowning,
-poison fog, …) have no wire evidence for what they do.
+Only the lava hazard family is imported, plus the one trap above; the other hazard families the client ships (other
+traps, spikes, drowning, poison fog, …) have no wire evidence for what they do.

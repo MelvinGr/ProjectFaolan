@@ -77,10 +77,17 @@ An option whose branches only grant quests the player already holds is left off 
 through two screens to the grant of *Sassan's Hut* (14014), and "tell me about yourself" (14517), whose screen offers
 14510 again; once the quest is done a capture shows the same greeting without 14510 and the same 14517 line with only
 *"Goodbye!"*. A branch that passes through another option of the same screen is a detour to that offer, not the offer,
-so it stays. No capture revisits him while the quest is active; the grant refuses a held quest in any state, so the
-offer is dropped then too.
+so it stays. While the quest is active the offer is always dropped.
 
-An offer whose quests are all more than three levels above the player is left off the same way
+Once the quest is completed, retail often offers its path again: Sancha's *Find the Missing Girl* path is back on her
+greeting once 13034 is completed, Skeggi's *A Clean Beach* once 14784 is, and the corpus has retail showing the accept
+itself for a completed quest on 21 screens (`--report quest-conformance`). Where retail does drop a completed offer it
+serves another screen with the same lines and without the option, as Sassan's two lines are each stored with the offer
+and without it. So an offer of only completed quests is dropped only when the NPC has a screen with the same lines whose
+options are this screen's less that offer; a same-line screen offering something else in its place is the line at
+another quest state (Sancha's 16898 carries 10373, 10382 or 10472 beside 10370). The grant refuses a held quest in any state, so a re-shown accept gives nothing.
+
+An offer whose quests are all more than eight levels above the player is left off the same way
 (`ConversationService.OffersAboveLevel`, using `QuestOfferBand.Above`). The level is the one the quest's own packets
 carry (`QuestDefinition.Level`); the client keeps no requirement of its own. Only a quest `QuestOfferBand.JudgedLevels`
 judges is held back: one that starts its own chain and whose line is captured and is not a Destiny line. Retail grants
@@ -88,7 +95,8 @@ each of the others far above the player: a chain step, the Destiny quest *Blood 
 22) and the Festival of Set quests of the Pragmatic Priest of Set (19431 and 19435, levels 80 and 75, at level 25,
 whose line was never captured). A quest of unknown level never hides an offer. `--report quest-offer-levels` measures
 every menu retail showed and every quest a conversation granted against the player's level at the time: over the
-shared corpus the judged grants reach three levels above the player (Donus's *Staying Alive*, 10346, level 21, at level
+shared corpus the judged grants reach eight levels above the player (The Architect's *Devilish Designs*, 15012, level
+37, offered on seven screens and granted at level 29; next furthest Donus's *Staying Alive*, 10346, level 21, at level
 18) and no offer the gate would hide was ever shown.
 
 An option the NPC stops offering at a quest state is left off the same way, from an authored

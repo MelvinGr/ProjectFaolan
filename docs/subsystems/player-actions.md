@@ -437,20 +437,15 @@ neither is universal. Its levels are pooled across classes, which is why the sch
 
 ### Mount abilities are not class kit at all
 
-The 14 `Mount Ability: …` rows are excluded from both derivations, because they hang off owning a mount, not
-off a class or a level. The only two characters that hold a mount ability are a level-80 Necro and a level-80 Demo,
-who are also the only two that own a mount summon spell at all, so a class derivation reads mount ownership as
-class — a level-80 Barbarian who buys a horse gets nothing, and a mountless Necromancer gets six abilities for a
-mount they do not have.
+The 14 `Mount Ability: …` rows are excluded from both derivations, because they hang off a riding feat, not
+off a class or a level: a class derivation over the captured holders would read their riding as class.
 
-`CharacterLoadout.ResolveAbilities` unions them in from `GetMountAbilities`, which is one join — owning a mount
-IS knowing its summon spell (`Mount.Id` is the spell id). `SeedContentTests` asserts zero mount-ability rows
-in `ClassAbility`, not "fewer than twelve": one row means the derivation is reading ownership as class.
-
-Which mount grants which ability is not modelled, because nothing states it: both mount owners own a horse
-*and* a mammoth and both hold all six captured mount abilities, so no capture separates "Mammoth Charge comes
-with the mammoth" from "these six come with owning any mount". We grant the observed set on any ownership;
-per-mount attribution would be invention. [V0: which mount grants which mount ability]
+`CharacterLoadout.ResolveAbilities` unions them in with every other feat-granted ability, from
+`GetAbilitiesGrantedByFeats`: Basic Riding grants Quick Dismount (the rogue one to rogues), then Cavalry Charge,
+Trample and Hind Leg Kick; Mammoth Abilities, Rhino Abilities and Spider Mount Training each grant their mount's
+own. A skill book trains the feat (`Item.TrainsFeatId`, see [mounts.md](mounts.md)). `SeedContentTests` asserts
+zero mount-ability rows in `ClassAbility`, not "fewer than twelve": one row means a derivation is reading riding as
+class.
 
 The universal pass yields exactly Search, Hide and Path of Asura, at level 23. The level is an upper bound, not the
 unlock level — the assassin was 23 when captured, so all the data says is "by 23", and granting at 23 is the

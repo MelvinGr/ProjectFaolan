@@ -1220,7 +1220,12 @@ namespace Faolan.GameServer.World
 
 		public void ScheduleQuestAmbush(INetworkClient client, NpcAmbush ambush)
 		{
-			_encounters.ScheduleQuestAmbush(client, ambush);
+			_encounters.ScheduleAmbush(client, ambush);
+		}
+
+		public void ScheduleAmbush(INetworkClient client, NpcAmbush ambush)
+		{
+			_encounters.ScheduleAmbush(client, ambush);
 		}
 
 		public Task SummonMinions(WorldEntity summoner, WorldEntity target)

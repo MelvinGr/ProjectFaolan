@@ -104,7 +104,7 @@ namespace Faolan.Tests
 		{
 			var capture = new NamedCapture("pet", [MapChange(4020), Spawn(0x000041A8, 933.9f, 158.9f, 717.6f, "Ravager of Jhil", 18463, 0x013189AE), Spawn(0x000041A9, 940f, 158.9f, 717.6f, "Skeggi", 9000)]);
 
-			var (spawns, _, types) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), new HashSet<uint>());
+			var (spawns, _, types) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), (_, _, _, _) => false);
 
 			Assert.Equal("Skeggi", Assert.Single(spawns).Name);
 			Assert.DoesNotContain(types, t => t.TemplateId == 18463);
@@ -122,7 +122,7 @@ namespace Faolan.Tests
 				Spawn(0x000041A9, 631.054f, 288.044f, 476.555f, "Mercenary of Acheron", point.TemplateId),
 				Spawn(0x000041AA, point.Position.X, point.Position.Y, point.Position.Z + 0.01f, "Skeggi", 9000)]);
 
-			var (spawns, _, types) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), new HashSet<uint>(), NpcsModule.ScriptedSpawnPoints);
+			var (spawns, _, types) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), (_, _, _, _) => false, NpcsModule.ScriptedSpawnPoints);
 
 			Assert.Equal([0x000041A9u, 0x000041AAu], spawns.Select(s => s.Handle).Order());
 			Assert.Contains(types, t => t.Handle == 0x000041A8);
