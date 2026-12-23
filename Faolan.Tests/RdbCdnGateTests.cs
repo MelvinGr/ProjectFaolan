@@ -48,6 +48,9 @@ namespace Faolan.Tests
 		private static readonly HashSet<string> BareReaderAllowed =
 		[
 			"RdbCollisionMeshTests.cs",
+
+			// Checks every weapon's imported damage against the packs on disk; all 2,157 weapon templates are local.
+			"WeaponDamageImportTests.cs",
 			"RdbCdnGateTests.cs",
 
 			// The last-wins rule is checked against a synthetic `le.idx` the test writes itself - three entries,

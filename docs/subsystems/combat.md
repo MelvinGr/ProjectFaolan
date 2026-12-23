@@ -2950,6 +2950,46 @@ instance its snapshot entry or `DispatchAddItem` stated.
 Melee takes no Combat Rating term: the fit needs none, and `0x36B`, the id `CharacterStatId.CombatRating` names,
 is GenericDamageModifier to the client, which reads it as a percent. Open work tracked in #84.
 
+### A player's shot is weapon + Dexterity + Combat Rating
+
+`CombatResolver.ResolveRangedDamage`, fitted to every bow, crossbow and thrown shot in the corpus:
+
+```
+neutral = (0.55 × weapon average / 100  +  0.35 × Dexterity  +  0.05 × Combat Rating)  ×  roll(0.73..1.27)  ×  gap
+hit     = neutral × (1 + shield rose bonus + crit bonus)
+```
+
+| term | value |
+|---|---|
+| weapon average | (min + max) / 2, property fields 286/285 |
+| Dexterity | the display score, class base plus gear |
+| Combat Rating | the summed item stat `0x36B`, unscaled |
+| gap, target at or below the shooter | 1 + 0.13 per level, to +10 |
+| gap, target above | 1.0 to five levels up, 0.2 at six, 0.05 from seven |
+| rose bonus | +0.20 / 0 / −0.33 / −0.66 for 0 / 1 / 2 / 3 shields |
+| crit chance | 4.4% + 0.032% per point of Critical Rating |
+| crit bonus | 0.87 + 0.0003 per point of Critical Damage Rating |
+
+The evidence is `--report ranged-damage`, which prints retail over the model per level band and gap; `--out <dir>` writes
+every shot as `ranged-damage.csv`. On targets at or below the shooter's level retail reads 0.99 of the model over 84
+shooters and 16,534 hits, with a median error of 11%.
+
+- **Almost all of it is other players.** Their spawn states class, level and every worn item, so the capturing client
+  need not be an archer. It does not state buffs or feats, which is part of what error is left.
+- **The terms add.** Weapon × an attribute factor, melee's shape, reads about four times too high for a level-80
+  non-ranger. One set of constants serves all ten captured classes, and a Strength term gains nothing.
+- **The roll is on the whole hit, not the weapon's min..max.** The ratio between consecutive hits on one target spreads
+  the same whether the weapon is a quarter of the hit or three quarters of it.
+- **Below level 80 the evidence is thin**: a handful of shooters and few hits in each band, 22-30% out where the report
+  can score them. No plain shot at a target two to four or six levels above is captured; the six is the
+  mob-on-player table's. [V0: a player shot at a target six levels above is uncaptured]
+- **The ack labels the hit.** On a plain shot outcome 0 is a guarded hit, `0x16` an unguarded one, 1 a critical and 8 a
+  glancing one (about 0.28 of the rose step, roughly 5% of a shooter's hits with no Hit Rating and almost none past
+  600). `K1` names the struck arc - 1 left, 2 right, 3 middle - and is 0 for a shot from behind, which no shield covers.
+  The server models neither glancing nor shots from behind, and states outcome 0 on every plain shot.
+- **Combo shots carry their own damage** and are not in the fit.
+- The weapon's damage and the gear's ratings need the `rdb-items` module, as melee's do.
+
 ## The rating quad is `400 × level − 300`
 
 `AttackRating` (0x398), `DefenseRating` (0x39A), `MagicRating` (0x39B) and `MagicalResist` (0x39D) are one
