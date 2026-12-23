@@ -1,6 +1,7 @@
 using System;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.Combat;
 
 namespace Faolan.GameServer.Combat
 {
@@ -109,6 +110,46 @@ namespace Faolan.GameServer.Combat
 		public const int MeleeGapPercentPerLevel = 13;
 		public const int MeleeGapMinLevels = -5;
 		public const int MeleeGapMaxLevels = 10;
+
+		// Player bow, crossbow and thrown shots, fitted to retail (`--report ranged-damage`, plain shots with the rose's
+		// step divided out): hit = (55% of the weapon's average + 35% of Dexterity + 5% of Combat Rating) x the roll x the
+		// level-gap factor. 21,612 hits by 117 shooters of 10 classes; the free fit reads 0.554 / 0.353 / 0.0503. With each
+		// shooter left out of the fit in turn the held-out shooters are predicted without bias (x1.01) at a median error
+		// of 12% (level-80 rangers 9%). Below level 80 the evidence is thin: nine shooters, median error 24%. The report
+		// scores this code itself: retail / model 0.99 over 84 shooters, median error 11%.
+		//
+		// The terms add. The melee shape - weapon x a strength factor - reads four times too high for a level-80
+		// non-ranger with either attribute in it, because most of a geared shooter's hit does not come from the weapon.
+		// One set of constants serves every class; adding a Strength term gains nothing.
+		//
+		// Combat Rating is the summed item stat 0x36B, unscaled; Dexterity the display score, class base plus gear.
+		// Another player's spawn states what they wear but not their buffs or feats, so those are part of the error.
+		public const int RangedWeaponPercent = 55;
+		public const int RangedDexterityPercent = 35;
+		public const int RangedCombatRatingPercent = 5;
+
+		// A shot varies by +/-27% of the whole hit, evenly, and not by the weapon's min..max: the ratio between a
+		// shooter's consecutive hits on one target spreads the same whether the weapon is a quarter of the hit or three
+		// quarters of it (median |ln ratio| 0.14..0.16 throughout), where a min..max roll would go from 0.10 to 0.29.
+		// 15,689 consecutive pairs: quartiles 0.074 / 0.159 / 0.274 against this roll's 0.073 / 0.160 / 0.274.
+		public const int RangedRollSpreadPercent = 27;
+
+		// A shot at a target below the shooter gains melee's 13% a level, to the same +10. At a target above there is no
+		// slope but a cliff: five levels up still lands in full (7 shooters, 2,103 hits, median 1.01), seven up lands
+		// 4.3%, and 16, 19 and 31 up 4.8..5.5%. Two to four up are uncaptured for a plain shot and read as the full hit
+		// either side of them; six up is uncaptured too and takes the mob-on-player table's 20% [V0: inferred].
+		public const int RangedGapFullLevels = 5;
+		public const double RangedGapSixAboveFactor = 0.2;
+		public const double RangedGapFarAboveFactor = 0.05;
+
+		// A ranged critical is labelled on the wire - outcome 1 in the shot's ack - so both halves are measured. The
+		// chance at level 80 over 65 shooters is 4.4% plus 0.032% per point of Critical Rating. The bonus adds to the
+		// shield rose's rather than multiplying it: over 4,574 crits, hit / neutral less the rose step is 1.02 / 1.04 /
+		// 1.07 / 1.09 into 0 / 1 / 2 / 3 shields. By shooter it is 87% plus 0.03% per point of Critical Damage Rating.
+		public const int RangedBaseCritChanceHundredths = 440;
+		public const double RangedCritChanceHundredthsPerRating = 3.2;
+		public const double RangedBaseCritBonus = 0.87;
+		public const double RangedCritBonusPerRating = 0.0003;
 
 		// The half-mitigation point for the fallback armor curve: the total armor rating at which incoming physical
 		// damage is halved. Provisional, and only reached when the defender's level is unknown - MitigationFraction,
@@ -470,6 +511,68 @@ namespace Faolan.GameServer.Combat
 		{
 			var gap = Math.Clamp((long)Math.Max(1u, attackerLevel) - Math.Max(1u, targetLevel), MeleeGapMinLevels, MeleeGapMaxLevels);
 			return 1 + MeleeGapPercentPerLevel / 100.0 * gap;
+		}
+
+		/// <summary>
+		///     A player's bow, crossbow or thrown shot, in display units and unrounded, before the crit and the defender's
+		///     shield rose (<see cref="LandedRangedDamage" />).
+		/// </summary>
+		/// <remarks>
+		///     The constants and their evidence are on the fields. A weapon whose RDB damage was not imported falls back
+		///     to the level-scaled spell placeholder, which is not measured.
+		/// </remarks>
+		/// <param name="rollPercent">0..100, across +/-<see cref="RangedRollSpreadPercent" />% of the hit; 50 is the average.</param>
+		/// <param name="dexterity">The shooter's display Dexterity (<c>WorldEntity.AttributeScore</c>).</param>
+		/// <param name="combatRating">The shooter's summed Combat Rating.</param>
+		/// <param name="targetLevel">The defender's level; 0 (unknown) reads as the shooter's own, so no gap term.</param>
+		public static double ResolveRangedDamage(int? weaponMinDamage, int? weaponMaxDamage, ushort shooterLevel, int rollPercent = 50, uint dexterity = 0, uint combatRating = 0,
+			uint targetLevel = 0)
+		{
+			var level = Math.Max((ushort)1, shooterLevel);
+			if (weaponMinDamage is not { } min || weaponMaxDamage is not ({ } max and > 0))
+				return ResolveSpellDamage(0, level);
+
+			var weapon = (min + (double)max) / 2 / WeaponDamageScale;
+			var average = (RangedWeaponPercent * weapon + RangedDexterityPercent * (double)dexterity + RangedCombatRatingPercent * (double)combatRating) / 100;
+			var roll = 1 + RangedRollSpreadPercent / 100.0 * (Math.Clamp(rollPercent, 0, 100) - 50) / 50;
+			return average * roll * RangedGapFactor(level, targetLevel == 0 ? level : targetLevel);
+		}
+
+		/// <summary>The level-gap factor on a player's shot: a slope at targets below the shooter, a cliff at targets above.</summary>
+		public static double RangedGapFactor(uint shooterLevel, uint targetLevel)
+		{
+			var gap = (long)Math.Max(1u, shooterLevel) - Math.Max(1u, targetLevel);
+			return gap switch
+			{
+				>= 0 => 1 + MeleeGapPercentPerLevel / 100.0 * Math.Min(gap, MeleeGapMaxLevels),
+				>= -RangedGapFullLevels => 1,
+				-RangedGapFullLevels - 1 => RangedGapSixAboveFactor,
+				_ => RangedGapFarAboveFactor
+			};
+		}
+
+		/// <summary>Whether a shot crits, given the shooter's Critical Rating and a 0..9999 roll.</summary>
+		public static bool IsRangedCriticalHit(uint criticalRating, int rollHundredths)
+		{
+			return rollHundredths < Math.Min(MaxCritChancePercent * 100, RangedBaseCritChanceHundredths + RangedCritChanceHundredthsPerRating * criticalRating);
+		}
+
+		/// <summary>What a ranged critical adds, as a share of the neutral hit.</summary>
+		public static double RangedCritBonus(uint criticalDamageRating)
+		{
+			return RangedBaseCritBonus + RangedCritBonusPerRating * criticalDamageRating;
+		}
+
+		/// <summary>
+		///     The number a landed shot states: the neutral hit with the rose's step and the crit's bonus added together,
+		///     plus a combo finisher's spell damage through the rose alone. Never below 1.
+		/// </summary>
+		/// <param name="critBonus"><see cref="RangedCritBonus" /> on a critical, zero otherwise.</param>
+		public static uint LandedRangedDamage(double neutralDamage, double critBonus, int finisherDamage, uint defenderRose, ShieldArc arc, bool pvp)
+		{
+			var rose = CombatShieldRose.DamageMultiplier(defenderRose, arc, pvp);
+			var landed = neutralDamage * (rose + critBonus) + Math.Max(0, finisherDamage) * rose;
+			return (uint)Math.Max(1, Math.Round(landed, MidpointRounding.AwayFromZero));
 		}
 
 		/// <summary>
