@@ -311,11 +311,25 @@ summoning, and `CreatureKits` the dragon's casts. Every value is read off that c
 | 304.2 s | the Black Dragon lands, hostile, at (876.2, 177.9, 707.8) | spawn |
 | 304.4 s | its arrival | `BccAction` 16984 |
 
-A run is idle until the GM command `.worldboss start` begins a summoning, and goes idle again once the dragon has left
-the world (its corpse faded). Nothing starts one on its own, because what starts it on retail was not captured. The
-client's tweak table (RDB 1000516, [client-tweak-table.md](../rdb/client-tweak-table.md)) ships `WorldBoss_SpawnTimer`
-1800 and `WorldBoss_SpawnTimerRandom` 1800, but not what that timer runs from or the calendar that gates it. Open work
-tracked in #222.
+**The calendar** (`WorldBossCalendar`). Each world boss has a month (`WorldBossEvent.Month`; the Black Dragon's is
+December), and its window opens on the first Wednesday of that month, the third in December, for a week. That is the
+community's record of retail ([World Bosses: collated data 2.0](https://forums.funcom.com/t/world-bosses-collated-data-2-0/295241));
+the August boss's captures fall inside its week but cannot tell a week from the month, and retail's start hour is
+unknown, so both are settings: `WorldBosses:WindowDays` (7) and `WorldBosses:StartHourUtc` (0), with
+`WorldBosses:Enabled` (on) to turn the calendar off.
+
+While the window is open, each copy of the map runs its own summonings:
+- a run that finds the window open with nothing under way (the window opening, or a server start mid-window) arms a
+  summoning a random 0 to 60 minutes off;
+- the boss stays until it is killed;
+- once its corpse has faded, the next summoning comes 1800 s plus up to 1800 s later, the client's tweak table's
+  `WorldBoss_SpawnTimer` and `WorldBoss_SpawnTimerRandom` (RDB 1000516,
+  [client-tweak-table.md](../rdb/client-tweak-table.md)).
+
+When the window closes a pending summoning is dropped, and a boss still out stays until it is killed. Nothing is kept
+across a restart. The GM command `.worldboss start` summons the caller's map's boss at any time, `.worldboss` shows
+the run, and `.worldboss calendar` lists each boss's window. What the respawn timer runs from on retail was not
+captured. Open work tracked in #222.
 
 **The fight.** The dragon is rooted (283 of its 289 stops are at one spot). Its casts, timed from its arrival:
 
@@ -338,6 +352,98 @@ owner (`SpellEffectsModule`).
 Not modelled: the dragon's melee (Crushing, every 2-3 s), the instant spell 4990162 it casts twice early on,
 Shockwave's 4 s follow-up effect (spell 5028450), and the cultists' corpses fading 31 s after death rather than on the
 usual timer. `WorldBossEventTests` pins the clock, the records and the cultists' deaths.
+
+## World boss: the Black One Executioner
+
+The Black One Executioner (type 21549, level 80, 10,350,000 health) is August's world boss, in White Sands (map 10800).
+It is captured in fourteen sessions from 6 to 11 August 2026, inside its week, and dies seven times in one of them.
+`WorldBossEvents.BlackOneExecutioner` holds the summoning and `CreatureKits` its casts.
+
+**The summoning** is the Black Dragon's, with Prisoners as the heralds:
+
+| at | what | record |
+| --- | --- | --- |
+| 0 s | two Prisoners (type 21565, 4,605 health) appear at (720.8, 87.5, 604.1) and (718.3, 88.0, 607.9) | spawn |
+| 0.2 s | each takes up the ritual | `BccAction` 41413 |
+| 61.2 s, then about every 60.5 s, five times | each plays its emote | `Emote` 60375 |
+| 304.1 s | the Executioner arrives, hostile, at (776.3, 69.3, 598.5), 61 m east of them | spawn |
+| 304.3 s | its arrival | `BccAction` 41413 |
+
+**The execution.** It walks to the nearer Prisoner, marks it (Executioner's Mark, on its opening animation 177217) and
+kills it, then does the same to the other, 9.8 s later in the capture, and only then turns on the players, whoever is
+next to it (`WorldBossEvent.ExecutesHeralds`). The Prisoners die as the cultists do (`LimboDeath` 41877). It is seen
+350 m from its spot mid-fight, so it has no leash (`WorldBossEvent.Roams`).
+
+**The execution** is two parts, as on retail (`CreatureKits.ExecutionersFinisher`). The mark deals nothing: it lands a
+10 s debuff from the boss on its target, and the boss's melee swing with `combo_npc_blackone_execute` (4991771) begins
+at once. The boss walks to its target and strikes once it is in reach, 1.0 to 10.7 s after the mark in the captures
+(median 3.7 s); a mark that runs out first ends with no strike. The strike is a melee hit (`DamageResultIIR`,
+slashing), with no health record naming a spell: a median 33,124 over the 59 captured strikes on players (15,638 to
+105,233). Retail decides at the swing whether it kills. A killing swing is a fatality naming one of the nine finishers
+of the 2H-Sword group (3964232), each at its own recharge and activation; as it lands the mark ends, the target dies and
+the boss takes Fatality (5070797) for 10 cs. A swing on a target that will survive is the combo's plain step, and if the
+target weakens enough to die to that strike anyway, the boss takes no Fatality. The
+mark's apply carries 1 in `Descriptor[4]` on all 113 captured marks, which no other buff here does; what that word
+states is not decoded. `ExecutionFinisherCaptureTests` holds each of these records to its captured bytes.
+
+**The fight**, timed from its arrival (it takes on the first Prisoner as it lands; the 40.4 s to its first mark is
+its walk over):
+
+| spell | first | then | effect |
+| --- | --- | --- | --- |
+| Executioner's Mark (4991790) | 40.4 s | bursts of three, 12.4 s apart, every 93 s | a 10 s debuff on its target, which the finisher then strikes |
+| Lightning Storm (4991791) | 72.2 s | a median 23.5 s | leaves a storm (type 21558) where its target stands |
+| Executioner's Mask (4991773) | 131.3 s | every 93 s, 2.2 s before each later burst of marks | on itself |
+
+A storm casts Indestructible (4051896) and Lightning Storm (4991792) on itself as it appears, then strikes every
+player within 3 m every 2 s from 2.2 s in, a median 990 electrical (4991793). The 3 m and the 90.5 s it lasts are the
+spell's own; each captured storm dies 91 to 107 s after it appears.
+
+Not modelled: the instant spell 4991795 it casts as it first strikes a player, its one 4,728 electrical hit (4991794),
+the 31 s the Prisoners' bodies lie before they go, the other swing animation (96406) some of retail's finishers open on,
+and the tenth of a second retail leaves between the Fatality and its end (here the end follows at once). `ExecutionerWorldBossTests` pins the clock, the order of its
+victims and the storm; `CreatureKitCaptureTests` holds each cast to its captured record.
+
+The White Sands imports kept nine of this fight's creatures as permanent placements, standing level 80 in a level 10
+to 20 zone: a world boss's heralds and boss, and what a creature's kit calls up, are never loaded as placements, and
+the NPC import no longer harvests them.
+
+## World bosses: what the defenders get
+
+Every world boss hands out the same two buffs, neither with a caster (`WorldBossRun`, carried out by `WorldOutbound`).
+The captures hold eight deaths: seven of the Executioner, in the level 80 Assassin's White Sands capture, and one of the
+Black Dragon, in the level 80 Demonologist's Tarantia capture.
+
+- **Defender of Hyboria** (4999750, 90 s): every 60.6 s from the boss's arrival, all at once, to each player who has
+  hit it since the last pulse, a pet's hits counting for its owner. The first comes 60.1 s after the Black Dragon
+  lands, the pulses then run 60.5 to 61.1 s apart, and in the Executioner's fight the first reaches no one, since it is
+  still killing its Prisoners. Both caster words are zero, on the apply and on the end twin, in the Tarantia and
+  White Sands world boss captures. When the boss dies a last round goes out with the Slayer buffs, off the pulse clock,
+  to every defender still there: 5.4 s after a pulse in one kill, to all 52 players that pulse reached and 8 more.
+- **Slayer of the ...** (`WorldBossEvent.SlayerSpellId`, 32 days): 1.03 to 1.15 s after the boss's `LimboDeath`, to each
+  defender who does not carry it yet, right after its Defender of Hyboria. The 45 captured grants are all the full
+  276,480,000 cs, with both caster words zero, and none is to a player seen carrying the buff. Their expiry stamp runs
+  past 2^31 ms, so its high word is `FFFFFFFF` (`ServerUptimeClock.ExpiryAt`). A defender who carries it keeps it as it
+  is. It is kept across logins (`BuffService.ShouldPersistBuff`) and sent again at world entry, now attributed to the
+  null character (the class word, then a zero instance); every captured one has a zero high word. Its time left is
+  retail's 32-bit arithmetic (`WorldBossEvents.SlayerResendCentiseconds`): the time left times 100, wrapped to 32 bits,
+  divided by 100. The full 32 days come back as 18,781,962 cs (52.17 h), and that shortened time is what the buff then
+  has; a time up to 42,949,672 cs comes back unchanged, so it wraps once. The time is shortened when the buff is saved
+  (`PlayerPersistenceService.BuffRows`), so time offline comes off the shortened time and never off the 32 days. None of the 366 captured re-sends is above
+  18,781,962, and the three that follow a grant in the same session are within 6 s of the rule.
+
+Not given yet. In the captures Hunter's Troves follow all eight deaths and Slayer's Caches five of them; no Protector of
+Hyboria follows any:
+
+- a Hunter's Trove (the Executioner's 4993302, the Black Dragon's 4993293);
+- a Slayer's Cache (4993314 and 4993305);
+- Portent Relics (5028431), which the Keeper of Portent Relics in Old Tarantia trades for items;
+- Protector of Hyboria (4999752, 1 h), whose text says the player "will not be rewarded again while this effect is
+  in place".
+
+In the captures, players carry 13 troves to one cache, and one is seen receiving a relic and a trove together. The
+item rows are stubs with no name or quality, and the relic has none, so the boxes could not be opened yet.
+`WorldBossRewardTests` holds the four captured buff records byte for byte.
 
 ## Gates
 

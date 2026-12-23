@@ -228,6 +228,12 @@ namespace Faolan.GameServer.World
 		public const float PetFollowSlotStop = 1.5f;
 
 		/// <summary>
+		///     The calendar the world bosses are summoned on (the `WorldBosses` settings), or null when only the
+		///     `.worldboss start` GM command summons one.
+		/// </summary>
+		public WorldBossCalendar? WorldBossCalendar { get; init; }
+
+		/// <summary>
 		///     How far from its owner a pet takes up the owner's fight. A mob further off than this is left alone, and a pet
 		///     whose target has been dragged past it gives up and comes back to heel.
 		/// </summary>
@@ -489,7 +495,10 @@ namespace Faolan.GameServer.World
 			// The map's world boss summoning: its steps are carried out after the tick (WorldSimulation.TickZone). Its
 			// boss has left the world once its corpse has faded out.
 			if (zone.WorldBoss is { } worldBoss)
-				worldBoss.Advance(deltaSeconds, worldBoss.Boss is not { } boss || !zone.TryGet(boss, out _));
+			{
+				var bossEntity = worldBoss.Boss is { } boss && zone.TryGet(boss, out var found) ? found : null;
+				worldBoss.Advance(deltaSeconds, bossEntity == null, DateTime.UtcNow, bossEntity is { IsDead: true });
+			}
 
 			foreach (var entity in zone.Entities)
 			{
@@ -803,6 +812,26 @@ namespace Faolan.GameServer.World
 						? RecentAttackerOf(zone, entity)
 						: null;
 
+				// A world boss that executes its heralds goes after them first, nearest first, whoever is near it
+				// (WorldBossEvent.ExecutesHeralds). Turning from the last of them to a player is its real engage, so the
+				// player is then sent the aggro the herald never was.
+				if (zone.WorldBoss is { Event.ExecutesHeralds: true } run && run.Boss == entity.Handle)
+				{
+					if (NextHeraldToExecute(zone, entity) is { } herald)
+						target = herald;
+					else if (target is { IsPlayer: true } && entity is { InCombat: true, AggroTarget: null })
+					{
+						entity.AggroTarget = target;
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcEnterCombat, target));
+					}
+				}
+
+				// A creature that owes a finisher goes after the target its mark landed on, and neither casts nor swings
+				// until it strikes. The mark runs out on its own clock whether or not anyone is in sight.
+				var executing = TickExecution(zone, entity, deltaSeconds);
+				if (executing && zone.TryGet(entity.Execution!.VictimHandle, out var marked))
+					target = marked;
+
 				// A rooted creature fights from its spawn and takes none of the movement below: no chase, no leash, no
 				// wander, no walk home.
 				if (entity.Rooted)
@@ -842,7 +871,7 @@ namespace Faolan.GameServer.World
 				}
 
 				var wasReturning = entity.Route.Returning;
-				if (entity.Route.BeyondLeash(entity.Position, homeDist, NpcLeashRange))
+				if (!entity.Roams && entity.Route.BeyondLeash(entity.Position, homeDist, NpcLeashRange))
 					entity.Route.Returning = true;
 
 				// De-aggro return: when an NPC loses its target (the player left aggro range) while away from its
@@ -1002,7 +1031,7 @@ namespace Faolan.GameServer.World
 
 				// A kit caster casts whenever a cast is ready and the target is in its range, approach or not, and stands
 				// still for it: the walk in flight is finished and stopped, and it turns to its target.
-				if (TickCasts(zone, entity, target, targetDistance))
+				if (!executing && TickCasts(zone, entity, target, targetDistance))
 				{
 					EndMove(entity, true);
 					if (entity.FacingTargetHandle != target.Handle && entity.SegmentEnd == null)
@@ -1111,8 +1140,9 @@ namespace Faolan.GameServer.World
 					continue;
 				}
 
-				// In range and between casts: a pure caster waits for its next cast rather than swinging.
-				if (standOff)
+				// In range and between casts: a pure caster waits for its next cast rather than swinging, and a world boss
+				// waits for its mark rather than swinging at a herald (a swing lands only on a player).
+				if (standOff || !target.IsPlayer || executing)
 					continue;
 
 				if (entity.TickAttackReady(deltaSeconds, NpcAttackInterval))
@@ -1293,7 +1323,7 @@ namespace Faolan.GameServer.World
 					// Aimed at someone who has gone (logged out, zoned, died) or who has walked out of the spell's reach:
 					// the cast is called off rather than landed.
 					// A cast on the caster itself lands wherever its target has gone: it needs no reach to anyone.
-					if (!z.TryGet(inFlight.TargetHandle, out var aimedAt) || !aimedAt.IsPlayer || aimedAt.Vitals is { IsDead: true }
+					if (!z.TryGet(inFlight.TargetHandle, out var aimedAt) || !(aimedAt.IsPlayer || aimedAt.RitualFor == e.Handle) || aimedAt.Vitals is { IsDead: true }
 					    || (!inFlight.Cast.OnSelf && HorizontalDistance(e.Position, aimedAt.Position) > inFlight.Cast.Range + RangeCheckSlack))
 					{
 						AbortCast(z, e);
@@ -1307,6 +1337,8 @@ namespace Faolan.GameServer.World
 					e.CastInFlight = null;
 					e.CastResolved = inFlight;
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackComplete, aimedAt));
+					if (inFlight.Cast.Execution is { } finisher)
+						e.Execution = new PendingExecution(aimedAt.Handle, finisher);
 					if (kit.SpentAfterCasts && kit.Casts.All(c => c.MaxCasts <= e.CastsMade.GetValueOrDefault(c)))
 						e.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(SpentDespawnSeconds);
 					if (inFlight.Cast.Summon is { } summon)
@@ -1351,6 +1383,48 @@ namespace Faolan.GameServer.World
 					{ SecondsToLand = next.CastSeconds };
 				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));
 				return true;
+			}
+
+			// The finisher a landed mark is owed (CastExecution): it strikes once the creature is in melee reach of its
+			// target and the least time has run, and the mark runs out with no strike once its debuff has. True while
+			// the finisher is still owed and on the tick it strikes, so the caller neither casts nor swings. The mark on
+			// a target the strike left standing ends when its time does.
+			bool TickExecution(Zone z, WorldEntity e, double dt)
+			{
+				if (e.Execution is not { } owed)
+					return false;
+
+				owed.Seconds += dt;
+				var inZone = z.TryGet(owed.VictimHandle, out var victim);
+				var alive = inZone && victim!.Vitals is not { IsDead: true };
+				var marked = owed.Seconds < owed.Finisher.MarkCentiseconds / 100.0;
+				if (owed.Struck)
+				{
+					// The strike's own handler ended the mark on a target it killed.
+					if (alive && marked)
+						return false;
+
+					e.Execution = null;
+					if (alive)
+						effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcExecutionLapsed, victim!));
+					return false;
+				}
+
+				if (alive && owed.Seconds >= owed.Finisher.EarliestSeconds && HorizontalDistance(e.Position, victim!.Position) <= NpcMeleeRange
+				    && MathF.Abs(victim.Position.Y - e.Position.Y) <= NpcMeleeVerticalReach)
+				{
+					owed.Struck = true;
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcExecutionStrike, victim));
+					return true; // the strike is this tick's swing
+				}
+
+				if (alive && marked)
+					return true;
+
+				e.Execution = null;
+				if (inZone)
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcExecutionLapsed, victim!));
+				return false;
 			}
 
 			// Where a landed cast's summons appear: see CastSummonPlace.
@@ -2045,6 +2119,14 @@ namespace Faolan.GameServer.World
 		private bool HasLineOfSight(Zone zone, Vector3 from, Vector3 to)
 		{
 			return (_terrain == null || _terrain.HasLineOfSight(zone.MapId, from, to)) && !zone.BreakableBlocksSight(from, to);
+		}
+
+		/// <summary>The nearest living herald of the ritual that brought <paramref name="boss" /> in, or null.</summary>
+		private static WorldEntity? NextHeraldToExecute(Zone zone, WorldEntity boss)
+		{
+			return zone.Entities.Where(e => e.RitualFor == boss.Handle && e.Vitals is not { IsDead: true })
+				.OrderBy(e => HorizontalDistance(e.Position, boss.Position))
+				.FirstOrDefault();
 		}
 
 		// The closest player within `range` of the NPC (its aggro target), or null if none. `sight` is the aggro question

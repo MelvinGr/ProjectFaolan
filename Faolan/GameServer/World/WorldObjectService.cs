@@ -656,7 +656,17 @@ namespace Faolan.GameServer.World
 
 			var typeTag = WorldObjectColumns.TypeTagForClass(node.SubOpcode);
 			foreach (var step in node.Breakable.Steps.Where(st => st.Phase == phase).OrderBy(st => st.Sequence))
+			{
+				// A particle on no attractor stands at the object, stated in centimetres: the effect of a broken mesh 10554 is its
+				// own position x100 to the byte (27-29 barbarian, fr23141).
+				if (step.Kind == (uint)DynelVisualChange.StartParticleEffect && step.Word1 == 0)
+				{
+					yield return SimpleDynelVisualChanges.StartParticleEffect(typeTag, node.Handle, step.Word0, 0, BitConverter.UInt32BitsToSingle(step.Word2), node.Position * 100f);
+					continue;
+				}
+
 				yield return SimpleDynelVisualChanges.FromStored(typeTag, node.Handle, step.Kind, step.Name, [step.Word0, step.Word1, step.Word2, step.Word3, step.Word4, step.Word5]);
+			}
 		}
 
 		/// <summary>

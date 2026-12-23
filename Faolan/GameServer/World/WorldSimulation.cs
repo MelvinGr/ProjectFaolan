@@ -823,6 +823,20 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
+						case WorldTickEffectType.NpcExecutionStrike:
+						{
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.StrikeExecution(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
+							break;
+						}
+
+						case WorldTickEffectType.NpcExecutionLapsed:
+						{
+							// Not gated on NpcAutoAttackEnabled: the mark went out, and only its end takes it off.
+							await NpcCombatService.LapseExecution(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
+							break;
+						}
+
 						case WorldTickEffectType.NpcAuraPulse:
 						{
 							if (NpcAutoAttackEnabled)
@@ -887,7 +901,7 @@ namespace Faolan.GameServer.World
 							{
 								await _output.BroadcastNpcCombatMode(effect.Entity, effect.Type == WorldTickEffectType.NpcEnterCombat);
 								// On engage, also push the aggro so the threat is visible; on disengage, release it.
-								if (effect is { Type: WorldTickEffectType.NpcEnterCombat, Target: not null })
+								if (effect is { Type: WorldTickEffectType.NpcEnterCombat, Target.IsPlayer: true })
 									await _output.BroadcastNpcAggro(effect.Entity, effect.Target);
 								else if (effect is { Type: WorldTickEffectType.NpcExitCombat, Target: not null })
 									await _output.ReleaseNpcAggro(effect.Entity, effect.Target);
