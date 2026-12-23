@@ -454,15 +454,20 @@ namespace Faolan.GameServer.World
 				case BossStep.HealthSpawn spawn when spawn.Index < script.HealthSpawns.Count:
 					await SpawnAtHealth(boss, script.HealthSpawns[spawn.Index]);
 					break;
+				case BossStep.Pulled:
+					await MoveDoors(boss, script.Doors?.ShutOnPull, false);
+					break;
 				case BossStep.Reset:
 					await ClearBossAdds(boss);
+					await MoveDoors(boss, script.Doors?.OpenOnWipe, true);
 					break;
 				case BossStep.NextForm when script.NextForm is { } form:
 					await ChangeForm(boss, form);
 					break;
-				case BossStep.Died when script.DeathSpawns is { } next:
+				case BossStep.Died:
+					await MoveDoors(boss, script.Doors?.OpenOnDeath, true);
 					var zone = _sim.World.ZoneForEntity(boss);
-					foreach (var spawn in next)
+					foreach (var spawn in script.DeathSpawns ?? [])
 					{
 						if (spawn.DelaySeconds > 0)
 							zone.DeathSpawns.Add(spawn, boss.Name);
@@ -673,6 +678,19 @@ namespace Faolan.GameServer.World
 			_sim.World.Remove(boss);
 			zone.Add(next);
 			_logger.LogInformation("Boss: {Name} changes form on map {Map}.", boss.Name, zone.MapId);
+		}
+
+		/// <summary>Opens or shuts the doors of a boss's room by name, leaving alone one that already stands that way.</summary>
+		private async Task MoveDoors(WorldEntity boss, IReadOnlyList<string>? names, bool open)
+		{
+			var zone = _sim.World.ZoneForEntity(boss);
+			foreach (var name in names ?? [])
+			{
+				if (zone.WorldObjects.FirstOrDefault(o => o.Row.Name == name) is not { } door)
+					_logger.LogWarning("Boss: {Name}'s door '{Door}' is not on map {Map}.", boss.Name, name, zone.MapId);
+				else
+					await WorldObjectService.MoveDoor(zone, door, open);
+			}
 		}
 
 		/// <summary>The fight ended with the boss alive: its living adds leave with it.</summary>

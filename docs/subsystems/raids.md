@@ -405,6 +405,22 @@ and a wipe takes it away; none is loaded as a placement.
 | Kharon (10168) | 50.1% | Ixion (10169), greeted by Daimone if she is alive in the room | 6 of the 6 fights that got there |
 | Thoth-Amon (8181) | 61.0% | King Conan (17679), no enemy of the players; the Slave of the Ring (17675) 7.0 s later | 8 of the 8 fights that got there |
 
+**Thoth-Amon's floor (3042).** He stands at (162.8, 290.4, 413.4), where every capture of the floor has him, facing the
+way retail stands him up again after a wipe (12 of 12). The lower floor's way up (3032) leads to this map. His fight and
+three others move the floor's doors (`BossScript.Doors`, `WorldObjectService.MoveDoor`). Each move is two records,
+`object_opened` or `object_closed` and then that state's collision mesh, and a door stays as the fight leaves it.
+[V3: ThothAmonRoomTests.ADoorMoves_WithRetailsRecords]
+
+| boss | shuts on the pull | opens on a wipe | opens on its death |
+| --- | --- | --- | --- |
+| Favored of Louhi (8235) | `white_hand_door_1` | `white_hand_door_1` | `white_hand_door_1`, `white_hand_door_2` |
+| The Keeper of Artifacts (8237) | `keeper_door_1` | `keeper_door_1` | none |
+| Hollow Knight (17784) | none | `keeper_door_1` | `keeper_door_1`, `keeper_door_2` |
+| Thoth-Amon (8181) | `thoth_door_1` | `thoth_door_1` | `thoth_door_1` |
+
+Both captured Hollow Knight wipes reset the Keeper with him; no capture has him wipe a raid after the Keeper has died.
+`ThothAmonRoomTests` holds his placement, his character record and the doors' records to the captured bytes.
+
 **Lines.** Nine of these bosses speak. Their script record has no `Use3DVoice` parameter, on all 15,499 captured lines of
 these raids, where the Chamber's has it (`BossVoice.StockphraseBare`).
 
@@ -439,13 +455,15 @@ Not scripted, because the captures do not settle it:
 - **Adds** with no fixed spot or start: Kyllikki's Minions, Yakhmar's Wyrmlings, the Living Firestorms, the Singing Swords,
   the Cambions, the Harbingers, Excorant's Gargoyles, General Sheng's Pikemen and Warfists, and Thoth-Amon's Obliterator,
   Overlord, Havoc and Acheronian Souls.
+- **Thoth-Amon before the pull**: he channels Soul Channel on himself about every 8 s while he waits, and a creature casts
+  nothing out of combat here. King Conan's door (`thoth_conan_door`), which opens about 1 s after he arrives and shuts
+  5.8 s later, stays shut.
 - **Aborts** that carry a reason code. [V0: cast abort reasons] The Incinerate, Mark of Acheron and Holy
   Vulnerability aborts were captured in that form only, so theirs are not held to a record.
 - **Whole bosses** with no complete fight captured from the pull: Nadjen (22368) and Kothar-Wa (9672).
 
-Nothing spawns Thoth-Amon (8181), and so neither King Conan nor the Slave of the Ring, Havoc (18135), the Mind Flayer (22689), Excorant's Gargoyle
-(11181) or General Sheng's Pikeman, Warfist and Archer (18426, 18428, 18430) yet: they have a kit but no placement in the
-game data. A second form that outlives a wipe stays in the
+Nothing spawns Havoc (18135), the Mind Flayer (22689), Excorant's Gargoyle (11181) or General Sheng's Pikeman, Warfist
+and Archer (18426, 18428, 18430) yet: they have a kit but no placement in the game data. A second form that outlives a wipe stays in the
 room: retail's reset of one was not captured.
 
 ## World boss: the Black Dragon

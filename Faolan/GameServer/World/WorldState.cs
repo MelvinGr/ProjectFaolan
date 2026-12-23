@@ -1210,6 +1210,8 @@ namespace Faolan.GameServer.World
 						e.BossFight = new BossFight();
 						if (bossScript.PullLine is { } pullLine)
 							QueueBossStep(e, new BossStep.Speak(pullLine));
+						if (bossScript.Doors is { ShutOnPull.Count: > 0 })
+							QueueBossStep(e, new BossStep.Pulled());
 					}
 					else if (e.BossFight != null)
 					{

@@ -862,19 +862,20 @@ namespace Faolan.Tests
 		}
 
 		[Theory]
-		[InlineData(17206u, 1)]
-		[InlineData(8234u, 1)]
-		[InlineData(8237u, 2)]
-		[InlineData(17784u, 1)]
-		[InlineData(8181u, 15)]
-		[InlineData(18423u, 9)]
-		public void ThePullLine_IsSpokenOnThePull(uint template, byte line)
+		[InlineData(17206u, 1, false)]
+		[InlineData(8234u, 1, false)]
+		[InlineData(8237u, 2, true)]
+		[InlineData(17784u, 1, false)]
+		[InlineData(8181u, 15, true)]
+		[InlineData(18423u, 9, false)]
+		public void ThePullLine_IsSpokenOnThePull_AlongWithTheDoorItShuts(uint template, byte line, bool shutsDoor)
 		{
 			var (world, boss) = Fight(template);
 
 			world.Tick(0.25);
 
-			Assert.Equal([new BossStep.Speak(line)], boss.BossSteps);
+			BossStep[] expected = shutsDoor ? [new BossStep.Speak(line), new BossStep.Pulled()] : [new BossStep.Speak(line)];
+			Assert.Equal(expected, boss.BossSteps);
 		}
 
 		[Fact]

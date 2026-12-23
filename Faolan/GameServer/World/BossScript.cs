@@ -54,12 +54,25 @@ namespace Faolan.GameServer.World
 		/// <summary>The creatures its falling health brings into the room, once each a fight.</summary>
 		public IReadOnlyList<BossHealthSpawn> HealthSpawns { get; init; } = [];
 
+		/// <summary>The doors of its room its fight moves, or null.</summary>
+		public BossDoors? Doors { get; init; }
+
 		/// <summary>The line it speaks as it dies, or null.</summary>
 		public byte? DeathLine { get; init; }
 
 		/// <summary>The line it says to each player who comes near before the pull, or null.</summary>
 		public BossApproach? Approach { get; init; }
 	}
+
+	/// <summary>The doors a boss's fight moves, each by its world object's name, in the order retail moves them.</summary>
+	/// <remarks>
+	///     Unlike a door a player opens, these stay as the fight leaves them, with no timer to close them
+	///     (<see cref="WorldObjectService.MoveDoor" />).
+	/// </remarks>
+	/// <param name="ShutOnPull">The door that shuts the raid in with it.</param>
+	/// <param name="OpenOnWipe">The doors that open as the fight ends with it alive.</param>
+	/// <param name="OpenOnDeath">The doors that open as it dies: the way back, then the way on.</param>
+	public sealed record BossDoors(IReadOnlyList<string> ShutOnPull, IReadOnlyList<string> OpenOnWipe, IReadOnlyList<string> OpenOnDeath);
 
 	/// <summary>The scry script a boss's lines are started with: retail uses one or the other per raid.</summary>
 	public enum BossVoice
@@ -251,7 +264,10 @@ namespace Faolan.GameServer.World
 		/// <summary>The boss is low enough for its next form (<see cref="BossScript.NextForm" />) to take over.</summary>
 		public sealed record NextForm : BossStep;
 
-		/// <summary>The boss died: bring in what its death brings, now or once its delay has passed.</summary>
+		/// <summary>The fight has begun: shut the doors it shuts (<see cref="BossDoors.ShutOnPull" />).</summary>
+		public sealed record Pulled : BossStep;
+
+		/// <summary>The boss died: open its doors, and bring in what its death brings, now or once its delay has passed.</summary>
 		public sealed record Died : BossStep;
 	}
 

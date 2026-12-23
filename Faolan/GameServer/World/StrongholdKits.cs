@@ -285,19 +285,20 @@ namespace Faolan.GameServer.World
 			// The Keeper of Artifacts: melee and 3 casts. It speaks on the pull.
 			[8237] = new(false, false, 0, [KeeperGlacier, KeeperGlacier2, KeeperAnimateArtifact])
 			{
-				Script = new BossScript(2, []) { Voice = BossVoice.StockphraseBare }
+				// His way in opens again on a wipe, but on his own death it stays shut until the Hollow Knight falls.
+				Script = new BossScript(2, []) { Voice = BossVoice.StockphraseBare, Doors = new BossDoors(["keeper_door_1"], ["keeper_door_1"], []) }
 			},
 			// Favored of Louhi: no melee, 4 casts.
 			[8235] = new(false, true, 0, [FavoredSpiritualAttunement, FavoredHalo, FavoredHolyArc, FavoredSmite])
 			{
-				Script = new BossScript(null, [])
+				Script = new BossScript(null, []) { Doors = new BossDoors(["white_hand_door_1"], ["white_hand_door_1"], ["white_hand_door_1", "white_hand_door_2"]) }
 			},
 			// Hollow Knight: no melee, 4 casts. It marks a target, walks up to it and strikes, over and over, and shatters after
 			// every fifth strike. It speaks on the pull, and at 9.7 to 10.1% health in 4 of 4 captured fights.
 			[17784] = new(false, true, 0, [HollowKnightSingingSword, HollowKnightShatter, HollowKnightTarget, HollowKnightDemolish])
 			{
 				HoldRange = 5f,
-				Script = new BossScript(1, []) { Voice = BossVoice.StockphraseBare, HealthLines = [new BossHealthLine(3, 10.1)] }
+				Script = new BossScript(1, []) { Voice = BossVoice.StockphraseBare, HealthLines = [new BossHealthLine(3, 10.1)], Doors = new BossDoors([], ["keeper_door_1"], ["keeper_door_1", "keeper_door_2"]) }
 			},
 			// Slave of the Ring: melee and 2 casts.
 			[17675] = new(false, false, 0, [SlaveOfDemonicSweep, SlaveOfRage])
@@ -322,6 +323,7 @@ namespace Faolan.GameServer.World
 				Script = new BossScript(15, [])
 				{
 					Voice = BossVoice.StockphraseBare,
+					Doors = new BossDoors(["thoth_door_1"], ["thoth_door_1"], ["thoth_door_1"]),
 					HealthSpawns =
 					[
 						new BossHealthSpawn(17679, new Vector3(152.98f, 289.6f, 349.63f), new Quaternion(0f, 0.0074f, 0f, 1f), 61.0),
