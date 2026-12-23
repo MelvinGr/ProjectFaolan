@@ -335,6 +335,7 @@ namespace Faolan.GameServer.World
 			[8181] = new(false, true, 0, [ThothAmonImmunityAndTaunt, ThothAmonSet, ThothAmonEtherealLash, ThothAmonSacrilege])
 			{
 				Idle = ThothAmonWait,
+				SpawnAction = 41413, // on 12 of 12 captured respawns
 				Phases =
 				[
 					new CreatureKitPhase(0, [ThothAmonBegone, ThothAmonAegis, ThothAmonMarkOfAcheron]) { BelowHealthPercent = 74.9 },

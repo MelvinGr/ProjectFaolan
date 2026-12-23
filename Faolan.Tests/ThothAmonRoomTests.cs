@@ -81,6 +81,60 @@ namespace Faolan.Tests
 			Assert.Equal(Convert.ToHexString(bytes[^41..]), Convert.ToHexString(SimpleCharFullUpdateCodec.Build(built)[^41..]));
 		}
 
+		// What retail sends of him right after that record, in its order: the action he plays, then his health, stamina and
+		// mana. The health has a half point, which only the spawn record keeps.
+		[Fact]
+		public async Task HisRespawn_IsFollowedByRetailsRecords()
+		{
+			var row = Assert.Single(await Database.GetNpcSpawns(UpperFloor, null), s => s.NpcTemplateId == 8181);
+			var bytes = Convert.FromHexString(FreshSpawn);
+			var parts = TestWorld.Build(Database);
+			var boss = WorldEntity.ForNpc(bytes.ReadU32Be(SpawnPacketBuilder.HandleOffset), UpperFloor, Vector3.Zero, Quaternion.Identity, "Thoth-Amon", EntityVitals.FromMax(6_014_039, 1_718_297, 1_718_297), 8181);
+			boss.SpawnBody = Built(row, bytes);
+			var client = new RecordingNetworkClient(0x0131B662);
+			var player = new WorldEntity(1, UpperFloor, true, "Viewer", client);
+			parts.World.ZoneFor(UpperFloor).Add(boss);
+			parts.World.ZoneFor(UpperFloor).Add(player);
+			var npcs = new NpcBroadcaster(parts.Sim, Database, TestWorld.Broadcaster(parts.Sim, Database), null!, null!, new RuntimeHandleAllocator(), NullLogger.Instance);
+
+			await npcs.BroadcastNpcRespawn(boss);
+
+			Assert.Equal(3, client.Sent.Count);
+			Assert.EndsWith("642cd3d60000c3500001ebbf0004000000070000000a08c5c302180128183000", Convert.ToHexStringLower(client.Sent[1]));
+			Assert.EndsWith("96b8dc590000c3500001ebbf00000000030000001b23d8b22e000001f80a3de9c4000001fa0a3de9c4", Convert.ToHexStringLower(client.Sent[2]));
+		}
+
+		// Every creature restates its own three pools as its spawn record gives them; only one whose kit names an action plays it.
+		[Fact]
+		public async Task AnOrdinaryRespawn_RestatesThePoolsOfItsSpawnRecord()
+		{
+			var rows = (await Database.GetNpcSpawns(UpperFloor, null)).Where(s => s.NpcTemplateId != 8181).ToList();
+			Assert.NotEmpty(rows);
+			foreach (var row in rows)
+			{
+				var npc = WorldEntity.ForNpc(7, UpperFloor, Vector3.Zero, Quaternion.Identity, row.NpcTemplate.Name, null, row.NpcTemplateId);
+				npc.SpawnBody = NpcSpawnBuilder.BuildLive(row, 7, 1);
+				var stats = SimpleCharFullUpdateCodec.Parse(npc.SpawnBody).Character!.Stats!;
+
+				Assert.Equal($"96b8dc590000c350000000070000000003" + $"0000001b{stats.Health:x8}000001f8{stats.Stamina:x8}000001fa{stats.Mana:x8}",
+					Convert.ToHexStringLower(Assert.Single(NpcBroadcaster.RespawnRecords(npc))));
+			}
+		}
+
+		// The update states full pools, so the creature has them.
+		[Fact]
+		public void ARespawn_RefillsEveryPool()
+		{
+			var npc = WorldEntity.ForNpc(7, UpperFloor, Vector3.Zero, Quaternion.Identity, "Guard", EntityVitals.FromMax(100, 50, 60), 1);
+			npc.Vitals!.Mana = 1;
+			npc.Vitals.Stamina = 2;
+			npc.Vitals.Health = 0;
+			npc.Route.ArmRespawn();
+
+			Assert.True(npc.TickRespawn(npc.Route.RespawnDelaySeconds + 1));
+			Assert.Equal((100u, 50u, 60u), (npc.Vitals.Health, npc.Vitals.Mana, npc.Vitals.Stamina));
+		}
+
 		// He is sent walking from his opening cast on, through a fight and a wipe, and running again in his next life.
 		[Fact]
 		public async Task HeIsSentRunning_OnlyUntilHisOpeningCast()

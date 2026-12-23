@@ -439,6 +439,10 @@ As a life of his begins, before the opener, the record states run and an idle an
 respawns; the 18 later records of him all state walk, and nothing announces the change.
 [V3: ThothAmonRoomTests.HisRespawn_IsRetailsRecord]
 
+Two records follow it: the action he plays (`BccAction` 41413, `CreatureKit.SpawnAction`), the first behaviour of that
+life, then his current health, stamina and mana, on all 12 respawns. The second goes out after any creature's respawn,
+with the values its spawn record gives. [V3: ThothAmonRoomTests.HisRespawn_IsFollowedByRetailsRecords]
+
 **Lines.** Nine of these bosses speak. Their script record has no `Use3DVoice` parameter, on all 15,499 captured lines of
 these raids, where the Chamber's has it (`BossVoice.StockphraseBare`).
 

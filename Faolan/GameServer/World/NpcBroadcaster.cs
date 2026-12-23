@@ -683,14 +683,43 @@ namespace Faolan.GameServer.World
 			if (npc.SpawnBody == null)
 				return;
 
+			var records = RespawnRecords(npc);
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
 			{
 				// Re-add to Known: the corpse's quit removed the handle, so the viewer no longer has it. Adding it
 				// gates the spawn to viewers who need it and restores the invariant that Known means "was sent", so
 				// the later move and combat broadcasts, which check Known, reach them.
 				if (viewer.Client != null && viewer.Knowledge.Known.Add(npc.Handle))
+				{
 					await _broadcaster.SendWorldSpawn(viewer.Client, npc, spawnAnimation: true); // no route replay: the tick drives the wander
+					foreach (var record in records)
+						await WorldIir.Send(viewer.Client, record);
+				}
 			}
+		}
+
+		/// <summary>
+		///     What follows the spawn record of a creature that has just come to life: its kit's
+		///     <see cref="CreatureKit.SpawnAction" />, when it has one, then its current health, stamina and mana.
+		/// </summary>
+		/// <remarks>
+		///     Retail restates the three pools within a second of 9,503 of 9,946 spawn records that carry the entrance flag
+		///     over an idle animation at its start in run mode, and 345 of the rest are a creature removed again at once.
+		///     The values are the spawn record's own, taken from it because it holds the hundredths that
+		///     <see cref="EntityVitals" /> rounds off. [V3: ThothAmonRoomTests.HisRespawn_IsFollowedByRetailsRecords]
+		/// </remarks>
+		internal static IReadOnlyList<byte[]> RespawnRecords(WorldEntity npc)
+		{
+			ArgumentNullException.ThrowIfNull(npc);
+			List<byte[]> records = [];
+			if (npc.Kit?.SpawnAction is { } action)
+				records.Add(BehaviorControlCenterCodec.Build(BehaviorAnimations.ScriptedBehavior(npc.Handle, BehaviorId.BccAction, action, 1)));
+			if (npc.SpawnBody is { } body && SimpleCharFullUpdateCodec.Parse(body).Character?.Stats is { } stats)
+				records.Add(StatUpdateCodec.Build(npc.Handle, new CharacterStatBlock()
+					.SetRaw(CharacterStatId.HealthCurrent, stats.Health)
+					.SetRaw(CharacterStatId.StaminaCurrent, stats.Stamina)
+					.SetRaw(CharacterStatId.ManaCurrent, stats.Mana)));
+			return records;
 		}
 
 		/// <summary>

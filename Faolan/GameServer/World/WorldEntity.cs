@@ -1352,7 +1352,7 @@ namespace Faolan.GameServer.World
 			if (!Route.TickRespawnDue(dt))
 				return false;
 
-			Vitals.Health = Vitals.MaxHealth;
+			Vitals.ReviveToFull();
 			Position = Route.SpawnPosition;
 			Rotation = Route.SpawnRotation;
 			MoveFrom = Route.SpawnPosition;

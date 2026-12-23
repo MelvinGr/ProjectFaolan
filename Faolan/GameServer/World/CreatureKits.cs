@@ -214,6 +214,9 @@ namespace Faolan.GameServer.World
 		/// <summary>What it does while it waits for a fight, or null for a creature that only stands or wanders.</summary>
 		public IdleRoutine? Idle { get; init; }
 
+		/// <summary>The <see cref="BehaviorId.BccAction" /> it plays as it respawns, the first behaviour of that life, or null for none.</summary>
+		public uint? SpawnAction { get; init; }
+
 		/// <summary>The raid boss's script - its lines and add waves - or null for every other creature.</summary>
 		public BossScript? Script { get; init; }
 
