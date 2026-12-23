@@ -68,6 +68,9 @@ namespace Faolan.GameServer.World
 		// Remaining time (seconds) until a loot bag expires.
 		private double _expiryRemaining;
 
+		// Backs LastAttackerHandle, which also feeds Attackers.
+		private uint? _lastAttackerHandle;
+
 		// The MapArea.AreaNameId the player is currently standing in, or 0 for none. Live world state, never
 		// persisted: it exists so the tick can tell a crossing (banner) from merely still being inside the area.
 		public uint CurrentAreaNameId { get; set; }
@@ -612,6 +615,12 @@ namespace Faolan.GameServer.World
 		public PendingCast? CastResolved { get; set; }
 
 		/// <summary>
+		///     The finisher a landed mark has the creature owe its target (<see cref="CreatureCastAttack.Execution" />):
+		///     set by the tick as the mark lands, cleared as the finisher strikes or the mark runs out.
+		/// </summary>
+		public PendingExecution? Execution { get; set; }
+
+		/// <summary>
 		///     Seconds until each of the kit's casts may begin again. Keyed by the cast rather than its spell, because a
 		///     kit may cast one spell two ways: the Black Dragon opens with Funeral Flames on one animation and repeats it
 		///     on another, each on its own clock. Absent or at or below zero means ready; the most negative is the longest
@@ -663,6 +672,12 @@ namespace Faolan.GameServer.World
 		///     performers as they strike players: the Dragon Cultists die to the Black Dragon they summon.
 		/// </summary>
 		public uint? RitualFor { get; set; }
+
+		/// <summary>
+		///     A creature with no leash: it follows its fight wherever it goes (a roaming world boss,
+		///     <see cref="WorldBossEvent.Roams" />).
+		/// </summary>
+		public bool Roams { get; set; }
 
 		// Dead = has vitals and they hit zero. A dead entity is excluded from combat and counts down to respawn.
 		public bool IsDead => Vitals?.IsDead == true;
@@ -1075,11 +1090,33 @@ namespace Faolan.GameServer.World
 		// SimpleCharKilledBy record. The resurrect window goes wave iff the killer resolves to the local player; a real
 		// mob killer makes it instant like retail. Set by ApplyNpcAttack/ApplyNpcCast when a hit lands. For an NPC:
 		// whoever hit it last (the aggro memory and the corpse's allowed looter).
-		public uint? LastAttackerHandle { get; set; }
+		public uint? LastAttackerHandle
+		{
+			get => _lastAttackerHandle;
+			set
+			{
+				_lastAttackerHandle = value;
+				if (value is { } attacker)
+					Attackers?.Add(attacker);
+			}
+		}
+
+		/// <summary>
+		///     Everyone who has hit this creature since it was last read, for a world boss (null on every other creature):
+		///     its defender pulse rewards exactly those (<see cref="WorldBossRun.Defenders" />). Fed by
+		///     <see cref="LastAttackerHandle" />, which every hit on a creature already sets.
+		/// </summary>
+		public HashSet<uint>? Attackers { get; set; }
 
 		// If this entity is a pet, the handle of the owner (the summoner's client instance); null = not a pet. Set
 		// when the pet is bound via PetIIR owner-assign; QueuePetCommand validates the commander owns it.
 		public uint? OwnerHandle { get; set; }
+
+		/// <summary>
+		///     The owner's death ended this pet's bond (<see cref="PlayerDeathService.ReleasePets" />): it takes no more
+		///     orders, is not carried to another map, and leaves at <see cref="DespawnAt" />.
+		/// </summary>
+		public bool PetReleased { get; set; }
 
 		/// <summary>
 		///     The mob a pet is fighting for its owner (<see cref="WorldState" />'s pet assist); null while it follows.
@@ -1177,6 +1214,7 @@ namespace Faolan.GameServer.World
 			_corpseAge = 0;
 			_corpseStage = CorpseStage.None;
 			InCombat = false; // combat ends on death; a respawn re-engages from a clean (sheathed) state
+			Execution = null; // a dead creature strikes no one; the mark it left runs out on the client
 			ShieldDistribution = 0; // the shield rose belongs to the fight; the next engage rolls a fresh one
 			ResetMoveStream(); // a mid-chase death stops moving (the corpse does not stream a trailing move)
 		}
@@ -1344,6 +1382,23 @@ namespace Faolan.GameServer.World
 	{
 		/// <summary>World-tick seconds until the complete goes out and the damage lands.</summary>
 		public double SecondsToLand { get; set; }
+	}
+
+	/// <summary>
+	///     A finisher a creature owes the target its mark landed on; see <see cref="CastExecution" />.
+	/// </summary>
+	/// <param name="VictimHandle">The marked target.</param>
+	/// <param name="Finisher">The finisher, with its timing and damage.</param>
+	public sealed record PendingExecution(uint VictimHandle, CastExecution Finisher)
+	{
+		/// <summary>World-tick seconds since the mark landed.</summary>
+		public double Seconds { get; set; }
+
+		/// <summary>The swing named a fatality: only then does the strike that kills put the Fatality on its caster.</summary>
+		public bool Fatal { get; set; }
+
+		/// <summary>The finisher has struck; a target it left standing keeps the mark until the mark runs out.</summary>
+		public bool Struck { get; set; }
 	}
 
 	// A spell a caster NPC casts at its target: the full wire spell id + the captured ApplySpell effect payload

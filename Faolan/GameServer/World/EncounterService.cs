@@ -391,6 +391,8 @@ namespace Faolan.GameServer.World
 			}
 
 			var boss = await BuildFromType(zone, type, health, level, placement.Position, placement.Rotation, true);
+			boss.Roams = run.Event.Roams;
+			boss.Attackers = [];
 			zone.Add(boss);
 			run.Boss = boss.Handle;
 			foreach (var herald in LivingHeralds(zone, run))

@@ -67,8 +67,8 @@ namespace Faolan.Core.Database.Tables
 		///     The designers' name for this step, in plaintext, from the client's quest catalog (RDB 1000104,
 		///     <c>Quest.name</c>; see <c>docs/rdb/quest-catalog-1000104.md</c>) - "The Slaver", "The Scavenger's Key".
 		///     Distinct from the journal title the client renders, which is a text ref resolved against an LDB page and
-		///     needs a captured decryption key; this one is free and covers all 5042 catalog quests. Null for a quest
-		///     the catalog omits.
+		///     needs a captured decryption key; this one is free and covers all 5042 catalog quests. For a quest the
+		///     catalog omits it is the journal title a capture's key decrypts (19439), or null without one.
 		/// </summary>
 		[MaxLength(256)]
 		public string? Name { get; set; }
