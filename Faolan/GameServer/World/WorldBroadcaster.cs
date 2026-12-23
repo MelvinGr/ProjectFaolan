@@ -1202,6 +1202,11 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		internal static byte[] WithStateOf(WorldEntity subject, byte[] body, ulong nowMs)
 		{
+			// A creature with an idle routine is sent running, its idle animation at its start, until the opener of its life, which leaves its buff on it, and
+			// in its type's own mode from then on. Retail announces the change to no one.
+			// [V3: ThothAmonRoomTests.HisRespawn_IsRetailsRecord]
+			if (subject is { Kit.Idle.Opener.BuffCentiseconds: > 0, Idle: null, SelfBuff: null, InCombat: false })
+				body = NpcSpawnBuilder.AtLifeStart(body, SpawnPostIirs.MovementModeRun);
 			if (subject.Idle?.TaskOf(subject) is { } task)
 				body = NpcSpawnBuilder.WithMoveTask(NpcSpawnBuilder.WithTarget(body, subject.Handle), task);
 			if (subject.SelfBuff?.InSpawn(subject.Handle, subject.Level, nowMs) is { } buff)

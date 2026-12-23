@@ -65,6 +65,42 @@ namespace Faolan.Tests
 			Assert.Equal(CharacterHex(retail), CharacterHex(built));
 		}
 
+		// The record that stands him up again: his character and closing block whole, in the run mode that all 12 captured
+		// respawns state, where all 18 records of him after his opening cast state walk.
+		[Fact]
+		public async Task HisRespawn_IsRetailsRecord()
+		{
+			var row = Assert.Single(await Database.GetNpcSpawns(UpperFloor, null), s => s.NpcTemplateId == 8181);
+			var bytes = Convert.FromHexString(FreshSpawn);
+			var retail = SimpleCharFullUpdateCodec.Parse(bytes[4..]);
+			var boss = WorldEntity.ForNpc(retail.Handle, UpperFloor, retail.Position, System.Numerics.Quaternion.Identity, "Thoth-Amon", EntityVitals.FromMax(6_014_039, 1_718_297, 1_718_297), 8181);
+			var built = SimpleCharFullUpdateCodec.Parse(WorldBroadcaster.WithStateOf(boss, NpcSpawnBuilder.WithSpawnAnimation(Built(row, bytes)), 0));
+
+			Assert.Equal(SpawnPostIirs.MovementModeRun, retail.Post.MovementMode);
+			Assert.Equal(CharacterHex(retail), CharacterHex(built));
+			Assert.Equal(Convert.ToHexString(bytes[^41..]), Convert.ToHexString(SimpleCharFullUpdateCodec.Build(built)[^41..]));
+		}
+
+		// He is sent walking from his opening cast on, through a fight and a wipe, and running again in his next life.
+		[Fact]
+		public async Task HeIsSentRunning_OnlyUntilHisOpeningCast()
+		{
+			var row = Assert.Single(await Database.GetNpcSpawns(UpperFloor, null), s => s.NpcTemplateId == 8181);
+			var body = Built(row, Convert.FromHexString(FreshSpawn));
+			var world = new WorldState();
+			var boss = WorldEntity.ForNpc(1, UpperFloor, System.Numerics.Vector3.Zero, System.Numerics.Quaternion.Identity, "Thoth-Amon", EntityVitals.FromMax(6_014_039, 1_718_297, 1_718_297), 8181);
+			world.ZoneFor(UpperFloor).Add(boss);
+			uint Mode() => SimpleCharFullUpdateCodec.Parse(WorldBroadcaster.WithStateOf(boss, body, 0)).Post.MovementMode;
+
+			Assert.Equal(SpawnPostIirs.MovementModeRun, Mode());
+			world.Tick(0.1);
+			Assert.Equal(SpawnPostIirs.MovementModeWalk, Mode());
+			boss.Idle = null; // fought, and on his way home
+			Assert.Equal(SpawnPostIirs.MovementModeWalk, Mode());
+			boss.MarkDead();
+			Assert.Equal(SpawnPostIirs.MovementModeRun, Mode());
+		}
+
 		private static string CharacterHex(SimpleCharFullUpdateIIR spawn)
 		{
 			using var stream = new System.IO.MemoryStream();

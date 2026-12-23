@@ -435,6 +435,10 @@ nothing of a channel in flight, only its complete when that comes: his spawn rec
 he is on (bound to himself from a begin to the turn after it, then that turn) and the buff with the time it has left.
 [V3: ThothAmonIdleTests.ALateArrival_IsSentHimAsHeStands]
 
+As a life of his begins, before the opener, the record states run and an idle animation at its start, on all 12 captured
+respawns; the 18 later records of him all state walk, and nothing announces the change.
+[V3: ThothAmonRoomTests.HisRespawn_IsRetailsRecord]
+
 **Lines.** Nine of these bosses speak. Their script record has no `Use3DVoice` parameter, on all 15,499 captured lines of
 these raids, where the Chamber's has it (`BossVoice.StockphraseBare`).
 

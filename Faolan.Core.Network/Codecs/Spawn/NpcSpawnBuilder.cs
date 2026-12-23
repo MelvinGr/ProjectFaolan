@@ -114,6 +114,20 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			return SimpleCharFullUpdateCodec.Build(record);
 		}
 
+		/// <summary>
+		///     The same spawn record for an NPC whose life has only begun: in <paramref name="mode" />, in both places the
+		///     record states it (<see cref="SpawnPostIir.MovementMode" />), and its idle animation at its start.
+		/// </summary>
+		public static byte[] AtLifeStart(byte[] body, uint mode)
+		{
+			var record = SimpleCharFullUpdateCodec.Parse(body);
+			record.Character.MovementMode = mode;
+			record.Post.MovementMode = mode;
+			if (record.Character.Bcc is { } bcc)
+				bcc.AnimIdleTimer = 0;
+			return SimpleCharFullUpdateCodec.Build(record);
+		}
+
 		/// <summary>The same spawn record with the character the NPC has targeted.</summary>
 		public static byte[] WithTarget(byte[] body, uint target)
 		{
