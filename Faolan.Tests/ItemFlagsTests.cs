@@ -62,14 +62,15 @@ namespace Faolan.Tests
 		// Walking past the display-name string lands in the record's `[2][9]` region, where the list-framing words
 		// `0x7E2`/`0xBD3` at three byte alignments read as plausible fields - that gave 200-odd templates a `Flags` of
 		// 0xE2000000 / 0x0007E200 / 0x0BD30000 before `ItemTemplateProperties` was made to stop at the string. Every
-		// one of those drifted values has bit 0 clear while every real non-zero one has it set (4,676 of 4,741), so
-		// this is the cheap invariant that catches the drift coming back.
+		// one of those drifted values has bit 0 clear, so this is the cheap invariant that catches the drift coming
+		// back. The one real word with bit 0 clear is the bound bit alone, on a few architect and weaver recipes: it
+		// stands in the head run where every template's field 0 does (`Architect: Black Spire` 4698234).
 		[Fact]
-		public async Task EveryShippedFlagsWord_IsZeroOrCarriesBitZero()
+		public async Task EveryShippedFlagsWord_CarriesBitZero_OrIsZeroOrTheBoundBitAlone()
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 			var drifted = await db.Items
-				.Where(i => i.Flags != null && i.Flags != 0 && (i.Flags & 1) == 0)
+				.Where(i => i.Flags != null && i.Flags != 0 && i.Flags != BoundFlag && (i.Flags & 1) == 0)
 				.Select(i => new { i.Id, i.Name, i.Flags })
 				.ToListAsync(TestContext.Current.CancellationToken);
 

@@ -12,6 +12,11 @@ The point of this file is that a gap can never go silent. A doc that quietly omi
 Every gap stays listed here until the fact behind it is decoded, so it cannot go silent; open work on a gap is
 tracked as a GitHub issue.
 
+### A player's shot at a target six levels above
+A bow or crossbow shot lands in full on a target up to five levels above the shooter and at about 5% from seven up. No
+plain shot at exactly six up is captured, so `CombatResolver.RangedGapFactor` takes the 20% the mob-on-player curve has at
+that gap ([combat.md](../subsystems/combat.md)). [V0: a player shot at a target six levels above is uncaptured]
+
 ### The hostile-flip `CarsGroup` restate's second copy
 When a conversation turns its NPC on the player, retail restates the creature's collision group to the mob one
 before anything else — `StatIIR [class 0xC350][handle][env 0x00][stat 0x41A][3]` — and that record is what makes

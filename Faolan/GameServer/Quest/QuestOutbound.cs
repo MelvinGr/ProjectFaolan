@@ -49,9 +49,9 @@ namespace Faolan.GameServer.Quest
 			return _quests.RefreshQuestMarkerFor(client, npcName, npcTemplateId);
 		}
 
-		public Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null)
+		public Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null, bool announce = false)
 		{
-			return _quests.SendQuestFullUpdate(client, def, level);
+			return _quests.SendQuestFullUpdate(client, def, level, announce);
 		}
 
 		public Task SendQuestLogList(INetworkClient client, QuestDefinition trackedDef, IReadOnlyList<uint> activeQuestIds)

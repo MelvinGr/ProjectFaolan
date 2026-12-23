@@ -276,7 +276,22 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
-		public Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint)
+		public Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint, IReadOnlyList<uint> releasedPets)
+		{
+			RelayedDeaths.Add((dyingHandle, releasedPets));
+			return Task.CompletedTask;
+		}
+
+		public List<(uint Player, IReadOnlyList<uint> ReleasedPets)> RelayedDeaths { get; } = [];
+		public List<uint> RemovedPets { get; } = [];
+
+		public Task SendPetRemoval(INetworkClient client, uint petHandle)
+		{
+			RemovedPets.Add(petHandle);
+			return Task.CompletedTask;
+		}
+
+		public Task RelayFullHealthToViewers(INetworkClient client, EntityVitals vitals, uint healthBefore)
 		{
 			return Task.CompletedTask;
 		}

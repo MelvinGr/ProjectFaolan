@@ -83,6 +83,73 @@ namespace Faolan.Tests
 			Assert.Equal(CombatResolver.ResolveMeleeDamage(1342, 3130, 6, 50, 10, 6), CombatResolver.ResolveMeleeDamage(1342, 3130, 6, 50, 10));
 		}
 
+		[Theory]
+		// The formula by hand: 0.55 x weapon average + 0.35 x Dexterity + 0.05 x Combat Rating, x the level-gap factor.
+		//   level-13 shooter, Dexterity 52, Combat Rating 11 on a level-11 mob, a level-13 bow (1143..8003)   retail 61.0 -> 55.3
+		//   level-80 bow (6439..45076) with no stats, then with a geared shooter's
+		[InlineData(1143, 8003, 13, 52u, 11u, 11u, 55.3)]
+		[InlineData(6439, 45076, 80, 0u, 0u, 80u, 141.7)]
+		[InlineData(6439, 45076, 80, 600u, 400u, 80u, 371.7)]
+		public void Shot_IsWeaponPlusDexterityPlusCombatRating(int min, int max, int level, uint dexterity, uint combatRating, uint targetLevel, double expected)
+		{
+			Assert.Equal(expected, CombatResolver.ResolveRangedDamage(min, max, (ushort)level, 50, dexterity, combatRating, targetLevel), 1);
+		}
+
+		[Fact]
+		public void Shot_RollsTheWholeHit_NotTheWeaponsRange()
+		{
+			var low = CombatResolver.ResolveRangedDamage(6439, 45076, 80, 0, 600, 400, 80);
+			var average = CombatResolver.ResolveRangedDamage(6439, 45076, 80, 50, 600, 400, 80);
+			var high = CombatResolver.ResolveRangedDamage(6439, 45076, 80, 100, 600, 400, 80);
+
+			Assert.Equal(0.73, low / average, 3);
+			Assert.Equal(1.27, high / average, 3);
+		}
+
+		[Theory]
+		[InlineData(20u, 5u, 2.3)] // clamped at +10
+		[InlineData(13u, 11u, 1.26)]
+		[InlineData(10u, 10u, 1.0)]
+		[InlineData(10u, 15u, 1.0)] // -5: retail 1.01
+		[InlineData(10u, 16u, 0.2)]
+		[InlineData(10u, 17u, 0.05)] // -7: retail 0.043
+		[InlineData(10u, 80u, 0.05)]
+		public void RangedGapFactor_SlopesBelow_AndFallsOffACliffAbove(uint shooter, uint target, double expected)
+		{
+			Assert.Equal(expected, CombatResolver.RangedGapFactor(shooter, target), 3);
+		}
+
+		[Fact]
+		public void RangedCrit_AddsToTheRoseStep_RatherThanMultiplyingIt()
+		{
+			// A neutral 100 into 030's bare left arc and its three middle shields, plain and with a +100% crit.
+			Assert.Equal(120u, CombatResolver.LandedRangedDamage(100, 0, 0, 30, ShieldArc.Left, false));
+			Assert.Equal(34u, CombatResolver.LandedRangedDamage(100, 0, 0, 30, ShieldArc.Mid, false));
+			Assert.Equal(220u, CombatResolver.LandedRangedDamage(100, 1, 0, 30, ShieldArc.Left, false));
+			Assert.Equal(134u, CombatResolver.LandedRangedDamage(100, 1, 0, 30, ShieldArc.Mid, false));
+			// A finisher's spell damage takes the rose and not the crit.
+			Assert.Equal(151u, CombatResolver.LandedRangedDamage(100, 1, 50, 30, ShieldArc.Mid, false));
+			Assert.Equal(1u, CombatResolver.LandedRangedDamage(0.1, 0, 0, 0, ShieldArc.Mid, false));
+		}
+
+		[Fact]
+		public void RangedCrit_ChanceAndBonus_FollowTheRatings()
+		{
+			Assert.True(CombatResolver.IsRangedCriticalHit(0, 439));
+			Assert.False(CombatResolver.IsRangedCriticalHit(0, 440));
+			Assert.True(CombatResolver.IsRangedCriticalHit(500, 2039));
+			Assert.False(CombatResolver.IsRangedCriticalHit(500, 2040));
+			Assert.False(CombatResolver.IsRangedCriticalHit(1_000_000, 7500)); // capped
+			Assert.Equal(0.87, CombatResolver.RangedCritBonus(0), 3);
+			Assert.Equal(1.05, CombatResolver.RangedCritBonus(600), 3);
+		}
+
+		[Fact]
+		public void Shot_WithoutWeaponDamage_FallsBackToTheLevelCurve()
+		{
+			Assert.Equal(CombatResolver.ResolveSpellDamage(0, 10), CombatResolver.ResolveRangedDamage(null, null, 10, 50, 100, 100, 10));
+		}
+
 		[Fact]
 		public void Crit_ChanceRisesWithCriticalRating_IsCapped_AndDamageScalesWithCritDamageRating()
 		{

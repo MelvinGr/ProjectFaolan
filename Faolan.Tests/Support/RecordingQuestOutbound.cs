@@ -22,9 +22,9 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
-		public Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null)
+		public Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null, bool announce = false)
 		{
-			Calls.Add("full-update");
+			Calls.Add(announce ? "full-update announced" : "full-update");
 			return Task.CompletedTask;
 		}
 

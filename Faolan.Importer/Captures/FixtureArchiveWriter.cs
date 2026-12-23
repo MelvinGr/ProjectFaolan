@@ -135,7 +135,7 @@ namespace Faolan.Importer.Captures
 
 			foreach (var json in Directory.EnumerateFiles(capturesDir, "*.tshark.json").OrderBy(f => f, StringComparer.Ordinal))
 			{
-				using var doc = JsonDocument.Parse(File.ReadAllBytes(json));
+				using var doc = TsharkCaptureReader.OpenDump(json);
 				if (!doc.RootElement.TryGetProperty("Packets", out var packets))
 					continue;
 

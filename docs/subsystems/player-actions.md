@@ -317,8 +317,9 @@ A rest run to its full length ends with a complete, 20.5 s after the begin: the 
 `StanceService.PerformRestCast` sends it when the channel elapses, unless the rest was cancelled or started again.
 Watchers get the begin and the abort when the player stands up, as the resting player does: the 5-10 group capture
 shows the groupmate's rest begin (frame 3985) and its abort (frame 3990) reaching the capturing client. Without the
-abort a watcher's rest bar runs on over the player's head and hides every later cast. Every captured complete goes to
-the resting client, and no capture has a bystander watch a full rest, so watchers are not sent the complete.
+abort a watcher's rest bar runs on over the player's head and hides every later cast. Watchers get
+the complete as well: a level 80 conqueror capture holds another player's full rest, begin frame 345924 and complete
+frame 346744, 20.5 s apart.
 [V3: PlayerStanceCodecTests.RestComplete_MatchesTheCapturedRecord]
 
 ### The barbarian stances are a buff with procs
@@ -385,6 +386,38 @@ left as lists that all land. [V3: RankTableLadderTests.AMixedCarrier_LandsOneRun
 
 Reaver Stance's buff carries the same six `AddProc` elements, proccing 1093358, whose `CastNano` ladder climbs the
 Reaver damage buffs 1093355-1093357 and 4086380-4086391 the same way.
+
+### A race dance is a cast that ends in a stance
+
+`Dance: Cimmerian` and its three siblings (*"Enter Cimmerian dance mode."*) carry no effect and land no buff.
+The client casts one like any spell (slot 4 `MagicAttack`, the generic 177216 cast action); retail answers with
+the begin and complete, then a `Transition` at seq `0x0010` (the dance's action, timing words 100/100, a 20-byte
+zero tail), the 2 s `DispatchLockTemplate`, and the `Transition` begin into the dance stance, whose tail is
+`(stance, 1)` — the shape of the weapon draw's. Both `Transition` records share one command number. A watcher
+gets the cast's begin and complete and then the stance begin, never the prepare: nine foreign dancers over three
+captures show it, e.g. `xxx_rogue-assassin_login_level80_20260811-1657_o` frames 989434-989436. The order matters:
+`CastService.HandleCast` relays the cast's begin before it resolves, because a dance is an instant cast that
+completes inside that call, and a begin that reaches the watcher after its own complete leaves a cast open on the
+dancer that nothing closes, so the watcher never plays the exit. Once in the stance, the direction keys send `Dance` (BCC `0x0B`) records that play the race's
+`*_Dance_combo1..3`; those, and the client's own `Transition` out of the stance (tail `(1, stance)`), are
+answered by the generic echo-ack and relayed.
+
+The enter record's timing words are the dance and the dancer's sex, whatever their race. All 43 captured enter records
+agree, with the sex read from each dancer's own spawn:
+
+| Dance | spell | action | stance | male | female |
+|---|---:|---:|---:|---:|---:|
+| Cimmerian | 4307375 | 234786 | `0x5E` | 131 | 79 |
+| Aquilonian | 4307373 | 185063 | `0x5F` | 98, recharge 1 | 67 |
+| Stygian | 4307374 | 234788 | `0x60` | 139 | 159 |
+| Khitan | 4307372 | 234787 | `0x61` | 171 | 159 |
+
+The male Aquilonian words come from two NPCs (Aquilonian Folk Dancer); no male player was captured dancing it. In the five
+other cells that hold both, NPCs and players carry the same words.
+
+`CastService` routes a dance's completed cast to `StanceService.EnterDance` instead of the buff path.
+[V3: PlayerStanceCodecTests.DanceStance_MatchesTheCapturedRecords]
+[V3: PlayerStanceCodecTests.DanceStanceEnter_TimesTheDanceBySex]
 
 ## `SetShadowCoverageIIR` (0xD6C1F0CC)
 
@@ -531,6 +564,7 @@ and sends the same stamps [V2: xxx_mage-necromancer_login_level14-19_20260806-17
 - `BehaviorAnimations.SearchStance` / `SneakHideEnter` / `SneakHideExit` / `WeaponSwap` — the records, byte-exact
   (`PlayerStanceCodecTests`, `WeaponSetSwapTests`).
 - `StartingData.SearchStanceAction` / `SneakHideEnterAction` / `SneakHideExitAction` — the per-class animation.
+- `DanceStances` and `BehaviorAnimations.DanceStancePrepare` / `DanceStanceEnter` — the race dances' stance.
 - `Ability.Slot` — the selector, from the ability's own grant.
 - `--report player-actions` — the census + per-selector spec this page is measured from.
 - `StartingData.SpellweaveToggleAction` — the per-class spellweave selector.

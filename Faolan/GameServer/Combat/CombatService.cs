@@ -828,9 +828,9 @@ namespace Faolan.GameServer.Combat
 		///         (fr18733 -> fr18737). Retail's ranged DamageResult states school 2, Piercing, on every captured shot.
 		///     </para>
 		///     <para>
-		///         The damage is rolled as a swing's is (<see cref="CombatResolver.ResolveMeleeDamage" />, the crit, the
-		///         defender's shield rose), because no ranged damage model is fitted yet; a bow with no imported damage
-		///         falls back to the level curve, as a weapon without one does in melee.
+		///         The damage is the ranged model's, not a swing's: the weapon, Dexterity and Combat Rating
+		///         (<see cref="CombatResolver.ResolveRangedDamage" />), then the crit and the defender's shield rose
+		///         together (<see cref="CombatResolver.LandedRangedDamage" />).
 		///     </para>
 		/// </remarks>
 		/// <param name="activationCentiseconds">The request's activation_time; zero takes <see cref="DefaultShotCentiseconds" />.</param>
@@ -867,11 +867,13 @@ namespace Faolan.GameServer.Combat
 
 			attackerEntity.LastCombatAt = DateTimeOffset.UtcNow; // attacking -> in combat (halts HP/mana regen)
 			var weapon = await _stats.GetEquippedWeaponDamage(instance);
-			var damage = (uint)CombatResolver.ResolveMeleeDamage(weapon?.Min, weapon?.Max, client.Session.Character.Level, Random.Shared.Next(101),
-				attackerEntity.AttributeScore(CharacterStatId.Strength), defenderEntity.Level);
-			if (CombatResolver.IsCriticalHit((uint)Math.Max(0, attackerEntity.CriticalRating), Random.Shared.Next(100)))
-				damage = (uint)CombatResolver.ApplyCritDamage((int)damage, attackerEntity.CriticalDamageRating);
-			damage = LandedMeleeDamage(damage, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction), defenderEntity.IsPlayer);
+			var neutral = CombatResolver.ResolveRangedDamage(weapon?.Min, weapon?.Max, client.Session.Character.Level, Random.Shared.Next(101),
+				attackerEntity.AttributeScore(CharacterStatId.Dexterity), attackerEntity.CombatRating, defenderEntity.Level);
+			var critBonus = CombatResolver.IsRangedCriticalHit(attackerEntity.CriticalRating, Random.Shared.Next(10_000))
+				? CombatResolver.RangedCritBonus(attackerEntity.CriticalDamageRating)
+				: 0;
+			var damage = CombatResolver.LandedRangedDamage(neutral, critBonus, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction),
+				defenderEntity.IsPlayer);
 
 			await SendShotRecord(client,
 				BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, targetHandle, damage * VitalsWireScale, direction, isCombo));

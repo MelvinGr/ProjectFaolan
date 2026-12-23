@@ -264,16 +264,28 @@ namespace Faolan.GameServer.World
 		///     Retail shows a groupmate's death to the capturing client with these records, in this order and within a few
 		///     milliseconds of the groupmate's own (5-10 group capture: frames 28143 and 28153 for the first death, 100888
 		///     and 100889 for the second): a
-		///     <c>LookAtIIR</c> dropping their target, the mode-6 death-pose <c>MoveTaskIIR</c>, the
+		///     <c>LookAtIIR</c> dropping their target, a <c>PetIIR</c> remove per pet they had out, the mode-6 death-pose <c>MoveTaskIIR</c>, the
 		///     <c>SimpleCharKilledByUpdateIIR</c> naming the killer and the death <c>BehaviorControlCenterIIR</c>
 		///     (<c>LimboDeath</c>, animation 41877). Without them the dead player stands upright on everyone else's screen.
 		/// </remarks>
-		public async Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint)
+		public async Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint, IReadOnlyList<uint> releasedPets)
 		{
 			await _broadcaster.RelayPlayerRecordToViewers(client, LookAtCodec.Build(LookAts.DropTarget(dyingHandle)));
+			foreach (var pet in releasedPets)
+				await _broadcaster.RelayPlayerRecordToViewers(client, PetCodec.Build(PetBindings.Remove(dyingHandle, pet)));
 			await _broadcaster.RelayPlayerRecordToViewers(client, MoveTaskCodec.Build(DeathSequence.Pose(dyingHandle, deathPosition)));
 			await _broadcaster.RelayPlayerRecordToViewers(client, SimpleCharKilledByUpdateCodec.Build(dyingHandle, killerEndpoint));
 			await _broadcaster.RelayPlayerRecordToViewers(client, BehaviorControlCenterCodec.Build(DeathSequence.Bcc(dyingHandle)));
+		}
+
+		public Task SendPetRemoval(INetworkClient client, uint petHandle)
+		{
+			return WorldIir.Send(client, PetCodec.Build(PetBindings.Remove(client.Session.Character.Id, petHandle)));
+		}
+
+		public Task RelayFullHealthToViewers(INetworkClient client, EntityVitals vitals, uint healthBefore)
+		{
+			return _broadcaster.RelayFullHealthToViewers(client, vitals, healthBefore);
 		}
 
 		public Task SendDeathPose(INetworkClient client, uint dyingHandle, Vector3 deathPosition)
@@ -317,20 +329,20 @@ namespace Faolan.GameServer.World
 			if (gains.Health > 0)
 			{
 				// The health gain reaches the player's watchers too, like every other health StatDamageIIR about them.
-				var health = StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.HealthCurrent, vitals.Health * 100, (int)gains.Health * 100));
+				var health = StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.HealthCurrent, vitals.Health * 100, (int)gains.Health * 100, client.Session.Character.Level));
 				await WorldIir.Send(client, health);
 				await _broadcaster.RelayPlayerRecordToViewers(client, health);
 			}
 			if (gains.Stamina > 0)
-				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.StaminaCurrent, vitals.Stamina * 100, (int)gains.Stamina * 100)));
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.StaminaCurrent, vitals.Stamina * 100, (int)gains.Stamina * 100, client.Session.Character.Level)));
 			if (gains.Mana > 0)
-				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.ManaCurrent, vitals.Mana * 100, (int)gains.Mana * 100)));
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.ManaCurrent, vitals.Mana * 100, (int)gains.Mana * 100, client.Session.Character.Level)));
 
 			// Retail puts the sprint bar at the new energy in front of energy's own Resting record.
 			if (energyGain > 0)
 			{
 				await EnergyService.SendSprintBar(client, energy);
-				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.Energy, energy, (int)energyGain)));
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.Energy, energy, (int)energyGain, client.Session.Character.Level)));
 			}
 		}
 
