@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Faolan.Core.Constants;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
@@ -603,6 +604,9 @@ namespace Faolan.GameServer.World
 					// the moment it is switched off. Heals over time are unaffected: god mode blocks harm, not healing.
 					if (entity.GodMode && buff.DotDelta < 0)
 						continue;
+
+					if (buff.DotDelta < 0 && buff.CasterHandle != entity.Handle && buff.CasterHandle >= EntityHandles.CharacterInstanceBase)
+						PvpKillService.NoteHit(entity, buff.CasterHandle);
 
 					var healthBefore = vitals.Health;
 					vitals.ApplyHealthDelta(buff.DotDelta);

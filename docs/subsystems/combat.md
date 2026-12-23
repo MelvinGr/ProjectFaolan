@@ -1722,7 +1722,8 @@ the last kill. `WorldEntity.RegisterKillInChain` / `TryLapseKillChain` hold the 
 **It is not paired with the kill counters.** Stats `0x6A` (106), `1000069` and `1000070` move on kills in a live
 session, but over the whole corpus **0 of the 67 arrivals coincide with a move of any of them**. Those three are
 the persisted daily kill counters the client's own stat-name table names (`DailyPvEKills` / `DailyPvPKills`); the
-chain is a live announcement and nothing else. The daily counters are not modelled.
+chain is a live announcement and nothing else. What moves the daily counters is
+in [daily-challenges.md](daily-challenges.md).
 
 **The whole feature is one content switch.** `Content:KillStreaks` (default `true`, retail's behaviour) gates
 `CombatService.AnnounceKillChain`, which is where a chain is *started* — with it off nothing is tracked, so the

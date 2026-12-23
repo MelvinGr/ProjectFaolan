@@ -85,7 +85,7 @@ either absent from the exe or registered with zero references**, `TWK_PvPCowardB
 | `PvPLevelExpModifier` | 0.05 | XP for a player kill |
 | `PvPLootChance` / `PvPLootTable` | 0.25 / 1 | a player kill drops loot a quarter of the time |
 | `PvPCashDropValue` / `PvPGenerateCashValue` | 0.05 / 325 | and cash |
-| `DailyPvPKillsCap` | 20 | the same 20 the daily-kill counter 1000070 is clamped at, from a second source |
+| `DailyPvPKillsCap` | 20 | the same 20 the daily-kill counter 1000070 stops at for creature kills, from a second source |
 | `GuildRenown_PVPKillMultiplier` | 0.5 | a player kill feeds guild renown at half rate |
 | `HardcorePvPXPModifier` | 1.5 | |
 | `IsPvPServer` | 0 | the server-type switch — absent from the exe entirely |

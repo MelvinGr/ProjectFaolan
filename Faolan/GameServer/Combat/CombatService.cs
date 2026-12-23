@@ -95,6 +95,11 @@ namespace Faolan.GameServer.Combat
 		// minigame opponents may fight.
 		private readonly PvpZoneRules? _pvpZones;
 
+		// The day's kill counter, and what a player's death pays whoever killed them. Null where a host does not supply
+		// them: then a kill moves neither.
+		private readonly DailyChallengeService? _dailies;
+		private readonly PvpKillService? _pvpKills;
+
 		// Attack procs rolled on a landed melee hit. Null where a host does not supply it: then nothing procs.
 		private readonly ProcService? _procs;
 
@@ -115,8 +120,12 @@ namespace Faolan.GameServer.Combat
 			LevelUpService levelUp, AlternateAdvancementService alternateAdvancement, FatalityService fatality, FactionService factions, WorldBroadcaster outbound, ICsPlayerAgentDispatcher csPlayerAgent,
 			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, BuffStatEffects buffStats, bool killStreaks,
 			PvpZoneRules? pvpZones = null,
-			ProcService? procs = null)
+			ProcService? procs = null,
+			DailyChallengeService? dailies = null,
+			PvpKillService? pvpKills = null)
 		{
+			_dailies = dailies;
+			_pvpKills = pvpKills;
 			_pvpZones = pvpZones;
 			_procs = procs;
 			_destructibles = destructibles;
@@ -1394,6 +1403,7 @@ namespace Faolan.GameServer.Combat
 			// like every other.
 			victim.LastAttackerHandle = attacker?.Handle ?? victim.LastAttackerHandle;
 			victim.LastCombatAt = DateTimeOffset.UtcNow;
+			PvpKillService.NoteHit(victim, attackerClient.Session.Character.Id);
 			vitals.ApplyHealthDelta(-damage);
 
 			if (onDamaged != null)
@@ -1414,12 +1424,8 @@ namespace Faolan.GameServer.Combat
 
 			_logger.LogInformation("Combat: {Killer} killed player {Victim} ({Cause}).", attackerCharacter.Name, victimCharacter.Name, cause);
 
-			// The PvP career pair the login snapshot carries as stats 0x290 / 0x292. Persisted per event for the same
-			// reason as the PvE pair: a kill is earned once.
-			attackerCharacter.PvpKills++;
-			victimCharacter.PvpDeaths++;
-			await _characters.SetCharacterPvpKillCounts(attackerCharacter.Id, attackerCharacter.PvpKills, attackerCharacter.PvpDeaths);
-			await _characters.SetCharacterPvpKillCounts(victimCharacter.Id, victimCharacter.PvpKills, victimCharacter.PvpDeaths);
+			if (_pvpKills != null)
+				await _pvpKills.Credit(victimClient, victim, killingBlow: true);
 
 			// And the match's own scoreboard, which may end it on the score limit.
 			await _csPlayerAgent.CreditPvpMatchKill(attackerCharacter.Id, victimCharacter.Id);
@@ -1528,6 +1534,10 @@ namespace Faolan.GameServer.Combat
 			// is PvE by construction.
 			character.NpcKills++;
 			await _characters.SetCharacterNpcKillCounts(character.Id, character.NpcKills, character.NpcDeaths);
+
+			// The day's kill counter ticks on the kills that pay experience, just ahead of the experience push.
+			if (_dailies != null)
+				await _dailies.RecordMonsterKill(killer, character.Id, DateTimeOffset.UtcNow);
 
 			await _levelUp.ApplyXp(killer, KillExperienceRules.KillXp(character.Level, npc.Level, chainCount, npc.NpcType));
 
