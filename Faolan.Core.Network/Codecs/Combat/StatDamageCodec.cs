@@ -247,17 +247,16 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// </summary>
 		public const uint RestingSpellId = 3164147;
 
-		private const uint RestingMagnitude = 6;
-
 		/// <summary>
 		///     One tick of the rest channel raising <paramref name="statId" /> on the resting player, who is both target and
 		///     caster. <paramref name="statValue" /> is the pool after the tick and <paramref name="delta" /> the rise, both
 		///     x100. Retail sends a health and a stamina record every 0.5 s while a pool is below its max (1-10 barbarian
-		///     capture fr55354: health +1987 to 25812, stamina +1950, idx 1, magnitude 6).
+		///     capture fr55354: health +1987 to 25812, stamina +1950, idx 1). The magnitude word is the resting character's
+		///     level: 6 there, and in every other resting session whose character's level is known (levels 2 to 34, and 80).
 		/// </summary>
-		public static StatDamageIIR Resting(uint player, uint statId, uint statValue, int delta)
+		public static StatDamageIIR Resting(uint player, uint statId, uint statValue, int delta, uint level)
 		{
-			return new StatDamageIIR(player, 0x00, statValue, statId, CasterCount, delta, (DamageSchool)0, EntityClass.Character, player, 1, RestingSpellId, RestingMagnitude);
+			return new StatDamageIIR(player, 0x00, statValue, statId, CasterCount, delta, (DamageSchool)0, EntityClass.Character, player, 1, RestingSpellId, level);
 		}
 
 		/// <summary>

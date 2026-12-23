@@ -118,7 +118,7 @@ namespace Faolan.GameServer.Combat
 			if (zoneChange)
 			{
 				var held = new List<CarriedPet>();
-				foreach (var pet in pets.Where(p => !p.IsDead && p.Name is { Length: > 0 } && (p.DespawnAt == null || p.DespawnAt > now)))
+				foreach (var pet in pets.Where(p => p is { IsDead: false, PetReleased: false } && p.Name is { Length: > 0 } && (p.DespawnAt == null || p.DespawnAt > now)))
 					held.Add(new CarriedPet(pet.Name, pet.PetIsCombat, pet.PetPointCost, pet.DespawnAt - now));
 				_carried.Carry(owner.Handle, held, now);
 			}
@@ -217,7 +217,7 @@ namespace Faolan.GameServer.Combat
 				return;
 
 			var now = DateTimeOffset.UtcNow;
-			var existing = _simulation.World.ZoneForEntity(owner).Entities.FirstOrDefault(e => e.OwnerHandle == owner.Handle && e.Name == petTemplate && e.DespawnAt != null);
+			var existing = _simulation.World.ZoneForEntity(owner).Entities.FirstOrDefault(e => e.OwnerHandle == owner.Handle && e.Name == petTemplate && e is { DespawnAt: not null, PetReleased: false });
 			if (existing != null)
 			{
 				var extended = (existing.DespawnAt!.Value > now
@@ -303,7 +303,7 @@ namespace Faolan.GameServer.Combat
 			// An all-pets command reaches every pet the owner has out; a per-pet one only the pet it names.
 			var hold = command is PetCommand.Follow or PetCommand.AllFollow or PetCommand.CeaseFire;
 			var all = command is PetCommand.AllFollow or PetCommand.AllAssist or PetCommand.AllDefend;
-			foreach (var pet in _simulation.World.ZoneForEntity(owner).Entities.Where(e => e.OwnerHandle == owner.Handle && (all || e.Handle == petHandle)))
+			foreach (var pet in _simulation.World.ZoneForEntity(owner).Entities.Where(e => e.OwnerHandle == owner.Handle && !e.PetReleased && (all || e.Handle == petHandle)))
 				pet.PetHoldFire = hold; // the world tick drops a held pet's fight on its next pass
 		}
 	}

@@ -12,15 +12,16 @@ namespace Faolan.Core.Progression
 	///     The amount is the killed creature's base, scaled by how far it sits from the player, then by the kill
 	///     chain and the creature's tier:
 	///     <c>floor(floor(floor(Base(creature) x LevelGap) x Chain) x Tier)</c>, each step truncating.
-	///     Over the solo levelling captures (player levels 1-19, 435 kills) it reproduces 332 grants exactly and 49
-	///     more at exactly twice the amount. The doubling is unexplained and is not modelled: it lands on about one kill
-	///     in twelve, at random positions in a session (no rested pool drains), with no stat push beside it. Open work
-	///     tracked in #93.
+	///     Each product is a 32-bit float, which decides the ones that land on a whole number (180 x 0.90 pays 162).
+	///     Over all 2,301 captured kills that are neither grey nor minions (creature levels 1-35) it reproduces 1,516 grants
+	///     exactly and 234 more at exactly
+	///     twice the amount. The doubling is unexplained and is not modelled: it lands at random positions in a session
+	///     (no rested pool drains), with no stat push beside it. Open work tracked in #93.
 	///     <para />
 	///     A grouped kill pays less (0.55-0.8 of this) and is not modelled either: the captures that hold group
 	///     join/leave events are exactly the ones whose kills miss. Open work tracked in #94; the x1.25 stretches,
-	///     the NpcType 2 elites and the extrapolated ranges (levels above 19, gaps above +2, chains above 4) in #95,
-	///     #96 and #97.
+	///     Saddur and the Ape King, and the extrapolated ranges (creature levels above 35, gaps above +5, chains above
+	///     4) in #95, #96 and #97.
 	/// </remarks>
 	public static class KillExperienceRules
 	{
@@ -47,29 +48,34 @@ namespace Faolan.Core.Progression
 		private static readonly uint[] LowLevelBase = [20, 20, 30, 40, 50];
 
 		/// <summary>
-		///     The pay multiplier by <c>creatureLevel - playerLevel</c>, from -7 (the last rung above grey) to +2.
+		///     The pay multiplier by <c>creatureLevel - playerLevel</c>, from -7 (the last rung above grey) to +5.
 		/// </summary>
 		/// <remarks>
 		///     Every rung reproduces the corpus exactly under truncation, at several player levels each (-6: 36, 38, 40,
-		///     42 at players 16-19; -1: 104, 110, 115, 127, 147, 154, 162). A gap above +2 is unobserved, so it pays the
-		///     +2 rate rather than an invented one.
+		///     42 at players 16-19; -1: 104, 110, 115, 127, 147, 154, 162). +3 is pinned
+		///     by five solo amounts at players 11, 14 and 25 (225 chained, and 212, 243, 245, 420 in x1.25 stretches), and +4 by
+		///     two (181 and 255, both chained). +5 is inferred: its two ordinary kills were made in a group, and 155 is the
+		///     group's usual 0.80 share at 1.50. A larger gap is unobserved and pays the +5 rate.
 		/// </remarks>
-		private static readonly Dictionary<int, double> LevelGapFactor = new()
+		private static readonly Dictionary<int, float> LevelGapFactor = new()
 		{
-			[-7] = 0.15,
-			[-6] = 0.30,
-			[-5] = 0.45,
-			[-4] = 0.65,
-			[-3] = 0.80,
-			[-2] = 0.90,
-			[-1] = 0.95,
-			[0] = 1.00,
-			[1] = 1.05,
-			[2] = 1.10
+			[-7] = 0.15f,
+			[-6] = 0.30f,
+			[-5] = 0.45f,
+			[-4] = 0.65f,
+			[-3] = 0.80f,
+			[-2] = 0.90f,
+			[-1] = 0.95f,
+			[0] = 1.00f,
+			[1] = 1.05f,
+			[2] = 1.10f,
+			[3] = 1.15f,
+			[4] = 1.30f,
+			[5] = 1.50f
 		};
 
 		/// <summary>The highest creature-above-player gap the corpus holds; a larger gap pays this one's rate.</summary>
-		private const int HighestMeasuredGap = 2;
+		private const int HighestMeasuredGap = 5;
 
 		/// <summary>
 		///     The kill-chain bonus by the chain count this kill brought the chain to (the count retail announces in
@@ -77,12 +83,15 @@ namespace Faolan.Core.Progression
 		///     4: x1.35 - and only on a creature at or above the player's level: below it a chained kill pays the plain
 		///     amount (15-19 captured chained kills at gaps -1 to -5, none bonused).
 		/// </summary>
-		/// <remarks>A count above 4 is unobserved on a solo kill, so it pays the count-4 bonus.</remarks>
-		private static readonly Dictionary<uint, double> ChainBonus = new()
+		/// <remarks>
+		///     A count above 4 pays the count-4 bonus. Chains up to 20 are captured, but none on a kill that shows a bonus: they
+		///     are at level 80, where no kill pays, or grouped, grey or below the player.
+		/// </remarks>
+		private static readonly Dictionary<uint, float> ChainBonus = new()
 		{
-			[2] = 1.15,
-			[3] = 1.25,
-			[4] = 1.35
+			[2] = 1.15f,
+			[3] = 1.25f,
+			[4] = 1.35f
 		};
 
 		private const uint HighestMeasuredChain = 4;
@@ -94,20 +103,47 @@ namespace Faolan.Core.Progression
 		/// </summary>
 		private const uint NamedNpcType = 3;
 
-		private const double NamedTierFactor = 1.6;
+		private const float NamedTierFactor = 1.6f;
+
+		/// <summary>
+		///     <c>NpcStatCore.NpcType</c> 2, the elite tier, pays x1.15 of the ordinary amount: Prota-Vogis 83, Taskmaster
+		///     Olaf 155, Sakumbe 204, Hodr Frostblood 225, Arnulf Iceblade 236, Torgrim Blackfrost 276 - all exact. Two of
+		///     the eight captured elite kills pay another amount, Valerius the named x1.6 among them.
+		/// </summary>
+		private const uint EliteNpcType = 2;
+
+		private const float EliteTierFactor = 1.15f;
 
 		/// <summary>
 		///     <c>NpcStatCore.NpcType</c> 1, the minion tier (lesser feeders, cannibal slaves, scouts, small bat demons),
 		///     pays a tenth of the PLAYER's own base whatever the creature's level: 16 to a level-16 player against
-		///     creatures of 16, 17 and 18; 18 at 18 and 19; 14 at 13; 10 at 6 and 7.
+		///     creatures of 16, 17 and 18; 18 at 18 and 19; 14 at 13; 10 at 6 and 7. From five levels below the player it
+		///     pays less (<see cref="MinionGapFactor" />).
 		/// </summary>
 		private const uint MinionNpcType = 1;
 
 		/// <summary>
-		///     The base pay of a creature of <paramref name="level" /> killed at an even level: <c>ceil(110 x 1.05^(level - 8))</c>
-		///     from level 6 up, exact at every captured level 6-19 (100, 105, 110, 116, 122, 128, 134, 141, 148, 155,
-		///     163, 171, 180, 189), and the <see cref="LowLevelBase" /> table below that. Above 19 the curve is
-		///     extrapolated: no capture holds a kill there.
+		///     What a minion far below the player pays of its tenth, by <c>creatureLevel - playerLevel</c>: 11, 13 and 14 to
+		///     players of 16, 20 and 21 at -5, 8 and 9 to players of 20 and 22 at -6, and 8 to a level-35 player at -7, the
+		///     one kill captured at that gap.
+		/// </summary>
+		private static readonly Dictionary<int, float> MinionGapFactor = new()
+		{
+			[-7] = 0.20f,
+			[-6] = 0.45f,
+			[-5] = 0.70f
+		};
+
+		/// <summary>
+		///     The base curve's growth per level. The captured bases leave it between 1.050033 and 1.050056: at 1.05 even,
+		///     levels 27, 28, 30, 31 and 35 come out one short.
+		/// </summary>
+		private const double BaseGrowth = 1.05004;
+
+		/// <summary>
+		///     The base pay of a creature of <paramref name="level" /> killed at an even level: <c>ceil(110 x 1.05004^(level - 8))</c>
+		///     from level 6 up, measured at levels 6-31 and 33-35 (100 at 6, 180 at 18, 279 at 27, 323 at 30, 412 at 35),
+		///     and the <see cref="LowLevelBase" /> table below that. Above 35 the curve is extrapolated.
 		/// </summary>
 		public static uint BaseFor(uint level)
 		{
@@ -115,7 +151,7 @@ namespace Faolan.Core.Progression
 			if (l <= LowLevelBase.Length)
 				return LowLevelBase[l - 1];
 
-			return (uint)Math.Ceiling(110.0 * Math.Pow(1.05, (int)l - 8) - 1e-9);
+			return (uint)Math.Ceiling(110.0 * Math.Pow(BaseGrowth, (int)l - 8) - 1e-9);
 		}
 
 		/// <summary>The experience one kill pays its killer.</summary>
@@ -129,26 +165,33 @@ namespace Faolan.Core.Progression
 			if (creatureLevel + GreyLevelGap <= playerLevel)
 				return GreyKillXp;
 
-			if (npcType == MinionNpcType)
-				return BaseFor(playerLevel) / 10;
-
 			var gap = (int)creatureLevel - (int)playerLevel;
-			var xp = Truncate(BaseFor(creatureLevel) * LevelGapFactor[Math.Min(gap, HighestMeasuredGap)]);
+			if (npcType == MinionNpcType)
+			{
+				var tenth = BaseFor(playerLevel) / 10;
+				return MinionGapFactor.TryGetValue(gap, out var share)
+					? Truncate(tenth, share)
+					: tenth;
+			}
+
+			var xp = Truncate(BaseFor(creatureLevel), LevelGapFactor[Math.Min(gap, HighestMeasuredGap)]);
 
 			if (gap >= 0 && chainCount >= 2)
-				xp = Truncate(xp * ChainBonus[Math.Min(chainCount, HighestMeasuredChain)]);
+				xp = Truncate(xp, ChainBonus[Math.Min(chainCount, HighestMeasuredChain)]);
 
 			if (npcType == NamedNpcType)
-				xp = Truncate(xp * NamedTierFactor);
+				xp = Truncate(xp, NamedTierFactor);
+			else if (npcType == EliteNpcType)
+				xp = Truncate(xp, EliteTierFactor);
 
 			return xp;
 		}
 
-		// The products are exact decimals (171 x 1.15 = 196.65) that binary floating point can land a hair under an
-		// integer (180 x 0.90 = 161.99999...), so the epsilon keeps truncation on the decimal answer.
-		private static uint Truncate(double value)
+		// A 32-bit product, truncated: the captured grants whose decimal answer is a whole number follow the single
+		// precision rounding, 17 more of them than a decimal truncation reproduces.
+		private static uint Truncate(uint amount, float factor)
 		{
-			return (uint)Math.Floor(value + 1e-6);
+			return (uint)(float)(amount * factor);
 		}
 	}
 }

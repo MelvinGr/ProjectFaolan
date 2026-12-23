@@ -317,8 +317,9 @@ A rest run to its full length ends with a complete, 20.5 s after the begin: the 
 `StanceService.PerformRestCast` sends it when the channel elapses, unless the rest was cancelled or started again.
 Watchers get the begin and the abort when the player stands up, as the resting player does: the 5-10 group capture
 shows the groupmate's rest begin (frame 3985) and its abort (frame 3990) reaching the capturing client. Without the
-abort a watcher's rest bar runs on over the player's head and hides every later cast. Every captured complete goes to
-the resting client, and no capture has a bystander watch a full rest, so watchers are not sent the complete.
+abort a watcher's rest bar runs on over the player's head and hides every later cast. Watchers get
+the complete as well: a level 80 conqueror capture holds another player's full rest, begin frame 345924 and complete
+frame 346744, 20.5 s apart.
 [V3: PlayerStanceCodecTests.RestComplete_MatchesTheCapturedRecord]
 
 ### The barbarian stances are a buff with procs

@@ -537,6 +537,24 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     A heal took <paramref name="player" />'s health from <paramref name="healthBefore" /> to full: states the
+		///     absolute health to everyone who has them spawned. Does nothing for any other change.
+		/// </summary>
+		/// <remarks>
+		///     Retail follows the heal that fills another player's health with a health <c>StatUpdateIIR</c> about them in
+		///     9,972 of 10,028 captured cases, within 0.3 s. A watcher otherwise only adds up deltas, so a swing its client
+		///     never played leaves its copy wrong; this is what puts it right.
+		/// </remarks>
+		public Task RelayFullHealthToViewers(INetworkClient player, EntityVitals vitals, uint healthBefore)
+		{
+			if (healthBefore >= vitals.MaxHealth || vitals.Health < vitals.MaxHealth || _sim.PlayerWorldEntity(player) is not { } entity)
+				return Task.CompletedTask;
+
+			var health = new CharacterStatBlock().SetRaw(CharacterStatId.HealthCurrent, vitals.Health * 100);
+			return RelayPlayerRecordToViewers(player, StatUpdateCodec.Build(entity.Handle, health));
+		}
+
+		/// <summary>
 		///     Puts a player who has just finished loading in play for every client that already has them spawned
 		///     (CharInPlayIIR, addressed to the viewer and naming the player).
 		/// </summary>

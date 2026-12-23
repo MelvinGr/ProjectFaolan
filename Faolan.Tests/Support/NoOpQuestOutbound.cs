@@ -44,7 +44,7 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
-		public virtual Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null)
+		public virtual Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null, bool announce = false)
 		{
 			return Task.CompletedTask;
 		}
