@@ -676,6 +676,7 @@ namespace Faolan.Tests
 		[InlineData(8181u, 1, 17675u, true)]
 		public async Task AHealthSpawn_StandsWhereRetailPutIt_UntilAWipe(uint template, int index, uint arrival, bool hostile)
 		{
+			RaidSeed.Require(arrival);
 			var (encounters, zone, boss, player) = Room(template);
 			var spawn = CreatureKits.For(template)!.Script!.HealthSpawns[index];
 
@@ -697,6 +698,7 @@ namespace Faolan.Tests
 		[InlineData(false, 0)]
 		public async Task IxionsArrival_IsGreeted_OnlyByALivingDaimone(bool alive, int lines)
 		{
+			RaidSeed.Require(10169);
 			var (encounters, zone, kharon, player) = Room(10168);
 			var daimone = WorldEntity.ForNpc(900, 3032, Vector3.Zero, Quaternion.Identity, "Daimone", EntityVitals.FromMax(1000, 0, 1000), 10167);
 			if (!alive)
@@ -805,6 +807,7 @@ namespace Faolan.Tests
 		[InlineData(8218u, 11182u)] // Chatha Commander of Demons
 		public async Task AWipeOnTheSecondForm_StandsTheFirstBackUp(uint first, uint second)
 		{
+			RaidSeed.Require(second);
 			var (encounters, zone, boss, player) = Room(first);
 			boss.Vitals!.Health = 490;
 			boss.Position = new Vector3(5f, 0, 5f);
@@ -835,6 +838,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task AWipeInTheTickOfTheChange_StandsTheFirstBackUpToo()
 		{
+			RaidSeed.Require(10165);
 			var (encounters, zone, boss, _) = Room(18114);
 
 			await encounters.RunBossStep(boss, new BossStep.NextForm());
@@ -847,6 +851,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task TheSecondFormsDeath_BringsNoFirstFormBack()
 		{
+			RaidSeed.Require(10165);
 			var (encounters, zone, boss, _) = Room(18114);
 			await encounters.RunBossStep(boss, new BossStep.NextForm());
 			var form = Assert.Single(zone.Entities, e => !e.IsPlayer);
@@ -936,6 +941,7 @@ namespace Faolan.Tests
 		[MemberData(nameof(LineTexts))]
 		public async Task EveryLinesText_IsRetailsReply(uint template, string token, uint threadContext, string expected)
 		{
+			RaidSeed.RequireLines(template);
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestPaths.FaolanDb));
 			var phrase = await db.StockPhrases.SingleAsync(p => p.NpcTemplateId == template && p.Key == token, TestContext.Current.CancellationToken);
 

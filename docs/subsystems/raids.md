@@ -413,6 +413,9 @@ three others move the floor's doors (`BossScript.Doors`, `WorldObjectService.Mov
 `object_opened` or `object_closed` and then that state's collision mesh, and a door stays as the fight leaves it.
 [V3: ThothAmonRoomTests.ADoorMoves_WithRetailsRecords]
 
+`faolan.sql` has neither his placement, the floor's doors nor that destination yet; `ThothAmonRoomTests` states what the
+rows have to be, and runs once his creature type is in the seed.
+
 | boss | shuts on the pull | opens on a wipe | opens on its death |
 | --- | --- | --- | --- |
 | Favored of Louhi (8235) | `white_hand_door_1` | `white_hand_door_1` | `white_hand_door_1`, `white_hand_door_2` |
@@ -485,7 +488,9 @@ Not scripted, because the captures do not settle it:
 - **Whole bosses** with no complete fight captured from the pull: Nadjen (22368) and Kothar-Wa (9672).
 
 Nothing spawns Havoc (18135), the Mind Flayer (22689), Excorant's Gargoyle (11181) or General Sheng's Pikeman, Warfist
-and Archer (18426, 18428, 18430) yet: they have a kit but no placement in the game data.
+and Archer (18426, 18428, 18430) yet: they have a kit but no placement in the game data. 41 of the 51 types
+above have no row in `faolan.sql`, and a kit does nothing until its creature stands somewhere; `RaidSeed` skips the checks
+that need such a row until it is there.
 
 ## World boss: the Black Dragon
 

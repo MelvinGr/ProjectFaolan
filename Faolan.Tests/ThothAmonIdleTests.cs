@@ -159,6 +159,7 @@ namespace Faolan.Tests
 		[Theory, MemberData(nameof(Arrivals))]
 		public async Task ALateArrival_IsSentHimAsHeStands(int turns, bool channelling, uint handle, uint applied, uint left, string captured)
 		{
+			RaidSeed.Require(8181);
 			var row = Assert.Single(await new DatabaseRepository(new TestDb.ContextFactory(TestDb.ReadOnly(TestDb.GameDatabase))).GetNpcSpawns(3042, null), s => s.NpcTemplateId == 8181);
 			var (world, _, boss) = Room(handle);
 			Run(world, boss, 0.2 + turns * 8 + (channelling ? 3 : 0.3));

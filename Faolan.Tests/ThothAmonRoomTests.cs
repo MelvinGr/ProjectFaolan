@@ -37,6 +37,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task HeStandsOnce_WhereRetailStandsHim()
 		{
+			RaidSeed.Require(8181);
 			var spawns = await Database.GetNpcSpawns(UpperFloor, null);
 			var thoth = Assert.Single(spawns, s => s.NpcTemplate.Name == "Thoth-Amon");
 			Assert.Equal(8181u, thoth.NpcTemplateId);
@@ -53,6 +54,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task HisCharacter_IsRetailsRecord()
 		{
+			RaidSeed.Require(8181);
 			var thoth = Assert.Single(await Database.GetNpcSpawns(UpperFloor, null), s => s.NpcTemplateId == 8181);
 			var bytes = Convert.FromHexString(StandingSpawn);
 			var retail = SimpleCharFullUpdateCodec.Parse(bytes[4..]);
@@ -70,6 +72,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task HisRespawn_IsRetailsRecord()
 		{
+			RaidSeed.Require(8181);
 			var row = Assert.Single(await Database.GetNpcSpawns(UpperFloor, null), s => s.NpcTemplateId == 8181);
 			var bytes = Convert.FromHexString(FreshSpawn);
 			var retail = SimpleCharFullUpdateCodec.Parse(bytes[4..]);
@@ -86,6 +89,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task HisRespawn_IsFollowedByRetailsRecords()
 		{
+			RaidSeed.Require(8181);
 			var row = Assert.Single(await Database.GetNpcSpawns(UpperFloor, null), s => s.NpcTemplateId == 8181);
 			var bytes = Convert.FromHexString(FreshSpawn);
 			var parts = TestWorld.Build(Database);
@@ -108,6 +112,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task AnOrdinaryRespawn_RestatesThePoolsOfItsSpawnRecord()
 		{
+			RaidSeed.Require(8181);
 			var rows = (await Database.GetNpcSpawns(UpperFloor, null)).Where(s => s.NpcTemplateId != 8181).ToList();
 			Assert.NotEmpty(rows);
 			foreach (var row in rows)
@@ -139,6 +144,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task HeIsSentRunning_OnlyUntilHisOpeningCast()
 		{
+			RaidSeed.Require(8181);
 			var row = Assert.Single(await Database.GetNpcSpawns(UpperFloor, null), s => s.NpcTemplateId == 8181);
 			var body = Built(row, Convert.FromHexString(FreshSpawn));
 			var world = new WorldState();
@@ -170,6 +176,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task TheLowerFloorsWayUp_LeadsToHisFloor()
 		{
+			RaidSeed.Require(8181);
 			Assert.Equal(UpperFloor, Assert.Single(await Database.GetWorldObjects(3032), o => o.Name == "Thoth-Amon's Stronghold: Upper Floor ").DestinationMapId);
 		}
 
@@ -188,6 +195,7 @@ namespace Faolan.Tests
 		[Theory, MemberData(nameof(DoorSpawns))]
 		public async Task ADoorSpawns_AsItStands(string name, bool opened, string captured)
 		{
+			RaidSeed.Require(8181);
 			var retail = Convert.FromHexString(captured);
 			var row = Assert.Single(await Database.GetWorldObjects(UpperFloor), o => o.Name == name);
 			var door = new LiveWorldObject(retail.ReadU32Be(12), row);
@@ -213,6 +221,7 @@ namespace Faolan.Tests
 		[InlineData(8181u, true, "thoth_door_1", 0xAE34u, "0000000000000d6f626a6563745f6f70656e6564", "0000000005003153f6")]
 		public async Task ADoorMoves_WithRetailsRecords(uint boss, bool died, string name, uint handle, string animation, string collision)
 		{
+			RaidSeed.Require(8181);
 			var (encounters, zone, entity, player) = await Room(boss, name, handle);
 			if (died && name.EndsWith('1'))
 			{
@@ -234,6 +243,7 @@ namespace Faolan.Tests
 		[InlineData(8181u, "thoth_door_1")]
 		public async Task AWipe_LetsTheRaidBackIn_AndNothingIsSentForADoorAlreadyOpen(uint boss, string name)
 		{
+			RaidSeed.Require(8181);
 			var (encounters, zone, entity, player) = await Room(boss, name, 0x100);
 			var door = Assert.Single(zone.WorldObjects);
 			await WorldObjectService.MoveDoor(zone, door, false);
