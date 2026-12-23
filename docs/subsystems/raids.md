@@ -427,8 +427,13 @@ Immunity plus Taunt and a turn to 180 degrees as he appears, with the effect
 cycle: Soul Channel (4267507) on himself for 6.0 s, a stop and a turn on the spot 1.0 s after it, and 1.0 s more. The
 turns go 90, 270 and 0 degrees, over and over. The captures hold 2,901 whole channels; in one sighting of 27 he turned to
 180 every time instead. A pull ends the effect and aborts the channel in flight (16 of 17 pulls; the other fell between
-two channels) before his fight begins, and a wipe starts him over from the opener. Someone arriving part way sees him
-facing the way he last turned. [V3: ThothAmonIdleTests.ACycle_GoesOutAsRetailSentIt]
+two channels) before his fight begins, and a wipe starts him over from the opener. [V3: ThothAmonIdleTests.ACycle_GoesOutAsRetailSentIt]
+
+The immunity leaves its 4-hour buff on him (`CreatureCastAttack.BuffCentiseconds`, `SelfBuff`), and the pull's ends that
+one and starts a fresh one. [V3: ThothAmonIdleTests.ThePullsImmunity_RenewsHisBuff] Someone arriving part way is sent
+nothing of a channel in flight, only its complete when that comes: his spawn record states himself as his target, the task
+he is on (bound to himself from a begin to the turn after it, then that turn) and the buff with the time it has left.
+[V3: ThothAmonIdleTests.ALateArrival_IsSentHimAsHeStands]
 
 **Lines.** Nine of these bosses speak. Their script record has no `Use3DVoice` parameter, on all 15,499 captured lines of
 these raids, where the Chamber's has it (`BossVoice.StockphraseBare`).
@@ -465,7 +470,6 @@ Not scripted, because the captures do not settle it:
   the Cambions, the Harbingers, Excorant's Gargoyles, General Sheng's Pikemen and Warfists, and Thoth-Amon's Obliterator,
   Overlord, Havoc and Acheronian Souls.
 - **King Conan's door** (`thoth_conan_door`), which opens about 1 s after he arrives and shuts 5.8 s later, stays shut.
-- **The immunity's buff on Thoth-Amon** as he appears and at the pull: the cast goes out, its buff record does not.
 - **Aborts** that carry a reason code. [V0: cast abort reasons] The Incinerate, Mark of Acheron and Holy
   Vulnerability aborts were captured in that form only, so theirs are not held to a record.
 - **Whole bosses** with no complete fight captured from the pull: Nadjen (22368) and Kothar-Wa (9672).

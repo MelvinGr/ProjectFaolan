@@ -105,6 +105,23 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			return SimpleCharFullUpdateCodec.Build(record);
 		}
 
+		/// <summary>The same spawn record with a buff the NPC carries, for a viewer that was not there when it went on.</summary>
+		public static byte[] WithBuff(byte[] body, ScaffoldBuffGroup buff)
+		{
+			ArgumentNullException.ThrowIfNull(buff);
+			var record = SimpleCharFullUpdateCodec.Parse(body);
+			record.Post.BuffRecords.Add(buff);
+			return SimpleCharFullUpdateCodec.Build(record);
+		}
+
+		/// <summary>The same spawn record with the character the NPC has targeted.</summary>
+		public static byte[] WithTarget(byte[] body, uint target)
+		{
+			var record = SimpleCharFullUpdateCodec.Parse(body);
+			record.Character.OffensiveTarget = new ProtoID32 { Type = Constants.EntityClass.Character, Instance = target };
+			return SimpleCharFullUpdateCodec.Build(record);
+		}
+
 		/// <summary>
 		///     Builds a spawn record for a creature type at a caller-supplied transform: the spawn-from-type path, with no
 		///     world placement. A summoned pet or mount and an ambient-pool member use it - the type carries the lifted stat

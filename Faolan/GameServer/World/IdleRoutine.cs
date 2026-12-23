@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Faolan.Core;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.FullCharSnapshot;
@@ -19,6 +20,7 @@ namespace Faolan.GameServer.World
 	/// </remarks>
 	/// <param name="Opener">The instant cast it makes once, first.</param>
 	/// <param name="OpenerTurn">The way it turns after it.</param>
+	/// <param name="OpenerFacing">The way it states it faces once that turn is done, which retail gives a rounding off <paramref name="OpenerTurn" />.</param>
 	/// <param name="Cast">The cast it repeats.</param>
 	/// <param name="FirstSeconds">From the opener to the first <paramref name="Cast" />.</param>
 	/// <param name="TurnSeconds">From each cast's complete to the turn after it.</param>
@@ -26,14 +28,17 @@ namespace Faolan.GameServer.World
 	/// <param name="Turns">The ways it turns after each cast, in order, over and over.</param>
 	/// <param name="Particle">The effect that plays on it from the opener until the pull.</param>
 	/// <param name="Attractor">Where on the creature the effect sits.</param>
-	public sealed record IdleRoutine(CreatureCastAttack Opener, Quaternion OpenerTurn, CreatureCastAttack Cast, double FirstSeconds, double TurnSeconds, double PauseSeconds,
+	public sealed record IdleRoutine(CreatureCastAttack Opener, Quaternion OpenerTurn, Quaternion OpenerFacing, CreatureCastAttack Cast, double FirstSeconds, double TurnSeconds, double PauseSeconds,
 		IReadOnlyList<Quaternion> Turns, string Particle, uint Attractor);
 
 	/// <summary>One moment of an <see cref="IdleRoutine" />, queued by the tick and sent by <see cref="IdleRoutineRecords" />.</summary>
 	public abstract record IdleStep
 	{
-		/// <summary>The opener, the turn after it from <paramref name="Facing" />, and the effect's start.</summary>
-		public sealed record Open(uint Counter, Quaternion Facing) : IdleStep;
+		/// <summary>
+		///     The opener with the <paramref name="Buff" /> it leaves, in place of an earlier one if <paramref name="Replaces" />,
+		///     the turn after it from <paramref name="Facing" />, and the effect's start.
+		/// </summary>
+		public sealed record Open(uint Counter, Quaternion Facing, SelfBuff? Buff, bool Replaces) : IdleStep;
 
 		/// <summary>The repeated cast begins.</summary>
 		public sealed record Begin(uint Counter) : IdleStep;
@@ -63,6 +68,22 @@ namespace Faolan.GameServer.World
 		private double _seconds;
 		private int _turns;
 		private uint _counter;
+		private Quaternion _turnedTo;
+
+		/// <summary>
+		///     The task it is on, as its spawn record states it to someone arriving now: bound to itself from a cast's begin
+		///     to the turn after it, then that turn until the next begin. Null before the opener.
+		/// </summary>
+		public MoveTaskNode? TaskOf(WorldEntity creature)
+		{
+			ArgumentNullException.ThrowIfNull(creature);
+			return _stage switch
+			{
+				Stage.Opening => null,
+				Stage.Waiting => MoveTaskNodes.Rotate(creature.Position, _turnedTo),
+				_ => MoveTaskNodes.FaceTarget(creature.Handle)
+			};
+		}
 
 		/// <summary>Moves the routine on, queueing each step whose moment has come and turning the creature with it.</summary>
 		public void Advance(IdleRoutine routine, WorldEntity creature, double deltaSeconds)
@@ -76,8 +97,14 @@ namespace Faolan.GameServer.World
 				switch (_stage)
 				{
 					case Stage.Opening:
-						creature.IdleSteps.Enqueue(new IdleStep.Open(++creature.AttackSwingCounter, creature.Rotation));
-						creature.Rotation = routine.OpenerTurn;
+						// Retail's first cast of a life is its second behaviour.
+						creature.AttackSwingCounter = Math.Max(creature.AttackSwingCounter, 1) + 1;
+						var replaces = creature.SelfBuff != null;
+						if (routine.Opener.BuffCentiseconds > 0)
+							creature.SelfBuff = new SelfBuff(routine.Opener.SpellBaseId, routine.Opener.BuffCentiseconds, ServerUptimeClock.Milliseconds);
+						creature.IdleSteps.Enqueue(new IdleStep.Open(creature.AttackSwingCounter, creature.Rotation, creature.SelfBuff, replaces));
+						_turnedTo = routine.OpenerTurn;
+						creature.Rotation = routine.OpenerFacing;
 						_seconds = routine.FirstSeconds;
 						_stage = Stage.Waiting;
 						break;
@@ -94,7 +121,7 @@ namespace Faolan.GameServer.World
 					default:
 						var to = routine.Turns[_turns++ % routine.Turns.Count];
 						creature.IdleSteps.Enqueue(new IdleStep.Turn(creature.Rotation, to));
-						creature.Rotation = to;
+						creature.Rotation = _turnedTo = to;
 						_seconds += routine.PauseSeconds;
 						_stage = Stage.Waiting;
 						break;
@@ -137,7 +164,7 @@ namespace Faolan.GameServer.World
 					return
 					[
 						LookAtCodec.Build(self, self), FaceItself(creature), Cast(routine.Opener, open.Counter, NpcCastPhase.Begin), Cast(routine.Opener, open.Counter, NpcCastPhase.Complete),
-						StopCodec.Build(self, creature.Position, open.Facing), TurnTo(routine.OpenerTurn), Mana(), Particle(routine.Particle + ParticleExtension, false)
+						.. open.Buff is { } buff ? NpcCombatService.SelfBuffRecords(creature, buff, open.Replaces) : [], StopCodec.Build(self, creature.Position, open.Facing), TurnTo(routine.OpenerTurn), Mana(), Particle(routine.Particle + ParticleExtension, false)
 					];
 				case IdleStep.Begin begin:
 					return [FaceItself(creature), Cast(routine.Cast, begin.Counter, NpcCastPhase.Begin)];
@@ -168,7 +195,7 @@ namespace Faolan.GameServer.World
 
 			byte[] Mana()
 			{
-				return StatUpdateCodec.Build(self, new CharacterStatBlock().Set(CharacterStatId.ManaCurrent, creature.Vitals?.Mana ?? 0));
+				return ManaRecord(creature);
 			}
 
 			byte[] Particle(string effect, bool ends)
@@ -176,6 +203,12 @@ namespace Faolan.GameServer.World
 				return GameActionListCodec.Build(new GameActionListIIR(self, StartParticleEffectActionCodec.TypeId, nextInstance(),
 					StartParticleEffectActionCodec.Build(new StartParticleEffectAction(effect, Vector3.Zero, routine.Attractor) { Ends = ends })));
 			}
+		}
+
+		/// <summary>The creature's mana, which retail states after each of its casts completes.</summary>
+		internal static byte[] ManaRecord(WorldEntity creature)
+		{
+			return StatUpdateCodec.Build(creature.Handle, new CharacterStatBlock().Set(CharacterStatId.ManaCurrent, creature.Vitals?.Mana ?? 0));
 		}
 
 		private static byte[] FaceItself(WorldEntity creature)

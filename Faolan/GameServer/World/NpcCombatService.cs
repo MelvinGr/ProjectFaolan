@@ -245,6 +245,15 @@ namespace Faolan.GameServer.World
 			var cast = landed.Cast;
 			await SendCastPhase(npc, target, nearby, landed, NpcCastPhase.Complete);
 
+			if (cast.BuffCentiseconds > 0)
+			{
+				var replaces = npc.SelfBuff != null;
+				npc.SelfBuff = new SelfBuff(cast.SpellBaseId, cast.BuffCentiseconds, ServerUptimeClock.Milliseconds);
+				foreach (var record in SelfBuffRecords(npc, npc.SelfBuff, replaces))
+					await SendToViewers(npc, nearby, record);
+				await SendToViewers(npc, nearby, IdleRoutineRecords.ManaRecord(npc));
+			}
+
 			if (cast.Execution is { } finisher)
 			{
 				await MarkForExecution(npc, target, cast, finisher, nearby);
@@ -394,6 +403,16 @@ namespace Faolan.GameServer.World
 		{
 			return MagicBuffCodec.Build(new MagicBuffIIR(npc, 0x00, finisher.FatalitySpellId, MagicBuffIds.FormApply, npc,
 				MagicBuffDataCodec.Build(MagicBuffDatas.Apply(finisher.FatalitySpellId, finisher.FatalityCentiseconds, expiryStamp, level, casterIsPlayer: false))));
+		}
+
+		/// <summary>
+		///     A creature's own buff going on: the end of the one it <paramref name="replaces" />, as retail sends when the
+		///     pull renews an immunity still running, then the apply. [V3: ThothAmonIdleTests.ThePullsImmunity_RenewsHisBuff]
+		/// </summary>
+		internal static IReadOnlyList<byte[]> SelfBuffRecords(WorldEntity npc, SelfBuff buff, bool replaces)
+		{
+			var apply = buff.ApplyRecord(npc.Handle, npc.Level);
+			return replaces ? [BuffEndRecord(npc.Handle, npc.Handle, buff.SpellBaseId), apply] : [apply];
 		}
 
 		/// <summary>The end of <paramref name="spellBaseId" />'s buff on <paramref name="applyTo" />, naming its caster.</summary>

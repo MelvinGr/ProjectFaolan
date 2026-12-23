@@ -670,6 +670,9 @@ namespace Faolan.GameServer.World
 		/// <summary>Its idle routine in progress (<see cref="CreatureKit.Idle" />); null in a fight and for a creature with none.</summary>
 		public IdleRun? Idle { get; set; }
 
+		/// <summary>The buff its own cast put on it, until its death; null for a creature with none.</summary>
+		public SelfBuff? SelfBuff { get; set; }
+
 		/// <summary>The idle steps the tick has queued to be sent, oldest first.</summary>
 		public Queue<IdleStep> IdleSteps { get; } = new();
 
@@ -1233,6 +1236,7 @@ namespace Faolan.GameServer.World
 		{
 			Route.ArmRespawn();
 			BeingExecuted = false;
+			SelfBuff = null;
 			_corpseAge = 0;
 			_corpseStage = CorpseStage.None;
 			InCombat = false; // combat ends on death; a respawn re-engages from a clean (sheathed) state

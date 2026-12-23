@@ -86,6 +86,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public int? Damage { get; init; }
 
+		/// <summary>How long the buff it puts on its caster runs, for a cast that is one (<see cref="SelfBuff" />); 0 for any other.</summary>
+		public uint BuffCentiseconds { get; init; }
+
 		/// <summary>The school the health record states.</summary>
 		public DamageSchool School { get; init; } = DamageSchool.Generic;
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
+using Faolan.Core;
 using Faolan.Core.Constants;
 using Faolan.Core.Database.Interfaces;
 using Faolan.Core.Database.Repositories;
@@ -1175,6 +1176,8 @@ namespace Faolan.GameServer.World
 			if (NpcBroadcaster.WalkInFlight(subject) is { } walk)
 				body = NpcSpawnBuilder.WithMoveTask(body, walk);
 
+			body = WithStateOf(subject, body, ServerUptimeClock.Milliseconds);
+
 			SpawnTransformPatch.WritePosition(body, subject.Position);
 			// A creature turning on the spot as it waits is shown the way it faces now; its next turn is seconds away.
 			if (subject.Idle != null)
@@ -1190,6 +1193,20 @@ namespace Faolan.GameServer.World
 			// The u32 carrier length belongs to the sender; SpawnBody is the bare record.
 			return new Rpc(GameEndpoints.WorldSenderEndpoint, recipient.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
 				s => s.WriteArrayUInt32Length(body));
+		}
+
+		/// <summary>
+		///     A creature's spawn record with what its own casts have made of it by now: the target and task of its idle
+		///     routine, and the buff it carries with the time it has left. Retail states all of it here and sends an arriving
+		///     viewer nothing of a cast already in flight. [V3: ThothAmonIdleTests.ALateArrival_IsSentHimAsHeStands]
+		/// </summary>
+		internal static byte[] WithStateOf(WorldEntity subject, byte[] body, ulong nowMs)
+		{
+			if (subject.Idle?.TaskOf(subject) is { } task)
+				body = NpcSpawnBuilder.WithMoveTask(NpcSpawnBuilder.WithTarget(body, subject.Handle), task);
+			if (subject.SelfBuff?.InSpawn(subject.Handle, subject.Level, nowMs) is { } buff)
+				body = NpcSpawnBuilder.WithBuff(body, buff);
+			return body;
 		}
 
 		// Pushes a SetNameIIR (0xADCE0CDA) overriding the entity's floating nameplate - the in-world form

@@ -3,12 +3,15 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
+using Faolan.Core.Database.Repositories;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Spawn;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Faolan.Tests.Support;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Faolan.Tests
@@ -24,13 +27,14 @@ namespace Faolan.Tests
 		private static readonly Quaternion SpawnFacing = new(0f, 0.9997860193252563f, 0f, -0.020671000704169273f);
 		private static readonly IdleRoutine Routine = CreatureKits.For(8181)!.Idle!;
 
-		// 0.2 s after he appears. Retail also puts the immunity's own buff on him here, which the server does not model.
+		// 0.2 s after he appears.
 		private static readonly string[] Opening =
 		[
 			"0d1556950000c35000037ddd000000c35000037ddd0000000000000002",
 			"96c467400000c35000037ddd00004322cb1e4391357043ceb01a080000c35000037ddd013f490fdb3f490fdb00",
 			"642cd3d60000c35000037ddd0004000000040000001608c1e80a180228183000520808d0860310ddfb0d60010000002d003fec020100000000000000000000000100",
 			"642cd3d60000c35000037ddd000a000000040000001608c1e80a180228183000520808d0860310ddfb0d60010000002d003fec020100000000000000000000000101",
+			"6b87e3160000c35000037ddd00003fec02000000c35000037ddd0000000000000000001608a000000000000100000000003fec020000005000000000000000000000000000000050000000000c8475cf",
 			"d751ebb40000c35000037ddd004322cb1e4391357043ceb01a000000003f7ff1fa00000000bca9563b",
 			"96c467400000c35000037ddd00004322cb1e4391357043ceb01a024322cb1e4391357043ceb01a800000003f80000000000000000000000000",
 			"96b8dc590000c35000037ddd0000000001000001fa0a3de9c4",
@@ -72,7 +76,7 @@ namespace Faolan.Tests
 		[Fact]
 		public void HisOpening_GoesOutAsRetailSentIt()
 		{
-			Assert.Equal(Opening, Records(new IdleStep.Open(2, SpawnFacing), Instance(Opening[^1])));
+			Assert.Equal(Opening, Records(new IdleStep.Open(2, SpawnFacing, Buff(OpeningBuffExpiry), false), Instance(Opening[^1])));
 		}
 
 		// Each stop states the way he faces at that moment, which retail's own turning leaves up to 0.1 degrees off the way it
@@ -84,7 +88,7 @@ namespace Faolan.Tests
 			for (var i = 0; i < 3; i++)
 			{
 				var stop = StopCodec.Parse(Convert.FromHexString(Cycles.Where(r => r.StartsWith("d751ebb4", StringComparison.Ordinal)).ElementAt(i)));
-				var before = i == 0 ? Routine.OpenerTurn : Routine.Turns[i - 1];
+				var before = i == 0 ? Routine.OpenerFacing : Routine.Turns[i - 1];
 				Assert.InRange(MathF.Abs(Quaternion.Dot(stop.Rotation, before)), 0.999999f, 1.000001f);
 
 				sent.AddRange(Records(new IdleStep.Begin((uint)(3 + i))));
@@ -102,6 +106,68 @@ namespace Faolan.Tests
 			Assert.Equal(Pull, Records(new IdleStep.Interrupt(100, facing), Instance(Pull[0])));
 			// Between channels there is no cast to call off, and the rest goes out the same.
 			Assert.Equal([Pull[0], Pull[2], Pull[3]], Records(new IdleStep.Interrupt(null, facing), Instance(Pull[0])));
+		}
+
+		// The pull's immunity: the buff he has worn since he appeared ends and a fresh one starts, then his mana.
+		[Fact]
+		public async Task ThePullsImmunity_RenewsHisBuff()
+		{
+			string[] captured =
+			[
+				"6b87e3160000c35000037ddd00003fec02010000c35000037ddd",
+				"6b87e3160000c35000037ddd00003fec02000000c35000037ddd0000000000000000001608a000000000000100000000003fec020000005000000000000000000000000000000050000000000c905b37"
+			];
+			var boss = Room().Boss;
+			Assert.Equal(captured, NpcCombatService.SelfBuffRecords(boss, Buff(captured[1]), true).Select(Convert.ToHexStringLower));
+
+			var (world, zone, waiting) = Room();
+			Run(world, waiting, 3);
+			var first = waiting.SelfBuff!;
+			var raider = Raider();
+			raider.Knowledge.Known.Add(Handle);
+			zone.Add(raider);
+			for (var i = 0; i < 50 && waiting.CastResolved?.Cast != StrongholdKits.ThothAmonImmunityAndTaunt; i++)
+				world.Tick(0.1);
+			var parts = TestWorld.Build();
+			var combat = new NpcCombatService(parts.BuffTicks, NullLogger.Instance);
+			var output = new RecordingWorldOutbound();
+			combat.BindOutbound(output);
+			var client = (RecordingNetworkClient)raider.Client!;
+			client.Sent.Clear();
+
+			await combat.CompleteCastAttack(waiting, raider, [raider]);
+
+			Assert.NotSame(first, waiting.SelfBuff);
+			var sent = client.Sent.Select(Convert.ToHexStringLower).ToList();
+			Assert.Equal(3, sent.Count);
+			Assert.Equal(NpcCastPhase.Complete, Assert.Single(output.CastAttacks).Item5);
+			Assert.Contains(captured[0], sent[0], StringComparison.Ordinal);
+			Assert.Contains(captured[1][..^8], sent[1], StringComparison.Ordinal);
+			Assert.Contains(Opening[^2], sent[2], StringComparison.Ordinal);
+		}
+
+		/// <summary>What retail's spawn of him says of the moment: the turns he had made, the buff's start and time left, and its closing block.</summary>
+		public static TheoryData<int, bool, uint, uint, uint, string> Arrivals => new()
+		{
+			// During a channel.
+			{ 0, true, 0x36E0D, 0x013208CE, 0x001603BC, "00000000000000180000000101080000c35000036e0d013f490fdb3f490fdb00000007e2003fec02000007e200000000013208ce001608a0001603bc00000000000000500000c35000036e0d000000000000000000000000000000000000000000000000000003f1000003f10000000000000000000003f1" },
+			// Between two, on his way to 90 degrees and to 0.
+			{ 1, false, 0x35BCC, 0x0124B008, 0x00148337, "00000000000000240000000101024322cb1e4391357043ceb01a000000003f350a86000000003f34ff610000000007e2003fec02000007e2000000000124b008001608a00014833700000000000000500000c35000035bcc000000000000000000000000000000000000000000000000000003f1000003f10000000000000000000003f1" },
+			{ 3, false, 0x3B5ED, 0x010341C2, 0x0015FF17, "00000000000000240000000101024322cb1e4391357043ceb01a00000000ba6082e4000000003f7ffffa0000000007e2003fec02000007e200000000010341c2001608a00015ff1700000000000000500000c3500003b5ed000000000000000000000000000000000000000000000000000003f1000003f10000000000000000000003f1" }
+		};
+
+		[Theory, MemberData(nameof(Arrivals))]
+		public async Task ALateArrival_IsSentHimAsHeStands(int turns, bool channelling, uint handle, uint applied, uint left, string captured)
+		{
+			var row = Assert.Single(await new DatabaseRepository(new TestDb.ContextFactory(TestDb.ReadOnly(TestDb.GameDatabase))).GetNpcSpawns(3042, null), s => s.NpcTemplateId == 8181);
+			var (world, _, boss) = Room(handle);
+			Run(world, boss, 0.2 + turns * 8 + (channelling ? 3 : 0.3));
+			boss.SelfBuff = new SelfBuff(4189186, 1444000, applied * 10UL);
+
+			var record = WorldBroadcaster.WithStateOf(boss, NpcSpawnBuilder.BuildLive(row, handle, 0x05B62C53), (applied + 1444000UL - left) * 10);
+
+			Assert.EndsWith(captured, Convert.ToHexStringLower(record), StringComparison.Ordinal);
+			Assert.Equal(handle, SimpleCharFullUpdateCodec.Parse(record).Character.OffensiveTarget!.Instance);
 		}
 
 		// Retail's medians over 2,900 captured cycles: 6.01 s of channel, the turn 1.01 s later, and 2.01 s to the next begin.
@@ -181,7 +247,7 @@ namespace Faolan.Tests
 			SpawnTransformPatch.WriteRotation(record, Routine.OpenerTurn);
 			Assert.Equal("0d00000000150000803f1d000000002500000000", Convert.ToHexStringLower(record[36..56]));
 
-			SpawnTransformPatch.WriteRotation(record, new Quaternion(0f, 0.9999997f, 0f, -1.0747463e-06f));
+			SpawnTransformPatch.WriteRotation(record, Routine.OpenerFacing);
 			Assert.Equal("0d0000000015fbff7f3f1d0000000025004090b518c3cadb0f", Convert.ToHexStringLower(record[36..]));
 		}
 
@@ -200,6 +266,14 @@ namespace Faolan.Tests
 			Assert.Contains(Cycles[0], sent[0], StringComparison.Ordinal);
 			Assert.Contains(Cycles[1], sent[1], StringComparison.Ordinal);
 			Assert.Empty(((RecordingNetworkClient)blind.Client!).Sent);
+		}
+
+		private const string OpeningBuffExpiry = "0c8475cf";
+
+		// The buff whose apply record this is: its closing word is when it expires.
+		private static SelfBuff Buff(string apply)
+		{
+			return new SelfBuff(4189186, 1444000, Convert.FromHexString(apply[^8..]).ReadU32Be(0) - 14_440_000UL);
 		}
 
 		private static string[] Records(IdleStep step, uint instance = 0)
@@ -231,11 +305,12 @@ namespace Faolan.Tests
 			return new WorldEntity(handle, 3042, true, "P" + handle, new RecordingNetworkClient(handle)) { Position = Spot + new Vector3(2f, 0, 0), Vitals = EntityVitals.FromMax(10_000_000, 0, 10_000_000) };
 		}
 
-		private static (WorldState World, Zone Zone, WorldEntity Boss) Room()
+		private static (WorldState World, Zone Zone, WorldEntity Boss) Room(uint handle = Handle)
 		{
 			var world = new WorldState();
 			var zone = world.ZoneFor(3042);
-			var boss = WorldEntity.ForNpc(Handle, 3042, Spot, SpawnFacing, "Thoth-Amon", EntityVitals.FromMax(6_014_039, 1_718_297, 1_718_297), 8181);
+			var boss = WorldEntity.ForNpc(handle, 3042, Spot, SpawnFacing, "Thoth-Amon", EntityVitals.FromMax(6_014_039, 1_718_297, 1_718_297), 8181);
+			boss.Level = 80;
 			boss.Hostile = true;
 			boss.Aggressive = true;
 			boss.SightRange = 40f;

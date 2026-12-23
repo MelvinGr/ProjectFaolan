@@ -48,20 +48,19 @@ namespace Faolan.Tests
 			Assert.Equal(Convert.ToHexString(retail[4..66]), Convert.ToHexString(built[..62]));
 		}
 
-		// His whole character record as a raid finds him on entering. Set aside is what it says of its moment: where his idle
-		// animation had got to, and the target his Soul Channel has him hold, himself.
+		// His whole character record as a raid finds him on entering. Set aside is where his idle animation had
+		// got to.
 		[Fact]
 		public async Task HisCharacter_IsRetailsRecord()
 		{
 			var thoth = Assert.Single(await Database.GetNpcSpawns(UpperFloor, null), s => s.NpcTemplateId == 8181);
 			var bytes = Convert.FromHexString(StandingSpawn);
 			var retail = SimpleCharFullUpdateCodec.Parse(bytes[4..]);
-			var built = SimpleCharFullUpdateCodec.Parse(Built(thoth, bytes));
+			var built = SimpleCharFullUpdateCodec.Parse(NpcSpawnBuilder.WithTarget(Built(thoth, bytes), retail.Handle));
 			Assert.Equal(retail.Handle, retail.Character.OffensiveTarget!.Instance);
 			Assert.Equal(retail.Position, built.Position);
 
 			built.Character.Bcc!.AnimIdleTimer = retail.Character.Bcc!.AnimIdleTimer;
-			built.Character.OffensiveTarget = retail.Character.OffensiveTarget;
 			built.Character.DefensiveTarget = retail.Character.DefensiveTarget;
 			Assert.Equal(CharacterHex(retail), CharacterHex(built));
 		}
