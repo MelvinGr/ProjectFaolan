@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
@@ -57,6 +58,24 @@ namespace Faolan.Tests
 
 			Assert.NotEmpty(branches);
 			Assert.All(branches, e => Assert.Equal(aNote, e.ToNodeId));
+		}
+
+		// The shipped dialogue holds no glued screen. A screen ends in its answer list, so a line after it, or a chat
+		// window opened after the screen's first packet, is replies from several picks collected into one screen. The
+		// window re-open is the harmful form: the client closes the window on display, the server ends the
+		// conversation, and the player is left in the dialogue camera (Tina, Laranga's note).
+		[Fact]
+		public async Task NoShippedScreen_RunsOnPastItsAnswerList()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var keys = await db.ConversationNodes.Select(n => new { n.Id, n.NpcName, n.ContentKey }).ToListAsync(ct);
+			var reopens = await db.ConversationPackets.Where(p => p.SubOpcode == ConversationSubOpcode.KnubotOpenChatWindow && p.Sequence > 0)
+				.Select(p => p.ConversationNodeId).ToListAsync(ct);
+
+			Assert.Empty(keys.Where(n => Regex.IsMatch(n.ContentKey, "50001:[0-9]+,50002:")).Select(n => $"{n.NpcName} 0x{n.Id:X8} {n.ContentKey}"));
+			Assert.Empty(reopens);
 		}
 
 		// Junia's "I have returned, noble lady." turn-in greeting (screen 0xF7C85E8F) belongs to The Bitter Noblewoman

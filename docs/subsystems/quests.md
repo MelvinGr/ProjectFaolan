@@ -1330,6 +1330,9 @@ follows the successor's grant and the spent item as retail's does. The steps, in
 
 - **The event is keyed by the goal, not by the NPC.** `NpcScriptEvents` holds every event an NPC fires, and
   `ConversationService` fires those on any close of its window: Thut-Shotan's goodbye must not knock the player out.
+- **Thut-Shotan's goal waits for his answer.** 14166 is a talk goal whose successor (19440) his own dialogue grants, so it
+  is met on "I will not submit to this!" and not on the greeting. Its map marker points at the tavern's door in Khemi, not
+  at him.
 - **The key-39 word is per event, not a counter.** Every captured `Knockout` and `combat` carries 0x961, the one
   `death` 0x962.
 - **A scene with an exit does not wait forever.** The cue routes to `QuestGoalSceneService.OnScript` while the
