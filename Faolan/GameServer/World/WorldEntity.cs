@@ -682,6 +682,9 @@ namespace Faolan.GameServer.World
 		/// <summary>The boss whose wave brought this add in, or null. A reset of that boss's fight takes the add away.</summary>
 		public uint? WaveOf { get; set; }
 
+		/// <summary>The boss this one took over from part-way through the fight (<see cref="BossNextForm" />), or null. A wipe puts it back.</summary>
+		public WorldEntity? FirstForm { get; set; }
+
 		/// <summary>
 		///     The world boss this creature's ritual brought in, or null. The boss's flames strike the ritual's
 		///     performers as they strike players: the Dragon Cultists die to the Black Dragon they summon.
@@ -1352,6 +1355,15 @@ namespace Faolan.GameServer.World
 			if (!Route.TickRespawnDue(dt))
 				return false;
 
+			StandAnew();
+			return true;
+		}
+
+		/// <summary>
+		///     Puts the creature back on its spawn point as it first stood there: every pool full, no move, no fight, no loot.
+		/// </summary>
+		public void StandAnew()
+		{
 			Vitals.ReviveToFull();
 			Position = Route.SpawnPosition;
 			Rotation = Route.SpawnRotation;
@@ -1366,7 +1378,33 @@ namespace Faolan.GameServer.World
 			InCombat = false; // the fresh NPC starts idle (sheathed); re-aggro re-draws via the combat-mode broadcast
 			ShieldDistribution = 0; // ...and unrolls its shield rose until it engages again
 			Route.Returning = false;
-			return true;
+		}
+
+		/// <summary>
+		///     Forgets the fight the creature left the room in the middle of: whom it fought, its casts and their clocks, its
+		///     script and what the raid put on it. For a boss taken out alive (<see cref="FirstForm" />), whose fight never
+		///     ended through the tick.
+		/// </summary>
+		public void ForgetFight()
+		{
+			AggroTarget = null;
+			LastAttackerHandle = null;
+			LastCombatAt = DateTimeOffset.MinValue;
+			Attackers = null;
+			FacingTargetHandle = null;
+			Route.TargetLostAt = null;
+			CastInFlight = null;
+			CastResolved = null;
+			InstantCasts.Clear();
+			CastCooldowns.Clear();
+			CastsMade.Clear();
+			CastGapRemaining = 0;
+			KitPhase = 0;
+			Execution = null;
+			BossFight = null;
+			BossSteps.Clear();
+			ActiveBuffs.Clear();
+			BuffedStats.Clear();
 		}
 
 		// A transient loot bag dropped on a kill (a world object, not a player/NPC): no vitals, no respawn; it sits at

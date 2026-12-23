@@ -391,7 +391,9 @@ model and sends as 0, so that word matches retail only for a target without any.
 where the others carry 24.
 
 **Second forms.** Master Gyas (18114) gives way to 10165 at 49.2% health and Chatha (8218) to 11182 at 59.8%, each on the
-share of health the first left off at (`BossScript.NextForm`). Chatha's comes from one fight.
+share of health the first left off at (`BossScript.NextForm`). Chatha's comes from one fight. A wipe on the second form
+takes it away and stands the first back on its own spot at full health. That is this server's choice, after what a wipe
+does to the other bosses: no capture shows one on a second form. [V0: second form on a wipe]
 
 **Adds.** Sabazios's serpents come at five spots: Blood Vipers every 2.1 s, Constrictors every 7.1 s, Elapids every
 12.1 s. The Shadow Imp Lord's Shadow Imps come every 3.1 s at one of six spots, Kyllikki's four Spellguards from 62.2 s.
@@ -483,8 +485,7 @@ Not scripted, because the captures do not settle it:
 - **Whole bosses** with no complete fight captured from the pull: Nadjen (22368) and Kothar-Wa (9672).
 
 Nothing spawns Havoc (18135), the Mind Flayer (22689), Excorant's Gargoyle (11181) or General Sheng's Pikeman, Warfist
-and Archer (18426, 18428, 18430) yet: they have a kit but no placement in the game data. A second form that outlives a wipe stays in the
-room: retail's reset of one was not captured.
+and Archer (18426, 18428, 18430) yet: they have a kit but no placement in the game data.
 
 ## World boss: the Black Dragon
 

@@ -459,6 +459,7 @@ namespace Faolan.GameServer.World
 					break;
 				case BossStep.Reset:
 					await ClearBossAdds(boss);
+					await RestoreFirstForm(boss);
 					await MoveDoors(boss, script.Doors?.OpenOnWipe, true);
 					break;
 				case BossStep.NextForm when script.NextForm is { } form:
@@ -676,8 +677,35 @@ namespace Faolan.GameServer.World
 			await ClearBossAdds(boss);
 			await _broadcastDespawn(boss);
 			_sim.World.Remove(boss);
+			next.FirstForm = boss;
 			zone.Add(next);
 			_logger.LogInformation("Boss: {Name} changes form on map {Map}.", boss.Name, zone.MapId);
+		}
+
+		/// <summary>
+		///     The fight ended with a boss in its second form: that form leaves, and the first stands on its own spot again at
+		///     full health, ready to be pulled from the start.
+		/// </summary>
+		/// <remarks>
+		///     No capture shows a wipe on a second form. This follows what a wipe does to every other captured boss, which
+		///     stands again as it was before the pull. [V0: second form on a wipe]
+		/// </remarks>
+		private async Task RestoreFirstForm(WorldEntity boss)
+		{
+			var zone = _sim.World.ZoneForEntity(boss);
+			// The first form's own fight can end in the tick it changes in, which leaves its reset to run after the change.
+			var form = boss.FirstForm != null
+				? boss
+				: zone.Entities.FirstOrDefault(e => e.FirstForm == boss);
+			if (form is not { FirstForm: { } first, IsDead: false })
+				return;
+
+			await _broadcastDespawn(form);
+			_sim.World.Remove(form);
+			first.ForgetFight();
+			first.StandAnew();
+			zone.Add(first);
+			_logger.LogInformation("Boss: {Name} stands in its first form again on map {Map}.", first.Name, zone.MapId);
 		}
 
 		/// <summary>Opens or shuts the doors of a boss's room by name, leaving alone one that already stands that way.</summary>

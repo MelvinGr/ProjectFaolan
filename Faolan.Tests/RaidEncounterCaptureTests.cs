@@ -798,6 +798,83 @@ namespace Faolan.Tests
 			Assert.Single(boss.BossSteps, new BossStep.NextForm());
 		}
 
+		// A wipe on the second form, on the shipped game data: that form goes and the first stands on its spot as it did before
+		// the pull, able to change again. This server's own choice: no capture shows a wipe on a second form.
+		[Theory]
+		[InlineData(18114u, 10165u)] // Master Gyas
+		[InlineData(8218u, 11182u)] // Chatha Commander of Demons
+		public async Task AWipeOnTheSecondForm_StandsTheFirstBackUp(uint first, uint second)
+		{
+			var (encounters, zone, boss, player) = Room(first);
+			boss.Vitals!.Health = 490;
+			boss.Position = new Vector3(5f, 0, 5f);
+			boss.InCombat = true;
+			boss.BossFight = new BossFight { FormChanged = true };
+			boss.LastAttackerHandle = player.Handle;
+			boss.CastsMade[boss.Kit!.Casts[0]] = 1;
+
+			await encounters.RunBossStep(boss, new BossStep.NextForm());
+			var form = Assert.Single(zone.Entities, e => !e.IsPlayer);
+			Assert.Equal(second, form.NpcTemplateId);
+
+			await encounters.RunBossStep(form, new BossStep.Reset());
+
+			Assert.Same(boss, Assert.Single(zone.Entities, e => !e.IsPlayer));
+			Assert.Equal((boss.Vitals.MaxHealth, Vector3.Zero), (boss.Vitals.Health, boss.Position));
+			Assert.False(boss.InCombat);
+			Assert.Null(boss.BossFight);
+			Assert.Null(boss.AggroTarget);
+			Assert.Null(boss.LastAttackerHandle);
+			Assert.Empty(boss.CastsMade);
+
+			await encounters.RunBossStep(boss, new BossStep.NextForm());
+			Assert.Equal(second, Assert.Single(zone.Entities, e => !e.IsPlayer).NpcTemplateId);
+		}
+
+		// The raid is gone in the very tick the boss changes: its own reset runs after the change and still finds the new form.
+		[Fact]
+		public async Task AWipeInTheTickOfTheChange_StandsTheFirstBackUpToo()
+		{
+			var (encounters, zone, boss, _) = Room(18114);
+
+			await encounters.RunBossStep(boss, new BossStep.NextForm());
+			await encounters.RunBossStep(boss, new BossStep.Reset());
+
+			Assert.Same(boss, Assert.Single(zone.Entities, e => !e.IsPlayer));
+		}
+
+		// The kill is not a wipe: nobody comes back.
+		[Fact]
+		public async Task TheSecondFormsDeath_BringsNoFirstFormBack()
+		{
+			var (encounters, zone, boss, _) = Room(18114);
+			await encounters.RunBossStep(boss, new BossStep.NextForm());
+			var form = Assert.Single(zone.Entities, e => !e.IsPlayer);
+
+			form.Vitals!.Health = 0;
+			await encounters.RunBossStep(form, new BossStep.Died());
+
+			Assert.Same(form, Assert.Single(zone.Entities, e => !e.IsPlayer));
+		}
+
+		// The second form's fight ends in a reset when its raid is gone, which is what brings the first back.
+		[Theory]
+		[InlineData(10165u)]
+		[InlineData(11182u)]
+		public void ASecondForm_ResetsWhenItsRaidIsGone(uint second)
+		{
+			var (world, boss) = Fight(second);
+			world.Tick(0.25);
+			Assert.NotNull(boss.BossFight);
+			boss.BossSteps.Clear();
+
+			boss.AggroTarget!.Vitals!.Health = 0;
+			for (var i = 0; i < 200 && boss.BossFight != null; i++)
+				world.Tick(0.25);
+
+			Assert.Contains(new BossStep.Reset(), boss.BossSteps);
+		}
+
 		/// <summary>One record of each boss line: the boss's type, the line, the player it names, the boss's handle, the record.</summary>
 		public static TheoryData<uint, byte, uint, uint, string> LineRecords => new()
 		{

@@ -504,6 +504,10 @@ captured ones, 10 on about 22% and 3 on three. What selects 10 or 3 is not decod
 [V0: cast abort reasons] Most captured aborts of a cast in flight carry status 0, which is what the server sends. The rest
 carry a status (18, 19, 10, 25, 2) or follow a completed cast with phase byte 1, and what each means is not decoded.
 
+### What a wipe does to a boss in its second form
+[V0: second form on a wipe] No capture shows a raid wiping on the second form of Master Gyas or Chatha. The server takes that
+form away and stands the first back up at full health ([`../subsystems/raids.md`](../subsystems/raids.md)).
+
 ### The `cMatch` tail
 [V0: the cMatch tail] `DispatchYouJoinedRaid`'s body ends, after the member teams and the
 per-character flag map, with an ID32, a word, a flag, a second ID32 and three more words. The client's reader
