@@ -308,7 +308,7 @@ pair of **property-table fields** (the strict-decreasing run, same space as 74/4
 Pinned by Ghidra (tools/ghidra `StrXref.java` found the internal stat names *MeleeWeaponDamage*/*RangedWeaponDamage*;
 the item property getters were reached via ConstScan on field 972 → the two named GUIGet\*Damage functions). The
 GUI getters ADD character-stat modifiers on top (attribute/rating fields 0x348/0x3cc/0x36b), so 285/286 are the
-weapon BASE; the client layers stats for display. Imported onto `Item.MinDamage`/`Item.MaxDamage` (460 weapons,
+weapon BASE; the client layers stats for display. Imported onto `Item.MinDamage`/`Item.MaxDamage` (1,323 weapons,
 read via the strict property run). 79 templates (the bows,
 crossbows and thrown weapons of item level 10-18, the staves of 70-74) ship the pair swapped (`Deflex Bow`: 286 = 8003, 285 = 1143), so the lower value is the min. Raw template values, ÷100 to display units (`CombatResolver.WeaponDamageScale`).
 `CombatResolver.ResolveMeleeDamage` drives melee off the equipped weapon, scaled by the wielder's Strength and the

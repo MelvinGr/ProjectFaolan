@@ -195,7 +195,7 @@ namespace Faolan.Importer.Cli
 				if (p.WireOpcode == CapturedPacket.Wire(GameCharInterfaceMethods.DispatchSetItemStat))
 				{
 					if (TryParseCodec(p.Body, SetItemStatCodec.Parse, out var set) && set is { Container: ContainerKind.Equipped, StatId: StaticInstanceStat })
-						{
+					{
 						// An equip renumbers the instance, so one nothing has named yet leaves the last known item standing.
 						if (set.Value == 0)
 							s.Of(set.CharInstance).Worn.Remove(set.Slot);
