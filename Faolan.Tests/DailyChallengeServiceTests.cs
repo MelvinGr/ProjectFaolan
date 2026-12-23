@@ -230,6 +230,53 @@ namespace Faolan.Tests
 				Assert.Equal(0, Count(Sent(h), $"{(uint)stamp:x8}"));
 		}
 
+		// A StatIIR about this test's character, without its frame.
+		private static string StatRecord(uint stat, uint value)
+		{
+			return $"f98e10b30000c3500100000101{stat:x8}{value:x8}";
+		}
+
+		[Theory]
+		[InlineData(1, new uint[] { 0xF4285, 0xF4286, 0xF4287, 0xF4288, 0xF4289, 0xF428A })]
+		[InlineData(7, new uint[] { 0xF4285, 0xF4286, 0xF4287, 0xF4288, 0xF4289, 0xF428A, 0xF428B })]
+		[InlineData(28, new uint[] { 0xF4285, 0xF4286, 0xF4287, 0xF4288, 0xF4289, 0xF428A, 0xF428B, 0xF428C })]
+		public async Task TheFirstKillAfterAReset_SendsTheZerosAsTheirOwnBurst_ThenTheCounter(int days, uint[] cleared)
+		{
+			// Retail clears the counters in this order, one StatIIR each, and never in a StatUpdateIIR.
+			// [V2: AssassinL23_rogue-assassin_login_combos.tshark.json fr84]
+			var h = await Harness();
+			var stamped = new DateTimeOffset(2026, 8, 20, 12, 0, 0, TimeSpan.Zero);
+			for (var i = 0; i < 20; i++)
+				await h.Service.RecordMonsterKill(h.Client, Character, stamped);
+
+			h.Client.Sent.Clear();
+			await h.Service.RecordMonsterKill(h.Client, Character, stamped.AddDays(days).AddMinutes(1));
+
+			var expected = cleared.Select(stat => StatRecord(stat, 0)).Append(StatRecord(0xF4286, 1)).ToArray();
+			Assert.Equal(expected.Length, h.Client.Sent.Count);
+			for (var i = 0; i < expected.Length; i++)
+				Assert.Contains(expected[i], Convert.ToHexStringLower(h.Client.Sent[i]));
+
+			Assert.Equal(1u, (await ReadSheet(h.Database))[CharacterStatId.DailyPvPKills]);
+		}
+
+		[Fact]
+		public async Task AQuestLineAfterAReset_KeepsTheZerosOutOfItsStatUpdate()
+		{
+			var h = await Harness();
+			var stamped = new DateTimeOffset(2026, 8, 20, 12, 0, 0, TimeSpan.Zero);
+			await h.Service.RecordQuestLineCompleted(h.Client, Character, stamped);
+
+			h.Client.Sent.Clear();
+			await h.Service.RecordQuestLineCompleted(h.Client, Character, stamped.AddDays(1).AddMinutes(1));
+
+			var updates = h.Client.Sent.Select(Convert.ToHexStringLower).Where(s => s.Contains("96b8dc59")).ToArray();
+			var update = Assert.Single(updates);
+			Assert.Contains("000f428800000001", update);
+			foreach (var stat in new uint[] { 0xF4285, 0xF4286, 0xF4287, 0xF4289, 0xF428A })
+				Assert.DoesNotContain($"{stat:x8}", update);
+		}
+
 		[Fact]
 		public async Task ANonCategoryStat_IsRefused()
 		{

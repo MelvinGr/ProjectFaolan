@@ -123,6 +123,7 @@ What is sent:
 
 | event | records, in order |
 |---|---|
+| reset | one `StatIIR` of 0 each for `DailyPvEKills` to `DailyUnchainedDungeonsCompleted`, then `DailyDailyCounter`, then the weekly and monthly tallies when due; never a `StatUpdateIIR` |
 | creature kill | `StatIIR` counter, then the experience push |
 | the twentieth | `StatIIR` counter, four `StatIIR` tallies, one `StatUpdateIIR` with the four |
 | fatality | the two buffs, then `StatIIR` counter twice; on the fifth the four tallies go between |
@@ -132,6 +133,7 @@ What is sent:
 
 [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr4735 / fr14403 / fr18716 / fr31820]
 [V2: Bshamcap_priest-bearshaman_login_level5-10_a.tshark.json fr28143 / fr28930 / fr28939]
+[V2: AssassinL23_rogue-assassin_login_combos.tshark.json fr84]
 [V2: Caseysconq_soldier-conqueror_login_level80_g.tshark.json fr305825]
 [V2: NecroL80_mage-necromancer_login_gameplay_chat-annotated-4.tshark.json fr8954]
 [V2: Sikoria_priest-tempestofset_login_level80_3_d.tshark.json fr148508]
@@ -155,7 +157,7 @@ What is sent:
   minigame);
 * the daily rollover clears the five category counters and the daily meta; the weekly and monthly metas are
   tallies *of challenges* rather than of activity, so only their own periods clear them, and the lifetime counter
-  is never cleared;
+  is never cleared. A due reset is applied on the next tick and sent ahead of it, as its own burst;
 * everything persists to the stat sheet, which is what the login snapshot is authored from — so it survives a
   relog, exactly as retail's own snapshots carry these ids.
 

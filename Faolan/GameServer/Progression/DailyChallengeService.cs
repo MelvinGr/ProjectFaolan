@@ -143,7 +143,7 @@ namespace Faolan.GameServer.Progression
 		}
 
 		// Advance one category counter by one, applying any due reset first, and complete that category's challenge if
-		// the step crosses its cap. Returns the stats that changed, already persisted and pushed.
+		// the step crosses its cap. Returns the stats the step moved, already persisted and pushed.
 		public Task<IReadOnlyDictionary<CharacterStatId, uint>> RecordCategoryProgress(INetworkClient client, uint characterId, CharacterStatId category, DateTimeOffset now)
 		{
 			return Advance(client, characterId, category, now, stopAtCap: false);
@@ -155,7 +155,8 @@ namespace Faolan.GameServer.Progression
 				throw new ArgumentOutOfRangeException(nameof(category), category, "not a daily-challenge category counter");
 
 			var sheet = (await _database.GetCharacterStats(characterId)).GroupBy(s => s.StatId).ToDictionary(g => g.Key, g => g.First().Value);
-			var changed = ApplyDueResets(sheet, now);
+			var resets = ApplyDueResets(sheet, now);
+			var changed = new Dictionary<CharacterStatId, uint>();
 
 			var cap = Categories.First(c => c.Counter == category).Cap;
 			var before = sheet.GetValueOrDefault(category);
@@ -174,7 +175,7 @@ namespace Faolan.GameServer.Progression
 				CompleteChallenge(sheet, changed);
 			}
 
-			await Persist(client, characterId, changed, category);
+			await Persist(client, characterId, resets, changed, category);
 			return changed;
 		}
 
@@ -198,9 +199,11 @@ namespace Faolan.GameServer.Progression
 		// 1000066/67/68 across all 134 captures, where the nine counters occur in 46-72 each), so the unit and epoch
 		// are a local choice: unix seconds of the last boundary applied. Nothing observable depends on it - the client
 		// is never shown these. [V0: the reset timestamps' wire form]
-		private static Dictionary<CharacterStatId, uint> ApplyDueResets(Dictionary<CharacterStatId, uint> sheet, DateTimeOffset now)
+		//
+		// Returns the writes in retail's send order: the five categories, then the daily, weekly and monthly tallies.
+		private static List<KeyValuePair<CharacterStatId, uint>> ApplyDueResets(Dictionary<CharacterStatId, uint> sheet, DateTimeOffset now)
 		{
-			var changed = new Dictionary<CharacterStatId, uint>();
+			var changed = new List<KeyValuePair<CharacterStatId, uint>>();
 			var stamp = (uint)now.ToUnixTimeSeconds();
 
 			foreach (var (counter, _, resetStamp, period) in Metas)
@@ -211,9 +214,6 @@ namespace Faolan.GameServer.Progression
 
 				if (last != 0)
 				{
-					sheet[counter] = 0;
-					changed[counter] = 0;
-
 					// The daily rollover is also what clears the five category counters - they are what "daily" means
 					// in every one of their names, and the weekly and monthly metas are tallies of completed
 					// challenges rather than of activity, so nothing else clears them.
@@ -221,22 +221,30 @@ namespace Faolan.GameServer.Progression
 					{
 						foreach (var (category, _, _) in Categories)
 						{
-							sheet[category] = 0;
-							changed[category] = 0;
+							Set(category, 0);
 						}
 					}
+
+					Set(counter, 0);
 				}
 
-				sheet[resetStamp] = stamp;
-				changed[resetStamp] = stamp;
+				Set(resetStamp, stamp);
 			}
 
 			return changed;
+
+			void Set(CharacterStatId stat, uint value)
+			{
+				sheet[stat] = value;
+				changed.Add(new(stat, value));
+			}
 		}
 
 		// Persist to the stat sheet, which is what the login snapshot is authored from, so this survives a relog, and
 		// push what moved the way retail does:
 		//
+		//   * a due reset first, as a burst of its own: a StatIIR of 0 per cleared counter. No captured StatUpdateIIR
+		//     carries one of these counters at 0;
 		//   * a StatIIR per stat, the counter first and then a completed challenge's four;
 		//   * one StatUpdateIIR with the same stats, except the two kill counters. A PvP kill sends that counter's own
 		//     (PvpKillService), and a creature kill or a fatality has none;
@@ -244,16 +252,22 @@ namespace Faolan.GameServer.Progression
 		//
 		// [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr18716-18721, fr14403, fr31820-31821]
 		// The reset stamps stay off the wire: no capture carries one.
-		private async Task Persist(INetworkClient client, uint characterId, Dictionary<CharacterStatId, uint> changed, CharacterStatId category)
+		private async Task Persist(INetworkClient client, uint characterId, List<KeyValuePair<CharacterStatId, uint>> resets,
+			Dictionary<CharacterStatId, uint> changed, CharacterStatId category)
 		{
-			await _database.UpsertCharacterStats(characterId, changed);
+			var stored = new Dictionary<CharacterStatId, uint>(resets);
+			foreach (var (stat, value) in changed)
+				stored[stat] = value;
+			await _database.UpsertCharacterStats(characterId, stored);
 
-			var sent = changed.Where(c => Metas.All(m => m.ResetStamp != c.Key)).ToArray();
-			foreach (var (stat, value) in sent)
+			foreach (var (stat, value) in resets.Where(r => Metas.All(m => m.ResetStamp != r.Key)))
+				await SendStat(client, characterId, stat, value);
+
+			foreach (var (stat, value) in changed)
 				await SendStat(client, characterId, stat, value);
 
 			var killCounter = category is CharacterStatId.DailyPvPKills or CharacterStatId.DailyPvEKills;
-			var updated = sent.Where(c => !killCounter || c.Key != category).ToArray();
+			var updated = changed.Where(c => !killCounter || c.Key != category).ToArray();
 			if (updated.Length > 0)
 			{
 				var block = new CharacterStatBlock();
