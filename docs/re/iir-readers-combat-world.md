@@ -156,14 +156,18 @@ WorldObjectDynelColumnTests]. It is not opaque geometry - it opens with an RDB a
   - **`effect`** (ordinal 0) is an RDB **1010207** record — the particle-effect type (`--report rdb-id`).
   - **`attractor`** (ordinal 5) is the attachment point — the same slot
     `SimpleDynelVisualChangeCodec.StartParticleEffect` carries. **34 / 35** hang the effect on that bone, and the
-    position words are zero; **0** leaves it free-standing at the position, the same rule as the client's
-    `if (attractor < 1)` branch for the visual-change payload.
+    position words are the offset from it, almost always zero; **0** leaves it free-standing at the position, the same
+    rule as the client's `if (attractor < 1)` branch for the visual-change payload.
   - **position** (ordinals 1–3) is three floats in world centimetres, the x100 scale the `StartParticleEffect` game
-    action uses. Three captured objects fill it, all with attractor 0. Two state their own position exactly
+    action uses. Three captured objects fill it with attractor 0. Two state their own position exactly
     ((1010.62, 148.45, 758.88) carries (101062.5, 14844.9, 75888.5)); the map 3020 "Bounty Hunter Contract" at
     (458.60, 48.34, 1003.83) carries (45699.6, 4861.9, 99894.9), about 5 m away.
+    With attractor 35, the `AnimateArtifact` objects on the upper floor of Thoth-Amon's Stronghold carry (0, 1, 0).
   - **Ordinal 4 is `0` in every captured node.** The visual-change payload's rotation is the one field left for it,
     but no capture shows a value.
+  - **The list is live state, not a property of the object.** Kheshatta's two "Pile of Rocks" (mesh 364727) arrive with
+    no node in 101 of 122 captured sightings and with one or two in the other 21. Compare several sightings before
+    storing a node as permanent.
 
   **It is not the visual-change payload with its columns rotated.** That payload's order is client-confirmed:
   `[effect][attractor][rotation][x][y][z]`, attractor at index **1** where the node has it at index **5**.

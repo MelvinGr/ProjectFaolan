@@ -14,13 +14,16 @@ namespace Faolan.Core.Database.Tables
 		//
 		// `effect` (ordinal 0) is an RDB 1010207 record - the particle-effect type. `attractor` (ordinal 5) is the
 		// attachment point, the same slot `SimpleDynelVisualChangeCodec.StartParticleEffect` carries. 34 or 35 hangs the
-		// effect on that bone and the position is zero; 0 leaves it free-standing at the position, the client's own
-		// `if (attractor < 1)` rule for the visual-change payload.
+		// effect on that bone and the position is the offset from it, almost always zero; 0 leaves it free-standing at
+		// the position, the client's own `if (attractor < 1)` rule for the visual-change payload.
 		//
 		// The position (ordinals 1-3) is floats in world centimetres, the scale `StartParticleEffectActionCodec` uses.
-		// Three captured objects fill it: on two it is the object's own position exactly, on the "Bounty Hunter
+		// Three captured objects fill it with attractor 0: on two it is the object's own position exactly, on the "Bounty Hunter
 		// Contract" of map 3020 a point about 5 m from it. Ordinal 4 is 0 in every captured node; the payload's
 		// rotation is the one field left for it, but nothing captured shows it.
+		//
+		// The list is live state. An object can gain and lose an effect while it stands, so a node seen in one capture is
+		// not proof that the object always shows it.
 		//
 		// The order differs from the visual-change payload's `[effect][attractor][rotation][x][y][z]`: two layouts
 		// over the same fields, not one layout read two ways.
