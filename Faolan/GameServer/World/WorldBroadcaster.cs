@@ -1176,6 +1176,9 @@ namespace Faolan.GameServer.World
 				body = NpcSpawnBuilder.WithMoveTask(body, walk);
 
 			SpawnTransformPatch.WritePosition(body, subject.Position);
+			// A creature turning on the spot as it waits is shown the way it faces now; its next turn is seconds away.
+			if (subject.Idle != null)
+				SpawnTransformPatch.WriteRotation(body, subject.Rotation);
 
 			// Re-stamp the playfield-instance token to the live value at send time. The token baked into SpawnBody at map
 			// load (NpcSpawnBuilder.TryBuildLive) is the zone's default token, but the client only registers - and then

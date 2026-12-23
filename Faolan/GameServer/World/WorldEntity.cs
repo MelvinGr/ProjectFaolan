@@ -667,6 +667,12 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public BossFight? BossFight { get; set; }
 
+		/// <summary>Its idle routine in progress (<see cref="CreatureKit.Idle" />); null in a fight and for a creature with none.</summary>
+		public IdleRun? Idle { get; set; }
+
+		/// <summary>The idle steps the tick has queued to be sent, oldest first.</summary>
+		public Queue<IdleStep> IdleSteps { get; } = new();
+
 		/// <summary>The boss's script steps the tick has queued for the broadcaster, oldest first.</summary>
 		public Queue<BossStep> BossSteps { get; } = new();
 

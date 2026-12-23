@@ -867,6 +867,14 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
+						case WorldTickEffectType.NpcIdleSteps:
+						{
+							// Not gated on NpcAutoAttackEnabled: it is out of combat, and only its end closes a begun cast.
+							while (effect.Entity.IdleSteps.TryDequeue(out var idleStep))
+								await NpcCombatService.SendIdleStep(effect.Entity, idleStep, NearbyPlayers(effect.Entity));
+							break;
+						}
+
 						case WorldTickEffectType.BossScriptSteps:
 						{
 							// Not gated on NpcAutoAttackEnabled: a reset or a death must still be carried out.

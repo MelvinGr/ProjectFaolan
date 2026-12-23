@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Faolan.Core;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
 using Faolan.GameServer.Combat;
 using Microsoft.Extensions.Logging;
@@ -426,6 +427,16 @@ namespace Faolan.GameServer.World
 
 				await WorldIir.Send(client, record);
 			}
+		}
+
+		/// <summary>One step of a creature's idle routine (<see cref="CreatureKit.Idle" />), to every player who can see it.</summary>
+		public static async Task SendIdleStep(WorldEntity npc, IdleStep step, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.Kit?.Idle is not { } routine)
+				return;
+
+			foreach (var record in IdleRoutineRecords.For(npc, routine, step, GameActionInstanceId.Next))
+				await SendToViewers(npc, nearby, record);
 		}
 
 		/// <summary>

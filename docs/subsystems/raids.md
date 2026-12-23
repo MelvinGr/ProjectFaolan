@@ -421,6 +421,15 @@ three others move the floor's doors (`BossScript.Doors`, `WorldObjectService.Mov
 Both captured Hollow Knight wipes reset the Keeper with him; no capture has him wipe a raid after the Keeper has died.
 `ThothAmonRoomTests` holds his placement, his character record and the doors' records to the captured bytes.
 
+**While he waits** (`CreatureKit.Idle`, `IdleRoutine`), Thoth-Amon casts out of combat. He opens with Generic Raid Boss
+Immunity plus Taunt and a turn to 180 degrees as he appears, with the effect
+`thoth_thothamon_spellweaving_base_idleversion` on him from then until the pull. From 1.0 s later he repeats one 8.0 s
+cycle: Soul Channel (4267507) on himself for 6.0 s, a stop and a turn on the spot 1.0 s after it, and 1.0 s more. The
+turns go 90, 270 and 0 degrees, over and over. The captures hold 2,901 whole channels; in one sighting of 27 he turned to
+180 every time instead. A pull ends the effect and aborts the channel in flight (16 of 17 pulls; the other fell between
+two channels) before his fight begins, and a wipe starts him over from the opener. Someone arriving part way sees him
+facing the way he last turned. [V3: ThothAmonIdleTests.ACycle_GoesOutAsRetailSentIt]
+
 **Lines.** Nine of these bosses speak. Their script record has no `Use3DVoice` parameter, on all 15,499 captured lines of
 these raids, where the Chamber's has it (`BossVoice.StockphraseBare`).
 
@@ -455,9 +464,8 @@ Not scripted, because the captures do not settle it:
 - **Adds** with no fixed spot or start: Kyllikki's Minions, Yakhmar's Wyrmlings, the Living Firestorms, the Singing Swords,
   the Cambions, the Harbingers, Excorant's Gargoyles, General Sheng's Pikemen and Warfists, and Thoth-Amon's Obliterator,
   Overlord, Havoc and Acheronian Souls.
-- **Thoth-Amon before the pull**: he channels Soul Channel on himself about every 8 s while he waits, and a creature casts
-  nothing out of combat here. King Conan's door (`thoth_conan_door`), which opens about 1 s after he arrives and shuts
-  5.8 s later, stays shut.
+- **King Conan's door** (`thoth_conan_door`), which opens about 1 s after he arrives and shuts 5.8 s later, stays shut.
+- **The immunity's buff on Thoth-Amon** as he appears and at the pull: the cast goes out, its buff record does not.
 - **Aborts** that carry a reason code. [V0: cast abort reasons] The Incinerate, Mark of Acheron and Holy
   Vulnerability aborts were captured in that form only, so theirs are not held to a record.
 - **Whole bosses** with no complete fight captured from the pull: Nadjen (22368) and Kothar-Wa (9672).

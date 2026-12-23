@@ -178,6 +178,24 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack ThothAmonImmunityAndTaunt = new(52738, 4189186, 0f, 1, 0)
 			{ OnSelf = true, Damage = 0, MaxCasts = 1 };
 
+		/// <summary>Thoth-Amon's Soul Channel, on himself while he waits for a fight: 6.0 s, on 2,901 captured casts; a pull calls it off.</summary>
+		public static readonly CreatureCastAttack ThothAmonSoulChannel = new(177217, 4267507, 0f, 600, 0) { OnSelf = true, Damage = 0 };
+
+		/// <summary>Thoth-Amon's Generic Raid Boss Immunity plus Taunt as he appears, on another animation than the pull's, in 12 of 12 captured respawns.</summary>
+		public static readonly CreatureCastAttack ThothAmonIdleImmunityAndTaunt = new(177217, 4189186, 0f, 1, 0) { OnSelf = true, Damage = 0, MaxCasts = 1 };
+
+		/// <summary>
+		///     Thoth-Amon's wait: his immunity as he appears, the first Soul Channel 1.0 s later, and from then on a channel,
+		///     a turn 1.0 s after it and the next channel 1.0 s after that, 8.0 s in all.
+		/// </summary>
+		/// <remarks>
+		///     He turns to 90, 270 and 0 degrees in that order, starting over each life, in 26 of the 27 sightings that show him
+		///     turn; in the other he turned to 180 every time. The rotations are the captured floats.
+		/// </remarks>
+		public static readonly IdleRoutine ThothAmonWait = new(ThothAmonIdleImmunityAndTaunt, new Quaternion(-0f, 1f, 0f, 0f), ThothAmonSoulChannel, 1.0, 1.0, 1.0,
+			[new Quaternion(0f, 0.7071918f, 0f, 0.7070218f), new Quaternion(0f, -0.7071918f, 0f, 0.7070217f), new Quaternion(0f, -0.0008564426f, 0f, 0.99999964f)],
+			"thoth_thothamon_spellweaving_base_idleversion", 35);
+
 		/// <summary>Thoth-Amon's Set, at the target: 0.1 s in, then every 47.2 s until 74.9% health, in 17 of 17 captured fights.</summary>
 		public static readonly CreatureCastAttack ThothAmonSet = new(52738, 4285939, 150f, 500, 41)
 			{ Damage = 0, IntervalSeconds = 47.2, FirstSeconds = 0.1 };
@@ -235,7 +253,7 @@ namespace Faolan.GameServer.World
 			KeeperGlacier, KeeperGlacier2, KeeperAnimateArtifact, FavoredSpiritualAttunement, FavoredHalo, FavoredHolyArc, FavoredSmite, HollowKnightSingingSword,
 			HollowKnightShatter, HollowKnightTarget, HollowKnightDemolish, SlaveOfDemonicSweep, SlaveOfRage, PhylacteryUnholyRetribution, PhylacterySoulFlay, ThothAmonImmunityAndTaunt, ThothAmonSet,
 			ThothAmonLaterSet, ThothAmonEtherealLash, ThothAmonSacrilege, ThothAmonLaterSacrilege, ThothAmonBegone, ThothAmonAegis, ThothAmonMarkOfAcheron, ThothAmonPrecognitionOfDoom,
-			ThothAmonShadowSurge, ThothAmonShadowSurge2, HavocBlastWave
+			ThothAmonShadowSurge, ThothAmonShadowSurge2, ThothAmonSoulChannel, ThothAmonIdleImmunityAndTaunt, HavocBlastWave
 		];
 
 		/// <summary>The kits by template, for <see cref="CreatureKits.For" />.</summary>
@@ -315,6 +333,7 @@ namespace Faolan.GameServer.World
 			// his attacks again, in 8 of the 8 captured fights that got there.
 			[8181] = new(false, true, 0, [ThothAmonImmunityAndTaunt, ThothAmonSet, ThothAmonEtherealLash, ThothAmonSacrilege])
 			{
+				Idle = ThothAmonWait,
 				Phases =
 				[
 					new CreatureKitPhase(0, [ThothAmonBegone, ThothAmonAegis, ThothAmonMarkOfAcheron]) { BelowHealthPercent = 74.9 },

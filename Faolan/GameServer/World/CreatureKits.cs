@@ -208,6 +208,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public float? HoldRange { get; init; }
 
+		/// <summary>What it does while it waits for a fight, or null for a creature that only stands or wanders.</summary>
+		public IdleRoutine? Idle { get; init; }
+
 		/// <summary>The raid boss's script - its lines and add waves - or null for every other creature.</summary>
 		public BossScript? Script { get; init; }
 

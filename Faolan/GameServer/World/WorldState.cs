@@ -535,6 +535,7 @@ namespace Faolan.GameServer.World
 					}
 
 					AbortCast(zone, entity); // a cast that had not landed dies with its caster
+					EndIdle(entity);
 
 					// A raid boss's fight ends with its death, and what its death brings comes in.
 					if (entity.BossFight != null)
@@ -940,6 +941,7 @@ namespace Faolan.GameServer.World
 					AbortCast(zone, entity);
 					SetCombat(entity, false); // no target in range: disengage and sheathe
 					entity.ArmAttackCooldown(NpcAttackInterval); // re-aggro should not swing instantly
+					TickIdle(entity, homeDist);
 
 					// A route walker resumes its beat here, and must not be stopped first - EndMove would close its
 					// move stream every idle tick. It keeps one continuous walk instead, so the stop below is
@@ -1174,6 +1176,8 @@ namespace Faolan.GameServer.World
 				if (e.InCombat == inCombat)
 					return;
 
+				if (inCombat)
+					EndIdle(e); // before the aggro goes out, as retail orders the pull
 				e.InCombat = inCombat;
 				e.FacingTargetHandle = null; // a fresh engage, or none: re-bind on the next arrival
 				// Engaging remembers the player it hated, and disengaging hands that player to the exit effect so the
@@ -1302,6 +1306,27 @@ namespace Faolan.GameServer.World
 					effects.Add(new WorldTickEffect(e, e.IsCaster
 						? WorldTickEffectType.NpcCast
 						: WorldTickEffectType.NpcAttack, target));
+			}
+
+			// The idle routine of a creature that has one and stands at its spawn with nobody to fight.
+			void TickIdle(WorldEntity e, float fromHome)
+			{
+				if (e.Kit?.Idle is not { } routine || fromHome > NpcMeleeRange || e.SegmentEnd != null || e.Moving)
+					return;
+
+				(e.Idle ??= new IdleRun()).Advance(routine, e, deltaSeconds);
+				if (e.IdleSteps.Count > 0)
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcIdleSteps));
+			}
+
+			void EndIdle(WorldEntity e)
+			{
+				if (e.Idle is not { } run)
+					return;
+
+				e.Idle = null;
+				e.IdleSteps.Enqueue(run.Interrupt(e));
+				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcIdleSteps));
 			}
 
 			// The first lock on a player: for a creature whose kit has them, its minions - retail spawns the Flesheater's
