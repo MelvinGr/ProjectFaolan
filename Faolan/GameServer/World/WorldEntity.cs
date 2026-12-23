@@ -615,6 +615,12 @@ namespace Faolan.GameServer.World
 		public PendingCast? CastResolved { get; set; }
 
 		/// <summary>
+		///     The casts the tick has made at every player at once (<see cref="CreatureCastAttack.EachPlayer" />), one a
+		///     player, for the effect handler that sends them in the same order.
+		/// </summary>
+		public Queue<PendingCast> InstantCasts { get; } = [];
+
+		/// <summary>
 		///     The finisher a landed mark has the creature owe its target (<see cref="CreatureCastAttack.Execution" />):
 		///     set by the tick as the mark lands, cleared as the finisher strikes or the mark runs out.
 		/// </summary>

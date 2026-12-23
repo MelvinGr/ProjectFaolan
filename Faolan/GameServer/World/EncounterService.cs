@@ -451,6 +451,9 @@ namespace Faolan.GameServer.World
 				case BossStep.Hazard hazard when hazard.Index < script.Hazards.Count:
 					await SpawnBossWave(boss, script.Hazards[hazard.Index], hazard.Ordinal);
 					break;
+				case BossStep.HealthSpawn spawn when spawn.Index < script.HealthSpawns.Count:
+					await SpawnAtHealth(boss, script.HealthSpawns[spawn.Index]);
+					break;
 				case BossStep.Reset:
 					await ClearBossAdds(boss);
 					break;
@@ -601,6 +604,38 @@ namespace Faolan.GameServer.World
 			}
 
 			zone.Add(helper);
+		}
+
+		/// <summary>
+		///     The creature a boss's falling health brings in (<see cref="BossHealthSpawn" />), and the line that greets it. A
+		///     hostile one is handed the player the boss is fighting. It counts among the boss's adds, so a wipe takes it away.
+		/// </summary>
+		internal async Task SpawnAtHealth(WorldEntity boss, BossHealthSpawn spawn)
+		{
+			if (boss.IsDead)
+				return;
+
+			var type = await _database.GetNpcByTemplateId(spawn.TemplateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				_logger.LogWarning("Boss: {Name}'s health calls type {Type}, which has no usable stat core - not spawned.", boss.Name, spawn.TemplateId);
+				return;
+			}
+
+			var zone = _sim.World.ZoneForEntity(boss);
+			var arrival = await BuildFromType(zone, type, health, level, spawn.Position, spawn.Rotation, type.StatCore.Disposition == WorldEntity.DispositionHostile);
+			arrival.WaveOf = boss.Handle;
+			if (arrival.Hostile && boss.AggroTarget is { } target)
+			{
+				arrival.LastAttackerHandle = target.Handle;
+				arrival.LastCombatAt = DateTimeOffset.UtcNow;
+			}
+
+			zone.Add(arrival);
+			_logger.LogInformation("Boss: {Name} at {Percent}% health brings in {Arrival} on map {Map}.", boss.Name, spawn.BelowHealthPercent, type.Name, zone.MapId);
+
+			if (spawn.Herald is { } herald && zone.Entities.FirstOrDefault(e => e.NpcTemplateId == herald.TemplateId && !e.IsDead) is { Kit.Script: { } script } speaker)
+				await SpeakBossLine(speaker, script.Voice, herald.Stockphrase);
 		}
 
 		/// <summary>

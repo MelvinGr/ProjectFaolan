@@ -297,7 +297,8 @@ Berserk; the three lines that close the Zelandra fight and the Envoy's four.
 ## Raid bosses: the remaining raids
 
 The bosses below are scripted from every captured fight of theirs in the shared corpus, one kit file per raid. A cast is
-kept only when its captured fights agree on when it comes: on a clock from the pull, or at a share of the boss's health.
+kept only when its captured fights agree on when it comes: on a clock from the pull, at a share of the boss's health
+(`BelowHealthPercent`, `HealthSteps`, a `CreatureKitPhase`), or a set time after another cast of the same boss (`After`).
 Every row's spell, timing and evidence count is in its kit's doc comment. `RaidEncounterCaptureTests` rebuilds each kept
 cast's begin and complete, its abort where one was captured in the form the server sends, each hit's health record, each
 line and each line's text, and holds them to retail's bytes. [V3: RaidEncounterCaptureTests.EveryCast_GoesOutAsRetailSentIt]
@@ -324,14 +325,14 @@ line and each line's text, and holds them to retail's bytes. [V3: RaidEncounterC
 | Seruah (12023) | Astral Force 25.7 s in, then every 16.6 s |
 | Succubus (11188) | Frostwind 4.8 s in, then every 18.4 s; Charmed 10.6 s in, then every 27.9 s |
 | Shadow Imp Lord (11194) | Overwhelming Darkness as the fight opens, once; Consume Shadows as the fight opens, once |
-| Leviathus (11191) | Punch Drunk 8.8 s in, then every 21.6 s; Ignited 15.3 s in, then every 20.1 s; Shield of the Void 17.0 s in, then every 38.8 s |
-| Athyr-Bast the Shadow Master (8219) | Touch of Fifty Winters 13.2 s in, then every 16.9 s; Frozen 16.4 s in, then every 15.7 s |
+| Leviathus (11191) | Punch Drunk 8.8 s in, then every 21.6 s; Ignited 15.3 s in, then every 20.1 s; Shield of the Void 17.0 s in, then every 38.8 s; Demonic Current at every living player, 8.3 s after each Shield of the Void; Drained Soul at 49.6%, 24.7% and 9.5% health; Flame Torrent right after each Drained Soul |
+| Athyr-Bast the Shadow Master (8219) | Touch of Fifty Winters 13.2 s in, then every 16.9 s; Frozen at 94.9% health, then every 15.7 s |
 
 **Thoth-Amon's Stronghold (3032, 3042)** (`StrongholdKits`)
 
 | boss | casts kept |
 | --- | --- |
-| Arbanus (17206) | Blood Draw 16.0 s in, then every 39.5 s; Unholy Word 33.8 s in, then every 56.4 s |
+| Arbanus (17206) | Blood Draw 16.0 s in, then every 39.5 s; Unholy Word 33.8 s in, then every 56.4 s; Grim Bane 6.9 s after 49.6% health, once |
 | Hathor-Ka (8234) | Consume as the fight opens, then every 69.9 s; Pestilent Bolt as the fight opens, then every 2.5 s; Miasma 7.6 s in, 4 at a time 2.0 s apart, every 70.3 s; Virulent Spark 33.5 s in, then every 69.3 s |
 | Daimone (10167) | Generic Raid Boss Immunity as the fight opens, once; Fury as the fight opens, once; Stagger 2.9 s in, then every 26.2 s |
 | Ixion (10169) | Brilliance as the fight opens, then every 15.5 s; Generic Raid Boss Immunity 3.0 s in, once; Fury 3.0 s in, once |
@@ -340,10 +341,10 @@ line and each line's text, and holds them to retail's bytes. [V3: RaidEncounterC
 | Master Gyas (10165) | Impel at 48.4% health, then every 21.9 s; Generic Raid Boss Immunity 0.2 s in, once; Snare Protection 0.2 s in, once; Whirlwind 8.5 s in, then every 14.2 s; Heedless 38.2 s in, then every 44.2 s; Execute 40.8 s in, then every 43.6 s |
 | The Keeper of Artifacts (8237) | Glacier 1.5 s in, then every 27.9 s; Glacier 1.5 s in, then every 27.9 s; Animate Artifact 40.7 s in, then every 47.1 s |
 | Favored of Louhi (8235) | Spiritual Attunement as the fight opens, once; Halo 0.1 s in, then every 27.2 s; Holy Arc 3.1 s in, then every 23.6 s; Smite 5.6 s in, then every 1.8 s |
-| Hollow Knight (17784) | Singing Sword as the fight opens, once; Shatter at 95.6% health, then every 23.5 s |
+| Hollow Knight (17784) | Singing Sword as the fight opens, once; Target 3.0 s in, then 1.5 s after each Demolish and 4.0 s after each Shatter; Demolish after each Target, once he is within 5 of his target; Shatter 1.5 s after every fifth Demolish |
 | Slave of the Ring (17675) | Demonic Sweep as the fight opens, then every 34.4 s; Rage 28.4 s in, then every 23.6 s |
 | Phylactery (10244) | Unholy Retribution as the fight opens, once; Soul Flay as the fight opens, then every 1.5 s |
-| Thoth-Amon (8181) | Generic Raid Boss Immunity plus Taunt as the fight opens, once; Set 0.1 s in, then every 47.2 s; Sacrilege 7.1 s in, then every 2.0 s; Begone 84.5 s in, once; Aegis 84.5 s in, once; Mark of Acheron at 75.6% health, then every 67.7 s; Raise Corpse 107.7 s in, then every 66.8 s; Generic Raid Boss Immunity at 76.4% health, once; Precognition of Doom at 61.0% health, then every 49.2 s; Shadow Surge at 61.0% health, then every 49.2 s; Shadow Surge at 61.0% health, then every 49.2 s |
+| Thoth-Amon (8181) | Generic Raid Boss Immunity plus Taunt as the fight opens, once; Set 0.1 s in, then every 47.2 s; Ethereal Lash 5.0 s after each Set, then every 14.1 s; Sacrilege 7.1 s in, then every 2.0 s. From 74.9% health, in place of those: Begone and Aegis, once; Mark of Acheron 0.1 s later, then every 67.7 s. From 61.0% health, in place of those: Precognition of Doom 11.0 s later, then every 49.2 s; Shadow Surge 3.0 s and 8.0 s after each Precognition; Set from 19.1 s and Sacrilege from 26.1 s, as before, and Ethereal Lash after each Set |
 | Havoc (18135) | Blast Wave as the fight opens, then every 12.0 s |
 
 **The Jade Citadel courtyard (6420)** (`JadeCitadelKits`)
@@ -396,7 +397,15 @@ share of health the first left off at (`BossScript.NextForm`). Chatha's comes fr
 12.1 s. The Shadow Imp Lord's Shadow Imps come every 3.1 s at one of six spots, Kyllikki's four Spellguards from 62.2 s.
 The Specter of Leviathus appears 4.9 s after Leviathus dies.
 
-**Lines.** Seven of these bosses speak. Their script record has no `Use3DVoice` parameter, on all 15,499 captured lines of
+**Arrivals at a boss's health** (`BossScript.HealthSpawns`). Each comes once a fight, on the disposition its type states,
+and a wipe takes it away; none is loaded as a placement.
+
+| boss | health | who | captured |
+| --- | --- | --- | --- |
+| Kharon (10168) | 50.1% | Ixion (10169), greeted by Daimone if she is alive in the room | 6 of the 6 fights that got there |
+| Thoth-Amon (8181) | 61.0% | King Conan (17679), no enemy of the players; the Slave of the Ring (17675) 7.0 s later | 8 of the 8 fights that got there |
+
+**Lines.** Nine of these bosses speak. Their script record has no `Use3DVoice` parameter, on all 15,499 captured lines of
 these raids, where the Chamber's has it (`BossVoice.StockphraseBare`).
 
 | boss | line | when |
@@ -404,6 +413,8 @@ these raids, where the Chamber's has it (`BossVoice.StockphraseBare`).
 | Arbanus (17206) | 1, 2 | on the pull; by 49.6% health (41.5 to 49.6 in five fights) |
 | Hathor-Ka (8234) | 1, 2 | on the pull; as she dies |
 | Kharon (10168) | 3 | 2.5 s in |
+| Daimone (10167) | 1 | as Ixion arrives |
+| Ixion (10169) | 3 | 4.2 s in |
 | The Keeper of Artifacts (8237) | 2 | on the pull |
 | Hollow Knight (17784) | 1, 3 | on the pull; at 10.1% health |
 | Thoth-Amon (8181) | 15 | on the pull |
@@ -411,13 +422,18 @@ these raids, where the Chamber's has it (`BossVoice.StockphraseBare`).
 
 Not scripted, because the captures do not settle it:
 - **Hits**, where a cast hit fewer players than its radius holds. The cast goes out and does no damage: Gyas's Impel and
-  Execute, the Favored of Louhi's Holy Arc, the Hollow Knight's Shatter, the Phylactery's Soul Flay, Havoc's Blast Wave,
+  Execute, the Favored of Louhi's Holy Arc, the Hollow Knight's Shatter and Demolish (86 hits for 201 casts), the Phylactery's Soul Flay, Havoc's Blast Wave,
   General Sheng's Sky Pierce, Zhu Meng's Crest, Roswalda's area attack, the Disciple's Holy Repulse, and Thoth-Amon's
   Shadow Surge 4285905.
-- **Casts** that came at a different time in each fight, among them Final Blow, Soul Collect, Ethereal Lash, Bore,
-  Tempest, Demolish, Frozen Spike, Targetted Strikes, Unnatural Atrophy, and Leviathus's Drained Soul, Flame Torrent,
-  Demonic Current and Test of Faith.
-- **Lines** whose moment varies: Hathor-Ka's 3 (on 8 of 16 Virulent Sparks), Daimone's 1, Ixion's 3, Thoth-Amon's 14 and
+- **Casts** that neither a clock, the boss's health nor another of its casts places, among them Final Blow, Soul Collect,
+  Bore, Tempest, Frozen Spike, Targetted Strikes, Unnatural Atrophy, and Leviathus's Flame Wave and Test of Faith;
+  Arbanus's later Grim Banes; Thoth-Amon's Raise Corpse (13 to 31 s after Begone) and his second Generic Raid Boss
+  Immunity (191 to 227 s after it); and the Hollow Knight's Human Prey, which comes 1.0 s after Shatter as one of two
+  spells.
+- **Unleash the Ring** (4256386), 2.0 s after King Conan arrives: its record names no target, and no complete was captured.
+- **Uneven rounds.** Six of the Hollow Knight's 42 Shatters came after fewer than five Demolishes, and 44 of his 205
+  Targets switched player; ours shatters after every fifth and keeps its target.
+- **Lines** whose moment varies: Hathor-Ka's 3 (on 8 of 16 Virulent Sparks), Thoth-Amon's 14 and
   17, General Sheng's 2, 3, 4, 5 and 8, the Whisperer's (22685) 1 and 2, and the Favored of Louhi's, who opens on 2 in
   four fights and on 1 in the fifth.
 - **Adds** with no fixed spot or start: Kyllikki's Minions, Yakhmar's Wyrmlings, the Living Firestorms, the Singing Swords,
@@ -427,7 +443,7 @@ Not scripted, because the captures do not settle it:
   Vulnerability aborts were captured in that form only, so theirs are not held to a record.
 - **Whole bosses** with no complete fight captured from the pull: Nadjen (22368) and Kothar-Wa (9672).
 
-Nothing spawns Thoth-Amon (8181), the Slave of the Ring (17675), Havoc (18135), the Mind Flayer (22689), Excorant's Gargoyle
+Nothing spawns Thoth-Amon (8181), and so neither King Conan nor the Slave of the Ring, Havoc (18135), the Mind Flayer (22689), Excorant's Gargoyle
 (11181) or General Sheng's Pikeman, Warfist and Archer (18426, 18428, 18430) yet: they have a kit but no placement in the
 game data. A second form that outlives a wipe stays in the
 room: retail's reset of one was not captured.

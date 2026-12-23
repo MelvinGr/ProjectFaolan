@@ -51,6 +51,9 @@ namespace Faolan.GameServer.World
 		/// <summary>The lines it speaks once each as its health falls, the highest health first.</summary>
 		public IReadOnlyList<BossHealthLine> HealthLines { get; init; } = [];
 
+		/// <summary>The creatures its falling health brings into the room, once each a fight.</summary>
+		public IReadOnlyList<BossHealthSpawn> HealthSpawns { get; init; } = [];
+
 		/// <summary>The line it speaks as it dies, or null.</summary>
 		public byte? DeathLine { get; init; }
 
@@ -156,6 +159,24 @@ namespace Faolan.GameServer.World
 	public sealed record BossHealthLine(byte Stockphrase, double BelowHealthPercent);
 
 	/// <summary>
+	///     A creature that comes into the room once, when the boss is down to <paramref name="BelowHealthPercent" /> of its
+	///     health: another boss of the same fight, or someone who takes a hand in it. A wipe takes it away again.
+	/// </summary>
+	/// <param name="TemplateId">Its type; it keeps the disposition its type states.</param>
+	/// <param name="Position">Where it appears.</param>
+	/// <param name="Rotation">How it stands.</param>
+	/// <param name="BelowHealthPercent">The highest health the captured fights show it come in at.</param>
+	/// <param name="DelaySeconds">From that health to its arrival.</param>
+	public sealed record BossHealthSpawn(uint TemplateId, Vector3 Position, Quaternion Rotation, double BelowHealthPercent, double DelaySeconds = 0)
+	{
+		/// <summary>The line another creature of the room speaks as it arrives, or null.</summary>
+		public BossHerald? Herald { get; init; }
+	}
+
+	/// <summary>A line <paramref name="Stockphrase" /> spoken by the living creature of type <paramref name="TemplateId" /> in the room, if there is one.</summary>
+	public sealed record BossHerald(uint TemplateId, byte Stockphrase);
+
+	/// <summary>
 	///     Adds that come in on the fight's clock: the first wave <paramref name="FirstSeconds" /> into it, then one every
 	///     <paramref name="IntervalSeconds" />.
 	/// </summary>
@@ -218,6 +239,9 @@ namespace Faolan.GameServer.World
 		/// <summary>Bring in the wave with this ordinal (0 for the first).</summary>
 		public sealed record Wave(int Ordinal) : BossStep;
 
+		/// <summary>Bring in the script's health spawn <paramref name="Index" /> (<see cref="BossScript.HealthSpawns" />).</summary>
+		public sealed record HealthSpawn(int Index) : BossStep;
+
 		/// <summary>The fight is over with the boss alive: take its adds away.</summary>
 		public sealed record Reset : BossStep;
 
@@ -250,11 +274,47 @@ namespace Faolan.GameServer.World
 		/// <summary>How many of the script's health lines have been spoken.</summary>
 		public int HealthLinesSpoken { get; set; }
 
+		/// <summary>Seconds left before each health spawn whose health has been reached, by its index; below zero once it has come.</summary>
+		public Dictionary<int, double> HealthSpawnDelays { get; } = [];
+
 		/// <summary>How many waves have come in.</summary>
 		public int WavesSent { get; set; }
 
 		/// <summary>How many waves of each of the script's hazards have come in, by its index.</summary>
 		public Dictionary<int, int> HazardsSent { get; } = [];
+
+		/// <summary>
+		///     Queues what the boss's health, now at <paramref name="healthPercent" />, brings about: its health lines and its
+		///     health spawns, each once a fight.
+		/// </summary>
+		public void AdvanceHealth(BossScript script, double healthPercent, double deltaSeconds, Queue<BossStep> pending)
+		{
+			while (HealthLinesSpoken < script.HealthLines.Count && healthPercent <= script.HealthLines[HealthLinesSpoken].BelowHealthPercent)
+				pending.Enqueue(new BossStep.Speak(script.HealthLines[HealthLinesSpoken++].Stockphrase));
+
+			for (var i = 0; i < script.HealthSpawns.Count; i++)
+			{
+				if (HealthSpawnDelays.TryGetValue(i, out var left))
+				{
+					if (left < 0)
+						continue;
+
+					left -= deltaSeconds;
+				}
+				else if (healthPercent <= script.HealthSpawns[i].BelowHealthPercent)
+					left = script.HealthSpawns[i].DelaySeconds;
+				else
+					continue;
+
+				if (left <= 0)
+				{
+					pending.Enqueue(new BossStep.HealthSpawn(i));
+					left = -1;
+				}
+
+				HealthSpawnDelays[i] = left;
+			}
+		}
 
 		/// <summary>Advances the clock and queues every line and wave now due onto <paramref name="pending" />.</summary>
 		public void Advance(BossScript script, double deltaSeconds, Queue<BossStep> pending)

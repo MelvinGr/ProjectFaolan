@@ -255,6 +255,20 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     One of the casts a creature makes at every player at once (<see cref="CreatureCastAttack.EachPlayer" />): its
+		///     begin, its complete and its hit, before the next player's.
+		/// </summary>
+		public async Task CastAtOnce(WorldEntity npc, WorldEntity target, PendingCast cast, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.IsDead)
+				return;
+
+			await SendCastPhase(npc, target, nearby, cast, NpcCastPhase.Begin);
+			await SendCastPhase(npc, target, nearby, cast, NpcCastPhase.Complete);
+			await LandCastHit(npc, target, cast.Cast, nearby);
+		}
+
+		/// <summary>
 		///     A mark landing (<see cref="CreatureCastAttack.Execution" />): its debuff from the caster on its target, and
 		///     the finisher's swing beginning at once, carrying the hit the strike will land. No health record goes out
 		///     for the mark; the world tick has the caster strike once it is on its target.

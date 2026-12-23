@@ -802,8 +802,7 @@ namespace Faolan.GameServer.World
 				if (entity is { BossFight: { } fight, Kit.Script: { } script })
 				{
 					fight.Advance(script, deltaSeconds, entity.BossSteps);
-					while (fight.HealthLinesSpoken < script.HealthLines.Count && HealthPercent(entity) <= script.HealthLines[fight.HealthLinesSpoken].BelowHealthPercent)
-						entity.BossSteps.Enqueue(new BossStep.Speak(script.HealthLines[fight.HealthLinesSpoken++].Stockphrase));
+					fight.AdvanceHealth(script, HealthPercent(entity), deltaSeconds, entity.BossSteps);
 
 					if (script.NextForm is { } form && !fight.FormChanged && HealthPercent(entity) <= form.BelowHealthPercent)
 					{
@@ -1196,7 +1195,7 @@ namespace Faolan.GameServer.World
 				if (inCombat && e.Kit is { } kit)
 				{
 					foreach (var cast in kit.Casts)
-						e.CastCooldowns.TryAdd(cast, cast.FirstSeconds);
+						e.CastCooldowns.TryAdd(cast, cast.OpeningCooldown);
 					if (kit.Aura is { } aura && e.DespawnAt == null)
 						e.AuraCooldown = aura.FirstSeconds;
 				}
@@ -1367,11 +1366,11 @@ namespace Faolan.GameServer.World
 				}
 
 				// A boss's fight moving it on to a later cast set: a cast new to the set opens on its own clock.
-				if (kit.PhaseAt(e.BossFight?.Seconds ?? 0) is var phase && phase > e.KitPhase)
+				if (kit.PhaseAt(e.BossFight?.Seconds ?? 0, HealthPercent(e)) is var phase && phase > e.KitPhase)
 				{
 					e.KitPhase = phase;
 					foreach (var cast in kit.CastsIn(phase).Except(kit.CastsIn(phase - 1)))
-						e.CastCooldowns[cast] = cast.FirstSeconds;
+						e.CastCooldowns[cast] = cast.OpeningCooldown;
 				}
 
 				if (e.CastGapRemaining > 0)
@@ -1383,7 +1382,7 @@ namespace Faolan.GameServer.World
 				{
 					var cooldown = e.CastCooldowns.GetValueOrDefault(cast);
 					if (cooldown > 0 || targetDistance > CastReach(cast) || cooldown >= overdue || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast)
-					    || cast.BelowHealthPercent < HealthPercent(e))
+					    || cast.HealthGate(e.CastsMade.GetValueOrDefault(cast)) < HealthPercent(e))
 						continue;
 
 					next = cast;
@@ -1399,6 +1398,21 @@ namespace Faolan.GameServer.World
 				e.CastsMade[next] = made + 1;
 				e.CastCooldowns[next] = next.CooldownAfter(e.CastsMade[next]);
 				e.CastGapRemaining = kit.CastGapSeconds;
+				foreach (var follower in kit.CastsIn(e.KitPhase))
+					if (follower.After.FirstOrDefault(a => a.SpellBaseId == next.SpellBaseId && e.CastsMade[next] % a.Every == 0) is { } after)
+						e.CastCooldowns[follower] = after.Seconds;
+
+				if (next.EachPlayer)
+				{
+					foreach (var player in z.PlayersInRange(e.Position, next.Range).Where(p => p.Vitals is not { IsDead: true }).ToList())
+					{
+						e.InstantCasts.Enqueue(new PendingCast(player.Handle, ++e.AttackSwingCounter, next));
+						effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcInstantCast, player));
+					}
+
+					return true;
+				}
+
 				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, action == next.ActionId ? next : next with { ActionId = action })
 					{ SecondsToLand = next.CastSeconds };
 				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));

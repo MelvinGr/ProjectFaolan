@@ -823,6 +823,15 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
+						case WorldTickEffectType.NpcInstantCast:
+						{
+							// Taken off the queue either way, so a player's cast is never sent as another's.
+							var instant = effect.Entity.InstantCasts.Dequeue();
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.CastAtOnce(effect.Entity, effect.Target!, instant, NearbyPlayers(effect.Entity));
+							break;
+						}
+
 						case WorldTickEffectType.NpcExecutionStrike:
 						{
 							if (NpcAutoAttackEnabled)

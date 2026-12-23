@@ -26,6 +26,10 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack ArbanusUnholyWord = new(52738, 4261484, 150f, 300, 0)
 			{ OnSelf = true, Damage = 0, IntervalSeconds = 56.4, FirstSeconds = 33.8 };
 
+		/// <summary>Arbanus's Grim Bane, at the target: 6.9 s after his line at 49.6% health, in 5 of 5 captured fights. He casts it one to three times more at no steady time, which are left out.</summary>
+		public static readonly CreatureCastAttack ArbanusGrimBane = new(52738, 4189297, 100f, 0, 0)
+			{ Damage = 0, FirstSeconds = 6.9, MaxCasts = 1 };
+
 		/// <summary>Hathor-Ka's Consume: as the fight opens, then every 69.9 s, in 6 of 6 captured fights.</summary>
 		public static readonly CreatureCastAttack HathorKaConsume = new(177217, 4206340, 30f, 0, 0)
 			{ OnSelf = true, Damage = 0, IntervalSeconds = 69.9, FreshActionId = 52738, FreshAfterSeconds = double.MaxValue };
@@ -142,9 +146,17 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack HollowKnightSingingSword = new(52738, 4307888, 150f, 0, 0)
 			{ OnSelf = true, Damage = 0, MaxCasts = 1 };
 
-		/// <summary>Hollow Knight's Shatter: at 95.6% health, then every 23.5 s, in 4 of 4 captured fights.</summary>
+		/// <summary>Hollow Knight's Shatter: 1.5 s after every fifth Demolish, on 36 of 42 captured casts; the other six came after one to four.</summary>
 		public static readonly CreatureCastAttack HollowKnightShatter = new(52738, 4229292, 100f, 100, 0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 23.5, BelowHealthPercent = 95.6 };
+			{ OnSelf = true, Damage = 0, After = [new CastAfter(4229165, 1.5, 5)] };
+
+		/// <summary>Hollow Knight's Target, at the target: 3.0 s in, then 1.5 s after each Demolish and 4.0 s after each Shatter, in 4 of 4 captured fights.</summary>
+		public static readonly CreatureCastAttack HollowKnightTarget = new(52738, 4701577, 500f, 10, 0)
+			{ Damage = 0, FirstSeconds = 3.0, After = [new CastAfter(4229292, 4.0), new CastAfter(4229165, 1.5)] };
+
+		/// <summary>Hollow Knight's Demolish: once after each Target, as soon as he has walked within its 5 of his target, 0.1 to 10 s later, in 4 of 4 captured fights.</summary>
+		public static readonly CreatureCastAttack HollowKnightDemolish = new(52738, 4229165, 5f, 150, 0)
+			{ OnSelf = true, LandsOnTarget = true, Damage = 0, After = [new CastAfter(4701577, 0.1)] };
 
 		/// <summary>Slave of the Ring's Demonic Sweep: as the fight opens, then every 34.4 s, in 8 of 8 captured fights.</summary>
 		public static readonly CreatureCastAttack SlaveOfDemonicSweep = new(66765, 4257329, 3f, 180, 0)
@@ -166,45 +178,49 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack ThothAmonImmunityAndTaunt = new(52738, 4189186, 0f, 1, 0)
 			{ OnSelf = true, Damage = 0, MaxCasts = 1 };
 
-		/// <summary>Thoth-Amon's Set, at the target: 0.1 s in, then every 47.2 s, in 17 of 17 captured fights.</summary>
+		/// <summary>Thoth-Amon's Set, at the target: 0.1 s in, then every 47.2 s until 74.9% health, in 17 of 17 captured fights.</summary>
 		public static readonly CreatureCastAttack ThothAmonSet = new(52738, 4285939, 150f, 500, 41)
 			{ Damage = 0, IntervalSeconds = 47.2, FirstSeconds = 0.1 };
 
-		/// <summary>Thoth-Amon's Sacrilege, at the target: 7.1 s in, then every 2.0 s, in 17 of 17 captured fights. Hits for a median 3,861.</summary>
+		/// <summary>Thoth-Amon's Set once the Slave of the Ring is out: 19.1 s after King Conan arrives, then every 47.2 s, in 8 of 8 captured fights.</summary>
+		public static readonly CreatureCastAttack ThothAmonLaterSet = new(52738, 4285939, 150f, 500, 41)
+			{ Damage = 0, IntervalSeconds = 47.2, FirstSeconds = 19.1 };
+
+		/// <summary>Thoth-Amon's Ethereal Lash, at the target: 5.0 s after each Set, as it completes, then every 14.1 s until the next, on 180 of 180 captured casts.</summary>
+		public static readonly CreatureCastAttack ThothAmonEtherealLash = new(52738, 4281278, 100f, 200, 11)
+			{ Damage = 0, IntervalSeconds = 14.1, After = [new CastAfter(4285939, 5.0)] };
+
+		/// <summary>Thoth-Amon's Sacrilege, at the target: 7.1 s in, then every 2.0 s until 74.9% health, in 17 of 17 captured fights. Hits for a median 3,861.</summary>
 		public static readonly CreatureCastAttack ThothAmonSacrilege = new(52738, 4249845, 350f, 200, 0)
 			{ Damage = 3861, School = DamageSchool.Holy, IntervalSeconds = 2.0, FirstSeconds = 7.1 };
 
-		/// <summary>Thoth-Amon's Begone: 84.5 s in, once, in 17 of 17 captured fights.</summary>
+		/// <summary>Thoth-Amon's Sacrilege once the Slave of the Ring is out: 26.1 s after King Conan arrives, then every 2.0 s, in 6 of 8 captured fights, and from 31 s in the two where he cast Set twice. Hits for a median 3,861.</summary>
+		public static readonly CreatureCastAttack ThothAmonLaterSacrilege = new(52738, 4249845, 350f, 200, 0)
+			{ Damage = 3861, School = DamageSchool.Holy, IntervalSeconds = 2.0, FirstSeconds = 26.1 };
+
+		/// <summary>Thoth-Amon's Begone: at 74.9% health, once, in 15 of 17 captured fights; at 75.6% and 80.4% in the other two.</summary>
 		public static readonly CreatureCastAttack ThothAmonBegone = new(52738, 4248134, 100f, 0, 0)
-			{ OnSelf = true, Damage = 0, FirstSeconds = 84.5, MaxCasts = 1 };
+			{ OnSelf = true, Damage = 0, MaxCasts = 1 };
 
-		/// <summary>Thoth-Amon's Aegis: 84.5 s in, once, in 17 of 17 captured fights.</summary>
+		/// <summary>Thoth-Amon's Aegis: with Begone, once, in 17 of 17 captured fights.</summary>
 		public static readonly CreatureCastAttack ThothAmonAegis = new(52738, 4259407, 100f, 0, 0)
-			{ OnSelf = true, Damage = 0, FirstSeconds = 84.5, MaxCasts = 1 };
+			{ OnSelf = true, Damage = 0, MaxCasts = 1 };
 
-		/// <summary>Thoth-Amon's Mark of Acheron, at the target: at 75.6% health, then every 67.7 s, in 16 of 17 captured fights.</summary>
+		/// <summary>Thoth-Amon's Mark of Acheron, at the target: 0.1 s after Begone, then every 67.7 s until 61.0% health, in 16 of 17 captured fights.</summary>
 		public static readonly CreatureCastAttack ThothAmonMarkOfAcheron = new(52738, 4249140, 100f, 500, 0)
-			{ Damage = 0, IntervalSeconds = 67.7, BelowHealthPercent = 75.6 };
+			{ Damage = 0, IntervalSeconds = 67.7, FirstSeconds = 0.1 };
 
-		/// <summary>Thoth-Amon's Raise Corpse: 107.7 s in, then every 66.8 s, in 17 of 17 captured fights.</summary>
-		public static readonly CreatureCastAttack ThothAmonRaiseCorpse = new(52738, 4254606, 0f, 500, 0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 66.8, FirstSeconds = 107.7 };
-
-		/// <summary>Thoth-Amon's Generic Raid Boss Immunity: at 76.4% health, once, in 14 of 17 captured fights.</summary>
-		public static readonly CreatureCastAttack ThothAmonImmunity = new(52738, 4189187, 0f, 1, 0)
-			{ OnSelf = true, Damage = 0, BelowHealthPercent = 76.4, MaxCasts = 1 };
-
-		/// <summary>Thoth-Amon's Precognition of Doom: at 61.0% health, then every 49.2 s, in 8 of 17 captured fights.</summary>
+		/// <summary>Thoth-Amon's Precognition of Doom: 11.0 s after King Conan arrives, then every 49.2 s, in 8 of 8 captured fights.</summary>
 		public static readonly CreatureCastAttack ThothAmonPrecognitionOfDoom = new(52738, 4307478, 150f, 300, 0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 49.2, BelowHealthPercent = 61.0 };
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 49.2, FirstSeconds = 11.0 };
 
-		/// <summary>Thoth-Amon's Shadow Surge, at the target: at 61.0% health, then every 49.2 s, in 8 of 17 captured fights.</summary>
+		/// <summary>Thoth-Amon's Shadow Surge, at the target: 3.0 s after each Precognition of Doom, on 35 of 35 captured ones.</summary>
 		public static readonly CreatureCastAttack ThothAmonShadowSurge = new(52738, 4285905, 150f, 500, 0)
-			{ Damage = 0, IntervalSeconds = 49.2, BelowHealthPercent = 61.0 };
+			{ Damage = 0, After = [new CastAfter(4307478, 3.0)] };
 
-		/// <summary>Thoth-Amon's Shadow Surge, at the target: at 61.0% health, then every 49.2 s, in 8 of 17 captured fights. Hits for a median 1,543 within 8 (4285623).</summary>
+		/// <summary>Thoth-Amon's Shadow Surge, at the target: 8.0 s after each Precognition of Doom, on 31 of 35 captured ones. Hits for a median 1,543 within 8 (4285623).</summary>
 		public static readonly CreatureCastAttack ThothAmonShadowSurge2 = new(52738, 4285618, 150f, 0, 0)
-			{ Area = 8f, HitSpellId = 4285623, Damage = 1543, School = DamageSchool.Unholy, IntervalSeconds = 49.2, BelowHealthPercent = 61.0 };
+			{ Area = 8f, HitSpellId = 4285623, Damage = 1543, School = DamageSchool.Unholy, After = [new CastAfter(4307478, 8.0)] };
 
 		/// <summary>Havoc's Blast Wave: as the fight opens, then every 12.0 s, in 11 of 11 captured fights.</summary>
 		public static readonly CreatureCastAttack HavocBlastWave = new(66765, 4308757, 10f, 700, 5)
@@ -213,21 +229,22 @@ namespace Faolan.GameServer.World
 		/// <summary>Every cast in this file, for <see cref="CreatureKits.AllCasts" />.</summary>
 		public static readonly CreatureCastAttack[] Casts =
 		[
-			ArbanusBloodDraw, ArbanusUnholyWord, HathorKaConsume, HathorKaPestilentBolt, HathorKaMiasma, HathorKaVirulentSpark, DaimoneImmunity, DaimoneFury,
+			ArbanusBloodDraw, ArbanusUnholyWord, ArbanusGrimBane, HathorKaConsume, HathorKaPestilentBolt, HathorKaMiasma, HathorKaVirulentSpark, DaimoneImmunity, DaimoneFury,
 			DaimoneStagger, IxionBrilliance, IxionImmunity, IxionFury, KharonImmunity, KharonIncinerate, KharonLivingFirestorm, GyasImpel, GyasImmunity,
 			GyasSecondFormImpel, GyasSecondFormImmunity, GyasSecondFormSnareProtection, GyasSecondFormWhirlwind, GyasSecondFormHeedless, GyasSecondFormExecute,
 			KeeperGlacier, KeeperGlacier2, KeeperAnimateArtifact, FavoredSpiritualAttunement, FavoredHalo, FavoredHolyArc, FavoredSmite, HollowKnightSingingSword,
-			HollowKnightShatter, SlaveOfDemonicSweep, SlaveOfRage, PhylacteryUnholyRetribution, PhylacterySoulFlay, ThothAmonImmunityAndTaunt, ThothAmonSet,
-			ThothAmonSacrilege, ThothAmonBegone, ThothAmonAegis, ThothAmonMarkOfAcheron, ThothAmonRaiseCorpse, ThothAmonImmunity, ThothAmonPrecognitionOfDoom,
+			HollowKnightShatter, HollowKnightTarget, HollowKnightDemolish, SlaveOfDemonicSweep, SlaveOfRage, PhylacteryUnholyRetribution, PhylacterySoulFlay, ThothAmonImmunityAndTaunt, ThothAmonSet,
+			ThothAmonLaterSet, ThothAmonEtherealLash, ThothAmonSacrilege, ThothAmonLaterSacrilege, ThothAmonBegone, ThothAmonAegis, ThothAmonMarkOfAcheron, ThothAmonPrecognitionOfDoom,
 			ThothAmonShadowSurge, ThothAmonShadowSurge2, HavocBlastWave
 		];
 
 		/// <summary>The kits by template, for <see cref="CreatureKits.For" />.</summary>
 		public static readonly KeyValuePair<uint, CreatureKit>[] Kits = [.. new Dictionary<uint, CreatureKit>
 		{
-			// Arbanus: melee and 2 casts. He speaks on the pull, and again by 49.6% health in 5 of 5 captured fights.
+			// Arbanus: melee and 3 casts, Grim Bane from 49.6% health. He speaks on the pull, and again by 49.6% health in 5 of 5 captured fights.
 			[17206] = new(false, false, 0, [ArbanusBloodDraw, ArbanusUnholyWord])
 			{
+				Phases = [new CreatureKitPhase(0, [ArbanusBloodDraw, ArbanusUnholyWord, ArbanusGrimBane]) { BelowHealthPercent = 49.6 }],
 				Script = new BossScript(1, []) { Voice = BossVoice.StockphraseBare, HealthLines = [new BossHealthLine(2, 49.6)] }
 			},
 			// Hathor-Ka: no melee, 4 casts. She speaks on the pull and as she dies.
@@ -235,20 +252,25 @@ namespace Faolan.GameServer.World
 			{
 				Script = new BossScript(1, []) { Voice = BossVoice.StockphraseBare, DeathLine = 2 }
 			},
-			// Daimone: melee and 3 casts.
+			// Daimone: melee and 3 casts. He speaks as Ixion arrives (Kharon's script), in 6 of 6 captured fights.
 			[10167] = new(false, false, 0, [DaimoneImmunity, DaimoneFury, DaimoneStagger])
 			{
-				Script = new BossScript(null, [])
+				Script = new BossScript(null, []) { Voice = BossVoice.StockphraseBare }
 			},
-			// Ixion: melee and 3 casts.
+			// Ixion: melee and 3 casts. He speaks 4.3 to 4.6 s after he arrives, 0.2 s of it before his pull, in 6 of 6 captured fights.
 			[10169] = new(false, false, 0, [IxionBrilliance, IxionImmunity, IxionFury])
 			{
-				Script = new BossScript(null, [])
+				Script = new BossScript(null, [new BossLine(3, 4.2)]) { Voice = BossVoice.StockphraseBare }
 			},
-			// Kharon: no melee, 3 casts. Its line comes 2.5 to 2.6 s in, in 7 of 7 captured fights.
+			// Kharon: no melee, 3 casts. Its line comes 2.5 to 2.6 s in, in 7 of 7 captured fights. At 50.1% of
+			// its health Ixion arrives, and Daimone greets him, in 6 of the 6 captured fights that got there.
 			[10168] = new(false, true, 0, [KharonImmunity, KharonIncinerate, KharonLivingFirestorm])
 			{
-				Script = new BossScript(null, [new BossLine(3, 2.5)]) { Voice = BossVoice.StockphraseBare }
+				Script = new BossScript(null, [new BossLine(3, 2.5)])
+				{
+					Voice = BossVoice.StockphraseBare,
+					HealthSpawns = [new BossHealthSpawn(10169, new Vector3(275.4f, 194.88f, 299.59f), new Quaternion(0f, 0.9991f, 0f, -0.0414f), 50.1) { Herald = new BossHerald(10167, 1) }]
+				}
 			},
 			// Master Gyas: melee and 2 casts. At 49.2% health he gives way to his second form (10165).
 			[18114] = new(false, false, 0, [GyasImpel, GyasImmunity])
@@ -270,9 +292,11 @@ namespace Faolan.GameServer.World
 			{
 				Script = new BossScript(null, [])
 			},
-			// Hollow Knight: no melee, 2 casts. It speaks on the pull, and at 9.7 to 10.1% health in 4 of 4 captured fights.
-			[17784] = new(false, true, 0, [HollowKnightSingingSword, HollowKnightShatter])
+			// Hollow Knight: no melee, 4 casts. It marks a target, walks up to it and strikes, over and over, and shatters after
+			// every fifth strike. It speaks on the pull, and at 9.7 to 10.1% health in 4 of 4 captured fights.
+			[17784] = new(false, true, 0, [HollowKnightSingingSword, HollowKnightShatter, HollowKnightTarget, HollowKnightDemolish])
 			{
+				HoldRange = 5f,
 				Script = new BossScript(1, []) { Voice = BossVoice.StockphraseBare, HealthLines = [new BossHealthLine(3, 10.1)] }
 			},
 			// Slave of the Ring: melee and 2 casts.
@@ -285,10 +309,25 @@ namespace Faolan.GameServer.World
 			{
 				Script = new BossScript(null, [])
 			},
-			// Thoth-Amon: no melee, 11 casts. He speaks on the pull.
-			[8181] = new(false, true, 0, [ThothAmonImmunityAndTaunt, ThothAmonSet, ThothAmonSacrilege, ThothAmonBegone, ThothAmonAegis, ThothAmonMarkOfAcheron, ThothAmonRaiseCorpse, ThothAmonImmunity, ThothAmonPrecognitionOfDoom, ThothAmonShadowSurge, ThothAmonShadowSurge2])
+			// Thoth-Amon: no melee, 11 casts in three sets. He speaks on the pull. At 74.9% health he stops attacking and marks
+			// his foes for Acheron; at 61.0% King Conan arrives, the Slave of the Ring 7.0 s after him, and Thoth-Amon takes up
+			// his attacks again, in 8 of the 8 captured fights that got there.
+			[8181] = new(false, true, 0, [ThothAmonImmunityAndTaunt, ThothAmonSet, ThothAmonEtherealLash, ThothAmonSacrilege])
 			{
-				Script = new BossScript(15, []) { Voice = BossVoice.StockphraseBare }
+				Phases =
+				[
+					new CreatureKitPhase(0, [ThothAmonBegone, ThothAmonAegis, ThothAmonMarkOfAcheron]) { BelowHealthPercent = 74.9 },
+					new CreatureKitPhase(0, [ThothAmonPrecognitionOfDoom, ThothAmonShadowSurge, ThothAmonShadowSurge2, ThothAmonLaterSet, ThothAmonEtherealLash, ThothAmonLaterSacrilege]) { BelowHealthPercent = 61.0 }
+				],
+				Script = new BossScript(15, [])
+				{
+					Voice = BossVoice.StockphraseBare,
+					HealthSpawns =
+					[
+						new BossHealthSpawn(17679, new Vector3(152.98f, 289.6f, 349.63f), new Quaternion(0f, 0.0074f, 0f, 1f), 61.0),
+						new BossHealthSpawn(17675, new Vector3(148.36f, 289.6f, 410.86f), new Quaternion(0f, 0.7217f, 0f, 0.6922f), 61.0, 7.0)
+					]
+				}
 			},
 			// Havoc: melee and 1 cast.
 			[18135] = new(false, false, 0, [HavocBlastWave])

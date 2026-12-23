@@ -25,6 +25,7 @@ namespace Faolan.GameServer.World
 		NpcCast, // a caster NPC (Entity) casts a spell at a player (Target); the caller sends ApplySpell and applies damage
 		NpcCastAttackBegin, // a creature (Entity) starts its kit's cast attack at a player (Target): the Magic:Attack begin
 		NpcCastAttackComplete, // ...and the cast lands: the Magic:Attack complete and the damage, naming the ability
+		NpcInstantCast, // one of the casts a creature (Entity) makes at every player at once (Entity.InstantCasts), at this player (Target): its begin, complete and hit together
 		NpcAuraPulse, // a creature's aura (CreatureKit.Aura) lands on the players round it: the health records alone, no cast
 		NpcExecutionStrike, // a creature (Entity) reached the target its mark landed on (Target): the finisher's hit, and the kill it makes
 		NpcExecutionLapsed, // ...or the mark ran out, or its target died or left, before the finisher struck: the mark's end, no hit

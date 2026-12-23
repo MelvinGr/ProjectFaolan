@@ -109,13 +109,25 @@ namespace Faolan.GameServer.World
 		public static readonly CreatureCastAttack LeviathusShieldOfTheVoid = new(66765, 3968328, 17f, 0, 0)
 			{ OnSelf = true, Damage = 0, IntervalSeconds = 38.8, FirstSeconds = 17.0 };
 
+		/// <summary>Leviathus's Demonic Current, at every player at once: 8.3 s after each Shield of the Void, on 36 of 36 captured ones. Hits for a median 4,703.</summary>
+		public static readonly CreatureCastAttack LeviathusDemonicCurrent = new(68733, 873732, 100f, 0, 0)
+			{ EachPlayer = true, Damage = 4703, School = DamageSchool.Electrical, After = [new CastAfter(3968328, 8.3)] };
+
+		/// <summary>Leviathus's Drained Soul, at the target: at 49.6%, 24.7% and 9.5% health, in 3 of 3 captured fights.</summary>
+		public static readonly CreatureCastAttack LeviathusDrainedSoul = new(66765, 3963901, 100f, 0, 0)
+			{ Damage = 0, HealthSteps = [49.6, 24.7, 9.5], MaxCasts = 3 };
+
+		/// <summary>Leviathus's Flame Torrent, at the target: right after each Drained Soul, in 3 of 3 captured fights. Hits for a median 5,450.</summary>
+		public static readonly CreatureCastAttack LeviathusFlameTorrent = new(66765, 3963904, 100f, 300, 0)
+			{ Damage = 5450, School = DamageSchool.Fire, After = [new CastAfter(3963901, 0)], MaxCasts = 3 };
+
 		/// <summary>Athyr-Bast the Shadow Master's Touch of Fifty Winters, at the target: 13.2 s in, then every 16.9 s, in 3 of 3 captured fights. Hits for a median 1,724.</summary>
 		public static readonly CreatureCastAttack AthyrBastTouchOfFiftyWinters = new(52738, 813139, 10f, 0, 0)
 			{ Damage = 1724, School = DamageSchool.Cold, IntervalSeconds = 16.9, FirstSeconds = 13.2 };
 
-		/// <summary>Athyr-Bast the Shadow Master's Frozen: 16.4 s in, then every 15.7 s, in 3 of 3 captured fights.</summary>
+		/// <summary>Athyr-Bast the Shadow Master's Frozen: at 94.9% health, then every 15.7 s, in 3 of 3 captured fights.</summary>
 		public static readonly CreatureCastAttack AthyrBastFrozen = new(52738, 813137, 10f, 0, 0)
-			{ OnSelf = true, Damage = 0, IntervalSeconds = 15.7, FirstSeconds = 16.4 };
+			{ OnSelf = true, Damage = 0, IntervalSeconds = 15.7, BelowHealthPercent = 94.9 };
 
 		/// <summary>Every cast in this file, for <see cref="CreatureKits.AllCasts" />.</summary>
 		public static readonly CreatureCastAttack[] Casts =
@@ -123,7 +135,8 @@ namespace Faolan.GameServer.World
 			SabaziosToxicFrailty, YaremkaEatSoul, YaremkaPowerSmash, YaremkaPacify, BloodFusedBlackRingGargoyleBleedingWoundProc,
 			BloodFusedBlackRingGargoyleForgotten, BloodFusedBlackRingGargoylePBAOEFear, ExcorantImmunityShield, DemonLordChathaInferno, DemonLordChathaPowerSmash,
 			DemonLordChathaSavageToss, ChathaCommanderLastingBurn, SeruahAstralForce, SuccubusFrostwind, SuccubusCharmed, ShadowImpLordOverwhelmingDarkness,
-			ShadowImpLordConsumeShadows, LeviathusPunchDrunk, LeviathusIgnited, LeviathusShieldOfTheVoid, AthyrBastTouchOfFiftyWinters, AthyrBastFrozen
+			ShadowImpLordConsumeShadows, LeviathusPunchDrunk, LeviathusIgnited, LeviathusShieldOfTheVoid, LeviathusDemonicCurrent, LeviathusDrainedSoul, LeviathusFlameTorrent,
+			AthyrBastTouchOfFiftyWinters, AthyrBastFrozen
 		];
 
 		/// <summary>The kits by template, for <see cref="CreatureKits.For" />.</summary>
@@ -182,8 +195,8 @@ namespace Faolan.GameServer.World
 			{
 				Script = new BossScript(null, [], new BossWave([11193], ImpSpots, false, 3.8, 3.1) { RandomSpot = true })
 			},
-			// Leviathus: melee and 3 casts. His death brings in the Specter of Leviathus 4.9 s later.
-			[11191] = new(false, false, 0, [LeviathusPunchDrunk, LeviathusIgnited, LeviathusShieldOfTheVoid])
+			// Leviathus: melee and 6 casts. His death brings in the Specter of Leviathus 4.9 s later.
+			[11191] = new(false, false, 0, [LeviathusPunchDrunk, LeviathusIgnited, LeviathusShieldOfTheVoid, LeviathusDemonicCurrent, LeviathusDrainedSoul, LeviathusFlameTorrent])
 			{
 				Script = new BossScript(null, [], DeathSpawns: [new BossDeathSpawn(12241, new Vector3(585.88f, 142.32f, 368.15f), new Quaternion(0f, 0.7071f, 0f, -0.7071f), 4.9)])
 			},

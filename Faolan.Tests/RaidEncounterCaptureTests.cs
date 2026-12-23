@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Reflection;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
+using Faolan.Core.Database.Repositories;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Dialogue;
@@ -13,6 +14,7 @@ using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Faolan.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Faolan.Tests
@@ -199,10 +201,6 @@ namespace Faolan.Tests
 			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonAegis), NpcCastPhase.Complete, 0x3B3E1u, 0x3B3E1u, 73u, false, "642cd3d60000c3500003b3e1000a000000040000001408829c03184928183000520808d0860310e1e70e0000002d0040fe4f0100000000000000000000000001" }, // Thoth-Amon's Stronghold: Upper Floor, frame 17291
 			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonMarkOfAcheron), NpcCastPhase.Begin, 0x3B3E1u, 0x12CA004u, 74u, false, "642cd3d60000c3500003b3e10004000000040000001808829c03184a28183000520908d086031084c0b20960f4030000002d0040d634010000000000000000000001f400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 17303
 			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonMarkOfAcheron), NpcCastPhase.Complete, 0x3B3E1u, 0x12CA004u, 74u, false, "642cd3d60000c3500003b3e1000a000000040000001808829c03184a28183000520908d086031084c0b20960f4030000002d0040d634010000000000000000000001f401" }, // Thoth-Amon's Stronghold: Upper Floor, frame 17773
-			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonRaiseCorpse), NpcCastPhase.Begin, 0x3B3E1u, 0x3B3E1u, 90u, false, "642cd3d60000c3500003b3e10004000000040000001708829c03185a28183000520808d0860310e1e70e60f4030000002d0040eb8e010000000000000000000001f400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 19331
-			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonRaiseCorpse), NpcCastPhase.Complete, 0x3B3E1u, 0x3B3E1u, 90u, false, "642cd3d60000c3500003b3e1000a000000040000001708829c03185a28183000520808d0860310e1e70e60f4030000002d0040eb8e010000000000000000000001f401" }, // Thoth-Amon's Stronghold: Upper Floor, frame 19721
-			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonImmunity), NpcCastPhase.Begin, 0x3B3E1u, 0x3B3E1u, 250u, false, "642cd3d60000c3500003b3e10004000000040000001708829c0318fa0128183000520808d0860310e1e70e60010000002d003fec030100000000000000000000000100" }, // Thoth-Amon's Stronghold: Upper Floor, frame 46222
-			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonImmunity), NpcCastPhase.Complete, 0x3B3E1u, 0x3B3E1u, 250u, false, "642cd3d60000c3500003b3e1000a000000040000001708829c0318fa0128183000520808d0860310e1e70e60010000002d003fec030100000000000000000000000101" }, // Thoth-Amon's Stronghold: Upper Floor, frame 46225
 			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonPrecognitionOfDoom), NpcCastPhase.Begin, 0x3B4A0u, 0x3B4A0u, 356u, false, "642cd3d60000c3500003b4a00004000000040000001808829c0318e40228183000520808d0860310a0e90e60ac020000002d0041ba160100000000000000000000012c00" }, // Thoth-Amon's Stronghold: Upper Floor, frame 121037
 			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonPrecognitionOfDoom), NpcCastPhase.Complete, 0x3B4A0u, 0x3B4A0u, 356u, false, "642cd3d60000c3500003b4a0000a000000040000001808829c0318e40228183000520808d0860310a0e90e60ac020000002d0041ba160100000000000000000000012c01" }, // Thoth-Amon's Stronghold: Upper Floor, frame 121497
 			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonShadowSurge), NpcCastPhase.Begin, 0x3B4A0u, 0x105B4DFu, 357u, false, "642cd3d60000c3500003b4a00004000000040000001908829c0318e50228183000520908d0860310dfe9960860f4030000002d004165d1010000000000000000000001f400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 121506
@@ -338,6 +336,26 @@ namespace Faolan.Tests
 			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.ThutShotanLightningStorm), NpcCastPhase.Begin, 0xEBA0u, 0x131829Cu, 9u, false, "642cd3d60000c3500000eba00004000000040000001808829c03180928183000520908d08603109c85c60960ac020000002d004c2b2f0100000000000000000000012c00" }, // Khemi Night, frame 7491
 			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.ThutShotanLightningStorm), NpcCastPhase.Complete, 0xEBA0u, 0x131829Cu, 9u, false, "642cd3d60000c3500000eba0000a000000040000001808829c03180928183000520908d08603109c85c60960ac020000002d004c2b2f0100000000000000000000012c01" }, // Khemi Night, frame 7611
 			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.ThutShotanLightningStorm), NpcCastPhase.Abort, 0x17FCDu, 0x131B54Fu, 10u, false, "642cd3d60000c35000017fcd0007000000040000001808829c03180a28183000520908d0860310cfeac60960ac020000002d004c2b2f0100000000000000000000012c00" }, // Khemi Night, frame 69783
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusDrainedSoul), NpcCastPhase.Begin, 0x21E45u, 0x210EA9Eu, 423u, false, "642cd3d60000c35000021e450004000000040000001608cd890418a70328183000520908d08603109ed5c3100000002d003c7bfd0100000000000000000000000000" }, // Black Ring Citadel, frame 298761
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusDrainedSoul), NpcCastPhase.Complete, 0x21E45u, 0x210EA9Eu, 423u, false, "642cd3d60000c35000021e45000a000000040000001608cd890418a70328183000520908d08603109ed5c3100000002d003c7bfd0100000000000000000000000001" }, // Black Ring Citadel, frame 298761
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusFlameTorrent), NpcCastPhase.Begin, 0x21E45u, 0x210EA9Eu, 424u, false, "642cd3d60000c35000021e450004000000040000001908cd890418a80328183000520908d08603109ed5c31060ac020000002d003c7c000100000000000000000000012c00" }, // Black Ring Citadel, frame 298766
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusFlameTorrent), NpcCastPhase.Complete, 0x21E45u, 0x210EA9Eu, 424u, false, "642cd3d60000c35000021e45000a000000040000001908cd890418a80328183000520908d08603109ed5c31060ac020000002d003c7c000100000000000000000000012c01" }, // Black Ring Citadel, frame 299079
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusDemonicCurrent), NpcCastPhase.Begin, 0x21E45u, 0x3AA7681u, 17u, false, "642cd3d60000c35000021e450004000000040000001508fd9804181128183000520908d086031081eda91d0000002d000d55040100000000000000000000000000" }, // Black Ring Citadel, frame 268008
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusDemonicCurrent), NpcCastPhase.Complete, 0x21E45u, 0x3AA7681u, 17u, false, "642cd3d60000c35000021e45000a000000040000001508fd9804181128183000520908d086031081eda91d0000002d000d55040100000000000000000000000001" }, // Black Ring Citadel, frame 268008
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ArbanusGrimBane), NpcCastPhase.Begin, 0x1C3B9u, 0x1314ABEu, 108u, false, "642cd3d60000c3500001c3b90004000000040000001508829c03186c28183000520908d0860310be95c5090000002d003fec710100000000000000000000000000" }, // Thoth-Amon's Stronghold, frame 611449
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ArbanusGrimBane), NpcCastPhase.Complete, 0x1C3B9u, 0x1314ABEu, 108u, false, "642cd3d60000c3500001c3b9000a000000040000001508829c03186c28183000520908d0860310be95c5090000002d003fec710100000000000000000000000001" }, // Thoth-Amon's Stronghold, frame 611449
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonEtherealLash), NpcCastPhase.Begin, 0x3B3E1u, 0x12B19C9u, 36u, false, "642cd3d60000c3500003b3e10004000000040000001808829c03182428183000520908d0860310c9b3ac0960c8010000002d004153be010000000000000000000000c800" }, // Thoth-Amon's Stronghold: Upper Floor, frame 5484
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonEtherealLash), NpcCastPhase.Complete, 0x3B3E1u, 0x12B19C9u, 36u, false, "642cd3d60000c3500003b3e1000a000000040000001808829c03182428183000520908d0860310c9b3ac0960c8010000002d004153be010000000000000000000000c801" }, // Thoth-Amon's Stronghold: Upper Floor, frame 5779
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HollowKnightTarget), NpcCastPhase.Begin, 0x9EFAu, 0x1319094u, 7u, false, "642cd3d60000c35000009efa0004000000040000001708829c03180728183000520908d086031094a1c609600a0000002d0047bd890100000000000000000000000a00" }, // Thoth-Amon's Stronghold: Upper Floor, frame 67741
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HollowKnightTarget), NpcCastPhase.Complete, 0x9EFAu, 0x1319094u, 7u, false, "642cd3d60000c35000009efa000a000000040000001708829c03180728183000520908d086031094a1c609600a0000002d0047bd890100000000000000000000000a01" }, // Thoth-Amon's Stronghold: Upper Floor, frame 67753
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HollowKnightTarget), NpcCastPhase.Abort, 0x1CE57u, 0x1311CC8u, 125u, false, "642cd3d60000c3500001ce570007000000040000001708829c03187d28183000520908d0860310c8b9c409600a0000002d0047bd890100000000000000000000000a00" }, // Thoth-Amon's Stronghold: Upper Floor, frame 202250
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HollowKnightDemolish), NpcCastPhase.Begin, 0x9EFAu, 0x9EFAu, 8u, false, "642cd3d60000c35000009efa0004000000040000001708829c03180828183000520808d0860310fabd026096010000002d0040882d0100000000000000000000009600" }, // Thoth-Amon's Stronghold: Upper Floor, frame 68788
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HollowKnightDemolish), NpcCastPhase.Complete, 0x9EFAu, 0x9EFAu, 8u, false, "642cd3d60000c35000009efa000a000000040000001708829c03180828183000520808d0860310fabd026096010000002d0040882d0100000000000000000000009601" }, // Thoth-Amon's Stronghold: Upper Floor, frame 68899
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HollowKnightDemolish), NpcCastPhase.Abort, 0x36E1Cu, 0x36E1Cu, 78u, false, "642cd3d60000c35000036e1c0007000000040000001708829c03184e28183000520808d08603109cdc0d6096010000002d0040882d0100000000000000000000009600" }, // Thoth-Amon's Stronghold: Upper Floor, frame 411049
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonLaterSet), NpcCastPhase.Begin, 0x3B4A0u, 0x105B4DFu, 359u, false, "642cd3d60000c3500003b4a00004000000040000001908829c0318e70228183000520908d0860310dfe9960860f4030000002d004165f3010000000000000000000001f400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 122566
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonLaterSet), NpcCastPhase.Complete, 0x3B4A0u, 0x105B4DFu, 359u, false, "642cd3d60000c3500003b4a0000a000000040000001908829c0318e70228183000520908d0860310dfe9960860f4030000002d004165f3010000000000000000000001f401" }, // Thoth-Amon's Stronghold: Upper Floor, frame 123429
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonLaterSacrilege), NpcCastPhase.Begin, 0x3B4A0u, 0x12B19C9u, 362u, false, "642cd3d60000c3500003b4a00004000000040000001908829c0318ea0228183000520908d0860310c9b3ac0960c8010000002d0040d8f5010000000000000000000000c800" }, // Thoth-Amon's Stronghold: Upper Floor, frame 124816
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonLaterSacrilege), NpcCastPhase.Complete, 0x3B4A0u, 0x12B19C9u, 362u, false, "642cd3d60000c3500003b4a0000a000000040000001908829c0318ea0228183000520908d0860310c9b3ac0960c8010000002d0040d8f5010000000000000000000000c801" }, // Thoth-Amon's Stronghold: Upper Floor, frame 125178
 		};
 
 		public static TheoryData<Type, string, uint, uint, int, uint, uint, uint, string> HitRecords => new()
@@ -361,6 +379,9 @@ namespace Faolan.Tests
 			{ typeof(FirstSealKits), nameof(FirstSealKits.SerpentManMindFlayerSerpentsFury), 0x13121F9u, 1079308u, -98495, 0x4F838u, 80u, 9200u, "e9f241840000c350013121f9000010780c000023f000000000000000000000001b00000002fffe7f41000000080000c3500004f8380000000100000000004bdc7500000050000000000000000000000000" }, // The First Seal, frame 124417
 			{ typeof(FirstSealKits), nameof(FirstSealKits.SerpentManMindFlayerMindFlay), 0x13121F9u, 1471740u, -46404, 0x4F8D5u, 80u, 0u, "e9f241840000c350013121f900001674fc0000000000000000000000000000001b00000002ffff4abc000000050000c3500004f8d50000000100000000004c206b00000050000000000000000000000000" }, // The First Seal, frame 147603
 			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.BlackRingArchMageStingOfSet), 0x131B54Fu, 262789u, -10004, 0xA317u, 35u, 0u, "e9f241840000c3500131b54f00000402850000000000000000000000000000001b00000002ffffd8ec000000080000c3500000a3170000000100000000004915a100000023000000000000000000000000" }, // Blessed Caves, frame 118400
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonLaterSacrilege), 0x105B4DFu, 740195u, -362214, 0x3BD84u, 80u, 0u, "e9f241840000c3500105b4df00000b4b630000000000000000000000000000001b00000002fffa791a000000060000c3500003bd8400000001000000000040d8f500000050000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 331783
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusDemonicCurrent), 0x3AA7681u, 459156u, -460825, 0x21E45u, 80u, 9200u, "e9f241840000c35003aa76810000070194000023f000000000000000000000001b00000002fff8f7e7000000050000c35000021e450000000100000000000d550400000050000000000000000000000000" }, // Black Ring Citadel, frame 268008
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusFlameTorrent), 0x210EA9Eu, 1002831u, -668370, 0x21E45u, 80u, 0u, "e9f241840000c3500210ea9e00000f4d4f0000000000000000000000000000001b00000002fff5cd2e000000040000c35000021e450000000100000000003c7c0000000050000000000000000000000000" }, // Black Ring Citadel, frame 299079
 		};
 
 		[Theory]
@@ -409,36 +430,347 @@ namespace Faolan.Tests
 
 		public static TheoryData<uint> Bosses => [.. Raids.SelectMany(Kits).Select(k => k.Key)];
 
-		// A fight against each boss, at full health and then at 1%: every cast of its kit begins, none before its time or
-		// above its health, and none more often than retail's count.
+		// A fight against each boss, at full health and then at 1%: every cast of every set of its kit begins, none before
+		// its time or above its health, and none more often than retail's count.
 		[Theory]
 		[MemberData(nameof(Bosses))]
 		public void EveryBoss_CastsItsWholeKit_AndNothingEarly(uint template)
 		{
 			var (world, boss) = Fight(template);
 			var kit = CreatureKits.For(template)!;
-			var begun = new Dictionary<uint, List<double>>();
 			const double low = 200;
-			for (var t = 0.25; t <= 320; t += 0.25)
+			var begun = Begins(world, boss, 320, t => t > low ? 1 : 100);
+
+			for (var phase = 0; phase <= kit.Phases.Count; phase++)
 			{
-				if (t > low)
-					boss.Vitals!.Health = boss.Vitals.MaxHealth / 100;
-				foreach (var effect in world.Tick(0.25).Where(e => e.Type == WorldTickEffectType.NpcCastAttackBegin && e.Entity == boss))
+				var opens = phase == 0 ? 0 : kit.Phases[phase - 1].BelowHealthPercent == null ? kit.Phases[phase - 1].AtSeconds : low;
+				Assert.All(kit.CastsIn(phase), cast =>
 				{
-					var spell = effect.Entity.CastInFlight!.Cast.SpellBaseId;
-					if (!begun.TryGetValue(spell, out var times))
-						begun[spell] = times = [];
-					times.Add(t);
+					// A set the drop to 1% passes over within one tick is not played; its casts have their own tests.
+					if (opens > 0 && phase < kit.Phases.Count)
+						return;
+
+					var times = begun.Where(b => b.Spell == cast.SpellBaseId && b.At > opens).Select(b => b.At).ToList();
+					Assert.True(times.Count > 0, $"{cast.SpellBaseId} never begins");
+					var first = cast.After.Count > 0 && cast.FirstSeconds <= 0 ? 0 : cast.FirstSeconds;
+					var after = cast.HealthGate(0) == null ? opens : low;
+					Assert.True(phase > 0 && kit.CastsIn(phase - 1).Contains(cast) || times[0] >= after + first, $"{cast.SpellBaseId} begins at {times[0]}");
+					if (cast.MaxCasts is { } most)
+						Assert.True(times.Count <= most, $"{cast.SpellBaseId} begins {times.Count} times");
+				});
+			}
+		}
+
+		// Leviathus's pair comes at each of its three thresholds and never between them, Drained Soul first.
+		[Fact]
+		public void Leviathus_DrainsAndBurns_AtHalfAQuarterAndATenth()
+		{
+			var (world, boss) = Fight(11191);
+			double[] health = [100, 50.5, 49, 30, 24, 15, 9, 1];
+			var begun = Begins(world, boss, 160, t => health[Math.Min((int)(t / 20), 7)])
+				.Where(b => b.Spell is 3963901 or 3963904).ToList();
+
+			Assert.Equal([3963901u, 3963904u, 3963901u, 3963904u, 3963901u, 3963904u], begun.Select(b => b.Spell));
+			Assert.Equal([2, 2, 4, 4, 6, 6], begun.Select(b => (int)(b.At / 20)));
+			Assert.All(begun, b => Assert.InRange(b.At % 20, 0, 3));
+		}
+
+		// Demonic Current goes out at every living player at once, each on a counter of its own, 8.3 s after each Shield.
+		[Fact]
+		public void Leviathus_SendsDemonicCurrent_AtEveryLivingPlayer()
+		{
+			var (world, boss) = Fight(11191);
+			var zone = world.ZoneForEntity(boss);
+			zone.Add(new WorldEntity(3, 3032, true, "P3", null!) { Position = new Vector3(60f, 0, 0), Vitals = EntityVitals.FromMax(1000, 0, 1000) });
+			zone.Add(new WorldEntity(4, 3032, true, "P4", null!) { Position = new Vector3(5f, 0, 0), Vitals = EntityVitals.FromMax(1000, 0, 1000) });
+			zone.Add(new WorldEntity(5, 3032, true, "P5", null!) { Position = new Vector3(140f, 0, 0), Vitals = EntityVitals.FromMax(1000, 0, 1000) });
+			zone.TryGet(4, out var dead);
+			dead!.Vitals!.Health = 0;
+
+			var shield = 0.0;
+			var salvos = new List<double>();
+			for (var t = 0.25; t <= 110; t += 0.25)
+			{
+				var effects = world.Tick(0.25).Where(e => e.Entity == boss).ToList();
+				if (effects.Any(e => e.Type == WorldTickEffectType.NpcCastAttackBegin && boss.CastInFlight!.Cast == BlackRingCitadelKits.LeviathusShieldOfTheVoid))
+					shield = t;
+
+				var struck = effects.Where(e => e.Type == WorldTickEffectType.NpcInstantCast).Select(e => e.Target!.Handle).ToList();
+				if (struck.Count == 0)
+					continue;
+
+				Assert.Equal([2u, 3u], struck.Order());
+				Assert.Equal(struck, boss.InstantCasts.Select(c => c.TargetHandle));
+				Assert.Equal(2, boss.InstantCasts.Select(c => c.Counter).Distinct().Count());
+				boss.InstantCasts.Clear();
+				salvos.Add(t - shield);
+			}
+
+			Assert.True(salvos.Count >= 2, $"{salvos.Count} salvos");
+			Assert.All(salvos, s => Assert.InRange(s, 8.3, 9.3));
+		}
+
+		[Fact]
+		public void AthyrBast_Freezes_FromNinetyFivePercent()
+		{
+			var (world, boss) = Fight(8219);
+			var begun = Begins(world, boss, 120, t => t <= 60 ? 95.5 : 94.5).Where(b => b.Spell == 813137).Select(b => b.At).ToList();
+
+			Assert.InRange(begun[0], 60, 62);
+			Assert.InRange(begun[1] - begun[0], 15.7, 17);
+		}
+
+		// Grim Bane follows Arbanus's health line by 6.9 s, however long the fight took to get there.
+		[Theory]
+		[InlineData(40)]
+		[InlineData(150)]
+		public void Arbanus_CastsGrimBane_AfterHisHealthLine(double reached)
+		{
+			var (world, boss) = Fight(17206);
+			var begun = Begins(world, boss, reached + 60, t => t <= reached ? 60 : 49).Where(b => b.Spell == 4189297).ToList();
+
+			// Blood Draw's 7.5 s cast can hold it up.
+			Assert.InRange(Assert.Single(begun).At - reached, 6.9, 15);
+		}
+
+		// The Hollow Knight's round: a Target, a Demolish, and after every fifth Demolish a Shatter before the next Target.
+		[Fact]
+		public void TheHollowKnight_ShattersAfterEveryFifthDemolish()
+		{
+			var (world, boss) = Fight(17784);
+			var begun = Begins(world, boss, 60, _ => 100).Where(b => b.Spell is 4701577 or 4229165 or 4229292).ToList();
+
+			Assert.InRange(begun[0].At, 3.0, 3.5);
+			for (var i = 0; i < begun.Count; i++)
+			{
+				var place = i % 11;
+				Assert.Equal(place == 10 ? 4229292u : place % 2 == 0 ? 4701577u : 4229165u, begun[i].Spell);
+				if (i > 0 && place != 1 && place % 2 == 0)
+					Assert.InRange(begun[i].At - begun[i - 1].At, place == 0 ? 4.0 : 1.5, place == 0 ? 4.5 : 2.0);
+			}
+
+			Assert.True(begun.Count > 22, $"{begun.Count} casts");
+		}
+
+		// He walks up to a target out of his reach before he strikes, and does not strike short of it.
+		[Fact]
+		public void TheHollowKnight_WalksToHisTarget_BeforeDemolish()
+		{
+			var (world, boss) = Fight(17784);
+			world.ZoneForEntity(boss).TryGet(2, out var player);
+			player!.Position = new Vector3(30f, 0, 0);
+			for (var t = 0.25; t <= 60; t += 0.25)
+			{
+				if (!world.Tick(0.25).Any(e => e.Type == WorldTickEffectType.NpcCastAttackBegin && boss.CastInFlight!.Cast == StrongholdKits.HollowKnightDemolish))
+					continue;
+
+				Assert.InRange(WorldState.HorizontalDistance(boss.Position, player.Position), 0, 5);
+				return;
+			}
+
+			Assert.Fail("he never strikes");
+		}
+
+		// Thoth-Amon's three sets: his attacks to 74.9%, Acheron to 61.0%, then the clock King Conan's arrival starts.
+		[Fact]
+		public void ThothAmon_ChangesHisCasts_WithHisHealth()
+		{
+			var (world, boss) = Fight(8181);
+			var begun = Begins(world, boss, 400, t => t <= 90 ? 90 : t <= 250 ? 70 : 60);
+			List<double> Of(uint spell, double from, double to) => begun.Where(b => b.Spell == spell && b.At > from && b.At <= to).Select(b => b.At - from).ToList();
+
+			uint[] attacks = [4285939, 4281278, 4249845]; // Set, Ethereal Lash, Sacrilege
+			Assert.All(attacks, s => Assert.NotEmpty(Of(s, 0, 90)));
+			Assert.All(attacks, s => Assert.Empty(Of(s, 90.25, 250)));
+			Assert.All(attacks, s => Assert.NotEmpty(Of(s, 250, 400)));
+
+			Assert.Equal([4248134u, 4259407u, 4249140u], begun.Where(b => b.At > 90.25 && b.At <= 100).Select(b => b.Spell));
+			Assert.DoesNotContain(begun, b => b.Spell is 4248134 or 4259407 or 4249140 && (b.At <= 90 || b.At > 250.25));
+
+			Assert.InRange(Of(4307478, 250, 400)[0], 11.0, 12.0); // Precognition of Doom
+			Assert.InRange(Of(4285905, 250, 400)[0], 14.0, 15.0); // Shadow Surge
+			Assert.InRange(Of(4285618, 250, 400)[0], 19.0, 20.5); // Shadow Surge, the hit
+			Assert.InRange(Of(4285939, 250, 400)[0], 19.1, 20.5); // Set
+			Assert.InRange(Of(4281278, 250, 400)[0], 24.1, 26.0); // Ethereal Lash
+			Assert.InRange(Of(4249845, 250, 400)[0], 26.1, 28.0); // Sacrilege
+		}
+
+		[Fact]
+		public void EtherealLash_ComesAsSetCompletes_ThenTwiceMore()
+		{
+			var (world, boss) = Fight(8181);
+			var begun = Begins(world, boss, 100, _ => 100);
+			var sets = begun.Where(b => b.Spell == 4285939).Select(b => b.At).ToList();
+			var lashes = begun.Where(b => b.Spell == 4281278).Select(b => b.At).ToList();
+
+			Assert.InRange(sets.Count, 2, 3);
+			var offsets = lashes.Where(l => l > sets[0] && l < sets[1]).Select(l => l - sets[0]).ToList();
+			Assert.Equal(3, offsets.Count);
+			Assert.InRange(offsets[0], 5.0, 5.75);
+			Assert.InRange(offsets[1], 19.1, 21.5);
+			Assert.InRange(offsets[2], 33.2, 37.5);
+		}
+
+		// Who a boss's health brings in, once, at its health and after its delay.
+		[Theory]
+		[InlineData(10168u, 0, 10169u, 50.1, 0.0)] // Kharon: Ixion
+		[InlineData(8181u, 0, 17679u, 61.0, 0.0)] // Thoth-Amon: King Conan
+		[InlineData(8181u, 1, 17675u, 61.0, 7.0)] // Thoth-Amon: the Slave of the Ring
+		public void AHealthSpawn_ComesOnce_AtItsHealth(uint template, int index, uint arrival, double percent, double delay)
+		{
+			var (world, boss) = Fight(template);
+			Assert.Equal(arrival, CreatureKits.For(template)!.Script!.HealthSpawns[index].TemplateId);
+			Assert.Contains(arrival, CreatureKits.SummonedTemplateIds);
+			var step = new BossStep.HealthSpawn(index);
+
+			for (var t = 0.25; t <= 10; t += 0.25)
+			{
+				boss.Vitals!.Health = (uint)(boss.Vitals.MaxHealth * (percent + 0.5) / 100);
+				world.Tick(0.25);
+			}
+
+			Assert.DoesNotContain(step, boss.BossSteps);
+			var came = new List<double>();
+			for (var t = 0.0; t <= 30; t += 0.25)
+			{
+				boss.BossSteps.Clear();
+				boss.Vitals!.Health = (uint)(boss.Vitals.MaxHealth * (percent - 0.5) / 100);
+				world.Tick(0.25);
+				came.AddRange(boss.BossSteps.Where(s => s == step).Select(_ => t));
+			}
+
+			Assert.Equal([delay], came);
+		}
+
+		[Fact]
+		public void Daimone_GreetsIxion()
+		{
+			Assert.Equal(new BossHerald(10167, 1), Assert.Single(CreatureKits.For(10168)!.Script!.HealthSpawns).Herald);
+		}
+
+		[Fact]
+		public void Ixion_SpeaksAfterHeArrives()
+		{
+			var (world, boss) = Fight(10169);
+			var spoken = new List<double>();
+			for (var t = 0.0; t <= 20; t += 0.25)
+			{
+				boss.BossSteps.Clear();
+				world.Tick(0.25);
+				spoken.AddRange(boss.BossSteps.Where(s => s == new BossStep.Speak(3)).Select(_ => t));
+			}
+
+			Assert.InRange(Assert.Single(spoken), 4.2, 4.6);
+		}
+
+		// The spawn a step carries out, on the shipped game data: where it stands, whose side it is on, whom it fights, and
+		// that a wipe takes it away. King Conan comes as no one's enemy; the Slave of the Ring and Ixion come to fight.
+		[Theory]
+		[InlineData(10168u, 0, 10169u, true)]
+		[InlineData(8181u, 0, 17679u, false)]
+		[InlineData(8181u, 1, 17675u, true)]
+		public async Task AHealthSpawn_StandsWhereRetailPutIt_UntilAWipe(uint template, int index, uint arrival, bool hostile)
+		{
+			var (encounters, zone, boss, player) = Room(template);
+			var spawn = CreatureKits.For(template)!.Script!.HealthSpawns[index];
+
+			await encounters.RunBossStep(boss, new BossStep.HealthSpawn(index));
+
+			var came = Assert.Single(zone.Entities, e => e.NpcTemplateId == arrival);
+			Assert.Equal(spawn.Position, came.Position);
+			Assert.Equal(hostile, came.Hostile);
+			Assert.Equal(hostile ? player.Handle : null, came.LastAttackerHandle);
+			Assert.True(came.Vitals!.Health > 1000);
+
+			await encounters.RunBossStep(boss, new BossStep.Reset());
+			Assert.DoesNotContain(zone.Entities, e => e.NpcTemplateId == arrival);
+		}
+
+		// Daimone's greeting goes out as he arrives if she is alive in the room, and nobody speaks it for her if not.
+		[Theory]
+		[InlineData(true, 1)]
+		[InlineData(false, 0)]
+		public async Task IxionsArrival_IsGreeted_OnlyByALivingDaimone(bool alive, int lines)
+		{
+			var (encounters, zone, kharon, player) = Room(10168);
+			var daimone = WorldEntity.ForNpc(900, 3032, Vector3.Zero, Quaternion.Identity, "Daimone", EntityVitals.FromMax(1000, 0, 1000), 10167);
+			if (!alive)
+				daimone.Vitals!.Health = 0;
+			zone.Add(daimone);
+
+			await encounters.RunBossStep(kharon, new BossStep.HealthSpawn(0));
+
+			Assert.Equal(lines, ((RecordingNetworkClient)player.Client!).Sent.Count);
+		}
+
+		// A cast at every player sends each one's begin and complete on that player's own counter, and takes the hit off that
+		// player alone.
+		[Fact]
+		public async Task DemonicCurrent_StrikesEachPlayerForItself()
+		{
+			var parts = TestWorld.Build();
+			var combat = new NpcCombatService(parts.BuffTicks, NullLogger.Instance);
+			var output = new RecordingWorldOutbound();
+			combat.BindOutbound(output);
+			var boss = WorldEntity.ForNpc(1, 3032, Vector3.Zero, Quaternion.Identity, "Leviathus", EntityVitals.FromMax(1000, 0, 1000), 11191);
+			var first = Raider(2);
+			var second = Raider(3);
+			first.Knowledge.Known.Add(1);
+			second.Knowledge.Known.Add(1);
+
+			await combat.CastAtOnce(boss, first, new PendingCast(2, 17, BlackRingCitadelKits.LeviathusDemonicCurrent), [first, second]);
+			Assert.Equal(100_000u - 4703u, first.Vitals!.Health);
+			Assert.Equal(100_000u, second.Vitals!.Health);
+			await combat.CastAtOnce(boss, second, new PendingCast(3, 18, BlackRingCitadelKits.LeviathusDemonicCurrent), [first, second]);
+			Assert.Equal(100_000u - 4703u, second.Vitals!.Health);
+
+			// Each record goes to both players, who have the boss streamed.
+			(uint, uint, uint, uint, NpcCastPhase) Sent(uint target, uint counter, NpcCastPhase phase) => (1u, target, 873732u, counter, phase);
+			Assert.Equal([Sent(2, 17, NpcCastPhase.Begin), Sent(2, 17, NpcCastPhase.Complete), Sent(3, 18, NpcCastPhase.Begin), Sent(3, 18, NpcCastPhase.Complete)],
+				output.CastAttacks.Distinct());
+			Assert.Equal(8, output.CastAttacks.Count);
+		}
+
+		// A boss in a zone with one player it is fighting, and the service that carries out its steps on the shipped data.
+		private static (EncounterService Encounters, Zone Zone, WorldEntity Boss, WorldEntity Player) Room(uint template)
+		{
+			var database = new DatabaseRepository(new TestDb.ContextFactory(TestDb.ReadOnly(TestDb.GameDatabase)));
+			var sim = TestWorld.Simulation(database);
+			var zone = sim.World.ZoneFor(3032);
+			var boss = WorldEntity.ForNpc(1, 3032, Vector3.Zero, Quaternion.Identity, "Boss", EntityVitals.FromMax(1000, 0, 1000), template);
+			var player = Raider(2);
+			zone.Add(boss);
+			zone.Add(player);
+			boss.AggroTarget = player;
+			return (new EncounterService(sim, database, new RuntimeHandleAllocator(), new ComboService(database, NullLogger.Instance), _ => Task.CompletedTask, NullLogger.Instance), zone, boss, player);
+		}
+
+		private static WorldEntity Raider(uint handle)
+		{
+			return new WorldEntity(handle, 3032, true, $"P{handle}", new RecordingNetworkClient(handle))
+			{
+				Position = new Vector3(2f, 0, 0),
+				Vitals = EntityVitals.FromMax(100_000, 0, 100_000)
+			};
+		}
+
+		// Every cast the boss begins over a fight, in order, with its health held at what the caller says for each moment.
+		private static List<(double At, uint Spell)> Begins(WorldState world, WorldEntity boss, double seconds, Func<double, double> healthPercent)
+		{
+			var begun = new List<(double At, uint Spell)>();
+			for (var t = 0.25; t <= seconds; t += 0.25)
+			{
+				boss.Vitals!.Health = (uint)(boss.Vitals.MaxHealth * healthPercent(t) / 100);
+				foreach (var effect in world.Tick(0.25).Where(e => e.Entity == boss))
+				{
+					if (effect.Type == WorldTickEffectType.NpcCastAttackBegin)
+						begun.Add((t, boss.CastInFlight!.Cast.SpellBaseId));
+					else if (effect.Type == WorldTickEffectType.NpcInstantCast)
+						begun.Add((t, boss.InstantCasts.Dequeue().Cast.SpellBaseId));
 				}
 			}
 
-			Assert.All(kit.Casts, cast =>
-			{
-				Assert.True(begun.TryGetValue(cast.SpellBaseId, out var times), $"{cast.SpellBaseId} never begins");
-				Assert.True(times![0] >= (cast.BelowHealthPercent == null ? cast.FirstSeconds : low), $"{cast.SpellBaseId} begins at {times[0]}");
-				if (cast.MaxCasts is { } most)
-					Assert.True(times.Count <= most, $"{cast.SpellBaseId} begins {times.Count} times");
-			});
+			return begun;
 		}
 
 		[Theory]
@@ -475,6 +807,8 @@ namespace Faolan.Tests
 			{ 17784u, 3, 0x114F50Eu, 224796u, "f508f4c10000c3500114f50e00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3232343739363b53746f636b7068726173654e723d330000000000" }, // the Hollow Knight
 			{ 18423u, 9, 0x111F9CBu, 144356u, "f508f4c10000c3500111f9cb00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3134343335363b53746f636b7068726173654e723d390000000000" }, // General Sheng
 			{ 18423u, 11, 0x111F9CBu, 144356u, "f508f4c10000c3500111f9cb00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0028536f75726365436861723d35303030303a3134343335363b53746f636b7068726173654e723d31310000000000" }, // General Sheng
+			{ 10167u, 1, 0x114F50Eu, 106648u, "f508f4c10000c3500114f50e00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3130363634383b53746f636b7068726173654e723d310000000000" }, // Daimone
+			{ 10169u, 3, 0x114F50Eu, 106713u, "f508f4c10000c3500114f50e00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3130363731333b53746f636b7068726173654e723d330000000000" }, // Ixion
 		};
 
 		/// <summary>Retail's answer to each line's text request: the boss's type, the token, the request's thread context, the reply.</summary>
@@ -491,6 +825,8 @@ namespace Faolan.Tests
 			{ 17784u, "{stock_50}", 0x007a306au, "007a306a00633c72656d6f7465666f726d61742069643d2236313532222063617465676f72793d22353030303022206b65793d22704c4b5d304862575838455965434c35724c705022206b6e75626f743d22313031372220203e3c2f72656d6f7465666f726d61743e" }, // the Hollow Knight
 			{ 18423u, "{stock_59}", 0x0024e992u, "0024e99200673c72656d6f7465666f726d61742069643d2238323632222063617465676f72793d22353030303022206b65793d226d636f595f46262333393b67424b6e59767a5f623648236c22206b6e75626f743d22313537372220203e3c2f72656d6f7465666f726d61743e" }, // General Sheng
 			{ 18423u, "{stock_111}", 0x0026503bu, "0026503b006c3c72656d6f7465666f726d61742069643d2238323634222063617465676f72793d22353030303022206b65793d22472d776b2671756f743b6050717567446a2b342a786c262333363b624022206b6e75626f743d22313537372220203e3c2f72656d6f7465666f726d61743e" }, // General Sheng
+			{ 10167u, "{stock_48}", 0x0016a57au, "0016a57a006b3c72656d6f7465666f726d61742069643d2236313733222063617465676f72793d22353030303022206b65793d224454555d55774f253626616d703b47362d262333393b687030285e7522206b6e75626f743d22313032362220203e3c2f72656d6f7465666f726d61743e" }, // Daimone
+			{ 10169u, "{stock_50}", 0x0016d958u, "0016d95800633c72656d6f7465666f726d61742069643d2236313831222063617465676f72793d22353030303022206b65793d226d635f50602d29397530732159497459212a4f5122206b6e75626f743d22313032382220203e3c2f72656d6f7465666f726d61743e" }, // Ixion
 		};
 
 		// Every line goes out in its boss's own voice: these raids' records carry no Use3DVoice, where the Chamber's do.
@@ -615,6 +951,7 @@ namespace Faolan.Tests
 				.Concat(script.Lines.Select(l => l.Stockphrase))
 				.Concat(script.HealthLines.Select(l => l.Stockphrase))
 				.Concat(kit.Casts.Select(c => c.Line).OfType<byte>())
+				.Concat(Raids.SelectMany(Kits).SelectMany(k => k.Value.Script?.HealthSpawns ?? []).Select(s => s.Herald).OfType<BossHerald>().Where(h => h.TemplateId == template).Select(h => h.Stockphrase))
 				.Distinct();
 		}
 
