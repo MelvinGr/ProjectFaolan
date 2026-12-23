@@ -111,17 +111,7 @@ namespace Faolan.Importer.Modules
 
 		private static IEnumerable<byte[]> Bodies(string file)
 		{
-			JsonDocument doc;
-			try
-			{
-				doc = JsonDocument.Parse(File.ReadAllText(file));
-			}
-			catch (JsonException)
-			{
-				yield break;
-			}
-
-			using (doc)
+			using (var doc = TsharkCaptureReader.OpenDump(file))
 			{
 				if (!doc.RootElement.TryGetProperty("Packets", out var packets) || packets.ValueKind != JsonValueKind.Array)
 					yield break;
