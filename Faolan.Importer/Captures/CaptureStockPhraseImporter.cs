@@ -8,9 +8,9 @@ using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
+using Faolan.Core.Network.Codecs.Spawn;
 using Faolan.Core.Network.Codecs.Text;
 using Faolan.Core.Protobuf;
-using Faolan.Importer.Extractors;
 using Microsoft.EntityFrameworkCore;
 
 namespace Faolan.Importer.Captures
@@ -36,17 +36,20 @@ namespace Faolan.Importer.Captures
 
 		public static IEnumerable<(uint NpcTemplateId, string Key, byte[] RemoteFormat)> Extract(IReadOnlyList<CapturedPacket> packets)
 		{
-			var templateOf = new Dictionary<uint, uint>(); // handle -> NPC type, from this capture's spawns
-			foreach (var spawn in NpcSpawnExtractor.Extract(packets))
-			{
-				if (spawn.TemplateId != 0)
-					templateOf[spawn.Handle] = spawn.TemplateId;
-			}
-
+			// The speaker's type comes off its spawn directly rather than from NpcSpawnExtractor: that one skips the
+			// epic copies of a map, whose stats must not reach the catalog, and a raid's lines are spoken in one.
+			var templateOf = new Dictionary<uint, uint>(); // handle -> NPC type, from the spawns seen so far
 			var pending = new Dictionary<uint, (uint Template, string Key)>(); // threadCtx -> the line awaiting its reply
 			var found = new Dictionary<(uint Template, string Key), byte[]>();
 			foreach (var p in packets)
 			{
+				if (p is { IsIirCarrier: true, SubOpcode: SimpleCharFullUpdateCodec.Opcode })
+				{
+					if (p.Body.Length >= 16 && SpawnBodyReader.TryReadCharacterMessage(p.Body, out var spawn) && spawn.Message.npc_stats is { TemplateId: > 0 } npc)
+						templateOf[p.Body.ReadU32Be(12)] = npc.TemplateId;
+					continue;
+				}
+
 				if (p.Bytes.Length < 12)
 					continue;
 

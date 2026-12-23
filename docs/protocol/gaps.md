@@ -495,6 +495,15 @@ name. What is NOT settled is who retail sends each one to. Ours is the team flow
 learns a join, the joining side learns the whole raid — which is the same analogy the guild management fan-out entry below uses, and is
 not evidence. A retail raid on tape settles it.
 
+### Death reason 10 on a creature's killing hit
+[V0: death reason 10] A creature's cast hit that leaves its target at 0 health carries death reason 5 on about 77% of the
+captured ones, 10 on about 22% and 3 on three. What selects 10 or 3 is not decoded; the server always sends 5
+([`../subsystems/raids.md`](../subsystems/raids.md)).
+
+### The reason a creature's cast aborts with
+[V0: cast abort reasons] Most captured aborts of a cast in flight carry status 0, which is what the server sends. The rest
+carry a status (18, 19, 10, 25, 2) or follow a completed cast with phase byte 1, and what each means is not decoded.
+
 ### The `cMatch` tail
 [V0: the cMatch tail] `DispatchYouJoinedRaid`'s body ends, after the member teams and the
 per-character flag map, with an ID32, a word, a flag, a second ID32 and three more words. The client's reader

@@ -1,0 +1,643 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+using System.Threading.Tasks;
+using Faolan.Core.Database;
+using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Codecs.Dialogue;
+using Faolan.Core.Network.Codecs.Text;
+using Faolan.GameServer.Combat;
+using Faolan.GameServer.World;
+using Faolan.Tests.Support;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace Faolan.Tests
+{
+	/// <summary>
+	///     The raid bosses' casts against the records retail sent for them, byte for byte: each one's begin and complete,
+	///     its abort where one was captured, the health record of each hit it lands, and each line it speaks with its text.
+	/// </summary>
+	/// <remarks>
+	///     A row carries only what the record says about its moment - who cast, at whom, the swing counter, the target's
+	///     health. The action, lead, spell, cast time, school and hit spell come from the kit, so a kit that states any of
+	///     them wrongly fails its rows. A hit row's <c>word1</c> is the target's own protection
+	///     (<see cref="StatDamages.CreatureSpell" />), which the server does not model.
+	/// </remarks>
+	public sealed class RaidEncounterCaptureTests
+	{
+		private static readonly Type[] Raids =
+		[
+			typeof(CryptAndLairKits), typeof(BlackRingCitadelKits), typeof(StrongholdKits), typeof(JadeCitadelKits), typeof(FirstSealKits), typeof(IronTowerAndOutdoorKits)
+		];
+
+		public static TheoryData<Type, string, NpcCastPhase, uint, uint, uint, bool, string> CastRecords => new()
+		{
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.ChampionOfSadism1), NpcCastPhase.Begin, 0x34EC9u, 0x34EC9u, 76u, false, "642cd3d60000c35000034ec90004000000040000001408829c03184c28183000520808d0860310c99d0d00000000003a2ec40100000000000000000000000000" }, // Kyllikki's Crypt, frame 164595
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.ChampionOfSadism1), NpcCastPhase.Complete, 0x34EC9u, 0x34EC9u, 76u, false, "642cd3d60000c35000034ec9000a000000040000001408829c03184c28183000520808d0860310c99d0d00000000003a2ec40100000000000000000000000001" }, // Kyllikki's Crypt, frame 164595
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.ChampionOfSadism2), NpcCastPhase.Begin, 0x34EC9u, 0x34EC9u, 83u, false, "642cd3d60000c35000034ec90004000000040000001408829c03185328183000520808d0860310c99d0d00000000003a2ec50100000000000000000000000000" }, // Kyllikki's Crypt, frame 166224
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.ChampionOfSadism2), NpcCastPhase.Complete, 0x34EC9u, 0x34EC9u, 83u, false, "642cd3d60000c35000034ec9000a000000040000001408829c03185328183000520808d0860310c99d0d00000000003a2ec50100000000000000000000000001" }, // Kyllikki's Crypt, frame 166224
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.ChampionOfSadism3), NpcCastPhase.Begin, 0x34EC9u, 0x34EC9u, 92u, false, "642cd3d60000c35000034ec90004000000040000001408829c03185c28183000520808d0860310c99d0d00000000003a2ec60100000000000000000000000000" }, // Kyllikki's Crypt, frame 168118
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.ChampionOfSadism3), NpcCastPhase.Complete, 0x34EC9u, 0x34EC9u, 92u, false, "642cd3d60000c35000034ec9000a000000040000001408829c03185c28183000520808d0860310c99d0d00000000003a2ec60100000000000000000000000001" }, // Kyllikki's Crypt, frame 168118
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.ChampionOfSadism4), NpcCastPhase.Begin, 0x34EC9u, 0x34EC9u, 102u, false, "642cd3d60000c35000034ec90004000000040000001408829c03186628183000520808d0860310c99d0d00000000003a2ec70100000000000000000000000000" }, // Kyllikki's Crypt, frame 169684
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.ChampionOfSadism4), NpcCastPhase.Complete, 0x34EC9u, 0x34EC9u, 102u, false, "642cd3d60000c35000034ec9000a000000040000001408829c03186628183000520808d0860310c99d0d00000000003a2ec70100000000000000000000000001" }, // Kyllikki's Crypt, frame 169684
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.KyllikkiFrostJavelin), NpcCastPhase.Begin, 0x34ECEu, 0x11F36CBu, 5u, false, "642cd3d60000c35000034ece0004000000040000001708829c03180528183000520908d0860310cbedfc0860640000002d003430aa0100000000000000000000006400" }, // Kyllikki's Crypt, frame 242746
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.KyllikkiFrostJavelin), NpcCastPhase.Complete, 0x34ECEu, 0x11F36CBu, 5u, false, "642cd3d60000c35000034ece000a000000040000001708829c03180528183000520908d0860310cbedfc0860640000002d003430aa0100000000000000000000006401" }, // Kyllikki's Crypt, frame 242873
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.KyllikkiFrostJavelin), NpcCastPhase.Abort, 0x34ECEu, 0x11F36CBu, 70u, false, "642cd3d60000c35000034ece0007000000040000001708829c03184628183000520908d0860310cbedfc0860640000002d003430aa0100000000000000000000006400" }, // Kyllikki's Crypt, frame 255503
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.KyllikkiSprayOfSnowballs), NpcCastPhase.Begin, 0x34ECEu, 0x34ECEu, 19u, false, "642cd3d60000c35000034ece0004000000040000001708829c03181328183000520808d0860310ce9d0d60c8010000002d00303f90010000000000000000000000c800" }, // Kyllikki's Crypt, frame 245125
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.KyllikkiSprayOfSnowballs), NpcCastPhase.Complete, 0x34ECEu, 0x34ECEu, 19u, false, "642cd3d60000c35000034ece000a000000040000001708829c03181328183000520808d0860310ce9d0d60c8010000002d00303f90010000000000000000000000c801" }, // Kyllikki's Crypt, frame 245439
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.Kyllikki), NpcCastPhase.Begin, 0x34ECEu, 0x3A73A62u, 57u, false, "642cd3d60000c35000034ece0004000000040000001708829c03183928183000520908d0860310e2f49c1d60640000002d0037f4d80100000000000000000000006400" }, // Kyllikki's Crypt, frame 251642
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.Kyllikki), NpcCastPhase.Complete, 0x34ECEu, 0x3A73A62u, 57u, false, "642cd3d60000c35000034ece000a000000040000001708829c03183928183000520908d0860310e2f49c1d60640000002d0037f4d80100000000000000000000006401" }, // Kyllikki's Crypt, frame 251767
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.YakhmarBlizzard), NpcCastPhase.Begin, 0x6E7A3u, 0x8038413u, 75u, false, "642cd3d60000c3500006e7a30004000000040000001508cd8904184b28183000520908d086031093888e400000002d0039fa8d0100000000000000000000000000" }, // Yakhmar's Cave, frame 5825
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.YakhmarBlizzard), NpcCastPhase.Complete, 0x6E7A3u, 0x3A73A62u, 87u, false, "642cd3d60000c3500006e7a3000a000000040000001508cd8904185728183000520908d0860310e2f49c1d0000002d0039fa8d0100000000000000000000000001" }, // Yakhmar's Cave, frame 8388
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.YakhmarPiercingGaze), NpcCastPhase.Begin, 0x6E7A3u, 0x6E7A3u, 85u, false, "642cd3d60000c3500006e7a30004000000040000001608cd8904185528183000520808d0860310a3cf1b60640000002d000316410100000000000000000000006400" }, // Yakhmar's Cave, frame 7509
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.YakhmarPiercingGaze), NpcCastPhase.Complete, 0x6E7A3u, 0x6E7A3u, 85u, false, "642cd3d60000c3500006e7a3000a000000040000001608cd8904185528183000520808d0860310a3cf1b60640000002d000316410100000000000000000000006401" }, // Yakhmar's Cave, frame 7605
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.YakhmarShake), NpcCastPhase.Begin, 0x6E7A3u, 0x6E7A3u, 409u, false, "642cd3d60000c3500006e7a30004000000040000001708cd890418990328183000520808d0860310a3cf1b60640000002d000316510100000000000000000000006400" }, // Yakhmar's Cave, frame 10482
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.YakhmarShake), NpcCastPhase.Complete, 0x6E7A3u, 0x6E7A3u, 409u, false, "642cd3d60000c3500006e7a3000a000000040000001708cd890418990328183000520808d0860310a3cf1b60640000002d000316510100000000000000000000006401" }, // Yakhmar's Cave, frame 10553
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.VistrixProfanity), NpcCastPhase.Begin, 0xA1A5u, 0x12090C2u, 5u, false, "642cd3d60000c3500000a1a50004000000040000001708cd8904180528183000520908d0860310c2a1820960320000002d000340860100000000000000000000003200" }, // The Dragon's Lair, frame 308606
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.VistrixProfanity), NpcCastPhase.Complete, 0xA1A5u, 0x12090C2u, 5u, false, "642cd3d60000c3500000a1a5000a000000040000001708cd8904180528183000520908d0860310c2a1820960320000002d000340860100000000000000000000003201" }, // The Dragon's Lair, frame 308647
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.VistrixTalonSweep), NpcCastPhase.Begin, 0xA1A5u, 0x12090C2u, 12u, false, "642cd3d60000c3500000a1a50004000000040000001508cd8904180c28183000520908d0860310c2a182090000002d000342b80100000000000000000000000000" }, // The Dragon's Lair, frame 310110
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.VistrixTalonSweep), NpcCastPhase.Complete, 0xA1A5u, 0x12090C2u, 12u, false, "642cd3d60000c3500000a1a5000a000000040000001508cd8904180c28183000520908d0860310c2a182090000002d000342b80100000000000000000000000001" }, // The Dragon's Lair, frame 310110
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.SabaziosToxicFrailty), NpcCastPhase.Begin, 0x1D629u, 0x130F8BCu, 9u, false, "642cd3d60000c3500001d6290004000000040000001508829c03180928183000520908d0860310bcf1c3090000002d000626200100000000000000000000000000" }, // Black Ring Citadel Wing 1, frame 706352
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.SabaziosToxicFrailty), NpcCastPhase.Complete, 0x1D629u, 0x130F8BCu, 9u, false, "642cd3d60000c3500001d629000a000000040000001508829c03180928183000520908d0860310bcf1c3090000002d000626200100000000000000000000000001" }, // Black Ring Citadel Wing 1, frame 706352
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.YaremkaEatSoul), NpcCastPhase.Begin, 0x1D618u, 0x130C687u, 10u, false, "642cd3d60000c3500001d6180004000000040000001708cd8904180a28183000520908d0860310878dc30960640000002d00058f910100000000000000000000006400" }, // Black Ring Citadel Wing 1, frame 576575
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.YaremkaEatSoul), NpcCastPhase.Complete, 0x1D618u, 0x130C687u, 10u, false, "642cd3d60000c3500001d618000a000000040000001708cd8904180a28183000520908d0860310878dc30960640000002d00058f910100000000000000000000006401" }, // Black Ring Citadel Wing 1, frame 576632
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.YaremkaPowerSmash), NpcCastPhase.Begin, 0x1D618u, 0x1D618u, 12u, false, "642cd3d60000c3500001d6180004000000040000001608cd8904180c28183000520808d086031098ac0760640000002d0008b0b60100000000000000000000006400" }, // Black Ring Citadel Wing 1, frame 576737
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.YaremkaPowerSmash), NpcCastPhase.Complete, 0x1D618u, 0x1D618u, 12u, false, "642cd3d60000c3500001d618000a000000040000001608cd8904180c28183000520808d086031098ac0760640000002d0008b0b60100000000000000000000006401" }, // Black Ring Citadel Wing 1, frame 576798
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.YaremkaPacify), NpcCastPhase.Begin, 0x1D618u, 0x1D618u, 19u, false, "642cd3d60000c3500001d6180004000000040000001608cd8904181328183000520808d086031098ac0760640000002d00058f940100000000000000000000006400" }, // Black Ring Citadel Wing 1, frame 577713
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.YaremkaPacify), NpcCastPhase.Complete, 0x1D618u, 0x1D618u, 19u, false, "642cd3d60000c3500001d618000a000000040000001608cd8904181328183000520808d086031098ac0760640000002d00058f940100000000000000000000006401" }, // Black Ring Citadel Wing 1, frame 577784
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.BloodFusedBlackRingGargoyleBleedingWoundProc), NpcCastPhase.Begin, 0x1D9C4u, 0x1D9C4u, 2u, false, "642cd3d60000c3500001d9c40004000000040000001408cd8904180228183000520808d0860310c4b3070000002d0004f8ee0100000000000000000000000000" }, // Black Ring Citadel Wing 1, frame 474719
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.BloodFusedBlackRingGargoyleBleedingWoundProc), NpcCastPhase.Complete, 0x1D9C4u, 0x1D9C4u, 2u, false, "642cd3d60000c3500001d9c4000a000000040000001408cd8904180228183000520808d0860310c4b3070000002d0004f8ee0100000000000000000000000001" }, // Black Ring Citadel Wing 1, frame 474719
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.BloodFusedBlackRingGargoyleForgotten), NpcCastPhase.Begin, 0x1D9C4u, 0x12B19C9u, 16u, false, "642cd3d60000c3500001d9c40004000000040000001508cd8904181028183000520908d0860310c9b3ac090000002d003c4f850100000000000000000000000000" }, // Black Ring Citadel Wing 1, frame 477928
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.BloodFusedBlackRingGargoyleForgotten), NpcCastPhase.Complete, 0x1D9C4u, 0x12B19C9u, 16u, false, "642cd3d60000c3500001d9c4000a000000040000001508cd8904181028183000520908d0860310c9b3ac090000002d003c4f850100000000000000000000000001" }, // Black Ring Citadel Wing 1, frame 477928
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.BloodFusedBlackRingGargoylePBAOEFear), NpcCastPhase.Begin, 0x1D9C4u, 0x1D9C4u, 21u, false, "642cd3d60000c3500001d9c40004000000040000001408cd8904181528183000520808d0860310c4b3070000002d0004f8e60100000000000000000000000000" }, // Black Ring Citadel Wing 1, frame 479518
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.BloodFusedBlackRingGargoylePBAOEFear), NpcCastPhase.Complete, 0x1D9C4u, 0x1D9C4u, 21u, false, "642cd3d60000c3500001d9c4000a000000040000001408cd8904181528183000520808d0860310c4b3070000002d0004f8e60100000000000000000000000001" }, // Black Ring Citadel Wing 1, frame 479518
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.ExcorantImmunityShield), NpcCastPhase.Begin, 0x1D617u, 0x1D617u, 2u, false, "642cd3d60000c3500001d6170004000000040000001408829c03180228183000520808d086031097ac070000002d0008a6a00100000000000000000000000000" }, // Black Ring Citadel Wing 1, frame 448327
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.ExcorantImmunityShield), NpcCastPhase.Complete, 0x1D617u, 0x1D617u, 2u, false, "642cd3d60000c3500001d617000a000000040000001408829c03180228183000520808d086031097ac070000002d0008a6a00100000000000000000000000001" }, // Black Ring Citadel Wing 1, frame 448327
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.DemonLordChathaInferno), NpcCastPhase.Begin, 0x73855u, 0x73855u, 7u, false, "642cd3d60000c350000738550004000000040000001708cd8904180728183000520808d0860310d5f01c60c8010000002d000d5519010000000000000000000000c800" }, // Black Ring Citadel Wing 2, frame 663835
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.DemonLordChathaInferno), NpcCastPhase.Complete, 0x73855u, 0x73855u, 7u, false, "642cd3d60000c35000073855000a000000040000001708cd8904180728183000520808d0860310d5f01c60c8010000002d000d5519010000000000000000000000c801" }, // Black Ring Citadel Wing 2, frame 664065
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.DemonLordChathaPowerSmash), NpcCastPhase.Begin, 0x73855u, 0x73855u, 10u, false, "642cd3d60000c350000738550004000000040000001608cd8904180a28183000520808d0860310d5f01c60640000002d003b18a90100000000000000000000006400" }, // Black Ring Citadel Wing 2, frame 664457
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.DemonLordChathaPowerSmash), NpcCastPhase.Complete, 0x73855u, 0x73855u, 10u, false, "642cd3d60000c35000073855000a000000040000001608cd8904180a28183000520808d0860310d5f01c60640000002d003b18a90100000000000000000000006401" }, // Black Ring Citadel Wing 2, frame 664550
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.DemonLordChathaSavageToss), NpcCastPhase.Begin, 0x73855u, 0x12090C2u, 18u, false, "642cd3d60000c350000738550004000000040000001708cd8904181228183000520908d0860310c2a1820960320000002d003c57670100000000000000000000003200" }, // Black Ring Citadel Wing 2, frame 666316
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.DemonLordChathaSavageToss), NpcCastPhase.Complete, 0x73855u, 0x12090C2u, 18u, false, "642cd3d60000c35000073855000a000000040000001708cd8904181228183000520908d0860310c2a1820960320000002d003c57670100000000000000000000003201" }, // Black Ring Citadel Wing 2, frame 666393
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.ChathaCommanderLastingBurn), NpcCastPhase.Begin, 0x70FB2u, 0x131B443u, 12u, false, "642cd3d60000c35000070fb20004000000040000001808829c03180c28183000520908d0860310c3e8c60960c8010000002d000d550e010000000000000000000000c800" }, // Black Ring Citadel Wing 2, frame 622421
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.ChathaCommanderLastingBurn), NpcCastPhase.Complete, 0x70FB2u, 0x131B443u, 12u, false, "642cd3d60000c35000070fb2000a000000040000001808829c03180c28183000520908d0860310c3e8c60960c8010000002d000d550e010000000000000000000000c801" }, // Black Ring Citadel Wing 2, frame 622695
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.SeruahAstralForce), NpcCastPhase.Begin, 0x70FB1u, 0x12E32F7u, 20u, false, "642cd3d60000c35000070fb10004000000040000001708829c03181428183000520908d0860310f7e5b80960640000002d003c50120100000000000000000000006400" }, // Black Ring Citadel Wing 2, frame 595861
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.SeruahAstralForce), NpcCastPhase.Complete, 0x70FB1u, 0x12E32F7u, 20u, false, "642cd3d60000c35000070fb1000a000000040000001708829c03181428183000520908d0860310f7e5b80960640000002d003c50120100000000000000000000006401" }, // Black Ring Citadel Wing 2, frame 596036
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.SuccubusFrostwind), NpcCastPhase.Begin, 0x70FB3u, 0x70FB3u, 3u, false, "642cd3d60000c35000070fb30004000000040000001708cd8904180328183000520808d0860310b39f1c60c8010000002d000d5549010000000000000000000000c800" }, // Black Ring Citadel Wing 2, frame 448510
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.SuccubusFrostwind), NpcCastPhase.Complete, 0x70FB3u, 0x70FB3u, 3u, false, "642cd3d60000c35000070fb3000a000000040000001708cd8904180328183000520808d0860310b39f1c60c8010000002d000d5549010000000000000000000000c801" }, // Black Ring Citadel Wing 2, frame 448709
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.SuccubusCharmed), NpcCastPhase.Begin, 0x70FB3u, 0x131B443u, 5u, false, "642cd3d60000c35000070fb30004000000040000001708cd8904180528183000520908d0860310c3e8c60960640000002d0004ddd60100000000000000000000006400" }, // Black Ring Citadel Wing 2, frame 449163
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.SuccubusCharmed), NpcCastPhase.Complete, 0x70FB3u, 0x131B443u, 5u, false, "642cd3d60000c35000070fb3000a000000040000001708cd8904180528183000520908d0860310c3e8c60960640000002d0004ddd60100000000000000000000006401" }, // Black Ring Citadel Wing 2, frame 449313
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.ShadowImpLordOverwhelmingDarkness), NpcCastPhase.Begin, 0x1FECCu, 0x1FECCu, 4u, false, "642cd3d60000c3500001fecc0004000000040000001408db8904180428183000520808d0860310ccfd070000002d003db17f0100000000000000000000000000" }, // Black Ring Citadel, frame 109387
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.ShadowImpLordOverwhelmingDarkness), NpcCastPhase.Complete, 0x1FECCu, 0x1FECCu, 4u, false, "642cd3d60000c3500001fecc000a000000040000001408db8904180428183000520808d0860310ccfd070000002d003db17f0100000000000000000000000001" }, // Black Ring Citadel, frame 109387
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.ShadowImpLordConsumeShadows), NpcCastPhase.Begin, 0x1FECCu, 0x1FECCu, 5u, false, "642cd3d60000c3500001fecc0004000000040000001408db8904180528183000520808d0860310ccfd070000002d003c745d0100000000000000000000000000" }, // Black Ring Citadel, frame 109389
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.ShadowImpLordConsumeShadows), NpcCastPhase.Complete, 0x1FECCu, 0x1FECCu, 5u, false, "642cd3d60000c3500001fecc000a000000040000001408db8904180528183000520808d0860310ccfd070000002d003c745d0100000000000000000000000001" }, // Black Ring Citadel, frame 109389
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusPunchDrunk), NpcCastPhase.Begin, 0x21E45u, 0x130F8BCu, 7u, false, "642cd3d60000c35000021e450004000000040000001508cd8904180728183000520908d0860310bcf1c3090000002d000d55060100000000000000000000000000" }, // Black Ring Citadel, frame 266786
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusPunchDrunk), NpcCastPhase.Complete, 0x21E45u, 0x130F8BCu, 7u, false, "642cd3d60000c35000021e45000a000000040000001508cd8904180728183000520908d0860310bcf1c3090000002d000d55060100000000000000000000000001" }, // Black Ring Citadel, frame 266786
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusIgnited), NpcCastPhase.Begin, 0x21E45u, 0x131ACE6u, 13u, false, "642cd3d60000c35000021e450004000000040000001508cd8904180d28183000520908d0860310e6d9c6090000002d000d55080100000000000000000000000000" }, // Black Ring Citadel, frame 267160
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusIgnited), NpcCastPhase.Complete, 0x21E45u, 0x131ACE6u, 13u, false, "642cd3d60000c35000021e45000a000000040000001508cd8904180d28183000520908d0860310e6d9c6090000002d000d55080100000000000000000000000001" }, // Black Ring Citadel, frame 267160
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusShieldOfTheVoid), NpcCastPhase.Begin, 0x21E45u, 0x21E45u, 15u, false, "642cd3d60000c35000021e450004000000040000001408cd8904180f28183000520808d0860310c5bc080000002d003c8d480100000000000000000000000000" }, // Black Ring Citadel, frame 267293
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.LeviathusShieldOfTheVoid), NpcCastPhase.Complete, 0x21E45u, 0x21E45u, 15u, false, "642cd3d60000c35000021e45000a000000040000001408cd8904180f28183000520808d0860310c5bc080000002d003c8d480100000000000000000000000001" }, // Black Ring Citadel, frame 267293
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.AthyrBastTouchOfFiftyWinters), NpcCastPhase.Begin, 0x1FECEu, 0x130C687u, 9u, false, "642cd3d60000c3500001fece0004000000040000001508829c03180928183000520908d0860310878dc3090000002d000c68530100000000000000000000000000" }, // Black Ring Citadel, frame 111015
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.AthyrBastTouchOfFiftyWinters), NpcCastPhase.Complete, 0x1FECEu, 0x130C687u, 9u, false, "642cd3d60000c3500001fece000a000000040000001508829c03180928183000520908d0860310878dc3090000002d000c68530100000000000000000000000001" }, // Black Ring Citadel, frame 111015
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.AthyrBastFrozen), NpcCastPhase.Begin, 0x1FECEu, 0x1FECEu, 11u, false, "642cd3d60000c3500001fece0004000000040000001408829c03180b28183000520808d0860310cefd070000002d000c68510100000000000000000000000000" }, // Black Ring Citadel, frame 111392
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.AthyrBastFrozen), NpcCastPhase.Complete, 0x1FECEu, 0x1FECEu, 11u, false, "642cd3d60000c3500001fece000a000000040000001408829c03180b28183000520808d0860310cefd070000002d000c68510100000000000000000000000001" }, // Black Ring Citadel, frame 111392
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ArbanusBloodDraw), NpcCastPhase.Begin, 0x1C3B9u, 0x120DDCAu, 16u, false, "642cd3d60000c3500001c3b90004000000040000001808829c03181028183000520908d0860310cabb830960ee050000002d003feb95010000000000000000000002ee00" }, // Thoth-Amon's Stronghold, frame 583321
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ArbanusBloodDraw), NpcCastPhase.Complete, 0x1C3B9u, 0x120DDCAu, 16u, false, "642cd3d60000c3500001c3b9000a000000040000001808829c03181028183000520908d0860310cabb830960ee050000002d003feb95010000000000000000000002ee01" }, // Thoth-Amon's Stronghold, frame 584518
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ArbanusUnholyWord), NpcCastPhase.Begin, 0x1C3B9u, 0x1C3B9u, 23u, false, "642cd3d60000c3500001c3b90004000000040000001708829c03181728183000520808d0860310b9870760ac020000002d0041066c0100000000000000000000012c00" }, // Thoth-Amon's Stronghold, frame 586104
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ArbanusUnholyWord), NpcCastPhase.Complete, 0x1C3B9u, 0x1C3B9u, 23u, false, "642cd3d60000c3500001c3b9000a000000040000001708829c03181728183000520808d0860310b9870760ac020000002d0041066c0100000000000000000000012c01" }, // Thoth-Amon's Stronghold, frame 586647
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaConsume), NpcCastPhase.Begin, 0x1C3B8u, 0x1C3B8u, 38u, false, "642cd3d60000c3500001c3b80004000000040000001408c1e80a182628183000520808d0860310b887070000002d00402f040100000000000000000000000000" }, // Thoth-Amon's Stronghold, frame 468784
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaConsume), NpcCastPhase.Complete, 0x1C3B8u, 0x1C3B8u, 38u, false, "642cd3d60000c3500001c3b8000a000000040000001408c1e80a182628183000520808d0860310b887070000002d00402f040100000000000000000000000001" }, // Thoth-Amon's Stronghold, frame 468785
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaConsume), NpcCastPhase.Begin, 0x1C3B8u, 0x1C3B8u, 5u, true, "642cd3d60000c3500001c3b80004000000040000001408829c03180528183000520808d0860310b887070000002d00402f040100000000000000000000000000" }, // Thoth-Amon's Stronghold, frame 460103
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaPestilentBolt), NpcCastPhase.Begin, 0x1C3B8u, 0x120DDCAu, 6u, false, "642cd3d60000c3500001c3b80004000000040000001808c1e80a180628183000520908d0860310cabb830960fa010000002d00402c4f010000000000000000000000fa00" }, // Thoth-Amon's Stronghold, frame 460106
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaPestilentBolt), NpcCastPhase.Complete, 0x1C3B8u, 0x120DDCAu, 6u, false, "642cd3d60000c3500001c3b8000a000000040000001808c1e80a180628183000520908d0860310cabb830960fa010000002d00402c4f010000000000000000000000fa01" }, // Thoth-Amon's Stronghold, frame 460407
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaPestilentBolt), NpcCastPhase.Abort, 0x1FDD4u, 0x1297865u, 114u, false, "642cd3d60000c3500001fdd40007000000040000001808c1e80a187228183000520908d0860310e5f0a50960fa010000002d00402c4f010000000000000000000000fa00" }, // Thoth-Amon's Stronghold, frame 527051
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaMiasma), NpcCastPhase.Begin, 0x1C3B8u, 0xB04B75Bu, 9u, false, "642cd3d60000c3500001c3b80004000000040000001808c1e80a180928183000520908d0860310dbee925860c8010000002d00402c50010000000000000000000000c800" }, // Thoth-Amon's Stronghold, frame 460894
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaMiasma), NpcCastPhase.Complete, 0x1C3B8u, 0xB04B75Bu, 9u, false, "642cd3d60000c3500001c3b8000a000000040000001808c1e80a180928183000520908d0860310dbee925860c8010000002d00402c50010000000000000000000000c801" }, // Thoth-Amon's Stronghold, frame 461165
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaVirulentSpark), NpcCastPhase.Begin, 0x1C3B8u, 0x1C3B8u, 20u, false, "642cd3d60000c3500001c3b80004000000040000001708c1e80a181428183000520808d0860310b8870760de020000002d004031c60100000000000000000000015e00" }, // Thoth-Amon's Stronghold, frame 464467
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaVirulentSpark), NpcCastPhase.Complete, 0x1C3B8u, 0x1C3B8u, 20u, false, "642cd3d60000c3500001c3b8000a000000040000001708c1e80a181428183000520808d0860310b8870760de020000002d004031c60100000000000000000000015e01" }, // Thoth-Amon's Stronghold, frame 465027
+			{ typeof(StrongholdKits), nameof(StrongholdKits.DaimoneImmunity), NpcCastPhase.Begin, 0x1DECEu, 0x1DECEu, 2u, false, "642cd3d60000c3500001dece0004000000040000001608c1e80a180228183000520808d0860310cebd0760010000002d003fec030100000000000000000000000100" }, // Thoth-Amon's Stronghold, frame 201842
+			{ typeof(StrongholdKits), nameof(StrongholdKits.DaimoneImmunity), NpcCastPhase.Complete, 0x1DECEu, 0x1DECEu, 2u, false, "642cd3d60000c3500001dece000a000000040000001608c1e80a180228183000520808d0860310cebd0760010000002d003fec030100000000000000000000000101" }, // Thoth-Amon's Stronghold, frame 201852
+			{ typeof(StrongholdKits), nameof(StrongholdKits.DaimoneFury), NpcCastPhase.Begin, 0x1DECEu, 0x1DECEu, 3u, false, "642cd3d60000c3500001dece0004000000040000001408c1e80a180328183000520808d0860310cebd070000002d00425dc40100000000000000000000000000" }, // Thoth-Amon's Stronghold, frame 201852
+			{ typeof(StrongholdKits), nameof(StrongholdKits.DaimoneFury), NpcCastPhase.Complete, 0x1DECEu, 0x1DECEu, 3u, false, "642cd3d60000c3500001dece000a000000040000001408c1e80a180328183000520808d0860310cebd070000002d00425dc40100000000000000000000000001" }, // Thoth-Amon's Stronghold, frame 201852
+			{ typeof(StrongholdKits), nameof(StrongholdKits.DaimoneStagger), NpcCastPhase.Begin, 0x1DECEu, 0x1DECEu, 7u, false, "642cd3d60000c3500001dece0004000000040000001408829c03180728183000520808d0860310cebd070000002d004102320100000000000000000000000000" }, // Thoth-Amon's Stronghold, frame 202318
+			{ typeof(StrongholdKits), nameof(StrongholdKits.DaimoneStagger), NpcCastPhase.Complete, 0x1DECEu, 0x1DECEu, 7u, false, "642cd3d60000c3500001dece000a000000040000001408829c03180728183000520808d0860310cebd070000002d004102320100000000000000000000000001" }, // Thoth-Amon's Stronghold, frame 202318
+			{ typeof(StrongholdKits), nameof(StrongholdKits.IxionBrilliance), NpcCastPhase.Begin, 0x1DF79u, 0x1DF79u, 4u, false, "642cd3d60000c3500001df790004000000040000001708829c03180428183000520808d0860310f9be0760ac020000002d00425da10100000000000000000000012c00" }, // Thoth-Amon's Stronghold, frame 217693
+			{ typeof(StrongholdKits), nameof(StrongholdKits.IxionBrilliance), NpcCastPhase.Complete, 0x1DF79u, 0x1DF79u, 4u, false, "642cd3d60000c3500001df79000a000000040000001708829c03180428183000520808d0860310f9be0760ac020000002d00425da10100000000000000000000012c01" }, // Thoth-Amon's Stronghold, frame 218015
+			{ typeof(StrongholdKits), nameof(StrongholdKits.IxionBrilliance), NpcCastPhase.Abort, 0x1F66Eu, 0x1F66Eu, 146u, false, "642cd3d60000c3500001f66e0007000000040000001808829c0318920128183000520808d0860310eeec0760ac020000002d00425da10100000000000000000000012c00" }, // Thoth-Amon's Stronghold, frame 416189
+			{ typeof(StrongholdKits), nameof(StrongholdKits.IxionImmunity), NpcCastPhase.Begin, 0x1EBC0u, 0x1EBC0u, 4u, false, "642cd3d60000c3500001ebc00004000000040000001608829c03180428183000520808d0860310c0d70760010000002d003fec030100000000000000000000000100" }, // Thoth-Amon's Stronghold, frame 314961
+			{ typeof(StrongholdKits), nameof(StrongholdKits.IxionImmunity), NpcCastPhase.Complete, 0x1EBC0u, 0x1EBC0u, 4u, false, "642cd3d60000c3500001ebc0000a000000040000001608829c03180428183000520808d0860310c0d70760010000002d003fec030100000000000000000000000101" }, // Thoth-Amon's Stronghold, frame 314964
+			{ typeof(StrongholdKits), nameof(StrongholdKits.IxionFury), NpcCastPhase.Begin, 0x1EBC0u, 0x1EBC0u, 5u, false, "642cd3d60000c3500001ebc00004000000040000001408829c03180528183000520808d0860310c0d7070000002d00425dc40100000000000000000000000000" }, // Thoth-Amon's Stronghold, frame 314964
+			{ typeof(StrongholdKits), nameof(StrongholdKits.IxionFury), NpcCastPhase.Complete, 0x1EBC0u, 0x1EBC0u, 5u, false, "642cd3d60000c3500001ebc0000a000000040000001408829c03180528183000520808d0860310c0d7070000002d00425dc40100000000000000000000000001" }, // Thoth-Amon's Stronghold, frame 314964
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KharonImmunity), NpcCastPhase.Begin, 0x1DECFu, 0x1DECFu, 2u, false, "642cd3d60000c3500001decf0004000000040000001608c1e80a180228183000520808d0860310cfbd0760010000002d003fec030100000000000000000000000100" }, // Thoth-Amon's Stronghold, frame 201858
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KharonImmunity), NpcCastPhase.Complete, 0x1DECFu, 0x1DECFu, 2u, false, "642cd3d60000c3500001decf000a000000040000001608c1e80a180228183000520808d0860310cfbd0760010000002d003fec030100000000000000000000000101" }, // Thoth-Amon's Stronghold, frame 201860
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KharonIncinerate), NpcCastPhase.Begin, 0x1DECFu, 0x125E71Cu, 4u, false, "642cd3d60000c3500001decf0004000000040000001808829c03180428183000520908d08603109cce970960ac020000002d0041005d0100000000000000000000012c00" }, // Thoth-Amon's Stronghold, frame 202187
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KharonIncinerate), NpcCastPhase.Complete, 0x1DECFu, 0x125E71Cu, 4u, false, "642cd3d60000c3500001decf000a000000040000001808829c03180428183000520908d08603109cce970960ac020000002d0041005d0100000000000000000000012c01" }, // Thoth-Amon's Stronghold, frame 202407
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KharonLivingFirestorm), NpcCastPhase.Begin, 0x1DECFu, 0x112FE23u, 15u, false, "642cd3d60000c3500001decf0004000000040000001808829c03180f28183000520908d0860310a3fccb0860ac020000002d004117d00100000000000000000000012c00" }, // Thoth-Amon's Stronghold, frame 205833
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KharonLivingFirestorm), NpcCastPhase.Complete, 0x1DECFu, 0x112FE23u, 15u, false, "642cd3d60000c3500001decf000a000000040000001808829c03180f28183000520908d0860310a3fccb0860ac020000002d004117d00100000000000000000000012c01" }, // Thoth-Amon's Stronghold, frame 206529
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasImpel), NpcCastPhase.Begin, 0x20D88u, 0x20D88u, 3u, false, "642cd3d60000c35000020d880004000000040000001708829c03180328183000520808d0860310889b0860ac020000002d003fdd610100000000000000000000012c00" }, // Thoth-Amon's Stronghold, frame 643197
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasImpel), NpcCastPhase.Complete, 0x20D88u, 0x20D88u, 3u, false, "642cd3d60000c35000020d88000a000000040000001708829c03180328183000520808d0860310889b0860ac020000002d003fdd610100000000000000000000012c01" }, // Thoth-Amon's Stronghold, frame 643471
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasImmunity), NpcCastPhase.Begin, 0x20D88u, 0x20D88u, 4u, false, "642cd3d60000c35000020d880004000000040000001608829c03180428183000520808d0860310889b0860010000002d003fec030100000000000000000000000100" }, // Thoth-Amon's Stronghold, frame 643477
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasImmunity), NpcCastPhase.Complete, 0x20D88u, 0x20D88u, 4u, false, "642cd3d60000c35000020d88000a000000040000001608829c03180428183000520808d0860310889b0860010000002d003fec030100000000000000000000000101" }, // Thoth-Amon's Stronghold, frame 643480
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormImpel), NpcCastPhase.Begin, 0x20E7Bu, 0x20E7Bu, 3u, false, "642cd3d60000c35000020e7b0004000000040000001708cd8904180328183000520808d0860310fb9c0860ac020000002d003fdd610100000000000000000000012c00" }, // Thoth-Amon's Stronghold, frame 664617
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormImpel), NpcCastPhase.Complete, 0x20E7Bu, 0x20E7Bu, 3u, false, "642cd3d60000c35000020e7b000a000000040000001708cd8904180328183000520808d0860310fb9c0860ac020000002d003fdd610100000000000000000000012c01" }, // Thoth-Amon's Stronghold, frame 665268
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormImpel), NpcCastPhase.Abort, 0x319E3u, 0x319E3u, 156u, false, "642cd3d60000c350000319e30007000000040000001808cd8904189c0128183000520808d0860310e3b30c60ac020000002d003fdd610100000000000000000000012c00" }, // Thoth-Amon's Stronghold, frame 278038
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormImmunity), NpcCastPhase.Begin, 0x20E7Bu, 0x20E7Bu, 4u, false, "642cd3d60000c35000020e7b0004000000040000001608cd8904180428183000520808d0860310fb9c0860010000002d003fec030100000000000000000000000100" }, // Thoth-Amon's Stronghold, frame 665271
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormImmunity), NpcCastPhase.Complete, 0x20E7Bu, 0x20E7Bu, 4u, false, "642cd3d60000c35000020e7b000a000000040000001608cd8904180428183000520808d0860310fb9c0860010000002d003fec030100000000000000000000000101" }, // Thoth-Amon's Stronghold, frame 665274
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormSnareProtection), NpcCastPhase.Begin, 0x20E7Bu, 0x20E7Bu, 5u, false, "642cd3d60000c35000020e7b0004000000040000001408cd8904180528183000520808d0860310fb9c080000002d0041ca4a0100000000000000000000000000" }, // Thoth-Amon's Stronghold, frame 665274
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormSnareProtection), NpcCastPhase.Complete, 0x20E7Bu, 0x20E7Bu, 5u, false, "642cd3d60000c35000020e7b000a000000040000001408cd8904180528183000520808d0860310fb9c080000002d0041ca4a0100000000000000000000000001" }, // Thoth-Amon's Stronghold, frame 665274
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormWhirlwind), NpcCastPhase.Begin, 0x20E7Bu, 0x20E7Bu, 9u, false, "642cd3d60000c35000020e7b0004000000040000001708cd8904180928183000520808d0860310fb9c0860b6020000002d004111850100000000000000000000013600" }, // Thoth-Amon's Stronghold, frame 666932
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormWhirlwind), NpcCastPhase.Complete, 0x20E7Bu, 0x20E7Bu, 9u, false, "642cd3d60000c35000020e7b000a000000040000001708cd8904180928183000520808d0860310fb9c0860b6020000002d004111850100000000000000000000013601" }, // Thoth-Amon's Stronghold, frame 667645
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormWhirlwind), NpcCastPhase.Abort, 0x20E7Bu, 0x20E7Bu, 95u, false, "642cd3d60000c35000020e7b0007000000040000001708cd8904185f28183000520808d0860310fb9c0860b6020000002d004111850100000000000000000000013600" }, // Thoth-Amon's Stronghold, frame 696318
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormHeedless), NpcCastPhase.Begin, 0x20E7Bu, 0x20E7Bu, 24u, false, "642cd3d60000c35000020e7b0004000000040000001708cd8904181828183000520808d0860310fb9c0860c8010000002d00414d02010000000000000000000000c800" }, // Thoth-Amon's Stronghold, frame 672663
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormHeedless), NpcCastPhase.Complete, 0x20E7Bu, 0x20E7Bu, 24u, false, "642cd3d60000c35000020e7b000a000000040000001708cd8904181828183000520808d0860310fb9c0860c8010000002d00414d02010000000000000000000000c801" }, // Thoth-Amon's Stronghold, frame 673054
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormExecute), NpcCastPhase.Begin, 0x20E7Bu, 0x112FE23u, 25u, false, "642cd3d60000c35000020e7b0004000000040000001808cd8904181928183000520908d0860310a3fccb0860c8010000002d004110eb010000000000000000000000c800" }, // Thoth-Amon's Stronghold, frame 673142
+			{ typeof(StrongholdKits), nameof(StrongholdKits.GyasSecondFormExecute), NpcCastPhase.Complete, 0x20E7Bu, 0x112FE23u, 25u, false, "642cd3d60000c35000020e7b000a000000040000001808cd8904181928183000520908d0860310a3fccb0860c8010000002d004110eb010000000000000000000000c801" }, // Thoth-Amon's Stronghold, frame 673551
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KeeperGlacier), NpcCastPhase.Begin, 0x9EEAu, 0x9EEAu, 167u, false, "642cd3d60000c35000009eea0004000000040000001508829c0318a70128183000520808d0860310eabd020000002d0040806a0100000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 24282
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KeeperGlacier), NpcCastPhase.Complete, 0x9EEAu, 0x9EEAu, 167u, false, "642cd3d60000c35000009eea000a000000040000001508829c0318a70128183000520808d0860310eabd020000002d0040806a0100000000000000000000000001" }, // Thoth-Amon's Stronghold: Upper Floor, frame 24282
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KeeperGlacier2), NpcCastPhase.Begin, 0x9EEAu, 0x9EEAu, 168u, false, "642cd3d60000c35000009eea0004000000040000001808f2a30518a80128083000520808d0860310eabd0260f4030000000100408623010000000000000000000001f400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 24284
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KeeperGlacier2), NpcCastPhase.Complete, 0x9EEAu, 0x9EEAu, 168u, false, "642cd3d60000c35000009eea000a000000040000001808f2a30518a80128083000520808d0860310eabd0260f4030000000100408623010000000000000000000001f401" }, // Thoth-Amon's Stronghold: Upper Floor, frame 24405
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KeeperGlacier2), NpcCastPhase.Abort, 0x36E0Cu, 0x36E0Cu, 206u, false, "642cd3d60000c35000036e0c0007000000040000001808f2a30518ce0128083000520808d08603108cdc0d60f4030000000100408623010000000000000000000001f400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 387365
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KeeperAnimateArtifact), NpcCastPhase.Begin, 0x9EEAu, 0x9EEAu, 186u, false, "642cd3d60000c35000009eea0004000000040000001808829c0318ba0128183000520808d0860310eabd0260ac020000002d004084820100000000000000000000012c00" }, // Thoth-Amon's Stronghold: Upper Floor, frame 28961
+			{ typeof(StrongholdKits), nameof(StrongholdKits.KeeperAnimateArtifact), NpcCastPhase.Complete, 0x9EEAu, 0x9EEAu, 186u, false, "642cd3d60000c35000009eea000a000000040000001808829c0318ba0128183000520808d0860310eabd0260ac020000002d004084820100000000000000000000012c01" }, // Thoth-Amon's Stronghold: Upper Floor, frame 29344
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredSpiritualAttunement), NpcCastPhase.Begin, 0xAB43u, 0xAB43u, 81u, false, "642cd3d60000c3500000ab430004000000040000001408829c03185128183000520808d0860310c3d6020000002d00407b470100000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 9977
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredSpiritualAttunement), NpcCastPhase.Complete, 0xAB43u, 0xAB43u, 81u, false, "642cd3d60000c3500000ab43000a000000040000001408829c03185128183000520808d0860310c3d6020000002d00407b470100000000000000000000000001" }, // Thoth-Amon's Stronghold: Upper Floor, frame 9977
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredHalo), NpcCastPhase.Begin, 0xAB43u, 0xAB43u, 82u, false, "642cd3d60000c3500000ab430004000000040000001708829c03185228183000520808d0860310c3d60260ac020000002d004066d40100000000000000000000012c00" }, // Thoth-Amon's Stronghold: Upper Floor, frame 9996
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredHalo), NpcCastPhase.Complete, 0xAB43u, 0xAB43u, 82u, false, "642cd3d60000c3500000ab43000a000000040000001708829c03185228183000520808d0860310c3d60260ac020000002d004066d40100000000000000000000012c01" }, // Thoth-Amon's Stronghold: Upper Floor, frame 10388
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredHalo), NpcCastPhase.Abort, 0xAB43u, 0xAB43u, 182u, false, "642cd3d60000c3500000ab430007000000040000001808829c0318b60128183000520808d0860310c3d60260ac020000002d004066d40100000000000000000000012c00" }, // Thoth-Amon's Stronghold: Upper Floor, frame 46655
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredHolyArc), NpcCastPhase.Begin, 0xAB43u, 0xAB43u, 83u, false, "642cd3d60000c3500000ab430004000000040000001708829c03185328183000520808d0860310c3d60260fa010000002d00406611010000000000000000000000fa00" }, // Thoth-Amon's Stronghold: Upper Floor, frame 10397
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredHolyArc), NpcCastPhase.Complete, 0xAB43u, 0xAB43u, 83u, false, "642cd3d60000c3500000ab43000a000000040000001708829c03185328183000520808d0860310c3d60260fa010000002d00406611010000000000000000000000fa01" }, // Thoth-Amon's Stronghold: Upper Floor, frame 10781
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredHolyArc), NpcCastPhase.Abort, 0x36E0Bu, 0x36E0Bu, 235u, false, "642cd3d60000c35000036e0b0007000000040000001808829c0318eb0128183000520808d08603108bdc0d60fa010000002d00406611010000000000000000000000fa00" }, // Thoth-Amon's Stronghold: Upper Floor, frame 329859
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredSmite), NpcCastPhase.Begin, 0xAB43u, 0x105B4DFu, 84u, false, "642cd3d60000c3500000ab430004000000040000001808829c03185428183000520908d0860310dfe9960860b4010000002d004065ae010000000000000000000000b400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 10785
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredSmite), NpcCastPhase.Complete, 0xAB43u, 0x105B4DFu, 84u, false, "642cd3d60000c3500000ab43000a000000040000001808829c03185428183000520908d0860310dfe9960860b4010000002d004065ae010000000000000000000000b401" }, // Thoth-Amon's Stronghold: Upper Floor, frame 11072
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredSmite), NpcCastPhase.Abort, 0x1E005u, 0x210EA9Eu, 84u, false, "642cd3d60000c3500001e0050007000000040000001808829c03185428183000520908d08603109ed5c31060b4010000002d004065ae010000000000000000000000b400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 421389
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HollowKnightSingingSword), NpcCastPhase.Begin, 0x9EFAu, 0x9EFAu, 5u, false, "642cd3d60000c35000009efa0004000000040000001408829c03180528183000520808d0860310fabd020000002d0041bbb00100000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 67375
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HollowKnightSingingSword), NpcCastPhase.Complete, 0x9EFAu, 0x9EFAu, 5u, false, "642cd3d60000c35000009efa000a000000040000001408829c03180528183000520808d0860310fabd020000002d0041bbb00100000000000000000000000001" }, // Thoth-Amon's Stronghold: Upper Floor, frame 67375
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HollowKnightShatter), NpcCastPhase.Begin, 0x9EFAu, 0x9EFAu, 17u, false, "642cd3d60000c35000009efa0004000000040000001608829c03181128183000520808d0860310fabd0260640000002d004088ac0100000000000000000000006400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 71583
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HollowKnightShatter), NpcCastPhase.Complete, 0x9EFAu, 0x9EFAu, 17u, false, "642cd3d60000c35000009efa000a000000040000001608829c03181128183000520808d0860310fabd0260640000002d004088ac0100000000000000000000006401" }, // Thoth-Amon's Stronghold: Upper Floor, frame 71759
+			{ typeof(StrongholdKits), nameof(StrongholdKits.SlaveOfDemonicSweep), NpcCastPhase.Begin, 0x3B588u, 0x3B588u, 3u, false, "642cd3d60000c3500003b5880004000000040000001708cd8904180328183000520808d086031088eb0e60b4010000002d0040f631010000000000000000000000b400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 121815
+			{ typeof(StrongholdKits), nameof(StrongholdKits.SlaveOfDemonicSweep), NpcCastPhase.Complete, 0x3B588u, 0x3B588u, 3u, false, "642cd3d60000c3500003b588000a000000040000001708cd8904180328183000520808d086031088eb0e60b4010000002d0040f631010000000000000000000000b401" }, // Thoth-Amon's Stronghold: Upper Floor, frame 122186
+			{ typeof(StrongholdKits), nameof(StrongholdKits.SlaveOfRage), NpcCastPhase.Begin, 0x3B588u, 0x3B588u, 21u, false, "642cd3d60000c3500003b5880004000000040000001708cd8904181528183000520808d086031088eb0e6096010000002d00414a510100000000000000000000009600" }, // Thoth-Amon's Stronghold: Upper Floor, frame 127104
+			{ typeof(StrongholdKits), nameof(StrongholdKits.SlaveOfRage), NpcCastPhase.Complete, 0x3B588u, 0x3B588u, 21u, false, "642cd3d60000c3500003b588000a000000040000001708cd8904181528183000520808d086031088eb0e6096010000002d00414a510100000000000000000000009601" }, // Thoth-Amon's Stronghold: Upper Floor, frame 127389
+			{ typeof(StrongholdKits), nameof(StrongholdKits.PhylacteryUnholyRetribution), NpcCastPhase.Begin, 0xAB40u, 0xAB40u, 1u, false, "642cd3d60000c3500000ab400004000000040000001408db8904180128183000520808d0860310c0d6020000002d004066fb0100000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 20971
+			{ typeof(StrongholdKits), nameof(StrongholdKits.PhylacteryUnholyRetribution), NpcCastPhase.Complete, 0xAB40u, 0xAB40u, 1u, false, "642cd3d60000c3500000ab40000a000000040000001408db8904180128183000520808d0860310c0d6020000002d004066fb0100000000000000000000000001" }, // Thoth-Amon's Stronghold: Upper Floor, frame 20971
+			{ typeof(StrongholdKits), nameof(StrongholdKits.PhylacterySoulFlay), NpcCastPhase.Begin, 0xAB40u, 0xAB40u, 2u, false, "642cd3d60000c3500000ab400004000000040000001708db8904180228183000520808d0860310c0d6026096010000002d004155f10100000000000000000000009600" }, // Thoth-Amon's Stronghold: Upper Floor, frame 20979
+			{ typeof(StrongholdKits), nameof(StrongholdKits.PhylacterySoulFlay), NpcCastPhase.Complete, 0xAB40u, 0xAB40u, 2u, false, "642cd3d60000c3500000ab40000a000000040000001708db8904180228183000520808d0860310c0d6026096010000002d004155f10100000000000000000000009601" }, // Thoth-Amon's Stronghold: Upper Floor, frame 21271
+			{ typeof(StrongholdKits), nameof(StrongholdKits.PhylacterySoulFlay), NpcCastPhase.Abort, 0xAB3Fu, 0xAB3Fu, 31u, false, "642cd3d60000c3500000ab3f0007000000040000001708db8904181f28183000520808d0860310bfd6026096010000002d004155f10100000000000000000000009600" }, // Thoth-Amon's Stronghold: Upper Floor, frame 40761
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonImmunityAndTaunt), NpcCastPhase.Begin, 0x3B3E1u, 0x3B3E1u, 34u, false, "642cd3d60000c3500003b3e10004000000040000001608829c03182228183000520808d0860310e1e70e60010000002d003fec020100000000000000000000000100" }, // Thoth-Amon's Stronghold: Upper Floor, frame 4812
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonImmunityAndTaunt), NpcCastPhase.Complete, 0x3B3E1u, 0x3B3E1u, 34u, false, "642cd3d60000c3500003b3e1000a000000040000001608829c03182228183000520808d0860310e1e70e60010000002d003fec020100000000000000000000000101" }, // Thoth-Amon's Stronghold: Upper Floor, frame 4814
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonSet), NpcCastPhase.Begin, 0x3B3E1u, 0x12B19C9u, 35u, false, "642cd3d60000c3500003b3e10004000000040000001808829c03182328183000520908d0860310c9b3ac0960f4030000002d004165f3010000000000000000000001f400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 4825
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonSet), NpcCastPhase.Complete, 0x3B3E1u, 0x12B19C9u, 35u, false, "642cd3d60000c3500003b3e1000a000000040000001808829c03182328183000520908d0860310c9b3ac0960f4030000002d004165f3010000000000000000000001f401" }, // Thoth-Amon's Stronghold: Upper Floor, frame 5483
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonSacrilege), NpcCastPhase.Begin, 0x3B3E1u, 0x105B4DFu, 37u, false, "642cd3d60000c3500003b3e10004000000040000001808829c03182528183000520908d0860310dfe9960860c8010000002d0040d8f5010000000000000000000000c800" }, // Thoth-Amon's Stronghold: Upper Floor, frame 5780
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonSacrilege), NpcCastPhase.Complete, 0x3B3E1u, 0x105B4DFu, 37u, false, "642cd3d60000c3500003b3e1000a000000040000001808829c03182528183000520908d0860310dfe9960860c8010000002d0040d8f5010000000000000000000000c801" }, // Thoth-Amon's Stronghold: Upper Floor, frame 6114
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonBegone), NpcCastPhase.Begin, 0x3B3E1u, 0x3B3E1u, 72u, false, "642cd3d60000c3500003b3e10004000000040000001408829c03184828183000520808d0860310e1e70e0000002d0040d2460100000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 17280
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonBegone), NpcCastPhase.Complete, 0x3B3E1u, 0x3B3E1u, 72u, false, "642cd3d60000c3500003b3e1000a000000040000001408829c03184828183000520808d0860310e1e70e0000002d0040d2460100000000000000000000000001" }, // Thoth-Amon's Stronghold: Upper Floor, frame 17280
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonAegis), NpcCastPhase.Begin, 0x3B3E1u, 0x3B3E1u, 73u, false, "642cd3d60000c3500003b3e10004000000040000001408829c03184928183000520808d0860310e1e70e0000002d0040fe4f0100000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 17291
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonAegis), NpcCastPhase.Complete, 0x3B3E1u, 0x3B3E1u, 73u, false, "642cd3d60000c3500003b3e1000a000000040000001408829c03184928183000520808d0860310e1e70e0000002d0040fe4f0100000000000000000000000001" }, // Thoth-Amon's Stronghold: Upper Floor, frame 17291
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonMarkOfAcheron), NpcCastPhase.Begin, 0x3B3E1u, 0x12CA004u, 74u, false, "642cd3d60000c3500003b3e10004000000040000001808829c03184a28183000520908d086031084c0b20960f4030000002d0040d634010000000000000000000001f400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 17303
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonMarkOfAcheron), NpcCastPhase.Complete, 0x3B3E1u, 0x12CA004u, 74u, false, "642cd3d60000c3500003b3e1000a000000040000001808829c03184a28183000520908d086031084c0b20960f4030000002d0040d634010000000000000000000001f401" }, // Thoth-Amon's Stronghold: Upper Floor, frame 17773
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonRaiseCorpse), NpcCastPhase.Begin, 0x3B3E1u, 0x3B3E1u, 90u, false, "642cd3d60000c3500003b3e10004000000040000001708829c03185a28183000520808d0860310e1e70e60f4030000002d0040eb8e010000000000000000000001f400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 19331
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonRaiseCorpse), NpcCastPhase.Complete, 0x3B3E1u, 0x3B3E1u, 90u, false, "642cd3d60000c3500003b3e1000a000000040000001708829c03185a28183000520808d0860310e1e70e60f4030000002d0040eb8e010000000000000000000001f401" }, // Thoth-Amon's Stronghold: Upper Floor, frame 19721
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonImmunity), NpcCastPhase.Begin, 0x3B3E1u, 0x3B3E1u, 250u, false, "642cd3d60000c3500003b3e10004000000040000001708829c0318fa0128183000520808d0860310e1e70e60010000002d003fec030100000000000000000000000100" }, // Thoth-Amon's Stronghold: Upper Floor, frame 46222
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonImmunity), NpcCastPhase.Complete, 0x3B3E1u, 0x3B3E1u, 250u, false, "642cd3d60000c3500003b3e1000a000000040000001708829c0318fa0128183000520808d0860310e1e70e60010000002d003fec030100000000000000000000000101" }, // Thoth-Amon's Stronghold: Upper Floor, frame 46225
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonPrecognitionOfDoom), NpcCastPhase.Begin, 0x3B4A0u, 0x3B4A0u, 356u, false, "642cd3d60000c3500003b4a00004000000040000001808829c0318e40228183000520808d0860310a0e90e60ac020000002d0041ba160100000000000000000000012c00" }, // Thoth-Amon's Stronghold: Upper Floor, frame 121037
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonPrecognitionOfDoom), NpcCastPhase.Complete, 0x3B4A0u, 0x3B4A0u, 356u, false, "642cd3d60000c3500003b4a0000a000000040000001808829c0318e40228183000520808d0860310a0e90e60ac020000002d0041ba160100000000000000000000012c01" }, // Thoth-Amon's Stronghold: Upper Floor, frame 121497
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonShadowSurge), NpcCastPhase.Begin, 0x3B4A0u, 0x105B4DFu, 357u, false, "642cd3d60000c3500003b4a00004000000040000001908829c0318e50228183000520908d0860310dfe9960860f4030000002d004165d1010000000000000000000001f400" }, // Thoth-Amon's Stronghold: Upper Floor, frame 121506
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonShadowSurge), NpcCastPhase.Complete, 0x3B4A0u, 0x105B4DFu, 357u, false, "642cd3d60000c3500003b4a0000a000000040000001908829c0318e50228183000520908d0860310dfe9960860f4030000002d004165d1010000000000000000000001f401" }, // Thoth-Amon's Stronghold: Upper Floor, frame 122561
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonShadowSurge2), NpcCastPhase.Begin, 0x3B4A0u, 0x105B4DFu, 358u, false, "642cd3d60000c3500003b4a00004000000040000001608829c0318e60228183000520908d0860310dfe996080000002d004164b20100000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 122563
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonShadowSurge2), NpcCastPhase.Complete, 0x3B4A0u, 0x105B4DFu, 358u, false, "642cd3d60000c3500003b4a0000a000000040000001608829c0318e60228183000520908d0860310dfe996080000002d004164b20100000000000000000000000001" }, // Thoth-Amon's Stronghold: Upper Floor, frame 122563
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HavocBlastWave), NpcCastPhase.Begin, 0x3B482u, 0x3B482u, 3u, false, "642cd3d60000c3500003b4820004000000040000001708cd8904180328183000520808d086031082e90e60bc050000002d0041bf15010000000000000000000002bc00" }, // Thoth-Amon's Stronghold: Upper Floor, frame 49788
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HavocBlastWave), NpcCastPhase.Complete, 0x3B482u, 0x3B482u, 2u, false, "642cd3d60000c3500003b482000a000000040000001708cd8904180228183000520808d086031082e90e60bc050000002d0041bf15010000000000000000000002bc01" }, // Thoth-Amon's Stronghold: Upper Floor, frame 49429
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HavocBlastWave), NpcCastPhase.Abort, 0x3B482u, 0x3B482u, 14u, false, "642cd3d60000c3500003b4820007000000040000001708cd8904180e28183000520808d086031082e90e60bc050000002d0041bf15010000000000000000000002bc00" }, // Thoth-Amon's Stronghold: Upper Floor, frame 56628
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengGeneralShengCooldown), NpcCastPhase.Begin, 0xD7A0u, 0xD7A0u, 3u, false, "642cd3d60000c3500000d7a00004000000040000001408829c03180328183000520808d0860310a0af030000002d004322b40100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 137660
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengGeneralShengCooldown), NpcCastPhase.Complete, 0xD7A0u, 0xD7A0u, 3u, false, "642cd3d60000c3500000d7a0000a000000040000001408829c03180328183000520808d0860310a0af030000002d004322b40100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 137660
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengCommandAura), NpcCastPhase.Begin, 0xD7A0u, 0xD7A0u, 4u, false, "642cd3d60000c3500000d7a00004000000040000001408829c03180428183000520808d0860310a0af030000002d00427e020100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 137661
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengCommandAura), NpcCastPhase.Complete, 0xD7A0u, 0xD7A0u, 4u, false, "642cd3d60000c3500000d7a0000a000000040000001408829c03180428183000520808d0860310a0af030000002d00427e020100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 137661
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengAflame), NpcCastPhase.Begin, 0xD7A0u, 0xD7A0u, 5u, false, "642cd3d60000c3500000d7a00004000000040000001408829c03180528183000520808d0860310a0af030000002d00435a990100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 137663
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengAflame), NpcCastPhase.Complete, 0xD7A0u, 0xD7A0u, 5u, false, "642cd3d60000c3500000d7a0000a000000040000001408829c03180528183000520808d0860310a0af030000002d00435a990100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 137663
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengImmunity), NpcCastPhase.Begin, 0xD7A0u, 0xD7A0u, 6u, false, "642cd3d60000c3500000d7a00004000000040000001608829c03180628183000520808d0860310a0af0360010000002d003fec030100000000000000000000000100" }, // The Jade Citadel Courtyard, frame 137666
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengImmunity), NpcCastPhase.Complete, 0xD7A0u, 0xD7A0u, 6u, false, "642cd3d60000c3500000d7a0000a000000040000001608829c03180628183000520808d0860310a0af0360010000002d003fec030100000000000000000000000101" }, // The Jade Citadel Courtyard, frame 137670
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengSpeedup30), NpcCastPhase.Begin, 0xD7A0u, 0xD7A0u, 7u, false, "642cd3d60000c3500000d7a00004000000040000001408829c03180728183000520808d0860310a0af030000002d00466de30100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 137672
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengSpeedup30), NpcCastPhase.Complete, 0xD7A0u, 0xD7A0u, 7u, false, "642cd3d60000c3500000d7a0000a000000040000001408829c03180728183000520808d0860310a0af030000002d00466de30100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 137672
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengGeneralShengGainArcher), NpcCastPhase.Begin, 0xD7A0u, 0xD7A0u, 11u, false, "642cd3d60000c3500000d7a00004000000040000001408829c03180b28183000520808d0860310a0af030000002d00443aa30100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 139159
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengGeneralShengGainArcher), NpcCastPhase.Complete, 0xD7A0u, 0xD7A0u, 11u, false, "642cd3d60000c3500000d7a0000a000000040000001408829c03180b28183000520808d0860310a0af030000002d00443aa30100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 139159
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengCyclone), NpcCastPhase.Begin, 0xD7A0u, 0xD7A0u, 12u, false, "642cd3d60000c3500000d7a00004000000040000001708829c03180c28183000520808d0860310a0af036090030000002d004283740100000000000000000000019000" }, // The Jade Citadel Courtyard, frame 141368
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengCyclone), NpcCastPhase.Complete, 0xD7A0u, 0xD7A0u, 12u, false, "642cd3d60000c3500000d7a0000a000000040000001708829c03180c28183000520808d0860310a0af036090030000002d004283740100000000000000000000019001" }, // The Jade Citadel Courtyard, frame 141922
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengSkyPierce), NpcCastPhase.Begin, 0xD7A0u, 0xD7A0u, 14u, false, "642cd3d60000c3500000d7a00004000000040000001708829c03180e28183000520808d0860310a0af0360f4030000002d00427ed7010000000000000000000001f400" }, // The Jade Citadel Courtyard, frame 142201
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengSkyPierce), NpcCastPhase.Complete, 0xD7A0u, 0xD7A0u, 14u, false, "642cd3d60000c3500000d7a0000a000000040000001708829c03180e28183000520808d0860310a0af0360f4030000002d00427ed7010000000000000000000001f401" }, // The Jade Citadel Courtyard, frame 142663
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengTrailingStrikes), NpcCastPhase.Begin, 0xD7A0u, 0x1314AB7u, 24u, false, "642cd3d60000c3500000d7a00004000000040000001808829c03181828183000520908d0860310b795c50960c8010000002d00428475010000000000000000000000c800" }, // The Jade Citadel Courtyard, frame 144884
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ShengTrailingStrikes), NpcCastPhase.Complete, 0xD7A0u, 0x1314AB7u, 24u, false, "642cd3d60000c3500000d7a0000a000000040000001808829c03181828183000520908d0860310b795c50960c8010000002d00428475010000000000000000000000c801" }, // The Jade Citadel Courtyard, frame 145113
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.BannermanRally), NpcCastPhase.Begin, 0xD7E0u, 0xD7E0u, 4u, false, "642cd3d60000c3500000d7e00004000000040000001608829c03180428183000520808d0860310e0af0360320000002d0042ccd60100000000000000000000003200" }, // The Jade Citadel Courtyard, frame 109794
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.BannermanRally), NpcCastPhase.Complete, 0xD7E0u, 0xD7E0u, 4u, false, "642cd3d60000c3500000d7e0000a000000040000001608829c03180428183000520808d0860310e0af0360320000002d0042ccd60100000000000000000000003201" }, // The Jade Citadel Courtyard, frame 109899
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.BannermanRally), NpcCastPhase.Abort, 0x1FCFCu, 0x1FCFCu, 23u, false, "642cd3d60000c3500001fcfc0007000000040000001608829c03181728183000520808d0860310fcf90760320000002d0042ccd60100000000000000000000003200" }, // The Jade Citadel Courtyard, frame 163130
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinImmunity), NpcCastPhase.Begin, 0xD7E2u, 0xD7E2u, 3u, false, "642cd3d60000c3500000d7e20004000000040000001608829c03180328183000520808d0860310e2af0360010000002d003fec030100000000000000000000000100" }, // The Jade Citadel Courtyard, frame 128610
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinImmunity), NpcCastPhase.Complete, 0xD7E2u, 0xD7E2u, 3u, false, "642cd3d60000c3500000d7e2000a000000040000001608829c03180328183000520808d0860310e2af0360010000002d003fec030100000000000000000000000101" }, // The Jade Citadel Courtyard, frame 128616
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinGeneralShengCooldownArcher), NpcCastPhase.Begin, 0xD7E2u, 0xD7E2u, 4u, false, "642cd3d60000c3500000d7e20004000000040000001408829c03180428183000520808d0860310e2af030000002d00443d360100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 128616
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinGeneralShengCooldownArcher), NpcCastPhase.Complete, 0xD7E2u, 0xD7E2u, 4u, false, "642cd3d60000c3500000d7e2000a000000040000001408829c03180428183000520808d0860310e2af030000002d00443d360100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 128616
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinSpeedup30), NpcCastPhase.Begin, 0xD7E2u, 0xD7E2u, 5u, false, "642cd3d60000c3500000d7e20004000000040000001408829c03180528183000520808d0860310e2af030000002d00466de30100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 128619
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinSpeedup30), NpcCastPhase.Complete, 0xD7E2u, 0xD7E2u, 5u, false, "642cd3d60000c3500000d7e2000a000000040000001408829c03180528183000520808d0860310e2af030000002d00466de30100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 128619
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinPoisonArrow), NpcCastPhase.Begin, 0xD7E2u, 0xD7E2u, 14u, false, "642cd3d60000c3500000d7e20004000000040000001708829c03180e28183000520808d0860310e2af0360ac020000002d0042cc250100000000000000000000012c00" }, // The Jade Citadel Courtyard, frame 131059
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinPoisonArrow), NpcCastPhase.Complete, 0xD7E2u, 0xD7E2u, 14u, false, "642cd3d60000c3500000d7e2000a000000040000001708829c03180e28183000520808d0860310e2af0360ac020000002d0042cc250100000000000000000000012c01" }, // The Jade Citadel Courtyard, frame 132065
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinPoisonArrow), NpcCastPhase.Abort, 0x20B6Au, 0x20B6Au, 30u, false, "642cd3d60000c35000020b6a0007000000040000001708829c03181e28183000520808d0860310ea960860ac020000002d0042cc250100000000000000000000012c00" }, // The Jade Citadel Courtyard, frame 276006
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinVolley), NpcCastPhase.Begin, 0xD7E2u, 0x210EA9Eu, 15u, false, "642cd3d60000c3500000d7e20004000000040000001808829c03180f28183000520908d08603109ed5c31060ac020000002d0042cbc50100000000000000000000012c00" }, // The Jade Citadel Courtyard, frame 132069
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinVolley), NpcCastPhase.Complete, 0xD7E2u, 0x210EA9Eu, 15u, false, "642cd3d60000c3500000d7e2000a000000040000001808829c03180f28183000520908d08603109ed5c31060ac020000002d0042cbc50100000000000000000000012c01" }, // The Jade Citadel Courtyard, frame 132486
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinVolley), NpcCastPhase.Abort, 0xF54Fu, 0x13123FCu, 38u, false, "642cd3d60000c3500000f54f0007000000040000001808829c03182628183000520908d0860310fcc7c40960ac020000002d0042cbc50100000000000000000000012c00" }, // The Jade Citadel Courtyard, frame 436522
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ZhuMengCrest), NpcCastPhase.Begin, 0xD7E5u, 0xD7E5u, 10u, false, "642cd3d60000c3500000d7e50004000000040000001608829c03180a28183000520808d0860310e5af0360640000002d00445b410100000000000000000000006400" }, // The Jade Citadel Courtyard, frame 128678
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ZhuMengCrest), NpcCastPhase.Complete, 0xD7E5u, 0xD7E5u, 10u, false, "642cd3d60000c3500000d7e5000a000000040000001608829c03180a28183000520808d0860310e5af0360640000002d00445b410100000000000000000000006401" }, // The Jade Citadel Courtyard, frame 128934
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.DaiGangGeneralShengCooldownPikeman), NpcCastPhase.Begin, 0xD7E4u, 0xD7E4u, 3u, false, "642cd3d60000c3500000d7e40004000000040000001408829c03180328183000520808d0860310e4af030000002d00443d350100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 128612
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.DaiGangGeneralShengCooldownPikeman), NpcCastPhase.Complete, 0xD7E4u, 0xD7E4u, 3u, false, "642cd3d60000c3500000d7e4000a000000040000001408829c03180328183000520808d0860310e4af030000002d00443d350100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 128612
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.DaiGangGeneralShengCooldownMonk), NpcCastPhase.Begin, 0xD7E4u, 0xD7E4u, 4u, false, "642cd3d60000c3500000d7e40004000000040000001408829c03180428183000520808d0860310e4af030000002d00443d330100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 128616
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.DaiGangGeneralShengCooldownMonk), NpcCastPhase.Complete, 0xD7E4u, 0xD7E4u, 4u, false, "642cd3d60000c3500000d7e4000a000000040000001408829c03180428183000520808d0860310e4af030000002d00443d330100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 128616
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.DaiGangGeneralShengCooldownArcher), NpcCastPhase.Begin, 0xD7E4u, 0xD7E4u, 5u, false, "642cd3d60000c3500000d7e40004000000040000001408829c03180528183000520808d0860310e4af030000002d00443d360100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 128621
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.DaiGangGeneralShengCooldownArcher), NpcCastPhase.Complete, 0xD7E4u, 0xD7E4u, 5u, false, "642cd3d60000c3500000d7e4000a000000040000001408829c03180528183000520808d0860310e4af030000002d00443d360100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 128621
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.DaiGangImmunity), NpcCastPhase.Begin, 0xD7E4u, 0xD7E4u, 6u, false, "642cd3d60000c3500000d7e40004000000040000001608829c03180628183000520808d0860310e4af0360010000002d003fec030100000000000000000000000100" }, // The Jade Citadel Courtyard, frame 128634
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.DaiGangImmunity), NpcCastPhase.Complete, 0xD7E4u, 0xD7E4u, 6u, false, "642cd3d60000c3500000d7e4000a000000040000001608829c03180628183000520808d0860310e4af0360010000002d003fec030100000000000000000000000101" }, // The Jade Citadel Courtyard, frame 128640
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.DaiGangSpeedup30), NpcCastPhase.Begin, 0xD7E4u, 0xD7E4u, 7u, false, "642cd3d60000c3500000d7e40004000000040000001408829c03180728183000520808d0860310e4af030000002d00466de30100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 128640
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.DaiGangSpeedup30), NpcCastPhase.Complete, 0xD7E4u, 0xD7E4u, 7u, false, "642cd3d60000c3500000d7e4000a000000040000001408829c03180728183000520808d0860310e4af030000002d00466de30100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 128640
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.SergeantImmunity), NpcCastPhase.Begin, 0xD7D3u, 0xD7D3u, 224u, false, "642cd3d60000c3500000d7d30004000000040000001708829c0318e00128183000520808d0860310d3af0360010000002d003fec030100000000000000000000000100" }, // The Jade Citadel Courtyard, frame 109762
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.SergeantImmunity), NpcCastPhase.Complete, 0xD7D3u, 0xD7D3u, 224u, false, "642cd3d60000c3500000d7d3000a000000040000001708829c0318e00128183000520808d0860310d3af0360010000002d003fec030100000000000000000000000101" }, // The Jade Citadel Courtyard, frame 109781
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.SergeantSpeedup30), NpcCastPhase.Begin, 0xD7D3u, 0xD7D3u, 225u, false, "642cd3d60000c3500000d7d30004000000040000001508829c0318e10128183000520808d0860310d3af030000002d00466de30100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 109781
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.SergeantSpeedup30), NpcCastPhase.Complete, 0xD7D3u, 0xD7D3u, 225u, false, "642cd3d60000c3500000d7d3000a000000040000001508829c0318e10128183000520808d0860310d3af030000002d00466de30100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 109781
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ArcherImmunity), NpcCastPhase.Begin, 0xDD2Eu, 0xDD2Eu, 3u, false, "642cd3d60000c3500000dd2e0004000000040000001608829c03180328183000520808d0860310aeba0360010000002d003fec030100000000000000000000000100" }, // The Jade Citadel Courtyard, frame 128953
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ArcherImmunity), NpcCastPhase.Complete, 0xDD2Eu, 0xDD2Eu, 3u, false, "642cd3d60000c3500000dd2e000a000000040000001608829c03180328183000520808d0860310aeba0360010000002d003fec030100000000000000000000000101" }, // The Jade Citadel Courtyard, frame 128958
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ArcherGeneralShengCooldownArcher), NpcCastPhase.Begin, 0xDD2Eu, 0xDD2Eu, 4u, false, "642cd3d60000c3500000dd2e0004000000040000001408829c03180428183000520808d0860310aeba030000002d00443d360100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 128958
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ArcherGeneralShengCooldownArcher), NpcCastPhase.Complete, 0xDD2Eu, 0xDD2Eu, 4u, false, "642cd3d60000c3500000dd2e000a000000040000001408829c03180428183000520808d0860310aeba030000002d00443d360100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 128958
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ArcherSpeedup30), NpcCastPhase.Begin, 0xDD2Eu, 0xDD2Eu, 5u, false, "642cd3d60000c3500000dd2e0004000000040000001408829c03180528183000520808d0860310aeba030000002d00466de30100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 128962
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.ArcherSpeedup30), NpcCastPhase.Complete, 0xDD2Eu, 0xDD2Eu, 5u, false, "642cd3d60000c3500000dd2e000a000000040000001408829c03180528183000520808d0860310aeba030000002d00466de30100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 128962
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.WarfistImmunity), NpcCastPhase.Begin, 0xDD2Cu, 0xDD2Cu, 3u, false, "642cd3d60000c3500000dd2c0004000000040000001608829c03180328183000520808d0860310acba0360010000002d003fec030100000000000000000000000100" }, // The Jade Citadel Courtyard, frame 128950
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.WarfistImmunity), NpcCastPhase.Complete, 0xDD2Cu, 0xDD2Cu, 3u, false, "642cd3d60000c3500000dd2c000a000000040000001608829c03180328183000520808d0860310acba0360010000002d003fec030100000000000000000000000101" }, // The Jade Citadel Courtyard, frame 128958
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.WarfistSpeedup30), NpcCastPhase.Begin, 0xDD2Cu, 0xDD2Cu, 4u, false, "642cd3d60000c3500000dd2c0004000000040000001408829c03180428183000520808d0860310acba030000002d00466de30100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 128958
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.WarfistSpeedup30), NpcCastPhase.Complete, 0xDD2Cu, 0xDD2Cu, 4u, false, "642cd3d60000c3500000dd2c000a000000040000001408829c03180428183000520808d0860310acba030000002d00466de30100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 128958
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.PikemanImmunity), NpcCastPhase.Begin, 0xDD2Au, 0xDD2Au, 3u, false, "642cd3d60000c3500000dd2a0004000000040000001608829c03180328183000520808d0860310aaba0360010000002d003fec030100000000000000000000000100" }, // The Jade Citadel Courtyard, frame 128948
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.PikemanImmunity), NpcCastPhase.Complete, 0xDD2Au, 0xDD2Au, 3u, false, "642cd3d60000c3500000dd2a000a000000040000001608829c03180328183000520808d0860310aaba0360010000002d003fec030100000000000000000000000101" }, // The Jade Citadel Courtyard, frame 128956
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.PikemanSpeedup30), NpcCastPhase.Begin, 0xDD2Au, 0xDD2Au, 4u, false, "642cd3d60000c3500000dd2a0004000000040000001408829c03180428183000520808d0860310aaba030000002d00466de30100000000000000000000000000" }, // The Jade Citadel Courtyard, frame 128958
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.PikemanSpeedup30), NpcCastPhase.Complete, 0xDD2Au, 0xDD2Au, 4u, false, "642cd3d60000c3500000dd2a000a000000040000001408829c03180428183000520808d0860310aaba030000002d00466de30100000000000000000000000001" }, // The Jade Citadel Courtyard, frame 128958
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.PikemanDazingStrike), NpcCastPhase.Begin, 0xDD2Au, 0xDD2Au, 6u, false, "642cd3d60000c3500000dd2a0004000000040000001708829c03180628183000520808d0860310aaba036096010000002d0042bd8a0100000000000000000000009600" }, // The Jade Citadel Courtyard, frame 128975
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.PikemanDazingStrike), NpcCastPhase.Complete, 0xDD2Au, 0xDD2Au, 6u, false, "642cd3d60000c3500000dd2a000a000000040000001708829c03180628183000520808d0860310aaba036096010000002d0042bd8a0100000000000000000000009601" }, // The Jade Citadel Courtyard, frame 129130
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.PikemanDazingStrike), NpcCastPhase.Abort, 0xDD5Au, 0xDD5Au, 18u, false, "642cd3d60000c3500000dd5a0007000000040000001708829c03181228183000520808d0860310daba036096010000002d0042bd8a0100000000000000000000009600" }, // The Jade Citadel Courtyard, frame 149077
+			{ typeof(FirstSealKits), nameof(FirstSealKits.BrittleBackSandStorm), NpcCastPhase.Begin, 0x61A35u, 0x61A35u, 16u, false, "642cd3d60000c35000061a350004000000040000001608f1880e181028183000520808d0860310b5b41860640000002d004d172c0100000000000000000000006400" }, // The Palace of Cetriss, frame 13382
+			{ typeof(FirstSealKits), nameof(FirstSealKits.BrittleBackSandStorm), NpcCastPhase.Complete, 0x61A35u, 0x61A35u, 16u, false, "642cd3d60000c35000061a35000a000000040000001608f1880e181028183000520808d0860310b5b41860640000002d004d172c0100000000000000000000006401" }, // The Palace of Cetriss, frame 13555
+			{ typeof(FirstSealKits), nameof(FirstSealKits.StoneCoatStoneSpear), NpcCastPhase.Begin, 0x61A2Fu, 0x61A2Fu, 22u, false, "642cd3d60000c35000061a2f0004000000040000001608f1880e181628183000520808d0860310afb41860640000002d004d17270100000000000000000000006400" }, // The Palace of Cetriss, frame 16022
+			{ typeof(FirstSealKits), nameof(FirstSealKits.StoneCoatStoneSpear), NpcCastPhase.Complete, 0x61A2Fu, 0x61A2Fu, 22u, false, "642cd3d60000c35000061a2f000a000000040000001608f1880e181628183000520808d0860310afb41860640000002d004d17270100000000000000000000006401" }, // The Palace of Cetriss, frame 16218
+			{ typeof(FirstSealKits), nameof(FirstSealKits.EmeraldLeviathanTheLightFantastic), NpcCastPhase.Begin, 0x4EF65u, 0x4EF65u, 21u, false, "642cd3d60000c3500004ef650004000000040000001708f1880e181528183000520808d0860310e5de1360c8010000002d004d1651010000000000000000000000c800" }, // The First Seal, frame 218716
+			{ typeof(FirstSealKits), nameof(FirstSealKits.EmeraldLeviathanTheLightFantastic), NpcCastPhase.Complete, 0x4EF65u, 0x4EF65u, 21u, false, "642cd3d60000c3500004ef65000a000000040000001708f1880e181528183000520808d0860310e5de1360c8010000002d004d1651010000000000000000000000c801" }, // The First Seal, frame 218839
+			{ typeof(FirstSealKits), nameof(FirstSealKits.EmeraldLeviathanTheColorOfMagic), NpcCastPhase.Begin, 0x4EF65u, 0x4EF65u, 29u, false, "642cd3d60000c3500004ef650004000000040000001708f1880e181d28183000520808d0860310e5de1360a0060000002d004d166d0100000000000000000000032000" }, // The First Seal, frame 221330
+			{ typeof(FirstSealKits), nameof(FirstSealKits.EmeraldLeviathanTheColorOfMagic), NpcCastPhase.Complete, 0x4EF65u, 0x4EF65u, 29u, false, "642cd3d60000c3500004ef65000a000000040000001708f1880e181d28183000520808d0860310e5de1360a0060000002d004d166d0100000000000000000000032001" }, // The First Seal, frame 222568
+			{ typeof(FirstSealKits), nameof(FirstSealKits.EmeraldLeviathanTheColorOfMagic), NpcCastPhase.Abort, 0x4EF65u, 0x4EF65u, 144u, false, "642cd3d60000c3500004ef650007000000040000001808f1880e18900128183000520808d0860310e5de1360a0060000002d004d166d0100000000000000000000032000" }, // The First Seal, frame 259534
+			{ typeof(FirstSealKits), nameof(FirstSealKits.EmeraldLeviathanBioengineering), NpcCastPhase.Begin, 0x4EF65u, 0x4EF65u, 33u, false, "642cd3d60000c3500004ef650004000000040000001608f1880e182128183000520808d0860310e5de1360640000002d004d16a80100000000000000000000006400" }, // The First Seal, frame 223678
+			{ typeof(FirstSealKits), nameof(FirstSealKits.EmeraldLeviathanBioengineering), NpcCastPhase.Complete, 0x4EF65u, 0x4EF65u, 33u, false, "642cd3d60000c3500004ef65000a000000040000001608f1880e182128183000520808d0860310e5de1360640000002d004d16a80100000000000000000000006401" }, // The First Seal, frame 223844
+			{ typeof(FirstSealKits), nameof(FirstSealKits.EmeraldLeviathanAlchemy), NpcCastPhase.Begin, 0x4EF65u, 0x4EF65u, 51u, false, "642cd3d60000c3500004ef650004000000040000001708f1880e183328183000520808d0860310e5de1360ac020000002d004d16ae0100000000000000000000012c00" }, // The First Seal, frame 229806
+			{ typeof(FirstSealKits), nameof(FirstSealKits.EmeraldLeviathanAlchemy), NpcCastPhase.Complete, 0x4EF65u, 0x4EF65u, 51u, false, "642cd3d60000c3500004ef65000a000000040000001708f1880e183328183000520808d0860310e5de1360ac020000002d004d16ae0100000000000000000000012c01" }, // The First Seal, frame 230288
+			{ typeof(FirstSealKits), nameof(FirstSealKits.AcidHideYothianXXYothians), NpcCastPhase.Begin, 0x4EF63u, 0x4EF63u, 53u, false, "642cd3d60000c3500004ef630004000000040000001408f1880e183528183000520808d0860310e3de130000002d004d15130100000000000000000000000000" }, // The First Seal, frame 117731
+			{ typeof(FirstSealKits), nameof(FirstSealKits.AcidHideYothianXXYothians), NpcCastPhase.Complete, 0x4EF63u, 0x4EF63u, 53u, false, "642cd3d60000c3500004ef63000a000000040000001408f1880e183528183000520808d0860310e3de130000002d004d15130100000000000000000000000001" }, // The First Seal, frame 117731
+			{ typeof(FirstSealKits), nameof(FirstSealKits.AcidHideYothianShedSkin), NpcCastPhase.Begin, 0x4EF63u, 0x4EF63u, 56u, false, "642cd3d60000c3500004ef630004000000040000001708f1880e183828183000520808d0860310e3de1360ac020000002d004d15110100000000000000000000012c00" }, // The First Seal, frame 119528
+			{ typeof(FirstSealKits), nameof(FirstSealKits.AcidHideYothianShedSkin), NpcCastPhase.Complete, 0x4EF63u, 0x4EF63u, 56u, false, "642cd3d60000c3500004ef63000a000000040000001708f1880e183828183000520808d0860310e3de1360ac020000002d004d15110100000000000000000000012c01" }, // The First Seal, frame 120081
+			{ typeof(FirstSealKits), nameof(FirstSealKits.AcidHideYothianAcidBreath), NpcCastPhase.Begin, 0x4EF63u, 0x4EF63u, 61u, false, "642cd3d60000c3500004ef630004000000040000001708f1880e183d28183000520808d0860310e3de1360c8010000002d004d150d010000000000000000000000c800" }, // The First Seal, frame 123468
+			{ typeof(FirstSealKits), nameof(FirstSealKits.AcidHideYothianAcidBreath), NpcCastPhase.Complete, 0x4EF63u, 0x4EF63u, 61u, false, "642cd3d60000c3500004ef63000a000000040000001708f1880e183d28183000520808d0860310e3de1360c8010000002d004d150d010000000000000000000000c801" }, // The First Seal, frame 123769
+			{ typeof(FirstSealKits), nameof(FirstSealKits.CharHideYothianShedSkin), NpcCastPhase.Begin, 0x4EF68u, 0x4EF68u, 58u, false, "642cd3d60000c3500004ef680004000000040000001708f1880e183a28183000520808d0860310e8de1360ac020000002d004d15120100000000000000000000012c00" }, // The First Seal, frame 119777
+			{ typeof(FirstSealKits), nameof(FirstSealKits.CharHideYothianShedSkin), NpcCastPhase.Complete, 0x4EF68u, 0x4EF68u, 58u, false, "642cd3d60000c3500004ef68000a000000040000001708f1880e183a28183000520808d0860310e8de1360ac020000002d004d15120100000000000000000000012c01" }, // The First Seal, frame 120305
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererXXYothians), NpcCastPhase.Begin, 0x4EF6Au, 0x4EF6Au, 7u, false, "642cd3d60000c3500004ef6a0004000000040000001408f1880e180728183000520808d0860310eade130000002d004d15130100000000000000000000000000" }, // The First Seal, frame 118215
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererXXYothians), NpcCastPhase.Complete, 0x4EF6Au, 0x4EF6Au, 7u, false, "642cd3d60000c3500004ef6a000a000000040000001408f1880e180728183000520808d0860310eade130000002d004d15130100000000000000000000000001" }, // The First Seal, frame 118215
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererChargeOrbs), NpcCastPhase.Begin, 0x4EF6Au, 0x4EF6Au, 8u, false, "642cd3d60000c3500004ef6a0004000000040000001708f1880e180828183000520808d0860310eade13609c020000002d004d151e0100000000000000000000011c00" }, // The First Seal, frame 119964
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererChargeOrbs), NpcCastPhase.Complete, 0x4EF6Au, 0x4EF6Au, 8u, false, "642cd3d60000c3500004ef6a000a000000040000001708f1880e180828183000520808d0860310eade13609c020000002d004d151e0100000000000000000000011c01" }, // The First Seal, frame 120424
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererChargeOrbs), NpcCastPhase.Abort, 0x4EF6Au, 0x4EF6Au, 10u, false, "642cd3d60000c3500004ef6a0007000000040000001708f1880e180a28183000520808d0860310eade13609c020000002d004d151e0100000000000000000000011c00" }, // The First Seal, frame 122054
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererAcidLacedOrb), NpcCastPhase.Begin, 0x4EF6Au, 0x4EF6Au, 9u, false, "642cd3d60000c3500004ef6a0004000000040000001708f1880e180928183000520808d0860310eade136096010000002d004d14cf0100000000000000000000009600" }, // The First Seal, frame 120496
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererAcidLacedOrb), NpcCastPhase.Complete, 0x4EF6Au, 0x4EF6Au, 9u, false, "642cd3d60000c3500004ef6a000a000000040000001708f1880e180928183000520808d0860310eade136096010000002d004d14cf0100000000000000000000009601" }, // The First Seal, frame 120770
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererVeilOfWhispers), NpcCastPhase.Begin, 0x4EF6Au, 0x4EF6Au, 12u, false, "642cd3d60000c3500004ef6a0004000000040000001608f1880e180c28183000520808d0860310eade1360320000002d004d15210100000000000000000000003200" }, // The First Seal, frame 122334
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererVeilOfWhispers), NpcCastPhase.Complete, 0x4EF6Au, 0x4EF6Au, 12u, false, "642cd3d60000c3500004ef6a000a000000040000001608f1880e180c28183000520808d0860310eade1360320000002d004d15210100000000000000000000003201" }, // The First Seal, frame 122411
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererChaosLacedOrb), NpcCastPhase.Begin, 0x4EF6Au, 0x4EF6Au, 13u, false, "642cd3d60000c3500004ef6a0004000000040000001708f1880e180d28183000520808d0860310eade136096010000002d004d14d10100000000000000000000009600" }, // The First Seal, frame 123752
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererChaosLacedOrb), NpcCastPhase.Complete, 0x4EF6Au, 0x4EF6Au, 13u, false, "642cd3d60000c3500004ef6a000a000000040000001708f1880e180d28183000520808d0860310eade136096010000002d004d14d10100000000000000000000009601" }, // The First Seal, frame 124065
+			{ typeof(FirstSealKits), nameof(FirstSealKits.SerpentManMindFlayerSerpentsFury), NpcCastPhase.Begin, 0x4F838u, 0x131A776u, 3u, false, "642cd3d60000c3500004f8380004000000040000001808f1880e180328183000520908d0860310f6cec60960fa010000002d004bdc75010000000000000000000000fa00" }, // The First Seal, frame 122453
+			{ typeof(FirstSealKits), nameof(FirstSealKits.SerpentManMindFlayerSerpentsFury), NpcCastPhase.Complete, 0x4F838u, 0x131A776u, 3u, false, "642cd3d60000c3500004f838000a000000040000001808f1880e180328183000520908d0860310f6cec60960fa010000002d004bdc75010000000000000000000000fa01" }, // The First Seal, frame 122871
+			{ typeof(FirstSealKits), nameof(FirstSealKits.SerpentManMindFlayerSerpentsFury), NpcCastPhase.Abort, 0x4F838u, 0x12AE1EBu, 9u, false, "642cd3d60000c3500004f8380007000000040000001808f1880e180928183000520908d0860310ebc3ab0960fa010000002d004bdc75010000000000000000000000fa00" }, // The First Seal, frame 125762
+			{ typeof(FirstSealKits), nameof(FirstSealKits.SerpentManMindFlayerMindFlay), NpcCastPhase.Begin, 0x4F838u, 0x131A776u, 4u, false, "642cd3d60000c3500004f8380004000000040000001808f1880e180428183000520908d0860310f6cec60960ac020000002d004c206a0100000000000000000000012c00" }, // The First Seal, frame 123335
+			{ typeof(FirstSealKits), nameof(FirstSealKits.SerpentManMindFlayerMindFlay), NpcCastPhase.Complete, 0x4F838u, 0x131A776u, 4u, false, "642cd3d60000c3500004f838000a000000040000001808f1880e180428183000520908d0860310f6cec60960ac020000002d004c206a0100000000000000000000012c01" }, // The First Seal, frame 123839
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.VulferamAntiStaticBubble), NpcCastPhase.Begin, 0x46A7u, 0x46A7u, 7u, false, "642cd3d60000c350000046a70004000000040000001708829c03180728183000520808d0860310a78d0160fa010000002d0040f26d010000000000000000000000fa00" }, // The Iron Tower, frame 42365
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.VulferamAntiStaticBubble), NpcCastPhase.Complete, 0x46A7u, 0x46A7u, 7u, false, "642cd3d60000c350000046a7000a000000040000001708829c03180728183000520808d0860310a78d0160fa010000002d0040f26d010000000000000000000000fa01" }, // The Iron Tower, frame 42521
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.VulferamAntiStaticBubble), NpcCastPhase.Abort, 0x46A7u, 0x46A7u, 21u, false, "642cd3d60000c350000046a70007000000040000001708829c03181528183000520808d0860310a78d0160fa010000002d0040f26d010000000000000000000000fa00" }, // The Iron Tower, frame 44597
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.RoswaldaAreaAttack), NpcCastPhase.Begin, 0x46CAu, 0x46CAu, 114u, false, "642cd3d60000c350000046ca0004000000040000001408829c03187228183000520808d0860310ca8d010000002d0039fd770100000000000000000000000000" }, // The Iron Tower, frame 47725
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.RoswaldaAreaAttack), NpcCastPhase.Complete, 0x46CAu, 0x46CAu, 114u, false, "642cd3d60000c350000046ca000a000000040000001408829c03187228183000520808d0860310ca8d010000002d0039fd770100000000000000000000000001" }, // The Iron Tower, frame 47725
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.DiscipleHolyRepulse), NpcCastPhase.Begin, 0x49B4u, 0x49B4u, 7u, false, "642cd3d60000c350000049b40004000000040000001708829c03180728183000520808d0860310b493016096010000002d0040dcf30100000000000000000000009600" }, // The Iron Tower, frame 80326
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.DiscipleHolyRepulse), NpcCastPhase.Complete, 0x49B4u, 0x49B4u, 7u, false, "642cd3d60000c350000049b4000a000000040000001708829c03180728183000520808d0860310b493016096010000002d0040dcf30100000000000000000000009601" }, // The Iron Tower, frame 80472
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.DiscipleHolyRepulse), NpcCastPhase.Abort, 0x49B7u, 0x49B7u, 8u, false, "642cd3d60000c350000049b70007000000040000001708829c03180828183000520808d0860310b793016096010000002d0040dcf30100000000000000000000009600" }, // The Iron Tower, frame 95600
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.DiscipleHolyVulnerability), NpcCastPhase.Begin, 0x49B4u, 0x1123258u, 32u, false, "642cd3d60000c350000049b40004000000040000001508829c03182028183000520908d0860310d8e4c8080000002d003506990100000000000000000000000000" }, // The Iron Tower, frame 83268
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.DiscipleHolyVulnerability), NpcCastPhase.Complete, 0x49B4u, 0x1123258u, 32u, false, "642cd3d60000c350000049b4000a000000040000001508829c03182028183000520908d0860310d8e4c8080000002d003506990100000000000000000000000001" }, // The Iron Tower, frame 83268
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.BloodDefilerGuardianHatredUnleashed), NpcCastPhase.Begin, 0xA316u, 0xA316u, 13u, false, "642cd3d60000c3500000a3160004000000040000001708cd8904180d28183000520808d086031096c6026090030000002d004915ab0100000000000000000000019000" }, // Blessed Caves, frame 125757
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.BloodDefilerGuardianHatredUnleashed), NpcCastPhase.Complete, 0xA316u, 0xA316u, 13u, false, "642cd3d60000c3500000a316000a000000040000001708cd8904180d28183000520808d086031096c6026090030000002d004915ab0100000000000000000000019001" }, // Blessed Caves, frame 125847
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.BloodDefilerGuardianMythOfTheDefiler), NpcCastPhase.Begin, 0xA316u, 0xA316u, 14u, false, "642cd3d60000c3500000a3160004000000040000001608cd8904180e28183000520808d086031096c602606400000000004915c00100000000000000000000006400" }, // Blessed Caves, frame 125847
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.BloodDefilerGuardianMythOfTheDefiler), NpcCastPhase.Complete, 0xA316u, 0xA316u, 14u, false, "642cd3d60000c3500000a316000a000000040000001608cd8904180e28183000520808d086031096c602606400000000004915c00100000000000000000000006401" }, // Blessed Caves, frame 125871
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.BlackRingArchMageStingOfSet), NpcCastPhase.Begin, 0xA317u, 0x131B54Fu, 3u, false, "642cd3d60000c3500000a3170004000000040000001808829c03180328183000520908d0860310cfeac60960c8010000002d004915a1010000000000000000000000c800" }, // Blessed Caves, frame 118322
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.BlackRingArchMageStingOfSet), NpcCastPhase.Complete, 0xA317u, 0x131B54Fu, 3u, false, "642cd3d60000c3500000a317000a000000040000001808829c03180328183000520908d0860310cfeac60960c8010000002d004915a1010000000000000000000000c801" }, // Blessed Caves, frame 118400
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.ThutShotan), NpcCastPhase.Begin, 0xEBA0u, 0xEBA0u, 4u, false, "642cd3d60000c3500000eba00004000000040000001408829c03180428183000520808d0860310a0d7030000002d004cb6800100000000000000000000000000" }, // Khemi Night, frame 6817
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.ThutShotan), NpcCastPhase.Complete, 0xEBA0u, 0xEBA0u, 4u, false, "642cd3d60000c3500000eba0000a000000040000001408829c03180428183000520808d0860310a0d7030000002d004cb6800100000000000000000000000001" }, // Khemi Night, frame 6817
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.ThutShotanAid), NpcCastPhase.Begin, 0xEBA0u, 0xEBA0u, 6u, false, "642cd3d60000c3500000eba00004000000040000001408829c03180628183000520808d0860310a0d7030000002d004cb67d0100000000000000000000000000" }, // Khemi Night, frame 6895
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.ThutShotanAid), NpcCastPhase.Complete, 0xEBA0u, 0xEBA0u, 6u, false, "642cd3d60000c3500000eba0000a000000040000001408829c03180628183000520808d0860310a0d7030000002d004cb67d0100000000000000000000000001" }, // Khemi Night, frame 6895
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.ThutShotanLightningStorm), NpcCastPhase.Begin, 0xEBA0u, 0x131829Cu, 9u, false, "642cd3d60000c3500000eba00004000000040000001808829c03180928183000520908d08603109c85c60960ac020000002d004c2b2f0100000000000000000000012c00" }, // Khemi Night, frame 7491
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.ThutShotanLightningStorm), NpcCastPhase.Complete, 0xEBA0u, 0x131829Cu, 9u, false, "642cd3d60000c3500000eba0000a000000040000001808829c03180928183000520908d08603109c85c60960ac020000002d004c2b2f0100000000000000000000012c01" }, // Khemi Night, frame 7611
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.ThutShotanLightningStorm), NpcCastPhase.Abort, 0x17FCDu, 0x131B54Fu, 10u, false, "642cd3d60000c35000017fcd0007000000040000001808829c03180a28183000520908d0860310cfeac60960ac020000002d004c2b2f0100000000000000000000012c00" }, // Khemi Night, frame 69783
+		};
+
+		public static TheoryData<Type, string, uint, uint, int, uint, uint, uint, string> HitRecords => new()
+		{
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.KyllikkiFrostJavelin), 0x131A70Au, 710610u, -121116, 0x2078Du, 80u, 0u, "e9f241840000c3500131a70a00000ad7d20000000000000000000000000000001b00000002fffe26e40000000a0000c3500002078d0000000100000000003430aa00000050000000000000000000000000" }, // Kyllikki's Crypt, frame 213457
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.KyllikkiSprayOfSnowballs), 0x1311CC8u, 756756u, -73033, 0x2078Du, 80u, 0u, "e9f241840000c35001311cc800000b8c140000000000000000000000000000001b00000002fffee2b70000000a0000c3500002078d000000010000000000303f9100000050000000000000000000000000" }, // Kyllikki's Crypt, frame 221784
+			{ typeof(CryptAndLairKits), nameof(CryptAndLairKits.VistrixTalonSweep), 0x12090C2u, 986929u, -30234, 0xA1A5u, 80u, 9200u, "e9f241840000c350012090c200000f0f31000023f000000000000000000000001b00000002ffff89e6000000030000c3500000a1a50000000100000000000342b800000050000000000000000000000000" }, // The Dragon's Lair, frame 310111
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.YaremkaPowerSmash), 0x131AC0Fu, 611762u, -166902, 0x1D618u, 80u, 0u, "e9f241840000c3500131ac0f00000955b20000000000000000000000000000001b00000002fffd740a000000030000c3500001d6180000000100000000003e4eae00000050000000000000000000000000" }, // Black Ring Citadel Wing 1, frame 576802
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.DemonLordChathaPowerSmash), 0x130C687u, 1398200u, -98412, 0x73855u, 80u, 0u, "e9f241840000c3500130c68700001555b80000000000000000000000000000001b00000002fffe7f94000000030000c350000738550000000100000000003b18aa00000050000000000000000000000000" }, // Black Ring Citadel Wing 2, frame 664553
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.SuccubusFrostwind), 0x12E32F7u, 1397084u, -30608, 0x70FB3u, 80u, 0u, "e9f241840000c350012e32f7000015515c0000000000000000000000000000001b00000002ffff88700000000a0000c35000070fb30000000100000000000d554800000050000000000000000000000000" }, // Black Ring Citadel Wing 2, frame 448710
+			{ typeof(BlackRingCitadelKits), nameof(BlackRingCitadelKits.AthyrBastTouchOfFiftyWinters), 0x130C687u, 1298529u, -166697, 0x1FECEu, 80u, 0u, "e9f241840000c3500130c687000013d0610000000000000000000000000000001b00000002fffd74d70000000a0000c3500001fece0000000100000000000c685300000050000000000000000000000000" }, // Black Ring Citadel, frame 111015
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaPestilentBolt), 0x1297865u, 1772101u, -147243, 0x1C3B8u, 80u, 0u, "e9f241840000c3500129786500001b0a450000000000000000000000000000001b00000002fffdc0d5000000080000c3500001c3b8000000010000000000402c4f00000050000000000000000000000000" }, // Thoth-Amon's Stronghold, frame 460654
+			{ typeof(StrongholdKits), nameof(StrongholdKits.HathorKaVirulentSpark), 0x12F44F6u, 907713u, -105039, 0x1C3B8u, 80u, 0u, "e9f241840000c350012f44f600000dd9c10000000000000000000000000000001b00000002fffe65b1000000080000c3500001c3b800000001000000000041665400000050000000000000000000000000" }, // Thoth-Amon's Stronghold, frame 465032
+			{ typeof(StrongholdKits), nameof(StrongholdKits.DaimoneStagger), 0x125E71Cu, 1369550u, -115412, 0x1DECEu, 80u, 0u, "e9f241840000c3500125e71c000014e5ce0000000000000000000000000000001b00000002fffe3d2c000000010000c3500001dece00000001000000000041024200000050000000000000000000000000" }, // Thoth-Amon's Stronghold, frame 202318
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredHalo), 0x210EA9Eu, 1623508u, -181614, 0x36E0Bu, 80u, 0u, "e9f241840000c3500210ea9e000018c5d40000000000000000000000000000001b00000002fffd3a92000000060000c35000036e0b00000001000000000041210900000050000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 302558
+			{ typeof(StrongholdKits), nameof(StrongholdKits.FavoredSmite), 0x3B197B1u, 1496812u, -77539, 0x36E0Bu, 80u, 0u, "e9f241840000c35003b197b1000016d6ec0000000000000000000000000000001b00000002fffed11d000000060000c35000036e0b0000000100000000004065ae00000050000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 303048
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonSacrilege), 0x105B4DFu, 740195u, -362214, 0x3BD84u, 80u, 0u, "e9f241840000c3500105b4df00000b4b630000000000000000000000000000001b00000002fffa791a000000060000c3500003bd8400000001000000000040d8f500000050000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 331783
+			{ typeof(StrongholdKits), nameof(StrongholdKits.ThothAmonShadowSurge2), 0x1314664u, 1049873u, -146582, 0x36E0Du, 80u, 0u, "e9f241840000c3500131466400001005110000000000000000000000000000001b00000002fffdc36a000000070000c35000036e0d0000000100000000004164b700000050000000000000000000000000" }, // Thoth-Amon's Stronghold: Upper Floor, frame 515662
+			{ typeof(JadeCitadelKits), nameof(JadeCitadelKits.YiQinVolley), 0x130C687u, 1146462u, -287030, 0xD7E2u, 80u, 0u, "e9f241840000c3500130c6870000117e5e0000000000000000000000000000001b00000002fffb9eca000000020000c3500000d7e200000001000000000042cbc700000050000000000000000000000000" }, // The Jade Citadel Courtyard, frame 132489
+			{ typeof(FirstSealKits), nameof(FirstSealKits.WhispererChargeOrbs), 0x10D80B5u, 1389249u, -314343, 0x4EF6Au, 80u, 0u, "e9f241840000c350010d80b500001532c10000000000000000000000000000001b00000002fffb3419000000000000c3500004ef6a0000000100000000004d151f00000050000000000000000000000000" }, // The First Seal, frame 120427
+			{ typeof(FirstSealKits), nameof(FirstSealKits.SerpentManMindFlayerSerpentsFury), 0x13121F9u, 1079308u, -98495, 0x4F838u, 80u, 9200u, "e9f241840000c350013121f9000010780c000023f000000000000000000000001b00000002fffe7f41000000080000c3500004f8380000000100000000004bdc7500000050000000000000000000000000" }, // The First Seal, frame 124417
+			{ typeof(FirstSealKits), nameof(FirstSealKits.SerpentManMindFlayerMindFlay), 0x13121F9u, 1471740u, -46404, 0x4F8D5u, 80u, 0u, "e9f241840000c350013121f900001674fc0000000000000000000000000000001b00000002ffff4abc000000050000c3500004f8d50000000100000000004c206b00000050000000000000000000000000" }, // The First Seal, frame 147603
+			{ typeof(IronTowerAndOutdoorKits), nameof(IronTowerAndOutdoorKits.BlackRingArchMageStingOfSet), 0x131B54Fu, 262789u, -10004, 0xA317u, 35u, 0u, "e9f241840000c3500131b54f00000402850000000000000000000000000000001b00000002ffffd8ec000000080000c3500000a3170000000100000000004915a100000023000000000000000000000000" }, // Blessed Caves, frame 118400
+		};
+
+		[Theory]
+		[MemberData(nameof(CastRecords))]
+		public void EveryCast_GoesOutAsRetailSentIt(Type raid, string name, NpcCastPhase phase, uint caster, uint target, uint counter, bool fresh, string expected)
+		{
+			var cast = Cast(raid, name);
+
+			var bytes = BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcMagicAttack(caster, cast.OnSelf ? caster : target, fresh ? cast.FreshActionId!.Value : cast.ActionId,
+				counter, cast.SpellBaseId, cast.ActivationCentiseconds, cast.Lead, phase));
+
+			Assert.Equal(expected, Convert.ToHexStringLower(bytes));
+		}
+
+		[Theory]
+		[MemberData(nameof(HitRecords))]
+		public void EveryHit_GoesOutAsRetailSentIt(Type raid, string name, uint target, uint health, int delta, uint caster, uint level, uint word1, string expected)
+		{
+			var cast = Cast(raid, name);
+
+			var bytes = StatDamageCodec.Build(StatDamages.CreatureSpell(target, health, delta, cast.School, caster, cast.HitSpellId ?? cast.SpellBaseId, level) with { Word1 = word1 });
+
+			Assert.Equal(expected, Convert.ToHexStringLower(bytes));
+		}
+
+		// A creature's hit that empties its target states 5 as the cause of death.
+		[Fact]
+		public void AKillingHit_GoesOutAsRetailSentIt()
+		{
+			Assert.Equal("e9f241840000c350012f89ee00000000000000000000000000000000050000001b00000002ff139a4e000000000000c3500001fecc0000000100000000000c67e600000050000000000000000000000000",
+				Convert.ToHexStringLower(StatDamageCodec.Build(StatDamages.CreatureSpell(0x12F89EEu, 0u, -15492530, (DamageSchool)0, 0x1FECCu, 813030u, 80u))));
+		}
+
+		[Fact]
+		public void EveryCast_HasItsBeginAndComplete_AndEveryHitItsRecord()
+		{
+			var held = CastRecords.Select(r => (r.Data.Item1, r.Data.Item2, r.Data.Item3)).ToHashSet();
+			var hits = HitRecords.Select(r => (r.Data.Item1, r.Data.Item2)).ToHashSet();
+			var casts = Raids.SelectMany(t => t.GetFields().Where(f => f.FieldType == typeof(CreatureCastAttack)).Select(f => (Raid: t, f.Name))).ToList();
+
+			Assert.NotEmpty(casts);
+			Assert.DoesNotContain(casts, c => !held.Contains((c.Raid, c.Name, NpcCastPhase.Begin)) || !held.Contains((c.Raid, c.Name, NpcCastPhase.Complete)));
+			Assert.DoesNotContain(casts, c => Cast(c.Raid, c.Name).Damage != 0 && !hits.Contains((c.Raid, c.Name)));
+			Assert.DoesNotContain(casts, c => !CreatureKits.AllCasts.Contains(Cast(c.Raid, c.Name)));
+		}
+
+		public static TheoryData<uint> Bosses => [.. Raids.SelectMany(Kits).Select(k => k.Key)];
+
+		// A fight against each boss, at full health and then at 1%: every cast of its kit begins, none before its time or
+		// above its health, and none more often than retail's count.
+		[Theory]
+		[MemberData(nameof(Bosses))]
+		public void EveryBoss_CastsItsWholeKit_AndNothingEarly(uint template)
+		{
+			var (world, boss) = Fight(template);
+			var kit = CreatureKits.For(template)!;
+			var begun = new Dictionary<uint, List<double>>();
+			const double low = 200;
+			for (var t = 0.25; t <= 320; t += 0.25)
+			{
+				if (t > low)
+					boss.Vitals!.Health = boss.Vitals.MaxHealth / 100;
+				foreach (var effect in world.Tick(0.25).Where(e => e.Type == WorldTickEffectType.NpcCastAttackBegin && e.Entity == boss))
+				{
+					var spell = effect.Entity.CastInFlight!.Cast.SpellBaseId;
+					if (!begun.TryGetValue(spell, out var times))
+						begun[spell] = times = [];
+					times.Add(t);
+				}
+			}
+
+			Assert.All(kit.Casts, cast =>
+			{
+				Assert.True(begun.TryGetValue(cast.SpellBaseId, out var times), $"{cast.SpellBaseId} never begins");
+				Assert.True(times![0] >= (cast.BelowHealthPercent == null ? cast.FirstSeconds : low), $"{cast.SpellBaseId} begins at {times[0]}");
+				if (cast.MaxCasts is { } most)
+					Assert.True(times.Count <= most, $"{cast.SpellBaseId} begins {times.Count} times");
+			});
+		}
+
+		[Theory]
+		[InlineData(18114u, 10165u, 49.2)] // Master Gyas
+		[InlineData(8218u, 11182u, 59.8)] // Chatha Commander of Demons
+		public void ABossWithASecondForm_ChangesOnce_AtItsHealth(uint first, uint second, double percent)
+		{
+			var (world, boss) = Fight(first);
+			Assert.Equal(second, CreatureKits.For(first)!.Script!.NextForm!.TemplateId);
+			Assert.Contains(second, CreatureKits.SummonedTemplateIds);
+
+			world.Tick(0.25);
+			boss.Vitals!.Health = (uint)(boss.Vitals.MaxHealth * (percent + 0.5) / 100);
+			world.Tick(0.25);
+			Assert.DoesNotContain(new BossStep.NextForm(), boss.BossSteps);
+
+			boss.Vitals.Health = (uint)(boss.Vitals.MaxHealth * (percent - 0.5) / 100);
+			world.Tick(0.25);
+			world.Tick(0.25);
+			Assert.Single(boss.BossSteps, new BossStep.NextForm());
+		}
+
+		/// <summary>One record of each boss line: the boss's type, the line, the player it names, the boss's handle, the record.</summary>
+		public static TheoryData<uint, byte, uint, uint, string> LineRecords => new()
+		{
+			{ 8181u, 15, 0x114F50Eu, 224781u, "f508f4c10000c3500114f50e00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0028536f75726365436861723d35303030303a3232343738313b53746f636b7068726173654e723d31350000000000" }, // Thoth-Amon
+			{ 8234u, 1, 0x12FA48Au, 101252u, "f508f4c10000c350012fa48a00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3130313235323b53746f636b7068726173654e723d310000000000" }, // Hathor-Ka
+			{ 8234u, 2, 0x12FA48Au, 101252u, "f508f4c10000c350012fa48a00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3130313235323b53746f636b7068726173654e723d320000000000" }, // Hathor-Ka
+			{ 8237u, 2, 0x114F50Eu, 224780u, "f508f4c10000c3500114f50e00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3232343738303b53746f636b7068726173654e723d320000000000" }, // the Keeper of Artifacts
+			{ 10168u, 3, 0x114F50Eu, 106649u, "f508f4c10000c3500114f50e00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3130363634393b53746f636b7068726173654e723d330000000000" }, // Kharon
+			{ 17206u, 1, 0x1314664u, 101253u, "f508f4c10000c3500131466400000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3130313235333b53746f636b7068726173654e723d310000000000" }, // Arbanus
+			{ 17206u, 2, 0x1314664u, 101253u, "f508f4c10000c3500131466400000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3130313235333b53746f636b7068726173654e723d320000000000" }, // Arbanus
+			{ 17784u, 1, 0x114F50Eu, 224796u, "f508f4c10000c3500114f50e00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3232343739363b53746f636b7068726173654e723d310000000000" }, // the Hollow Knight
+			{ 17784u, 3, 0x114F50Eu, 224796u, "f508f4c10000c3500114f50e00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3232343739363b53746f636b7068726173654e723d330000000000" }, // the Hollow Knight
+			{ 18423u, 9, 0x111F9CBu, 144356u, "f508f4c10000c3500111f9cb00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0027536f75726365436861723d35303030303a3134343335363b53746f636b7068726173654e723d390000000000" }, // General Sheng
+			{ 18423u, 11, 0x111F9CBu, 144356u, "f508f4c10000c3500111f9cb00000007e20000d00c00000000000000040000000000000001000000000000000100000009004143bb0028536f75726365436861723d35303030303a3134343335363b53746f636b7068726173654e723d31310000000000" }, // General Sheng
+		};
+
+		/// <summary>Retail's answer to each line's text request: the boss's type, the token, the request's thread context, the reply.</summary>
+		public static TheoryData<uint, string, uint, string> LineTexts => new()
+		{
+			{ 8181u, "{stock_115}", 0x008172dau, "008172da00623c72656d6f7465666f726d61742069643d2238313731222063617465676f72793d22353030303022206b65793d226f6b7a6b5a31547a504c34384e34676e4651514722206b6e75626f743d223733372220203e3c2f72656d6f7465666f726d61743e" }, // Thoth-Amon
+			{ 8234u, "{stock_48}", 0x0024eea1u, "0024eea1006b3c72656d6f7465666f726d61742069643d2236313338222063617465676f72793d22353030303022206b65793d22684535684b762b454c477942625d74262333393b357854262333363b22206b6e75626f743d22313031322220203e3c2f72656d6f7465666f726d61743e" }, // Hathor-Ka
+			{ 8234u, "{stock_49}", 0x002df9fau, "002df9fa00683c72656d6f7465666f726d61742069643d2236313339222063617465676f72793d22353030303022206b65793d22432c7621706f4f2671756f743b2b744f2b65472c395074217722206b6e75626f743d22313031322220203e3c2f72656d6f7465666f726d61743e" }, // Hathor-Ka
+			{ 8237u, "{stock_49}", 0x006e9077u, "006e9077006f3c72656d6f7465666f726d61742069643d2236313531222063617465676f72793d22353030303022206b65793d22392e53617221262333393b7226616d703b23395f2c402d69546b262333393b2a22206b6e75626f743d22313031372220203e3c2f72656d6f7465666f726d61743e" }, // the Keeper of Artifacts
+			{ 10168u, "{stock_50}", 0x0014a596u, "0014a59600683c72656d6f7465666f726d61742069643d2236313738222063617465676f72793d22353030303022206b65793d222b76775b32716d372a2b5073435a793164726d2671756f743b22206b6e75626f743d22313032372220203e3c2f72656d6f7465666f726d61743e" }, // Kharon
+			{ 17206u, "{stock_48}", 0x00336542u, "0033654200673c72656d6f7465666f726d61742069643d2236313437222063617465676f72793d22353030303022206b65793d22664529514b71507a296a6f5149315771365f25262333363b22206b6e75626f743d22313031352220203e3c2f72656d6f7465666f726d61743e" }, // Arbanus
+			{ 17206u, "{stock_49}", 0x0035eae9u, "0035eae9006f3c72656d6f7465666f726d61742069643d2236313438222063617465676f72793d22353030303022206b65793d225b262333393b58376c4555262339323b64374b7226616d703b292a622b4f6e4a22206b6e75626f743d22313031352220203e3c2f72656d6f7465666f726d61743e" }, // Arbanus
+			{ 17784u, "{stock_48}", 0x00756135u, "00756135006b3c72656d6f7465666f726d61742069643d2236313530222063617465676f72793d22353030303022206b65793d226c5e4177262333393b78456e515d5d47752f262333393b4d6c2f2d2b22206b6e75626f743d22313031372220203e3c2f72656d6f7465666f726d61743e" }, // the Hollow Knight
+			{ 17784u, "{stock_50}", 0x007a306au, "007a306a00633c72656d6f7465666f726d61742069643d2236313532222063617465676f72793d22353030303022206b65793d22704c4b5d304862575838455965434c35724c705022206b6e75626f743d22313031372220203e3c2f72656d6f7465666f726d61743e" }, // the Hollow Knight
+			{ 18423u, "{stock_59}", 0x0024e992u, "0024e99200673c72656d6f7465666f726d61742069643d2238323632222063617465676f72793d22353030303022206b65793d226d636f595f46262333393b67424b6e59767a5f623648236c22206b6e75626f743d22313537372220203e3c2f72656d6f7465666f726d61743e" }, // General Sheng
+			{ 18423u, "{stock_111}", 0x0026503bu, "0026503b006c3c72656d6f7465666f726d61742069643d2238323634222063617465676f72793d22353030303022206b65793d22472d776b2671756f743b6050717567446a2b342a786c262333363b624022206b6e75626f743d22313537372220203e3c2f72656d6f7465666f726d61743e" }, // General Sheng
+		};
+
+		// Every line goes out in its boss's own voice: these raids' records carry no Use3DVoice, where the Chamber's do.
+		[Theory]
+		[MemberData(nameof(LineRecords))]
+		public void EveryLine_GoesOutAsRetailSentIt(uint template, byte line, uint player, uint boss, string expected)
+		{
+			var script = CreatureKits.For(template)!.Script!;
+
+			Assert.Contains(line, LinesOf(template));
+			Assert.Equal(expected, Convert.ToHexStringLower(EncounterService.BossLineRecord(player, boss, line, script.Voice)));
+		}
+
+		[Fact]
+		public void EveryLineARaidBossSpeaks_HasItsRecordAndItsText()
+		{
+			var spoken = Raids.SelectMany(Kits).SelectMany(k => LinesOf(k.Key).Select(line => (k.Key, line))).Order().ToList();
+
+			Assert.Equal(spoken, LineRecords.Select(r => (r.Data.Item1, r.Data.Item2)).Order());
+			Assert.Equal(spoken.Count, LineTexts.Count);
+		}
+
+		// The client asks for the text of each line it plays and waits on the answer.
+		[Theory]
+		[MemberData(nameof(LineTexts))]
+		public async Task EveryLinesText_IsRetailsReply(uint template, string token, uint threadContext, string expected)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestPaths.FaolanDb));
+			var phrase = await db.StockPhrases.SingleAsync(p => p.NpcTemplateId == template && p.Key == token, TestContext.Current.CancellationToken);
+
+			var reply = ReceivedStockPhraseTextCodec.Build(new ReceivedStockPhraseText(threadContext, RemoteFormatScreenCodec.Build(RemoteFormatScreens.ForStockPhrase(phrase))));
+			Assert.Equal(expected, Convert.ToHexStringLower(reply));
+		}
+
+		[Theory]
+		[InlineData(17206u, 1)]
+		[InlineData(8234u, 1)]
+		[InlineData(8237u, 2)]
+		[InlineData(17784u, 1)]
+		[InlineData(8181u, 15)]
+		[InlineData(18423u, 9)]
+		public void ThePullLine_IsSpokenOnThePull(uint template, byte line)
+		{
+			var (world, boss) = Fight(template);
+
+			world.Tick(0.25);
+
+			Assert.Equal([new BossStep.Speak(line)], boss.BossSteps);
+		}
+
+		[Fact]
+		public void Kharon_SpeaksTwoAndAHalfSecondsIn()
+		{
+			var (world, boss) = Fight(10168);
+			world.Tick(0.25); // the pull
+			for (var t = 0.25; t < 2.5; t += 0.25)
+			{
+				Assert.Empty(boss.BossSteps);
+				world.Tick(0.25);
+			}
+
+			world.Tick(0.25);
+			Assert.Equal([new BossStep.Speak(3)], boss.BossSteps);
+		}
+
+		[Theory]
+		[InlineData(17206u, 2, 49.6)] // Arbanus
+		[InlineData(17784u, 3, 10.1)] // the Hollow Knight
+		public void AHealthLine_IsSpokenOnce_AtItsHealth(uint template, byte line, double percent)
+		{
+			var (world, boss) = Fight(template);
+			world.Tick(0.25);
+			boss.BossSteps.Clear();
+
+			boss.Vitals!.Health = (uint)(boss.Vitals.MaxHealth * (percent + 0.5) / 100);
+			world.Tick(0.25);
+			Assert.Empty(boss.BossSteps);
+
+			boss.Vitals.Health = (uint)(boss.Vitals.MaxHealth * (percent - 0.5) / 100);
+			world.Tick(0.25);
+			world.Tick(0.25);
+			Assert.Equal([new BossStep.Speak(line)], boss.BossSteps);
+		}
+
+		[Fact]
+		public void HathorKa_SpeaksAsSheDies()
+		{
+			var (world, boss) = Fight(8234);
+			world.Tick(0.25);
+			boss.BossSteps.Clear();
+
+			boss.Vitals!.Health = 0;
+			world.Tick(0.25);
+
+			Assert.Equal([new BossStep.Speak(2), new BossStep.Died()], boss.BossSteps);
+		}
+
+		[Fact]
+		public void GeneralSheng_SpeaksAsSkyPierceCompletes()
+		{
+			var (world, boss) = Fight(18423);
+			var spoken = 0;
+			var completed = 0;
+			for (var t = 0.25; t <= 200; t += 0.25)
+			{
+				completed += world.Tick(0.25).Count(e => e.Type == WorldTickEffectType.NpcCastAttackComplete && e.Entity == boss && boss.CastResolved?.Cast == JadeCitadelKits.ShengSkyPierce);
+				spoken += boss.BossSteps.Count(s => s == new BossStep.Speak(11));
+				boss.BossSteps.Clear();
+				Assert.Equal(completed, spoken);
+			}
+
+			Assert.True(completed >= 2, $"only {completed} completed");
+		}
+
+		private static IEnumerable<byte> LinesOf(uint template)
+		{
+			var kit = CreatureKits.For(template)!;
+			if (kit.Script is not { } script)
+				return [];
+
+			return new[] { script.PullLine, script.WipeLine, script.DeathLine, script.Wave?.Line }.OfType<byte>()
+				.Concat(script.Lines.Select(l => l.Stockphrase))
+				.Concat(script.HealthLines.Select(l => l.Stockphrase))
+				.Concat(kit.Casts.Select(c => c.Line).OfType<byte>())
+				.Distinct();
+		}
+
+		private static (WorldState World, WorldEntity Boss) Fight(uint template)
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(3032);
+			var boss = WorldEntity.ForNpc(1, 3032, Vector3.Zero, Quaternion.Identity, "Boss", EntityVitals.FromMax(10_000_000, 0, 10_000_000), template);
+			boss.Hostile = true;
+			boss.SightRange = 40f;
+			zone.Add(boss);
+			zone.Add(new WorldEntity(2, 3032, true, "P2", null!) { Position = new Vector3(2f, 0, 0), Vitals = EntityVitals.FromMax(10_000_000, 0, 10_000_000) });
+			return (world, boss);
+		}
+
+		private static IEnumerable<KeyValuePair<uint, CreatureKit>> Kits(Type raid)
+		{
+			return (IEnumerable<KeyValuePair<uint, CreatureKit>>)raid.GetField("Kits")!.GetValue(null)!;
+		}
+
+		internal static CreatureCastAttack Cast(Type raid, string name)
+		{
+			return (CreatureCastAttack)raid.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+		}
+	}
+}

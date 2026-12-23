@@ -458,7 +458,7 @@ namespace Faolan.GameServer.World
 			foreach (var viewer in nearby)
 			{
 				if (viewer.Client is { } client && viewer.Knowledge.Known.Contains(victim.Handle))
-					await _output.SendStatDamage(client, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId);
+					await _output.SendCreatureSpellDamage(client, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId, npc.Level);
 			}
 
 			if (!vitals.IsDead)
@@ -510,7 +510,7 @@ namespace Faolan.GameServer.World
 			victim.LastAttackerHandle = npc.Handle;
 			victim.LastCombatAt = DateTimeOffset.UtcNow;
 			vitals.ApplyHealthDelta(-damage);
-			await _output.SendStatDamage(client!, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId);
+			await _output.SendCreatureSpellDamage(client!, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId, npc.Level);
 			await _output.PushVitals(client!, vitals);
 			await ThrowFromMountIfBattered(victim, damage);
 
@@ -589,7 +589,7 @@ namespace Faolan.GameServer.World
 			await _output.SendDamageNumber(client!, target.Handle, npc.Handle, (uint)damage); // the floating hit number
 			// The same pool move the melee swing sends; see the note there. A cast lands on the player's own handle
 			// too, and states the cast's own spell, because a health record names a real ability as retail's does.
-			await _output.SendStatDamage(client!, target.Handle, vitals.Health, -damage, (uint)DamageSchool.Generic, npc.Handle, spell.SpellId >> 8);
+			await _output.SendCreatureSpellDamage(client!, target.Handle, vitals.Health, -damage, (uint)DamageSchool.Generic, npc.Handle, spell.SpellId >> 8, npc.Level);
 			await _output.PushVitals(client!, vitals);
 			await ThrowFromMountIfBattered(target, damage);
 

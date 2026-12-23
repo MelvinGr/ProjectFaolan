@@ -757,6 +757,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 		}
 
 		/// <summary>
+		///     The action of a cast that runs beside the creature's other casts and swings. Its record states args flags 8
+		///     and lead 1, as the rest cast's does, where every other creature cast states 24. [V2: all 116 captured
+		///     begins, completes and aborts of the Keeper of Artifacts' second Glacier, Thoth-Amon's Stronghold: Upper Floor.]
+		/// </summary>
+		private const uint SecondTrackCastAction = 86514;
+
+		/// <summary>
 		///     One phase of a creature's cast attack: a <c>Magic:Attack</c> record aimed at its target, the begin when the
 		///     cast starts, the complete when it lands, or the abort when it is called off. The cast's damage is a separate
 		///     health record sent with the complete; this record carries no result block.
@@ -785,7 +792,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 			{
 				BccActionId = actionId,
 				CommandqueueServerId = counter,
-				Flags = 24,
+				Flags = actionId == SecondTrackCastAction ? 8u : 24u,
 				ExecutionStatus = 0,
 				Target = Target(EntityClass.Character, targetHandle)
 			};

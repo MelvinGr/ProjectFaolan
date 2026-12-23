@@ -26,7 +26,7 @@ namespace Faolan.GameServer.World
 	/// </param>
 	public sealed record BossScript(byte? PullLine, IReadOnlyList<BossLine> Lines, BossWave? Wave = null, byte? WipeLine = null, IReadOnlyList<BossDeathSpawn>? DeathSpawns = null)
 	{
-		/// <summary>The scry script that plays a boss's stock phrase: <c>SourceChar</c>, <c>StockphraseNr</c>, <c>Use3DVoice</c>.</summary>
+		/// <summary>The scry script that plays a boss's stock phrase: <c>SourceChar</c>, <c>StockphraseNr</c> and, in some raids, <c>Use3DVoice</c>.</summary>
 		public const uint StockphraseScriptId = 0x004143BB;
 
 		/// <summary>
@@ -45,6 +45,15 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public IReadOnlyList<BossWave> Hazards { get; init; } = [];
 
+		/// <summary>The form that takes over from it part-way through the fight, or null.</summary>
+		public BossNextForm? NextForm { get; init; }
+
+		/// <summary>The lines it speaks once each as its health falls, the highest health first.</summary>
+		public IReadOnlyList<BossHealthLine> HealthLines { get; init; } = [];
+
+		/// <summary>The line it speaks as it dies, or null.</summary>
+		public byte? DeathLine { get; init; }
+
 		/// <summary>The line it says to each player who comes near before the pull, or null.</summary>
 		public BossApproach? Approach { get; init; }
 	}
@@ -52,8 +61,17 @@ namespace Faolan.GameServer.World
 	/// <summary>The scry script a boss's lines are started with: retail uses one or the other per raid.</summary>
 	public enum BossVoice
 	{
-		/// <summary><see cref="BossScript.StockphraseScriptId" />, the line by number: the Chamber of Lost Dreams.</summary>
+		/// <summary>
+		///     <see cref="BossScript.StockphraseScriptId" />, the line by number, with <c>Use3DVoice=0</c>: the Chamber of
+		///     Lost Dreams.
+		/// </summary>
 		Stockphrase,
+
+		/// <summary>
+		///     The same script and number without the <c>Use3DVoice</c> parameter: Thoth-Amon's
+		///     Stronghold and the Jade Citadel, on every one of their captured lines.
+		/// </summary>
+		StockphraseBare,
 
 		/// <summary><see cref="BossScript.NpcSpecificStockphraseScriptId" />, the line by name: the Palace of Cetriss.</summary>
 		NpcSpecific
@@ -65,6 +83,16 @@ namespace Faolan.GameServer.World
 	/// </summary>
 	/// <param name="DelaySeconds">How long after the death it appears: 0 for the frame of the death.</param>
 	public sealed record BossDeathSpawn(uint TemplateId, Vector3 Position, Quaternion Rotation, double DelaySeconds = 0);
+
+	/// <summary>
+	///     The form a boss changes into: at <paramref name="BelowHealthPercent" /> of its health it leaves the room and
+	///     this one stands in its place, on the share of health the first form left off at.
+	/// </summary>
+	/// <param name="TemplateId">The type of the next form.</param>
+	/// <param name="Position">Where it appears.</param>
+	/// <param name="Rotation">How it stands.</param>
+	/// <param name="BelowHealthPercent">The highest health the captured fights show the first form leaving at.</param>
+	public sealed record BossNextForm(uint TemplateId, Vector3 Position, Quaternion Rotation, double BelowHealthPercent);
 
 	/// <summary>
 	///     A zone's death spawns that are still waiting out their delay (<see cref="BossDeathSpawn.DelaySeconds" />).
@@ -122,6 +150,11 @@ namespace Faolan.GameServer.World
 	/// <summary>A line spoken once, <paramref name="AtSeconds" /> into the fight.</summary>
 	public sealed record BossLine(byte Stockphrase, double AtSeconds);
 
+	/// <summary>A line spoken once, when the boss is down to <paramref name="BelowHealthPercent" /> of its health.</summary>
+	/// <param name="Stockphrase">The line.</param>
+	/// <param name="BelowHealthPercent">The highest health the captured fights show it spoken at.</param>
+	public sealed record BossHealthLine(byte Stockphrase, double BelowHealthPercent);
+
 	/// <summary>
 	///     Adds that come in on the fight's clock: the first wave <paramref name="FirstSeconds" /> into it, then one every
 	///     <paramref name="IntervalSeconds" />.
@@ -148,6 +181,12 @@ namespace Faolan.GameServer.World
 
 		/// <summary>From the first wave of one burst to the first of the next; see <see cref="BurstCount" />.</summary>
 		public double BurstEverySeconds { get; init; }
+
+		/// <summary>
+		///     Each wave appears whole at one of <see cref="Spots" /> picked at random: retail uses the same few spots in
+		///     a different order every fight.
+		/// </summary>
+		public bool RandomSpot { get; init; }
 
 		/// <summary>How far into the fight wave <paramref name="wave" /> (0 for the first) comes in.</summary>
 		public double TimeOf(int wave)
@@ -185,6 +224,9 @@ namespace Faolan.GameServer.World
 		/// <summary>A landed cast leaves a creature (<see cref="CreatureCastAttack.Summon" />) at <paramref name="Position" />.</summary>
 		public sealed record Summon(CastSummon What, Vector3 Position) : BossStep;
 
+		/// <summary>The boss is low enough for its next form (<see cref="BossScript.NextForm" />) to take over.</summary>
+		public sealed record NextForm : BossStep;
+
 		/// <summary>The boss died: bring in what its death brings, now or once its delay has passed.</summary>
 		public sealed record Died : BossStep;
 	}
@@ -199,8 +241,14 @@ namespace Faolan.GameServer.World
 		/// <summary>Seconds since the pull.</summary>
 		public double Seconds { get; set; }
 
+		/// <summary>Whether the boss has been told to change into its next form.</summary>
+		public bool FormChanged { get; set; }
+
 		/// <summary>How many of the script's timed lines have been spoken.</summary>
 		public int LinesSpoken { get; set; }
+
+		/// <summary>How many of the script's health lines have been spoken.</summary>
+		public int HealthLinesSpoken { get; set; }
 
 		/// <summary>How many waves have come in.</summary>
 		public int WavesSent { get; set; }

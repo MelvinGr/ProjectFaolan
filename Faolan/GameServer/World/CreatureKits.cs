@@ -39,6 +39,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public uint? FreshActionId { get; init; }
 
+		/// <summary>The line of its <see cref="BossScript" />'s voice the caster speaks as the cast completes, or null.</summary>
+		public byte? Line { get; init; }
+
 		/// <summary>The gap since its last begin past which a cast opens on <see cref="FreshActionId" /> again.</summary>
 		public double FreshAfterSeconds { get; init; }
 
@@ -91,6 +94,13 @@ namespace Faolan.GameServer.World
 
 		/// <summary>How long after the pull its first begin comes: the cooldown it starts a fight on.</summary>
 		public double FirstSeconds { get; init; }
+
+		/// <summary>
+		///     The health it waits for: its first begin comes once the caster is at or below this percent of its health,
+		///     however long that takes. The value is the highest health the captured fights show at that begin. Null for
+		///     a cast that opens on the clock.
+		/// </summary>
+		public double? BelowHealthPercent { get; init; }
 
 		/// <summary>
 		///     How many times one life casts it, when retail stops: an opener cast once, or a pair at the start of a fight
@@ -1310,10 +1320,13 @@ namespace Faolan.GameServer.World
 			ZelandraPhase, Rupture, HammerAndAnvil, ShurikenBlades, ShadowVisage, CallOfTheInfinite, DarkSpear, LostSouls,
 			ManifestationOfInfinity, ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon, AcidBreath, FireBreath,
 			ConsumingMadness, ConsumingChaos, ShadowStrikes, AcidOrbBurst, FlameOrbBurst, ChaosOrbBurst,
-			ExecutionersMark, ExecutionersMask, ExecutionerLightningStorm, StormIndestructible, StormLightning
+			ExecutionersMark, ExecutionersMask, ExecutionerLightningStorm, StormIndestructible, StormLightning,
+			.. CryptAndLairKits.Casts, .. BlackRingCitadelKits.Casts, .. StrongholdKits.Casts, .. JadeCitadelKits.Casts,
+			.. FirstSealKits.Casts, .. IronTowerAndOutdoorKits.Casts
 		];
 
-		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new()
+		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new(new[]
+			{ CryptAndLairKits.Kits, BlackRingCitadelKits.Kits, StrongholdKits.Kits, JadeCitadelKits.Kits, FirstSealKits.Kits, IronTowerAndOutdoorKits.Kits }.SelectMany(k => k))
 		{
 			[9503] = Flesheater,
 			[14688] = Flesheater,
@@ -1406,6 +1419,7 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public static IEnumerable<uint> SummonedTemplateIds => ByTemplate.Values
 			.SelectMany(k => new[] { k.Summon?.TemplateId }.Concat(k.Script?.DeathSpawns?.Select(d => (uint?)d.TemplateId) ?? [])
+				.Append(k.Script?.NextForm?.TemplateId)
 				.Concat(k.Script?.Wave?.TemplateIds.Select(t => (uint?)t) ?? [])
 				.Concat(k.Script?.Hazards.SelectMany(h => h.TemplateIds).Select(t => (uint?)t) ?? [])
 				.Concat(k.Casts.Concat(k.Phases.SelectMany(p => p.Casts)).Select(c => c.Summon?.TemplateId)))

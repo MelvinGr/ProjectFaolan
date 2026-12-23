@@ -454,6 +454,9 @@ namespace Faolan.GameServer.World
 				case BossStep.Reset:
 					await ClearBossAdds(boss);
 					break;
+				case BossStep.NextForm when script.NextForm is { } form:
+					await ChangeForm(boss, form);
+					break;
 				case BossStep.Died when script.DeathSpawns is { } next:
 					var zone = _sim.World.ZoneForEntity(boss);
 					foreach (var spawn in next)
@@ -517,7 +520,7 @@ namespace Faolan.GameServer.World
 				[
 					ScryScriptParam.Entity("SourceChar", EntityClass.Character, boss),
 					new ScryScriptParam("StockphraseNr", stockphrase.ToString(CultureInfo.InvariantCulture)),
-					new ScryScriptParam("Use3DVoice", "0")
+					.. voice == BossVoice.Stockphrase ? [new ScryScriptParam("Use3DVoice", "0")] : Array.Empty<ScryScriptParam>()
 				]));
 			return GameActionListCodec.Build(new GameActionListIIR(player, ScryScriptWithParamsCodec.StartTypeId, 0, start));
 		}
@@ -532,6 +535,7 @@ namespace Faolan.GameServer.World
 				return;
 
 			var zone = _sim.World.ZoneForEntity(boss);
+			var picked = wave.RandomSpot ? wave.Spots[Random.Shared.Next(wave.Spots.Count)] : (Vector3?)null;
 			for (var i = 0; i < wave.TemplateIds.Count; i++)
 			{
 				var type = await _database.GetNpcByTemplateId(wave.TemplateIds[i]);
@@ -541,7 +545,7 @@ namespace Faolan.GameServer.World
 					continue;
 				}
 
-				var spot = wave.SpotFor(ordinal, i);
+				var spot = picked ?? wave.SpotFor(ordinal, i);
 				var y = _sim.Terrain?.StandingHeight(zone.MapId, spot.X, spot.Z, spot.Y, MinionGroundTolerance) ?? spot.Y;
 				var position = spot with { Y = y };
 				var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(boss.Position.X - spot.X, boss.Position.Z - spot.Z));
@@ -597,6 +601,43 @@ namespace Faolan.GameServer.World
 			}
 
 			zone.Add(helper);
+		}
+
+		/// <summary>
+		///     A boss's next form takes over: the first leaves the room, and the next stands at its own spot on the same
+		///     share of health, already fighting the player the first one was.
+		/// </summary>
+		/// <remarks>
+		///     Every captured change shows the next form's first health record at the percent the last form's ended on
+		///     (Master Gyas: 49.17, 47.7, 48.06 and 49.03; Chatha: 59.7). [V2: the captured raids of maps 3032 and 3044.]
+		/// </remarks>
+		internal async Task ChangeForm(WorldEntity boss, BossNextForm form)
+		{
+			if (boss.IsDead)
+				return;
+
+			var type = await _database.GetNpcByTemplateId(form.TemplateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				_logger.LogWarning("Boss: {Name} changes into type {Type}, which has no usable stat core - it stays as it is.", boss.Name, form.TemplateId);
+				return;
+			}
+
+			var zone = _sim.World.ZoneForEntity(boss);
+			var next = await BuildHostileFromType(zone, type, health, level, form.Position, form.Rotation);
+			if (boss.Vitals is { MaxHealth: > 0 } old && next.Vitals is { } vitals)
+				vitals.Health = Math.Max(1, (uint)(vitals.MaxHealth * ((double)old.Health / old.MaxHealth)));
+			if (boss.AggroTarget is { } target)
+			{
+				next.LastAttackerHandle = target.Handle;
+				next.LastCombatAt = DateTimeOffset.UtcNow;
+			}
+
+			await ClearBossAdds(boss);
+			await _broadcastDespawn(boss);
+			_sim.World.Remove(boss);
+			zone.Add(next);
+			_logger.LogInformation("Boss: {Name} changes form on map {Map}.", boss.Name, zone.MapId);
 		}
 
 		/// <summary>The fight ended with the boss alive: its living adds leave with it.</summary>

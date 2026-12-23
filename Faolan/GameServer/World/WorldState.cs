@@ -540,6 +540,8 @@ namespace Faolan.GameServer.World
 					if (entity.BossFight != null)
 					{
 						entity.BossFight = null;
+						if (entity.Kit?.Script?.DeathLine is { } lastWords)
+							QueueBossStep(entity, new BossStep.Speak(lastWords));
 						QueueBossStep(entity, new BossStep.Died());
 					}
 
@@ -800,6 +802,15 @@ namespace Faolan.GameServer.World
 				if (entity is { BossFight: { } fight, Kit.Script: { } script })
 				{
 					fight.Advance(script, deltaSeconds, entity.BossSteps);
+					while (fight.HealthLinesSpoken < script.HealthLines.Count && HealthPercent(entity) <= script.HealthLines[fight.HealthLinesSpoken].BelowHealthPercent)
+						entity.BossSteps.Enqueue(new BossStep.Speak(script.HealthLines[fight.HealthLinesSpoken++].Stockphrase));
+
+					if (script.NextForm is { } form && !fight.FormChanged && HealthPercent(entity) <= form.BelowHealthPercent)
+					{
+						fight.FormChanged = true;
+						entity.BossSteps.Enqueue(new BossStep.NextForm());
+					}
+
 					if (entity.BossSteps.Count > 0)
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.BossScriptSteps));
 				}
@@ -1226,6 +1237,12 @@ namespace Faolan.GameServer.World
 				}
 			}
 
+			// What is left of a creature's health, in percent; whole for one with no vitals.
+			static double HealthPercent(WorldEntity e)
+			{
+				return e.Vitals is { MaxHealth: > 0 } vitals ? vitals.Health * 100.0 / vitals.MaxHealth : 100;
+			}
+
 			// Queues a step of a raid boss's script for the broadcaster.
 			void QueueBossStep(WorldEntity e, BossStep step)
 			{
@@ -1337,6 +1354,8 @@ namespace Faolan.GameServer.World
 					e.CastInFlight = null;
 					e.CastResolved = inFlight;
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackComplete, aimedAt));
+					if (inFlight.Cast.Line is { } line)
+						QueueBossStep(e, new BossStep.Speak(line));
 					if (inFlight.Cast.Execution is { } finisher)
 						e.Execution = new PendingExecution(aimedAt.Handle, finisher);
 					if (kit.SpentAfterCasts && kit.Casts.All(c => c.MaxCasts <= e.CastsMade.GetValueOrDefault(c)))
@@ -1363,7 +1382,8 @@ namespace Faolan.GameServer.World
 				foreach (var cast in kit.CastsIn(e.KitPhase))
 				{
 					var cooldown = e.CastCooldowns.GetValueOrDefault(cast);
-					if (cooldown > 0 || targetDistance > CastReach(cast) || cooldown >= overdue || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast))
+					if (cooldown > 0 || targetDistance > CastReach(cast) || cooldown >= overdue || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast)
+					    || cast.BelowHealthPercent < HealthPercent(e))
 						continue;
 
 					next = cast;
