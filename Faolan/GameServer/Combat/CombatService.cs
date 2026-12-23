@@ -1086,7 +1086,8 @@ namespace Faolan.GameServer.Combat
 			if (damage <= 0)
 				return;
 
-			await ApplyDamage(owner, targetHandle, damage, $"pet 0x{petHandle:X8}", () => SendDamageNumber(owner, targetHandle, petHandle, (uint)damage), fatality: false);
+			await ApplyDamage(owner, targetHandle, damage, $"pet 0x{petHandle:X8}", () => SendDamageNumber(owner, targetHandle, petHandle, (uint)damage), fatality: false,
+				petHandle: petHandle);
 		}
 
 		/// <summary>
@@ -1341,12 +1342,13 @@ namespace Faolan.GameServer.Combat
 		/// </param>
 		/// <param name="fatality">Passed through to <see cref="ApplyNpcDamage" />.</param>
 		/// <param name="hitInAck">Passed through to <see cref="ApplyNpcDamage" />.</param>
+		/// <param name="petHandle">Passed through to <see cref="ApplyNpcDamage" />.</param>
 		private async Task ApplyDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
-			bool hitInAck = false)
+			bool hitInAck = false, uint? petHandle = null)
 		{
 			if (PlayerTarget(client, targetHandle) is not { } victim)
 			{
-				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality, hitInAck);
+				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality, hitInAck, petHandle);
 				return;
 			}
 
@@ -1445,8 +1447,9 @@ namespace Faolan.GameServer.Combat
 		///     reading [V0: inferred, not traced in the client] is that the pin lands before the swing's impact applies the
 		///     ack's damage, so the hit is taken twice and the next pin lifts it back. A lethal hit still sends its zero.
 		/// </param>
+		/// <param name="petHandle">The pet that dealt it, whose threat it then is; null when the player did.</param>
 		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
-			bool hitInAck = false)
+			bool hitInAck = false, uint? petHandle = null)
 		{
 			var target = ResolveNpcVitals(client, targetHandle, out var npcEntity);
 			if (target == null)
@@ -1462,6 +1465,8 @@ namespace Faolan.GameServer.Combat
 			{
 				npcEntity.LastAttackerHandle = _sim.PlayerWorldEntity(client)?.Handle ?? npcEntity.LastAttackerHandle;
 				npcEntity.LastCombatAt = DateTimeOffset.UtcNow;
+				if (npcEntity.FightsBack && (petHandle ?? _sim.PlayerWorldEntity(client)?.Handle) is { } source)
+					npcEntity.Threat.AddDamage(source, damage, byPet: petHandle != null);
 			}
 
 			// A victim mid-execution dies to the execution's own blow and nothing else: a finisher's combo spell, a DoT

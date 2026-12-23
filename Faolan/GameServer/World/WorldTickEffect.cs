@@ -19,7 +19,8 @@ namespace Faolan.GameServer.World
 		NpcMove, // an aggroed NPC (Entity) stepped toward its target player (Target); broadcast its MoveTask transform
 		NpcEnterCombat, // an NPC (Entity) just engaged a Target; broadcast the combat-mode stat (draw weapon) and the aggro (HateList/ThreatLevel)
 		NpcExitCombat, // an NPC (Entity) disengaged (leashed / lost its target); broadcast the combat-mode stat so it sheathes, and release its aggro on the player it engaged (Target)
-		NpcAggroReleased, // an NPC (Entity) died while engaged on a player (Target): release its aggro on that player - no sheathe, it is a corpse
+		NpcAggroReleased, // an NPC (Entity) is done with a player (Target) it had engaged, by its own death or theirs, or as one of several at the end of a fight: release its aggro on that player - no sheathe
+		NpcTargetChanged, // an engaged NPC (Entity) turned on another player (Target): broadcast the aggro as on engage, without drawing its weapon again
 		NpcFaceTarget, // an engaged NPC (Entity) arrived in attack range of its Target: bind its facing to the Target (mode-8 MoveTask) so it turns as the Target moves
 		NpcStopped, // an NPC (Entity) arrived home and stopped; broadcast its StopIIR (final position and facing)
 		NpcCast, // a caster NPC (Entity) casts a spell at a player (Target); the caller sends ApplySpell and applies damage

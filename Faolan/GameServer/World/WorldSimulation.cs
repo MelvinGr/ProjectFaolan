@@ -927,6 +927,13 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
+						case WorldTickEffectType.NpcTargetChanged:
+						{
+							if (NpcAutoAttackEnabled)
+								await _output.BroadcastNpcAggro(effect.Entity, effect.Target!);
+							break;
+						}
+
 						case WorldTickEffectType.NpcFaceTarget:
 						{
 							// The NPC reached attack range: keep it turned toward its target as the target moves.
@@ -937,7 +944,7 @@ namespace Faolan.GameServer.World
 
 						case WorldTickEffectType.NpcAggroReleased:
 						{
-							// The NPC died engaged: release its aggro on the player, so the client leaves combat.
+							// The NPC is done with this player: release its aggro, so the client leaves combat.
 							if (NpcAutoAttackEnabled)
 								await _output.ReleaseNpcAggro(effect.Entity, effect.Target!);
 							break;

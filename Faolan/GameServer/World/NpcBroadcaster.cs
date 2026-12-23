@@ -197,7 +197,8 @@ namespace Faolan.GameServer.World
 				return false;
 
 			var zone = _sim.World.ZoneForEntity(npc);
-			var stillEngaged = zone.Entities.Any(e => !ReferenceEquals(e, npc) && !e.IsPlayer && !e.IsDead && e.InCombat && ReferenceEquals(e.AggroTarget, target));
+			var stillEngaged = zone.Entities.Any(e => !ReferenceEquals(e, npc) && !e.IsPlayer && !e.IsDead && e.InCombat
+				&& (ReferenceEquals(e.AggroTarget, target) || e.Threat.Contains(target.Handle)));
 
 			var unhate = HateListUpdateCodec.Build(target.Handle, npc.Handle, count: 0);
 			var calm = stillEngaged ? null : ThreatLevelCodec.Build(target.Handle, 0, 0);

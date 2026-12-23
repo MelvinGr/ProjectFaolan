@@ -527,12 +527,11 @@ namespace Faolan.GameServer.World
 				if (entity.IsDead)
 				{
 					// Killed while engaged: death clears InCombat without the disengage path, so release the aggro on the
-					// player it was fighting here, once, on the first tick of the corpse.
-					if (entity.AggroTarget is { } hated)
-					{
-						entity.AggroTarget = null;
+					// players it was fighting here, once, on the first tick of the corpse.
+					entity.AggroTarget = null;
+					foreach (var hated in entity.AggroSentTo)
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcAggroReleased, hated));
-					}
+					entity.AggroSentTo.Clear();
 
 					AbortCast(zone, entity); // a cast that had not landed dies with its caster
 					EndIdle(entity);
@@ -815,6 +814,8 @@ namespace Faolan.GameServer.World
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.BossScriptSteps));
 				}
 
+				//
+				// This only says who would start a fight. Whom the creature then fights is its threat list's top.
 				var target = entity.Hostile
 					? (entity.Aggressive
 						? NearestPlayerInRange(zone, entity, entity.SightRange)
@@ -822,6 +823,7 @@ namespace Faolan.GameServer.World
 					: entity.Disposition == WorldEntity.DispositionNeutral
 						? RecentAttackerOf(zone, entity)
 						: null;
+				target = MostHated(zone, entity, target);
 
 				// A world boss that executes its heralds goes after them first, nearest first, whoever is near it
 				// (WorldBossEvent.ExecutesHeralds). Turning from the last of them to a player is its real engage, so the
@@ -833,6 +835,7 @@ namespace Faolan.GameServer.World
 					else if (target is { IsPlayer: true } && entity is { InCombat: true, AggroTarget: null })
 					{
 						entity.AggroTarget = target;
+						entity.AggroSentTo.Add(target);
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcEnterCombat, target));
 					}
 				}
@@ -871,13 +874,14 @@ namespace Faolan.GameServer.World
 				// not (WorldEntity.CurrentMovementMode), then heals to full on arrival. Territory is spawn plus - for a
 				// patroller - its route; measured against spawn alone, the wander and this check would fight over every
 				// far anchor.
-				// The player it was fighting is dead: the fight is won, so it goes home instead of standing over the body
-				// until the player revives beside it and is picked up again. Its grudge goes too, or RecentAttackerOf
-				// would re-engage the revived player from across the clearing.
+				// The player it was fighting is dead: with nobody left on its list the fight is won, so it goes home instead
+				// of standing over the body until the player revives beside it and is picked up again. Its grudge goes too,
+				// or RecentAttackerOf would re-engage the revived player from across the clearing.
 				if (entity.AggroTarget is { Vitals.IsDead: true } || IsDeadPlayer(zone, entity.LastAttackerHandle))
 				{
-					entity.LastAttackerHandle = null;
-					if (homeDist > NpcMeleeRange)
+					if (IsDeadPlayer(zone, entity.LastAttackerHandle))
+						entity.LastAttackerHandle = null;
+					if (target == null && homeDist > NpcMeleeRange)
 						entity.Route.Returning = true;
 				}
 
@@ -1014,6 +1018,8 @@ namespace Faolan.GameServer.World
 				if (entity.Kit != null)
 					EngageWithKit(zone, entity, target); // its minions, on the first lock
 				SetCombat(entity, true, target);
+				if (!executing)
+					TurnOn(zone, entity, target);
 				entity.Route.RouteInterrupted = true; // a chase leaves the beat; the walk rejoins at the nearest waypoint
 
 				// Chase: if the target is beyond melee range, step toward it (horizontal plane; keep terrain Y). The move
@@ -1183,11 +1189,20 @@ namespace Faolan.GameServer.World
 				// Engaging remembers the player it hated, and disengaging hands that player to the exit effect so the
 				// broadcaster can release the aggro it pushed on engage.
 				if (inCombat)
+				{
 					e.AggroTarget = target is { IsPlayer: true } ? target : null;
+					if (e.AggroTarget != null)
+						e.AggroSentTo.Add(e.AggroTarget);
+				}
 				else
 				{
 					target = e.AggroTarget;
 					e.AggroTarget = null;
+					e.AggroSentTo.Remove(target!);
+					foreach (var other in e.AggroSentTo)
+						effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcAggroReleased, other));
+					e.AggroSentTo.Clear();
+					e.ForgetThreat();
 				}
 
 				effects.Add(new WorldTickEffect(e, inCombat
@@ -1248,6 +1263,61 @@ namespace Faolan.GameServer.World
 				return e.Vitals is { MaxHealth: > 0 } vitals ? vitals.Health * 100.0 / vitals.MaxHealth : 100;
 			}
 
+			// Turns a creature already fighting onto the player its list now puts first, and tells the clients. A player
+			// left behind stays on the list and in the fight, unless they died: then they are let go here.
+			void TurnOn(Zone z, WorldEntity e, WorldEntity target)
+			{
+				if (!target.IsPlayer || e.AggroTarget is not { } before || ReferenceEquals(before, target))
+					return;
+
+				e.AggroTarget = target;
+				if (!e.AggroSentTo.Contains(target))
+					e.AggroSentTo.Add(target);
+				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcTargetChanged, target));
+
+				foreach (var gone in e.AggroSentTo.Where(p => p.Vitals is { IsDead: true } || !z.TryGet(p.Handle, out _)).ToList())
+				{
+					e.AggroSentTo.Remove(gone);
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcAggroReleased, gone));
+				}
+			}
+
+			// The player this creature fights: the one a forced engage holds it on, else the top of its threat list, else
+			// `noticed`, whom this tick's sight or a fresh hit gave it. Null when it has nobody. A rooted creature cannot
+			// go after the top of its list, so it takes the most hated it can reach.
+			WorldEntity? MostHated(Zone z, WorldEntity e, WorldEntity? noticed)
+			{
+				e.Threat.Advance(deltaSeconds);
+				if (noticed is { IsPlayer: true })
+					e.Threat.Notice(noticed.Handle);
+				else if (!e.InCombat)
+				{
+					e.ForgetThreat(); // it holds no grudge outside a fight
+					return noticed;
+				}
+
+				// The dead and the departed are off the list for good; an invisible player is only passed over.
+				foreach (var handle in e.Threat.Handles.Where(h => !z.TryGet(h, out var on) || on.Vitals is { IsDead: true }).ToList())
+					e.Threat.Remove(handle);
+
+				if (e.ForcedTarget is { } forced)
+				{
+					if (DateTimeOffset.UtcNow < forced.Until && Player(forced.Handle) is { } held)
+						return held;
+					e.ForcedTarget = null;
+				}
+
+				// Pets stay on the list but are passed over: nothing here can strike one.
+				var reach = e.Rooted ? e.Kit!.Casts.Count > 0 ? e.Kit.CastRange : NpcMeleeRange : float.PositiveInfinity;
+				var top = e.Threat.Top(h => Player(h) is { } p && HorizontalDistance(e.Position, p.Position) <= reach, e.AggroTarget?.Handle);
+				return top is { } most ? Player(most) : noticed;
+
+				WorldEntity? Player(uint handle)
+				{
+					return z.TryGet(handle, out var p) && p is { IsPlayer: true, Invisible: false, Vitals.IsDead: false } ? p : null;
+				}
+			}
+
 			// Queues a step of a raid boss's script for the broadcaster.
 			void QueueBossStep(WorldEntity e, BossStep step)
 			{
@@ -1286,6 +1356,7 @@ namespace Faolan.GameServer.World
 				if (!e.InCombat && target.IsPlayer)
 					CallForHelp(z, e, target);
 				EngageWithKit(z, e, target);
+				TurnOn(z, e, target);
 				if (e.FacingTargetHandle != target.Handle)
 				{
 					e.FacingTargetHandle = target.Handle;
@@ -1979,7 +2050,7 @@ namespace Faolan.GameServer.World
 				bool IsPrey(WorldEntity m)
 				{
 					return m is { IsPlayer: false, OwnerHandle: null, IsDead: false, InCombat: true }
-					       && (m.AggroTarget == owner || m.LastAttackerHandle == owner.Handle)
+					       && (m.AggroTarget == owner || m.LastAttackerHandle == owner.Handle || m.Threat.Contains(owner.Handle))
 					       && HorizontalDistance(m.Position, owner.Position) <= PetAssistRange;
 				}
 			}

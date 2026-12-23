@@ -1108,11 +1108,30 @@ answers a call for help, because the captures show mobs 7-11 below the player jo
 one of their pack. It is the same cut as the kill-reward grey rule (`AlternateAdvancementRules`). An unknown level
 (0) on either side never gates.
 
-**A mob in a fight keeps the player it is fighting.** The checks above decide whether a fight starts; they are not
-re-run to end one. Once engaged, a mob whose pick comes back empty falls back on its `AggroTarget`, so a player who
+**Whom it fights is its threat list's top** (`WorldEntity.Threat`, a `ThreatList`; picked by `WorldState.Tick`). The
+checks above only put a player on the list. The rules are read off retail's own threat meter, `ThreatMeterDataIIR`
+(`0x8753247D`), which level 80 raid and world-boss captures carry about once a second, naming every combatant's threat:
+
+- The target holds the highest total in 2,108 of 2,129 snapshots, and the boss turns with no margin: in 57 of 118
+  switches the new target was under 10% ahead.
+- A player's damage is worth its own amount, both in the wire's hundredths (a median 0.96 per point over 168 player
+  sessions; the spread is hate modifiers, stat 170, which are not applied here). A pet's is worth a quarter. Healing
+  adds nothing: 91% of 8,666 heal-only windows moved no damage threat.
+- A taunt adds temporary threat, which fades by about 16.5% a second (`ThreatList.TemporaryKeptPerSecond`). It takes
+  the boss only when it puts the taunter on top. Some taunts fade faster than this; why is not known.
+- Players left a retail list only by dying (49 of 49 removals).
+
+The taunts and detaunts themselves are the client's own spell data: 136 elements imported by `rdb-spells` into
+`SpellHateEffects` and landed by `SpellThreatService` (Goad adds 1,000,000 and steps to the top, Forced Engage holds
+the target for 3.5 s, Misdirection halves). `AddComboHate` rows are stored but not applied, because their amount is not
+decoded. Turning on another player sends them the engage's aggro records, and each player so engaged gets a release
+when the fight ends (`WorldEntity.AggroSentTo`).
+
+**A mob in a fight keeps the players it is fighting.** The checks above decide whether a fight starts; they are not
+re-run to end one. The list outlives them, so a player who
 steps down off a bridge out of the vertical band, behind a pillar, past its sight range, or (for a grey mob) goes
-`NpcIrritationForgetSeconds` without hitting it stays its target. The fight ends on the leash, the player's death or
-invisibility, or the player leaving the zone. `--report aggro-drops` reads how retail fights end off the mob's
+`NpcIrritationForgetSeconds` without hitting it stays on it. The fight ends on the leash, or once every player on the list has died, turned
+invisible or left the zone. `--report aggro-drops` reads how retail fights end off the mob's
 combat-mode sheathe (retail never sends a count-0 hate-list record). Of 90 releases of a living player, the player had
 hit the mob in only 8, the most recent of those hits 12s before the release. Half the mobs were 45u or more from
 their spawn, which is the chase radius. The short ones near their spawn are draws of under a few seconds with no hit
@@ -1142,13 +1161,20 @@ walker runs home too: `WorldEntity.CurrentMovementMode` is run while returning, 
 it, and walk again once it is home.
 Losing the target out in the field also sends it home, but only after `NpcChaseDeaggroDelaySeconds` of standing
 its ground (`NpcRoute.TargetLostAt`), so stepping out of aggro range and straight back in is one engagement.
-Killing its player sends it home at once, without the delay and with its grudge (`WorldEntity.LastAttackerHandle`)
+Killing the last player on its list sends it home at once, without the delay and with its grudge (`WorldEntity.LastAttackerHandle`)
 cleared, and a dead player draws no aggro, so a player revived nearby is not picked straight back up.
 A mob already in attack range of its target holds its ground (the mode-8 face bind turns it) instead of walking to
 a new ring slot as the target moves: such a shuffle reverses its last walk, and a reversal in combat starts the client's
 walk-back, which a beast has no animation for (the client logs `HACK_WalkBackStart but animation is empty` and the
 ape stalls until the next segment snaps it).
 Verified in-client (it moves + leashes + stops on de-aggro).
+
+**Retail also lets go on a timer, which damage restarts.** Not modelled here. In fights where the player hit the mob,
+35 releases fall 30.4-30.8 s after the last damage it took, against 4 expected from the neighbouring times (7 separate
+events in 6 captures). Counted from the start of those same fights, or from the mob's own last hit, there is no such
+cluster. Mobs nobody hit let go 30.4-30.8 s after engaging, 141 against 64 expected. It is not the only rule: many
+fights run past it with no damage recorded, so something else restarts or suspends it. The distance limit is separate
+and stays measured from where the fight began, not from the last hit.
 
 ### Chasers route round what is in their way
 

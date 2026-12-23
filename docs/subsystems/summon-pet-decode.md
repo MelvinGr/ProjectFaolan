@@ -255,7 +255,10 @@ A necromancer's Mutilators in a level 5-10 bear shaman capture (36 pets over the
   a pet of that band's level, which is what `NpcCombatService.ApplyPetAttack` deals. The hit is credited to the owner
   (experience, corpse, kill credit) and the number floats from the pet.
 - **Stand down.** Within a second of the mob's death the pets sheathe (16984, combat mode 1) and walk back to heel,
-  until the owner's next fight. The mobs kept hating the players throughout, never the pets, so a pet pulls no aggro.
+  until the owner's next fight.
+- **Threat.** A pet's hits put the pet itself on the mob's threat list, at a quarter of what a player's hit is worth
+  (`ThreatList.PetShare`), and retail's raid bosses do turn on pets that top it. Mobs here pass pets over when they
+  pick a target, because nothing can strike a pet yet.
 
 The pet bar's Follow and Cease Fire hold a pet's fire, and Assist or Defend lift it (`PetService.HandlePetCommand`).
 

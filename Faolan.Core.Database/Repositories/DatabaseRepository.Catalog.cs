@@ -61,6 +61,10 @@ namespace Faolan.Core.Database.Repositories
 		/// <summary>Every buff-carried proc (<see cref="SpellProc" />), read whole for <c>ProcService</c>'s cache.</summary>
 		Task<SpellProc[]> GetSpellProcs();
 		Task<SpellAreaEffectCriterion[]> GetSpellAreaEffectCriteria();
+
+		/// <summary>Every spell's threat changes, read whole for <c>SpellThreatService</c>'s cache.</summary>
+		Task<SpellHateEffect[]> GetSpellHateEffects();
+		Task<SpellHateEffectCriterion[]> GetSpellHateEffectCriteria();
 		Task<SpellSpellStatModifier[]> GetSpellStatModifiers();
 		Task<SpellSpellStatModifierCriterion[]> GetSpellStatModifierCriteria();
 		Task<(uint Line, uint SpellId)[]> GetSpellLineMembers();
@@ -589,6 +593,20 @@ namespace Faolan.Core.Database.Repositories
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.SpellAreaEffects.AsNoTracking().OrderBy(a => a.SpellId).ThenBy(a => a.Sequence).ToArrayAsync();
+		}
+
+		public async Task<SpellHateEffect[]> GetSpellHateEffects()
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.SpellHateEffects.AsNoTracking().OrderBy(h => h.SpellId).ThenBy(h => h.Sequence).ToArrayAsync();
+		}
+
+		/// <summary>The conditions on those changes, in run order.</summary>
+		public async Task<SpellHateEffectCriterion[]> GetSpellHateEffectCriteria()
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.SpellHateEffectCriteria.AsNoTracking()
+				.OrderBy(c => c.SpellId).ThenBy(c => c.Sequence).ThenBy(c => c.Pos).ToArrayAsync();
 		}
 
 		public async Task<SpellProc[]> GetSpellProcs()
