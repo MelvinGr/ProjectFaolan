@@ -288,6 +288,22 @@ namespace Faolan.Tests
 			Assert.DoesNotContain(graph.Report, r => r.Contains("option list was never captured"));
 		}
 
+		// Laranga's greeting line rotates and its menu changes with her quests, all at the answer path "". A pick names the
+		// screen and the option it was made on, so when that screen is not among the walks, the same position on another
+		// greeting is a different answer: her "[GARDEN OF CURSED MYSTERIES]" (index 1) would be stored as "I'm looking for
+		// Nadini.", which the player never picked there.
+		[Fact]
+		public void APickWhoseScreenIsMissing_IsNotGivenAnotherGreetingsOption()
+		{
+			var graph = ConversationGraph.Fold([
+				Walk("", Line(100), Options(1062, 1061, 0)),
+				Under(Walk("1", Line(300), Options(0)), "50002:101,50001:1061,50001:1070,50001:0", 1070)
+			]);
+
+			Assert.Empty(graph.Edges);
+			Assert.Contains(graph.Report, r => r.Contains("50002:101,50001:1061,50001:1070,50001:0"));
+		}
+
 		private static ConversationGraph.Harvested Gated(ConversationGraph.Harvested walk, uint questId, QuestState state)
 		{
 			return walk with { Walk = walk.Walk with { ConditionQuestId = questId, ConditionQuestState = state } };

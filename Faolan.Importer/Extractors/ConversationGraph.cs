@@ -321,6 +321,7 @@ namespace Faolan.Importer.Extractors
 			var links = new Dictionary<Harvested, (Harvested Parent, uint OptionId)>();
 			var recovered = 0;
 			var dropped = 0;
+			var unresolved = 0;
 
 			foreach (var h in walks)
 			{
@@ -332,10 +333,20 @@ namespace Faolan.Importer.Extractors
 					: Pick(byContent[(h.Walk.NpcTemplateId, h.Walk.ParentContentKey)].ToList(), h, ParentPath(h));
 				var optionId = h.Walk.OptionId;
 
-				// FALLBACK to the answer path when the harvested link does not resolve - the capture that offered the
-				// option lost the merge, or its answer list was never captured. Weaker (a path only says "one pick
-				// shallower", which is ambiguous across gated variants of a screen) but strictly better than dropping
-				// the branch and everything under it, and it is counted so the weakness is visible rather than assumed.
+				// The pick names its screen and its option, and that screen is not here. The same position on another
+				// screen of that path is a different answer (Laranga's index 1 is "[GARDEN OF CURSED MYSTERIES]" on one
+				// greeting and "I'm looking for Nadini." on another), so the branch is dropped rather than guessed.
+				if (parent == null && h.Walk.ParentContentKey.Length > 0)
+				{
+					unresolved++;
+					report.Add($"  unlinkable: {h.Walk.NpcName} '{h.Walk.AnswerPath}' - option {optionId} was picked on {h.Walk.ParentContentKey}, which is not among the walks");
+					continue;
+				}
+
+				// FALLBACK to the answer path when the capture could not name the option - the answer list it was picked
+				// from was never captured there. Weaker (a path only says "one pick shallower", which is ambiguous across
+				// gated variants of a screen) but strictly better than dropping the branch and everything under it, and it
+				// is counted so the weakness is visible rather than assumed.
 				if (parent == null)
 				{
 					var cut = h.Walk.AnswerPath.LastIndexOf('>');
@@ -373,6 +384,9 @@ namespace Faolan.Importer.Extractors
 				report.Add($"{recovered} branch(es) had no harvested parent screen - linked by answer path instead");
 			if (dropped > 0)
 				report.Add($"{dropped} branch(es) come off a screen whose option list was never captured - dropped (no option id to name them by)");
+
+			if (unresolved > 0)
+				report.Add($"{unresolved} branch(es) were picked on a screen that is not among the walks - dropped");
 
 			return links;
 

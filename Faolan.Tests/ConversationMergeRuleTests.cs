@@ -1,5 +1,9 @@
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Network.Codecs.Dialogue;
+using Faolan.Core.Network.Codecs.Text;
 using Faolan.Importer.Extractors;
 using Xunit;
 
@@ -88,6 +92,28 @@ namespace Faolan.Tests
 			Assert.Equal(2, merged.Count);
 		}
 
+		// Two greetings share the path "" and one of them wins, but a pick made on the other still names it: without that
+		// screen the reply has nothing to branch from. A losing greeting nothing was picked on stays merged away.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ALosingScreenThatAPickWasMadeOn_IsKept(bool reversed)
+		{
+			var winner = Screen("", 100, [1062, 1061, 0], extraPackets: 1);
+			var picked = Screen("", 101, [1061, 1070, 0]);
+			var unpicked = Screen("", 102, [1061, 0]);
+			var reply = Screen("1", 300, [0]) with { ParentContentKey = KeyOf(picked), OptionId = 1070 };
+			ConversationWalk[] all = [winner, picked, unpicked, reply];
+
+			var merged = ConversationExtractor.Merge(reversed ? all.Reverse() : all);
+
+			Assert.Equal(new[] { KeyOf(winner), KeyOf(picked), KeyOf(reply) }.Order(), merged.Select(KeyOf).Order());
+			var graph = ConversationGraph.Fold([.. merged.Select(w => new ConversationGraph.Harvested(w, ConversationGraph.Columnize(w.Packets).Packets))]);
+			var edge = Assert.Single(graph.Edges);
+			Assert.Equal(1070u, edge.OptionId);
+			Assert.Equal(KeyOf(picked), graph.Nodes.Single(n => n.Id == edge.FromNodeId).ContentKey);
+		}
+
 		// Two NPCs saying the same thing at the same path are still two screens.
 		[Fact]
 		public void DifferentNpcsAreNotMergedTogether()
@@ -109,6 +135,37 @@ namespace Faolan.Tests
 			]);
 
 			Assert.Equal(2, merged.Count);
+		}
+
+		// A walk whose packets are a real screen: one NPC line, then the answer list. Extra packets only make it richer.
+		private static ConversationWalk Screen(string answerPath, uint line, uint[] options, int extraPackets = 0)
+		{
+			return Entry(answerPath) with
+			{
+				NpcTemplateId = 19246,
+				Packets =
+				[
+					Frame(new KnubotAppendTextIIR(1, 2, 0, 1, Xml(50002, line), 0)),
+					Frame(new KnubotAnswerListIIR(1, 2, 0, [.. options.Select(o => Xml(50001, o))])),
+					.. Enumerable.Repeat(new byte[] { 1 }, extraPackets)
+				]
+			};
+		}
+
+		private static string KeyOf(ConversationWalk walk)
+		{
+			return ConversationGraph.ContentKeyOf(ConversationGraph.Columnize(walk.Packets));
+		}
+
+		private static byte[] Xml(uint category, uint id)
+		{
+			return Encoding.UTF8.GetBytes(RemoteFormatScreenCodec.Build(new RemoteFormatScreen(id.ToString(CultureInfo.InvariantCulture),
+				category.ToString(CultureInfo.InvariantCulture), "djaj!xgdVQpMtKta6Csp", "0", null, [])));
+		}
+
+		private static byte[] Frame(KnubotIIR value)
+		{
+			return [.. new byte[16], .. KnubotCodec.Build(value)]; // [len4][crc4][headerLen4=0][recordLen4][record]
 		}
 
 		private static ConversationWalk Entry(string answerPath, int packets = 1, uint grant = 0, uint? conditionQuest = null, QuestState? conditionState = null, string npcName = "Casilda",

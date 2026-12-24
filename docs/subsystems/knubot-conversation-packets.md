@@ -172,9 +172,11 @@ The parent link is harvested, not derived: `ConversationWalk.ParentContentKey` /
 player was looking at when they picked and the option they clicked, both read off the wire. A path only says "one
 pick shallower", and where a screen has quest-gated variants that is several different screens — Casilda's `2`
 sub-tree was harvested under her five-option `12373` greeting but is itself ungated, so a path-derived parent
-attaches it to the three-option unconditional greeting, where index 2 names *"Goodbye"*. Where the harvested link does
-not resolve (8 branches: the capture that offered the option lost the merge) the path is the fallback, and the
-count is reported rather than assumed. That fallback shortlists on what each candidate actually offered — a
+attaches it to the three-option unconditional greeting, where index 2 names *"Goodbye"*.
+`ConversationExtractor.Merge` keeps every screen a surviving pick names, even one that lost to another greeting at the
+same path, and a pick whose named screen is still missing is dropped and reported: the same position on another
+greeting is a different answer. The path is the fallback only where the capture could not name the option at all, and
+the count is reported rather than assumed. That fallback shortlists on what each candidate actually offered — a
 path names one walk per quest-gated variant of the screen, and a variant whose answer list the capture never
 recorded has no button for the clicked index, so it cannot be the parent whatever its gate says.
 
