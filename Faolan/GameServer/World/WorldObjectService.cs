@@ -94,7 +94,7 @@ namespace Faolan.GameServer.World
 
 			zone.RemoveWorldObject(handle); // stop streaming it without waiting for a zone reload
 			var deleted = await _database.DeleteWorldObject(obj.Id);
-			_logger.LogInformation("Delete: removed world object {Name} 0x{Handle:X8} ({Rows} row(s), by {Player}).", WorldObjectDisplay.ToWire(obj) ?? obj.Name, handle, deleted, player.Name);
+			_logger.LogInformation("Delete: removed world object {Name} 0x{Handle:X8} ({Rows} row(s), by {Player}).", obj.ReadableName ?? WorldObjectDisplay.ToWire(obj), handle, deleted, player.Name);
 			return obj;
 		}
 
@@ -179,7 +179,7 @@ namespace Faolan.GameServer.World
 				await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_open")));
 			}
 
-			_logger.LogInformation("Object: {Player} opened '{Obj}' 0x{Handle:X8}.", player.Name, obj.Name ?? WorldObjectDisplay.ToWire(obj) ?? "object", handle);
+			_logger.LogInformation("Object: {Player} opened '{Obj}' 0x{Handle:X8}.", player.Name, obj.ReadableName ?? WorldObjectDisplay.ToWire(obj) ?? "object", handle);
 
 			// Opening it from closed can spring an ambush (the Strong Gate's Tapah, in the use's own frame). Only from
 			// closed: a use of a door already standing open restarts its countdown and springs nothing.
@@ -267,7 +267,7 @@ namespace Faolan.GameServer.World
 
 			var obj = live.Row;
 
-			var name = obj.Name ?? WorldObjectDisplay.ToWire(obj) ?? "?";
+			var name = obj.ReadableName ?? WorldObjectDisplay.ToWire(obj) ?? "?";
 			ZoneLineDestination teleport;
 			try
 			{
@@ -401,7 +401,7 @@ namespace Faolan.GameServer.World
 			client.Session.SeatedOnHandle = handle;
 			client.Session.SeatedPosition = null; // anchored at the parked spot on the first move after sitting
 			client.Session.SeatedHoldConfirmed = false;
-			_logger.LogInformation("Sit: {Player} sat on '{Obj}' 0x{Handle:X8}.", player.Name, obj.Name, handle);
+			_logger.LogInformation("Sit: {Player} sat on '{Obj}' 0x{Handle:X8}.", player.Name, obj.ReadableName, handle);
 			return true;
 		}
 
@@ -454,7 +454,7 @@ namespace Faolan.GameServer.World
 			await BroadcastDynelVisual(zone, node, SimpleDynelVisualChanges.FadeOut(WorldObjectColumns.TypeTagForClass(node.SubOpcode), handle, DynelVisualSequence.FadeSeconds));
 			zone.StartVisualSequence(node);
 
-			_logger.LogInformation("Harvest: '{Node}' 0x{Handle:X8} fades out; it grows back in {Seconds}s.", node.Row.Name, handle,
+			_logger.LogInformation("Harvest: '{Node}' 0x{Handle:X8} fades out; it grows back in {Seconds}s.", node.Row.ReadableName, handle,
 				(2 * DynelVisualSequence.FadeSeconds) + DynelVisualSequence.RespawnDelaySeconds);
 		}
 
@@ -516,6 +516,35 @@ namespace Faolan.GameServer.World
 				door.CollisionDropped = false;
 				await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, door.Handle, door.Row.Kdtree)));
 			}
+		}
+
+		/// <summary>The collision mesh of a raid door standing open: its frame, with the way through clear.</summary>
+		public const uint RaidDoorOpenKdtree = 3232758;
+
+		/// <summary>The collision mesh of a raid door standing shut.</summary>
+		public const uint RaidDoorShutKdtree = 1379602;
+
+		/// <summary>
+		///     A boss's fight opens or shuts a door of its raid, for everyone who can see it; nothing is sent for one that
+		///     already stands that way.
+		/// </summary>
+		/// <remarks>
+		///     Retail sends two records in one frame: <c>object_opened</c> or <c>object_closed</c>, then the collision mesh of
+		///     that state. Both meshes are the same on every raid door of Thoth-Amon's Stronghold, and each door's row states
+		///     the one it starts with. [V3: ThothAmonRoomTests.ADoorMoves_WithRetailsRecords]
+		/// </remarks>
+		public static async Task MoveDoor(Zone zone, LiveWorldObject door, bool open)
+		{
+			ArgumentNullException.ThrowIfNull(zone);
+			ArgumentNullException.ThrowIfNull(door);
+			var look = (door.MovedLook ?? WorldObjectLook.Of(door.Row)) with { BaseAnim = open ? "object_opened" : "object_closed", Kdtree = open ? RaidDoorOpenKdtree : RaidDoorShutKdtree };
+			if (look == (door.MovedLook ?? WorldObjectLook.Of(door.Row)))
+				return;
+
+			door.MovedLook = look;
+			var typeTag = WorldObjectColumns.TypeTagForClass(door.SubOpcode);
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, door.Handle, look.BaseAnim!)));
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, door.Handle, look.Kdtree)));
 		}
 
 		/// <summary>
@@ -618,7 +647,7 @@ namespace Faolan.GameServer.World
 				{
 					await BroadcastToViewers(zone, node, carsGroup);
 					await BroadcastDynelVisual(zone, node, SimpleDynelVisualChanges.SetKdTree(typeTag, node.Handle, row.Kdtree));
-					_logger.LogInformation("Harvest: '{Node}' 0x{Handle:X8} has grown back.", row.Name, node.Handle);
+					_logger.LogInformation("Harvest: '{Node}' 0x{Handle:X8} has grown back.", row.ReadableName, node.Handle);
 					break;
 				}
 
@@ -632,7 +661,7 @@ namespace Faolan.GameServer.World
 					await PlayDestructiblePhase(zone, node, DestructiblePhase.Restore);
 					if (node.MaxHealth is { } full)
 						await BroadcastToViewers(zone, node, StatCodec.Build(StatIirs.ForWorldObject(typeTag, node.Handle, CharacterStatId.HealthCurrent, full)));
-					_logger.LogInformation("Destructible: '{Node}' 0x{Handle:X8} stands again.", row.Name, node.Handle);
+					_logger.LogInformation("Destructible: '{Node}' 0x{Handle:X8} stands again.", row.ReadableName, node.Handle);
 					break;
 				}
 			}
@@ -656,7 +685,17 @@ namespace Faolan.GameServer.World
 
 			var typeTag = WorldObjectColumns.TypeTagForClass(node.SubOpcode);
 			foreach (var step in node.Breakable.Steps.Where(st => st.Phase == phase).OrderBy(st => st.Sequence))
+			{
+				// A particle on no attractor stands at the object, stated in centimetres: the effect of a broken mesh 10554 is its
+				// own position x100 to the byte (27-29 barbarian, fr23141).
+				if (step.Kind == (uint)DynelVisualChange.StartParticleEffect && step.Word1 == 0)
+				{
+					yield return SimpleDynelVisualChanges.StartParticleEffect(typeTag, node.Handle, step.Word0, 0, BitConverter.UInt32BitsToSingle(step.Word2), node.Position * 100f);
+					continue;
+				}
+
 				yield return SimpleDynelVisualChanges.FromStored(typeTag, node.Handle, step.Kind, step.Name, [step.Word0, step.Word1, step.Word2, step.Word3, step.Word4, step.Word5]);
+			}
 		}
 
 		/// <summary>
@@ -701,7 +740,7 @@ namespace Faolan.GameServer.World
 			await BroadcastToViewers(zone, live,
 				SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.PlayActionAnim(WorldObjectColumns.TypeTagForClass(live.SubOpcode), handle, "action")));
 			await BroadcastToViewers(zone, live, BuildCameraPathScript(client.Session.Character.Id, path));
-			_logger.LogInformation("Object: {Player} started camera path '{Path}' on '{Obj}' (goal {Goal} in {Seconds} s).", player.Name, path.PathName, live.Row.Name ?? "object",
+			_logger.LogInformation("Object: {Player} started camera path '{Path}' on '{Obj}' (goal {Goal} in {Seconds} s).", player.Name, path.PathName, live.Row.ReadableName ?? "object",
 				path.GoalId, path.DurationSeconds);
 		}
 

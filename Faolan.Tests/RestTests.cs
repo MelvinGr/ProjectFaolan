@@ -25,9 +25,20 @@ namespace Faolan.Tests
 		[Fact]
 		public void ARestTick_IsRetailsRestingStatDamage()
 		{
-			var body = StatDamageCodec.Build(StatDamages.Resting(Player, 0x1B, 25812, 1987));
+			var body = StatDamageCodec.Build(StatDamages.Resting(Player, 0x1B, 25812, 1987, 6));
 
 			Assert.Equal(HealthTickHex, Convert.ToHexStringLower(body));
+		}
+
+		// The magnitude word is the resting character's level: 6 in the record above, 80 on a level 80 character.
+		[Theory]
+		[InlineData(26u, "0000001a")]
+		[InlineData(80u, "00000050")]
+		public void TheMagnitude_IsTheRestingCharactersLevel(uint level, string levelHex)
+		{
+			var expected = HealthTickHex.Replace("003047f3" + "00000006", "003047f3" + levelHex);
+
+			Assert.Equal(expected, Convert.ToHexStringLower(StatDamageCodec.Build(StatDamages.Resting(Player, 0x1B, 25812, 1987, level))));
 		}
 
 		[Fact]
@@ -66,7 +77,7 @@ namespace Faolan.Tests
 			var expected = "e9f241840000c35002000001" + "00" + valueHex + "00000000" + "00000000" + "00000000" + statHex + "00000002" + deltaHex + "00000000" +
 			               "0000c350" + "02000001" + "00000001" + "00000000" + "003047f3" + "00000006" + "00000000" + "00000000" + "00000000";
 
-			Assert.Equal(expected, Convert.ToHexStringLower(StatDamageCodec.Build(StatDamages.Resting(Player, statId, value, delta))));
+			Assert.Equal(expected, Convert.ToHexStringLower(StatDamageCodec.Build(StatDamages.Resting(Player, statId, value, delta, 6))));
 		}
 
 		[Fact]

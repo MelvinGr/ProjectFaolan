@@ -46,7 +46,12 @@ namespace Faolan.Importer.Modules
 			var harvested = DestructibleExtractor.Merge(observed);
 			var mode = ctx.ModeFor(Name);
 			if (mode == WriteMode.Overwrite)
+			{
+				// The steps are removed by hand: EF turns a kind deleted and re-added in one save into an update, which
+				// cascades to nothing and would leave the old steps in the new ones' way.
+				ctx.Db.DestructibleVisualSteps.RemoveRange(await ctx.Db.DestructibleVisualSteps.ToListAsync());
 				ctx.Db.DestructibleTypes.RemoveRange(await ctx.Db.DestructibleTypes.ToListAsync());
+			}
 
 			var stored = mode == WriteMode.Overwrite
 				? []

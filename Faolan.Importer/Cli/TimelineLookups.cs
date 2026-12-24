@@ -146,7 +146,7 @@ namespace Faolan.Importer.Cli
 				.ToDictionary(g => g.Key, g => g.Select(s => new Placed(s.PositionX, s.PositionY, s.PositionZ, s.Name)).ToList());
 
 			look.WorldObjects = (await db.WorldObjects.AsNoTracking()
-					.Select(o => new { o.MapId, o.PositionX, o.PositionY, o.PositionZ, o.Name }).ToListAsync())
+					.Select(o => new { o.MapId, o.PositionX, o.PositionY, o.PositionZ, Name = o.DisplayText ?? o.Name }).ToListAsync())
 				.GroupBy(o => o.MapId)
 				.ToDictionary(g => g.Key, g => g.Select(o => new Placed(o.PositionX, o.PositionY, o.PositionZ, o.Name ?? "(unnamed world object)")).ToList());
 

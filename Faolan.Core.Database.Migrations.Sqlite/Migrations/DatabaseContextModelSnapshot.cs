@@ -15,7 +15,7 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
         // If you encounter a merge conflict in the line below, it means you need to
         // discard one of the migration branches and recreate its migrations on top of
         // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-        public override string LastMigrationId => "20261220051627_AbilityGrantTrailer";
+        public override string LastMigrationId => "20261224054441_WorldObjectDisplayText";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -4316,6 +4316,53 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellHateEffect", b =>
+                {
+                    b.Property<uint>("SpellId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Amount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("HateType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SpellId", "Sequence");
+
+                    b.ToTable("SpellHateEffects");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellHateEffectCriterion", b =>
+                {
+                    b.Property<uint>("SpellId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Pos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("CriterionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Operator")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Value")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SpellId", "Sequence", "Pos");
+
+                    b.ToTable("SpellHateEffectCriteria");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.SpellProc", b =>
                 {
                     b.Property<uint>("SpellId")
@@ -4671,6 +4718,10 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
 
                     b.Property<uint?>("DisplayKnubot")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("DisplayText")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("DisplayToken")
                         .HasMaxLength(64)
@@ -6650,6 +6701,28 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .IsRequired();
 
                     b.Navigation("Spell");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellHateEffect", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
+                        .WithMany()
+                        .HasForeignKey("SpellId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Spell");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellHateEffectCriterion", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.SpellHateEffect", "Effect")
+                        .WithMany()
+                        .HasForeignKey("SpellId", "Sequence")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Effect");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.SpellProc", b =>

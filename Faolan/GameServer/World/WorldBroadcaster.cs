@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
+using Faolan.Core;
 using Faolan.Core.Constants;
 using Faolan.Core.Database.Interfaces;
 using Faolan.Core.Database.Repositories;
@@ -534,6 +535,24 @@ namespace Faolan.GameServer.World
 			return _sim.PlayerWorldEntity(player) is { } entity
 				? BroadcastToViewersOf(entity, entity.Handle, record)
 				: Task.CompletedTask;
+		}
+
+		/// <summary>
+		///     A heal took <paramref name="player" />'s health from <paramref name="healthBefore" /> to full: states the
+		///     absolute health to everyone who has them spawned. Does nothing for any other change.
+		/// </summary>
+		/// <remarks>
+		///     Retail follows the heal that fills another player's health with a health <c>StatUpdateIIR</c> about them in
+		///     9,972 of 10,028 captured cases, within 0.3 s. A watcher otherwise only adds up deltas, so a swing its client
+		///     never played leaves its copy wrong; this is what puts it right.
+		/// </remarks>
+		public Task RelayFullHealthToViewers(INetworkClient player, EntityVitals vitals, uint healthBefore)
+		{
+			if (healthBefore >= vitals.MaxHealth || vitals.Health < vitals.MaxHealth || _sim.PlayerWorldEntity(player) is not { } entity)
+				return Task.CompletedTask;
+
+			var health = new CharacterStatBlock().SetRaw(CharacterStatId.HealthCurrent, vitals.Health * 100);
+			return RelayPlayerRecordToViewers(player, StatUpdateCodec.Build(entity.Handle, health));
 		}
 
 		/// <summary>
@@ -1157,7 +1176,12 @@ namespace Faolan.GameServer.World
 			if (NpcBroadcaster.WalkInFlight(subject) is { } walk)
 				body = NpcSpawnBuilder.WithMoveTask(body, walk);
 
+			body = WithStateOf(subject, body, ServerUptimeClock.Milliseconds);
+
 			SpawnTransformPatch.WritePosition(body, subject.Position);
+			// A creature turning on the spot as it waits is shown the way it faces now; its next turn is seconds away.
+			if (subject.Idle != null)
+				SpawnTransformPatch.WriteRotation(body, subject.Rotation);
 
 			// Re-stamp the playfield-instance token to the live value at send time. The token baked into SpawnBody at map
 			// load (NpcSpawnBuilder.TryBuildLive) is the zone's default token, but the client only registers - and then
@@ -1169,6 +1193,25 @@ namespace Faolan.GameServer.World
 			// The u32 carrier length belongs to the sender; SpawnBody is the bare record.
 			return new Rpc(GameEndpoints.WorldSenderEndpoint, recipient.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
 				s => s.WriteArrayUInt32Length(body));
+		}
+
+		/// <summary>
+		///     A creature's spawn record with what its own casts have made of it by now: the target and task of its idle
+		///     routine, and the buff it carries with the time it has left. Retail states all of it here and sends an arriving
+		///     viewer nothing of a cast already in flight. [V3: ThothAmonIdleTests.ALateArrival_IsSentHimAsHeStands]
+		/// </summary>
+		internal static byte[] WithStateOf(WorldEntity subject, byte[] body, ulong nowMs)
+		{
+			// A creature with an idle routine is sent running, its idle animation at its start, until the opener of its life, which leaves its buff on it, and
+			// in its type's own mode from then on. Retail announces the change to no one.
+			// [V3: ThothAmonRoomTests.HisRespawn_IsRetailsRecord]
+			if (subject is { Kit.Idle.Opener.BuffCentiseconds: > 0, Idle: null, SelfBuff: null, InCombat: false })
+				body = NpcSpawnBuilder.AtLifeStart(body, SpawnPostIirs.MovementModeRun);
+			if (subject.Idle?.TaskOf(subject) is { } task)
+				body = NpcSpawnBuilder.WithMoveTask(NpcSpawnBuilder.WithTarget(body, subject.Handle), task);
+			if (subject.SelfBuff?.InSpawn(subject.Handle, subject.Level, nowMs) is { } buff)
+				body = NpcSpawnBuilder.WithBuff(body, buff);
+			return body;
 		}
 
 		// Pushes a SetNameIIR (0xADCE0CDA) overriding the entity's floating nameplate - the in-world form

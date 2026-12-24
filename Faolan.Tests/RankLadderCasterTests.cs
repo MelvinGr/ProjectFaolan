@@ -108,7 +108,7 @@ namespace Faolan.Tests
 			sim.World.Place(mob, MapId, Vector3.Zero, Quaternion.Identity);
 
 			var buffs = new BuffService(repo, repo, repo, sim, TestWorld.Broadcaster(sim, repo), areas, new SpellPoolEffects(repo, NullLogger.Instance),
-				new BuffStatEffects(repo, NullLogger.Instance), parts.BuffTicks, NullLogger.Instance);
+				new BuffStatEffects(repo, NullLogger.Instance), parts.BuffTicks, new SpellThreatService(repo, NullLogger.Instance), NullLogger.Instance);
 			return (buffs, client, mob);
 		}
 

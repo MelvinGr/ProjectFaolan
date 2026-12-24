@@ -49,7 +49,7 @@ namespace Faolan.Tests
 		[Fact]
 		public void Apply_StopsExactlyAtMaxLevel()
 		{
-			// L79->L80 is ~627k on the real curve, so award well past it; still only the one level to the cap.
+			// L79->L80 costs about 3.07M, so award well past it; still only the one level to the cap.
 			var (gained, _) = LevelingResolver.Apply(LevelingResolver.MaxLevel - 1, 999_999_999);
 			Assert.Equal(1u, gained);
 		}
@@ -58,9 +58,15 @@ namespace Faolan.Tests
 		// straight off the wire (ExpCurrentLevelBase / MaxExp / the NewLevelIIR deltas) and must be exact.
 		[Theory]
 		[InlineData(1u, 0u), InlineData(2u, 100u), InlineData(3u, 340u), InlineData(4u, 740u), InlineData(5u, 1440u)]
-		[InlineData(6u, 3940u), InlineData(8u, 10240u), InlineData(9u, 14140u)]
-		[InlineData(23u, 230240u), InlineData(24u, 263640u), InlineData(25u, 298040u)]
-		[InlineData(80u, 34771240u), InlineData(81u, 47907140u)]
+		[InlineData(6u, 3940u), InlineData(7u, 6840u), InlineData(8u, 10240u), InlineData(9u, 14140u), InlineData(10u, 18640u)]
+		[InlineData(11u, 24140u), InlineData(12u, 30740u), InlineData(13u, 38740u), InlineData(14u, 48440u), InlineData(15u, 58940u)]
+		[InlineData(16u, 70240u), InlineData(17u, 83640u), InlineData(18u, 99840u), InlineData(19u, 119440u), InlineData(20u, 143440u)]
+		[InlineData(21u, 170340u), InlineData(22u, 199240u), InlineData(23u, 230240u), InlineData(24u, 263640u), InlineData(25u, 298040u)]
+		[InlineData(26u, 334840u), InlineData(27u, 374440u), InlineData(28u, 416840u), InlineData(29u, 460540u), InlineData(30u, 507440u)]
+		[InlineData(31u, 555840u), InlineData(32u, 605840u), InlineData(33u, 659140u), InlineData(34u, 716240u), InlineData(35u, 777340u)]
+		[InlineData(36u, 842440u), InlineData(52u, 3366340u), InlineData(53u, 3655040u), InlineData(57u, 4980640u), InlineData(58u, 5369840u)]
+		[InlineData(68u, 11730040u), InlineData(69u, 12764140u), InlineData(70u, 13904140u), InlineData(72u, 16547240u), InlineData(73u, 18075140u)]
+		[InlineData(77u, 26045540u), InlineData(78u, 28631240u), InlineData(80u, 34771240u), InlineData(81u, 47907140u)]
 		public void CumulativeXpForLevel_MatchesTheCapturedRetailThresholds(uint level, uint expected)
 		{
 			Assert.Equal(expected, LevelingResolver.CumulativeXpForLevel(level));
@@ -70,7 +76,8 @@ namespace Faolan.Tests
 		// bar measures, and a mis-anchored table is wrong on them by a factor of up to ~9.
 		[Theory]
 		[InlineData(1u, 100u), InlineData(2u, 240u), InlineData(3u, 400u), InlineData(4u, 700u), InlineData(5u, 2500u)]
-		[InlineData(8u, 3900u), InlineData(23u, 33400u), InlineData(24u, 34400u), InlineData(80u, 13135900u)]
+		[InlineData(7u, 3400u), InlineData(8u, 3900u), InlineData(23u, 33400u), InlineData(24u, 34400u), InlineData(35u, 65100u)]
+		[InlineData(52u, 288700u), InlineData(69u, 1140000u), InlineData(77u, 2585700u), InlineData(80u, 13135900u)]
 		public void XpForNextLevel_IsTheDifferenceBetweenTwoAnchoredThresholds(uint level, uint expected)
 		{
 			Assert.Equal(expected, LevelingResolver.XpForNextLevel(level));
@@ -80,8 +87,8 @@ namespace Faolan.Tests
 		public void XpForNextLevel_InterpolatesMonotonicallyBetweenAnchors()
 		{
 			Assert.Equal(LevelingResolver.XpForNextLevel(1), LevelingResolver.XpForNextLevel(0)); // 0 treated as 1
-			// L7 is the one unanchored level below 10; its cost sits between its anchored neighbours.
-			Assert.InRange(LevelingResolver.XpForNextLevel(7), LevelingResolver.XpForNextLevel(5), LevelingResolver.XpForNextLevel(8));
+			// L37-L51 have no capture; a cost in there sits between the captured ones on either side.
+			Assert.InRange(LevelingResolver.XpForNextLevel(44), LevelingResolver.XpForNextLevel(35), LevelingResolver.XpForNextLevel(52));
 
 			// The cumulative curve is strictly increasing, so the derived per-level costs never go backwards.
 			for (uint l = 1; l < 80; l++)

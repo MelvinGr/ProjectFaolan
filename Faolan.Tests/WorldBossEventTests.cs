@@ -46,11 +46,15 @@ namespace Faolan.Tests
 			Assert.All(expected.Zip(at), p => Assert.InRange(p.Second.At - p.First.At, -0.001, 0.101));
 			Assert.Null(run.SecondsToSummoning);
 
-			// The boss is out: nothing happens until it has left the world, and then the run goes idle.
+			// The boss is out: only its defender pulse until it has left the world, its fall rewarded as it goes, and
+			// then the run goes idle.
 			Assert.True(run.UnderWay);
 			run.Advance(1000, bossGone: false);
-			Assert.Empty(run.Steps);
+			Assert.Equal([new WorldBossStep.DefenderPulse()], run.Steps);
+			run.Steps.Clear();
 			run.Advance(0.1, bossGone: true);
+			Assert.Equal([new WorldBossStep.Slain()], run.Steps);
+			run.Steps.Clear();
 			Assert.False(run.UnderWay);
 			Assert.Null(run.SecondsToSummoning);
 			run.Advance(100_000, bossGone: true);
@@ -82,7 +86,7 @@ namespace Faolan.Tests
 		[Fact]
 		public void TheEventTypes_AreTheCultistsAndTheDragon()
 		{
-			Assert.Equal([21520u, 21508u], WorldBossEvents.TemplateIds);
+			Assert.Equal([21565u, 21549u, 21520u, 21508u], WorldBossEvents.TemplateIds);
 			Assert.Same(WorldBossEvents.BlackDragon, WorldBossEvents.ForMap(2010));
 		}
 

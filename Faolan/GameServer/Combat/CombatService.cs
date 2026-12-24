@@ -95,6 +95,11 @@ namespace Faolan.GameServer.Combat
 		// minigame opponents may fight.
 		private readonly PvpZoneRules? _pvpZones;
 
+		// The day's kill counter, and what a player's death pays whoever killed them. Null where a host does not supply
+		// them: then a kill moves neither.
+		private readonly DailyChallengeService? _dailies;
+		private readonly PvpKillService? _pvpKills;
+
 		// Attack procs rolled on a landed melee hit. Null where a host does not supply it: then nothing procs.
 		private readonly ProcService? _procs;
 
@@ -115,8 +120,12 @@ namespace Faolan.GameServer.Combat
 			LevelUpService levelUp, AlternateAdvancementService alternateAdvancement, FatalityService fatality, FactionService factions, WorldBroadcaster outbound, ICsPlayerAgentDispatcher csPlayerAgent,
 			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, BuffStatEffects buffStats, bool killStreaks,
 			PvpZoneRules? pvpZones = null,
-			ProcService? procs = null)
+			ProcService? procs = null,
+			DailyChallengeService? dailies = null,
+			PvpKillService? pvpKills = null)
 		{
+			_dailies = dailies;
+			_pvpKills = pvpKills;
 			_pvpZones = pvpZones;
 			_procs = procs;
 			_destructibles = destructibles;
@@ -819,9 +828,9 @@ namespace Faolan.GameServer.Combat
 		///         (fr18733 -> fr18737). Retail's ranged DamageResult states school 2, Piercing, on every captured shot.
 		///     </para>
 		///     <para>
-		///         The damage is rolled as a swing's is (<see cref="CombatResolver.ResolveMeleeDamage" />, the crit, the
-		///         defender's shield rose), because no ranged damage model is fitted yet; a bow with no imported damage
-		///         falls back to the level curve, as a weapon without one does in melee.
+		///         The damage is the ranged model's, not a swing's: the weapon, Dexterity and Combat Rating
+		///         (<see cref="CombatResolver.ResolveRangedDamage" />), then the crit and the defender's shield rose
+		///         together (<see cref="CombatResolver.LandedRangedDamage" />).
 		///     </para>
 		/// </remarks>
 		/// <param name="activationCentiseconds">The request's activation_time; zero takes <see cref="DefaultShotCentiseconds" />.</param>
@@ -858,11 +867,13 @@ namespace Faolan.GameServer.Combat
 
 			attackerEntity.LastCombatAt = DateTimeOffset.UtcNow; // attacking -> in combat (halts HP/mana regen)
 			var weapon = await _stats.GetEquippedWeaponDamage(instance);
-			var damage = (uint)CombatResolver.ResolveMeleeDamage(weapon?.Min, weapon?.Max, client.Session.Character.Level, Random.Shared.Next(101),
-				attackerEntity.AttributeScore(CharacterStatId.Strength), defenderEntity.Level);
-			if (CombatResolver.IsCriticalHit((uint)Math.Max(0, attackerEntity.CriticalRating), Random.Shared.Next(100)))
-				damage = (uint)CombatResolver.ApplyCritDamage((int)damage, attackerEntity.CriticalDamageRating);
-			damage = LandedMeleeDamage(damage, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction), defenderEntity.IsPlayer);
+			var neutral = CombatResolver.ResolveRangedDamage(weapon?.Min, weapon?.Max, client.Session.Character.Level, Random.Shared.Next(101),
+				attackerEntity.AttributeScore(CharacterStatId.Dexterity), attackerEntity.CombatRating, defenderEntity.Level);
+			var critBonus = CombatResolver.IsRangedCriticalHit(attackerEntity.CriticalRating, Random.Shared.Next(10_000))
+				? CombatResolver.RangedCritBonus(attackerEntity.CriticalDamageRating)
+				: 0;
+			var damage = CombatResolver.LandedRangedDamage(neutral, critBonus, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction),
+				defenderEntity.IsPlayer);
 
 			await SendShotRecord(client,
 				BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, targetHandle, damage * VitalsWireScale, direction, isCombo));
@@ -1075,7 +1086,8 @@ namespace Faolan.GameServer.Combat
 			if (damage <= 0)
 				return;
 
-			await ApplyDamage(owner, targetHandle, damage, $"pet 0x{petHandle:X8}", () => SendDamageNumber(owner, targetHandle, petHandle, (uint)damage), fatality: false);
+			await ApplyDamage(owner, targetHandle, damage, $"pet 0x{petHandle:X8}", () => SendDamageNumber(owner, targetHandle, petHandle, (uint)damage), fatality: false,
+				petHandle: petHandle);
 		}
 
 		/// <summary>
@@ -1330,12 +1342,13 @@ namespace Faolan.GameServer.Combat
 		/// </param>
 		/// <param name="fatality">Passed through to <see cref="ApplyNpcDamage" />.</param>
 		/// <param name="hitInAck">Passed through to <see cref="ApplyNpcDamage" />.</param>
+		/// <param name="petHandle">Passed through to <see cref="ApplyNpcDamage" />.</param>
 		private async Task ApplyDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
-			bool hitInAck = false)
+			bool hitInAck = false, uint? petHandle = null)
 		{
 			if (PlayerTarget(client, targetHandle) is not { } victim)
 			{
-				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality, hitInAck);
+				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality, hitInAck, petHandle);
 				return;
 			}
 
@@ -1392,6 +1405,7 @@ namespace Faolan.GameServer.Combat
 			// like every other.
 			victim.LastAttackerHandle = attacker?.Handle ?? victim.LastAttackerHandle;
 			victim.LastCombatAt = DateTimeOffset.UtcNow;
+			PvpKillService.NoteHit(victim, attackerClient.Session.Character.Id);
 			vitals.ApplyHealthDelta(-damage);
 
 			if (onDamaged != null)
@@ -1412,12 +1426,8 @@ namespace Faolan.GameServer.Combat
 
 			_logger.LogInformation("Combat: {Killer} killed player {Victim} ({Cause}).", attackerCharacter.Name, victimCharacter.Name, cause);
 
-			// The PvP career pair the login snapshot carries as stats 0x290 / 0x292. Persisted per event for the same
-			// reason as the PvE pair: a kill is earned once.
-			attackerCharacter.PvpKills++;
-			victimCharacter.PvpDeaths++;
-			await _characters.SetCharacterPvpKillCounts(attackerCharacter.Id, attackerCharacter.PvpKills, attackerCharacter.PvpDeaths);
-			await _characters.SetCharacterPvpKillCounts(victimCharacter.Id, victimCharacter.PvpKills, victimCharacter.PvpDeaths);
+			if (_pvpKills != null)
+				await _pvpKills.Credit(victimClient, victim, killingBlow: true);
 
 			// And the match's own scoreboard, which may end it on the score limit.
 			await _csPlayerAgent.CreditPvpMatchKill(attackerCharacter.Id, victimCharacter.Id);
@@ -1437,8 +1447,9 @@ namespace Faolan.GameServer.Combat
 		///     reading [V0: inferred, not traced in the client] is that the pin lands before the swing's impact applies the
 		///     ack's damage, so the hit is taken twice and the next pin lifts it back. A lethal hit still sends its zero.
 		/// </param>
+		/// <param name="petHandle">The pet that dealt it, whose threat it then is; null when the player did.</param>
 		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
-			bool hitInAck = false)
+			bool hitInAck = false, uint? petHandle = null)
 		{
 			var target = ResolveNpcVitals(client, targetHandle, out var npcEntity);
 			if (target == null)
@@ -1452,8 +1463,11 @@ namespace Faolan.GameServer.Combat
 			// what stops the anti-whittle full-heal from resetting a mob mid-fight.
 			if (npcEntity != null)
 			{
-				npcEntity.LastAttackerHandle = _sim.PlayerWorldEntity(client)?.Handle ?? npcEntity.LastAttackerHandle;
+				var attacker = _sim.PlayerWorldEntity(client);
+				npcEntity.LastAttackerHandle = attacker?.Handle ?? npcEntity.LastAttackerHandle;
 				npcEntity.LastCombatAt = DateTimeOffset.UtcNow;
+				if (npcEntity.FightsBack && (petHandle ?? attacker?.Handle) is { } source)
+					npcEntity.Threat.AddDamage(source, damage, byPet: petHandle != null, petHandle == null ? attacker!.HateModifier : 0);
 			}
 
 			// A victim mid-execution dies to the execution's own blow and nothing else: a finisher's combo spell, a DoT
@@ -1526,6 +1540,10 @@ namespace Faolan.GameServer.Combat
 			// is PvE by construction.
 			character.NpcKills++;
 			await _characters.SetCharacterNpcKillCounts(character.Id, character.NpcKills, character.NpcDeaths);
+
+			// The day's kill counter ticks on the kills that pay experience, just ahead of the experience push.
+			if (_dailies != null)
+				await _dailies.RecordMonsterKill(killer, character.Id, DateTimeOffset.UtcNow);
 
 			await _levelUp.ApplyXp(killer, KillExperienceRules.KillXp(character.Level, npc.Level, chainCount, npc.NpcType));
 
@@ -1954,6 +1972,13 @@ namespace Faolan.GameServer.Combat
 		{
 			return StatDamageCodec.Build(StatDamages.Combat(targetHandle, displayHealth * VitalsWireScale, displayDelta * (int)VitalsWireScale, (DamageSchool)type, casterHandle, 1,
 				spellBaseId));
+		}
+
+		/// <summary>The record of a creature's cast landing: <see cref="StatDamages.CreatureSpell" />, from display units.</summary>
+		public static byte[] CreatureSpellRecord(uint targetHandle, uint displayHealth, int displayDelta, uint type, uint casterHandle, uint spellBaseId, uint casterLevel)
+		{
+			return StatDamageCodec.Build(StatDamages.CreatureSpell(targetHandle, displayHealth * VitalsWireScale, displayDelta * (int)VitalsWireScale, (DamageSchool)type, casterHandle,
+				spellBaseId, casterLevel));
 		}
 
 		// The x100 the client keeps its vitals in. It divides only when it draws, so every vitals number on the wire

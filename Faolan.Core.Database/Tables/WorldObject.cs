@@ -231,8 +231,22 @@ namespace Faolan.Core.Database.Tables
 		// The wire string these rebuild into lives in the codec layer (WorldObjectDisplay.Build) - Faolan.Core.Database
 		// does not reference Faolan.Core.Network, which is where the InnerElement grammar lives.
 
+		// ProtoSimpleDynelIIR field 2, sent as captured. On an object with a RemoteFormat display reference retail fills it
+		// with a leftover item or template name that changes from one capture to the next (a Kaphil Bloom has arrived as
+		// `NPC_Stygia_silk_cloth_belt_(A0003/A0108) using (A0001/A0106)`), so it is not a name to read: that is
+		// DisplayText. The importer also tells a static chest from a dropped bag by the `[tag]` it carries.
 		[MaxLength(128)]
 		public string? Name { get; set; }
+
+		// The English text of the display reference, which is the name the client shows (`rdb-world-object-names`). For
+		// this server's own use - logs, GM text, the "not imported yet" bubble - and never sent: the wire carries the
+		// reference, and Name in field 2. Null where the reference has no plain English text.
+		[MaxLength(128)]
+		public string? DisplayText { get; set; }
+
+		/// <summary>What to call this object in text of our own: <see cref="DisplayText" />, else the captured name.</summary>
+		[NotMapped]
+		public string? ReadableName => DisplayText ?? Name;
 
 		public uint CarsGroup { get; set; } // proto field 5
 

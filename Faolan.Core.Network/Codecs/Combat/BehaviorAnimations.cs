@@ -447,8 +447,16 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// </summary>
 		public const uint NpcShotBehaviorType = 77817;
 
+		/// <summary>
+		///     One NPC attack ack at <paramref name="sequence" />. A <paramref name="fatality" /> makes it a fatal swing,
+		///     as a world boss's finisher is: its result block names the finisher the client plays
+		///     (<see cref="BehaviorAcks.FatalityMark" />) and marks its victim executed [V2: the White Sands world boss
+		///     capture, frame 6125]. A <paramref name="finisherStep" /> is the same combo's swing on a target it will not
+		///     kill: the combo-step flag and a finisher's outcome, with no fatality.
+		/// </summary>
 		public static BehaviorControlCenterIIR NpcAttackAck(uint npcHandle, uint playerHandle, uint damage, uint typeId, uint swingCounter, ushort sequence, BehaviorId behavior, uint f5 = 24,
-			uint f11 = 64, uint f12 = 56, byte resultType = 0xCB, uint resultK1 = 1, uint resultK2 = 2, uint comboId = 0)
+			uint f11 = 64, uint f12 = 56, byte resultType = 0xCB, uint resultK1 = 1, uint resultK2 = 2, uint comboId = 0, BehaviorAcks.FatalityMark? fatality = null,
+			bool finisherStep = false)
 		{
 			// args protobuf: {f1=TypeId, f3=swingCounter, f5, f6=0, f7=combo, f10=Target{f1=0xC350, f2=player}, f11, f12}.
 			// No f2/Mode: that field is present only on player-initiated actions. CommandMessage field 10 is the target,
@@ -471,7 +479,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 			// The result block is BehaviorAcks': the player's targeted-hit ack sends the same 81 bytes with the roles
 			// swapped. A ranged shot's block closes with one extra 0x00, the only difference between the two.
 			var ranged = behavior == BehaviorId.CombatRanged;
-			return new BehaviorControlCenterIIR(npcHandle, sequence, (uint)behavior, args, BehaviorAcks.HitResultBlock(playerHandle, damage, resultType, resultK1, resultK2, ranged));
+			var result = fatality != null
+				? BehaviorAcks.HitResultBlock([], [BehaviorAcks.ExecutedResult(playerHandle, damage, resultType, resultK1, resultK2)], ranged, fatality)
+				: finisherStep
+					? BehaviorAcks.HitResultBlock([], [new BehaviorAcks.HitResult(playerHandle, damage, resultType, resultK1, resultK2, Outcome: BehaviorAcks.FinisherOutcome)], ranged,
+						comboStep: true)
+					: BehaviorAcks.HitResultBlock(playerHandle, damage, resultType, resultK1, resultK2, ranged);
+			return new BehaviorControlCenterIIR(npcHandle, sequence, (uint)behavior, args, result);
 		}
 
 		/// <summary>
@@ -670,6 +684,50 @@ namespace Faolan.Core.Network.Codecs.Combat
 		private const uint CombatStanceIdle = 1;
 
 		/// <summary>
+		///     The seq of the record retail sends ahead of a dance's stance <c>Transition</c>, under the same command number
+		///     as the begin that follows it.
+		/// </summary>
+		public const ushort SeqDancePrepare = 0x0010;
+
+		// The prepare record's two timing words, 100 and 100 on every race's dance.
+		private const uint DancePrepareTiming = 100;
+
+		/// <summary>
+		///     The first of the two records a race dance's cast ends with: a <c>Transition</c> at seq
+		///     <see cref="SeqDancePrepare" /> carrying the dance's action, timing words 100/100 and a 20-byte zero tail.
+		///     Only the dancer receives it. [1-10 barbarian f67780, 1-5 priest of Mitra f16056,
+		///     xxx_multiclass_login_level21-80_20260808-1302_a f39249]
+		/// </summary>
+		public static BehaviorControlCenterIIR DanceStancePrepare(uint actor, DanceStance dance, uint phase)
+		{
+			var message = ArgsPrefix(dance.Action, phase, 0);
+			message.RechargeTime = DancePrepareTiming;
+			message.ActivationTime = DancePrepareTiming;
+
+			return new BehaviorControlCenterIIR(actor, SeqDancePrepare, (uint)BehaviorId.Transition, message.ToProtobuf(), new byte[20]);
+		}
+
+		/// <summary>
+		///     Entering the dance stance: the <c>Transition</c> begin, form 4, flags 8, with the dance's timing words for the dancer's sex and a
+		///     20-byte tail that opens with the stance pair - the dance stance, then idle - and is zero after it, the shape
+		///     of <see cref="CombatStance" />. It shares the prepare record's command number. [1-10 barbarian f67781,
+		///     1-5 priest of Mitra f16057]
+		/// </summary>
+		public static BehaviorControlCenterIIR DanceStanceEnter(uint actor, DanceStance dance, Sex sex, uint phase)
+		{
+			var message = ArgsPrefix(dance.Action, phase, 0);
+			var timing = dance.TimingFor(sex);
+			message.ActivationTime = timing.Activation;
+			if (timing.Recharge is { } recharge)
+				message.RechargeTime = recharge;
+
+			using var tail = new FaolanStream();
+			tail.WriteUInt32(dance.Stance).WriteUInt32(CombatStanceIdle).WriteArray(new byte[12]);
+
+			return new BehaviorControlCenterIIR(actor, SeqBegin, (uint)BehaviorId.Transition, message.ToProtobuf(), tail.ToArray());
+		}
+
+		/// <summary>
 		///     Resting, retail's answer to PerformSpecialAction 0x06A. It is not a stance record like search or hide: it is a
 		///     self-cast of the spell the client calls Resting ("Recovering health, mana, energy, and stamina"), which is why
 		///     it rides slot 4 MagicAttack with a spell target and a cast time.
@@ -697,6 +755,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 			return new BehaviorControlCenterIIR(actor, complete ? SeqComplete : SeqBegin, 4, message.ToProtobuf(), tail.ToArray());
 		}
+
+		/// <summary>
+		///     The action of a cast that runs beside the creature's other casts and swings. Its record states args flags 8
+		///     and lead 1, as the rest cast's does, where every other creature cast states 24. [V2: all 116 captured
+		///     begins, completes and aborts of the Keeper of Artifacts' second Glacier, Thoth-Amon's Stronghold: Upper Floor.]
+		/// </summary>
+		private const uint SecondTrackCastAction = 86514;
 
 		/// <summary>
 		///     One phase of a creature's cast attack: a <c>Magic:Attack</c> record aimed at its target, the begin when the
@@ -727,7 +792,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 			{
 				BccActionId = actionId,
 				CommandqueueServerId = counter,
-				Flags = 24,
+				Flags = actionId == SecondTrackCastAction ? 8u : 24u,
 				ExecutionStatus = 0,
 				Target = Target(EntityClass.Character, targetHandle)
 			};

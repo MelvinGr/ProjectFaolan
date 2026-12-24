@@ -252,7 +252,7 @@ namespace Faolan.GameServer.Gm
 				if (obj != null)
 				{
 					await _agentServerDispatcher.SendSystemMessage(characterId,
-						$"Deleted world object {WorldObjectDisplay.ToWire(obj) ?? obj.Name ?? "(unnamed)"} (0x{handle:X8}) - removed live + DB row (gone on relog too).");
+						$"Deleted world object {obj.ReadableName ?? WorldObjectDisplay.ToWire(obj) ?? "(unnamed)"} (0x{handle:X8}) - removed live + DB row (gone on relog too).");
 					return;
 				}
 
@@ -1294,7 +1294,7 @@ namespace Faolan.GameServer.Gm
 			if (_simulation.World.ZoneForEntity(player).TryGetWorldObject(handle, out var live))
 			{
 				var obj = live.Row;
-				var oname = WorldObjectDisplay.ToWire(obj) ?? obj.Name ?? "(unnamed object)";
+				var oname = obj.ReadableName ?? WorldObjectDisplay.ToWire(obj) ?? "(unnamed object)";
 				// A name-resolved zone-line knows its destination map but no arrival - report the map either way,
 				// and say which the row is, because "no arrival" is exactly what sends the player to the default spawn.
 				var dest = obj.DestinationMapId is { } destMap
@@ -1577,21 +1577,28 @@ namespace Faolan.GameServer.Gm
 		// the client draws NPC names from the template LDB and ignores the spawn name). Pairs with .setnpcgroup: read
 		// the area off the nameplate, assign with .setnpcgroup. Off by default; the toggle re-applies to nearby NPCs now.
 		/// <summary>
-		///     `.worldboss [start]` - the caller's map's world boss summoning (<see cref="WorldBossRun" />): with no argument,
-		///     whether one is under way; `start` begins one now. Its retail trigger was not captured, so this is the
-		///     only way a summoning starts.
+		///     `.worldboss [start | calendar]` - the caller's map's world boss summoning (<see cref="WorldBossRun" />): with
+		///     no argument, whether one is under way or when the next comes; `start` begins one now, in or out of its
+		///     month; `calendar` lists every world boss's window.
 		/// </summary>
 		private async Task WorldBossCommand(INetworkClient client, string arguments)
 		{
 			var characterId = client.Session.Character.Id;
-			var player = _simulation.PlayerWorldEntity(client);
-			if (player == null || _simulation.World.ZoneForEntity(player).WorldBoss is not { } run)
+			var argument = arguments.Trim();
+			if (argument.Equals("calendar", StringComparison.OrdinalIgnoreCase))
 			{
-				await _agentServerDispatcher.SendSystemMessage(characterId, "No world boss is summoned on this map.");
+				await _agentServerDispatcher.SendSystemMessage(characterId, WorldBossCalendarText(_simulation.World.WorldBossCalendar, DateTime.UtcNow));
 				return;
 			}
 
-			var start = arguments.Trim().Equals("start", StringComparison.OrdinalIgnoreCase);
+			var player = _simulation.PlayerWorldEntity(client);
+			if (player == null || _simulation.World.ZoneForEntity(player).WorldBoss is not { } run)
+			{
+				await _agentServerDispatcher.SendSystemMessage(characterId, "No world boss is summoned on this map. `.worldboss calendar` lists where and when they are.");
+				return;
+			}
+
+			var start = argument.Equals("start", StringComparison.OrdinalIgnoreCase);
 			if (start && run.StartNow())
 			{
 				await _agentServerDispatcher.SendSystemMessage(characterId, $"The {run.Event.Name}'s summoning begins: it arrives in {run.Event.BossSeconds:F0}s.");
@@ -1602,7 +1609,24 @@ namespace Faolan.GameServer.Gm
 				? $"The {run.Event.Name}'s summoning is under way{(run.Boss is { } boss ? $" (boss 0x{boss:X8})" : string.Empty)}."
 				: run.SecondsToSummoning is { } seconds
 					? $"The {run.Event.Name}'s summoning begins in {TimeSpan.FromSeconds(seconds):hh\\:mm\\:ss}."
-					: $"The {run.Event.Name} is not summoned on a schedule here. `.worldboss start` begins a summoning.");
+					: run.Calendar is { } calendar
+						? $"The {run.Event.Name} is summoned in its window: next {calendar.NextWindow(run.Event, DateTime.UtcNow).Start:yyyy-MM-dd HH:mm} UTC."
+						: $"The {run.Event.Name} is not summoned on a schedule here. `.worldboss start` begins a summoning.");
+		}
+
+		/// <summary>The `.worldboss calendar` reply: each world boss's map, month and window, open or next.</summary>
+		internal static string WorldBossCalendarText(WorldBossCalendar? calendar, DateTime utcNow)
+		{
+			if (calendar == null)
+				return "World bosses are not on a calendar (WorldBosses:Enabled is off): only `.worldboss start` summons one.";
+
+			return string.Join("\n", WorldBossEvents.All.OrderBy(e => e.Month).Select(e =>
+			{
+				var month = System.Globalization.CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(e.Month);
+				return calendar.OpenWindow(e, utcNow) is { } open
+					? $"{e.Name} (map {e.MapId}, {month}): window open until {open.End:yyyy-MM-dd HH:mm} UTC."
+					: $"{e.Name} (map {e.MapId}, {month}): next window {calendar.NextWindow(e, utcNow).Start:yyyy-MM-dd HH:mm} UTC.";
+			}));
 		}
 
 		private async Task ToggleNpcGroupCommand(INetworkClient client)

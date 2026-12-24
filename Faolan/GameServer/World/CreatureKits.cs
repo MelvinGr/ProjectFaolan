@@ -39,6 +39,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public uint? FreshActionId { get; init; }
 
+		/// <summary>The line of its <see cref="BossScript" />'s voice the caster speaks as the cast completes, or null.</summary>
+		public byte? Line { get; init; }
+
 		/// <summary>The gap since its last begin past which a cast opens on <see cref="FreshActionId" /> again.</summary>
 		public double FreshAfterSeconds { get; init; }
 
@@ -83,6 +86,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public int? Damage { get; init; }
 
+		/// <summary>How long the buff it puts on its caster runs, for a cast that is one (<see cref="SelfBuff" />); 0 for any other.</summary>
+		public uint BuffCentiseconds { get; init; }
+
 		/// <summary>The school the health record states.</summary>
 		public DamageSchool School { get; init; } = DamageSchool.Generic;
 
@@ -91,6 +97,45 @@ namespace Faolan.GameServer.World
 
 		/// <summary>How long after the pull its first begin comes: the cooldown it starts a fight on.</summary>
 		public double FirstSeconds { get; init; }
+
+		/// <summary>
+		///     The health it waits for: its first begin comes once the caster is at or below this percent of its health,
+		///     however long that takes. The value is the highest health the captured fights show at that begin. Null for
+		///     a cast that opens on the clock.
+		/// </summary>
+		public double? BelowHealthPercent { get; init; }
+
+		/// <summary>
+		///     The health each of its casts waits for in turn, in percent, the first cast's first: a cast retail makes
+		///     again at each of several thresholds. Each value is the highest health the captured fights show at that begin.
+		///     Empty for a cast that waits on <see cref="BelowHealthPercent" /> alone.
+		/// </summary>
+		public IReadOnlyList<double> HealthSteps { get; init; } = [];
+
+		/// <summary>
+		///     The casts of the same creature that set this one going: each begin of one puts this cast on that delay,
+		///     whatever was left of its own. Empty for a cast that runs on the fight's clock.
+		/// </summary>
+		/// <remarks>
+		///     Such a cast has no opener unless it states <see cref="FirstSeconds" />, and after its begin it waits for the
+		///     next one that sets it going unless it states <see cref="IntervalSeconds" />.
+		/// </remarks>
+		public IReadOnlyList<CastAfter> After { get; init; } = [];
+
+		/// <summary>
+		///     It goes out once at every living player within <see cref="Range" />, all in one instant, each with its own
+		///     begin, complete and hit. For an instant cast only.
+		/// </summary>
+		public bool EachPlayer { get; init; }
+
+		/// <summary>The cooldown the cast starts a fight, or a later cast set, on.</summary>
+		public double OpeningCooldown => After.Count > 0 && FirstSeconds <= 0 ? double.PositiveInfinity : FirstSeconds;
+
+		/// <summary>The highest health its next begin may come at, in percent, after <paramref name="made" /> of them; null for any.</summary>
+		public double? HealthGate(int made)
+		{
+			return made < HealthSteps.Count ? HealthSteps[made] : BelowHealthPercent;
+		}
 
 		/// <summary>
 		///     How many times one life casts it, when retail stops: an opener cast once, or a pair at the start of a fight
@@ -114,12 +159,27 @@ namespace Faolan.GameServer.World
 		/// <summary>The creature the cast leaves behind when it lands, or null.</summary>
 		public CastSummon? Summon { get; init; }
 
+		/// <summary>The melee finisher the cast marks its target for, or null for a cast that is its own hit.</summary>
+		public CastExecution? Execution { get; init; }
+
 		/// <summary>The cooldown the cast goes on after its <paramref name="made" />-th begin.</summary>
 		public double CooldownAfter(int made)
 		{
+			if (After.Count > 0 && IntervalSeconds == null)
+				return double.PositiveInfinity;
+
 			return BurstCount > 0 && made % BurstCount == 0 ? BurstEverySeconds - (BurstCount - 1) * CycleSeconds : CycleSeconds;
 		}
 	}
+
+	/// <summary>
+	///     What sets a cast going (<see cref="CreatureCastAttack.After" />): its creature's cast of
+	///     <paramref name="SpellBaseId" />.
+	/// </summary>
+	/// <param name="SpellBaseId">The spell whose begin sets it going.</param>
+	/// <param name="Seconds">From that begin to this cast's.</param>
+	/// <param name="Every">Only every this many begins of it do: 1 for each one.</param>
+	public sealed record CastAfter(uint SpellBaseId, double Seconds, int Every = 1);
 
 	/// <summary>
 	///     The minions a creature calls up the first time it engages a player.
@@ -143,7 +203,19 @@ namespace Faolan.GameServer.World
 	public sealed record CreatureKit(bool Rooted, bool StandOff, double CastGapSeconds, IReadOnlyList<CreatureCastAttack> Casts, CreatureSummon? Summon = null)
 	{
 		/// <summary>How far its longest-reaching cast at a target goes, or 0 for a kit with none.</summary>
-		public float CastRange => Casts.Where(c => !c.OnSelf).Select(c => c.Range).DefaultIfEmpty(0f).Max();
+		public float CastRange => HoldRange ?? Casts.Where(c => !c.OnSelf).Select(c => c.Range).DefaultIfEmpty(0f).Max();
+
+		/// <summary>
+		///     How near a creature that never swings (<see cref="StandOff" />) goes to its target, when that is not its
+		///     longest cast's range: one that walks up to its target to cast. Null for one that keeps its distance.
+		/// </summary>
+		public float? HoldRange { get; init; }
+
+		/// <summary>What it does while it waits for a fight, or null for a creature that only stands or wanders.</summary>
+		public IdleRoutine? Idle { get; init; }
+
+		/// <summary>The <see cref="BehaviorId.BccAction" /> it plays as it respawns, the first behaviour of that life, or null for none.</summary>
+		public uint? SpawnAction { get; init; }
 
 		/// <summary>The raid boss's script - its lines and add waves - or null for every other creature.</summary>
 		public BossScript? Script { get; init; }
@@ -175,10 +247,13 @@ namespace Faolan.GameServer.World
 			return phase == 0 ? Casts : Phases[phase - 1].Casts;
 		}
 
-		/// <summary>How many of <see cref="Phases" /> a fight <paramref name="fightSeconds" /> old has reached.</summary>
-		public int PhaseAt(double fightSeconds)
+		/// <summary>
+		///     How many of <see cref="Phases" /> a fight <paramref name="fightSeconds" /> old, its boss at
+		///     <paramref name="healthPercent" /> of its health, has reached.
+		/// </summary>
+		public int PhaseAt(double fightSeconds, double healthPercent)
 		{
-			return Phases.Count(p => p.AtSeconds <= fightSeconds);
+			return Phases.TakeWhile(p => p.AtSeconds <= fightSeconds && !(p.BelowHealthPercent < healthPercent)).Count();
 		}
 	}
 
@@ -197,6 +272,37 @@ namespace Faolan.GameServer.World
 		/// <summary>At the summon's spots in turn, one cast to the next.</summary>
 		Spots
 	}
+
+	/// <summary>
+	///     A cast that marks its target for a melee finisher rather than hurting it: the mark lands as a debuff from the
+	///     caster, the finisher's swing begins at once, and the finisher strikes once the caster is in reach of its
+	///     target, no sooner than <paramref name="EarliestSeconds" /> after the mark. A mark that runs out first ends
+	///     with no strike.
+	/// </summary>
+	/// <param name="ComboId">The finisher's combo, on its swing.</param>
+	/// <param name="SwingActionId">The swing's animation.</param>
+	/// <param name="MarkCentiseconds">How long the mark's debuff lasts.</param>
+	/// <param name="EarliestSeconds">The least time from the mark to the strike.</param>
+	/// <param name="Damage">The health the strike takes, in display units.</param>
+	/// <param name="School">The school its damage record states.</param>
+	/// <param name="FatalitySpellId">The buff the caster puts on itself as a strike kills.</param>
+	/// <param name="FatalityCentiseconds">How long that buff lasts.</param>
+	/// <param name="FatalityGroupId">The fatality group (RDB 1010219) a killing swing draws its finisher from.</param>
+	public sealed record CastExecution(uint ComboId, uint SwingActionId, uint MarkCentiseconds, double EarliestSeconds, int Damage, DamageSchool School,
+		uint FatalitySpellId, uint FatalityCentiseconds, uint FatalityGroupId)
+	{
+		/// <summary>
+		///     The recharge and activation a killing swing states for each of the group's finishers, in group order: the
+		///     swing draws one of them, and its position in this list is the finisher's position in the group.
+		/// </summary>
+		public IReadOnlyList<FinisherTiming> FatalTimings { get; init; } = [];
+
+		/// <summary>The recharge and activation of the swing on a target the hit will not kill.</summary>
+		public FinisherTiming SurvivedTiming { get; init; }
+	}
+
+	/// <summary>The recharge (args field 11) and activation (field 12) a finisher's swing states.</summary>
+	public readonly record struct FinisherTiming(uint Recharge, uint Activation);
 
 	/// <summary>
 	///     A creature a cast leaves behind when it lands - a pool, a breath lane, a void - that stands for
@@ -223,7 +329,11 @@ namespace Faolan.GameServer.World
 	///     set shares with the one before keeps its clock; one new to it starts on its own
 	///     <see cref="CreatureCastAttack.FirstSeconds" />, counted from the switch.
 	/// </summary>
-	public sealed record CreatureKitPhase(double AtSeconds, IReadOnlyList<CreatureCastAttack> Casts);
+	public sealed record CreatureKitPhase(double AtSeconds, IReadOnlyList<CreatureCastAttack> Casts)
+	{
+		/// <summary>The health, in percent, the boss must also be down to, or null for a set that comes on the clock alone.</summary>
+		public double? BelowHealthPercent { get; init; }
+	}
 
 	/// <summary>
 	///     The creature kits read off retail captures, by NPC template id.
@@ -881,6 +991,86 @@ namespace Faolan.GameServer.World
 		private static readonly CreatureKit BlackDragon = new(true, false, 0, [FuneralFlamesOpener, Fireball, DarkFlames, Shockwave, FuneralFlames]);
 
 		/// <summary>
+		///     The finisher that follows Executioner's Mark: the boss's melee swing with combo_npc_blackone_execute
+		///     (4991771, on its swing animation 41907) begins as the mark lands [V2: frame 6125], and strikes once the boss
+		///     is on its target: a melee hit (<c>DamageResultIIR</c>, slashing), with no health record naming a spell. On a
+		///     target the hit will kill the swing is a fatal one, naming one of the nine finishers of the 2H-Sword group
+		///     (3964232) with that finisher's own timing; on any other it is the combo's plain step. As
+		///     it kills, the boss puts Fatality (5070797) on itself for 10 cs and the mark ends [V2: frame 6229; on the
+		///     captured player, the level 80 Assassin's 20260811 capture, frame 19345].
+		/// </summary>
+		/// <remarks>
+		///     Over the 67 strikes the White Sands captures show within a mark's 10 s, the strike comes 1.0 to 10.7 s
+		///     after the mark (median 3.7 s, the walk to the target), and the 59 on players deal a median 33,124
+		///     (15,638 to 105,233). Of the 114 captured swings, 104 are fatal: every one names the group, all nine
+		///     positions occur, and each position always carries the same recharge and activation. The other 10 set the
+		///     combo-step flag (0x20), carry no fatality and all state 29 and 175; 5 of them carry outcome 7, the rest 3, 5
+		///     or 0x15. All 114 carry flags 8, result type 0xCA and closing word 1; 105 are on animation 41907 and 9 on
+		///     96406.
+		/// </remarks>
+		public static readonly CastExecution ExecutionersFinisher = new(4991771, 41907, 1000, 1.0, 33124, DamageSchool.Slashing, 5070797, 10, 3964232)
+		{
+			FatalTimings = [new(88, 393), new(160, 357), new(92, 98), new(262, 352), new(124, 284), new(344, 174), new(157, 305), new(239, 368), new(120, 196)],
+			SurvivedTiming = new FinisherTiming(29, 175)
+		};
+
+		/// <summary>
+		///     Executioner's Mark (4991790), the Black One Executioner's execution: a 2.5 s cast at its target, 40.4 s
+		///     after it arrives and then in bursts of three 12.4 s apart, each burst 93 s after the last [V2: the White
+		///     Sands world boss capture, frame 5975]. It opens on its other animation (177217), on the first Prisoner.
+		///     The cast deals nothing: it lands a 10 s debuff from the boss on its target [V2: frame 6123], and the boss's
+		///     melee finisher does the killing (<see cref="ExecutionersFinisher" />).
+		/// </summary>
+		/// <remarks>
+		///     The 40.4 s is the walk from its spot to the Prisoners; the bursts then land exactly 93 s apart (338.5 s,
+		///     431.6 s, 524.7 s and 617.5 s in the capture). Its first burst takes the two Prisoners, 9.8 s apart in the
+		///     capture, and then a player. This boss's casts are timed from its arrival, when it takes on the first
+		///     Prisoner.
+		/// </remarks>
+		public static readonly CreatureCastAttack ExecutionersMark = new(52738, 4991790, 100f, 250, 0)
+		{
+			FreshActionId = 177217, FreshAfterSeconds = double.PositiveInfinity, Damage = 0, Execution = ExecutionersFinisher,
+			FirstSeconds = 40.4, BurstCount = 3, IntervalSeconds = 12.4, BurstEverySeconds = 93.0
+		};
+
+		/// <summary>
+		///     Executioner's Mask (4991773): a 2.2 s cast on itself 2.2 s before each later burst of marks, 131.3 s after
+		///     it arrives and every 93 s [V2: the White Sands world boss capture, frame 19979].
+		/// </summary>
+		public static readonly CreatureCastAttack ExecutionersMask = new(52738, 4991773, 10f, 220, 90) { OnSelf = true, FirstSeconds = 131.3, IntervalSeconds = 93.0 };
+
+		/// <summary>
+		///     The Executioner's Lightning Storm (4991791): a 3 s cast at a player within 100 m, 72.2 s after it arrives
+		///     and a median 23.5 s apart, that leaves a storm (21558) where the player stands for its 90.5 s
+		///     [V2: the White Sands world boss capture, frame 8169]. The cast itself deals nothing.
+		/// </summary>
+		public static readonly CreatureCastAttack ExecutionerLightningStorm = new(52738, 4991791, 100f, 300, 30)
+		{
+			FirstSeconds = 72.2, IntervalSeconds = 23.5, Summon = new CastSummon(21558, CastSummonPlace.Target, 90.5)
+		};
+
+		/// <summary>A storm's Indestructible (4051896), instant on itself as it appears [V2: the White Sands world boss capture, frame 8653].</summary>
+		public static readonly CreatureCastAttack StormIndestructible = new(66779, 4051896, 100f, 0, 0) { OnSelf = true, MaxCasts = 1 };
+
+		/// <summary>A storm's Lightning Storm (4991792), instant on itself right after [V2: the White Sands world boss capture, frame 8655].</summary>
+		public static readonly CreatureCastAttack StormLightning = new(66779, 4991792, 0f, 0, 0) { OnSelf = true, MaxCasts = 1 };
+
+		/// <summary>
+		///     The Black One Executioner, August's world boss of White Sands (<see cref="WorldBossEvents.BlackOneExecutioner" />):
+		///     it executes its Prisoners, then fights in melee between its marks, masks and storms.
+		/// </summary>
+		private static readonly CreatureKit BlackOneExecutioner = new(false, false, 0, [ExecutionersMark, ExecutionersMask, ExecutionerLightningStorm]);
+
+		/// <summary>
+		///     A Lightning Storm (21558): it stands where it landed, Indestructible, and strikes every player within 3 m
+		///     every 2 s from 2.2 s after it appears, a median 990 electrical (4991793) on the level 80 Assassin. The 3 m
+		///     and the 90.5 s it lasts are the spell's own (4991792); every captured storm dies 91 to 107 s after it
+		///     appears.
+		/// </summary>
+		private static readonly CreatureKit ExecutionerStorm = Hazard(Pulse(4991792, 4991793, 3f, 990, DamageSchool.Electrical, 2.0, 2.2)) with
+			{ Casts = [StormIndestructible, StormLightning] };
+
+		/// <summary>
 		///     The Zealot of Yig standing at (297.2, 177.9, 304.6) in the Slithering Chaos: Tempest, and the Avatar of Yig's
 		///     first form (21306) appears at (287.3, 177.9, 305.6) when it dies - 6 s after, in the capture; that Avatar is
 		///     never in the room before it.
@@ -1195,10 +1385,14 @@ namespace Faolan.GameServer.World
 			TheLightFantastic, TheColorOfMagic, Bioengineering, Alchemy, BurningSands, TotalDomination, GripOfBel, FlamesOfBel, DerketosRuin,
 			ZelandraPhase, Rupture, HammerAndAnvil, ShurikenBlades, ShadowVisage, CallOfTheInfinite, DarkSpear, LostSouls,
 			ManifestationOfInfinity, ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon, AcidBreath, FireBreath,
-			ConsumingMadness, ConsumingChaos, ShadowStrikes, AcidOrbBurst, FlameOrbBurst, ChaosOrbBurst
+			ConsumingMadness, ConsumingChaos, ShadowStrikes, AcidOrbBurst, FlameOrbBurst, ChaosOrbBurst,
+			ExecutionersMark, ExecutionersMask, ExecutionerLightningStorm, StormIndestructible, StormLightning,
+			.. CryptAndLairKits.Casts, .. BlackRingCitadelKits.Casts, .. StrongholdKits.Casts, .. JadeCitadelKits.Casts,
+			.. FirstSealKits.Casts, .. IronTowerAndOutdoorKits.Casts
 		];
 
-		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new()
+		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new(new[]
+			{ CryptAndLairKits.Kits, BlackRingCitadelKits.Kits, StrongholdKits.Kits, JadeCitadelKits.Kits, FirstSealKits.Kits, IronTowerAndOutdoorKits.Kits }.SelectMany(k => k))
 		{
 			[9503] = Flesheater,
 			[14688] = Flesheater,
@@ -1224,6 +1418,8 @@ namespace Faolan.GameServer.World
 			[21044] = new(false, false, 0, [AidOfYag, HolyRadiance]), // Vivifier of Yag: melee and a holy burst
 			[21034] = new(false, false, 0, [PredatoryTorment]), // Summoned Chill Crawler
 			[21508] = BlackDragon,
+			[21549] = BlackOneExecutioner,
+			[21558] = ExecutionerStorm,
 			// The Slithering Chaos (map 3078).
 			[22781] = HallZealot,
 			[22778] = new(false, false, 0, [Tempest]), // Zealot of Yig
@@ -1289,6 +1485,8 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public static IEnumerable<uint> SummonedTemplateIds => ByTemplate.Values
 			.SelectMany(k => new[] { k.Summon?.TemplateId }.Concat(k.Script?.DeathSpawns?.Select(d => (uint?)d.TemplateId) ?? [])
+				.Append(k.Script?.NextForm?.TemplateId)
+				.Concat(k.Script?.HealthSpawns.Select(s => (uint?)s.TemplateId) ?? [])
 				.Concat(k.Script?.Wave?.TemplateIds.Select(t => (uint?)t) ?? [])
 				.Concat(k.Script?.Hazards.SelectMany(h => h.TemplateIds).Select(t => (uint?)t) ?? [])
 				.Concat(k.Casts.Concat(k.Phases.SelectMany(p => p.Casts)).Select(c => c.Summon?.TemplateId)))

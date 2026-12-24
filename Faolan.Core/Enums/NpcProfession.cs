@@ -45,7 +45,8 @@ namespace Faolan.Core.Enums
 		// carried by this column alone.
 		BlackMarketeer = 8,
 
-		// A city/settlement guard. 27 templates - the Guards, Guardsmen, Sentinels and City Guards.
+		// A city/settlement guard - the Guards, Guardsmen, Sentinels and City Guards. Every label the type carries says
+		// "Guard"; retail sends four of its templates, the Black Dragon guards of Tarantia by night, with no label.
 		Guard = 9,
 
 		// The client's own name for it, verbatim: LDB[253] "Wayfarer of Asura", carried by all five templates of this
@@ -60,6 +61,6 @@ namespace Faolan.Core.Enums
 		// needs a capture that labels one of the other eight, or the client's own profession-type table.
 		//
 		// `NpcProfessionTests.EveryTemplateOfANamedProfession_CarriesAProfessionName` keeps this rule: a member may
-		// only be named once every template of its type is labelled.
+		// only be named once every template of its type is labelled, save those the captures show retail sends without one.
 	}
 }

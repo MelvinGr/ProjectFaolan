@@ -31,23 +31,24 @@ namespace Faolan.Core.Progression
 		public const uint MaxLevel = 80;
 
 		/// <summary>
-		///     Level to the cumulative experience at which that level begins, harvested from retail. Sources per
-		///     anchor:
-		///     <list type="bullet">
-		///         <item>
-		///             L1-L5, L6, L9 - the <c>NewLevelIIR</c> ding events (deltas[1] is the new level's base,
-		///             deltas[2] the next level's, so one ding pins two levels) across the create/levelup captures
-		///         </item>
-		///         <item>L8 - the L8 ding's own base</item>
-		///         <item>L23/L24/L25 - the lvl23 and lvl24 account snapshots (base plus MaxExp)</item>
-		///         <item>L80/L81 - the max-level logins; 81 is only ever a bar boundary, never reachable</item>
-		///     </list>
-		///     L7 and everything in 10..22 and 26..79 has no capture and is interpolated.
+		///     Level to the cumulative experience at which that level begins, read off retail: a <c>NewLevelIIR</c> ding
+		///     (deltas[1] is the new level's base, deltas[2] the next level's) or a login snapshot (base plus MaxExp),
+		///     so one sighting pins two levels. Every sighting of a level across the captures agrees on one value. Level
+		///     81 is only ever a bar boundary, never reachable.
+		///     <para />
+		///     No capture shows 37-51, 54-56, 59-67, 71, 74-76 or 79; those are interpolated.
 		/// </summary>
 		private static readonly (uint Level, uint Cumulative)[] Anchors =
 		[
-			(1, 0), (2, 100), (3, 340), (4, 740), (5, 1440), (6, 3940), (8, 10240), (9, 14140),
-			(23, 230240), (24, 263640), (25, 298040), (80, 34771240), (81, 47907140)
+			(1, 0), (2, 100), (3, 340), (4, 740), (5, 1440), (6, 3940),
+			(7, 6840), (8, 10240), (9, 14140), (10, 18640), (11, 24140), (12, 30740),
+			(13, 38740), (14, 48440), (15, 58940), (16, 70240), (17, 83640), (18, 99840),
+			(19, 119440), (20, 143440), (21, 170340), (22, 199240), (23, 230240), (24, 263640),
+			(25, 298040), (26, 334840), (27, 374440), (28, 416840), (29, 460540), (30, 507440),
+			(31, 555840), (32, 605840), (33, 659140), (34, 716240), (35, 777340), (36, 842440),
+			(52, 3366340), (53, 3655040), (57, 4980640), (58, 5369840), (68, 11730040), (69, 12764140),
+			(70, 13904140), (72, 16547240), (73, 18075140), (77, 26045540), (78, 28631240), (80, 34771240),
+			(81, 47907140)
 		];
 
 		/// <summary>
@@ -112,8 +113,7 @@ namespace Faolan.Core.Progression
 		/// <summary>
 		///     Experience required to advance from <paramref name="level" /> to level + 1 - the difference between two
 		///     cumulative thresholds, which is what retail's own bar measures
-		///     (<c>MaxExp - ExpCurrentLevelBase</c>). Exact wherever both ends are anchored (L1-L5:
-		///     100/240/400/700/2500; L23: 33,400; L24: 34,400).
+		///     (<c>MaxExp - ExpCurrentLevelBase</c>). Exact wherever both ends are anchored.
 		/// </summary>
 		public static uint XpForNextLevel(uint level)
 		{
