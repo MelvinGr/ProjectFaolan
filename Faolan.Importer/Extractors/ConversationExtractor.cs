@@ -598,6 +598,7 @@ namespace Faolan.Importer.Extractors
 		public static List<ConversationWalk> Merge(IEnumerable<ConversationWalk> all)
 		{
 			var best = new Dictionary<(string, uint, string, uint?, QuestState?, uint?, bool?, uint?, string, uint), (int score, ConversationWalk entry)>();
+			var lost = new List<ConversationWalk>();
 			foreach (var e in all)
 			{
 				var identity = WalkIdentity(e);
@@ -616,7 +617,15 @@ namespace Faolan.Importer.Extractors
 				var key = (identity, e.TypeId, e.AnswerPath, e.ConditionQuestId, e.ConditionQuestState, e.TriggerWorldObjectId, e.RequiresRepeatGreeting, e.MapId,
 					e.ParentContentKey, e.OptionId);
 				var score = e.Packets.Count;
-				if (!best.TryGetValue(key, out var cur) || score > cur.score)
+				var contested = best.TryGetValue(key, out var cur);
+				if (contested)
+				{
+					lost.Add(score > cur.score
+						? cur.entry
+						: e);
+				}
+
+				if (!contested || score > cur.score)
 				{
 					// Preserve a grant seen in any capture of this screen even if the highest-scoring replay didn't see it.
 					var grant = e.GrantQuestId != 0
@@ -636,7 +645,45 @@ namespace Faolan.Importer.Extractors
 				}
 			}
 
-			return best.Values.Select(v => v.entry).ToList();
+			var merged = best.Values.Select(v => v.entry).ToList();
+			KeepPickedScreens(merged, lost);
+			return merged;
+		}
+
+		/// <summary>
+		///     Puts back a screen that lost the merge when a surviving walk was picked from it and no surviving walk shows it.
+		/// </summary>
+		/// <remarks>
+		///     One NPC's greetings share the answer path "", and its line rotates while its menu changes with the player's
+		///     quests, so the winner is often a different screen from the one a pick names
+		///     (<see cref="ConversationWalk.ParentContentKey" />). Without that screen the reply has nothing to branch from.
+		/// </remarks>
+		private static void KeepPickedScreens(List<ConversationWalk> merged, List<ConversationWalk> lost)
+		{
+			if (lost.Count == 0)
+				return;
+
+			var shown = merged.Select(w => (WalkIdentity(w), ScreenKey(w))).ToHashSet();
+			// The richest first, as the merge itself prefers; the content key settles a tie so the order of the captures does not.
+			var candidates = lost.Select(w => (Walk: w, Key: ScreenKey(w)))
+				.OrderByDescending(c => c.Walk.Packets.Count)
+				.ThenBy(c => c.Key, StringComparer.Ordinal)
+				.ToLookup(c => (WalkIdentity(c.Walk), c.Key), c => c.Walk);
+
+			// The list grows as it is read: a screen put back was itself picked from another one.
+			for (var i = 0; i < merged.Count; i++)
+			{
+				var picked = (WalkIdentity(merged[i]), merged[i].ParentContentKey);
+				if (picked.ParentContentKey.Length == 0 || !candidates.Contains(picked) || !shown.Add(picked))
+					continue;
+
+				merged.Add(candidates[picked].First());
+			}
+
+			static string ScreenKey(ConversationWalk walk)
+			{
+				return ConversationGraph.ContentKeyOf(ConversationGraph.Columnize(walk.Packets));
+			}
 		}
 
 		// Maps each FA015807 spawn's handle to its embedded name (0x0A <len> <utf8>), so a conversation's NPC handle
