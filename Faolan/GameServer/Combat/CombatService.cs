@@ -1463,10 +1463,11 @@ namespace Faolan.GameServer.Combat
 			// what stops the anti-whittle full-heal from resetting a mob mid-fight.
 			if (npcEntity != null)
 			{
-				npcEntity.LastAttackerHandle = _sim.PlayerWorldEntity(client)?.Handle ?? npcEntity.LastAttackerHandle;
+				var attacker = _sim.PlayerWorldEntity(client);
+				npcEntity.LastAttackerHandle = attacker?.Handle ?? npcEntity.LastAttackerHandle;
 				npcEntity.LastCombatAt = DateTimeOffset.UtcNow;
-				if (npcEntity.FightsBack && (petHandle ?? _sim.PlayerWorldEntity(client)?.Handle) is { } source)
-					npcEntity.Threat.AddDamage(source, damage, byPet: petHandle != null);
+				if (npcEntity.FightsBack && (petHandle ?? attacker?.Handle) is { } source)
+					npcEntity.Threat.AddDamage(source, damage, byPet: petHandle != null, petHandle == null ? attacker!.HateModifier : 0);
 			}
 
 			// A victim mid-execution dies to the execution's own blow and nothing else: a finisher's combo spell, a DoT

@@ -443,8 +443,8 @@ namespace Faolan.GameServer.World
 		Task ApplyPetHit(INetworkClient owner, uint targetHandle, uint petHandle, int damage);
 
 		/// <summary>
-		///     A pet's swing animation at a mob, for one viewer: the NPC melee ack with the mob as its target rather than
-		///     the viewer.
+		///     A pet's swing animation at a mob, or a mob's at a pet, for one viewer: the NPC melee ack with the creature
+		///     struck as its target rather than the viewer.
 		/// </summary>
 		Task SendPetAttackAnimation(INetworkClient client, uint petHandle, uint targetHandle, uint damage, uint swingCounter, SwingDirection direction, NpcSwing swing);
 

@@ -1159,8 +1159,8 @@ namespace Faolan.GameServer.World
 				}
 
 				// In range and between casts: a pure caster waits for its next cast rather than swinging, and a world boss
-				// waits for its mark rather than swinging at a herald (a swing lands only on a player).
-				if (standOff || !target.IsPlayer || executing)
+				// waits for its mark rather than swinging at a herald (a swing lands only on a player or a pet).
+				if (standOff || !(target.IsPlayer || target.IsCombatPet) || executing)
 					continue;
 
 				if (entity.TickAttackReady(deltaSeconds, NpcAttackInterval))
@@ -1265,15 +1265,29 @@ namespace Faolan.GameServer.World
 
 			// Turns a creature already fighting onto the player its list now puts first, and tells the clients. A player
 			// left behind stays on the list and in the fight, unless they died: then they are let go here.
+			//
+			// Turning on a pet sends nothing: no captured hate or lock record names one. The player it last turned on stays
+			// its AggroTarget meanwhile, unless they have died.
 			void TurnOn(Zone z, WorldEntity e, WorldEntity target)
 			{
-				if (!target.IsPlayer || e.AggroTarget is not { } before || ReferenceEquals(before, target))
-					return;
+				var before = e.AggroTarget;
+				if (target.IsPlayer)
+				{
+					if (!e.InCombat || ReferenceEquals(before, target))
+						return;
 
-				e.AggroTarget = target;
-				if (!e.AggroSentTo.Contains(target))
-					e.AggroSentTo.Add(target);
-				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcTargetChanged, target));
+					e.AggroTarget = target;
+					if (!e.AggroSentTo.Contains(target))
+						e.AggroSentTo.Add(target);
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcTargetChanged, target));
+				}
+				else
+				{
+					if (!target.IsCombatPet || before is not { Vitals.IsDead: true })
+						return;
+
+					e.AggroTarget = null;
+				}
 
 				foreach (var gone in e.AggroSentTo.Where(p => p.Vitals is { IsDead: true } || !z.TryGet(p.Handle, out _)).ToList())
 				{
@@ -1282,9 +1296,10 @@ namespace Faolan.GameServer.World
 				}
 			}
 
-			// The player this creature fights: the one a forced engage holds it on, else the top of its threat list, else
-			// `noticed`, whom this tick's sight or a fresh hit gave it. Null when it has nobody. A rooted creature cannot
-			// go after the top of its list, so it takes the most hated it can reach.
+			// The player or pet this creature fights: the one a forced engage holds it on, else the top of its threat list,
+			// else `noticed`, whom this tick's sight or a fresh hit gave it. Null when it has nobody. A rooted creature
+			// cannot go after the top of its list, so it takes the most hated it can reach. A fight always opens on a
+			// player, whose client is then told of it; a pet can take the creature from the next tick on.
 			WorldEntity? MostHated(Zone z, WorldEntity e, WorldEntity? noticed)
 			{
 				e.Threat.Advance(deltaSeconds);
@@ -1302,19 +1317,18 @@ namespace Faolan.GameServer.World
 
 				if (e.ForcedTarget is { } forced)
 				{
-					if (DateTimeOffset.UtcNow < forced.Until && Player(forced.Handle) is { } held)
+					if (DateTimeOffset.UtcNow < forced.Until && Foe(forced.Handle) is { } held)
 						return held;
 					e.ForcedTarget = null;
 				}
 
-				// Pets stay on the list but are passed over: nothing here can strike one.
 				var reach = e.Rooted ? e.Kit!.Casts.Count > 0 ? e.Kit.CastRange : NpcMeleeRange : float.PositiveInfinity;
-				var top = e.Threat.Top(h => Player(h) is { } p && HorizontalDistance(e.Position, p.Position) <= reach, e.AggroTarget?.Handle);
-				return top is { } most ? Player(most) : noticed;
+				var top = e.Threat.Top(h => Foe(h) is { } p && HorizontalDistance(e.Position, p.Position) <= reach, e.AggroTarget?.Handle);
+				return top is { } most ? Foe(most) : noticed;
 
-				WorldEntity? Player(uint handle)
+				WorldEntity? Foe(uint handle)
 				{
-					return z.TryGet(handle, out var p) && p is { IsPlayer: true, Invisible: false, Vitals.IsDead: false } ? p : null;
+					return z.TryGet(handle, out var p) && p is { Invisible: false, Vitals.IsDead: false } && (p.IsPlayer || (p.IsCombatPet && e.InCombat)) ? p : null;
 				}
 			}
 
@@ -1437,7 +1451,7 @@ namespace Faolan.GameServer.World
 					// Aimed at someone who has gone (logged out, zoned, died) or who has walked out of the spell's reach:
 					// the cast is called off rather than landed.
 					// A cast on the caster itself lands wherever its target has gone: it needs no reach to anyone.
-					if (!z.TryGet(inFlight.TargetHandle, out var aimedAt) || !(aimedAt.IsPlayer || aimedAt.RitualFor == e.Handle) || aimedAt.Vitals is { IsDead: true }
+					if (!z.TryGet(inFlight.TargetHandle, out var aimedAt) || !(aimedAt.IsPlayer || aimedAt.IsCombatPet || aimedAt.RitualFor == e.Handle) || aimedAt.Vitals is { IsDead: true }
 					    || (!inFlight.Cast.OnSelf && HorizontalDistance(e.Position, aimedAt.Position) > inFlight.Cast.Range + RangeCheckSlack))
 					{
 						AbortCast(z, e);
@@ -1601,7 +1615,7 @@ namespace Faolan.GameServer.World
 
 				e.CastInFlight = null;
 				e.CastResolved = inFlight;
-				if (z.TryGet(inFlight.TargetHandle, out var aimedAt) && aimedAt.IsPlayer)
+				if (z.TryGet(inFlight.TargetHandle, out var aimedAt) && (aimedAt.IsPlayer || aimedAt.IsCombatPet))
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackAbort, aimedAt));
 			}
 
@@ -1983,7 +1997,7 @@ namespace Faolan.GameServer.World
 			// mode 4), runs in and binds its facing to that mob (the captured LookAt), and swings on the NPC clock - the
 			// captured swings are 1.6-2.4 s apart, 2.0 s the mode, NpcAttackInterval's own value. When the mob dies the
 			// pets sheathe (16984, combat mode 1) within a second and walk back to heel, until the owner's next fight.
-			// The mobs keep hating the players, not the pets, so nothing here touches the mob's own aggro.
+			// Its hits put it on the mob's threat list (CombatService.ApplyNpcDamage), and a mob it tops turns on it.
 			//
 			// Returns true while the pet is busy fighting; false hands it back to the follow.
 			bool TickPet(Zone z, WorldEntity pet, WorldEntity owner)
@@ -2045,12 +2059,12 @@ namespace Faolan.GameServer.World
 					effects.Add(new WorldTickEffect(pet, WorldTickEffectType.PetAttack, target));
 				return true;
 
-				// A mob in the owner's fight: alive, nobody's pet, and either hating the owner or last hit by them while
-				// still engaged. Anything past PetAssistRange of the owner is not this pet's business.
+				// A mob in the owner's fight: alive, nobody's pet, and either hating the owner or this pet, or last hit by
+				// the owner while still engaged. Anything past PetAssistRange of the owner is not this pet's business.
 				bool IsPrey(WorldEntity m)
 				{
 					return m is { IsPlayer: false, OwnerHandle: null, IsDead: false, InCombat: true }
-					       && (m.AggroTarget == owner || m.LastAttackerHandle == owner.Handle || m.Threat.Contains(owner.Handle))
+					       && (m.AggroTarget == owner || m.LastAttackerHandle == owner.Handle || m.Threat.Contains(owner.Handle) || m.Threat.Contains(pet.Handle))
 					       && HorizontalDistance(m.Position, owner.Position) <= PetAssistRange;
 				}
 			}

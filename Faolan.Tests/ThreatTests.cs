@@ -1,11 +1,18 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Protocol;
 using Faolan.Core.Rdb;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
+using Faolan.Tests.Support;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Faolan.Tests
@@ -146,14 +153,197 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public void APetOnTopOfTheList_IsPassedOverForAPlayer()
+		public void APetOnTopOfTheList_IsAttacked_AndItsDeathTurnsTheMobOnAPlayer()
 		{
 			var (world, npc, tank, _) = Fight();
+			var pet = AddPet(world, Tank);
 			world.Tick(0.1);
 			npc.Threat.AddDamage(Pet, 1000, byPet: true);
 			npc.Threat.AddDamage(Tank, 1);
-			world.Tick(0.1);
+
+			// It swings at the pet. The hate records name players only, so none goes out.
+			var effects = Run(world, 40);
+			Assert.Contains(effects, e => e.Type == WorldTickEffectType.NpcFaceTarget && e.Entity == npc && e.Target == pet);
+			Assert.All(effects.Where(e => e.Type == WorldTickEffectType.NpcAttack), e => Assert.Same(pet, e.Target));
+			Assert.Contains(effects, e => e.Type == WorldTickEffectType.NpcAttack);
+			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcTargetChanged);
 			Assert.Same(tank, npc.AggroTarget);
+
+			pet.Vitals!.ApplyHealthDelta(-1000);
+			pet.MarkDead();
+			effects = Run(world, 40);
+			Assert.All(effects.Where(e => e.Type == WorldTickEffectType.NpcAttack), e => Assert.Same(tank, e.Target));
+			Assert.Contains(effects, e => e.Type == WorldTickEffectType.NpcAttack);
+			Assert.True(npc.InCombat);
+		}
+
+		// The owner dying does not end the fight with the pet, and lets the dead player's client go. The next player it
+		// turns on is still sent its aggro.
+		[Fact]
+		public void WithThePetOnTop_ADeadOwnerIsReleased_AndTheNextPlayerIsStillTold()
+		{
+			var (world, npc, tank, mage) = Fight();
+			var pet = AddPet(world, Tank);
+			world.Tick(0.1);
+			npc.Threat.AddDamage(Pet, 1000, byPet: true);
+			world.Tick(0.1);
+
+			tank.Vitals!.ApplyHealthDelta(-100);
+			Assert.Same(tank, Assert.Single(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcAggroReleased).Target);
+			Assert.True(npc.InCombat);
+			Assert.False(npc.Route.Returning);
+
+			pet.Vitals!.ApplyHealthDelta(-1000);
+			pet.MarkDead();
+			Assert.Same(mage, Assert.Single(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcTargetChanged).Target);
+		}
+
+		[Fact]
+		public void ASocialPet_IsNeverAttacked()
+		{
+			var (world, npc, tank, _) = Fight();
+			AddPet(world, Tank).PetIsCombat = false;
+			world.Tick(0.1);
+			npc.Threat.AddDamage(Pet, 1000, byPet: true);
+			npc.Threat.AddDamage(Tank, 1);
+			var swings = Run(world, 40).Where(e => e.Type == WorldTickEffectType.NpcAttack).ToList();
+			Assert.NotEmpty(swings);
+			Assert.All(swings, e => Assert.Same(tank, e.Target));
+		}
+
+		// The owner sees the swing's number and the pet's health, and on the killing hit loses the pet from the bar before
+		// it dies.
+		[Fact]
+		public async Task ASwingOnAPet_TakesItsHealth_AndTheKillingOneUnbindsItFromItsOwner()
+		{
+			var combat = new NpcCombatService(TestWorld.Build().BuffTicks, NullLogger.Instance);
+			combat.BindOutbound(new RecordingWorldOutbound());
+			var client = new RecordingNetworkClient(Tank);
+			var owner = new WorldEntity(Tank, 4010, true, "Owner", client) { Vitals = EntityVitals.FromMax(100, 0, 100), Level = 10 };
+			var npc = Mob();
+			var pet = NewPet(Tank);
+			owner.Knowledge.Known.Add(npc.Handle);
+			owner.Knowledge.Known.Add(pet.Handle);
+
+			await combat.ApplyNpcAttackOnPet(npc, pet, [owner]);
+			Assert.InRange(pet.Vitals!.Health, 1u, 999u);
+			Assert.False(pet.IsDead);
+			Assert.DoesNotContain(Bodies(), b => BinaryPrimitives.ReadUInt32BigEndian(b) == (uint)IirTypes.PetIIR);
+
+			pet.Vitals.ApplyHealthDelta(1 - (int)pet.Vitals.Health);
+			await combat.ApplyNpcAttackOnPet(npc, pet, [owner]);
+			Assert.True(pet.IsDead);
+			Assert.True(pet.DropsNoLoot);
+			var removed = PetCodec.Parse(Assert.Single(Bodies(), b => BinaryPrimitives.ReadUInt32BigEndian(b) == (uint)IirTypes.PetIIR));
+			Assert.Equal((Tank, PetCodec.ModeRemove, Pet), (removed.Owner, removed.Mode, removed.Pet));
+
+			List<byte[]> Bodies()
+			{
+				return client.Sent.Select(p => Rpc.Parse(p).Body.ToArray()).Where(b => b.Length >= 8).Select(b => b[4..]).ToList();
+			}
+		}
+
+		[Fact]
+		public void AnAreaCast_HitsAPetBesideItsOwner_ButNotASocialOne()
+		{
+			var npc = Mob();
+			var tank = Player(Tank, 2);
+			var pet = NewPet(Tank);
+			var social = NewPet(Tank);
+			social.PetIsCombat = false;
+			var cast = new CreatureCastAttack(1, 1, 1, 30, 10) { Area = 10 };
+			Assert.Equal([tank, pet], NpcCombatService.Victims(npc, tank, [tank, pet, social], cast));
+		}
+
+		[Theory]
+		[InlineData(10, 1100)]
+		[InlineData(-12, 880)]
+		[InlineData(-150, 0)]
+		public void TheHateModifier_ScalesTheThreatOfAHit(int modifier, double expected)
+		{
+			var threat = new ThreatList();
+			threat.AddDamage(Tank, 10, hateModifier: modifier);
+			Assert.Equal(expected, threat.Total(Tank), 6);
+		}
+
+		// Feats and running buffs add up, below zero included, and nothing is reported for sending.
+		[Fact]
+		public void TheHateModifier_IsTheSumOfFeatsAndBuffs()
+		{
+			const uint stance = 792556, covenant = 220493;
+			var catalog = BuffStatEffects.BuildCatalog([Hate(stance, 0, 5), Hate(covenant, 0, 5)]);
+			var player = Player(Tank, 0);
+			player.GearBonuses = new Dictionary<CharacterStatId, int> { [CharacterStatId.HateModifier] = -3 };
+
+			BuffStatEffects.Recompute(player, catalog);
+			Assert.Equal(-3, player.HateModifier);
+
+			Wear(player, stance);
+			Wear(player, covenant);
+			Assert.DoesNotContain(BuffStatEffects.Recompute(player, catalog), c => c.Stat == CharacterStatId.HateModifier);
+			Assert.Equal(7, player.HateModifier);
+
+			player.ActiveBuffs.Clear();
+			BuffStatEffects.Recompute(player, catalog);
+			Assert.Equal(-3, player.HateModifier);
+		}
+
+		// Skulk's own rows: one per rank of the feat behind it, each excluding the next.
+		[Theory]
+		[InlineData(new uint[0], 0)]
+		[InlineData(new uint[] { 243600 }, -5)]
+		[InlineData(new uint[] { 243600, 243601 }, -8)]
+		[InlineData(new uint[] { 243600, 243601, 243602 }, -12)]
+		public void ARankedBuff_CountsOnlyTheRankTrained(uint[] feats, int expected)
+		{
+			const uint skulk = 1126113;
+			var rows = new[] { Hate(skulk, 0, -5), Hate(skulk, 1, -8), Hate(skulk, 2, -12) };
+			var conditions = new[]
+			{
+				When(0, 0, 100, 0), When(0, 1, 93, 243600), When(0, 2, 103, 243601), When(0, 3, 4, 0),
+				When(1, 0, 100, 0), When(1, 1, 93, 243601), When(1, 2, 103, 243602), When(1, 3, 4, 0),
+				When(2, 0, 100, 0), When(2, 1, 93, 243602)
+			};
+			var player = Player(Tank, 0);
+			player.TrainedFeats = feats.ToHashSet();
+			Wear(player, skulk);
+			BuffStatEffects.Recompute(player, BuffStatEffects.BuildCatalog(rows, conditions.ToLookup(c => (c.SpellId, c.Sequence))));
+			Assert.Equal(expected, player.HateModifier);
+
+			static SpellStatEffectCriterion When(uint sequence, byte pos, uint op, uint value)
+			{
+				return new SpellStatEffectCriterion { SpellId = skulk, Sequence = sequence, Pos = pos, Operator = op, Value = value };
+			}
+		}
+
+		private static SpellStatEffect Hate(uint spell, uint sequence, int amount)
+		{
+			return new SpellStatEffect { SpellId = spell, Sequence = sequence, StatId = CharacterStatId.HateModifier, EffectKind = 53045, Amount = amount };
+		}
+
+		private static void Wear(WorldEntity player, uint spell)
+		{
+			player.ActiveBuffs[(spell << 8) | 1] = new ActiveBuff((spell << 8) | 1, player.Handle, DateTimeOffset.UtcNow, 60);
+		}
+
+		private static List<WorldTickEffect> Run(WorldState world, int ticks)
+		{
+			return Enumerable.Range(0, ticks).SelectMany(_ => world.Tick(0.1)).ToList();
+		}
+
+		private static WorldEntity AddPet(WorldState world, uint owner)
+		{
+			var pet = NewPet(owner);
+			world.Place(pet, 4010, pet.Position, Quaternion.Identity);
+			return pet;
+		}
+
+		private static WorldEntity NewPet(uint owner)
+		{
+			var pet = WorldEntity.ForNpc(Pet, 4010, new Vector3(-1, 0, 0), Quaternion.Identity, "Pet", EntityVitals.FromMax(1000, 0, 1000));
+			pet.OwnerHandle = owner;
+			pet.PetIsCombat = true;
+			return pet;
 		}
 
 		[Fact]

@@ -65,10 +65,14 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>Records a hit, in displayed points.</summary>
-		public void AddDamage(uint handle, int damage, bool byPet = false)
+		/// <param name="hateModifier">
+		///     The attacker's <see cref="WorldEntity.HateModifier" />. The modifiers add up and scale the hit once: a captured
+		///     player with two +5% buffs gained exactly 1.100 threat per point.
+		/// </param>
+		public void AddDamage(uint handle, int damage, bool byPet = false, int hateModifier = 0)
 		{
 			if (damage > 0)
-				Add(handle, damage * ThreatPerDamage * (byPet ? PetShare : 1), temporary: false);
+				Add(handle, damage * ThreatPerDamage * (byPet ? PetShare : 1) * Math.Max(0, 1 + hateModifier / 100.0), temporary: false);
 		}
 
 		/// <summary>Adds or, with a negative amount, takes away threat. Neither part goes below zero.</summary>

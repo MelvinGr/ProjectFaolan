@@ -234,6 +234,16 @@ namespace Faolan.GameServer.World
 		public IReadOnlyDictionary<CharacterStatId, int> GearBonuses { get; set; } = new Dictionary<CharacterStatId, int>();
 
 		/// <summary>
+		///     The percentage this player's threat is raised by, or lowered when negative: stat 170, summed over gear,
+		///     feats and running buffs by <c>BuffStatEffects.Recompute</c>.
+		/// </summary>
+		/// <remarks>
+		///     Kept apart from <see cref="BuffedStats" />, whose totals stop at zero: a rogue's is below it. It is never
+		///     sent; no captured stat update carries stat 170.
+		/// </remarks>
+		public int HateModifier { get; set; }
+
+		/// <summary>
 		///     This entity's out-of-combat mana regen base, in display units per second - the flat term
 		///     <c>RegenRates.ManaPerSecond</c> adds on top of the Int+Wis sum. 0 for a class that has none, which is
 		///     every rogue and soldier.
@@ -1183,6 +1193,9 @@ namespace Faolan.GameServer.World
 
 		/// <summary>Whether this pet fights (a combat pet) or is a social companion; set at the summon.</summary>
 		public bool PetIsCombat { get; set; }
+
+		/// <summary>A player's fighting pet, which creatures fight back as they do its owner. A social pet is nobody's enemy.</summary>
+		public bool IsCombatPet => OwnerHandle != null && PetIsCombat;
 
 		/// <summary>
 		///     The owner told the pet to stand down (the pet bar's Follow or Cease Fire): it follows and assists nothing

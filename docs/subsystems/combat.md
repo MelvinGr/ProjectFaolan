@@ -1115,17 +1115,28 @@ checks above only put a player on the list. The rules are read off retail's own 
 - The target holds the highest total in 2,108 of 2,129 snapshots, and the boss turns with no margin: in 57 of 118
   switches the new target was under 10% ahead.
 - A player's damage is worth its own amount, both in the wire's hundredths (a median 0.96 per point over 168 player
-  sessions; the spread is hate modifiers, stat 170, which are not applied here). A pet's is worth a quarter. Healing
-  adds nothing: 91% of 8,666 heal-only windows moved no damage threat.
+  sessions; part of the spread is hate modifiers, below). A pet's is worth a quarter. Healing adds nothing: 91% of
+  8,666 heal-only windows moved no damage threat.
+- The attacker's hate modifiers (stat 170: Defensive Stance +5%, Skulk down to -12%, feats either way) add up and scale
+  the hit once: a player carrying two +5% buffs gained exactly 1.100 per point on all five clean hits.
 - A taunt adds temporary threat, which fades by about 16.5% a second (`ThreatList.TemporaryKeptPerSecond`). It takes
   the boss only when it puts the taunter on top. Some taunts fade faster than this; why is not known.
 - Players left a retail list only by dying (49 of 49 removals).
 
 The taunts and detaunts themselves are the client's own spell data: 136 elements imported by `rdb-spells` into
 `SpellHateEffects` and landed by `SpellThreatService` (Goad adds 1,000,000 and steps to the top, Forced Engage holds
-the target for 3.5 s, Misdirection halves). `AddComboHate` rows are stored but not applied, because their amount is not
+the target for 3.5 s, Misdirection halves). The modifiers reach the list through `WorldEntity.HateModifier`, which
+`BuffStatEffects.Recompute` sums over gear, feats and running buffs. A buff whose condition cannot be read adds nothing
+(operators 92, 101 and 102: The Fortifying Standard, Battlefield Commander, Will of Mettle), and
+`FeatComboAttackModifier.HatePercent`, which only Improved Shield Mastery uses, is not applied. `AddComboHate` rows are stored but not applied, because their amount is not
 decoded. Turning on another player sends them the engage's aggro records, and each player so engaged gets a release
 when the fight ends (`WorldEntity.AggroSentTo`).
+
+**A pet on top of the list is attacked** (`NpcCombatService.ApplyNpcAttackOnPet`). Retail's mobs hit pets: 1,015 captured
+spell hits and 46 swings land on one. No captured hate or lock record names a pet, so turning on one sends none, and a
+fight always opens on a player. Area casts hit the pets beside their owner, except a world boss's. A pet killed this
+way is first unbound from its owner (`PetIIR` mode 1, in 67 of 96 captured deaths of the capturing player's own pet),
+then dies as any creature does, with no experience and no bag. Social pets are never a target.
 
 **A mob in a fight keeps the players it is fighting.** The checks above decide whether a fight starts; they are not
 re-run to end one. The list outlives them, so a player who
@@ -1169,12 +1180,12 @@ walk-back, which a beast has no animation for (the client logs `HACK_WalkBackSta
 ape stalls until the next segment snaps it).
 Verified in-client (it moves + leashes + stops on de-aggro).
 
-**Retail also lets go on a timer, which damage restarts.** Not modelled here. In fights where the player hit the mob,
-35 releases fall 30.4-30.8 s after the last damage it took, against 4 expected from the neighbouring times (7 separate
-events in 6 captures). Counted from the start of those same fights, or from the mob's own last hit, there is no such
-cluster. Mobs nobody hit let go 30.4-30.8 s after engaging, 141 against 64 expected. It is not the only rule: many
-fights run past it with no damage recorded, so something else restarts or suspends it. The distance limit is separate
-and stays measured from where the fight began, not from the last hit.
+**No leash timer shows in retail's mobs.** A necromancer's pets leave combat in bunches about 30.5 s after they were last
+hit or began a fight, and many of their spawn records name no owner, so a census that counts them as mobs finds a timer
+that is not there. With pets left out by name, no mob lets go 30.35-30.85 s after its last damage (1 expected) and 4 do
+after a fight without any (3 expected). 134 of 7,371 fights in which the mob was hit go more than 32 s without damage to
+it. Whether damage extends the distance limit is open: of fights that reached their type's usual radius, 7 of 15 with a
+hit mob ran past it, against 20 of 178 with an unhit one.
 
 ### Chasers route round what is in their way
 

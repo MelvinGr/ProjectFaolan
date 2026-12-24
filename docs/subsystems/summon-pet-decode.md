@@ -249,7 +249,7 @@ A necromancer's Mutilators in a level 5-10 bear shaman capture (36 pets over the
 
 - **Engage.** Every pet out draws its weapon (`BccAction` 16994, combat mode 4) as its owner's fight starts, often
   a frame before the owner's own attack record, runs in, and binds its facing to the owner's target (`LookAt`). A pet
-  here takes up the fight of any mob within `PetAssistRange` of its owner that hates the owner or was last hit by them.
+  here takes up the fight of any mob within `PetAssistRange` of its owner that hates the owner or the pet, or was last hit by the owner.
 - **Swing.** Melee on the NPC clock: the captured swings are 1.6-2.4 s apart, 2.0 s the mode
   (`WorldState.NpcAttackInterval`). 838 hits land a median 415 on the wire (41 to 2170), about the NPC damage curve at
   a pet of that band's level, which is what `NpcCombatService.ApplyPetAttack` deals. The hit is credited to the owner
@@ -257,8 +257,8 @@ A necromancer's Mutilators in a level 5-10 bear shaman capture (36 pets over the
 - **Stand down.** Within a second of the mob's death the pets sheathe (16984, combat mode 1) and walk back to heel,
   until the owner's next fight.
 - **Threat.** A pet's hits put the pet itself on the mob's threat list, at a quarter of what a player's hit is worth
-  (`ThreatList.PetShare`), and retail's raid bosses do turn on pets that top it. Mobs here pass pets over when they
-  pick a target, because nothing can strike a pet yet.
+  (`ThreatList.PetShare`), and a mob turns on a pet that tops it, here as in retail. It can kill the pet
+  (`docs/subsystems/combat.md`, "A pet on top of the list is attacked").
 
 The pet bar's Follow and Cease Fire hold a pet's fire, and Assist or Defend lift it (`PetService.HandlePetCommand`).
 
