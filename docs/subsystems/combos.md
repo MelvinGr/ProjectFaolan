@@ -456,8 +456,11 @@ and 23 more — 840 swings in all). Re-derive the whole census with
     [V3: BehaviorAcksTests.ComboCompletionAck_EchoesTheReportAsRetailDoes]. Above selector 1 (the tail's middle word 1)
     the extra word carries the selector in a completion and selector - 1 in an abort; this server's acks are always
     selector 1, so both re-send the ack's tail as is.
-  - The other 2 completions, a Sweep each, echo the report with `flags` and `anim_random` unchanged and the hit results
-    dropped from the tail. `[V0: what selects the echo form of the completion]`
+  - **The echo** is the other 2, a Sweep each: the report with `flags` and `anim_random` unchanged and an empty result in
+    the tail. It answers a command that has expired, its `recharge_time` (field 11) run after its `activation_time`: of
+    26 melee echoes in the shared corpus, 24 came within 0.07 s of that sum, and no completion came more than 0.03 s
+    after it [V3: BehaviorAcksTests.ExpiredReportEcho_MatchesRetailsAnswerToAReportPastTheRecharge]. The other 2
+    echoes answered reports sent under 0.1 s after their request. `[V0: why an early report can get the echo]`
   - `CombatService.SendComboReportAnswer` applies the rule against the swing's own `activation_time`, timed from the
     request's arrival, and leaves a report for a command it did not just ack unanswered (logged).
 - **Phases** (the record's `Seq`): c2s `0x03` request → s2c `0x04` ack, and the finisher's c2s `0x02` report →

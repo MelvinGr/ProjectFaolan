@@ -243,12 +243,14 @@ namespace Faolan.GameServer.Behavior
 						break;
 					}
 
-					case BehaviorId.CombatMelee or BehaviorId.CombatUnarmed when behaviorType == CompletionReportForm:
+					case BehaviorId.CombatMelee or BehaviorId.CombatUnarmed or BehaviorId.CombatRanged when behaviorType == CompletionReportForm:
 					{
-						// A combo finisher's (or a landed unarmed swing's) report, not a swing: the client hands back the
-						// swing's ack and waits for the answer (completion or abort) to close the command. Resolving it as a
-						// swing would land the hit twice and answer with a seq the client does not know, and its command queue fills
-						// (BehaviorAcks.ComboCompletionAck). Not relayed either: viewers already saw the finisher.
+						// A combo finisher's (or a landed unarmed swing's, or a shot's) report, not a swing: the client hands
+						// back the swing's ack and waits for the answer (completion or abort) to close the command; until it
+						// comes, it takes no other attack or ability. Resolving it as a swing would land the hit twice and
+						// answer with a seq the client does not know, and its command queue fills
+						// (BehaviorAcks.ComboCompletionAck). Not relayed either: viewers already saw the finisher, and a shot's
+						// abort goes to them from SendComboReportAnswer.
 						await _combat.SendComboReportAnswer(client, rawPayload, args.CommandqueueClientId);
 						absorbed = true;
 

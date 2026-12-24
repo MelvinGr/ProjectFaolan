@@ -139,10 +139,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///         Which answer retail sends is decided by time, not by whether the finisher landed: across the 86 reports
 		///         in the local barbarian and bear shaman captures, every report that reached the server before the
 		///         finisher's own <c>activation_time</c> (its request's field 12) had run since that request got
-		///         <see cref="ComboReportAbort" /> (32), and every later one got this completion (54), with no exception
-		///         in either direction. This form is 52 of the 54; the other 2, a Sweep each, echo the report with
-		///         <c>flags</c> and <c>anim_random</c> unchanged and the hit results dropped from the tail, and nothing
-		///         captured separates them yet. Byte-exact on the args against a Vicious Strike I completion
+		///         <see cref="ComboReportAbort" /> (32), and every later one got a completion (54), with no exception
+		///         in either direction. This form is 52 of the 54; the other 2 are <see cref="ExpiredReportEcho" />, the
+		///         answer once the <c>recharge_time</c> has run as well. Byte-exact on the args against a Vicious Strike I completion
 		///         (1-10 barbarian, 05:42:34.547 report / 34.628 answer).
 		///     </para>
 		///     <para>
@@ -155,11 +154,20 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///         <c>anim_random</c> and neither does retail's answer. So <c>anim_random</c> is refreshed only on a report
 		///         that carries one.
 		///     </para>
+		///     <para>
+		///         A shot reports the same way (<c>Combat:Ranged</c>) and the same rule decides its answer: of the 65
+		///         ranged reports in the corpus whose request is captured too, all 57 that came up to 1.11 s after the
+		///         request got the abort and all 8 from 1.20 s on this completion, on shots whose <c>activation_time</c> is
+		///         1.14 s. The tail is the begin's in all 65, and a plain shot's report carries no <c>anim_random</c>. A bow
+		///         combo's report is answered alike: in the 1-12 ranger capture 6 early ones got the abort, 9 later ones
+		///         this completion and the 2 latest the echo.
+		///     </para>
 		/// </remarks>
 		/// <param name="ackTail">The tail of the ack this server sent for the finisher.</param>
-		public static BehaviorControlCenterIIR ComboCompletionAck(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail)
+		/// <param name="commandNumber">See <see cref="ComboReportAbort" />.</param>
+		public static BehaviorControlCenterIIR ComboCompletionAck(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail, uint commandNumber = 0)
 		{
-			return ComboReportAnswer(rawPayload, instance, animRandom, ackTail, CompletionSeq, CompletedFlag);
+			return ComboReportAnswer(rawPayload, instance, animRandom, ackTail, CompletionSeq, CompletedFlag, commandNumber);
 		}
 
 		/// <summary>
@@ -175,12 +183,35 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     tail carries selector - 1 in the extra word; this server's acks are always selector 1.
 		/// </remarks>
 		/// <param name="ackTail">The tail of the ack this server sent for the finisher.</param>
-		public static BehaviorControlCenterIIR ComboReportAbort(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail)
+		/// <param name="commandNumber">
+		///     The number of the begin the report belongs to, written when the report states none: a client that reports
+		///     before a shot's begin reached it does not know it yet, and retail's answer carries it all the same (10 of 10
+		///     such ranged reports). 0 leaves the report's args as they are.
+		/// </param>
+		public static BehaviorControlCenterIIR ComboReportAbort(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail, uint commandNumber = 0)
 		{
-			return ComboReportAnswer(rawPayload, instance, animRandom, ackTail, AbortSeq, 0);
+			return ComboReportAnswer(rawPayload, instance, animRandom, ackTail, AbortSeq, 0, commandNumber);
 		}
 
-		private static BehaviorControlCenterIIR ComboReportAnswer(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail, ushort seq, uint addFlags)
+		/// <summary>
+		///     The answer to a report on a command that has expired, its <c>activation_time</c> and <c>recharge_time</c>
+		///     both run since its request: seq 0x000F, the report's args unchanged, and the report's own tail with an empty
+		///     result in place of the ack's.
+		/// </summary>
+		/// <remarks>
+		///     Two Piercing Shot I reports in the 1-12 ranger capture got it, 2.00 s and 2.03 s after requests whose two times
+		///     add up to 2.03 s; the 9 answered with <see cref="ComboCompletionAck" /> came by 1.97 s. The corpus
+		///     holds 26 on melee finishers, 24 of them within 0.07 s of that sum. The client reports as the command ends, so both
+		///     forms occur right at the limit, and no completion is captured more than 0.03 s past it.
+		/// </remarks>
+		public static BehaviorControlCenterIIR ExpiredReportEcho(byte[] rawPayload, uint instance)
+		{
+			var request = ParseRequest(rawPayload);
+			return new BehaviorControlCenterIIR(instance, CompletionSeq, request.BehaviorId, request.Args, [.. request.Tail, .. new byte[EmptyResultLength]]);
+		}
+
+		private static BehaviorControlCenterIIR ComboReportAnswer(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail, ushort seq, uint addFlags,
+			uint commandNumber)
 		{
 			ArgumentNullException.ThrowIfNull(ackTail);
 
@@ -188,6 +219,8 @@ namespace Faolan.Core.Network.Codecs.Combat
 			var args = request.Args.FromProtobuf<CommandMessage>();
 			if (args.ShouldSerializeAnimRandom())
 				args.AnimRandom = animRandom;
+			if (commandNumber != 0 && !args.ShouldSerializeCommandqueueServerId())
+				args.CommandqueueServerId = commandNumber;
 			args.Flags |= addFlags;
 
 			return new BehaviorControlCenterIIR(instance, seq, request.BehaviorId, args.ToProtobuf(), ackTail);
@@ -788,6 +821,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 		/// <summary>The wire seq of the combo completion; see <see cref="ComboCompletionAck" />.</summary>
 		private const ushort CompletionSeq = 0x000F;
+
+		// The bytes a record with no hit result has after the request's own tail.
+		private const int EmptyResultLength = 12;
 
 		/// <summary>The <c>flags</c> bit the completion sets: 10 on the report, 14 on 52 of retail's 54 completions.</summary>
 		private const uint CompletedFlag = 0x4;

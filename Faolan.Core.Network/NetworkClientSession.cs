@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Threading;
+using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Progression;
@@ -189,12 +190,21 @@ namespace Faolan.Core.Network
 		// requests and the records the server starts on the player. See BehaviorCommandNumbers.
 		BehaviorCommandNumbers Commands { get; }
 
-		// The last melee swing this server acked: the client's command id, the ack's tail, when the swing's request
-		// arrived (a Stopwatch timestamp) and its activation_time. A combo finisher's report is answered with that tail
-		// re-sent, as a completion once the activation_time has run since the request and as an abort before then
-		// (BehaviorAcks.ComboCompletionAck / ComboReportAbort).
+		// The last melee swing or shot this server acked: the client's command id, the ack's tail, when the request
+		// arrived (a Stopwatch timestamp), its activation_time and its recharge_time. A combo finisher's report is answered
+		// with that tail re-sent, as a completion once the activation_time has run since the request and as an abort before
+		// then; once the recharge_time has run too, the report is only echoed (BehaviorAcks.ComboCompletionAck /
+		// ComboReportAbort / ExpiredReportEcho).
 		uint LastMeleeAckCommandId { get; set; }
 		byte[]? LastMeleeAckTail { get; set; }
+
+		// The command number (CommandMessage field 3) of that ack when it was a shot's begin, else 0. A client that
+		// reports before the begin reached it cannot state the number, and retail's answer fills it in.
+		uint LastShotCommandNumber { get; set; }
+
+		// The shots whose complete is still due, by the client's command id: what sends the complete and lands the hit.
+		// A report that comes early takes its shot out, so neither happens (CombatService.SendComboReportAnswer).
+		Dictionary<uint, Func<Task>> PendingShots { get; }
 
 		// The skill points earned by experience progress since the last world-entry snapshot: stored in the pool, but not
 		// yet told to the client. Retail never restates them on their own, and its ding and spend restatements leave them
@@ -202,6 +212,7 @@ namespace Faolan.Core.Network
 		uint SkillPointsUnannounced { get; set; }
 		long LastMeleeRequestTimestamp { get; set; }
 		uint LastMeleeActivationCentiseconds { get; set; }
+		uint LastMeleeRechargeCentiseconds { get; set; }
 
 		// The melee combo the player is part-way through, or null between attempts. The client names the combo and the
 		// step on every swing (CommandMessage.combo_id / combo_attack_num), so this is not a reconstruction of the key
@@ -468,8 +479,11 @@ namespace Faolan.Core.Network
 		public uint LastMeleeAckCommandId { get; set; }
 		public uint SkillPointsUnannounced { get; set; }
 		public byte[]? LastMeleeAckTail { get; set; }
+		public uint LastShotCommandNumber { get; set; }
+		public Dictionary<uint, Func<Task>> PendingShots { get; } = [];
 		public long LastMeleeRequestTimestamp { get; set; }
 		public uint LastMeleeActivationCentiseconds { get; set; }
+		public uint LastMeleeRechargeCentiseconds { get; set; }
 		public uint? ActiveComboId { get; set; }
 		public int ActiveComboStep { get; set; }
 		public uint ActiveComboCentiseconds { get; set; }

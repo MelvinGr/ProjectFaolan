@@ -73,6 +73,25 @@ See also `docs/re/quests-and-combat.md`.
    plain shot (activation 81) and 1.32 s after a combo shot (activation 135). Every viewer gets both records too, not
    the generic relay's lone echo: retail sends a bystander the shooter's own begin and complete (5,254 and 5,125 such
    records in the dumps), and a viewer given the begin alone sees the shooter frozen mid-draw.
+   The client can end a shot with a report (seq `0x0002`, the begin's args and the request's tail handed back) and takes
+   no other attack or ability until it is answered (`CombatService.SendComboReportAnswer`). Retail answers by the melee
+   finisher's rule: before the shot's `activation_time` has run since the request, the abort (seq `0x0007`, 57 of 57
+   captured reports); after it, the shot's complete and then the completion (seq `0x000F`, `flags` 10 -> 14, 8 of 8).
+   Both re-send the begin's result block, and state the begin's command number even when the client reported before it
+   had one. An aborted shot does not land: no complete and no damage follow (0 of 49 aborted shots dealt the begin's
+   damage, 511 of 512 completed ones did). Viewers get the abort but never the completion. A bow combo follows the same
+   rule (17 reports in the 1-12 ranger capture, on Bleeding Puncture I, Piercing Shot I and Pin Down I): 6 early ones got
+   the abort and 9 later ones the completion. Its abort is the begin with a fresh `anim_random` and nothing else changed
+   (bystanders got 615 more). The other 2 came once `recharge_time` had run after `activation_time` (2.03 s for
+   Piercing Shot I): the command has expired, and the answer is seq `0x000F` with the report's args unchanged and an
+   empty result.
+   [V3: RangedShotAckTests.AComboShotsLateReport_IsAnsweredWithTheCompletion]
+   [V3: RangedShotAckTests.AComboShotsReportPastItsRecharge_IsEchoed]
+   [V3: RangedShotReportTests.AReportPastTheRecharge_IsEchoedAfterTheComplete]
+   [V3: RangedShotAckTests.ReportAfterTheActivationTime_IsAnsweredWithTheCompletion]
+   [V3: RangedShotAckTests.ReportBeforeTheActivationTime_IsAnsweredWithTheAbort]
+   [V3: RangedShotAckTests.AComboShotsAbort_IsItsBeginWithAFreshAnimRandom]
+   [V3: RangedShotReportTests.AnEarlyReport_AbortsTheShot_ForTheShooterAndTheViewers]
    [V3: RangedShotAckTests.PlainShot_MatchesCapture]
    [V3: RangedShotAckTests.ShotThatReachesNobody_IsStillAPair_WithNoResultAndNoTarget]
    [V3: RangedShotAckTests.ComboShot_MatchesCapture_AndItsCompleteCarriesAnimRandom]
