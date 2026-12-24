@@ -823,6 +823,15 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
+						case WorldTickEffectType.NpcInstantCast:
+						{
+							// Taken off the queue either way, so a player's cast is never sent as another's.
+							var instant = effect.Entity.InstantCasts.Dequeue();
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.CastAtOnce(effect.Entity, effect.Target!, instant, NearbyPlayers(effect.Entity));
+							break;
+						}
+
 						case WorldTickEffectType.NpcExecutionStrike:
 						{
 							if (NpcAutoAttackEnabled)
@@ -855,6 +864,14 @@ namespace Faolan.GameServer.World
 						{
 							if (NpcAutoAttackEnabled)
 								await _output.SummonMinions(effect.Entity, effect.Target!);
+							break;
+						}
+
+						case WorldTickEffectType.NpcIdleSteps:
+						{
+							// Not gated on NpcAutoAttackEnabled: it is out of combat, and only its end closes a begun cast.
+							while (effect.Entity.IdleSteps.TryDequeue(out var idleStep))
+								await NpcCombatService.SendIdleStep(effect.Entity, idleStep, NearbyPlayers(effect.Entity));
 							break;
 						}
 

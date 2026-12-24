@@ -239,6 +239,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// <summary>The count word both entity-caused forms carry.</summary>
 		private const uint CasterCount = 2;
 
+		/// <summary>
+		///     The death reason on a creature's hit that takes the target's last health. All but three captured hits that left 0
+		///     carry this or, on about a quarter of them, 10; no other hit carries either. [V2: the captured creature
+		///     hits on players. V0: what makes it 10.]
+		/// </summary>
+		private const uint KilledByCreature = 5;
+
 		private const uint SpellweaveGaugeMagnitude = 80;
 
 		/// <summary>
@@ -278,6 +285,20 @@ namespace Faolan.Core.Network.Codecs.Combat
 		public static StatDamageIIR Combat(uint target, uint statValue, int delta, DamageSchool school, uint caster, uint idx, uint spellBaseId, uint magnitude = 1)
 		{
 			return new StatDamageIIR(target, 0x00, statValue, HealthStatId, CasterCount, delta, school, EntityClass.Character, caster, idx, spellBaseId, magnitude);
+		}
+
+		/// <summary>
+		///     A creature's cast landing on <paramref name="target" />: a <see cref="Combat" /> record with idx 1 and the
+		///     caster's level in the magnitude word.
+		/// </summary>
+		/// <remarks>
+		///     <c>Word1</c> is the target's own: one player takes the same value from every creature that hits them, and a
+		///     player without that protection takes 0, which is what this states. [V2: 108,436 captured creature hits on
+		///     players, about 96% of them with the caster's level here.]
+		/// </remarks>
+		public static StatDamageIIR CreatureSpell(uint target, uint statValue, int delta, DamageSchool school, uint caster, uint spellBaseId, uint casterLevel)
+		{
+			return Combat(target, statValue, delta, school, caster, 1, spellBaseId) with { Magnitude = casterLevel, DeathReason = statValue == 0 ? KilledByCreature : 0 };
 		}
 
 		/// <summary>

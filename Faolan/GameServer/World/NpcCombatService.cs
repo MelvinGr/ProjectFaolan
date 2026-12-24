@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Faolan.Core;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
 using Faolan.GameServer.Combat;
 using Microsoft.Extensions.Logging;
@@ -244,6 +245,15 @@ namespace Faolan.GameServer.World
 			var cast = landed.Cast;
 			await SendCastPhase(npc, target, nearby, landed, NpcCastPhase.Complete);
 
+			if (cast.BuffCentiseconds > 0)
+			{
+				var replaces = npc.SelfBuff != null;
+				npc.SelfBuff = new SelfBuff(cast.SpellBaseId, cast.BuffCentiseconds, ServerUptimeClock.Milliseconds);
+				foreach (var record in SelfBuffRecords(npc, npc.SelfBuff, replaces))
+					await SendToViewers(npc, nearby, record);
+				await SendToViewers(npc, nearby, IdleRoutineRecords.ManaRecord(npc));
+			}
+
 			if (cast.Execution is { } finisher)
 			{
 				await MarkForExecution(npc, target, cast, finisher, nearby);
@@ -252,6 +262,20 @@ namespace Faolan.GameServer.World
 
 			foreach (var victim in Victims(npc, target, nearby, cast).ToList())
 				await LandCastHit(npc, victim, cast, nearby);
+		}
+
+		/// <summary>
+		///     One of the casts a creature makes at every player at once (<see cref="CreatureCastAttack.EachPlayer" />): its
+		///     begin, its complete and its hit, before the next player's.
+		/// </summary>
+		public async Task CastAtOnce(WorldEntity npc, WorldEntity target, PendingCast cast, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.IsDead)
+				return;
+
+			await SendCastPhase(npc, target, nearby, cast, NpcCastPhase.Begin);
+			await SendCastPhase(npc, target, nearby, cast, NpcCastPhase.Complete);
+			await LandCastHit(npc, target, cast.Cast, nearby);
 		}
 
 		/// <summary>
@@ -381,6 +405,16 @@ namespace Faolan.GameServer.World
 				MagicBuffDataCodec.Build(MagicBuffDatas.Apply(finisher.FatalitySpellId, finisher.FatalityCentiseconds, expiryStamp, level, casterIsPlayer: false))));
 		}
 
+		/// <summary>
+		///     A creature's own buff going on: the end of the one it <paramref name="replaces" />, as retail sends when the
+		///     pull renews an immunity still running, then the apply. [V3: ThothAmonIdleTests.ThePullsImmunity_RenewsHisBuff]
+		/// </summary>
+		internal static IReadOnlyList<byte[]> SelfBuffRecords(WorldEntity npc, SelfBuff buff, bool replaces)
+		{
+			var apply = buff.ApplyRecord(npc.Handle, npc.Level);
+			return replaces ? [BuffEndRecord(npc.Handle, npc.Handle, buff.SpellBaseId), apply] : [apply];
+		}
+
 		/// <summary>The end of <paramref name="spellBaseId" />'s buff on <paramref name="applyTo" />, naming its caster.</summary>
 		internal static byte[] BuffEndRecord(uint applyTo, uint applyFrom, uint spellBaseId)
 		{
@@ -412,6 +446,16 @@ namespace Faolan.GameServer.World
 
 				await WorldIir.Send(client, record);
 			}
+		}
+
+		/// <summary>One step of a creature's idle routine (<see cref="CreatureKit.Idle" />), to every player who can see it.</summary>
+		public static async Task SendIdleStep(WorldEntity npc, IdleStep step, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.Kit?.Idle is not { } routine)
+				return;
+
+			foreach (var record in IdleRoutineRecords.For(npc, routine, step, GameActionInstanceId.Next))
+				await SendToViewers(npc, nearby, record);
 		}
 
 		/// <summary>
@@ -458,7 +502,7 @@ namespace Faolan.GameServer.World
 			foreach (var viewer in nearby)
 			{
 				if (viewer.Client is { } client && viewer.Knowledge.Known.Contains(victim.Handle))
-					await _output.SendStatDamage(client, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId);
+					await _output.SendCreatureSpellDamage(client, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId, npc.Level);
 			}
 
 			if (!vitals.IsDead)
@@ -510,7 +554,7 @@ namespace Faolan.GameServer.World
 			victim.LastAttackerHandle = npc.Handle;
 			victim.LastCombatAt = DateTimeOffset.UtcNow;
 			vitals.ApplyHealthDelta(-damage);
-			await _output.SendStatDamage(client!, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId);
+			await _output.SendCreatureSpellDamage(client!, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId, npc.Level);
 			await _output.PushVitals(client!, vitals);
 			await ThrowFromMountIfBattered(victim, damage);
 
@@ -589,7 +633,7 @@ namespace Faolan.GameServer.World
 			await _output.SendDamageNumber(client!, target.Handle, npc.Handle, (uint)damage); // the floating hit number
 			// The same pool move the melee swing sends; see the note there. A cast lands on the player's own handle
 			// too, and states the cast's own spell, because a health record names a real ability as retail's does.
-			await _output.SendStatDamage(client!, target.Handle, vitals.Health, -damage, (uint)DamageSchool.Generic, npc.Handle, spell.SpellId >> 8);
+			await _output.SendCreatureSpellDamage(client!, target.Handle, vitals.Health, -damage, (uint)DamageSchool.Generic, npc.Handle, spell.SpellId >> 8, npc.Level);
 			await _output.PushVitals(client!, vitals);
 			await ThrowFromMountIfBattered(target, damage);
 

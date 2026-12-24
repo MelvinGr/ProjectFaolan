@@ -26,7 +26,7 @@ namespace Faolan.GameServer.World
 	/// </param>
 	public sealed record BossScript(byte? PullLine, IReadOnlyList<BossLine> Lines, BossWave? Wave = null, byte? WipeLine = null, IReadOnlyList<BossDeathSpawn>? DeathSpawns = null)
 	{
-		/// <summary>The scry script that plays a boss's stock phrase: <c>SourceChar</c>, <c>StockphraseNr</c>, <c>Use3DVoice</c>.</summary>
+		/// <summary>The scry script that plays a boss's stock phrase: <c>SourceChar</c>, <c>StockphraseNr</c> and, in some raids, <c>Use3DVoice</c>.</summary>
 		public const uint StockphraseScriptId = 0x004143BB;
 
 		/// <summary>
@@ -45,15 +45,49 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public IReadOnlyList<BossWave> Hazards { get; init; } = [];
 
+		/// <summary>The form that takes over from it part-way through the fight, or null.</summary>
+		public BossNextForm? NextForm { get; init; }
+
+		/// <summary>The lines it speaks once each as its health falls, the highest health first.</summary>
+		public IReadOnlyList<BossHealthLine> HealthLines { get; init; } = [];
+
+		/// <summary>The creatures its falling health brings into the room, once each a fight.</summary>
+		public IReadOnlyList<BossHealthSpawn> HealthSpawns { get; init; } = [];
+
+		/// <summary>The doors of its room its fight moves, or null.</summary>
+		public BossDoors? Doors { get; init; }
+
+		/// <summary>The line it speaks as it dies, or null.</summary>
+		public byte? DeathLine { get; init; }
+
 		/// <summary>The line it says to each player who comes near before the pull, or null.</summary>
 		public BossApproach? Approach { get; init; }
 	}
 
+	/// <summary>The doors a boss's fight moves, each by its world object's name, in the order retail moves them.</summary>
+	/// <remarks>
+	///     Unlike a door a player opens, these stay as the fight leaves them, with no timer to close them
+	///     (<see cref="WorldObjectService.MoveDoor" />).
+	/// </remarks>
+	/// <param name="ShutOnPull">The door that shuts the raid in with it.</param>
+	/// <param name="OpenOnWipe">The doors that open as the fight ends with it alive.</param>
+	/// <param name="OpenOnDeath">The doors that open as it dies: the way back, then the way on.</param>
+	public sealed record BossDoors(IReadOnlyList<string> ShutOnPull, IReadOnlyList<string> OpenOnWipe, IReadOnlyList<string> OpenOnDeath);
+
 	/// <summary>The scry script a boss's lines are started with: retail uses one or the other per raid.</summary>
 	public enum BossVoice
 	{
-		/// <summary><see cref="BossScript.StockphraseScriptId" />, the line by number: the Chamber of Lost Dreams.</summary>
+		/// <summary>
+		///     <see cref="BossScript.StockphraseScriptId" />, the line by number, with <c>Use3DVoice=0</c>: the Chamber of
+		///     Lost Dreams.
+		/// </summary>
 		Stockphrase,
+
+		/// <summary>
+		///     The same script and number without the <c>Use3DVoice</c> parameter: Thoth-Amon's
+		///     Stronghold and the Jade Citadel, on every one of their captured lines.
+		/// </summary>
+		StockphraseBare,
 
 		/// <summary><see cref="BossScript.NpcSpecificStockphraseScriptId" />, the line by name: the Palace of Cetriss.</summary>
 		NpcSpecific
@@ -65,6 +99,16 @@ namespace Faolan.GameServer.World
 	/// </summary>
 	/// <param name="DelaySeconds">How long after the death it appears: 0 for the frame of the death.</param>
 	public sealed record BossDeathSpawn(uint TemplateId, Vector3 Position, Quaternion Rotation, double DelaySeconds = 0);
+
+	/// <summary>
+	///     The form a boss changes into: at <paramref name="BelowHealthPercent" /> of its health it leaves the room and
+	///     this one stands in its place, on the share of health the first form left off at.
+	/// </summary>
+	/// <param name="TemplateId">The type of the next form.</param>
+	/// <param name="Position">Where it appears.</param>
+	/// <param name="Rotation">How it stands.</param>
+	/// <param name="BelowHealthPercent">The highest health the captured fights show the first form leaving at.</param>
+	public sealed record BossNextForm(uint TemplateId, Vector3 Position, Quaternion Rotation, double BelowHealthPercent);
 
 	/// <summary>
 	///     A zone's death spawns that are still waiting out their delay (<see cref="BossDeathSpawn.DelaySeconds" />).
@@ -122,6 +166,29 @@ namespace Faolan.GameServer.World
 	/// <summary>A line spoken once, <paramref name="AtSeconds" /> into the fight.</summary>
 	public sealed record BossLine(byte Stockphrase, double AtSeconds);
 
+	/// <summary>A line spoken once, when the boss is down to <paramref name="BelowHealthPercent" /> of its health.</summary>
+	/// <param name="Stockphrase">The line.</param>
+	/// <param name="BelowHealthPercent">The highest health the captured fights show it spoken at.</param>
+	public sealed record BossHealthLine(byte Stockphrase, double BelowHealthPercent);
+
+	/// <summary>
+	///     A creature that comes into the room once, when the boss is down to <paramref name="BelowHealthPercent" /> of its
+	///     health: another boss of the same fight, or someone who takes a hand in it. A wipe takes it away again.
+	/// </summary>
+	/// <param name="TemplateId">Its type; it keeps the disposition its type states.</param>
+	/// <param name="Position">Where it appears.</param>
+	/// <param name="Rotation">How it stands.</param>
+	/// <param name="BelowHealthPercent">The highest health the captured fights show it come in at.</param>
+	/// <param name="DelaySeconds">From that health to its arrival.</param>
+	public sealed record BossHealthSpawn(uint TemplateId, Vector3 Position, Quaternion Rotation, double BelowHealthPercent, double DelaySeconds = 0)
+	{
+		/// <summary>The line another creature of the room speaks as it arrives, or null.</summary>
+		public BossHerald? Herald { get; init; }
+	}
+
+	/// <summary>A line <paramref name="Stockphrase" /> spoken by the living creature of type <paramref name="TemplateId" /> in the room, if there is one.</summary>
+	public sealed record BossHerald(uint TemplateId, byte Stockphrase);
+
 	/// <summary>
 	///     Adds that come in on the fight's clock: the first wave <paramref name="FirstSeconds" /> into it, then one every
 	///     <paramref name="IntervalSeconds" />.
@@ -148,6 +215,12 @@ namespace Faolan.GameServer.World
 
 		/// <summary>From the first wave of one burst to the first of the next; see <see cref="BurstCount" />.</summary>
 		public double BurstEverySeconds { get; init; }
+
+		/// <summary>
+		///     Each wave appears whole at one of <see cref="Spots" /> picked at random: retail uses the same few spots in
+		///     a different order every fight.
+		/// </summary>
+		public bool RandomSpot { get; init; }
 
 		/// <summary>How far into the fight wave <paramref name="wave" /> (0 for the first) comes in.</summary>
 		public double TimeOf(int wave)
@@ -179,13 +252,22 @@ namespace Faolan.GameServer.World
 		/// <summary>Bring in the wave with this ordinal (0 for the first).</summary>
 		public sealed record Wave(int Ordinal) : BossStep;
 
+		/// <summary>Bring in the script's health spawn <paramref name="Index" /> (<see cref="BossScript.HealthSpawns" />).</summary>
+		public sealed record HealthSpawn(int Index) : BossStep;
+
 		/// <summary>The fight is over with the boss alive: take its adds away.</summary>
 		public sealed record Reset : BossStep;
 
 		/// <summary>A landed cast leaves a creature (<see cref="CreatureCastAttack.Summon" />) at <paramref name="Position" />.</summary>
 		public sealed record Summon(CastSummon What, Vector3 Position) : BossStep;
 
-		/// <summary>The boss died: bring in what its death brings, now or once its delay has passed.</summary>
+		/// <summary>The boss is low enough for its next form (<see cref="BossScript.NextForm" />) to take over.</summary>
+		public sealed record NextForm : BossStep;
+
+		/// <summary>The fight has begun: shut the doors it shuts (<see cref="BossDoors.ShutOnPull" />).</summary>
+		public sealed record Pulled : BossStep;
+
+		/// <summary>The boss died: open its doors, and bring in what its death brings, now or once its delay has passed.</summary>
 		public sealed record Died : BossStep;
 	}
 
@@ -199,14 +281,56 @@ namespace Faolan.GameServer.World
 		/// <summary>Seconds since the pull.</summary>
 		public double Seconds { get; set; }
 
+		/// <summary>Whether the boss has been told to change into its next form.</summary>
+		public bool FormChanged { get; set; }
+
 		/// <summary>How many of the script's timed lines have been spoken.</summary>
 		public int LinesSpoken { get; set; }
+
+		/// <summary>How many of the script's health lines have been spoken.</summary>
+		public int HealthLinesSpoken { get; set; }
+
+		/// <summary>Seconds left before each health spawn whose health has been reached, by its index; below zero once it has come.</summary>
+		public Dictionary<int, double> HealthSpawnDelays { get; } = [];
 
 		/// <summary>How many waves have come in.</summary>
 		public int WavesSent { get; set; }
 
 		/// <summary>How many waves of each of the script's hazards have come in, by its index.</summary>
 		public Dictionary<int, int> HazardsSent { get; } = [];
+
+		/// <summary>
+		///     Queues what the boss's health, now at <paramref name="healthPercent" />, brings about: its health lines and its
+		///     health spawns, each once a fight.
+		/// </summary>
+		public void AdvanceHealth(BossScript script, double healthPercent, double deltaSeconds, Queue<BossStep> pending)
+		{
+			while (HealthLinesSpoken < script.HealthLines.Count && healthPercent <= script.HealthLines[HealthLinesSpoken].BelowHealthPercent)
+				pending.Enqueue(new BossStep.Speak(script.HealthLines[HealthLinesSpoken++].Stockphrase));
+
+			for (var i = 0; i < script.HealthSpawns.Count; i++)
+			{
+				if (HealthSpawnDelays.TryGetValue(i, out var left))
+				{
+					if (left < 0)
+						continue;
+
+					left -= deltaSeconds;
+				}
+				else if (healthPercent <= script.HealthSpawns[i].BelowHealthPercent)
+					left = script.HealthSpawns[i].DelaySeconds;
+				else
+					continue;
+
+				if (left <= 0)
+				{
+					pending.Enqueue(new BossStep.HealthSpawn(i));
+					left = -1;
+				}
+
+				HealthSpawnDelays[i] = left;
+			}
+		}
 
 		/// <summary>Advances the clock and queues every line and wave now due onto <paramref name="pending" />.</summary>
 		public void Advance(BossScript script, double deltaSeconds, Queue<BossStep> pending)

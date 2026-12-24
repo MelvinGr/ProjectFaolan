@@ -146,7 +146,11 @@ namespace Faolan.Tests
 		{
 			var held = CapturedBegins.Select(row => Cast(row.Data.Item1)).ToHashSet(ReferenceEqualityComparer.Instance);
 
-			Assert.Empty(CreatureKits.AllCasts.Where(c => !held.Contains(c)).Select(c => c.SpellBaseId));
+			// The raid files' records are held by RaidEncounterCaptureTests.
+			var elsewhere = RaidEncounterCaptureTests.CastRecords.Where(r => r.Data.Item3 == NpcCastPhase.Begin).Select(r => RaidEncounterCaptureTests.Cast(r.Data.Item1, r.Data.Item2).SpellBaseId)
+				.ToHashSet();
+
+			Assert.Empty(CreatureKits.AllCasts.Where(c => !held.Contains(c) && !elsewhere.Contains(c.SpellBaseId)).Select(c => c.SpellBaseId));
 		}
 
 		private static CreatureCastAttack Cast(string name)

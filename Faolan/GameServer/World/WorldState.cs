@@ -535,11 +535,14 @@ namespace Faolan.GameServer.World
 					}
 
 					AbortCast(zone, entity); // a cast that had not landed dies with its caster
+					EndIdle(entity);
 
 					// A raid boss's fight ends with its death, and what its death brings comes in.
 					if (entity.BossFight != null)
 					{
 						entity.BossFight = null;
+						if (entity.Kit?.Script?.DeathLine is { } lastWords)
+							QueueBossStep(entity, new BossStep.Speak(lastWords));
 						QueueBossStep(entity, new BossStep.Died());
 					}
 
@@ -800,6 +803,14 @@ namespace Faolan.GameServer.World
 				if (entity is { BossFight: { } fight, Kit.Script: { } script })
 				{
 					fight.Advance(script, deltaSeconds, entity.BossSteps);
+					fight.AdvanceHealth(script, HealthPercent(entity), deltaSeconds, entity.BossSteps);
+
+					if (script.NextForm is { } form && !fight.FormChanged && HealthPercent(entity) <= form.BelowHealthPercent)
+					{
+						fight.FormChanged = true;
+						entity.BossSteps.Enqueue(new BossStep.NextForm());
+					}
+
 					if (entity.BossSteps.Count > 0)
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.BossScriptSteps));
 				}
@@ -930,6 +941,7 @@ namespace Faolan.GameServer.World
 					AbortCast(zone, entity);
 					SetCombat(entity, false); // no target in range: disengage and sheathe
 					entity.ArmAttackCooldown(NpcAttackInterval); // re-aggro should not swing instantly
+					TickIdle(entity, homeDist);
 
 					// A route walker resumes its beat here, and must not be stopped first - EndMove would close its
 					// move stream every idle tick. It keeps one continuous walk instead, so the stop below is
@@ -1164,6 +1176,8 @@ namespace Faolan.GameServer.World
 				if (e.InCombat == inCombat)
 					return;
 
+				if (inCombat)
+					EndIdle(e); // before the aggro goes out, as retail orders the pull
 				e.InCombat = inCombat;
 				e.FacingTargetHandle = null; // a fresh engage, or none: re-bind on the next arrival
 				// Engaging remembers the player it hated, and disengaging hands that player to the exit effect so the
@@ -1185,7 +1199,7 @@ namespace Faolan.GameServer.World
 				if (inCombat && e.Kit is { } kit)
 				{
 					foreach (var cast in kit.Casts)
-						e.CastCooldowns.TryAdd(cast, cast.FirstSeconds);
+						e.CastCooldowns.TryAdd(cast, cast.OpeningCooldown);
 					if (kit.Aura is { } aura && e.DespawnAt == null)
 						e.AuraCooldown = aura.FirstSeconds;
 				}
@@ -1200,6 +1214,8 @@ namespace Faolan.GameServer.World
 						e.BossFight = new BossFight();
 						if (bossScript.PullLine is { } pullLine)
 							QueueBossStep(e, new BossStep.Speak(pullLine));
+						if (bossScript.Doors is { ShutOnPull.Count: > 0 })
+							QueueBossStep(e, new BossStep.Pulled());
 					}
 					else if (e.BossFight != null)
 					{
@@ -1224,6 +1240,12 @@ namespace Faolan.GameServer.World
 				{
 					e.ShieldDistribution = 0;
 				}
+			}
+
+			// What is left of a creature's health, in percent; whole for one with no vitals.
+			static double HealthPercent(WorldEntity e)
+			{
+				return e.Vitals is { MaxHealth: > 0 } vitals ? vitals.Health * 100.0 / vitals.MaxHealth : 100;
 			}
 
 			// Queues a step of a raid boss's script for the broadcaster.
@@ -1286,6 +1308,27 @@ namespace Faolan.GameServer.World
 						: WorldTickEffectType.NpcAttack, target));
 			}
 
+			// The idle routine of a creature that has one and stands at its spawn with nobody to fight.
+			void TickIdle(WorldEntity e, float fromHome)
+			{
+				if (e.Kit?.Idle is not { } routine || fromHome > NpcMeleeRange || e.SegmentEnd != null || e.Moving)
+					return;
+
+				(e.Idle ??= new IdleRun()).Advance(routine, e, deltaSeconds);
+				if (e.IdleSteps.Count > 0)
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcIdleSteps));
+			}
+
+			void EndIdle(WorldEntity e)
+			{
+				if (e.Idle is not { } run)
+					return;
+
+				e.Idle = null;
+				e.IdleSteps.Enqueue(run.Interrupt(e));
+				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcIdleSteps));
+			}
+
 			// The first lock on a player: for a creature whose kit has them, its minions - retail spawns the Flesheater's
 			// two Lesser Feeders in the same frame as its LockedToChanged. Then engage.
 			void EngageWithKit(Zone z, WorldEntity e, WorldEntity target)
@@ -1337,6 +1380,8 @@ namespace Faolan.GameServer.World
 					e.CastInFlight = null;
 					e.CastResolved = inFlight;
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackComplete, aimedAt));
+					if (inFlight.Cast.Line is { } line)
+						QueueBossStep(e, new BossStep.Speak(line));
 					if (inFlight.Cast.Execution is { } finisher)
 						e.Execution = new PendingExecution(aimedAt.Handle, finisher);
 					if (kit.SpentAfterCasts && kit.Casts.All(c => c.MaxCasts <= e.CastsMade.GetValueOrDefault(c)))
@@ -1348,11 +1393,11 @@ namespace Faolan.GameServer.World
 				}
 
 				// A boss's fight moving it on to a later cast set: a cast new to the set opens on its own clock.
-				if (kit.PhaseAt(e.BossFight?.Seconds ?? 0) is var phase && phase > e.KitPhase)
+				if (kit.PhaseAt(e.BossFight?.Seconds ?? 0, HealthPercent(e)) is var phase && phase > e.KitPhase)
 				{
 					e.KitPhase = phase;
 					foreach (var cast in kit.CastsIn(phase).Except(kit.CastsIn(phase - 1)))
-						e.CastCooldowns[cast] = cast.FirstSeconds;
+						e.CastCooldowns[cast] = cast.OpeningCooldown;
 				}
 
 				if (e.CastGapRemaining > 0)
@@ -1363,7 +1408,8 @@ namespace Faolan.GameServer.World
 				foreach (var cast in kit.CastsIn(e.KitPhase))
 				{
 					var cooldown = e.CastCooldowns.GetValueOrDefault(cast);
-					if (cooldown > 0 || targetDistance > CastReach(cast) || cooldown >= overdue || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast))
+					if (cooldown > 0 || targetDistance > CastReach(cast) || cooldown >= overdue || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast)
+					    || cast.HealthGate(e.CastsMade.GetValueOrDefault(cast)) < HealthPercent(e))
 						continue;
 
 					next = cast;
@@ -1379,6 +1425,21 @@ namespace Faolan.GameServer.World
 				e.CastsMade[next] = made + 1;
 				e.CastCooldowns[next] = next.CooldownAfter(e.CastsMade[next]);
 				e.CastGapRemaining = kit.CastGapSeconds;
+				foreach (var follower in kit.CastsIn(e.KitPhase))
+					if (follower.After.FirstOrDefault(a => a.SpellBaseId == next.SpellBaseId && e.CastsMade[next] % a.Every == 0) is { } after)
+						e.CastCooldowns[follower] = after.Seconds;
+
+				if (next.EachPlayer)
+				{
+					foreach (var player in z.PlayersInRange(e.Position, next.Range).Where(p => p.Vitals is not { IsDead: true }).ToList())
+					{
+						e.InstantCasts.Enqueue(new PendingCast(player.Handle, ++e.AttackSwingCounter, next));
+						effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcInstantCast, player));
+					}
+
+					return true;
+				}
+
 				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, action == next.ActionId ? next : next with { ActionId = action })
 					{ SecondsToLand = next.CastSeconds };
 				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));

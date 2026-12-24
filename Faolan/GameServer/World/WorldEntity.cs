@@ -615,6 +615,12 @@ namespace Faolan.GameServer.World
 		public PendingCast? CastResolved { get; set; }
 
 		/// <summary>
+		///     The casts the tick has made at every player at once (<see cref="CreatureCastAttack.EachPlayer" />), one a
+		///     player, for the effect handler that sends them in the same order.
+		/// </summary>
+		public Queue<PendingCast> InstantCasts { get; } = [];
+
+		/// <summary>
 		///     The finisher a landed mark has the creature owe its target (<see cref="CreatureCastAttack.Execution" />):
 		///     set by the tick as the mark lands, cleared as the finisher strikes or the mark runs out.
 		/// </summary>
@@ -661,11 +667,23 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public BossFight? BossFight { get; set; }
 
+		/// <summary>Its idle routine in progress (<see cref="CreatureKit.Idle" />); null in a fight and for a creature with none.</summary>
+		public IdleRun? Idle { get; set; }
+
+		/// <summary>The buff its own cast put on it, until its death; null for a creature with none.</summary>
+		public SelfBuff? SelfBuff { get; set; }
+
+		/// <summary>The idle steps the tick has queued to be sent, oldest first.</summary>
+		public Queue<IdleStep> IdleSteps { get; } = new();
+
 		/// <summary>The boss's script steps the tick has queued for the broadcaster, oldest first.</summary>
 		public Queue<BossStep> BossSteps { get; } = new();
 
 		/// <summary>The boss whose wave brought this add in, or null. A reset of that boss's fight takes the add away.</summary>
 		public uint? WaveOf { get; set; }
+
+		/// <summary>The boss this one took over from part-way through the fight (<see cref="BossNextForm" />), or null. A wipe puts it back.</summary>
+		public WorldEntity? FirstForm { get; set; }
 
 		/// <summary>
 		///     The world boss this creature's ritual brought in, or null. The boss's flames strike the ritual's
@@ -1221,6 +1239,7 @@ namespace Faolan.GameServer.World
 		{
 			Route.ArmRespawn();
 			BeingExecuted = false;
+			SelfBuff = null;
 			_corpseAge = 0;
 			_corpseStage = CorpseStage.None;
 			InCombat = false; // combat ends on death; a respawn re-engages from a clean (sheathed) state
@@ -1336,7 +1355,16 @@ namespace Faolan.GameServer.World
 			if (!Route.TickRespawnDue(dt))
 				return false;
 
-			Vitals.Health = Vitals.MaxHealth;
+			StandAnew();
+			return true;
+		}
+
+		/// <summary>
+		///     Puts the creature back on its spawn point as it first stood there: every pool full, no move, no fight, no loot.
+		/// </summary>
+		public void StandAnew()
+		{
+			Vitals.ReviveToFull();
 			Position = Route.SpawnPosition;
 			Rotation = Route.SpawnRotation;
 			MoveFrom = Route.SpawnPosition;
@@ -1350,7 +1378,33 @@ namespace Faolan.GameServer.World
 			InCombat = false; // the fresh NPC starts idle (sheathed); re-aggro re-draws via the combat-mode broadcast
 			ShieldDistribution = 0; // ...and unrolls its shield rose until it engages again
 			Route.Returning = false;
-			return true;
+		}
+
+		/// <summary>
+		///     Forgets the fight the creature left the room in the middle of: whom it fought, its casts and their clocks, its
+		///     script and what the raid put on it. For a boss taken out alive (<see cref="FirstForm" />), whose fight never
+		///     ended through the tick.
+		/// </summary>
+		public void ForgetFight()
+		{
+			AggroTarget = null;
+			LastAttackerHandle = null;
+			LastCombatAt = DateTimeOffset.MinValue;
+			Attackers = null;
+			FacingTargetHandle = null;
+			Route.TargetLostAt = null;
+			CastInFlight = null;
+			CastResolved = null;
+			InstantCasts.Clear();
+			CastCooldowns.Clear();
+			CastsMade.Clear();
+			CastGapRemaining = 0;
+			KitPhase = 0;
+			Execution = null;
+			BossFight = null;
+			BossSteps.Clear();
+			ActiveBuffs.Clear();
+			BuffedStats.Clear();
 		}
 
 		// A transient loot bag dropped on a kill (a world object, not a player/NPC): no vitals, no respawn; it sits at

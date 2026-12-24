@@ -421,7 +421,16 @@ namespace Faolan.GameServer.World
 
 		public async Task SendStatDamage(INetworkClient client, uint targetHandle, uint displayHealth, int delta, uint type, uint casterHandle, uint spellBaseId)
 		{
-			var record = CombatService.StatDamageRecord(targetHandle, displayHealth, delta, type, casterHandle, spellBaseId);
+			await SendDamageRecord(client, targetHandle, CombatService.StatDamageRecord(targetHandle, displayHealth, delta, type, casterHandle, spellBaseId));
+		}
+
+		public Task SendCreatureSpellDamage(INetworkClient client, uint targetHandle, uint displayHealth, int delta, uint type, uint casterHandle, uint spellBaseId, uint casterLevel)
+		{
+			return SendDamageRecord(client, targetHandle, CombatService.CreatureSpellRecord(targetHandle, displayHealth, delta, type, casterHandle, spellBaseId, casterLevel));
+		}
+
+		private async Task SendDamageRecord(INetworkClient client, uint targetHandle, byte[] record)
+		{
 			await WorldIir.Send(client, record);
 
 			// Damage or healing on the player themselves goes to their watchers too, as retail sends it.

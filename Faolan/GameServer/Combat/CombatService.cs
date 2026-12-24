@@ -1968,6 +1968,13 @@ namespace Faolan.GameServer.Combat
 				spellBaseId));
 		}
 
+		/// <summary>The record of a creature's cast landing: <see cref="StatDamages.CreatureSpell" />, from display units.</summary>
+		public static byte[] CreatureSpellRecord(uint targetHandle, uint displayHealth, int displayDelta, uint type, uint casterHandle, uint spellBaseId, uint casterLevel)
+		{
+			return StatDamageCodec.Build(StatDamages.CreatureSpell(targetHandle, displayHealth * VitalsWireScale, displayDelta * (int)VitalsWireScale, (DamageSchool)type, casterHandle,
+				spellBaseId, casterLevel));
+		}
+
 		// The x100 the client keeps its vitals in. It divides only when it draws, so every vitals number on the wire
 		// is pre-multiplied - see CharacterStatId.GetScale / StatDisplayScale, which recovers the same factor from the
 		// client's own tooltip divisor.

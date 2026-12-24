@@ -395,6 +395,12 @@ namespace Faolan.GameServer.World
 		Task SendStatDamage(INetworkClient client, uint targetHandle, uint displayHealth, int delta, uint type, uint casterHandle, uint spellBaseId);
 
 		/// <summary>
+		///     <see cref="SendStatDamage" /> for a creature's cast, which states <paramref name="casterLevel" /> in the
+		///     record's magnitude word (<c>StatDamages.CreatureSpell</c>).
+		/// </summary>
+		Task SendCreatureSpellDamage(INetworkClient client, uint targetHandle, uint displayHealth, int delta, uint type, uint casterHandle, uint spellBaseId, uint casterLevel);
+
+		/// <summary>
 		///     Apply a spell's area - <paramref name="effectSpellId" /> to up to <paramref name="maxTargets" /> entities
 		///     within <paramref name="radius" /> metres of <paramref name="sourceHandle" /> - and answer which entities
 		///     it reached.
