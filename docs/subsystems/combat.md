@@ -1129,8 +1129,14 @@ the target for 3.5 s, Misdirection halves). The modifiers reach the list through
 `BuffStatEffects.Recompute` sums over gear, feats and running buffs. A buff whose condition cannot be read adds nothing
 (operators 92, 101 and 102: The Fortifying Standard, Battlefield Commander, Will of Mettle), and
 `FeatComboAttackModifier.HatePercent`, which only Improved Shield Mastery uses, is not applied. `AddComboHate` rows are stored but not applied, because their amount is not
-decoded. Turning on another player sends them the engage's aggro records, and each player so engaged gets a release
-when the fight ends (`WorldEntity.AggroSentTo`).
+decoded.
+
+**Turning on somebody else sends nothing.** Around the 128 switches in the threat meter captures (from 2 s before the
+last snapshot with the old target to 3 s after the first with the new one), no `LockedToChangedIIR` names the new
+target, and the hate records there belong to the capturing player joining the list. That is when a client is told: a
+player who comes onto the list of a creature already fighting is sent one `HateListUpdateIIR` and the `ThreatLevelIIR`
+pair (`NpcBroadcaster.SendNpcHate`), to their own client only, and one release when the fight ends
+(`WorldEntity.AggroSentTo`).
 
 **A pet on top of the list is attacked** (`NpcCombatService.ApplyNpcAttackOnPet`). Retail's mobs hit pets: 1,015 captured
 spell hits and 46 swings land on one. No captured hate or lock record names a pet, so turning on one sends none, and a
@@ -1399,7 +1405,9 @@ tick effect) to formally close the move stream, and on engage the broadcaster pu
 The three go out in retail's order: `NecroL80_…_login_combat` shows `LockedToChanged` arriving right after a
 `HateListUpdate`/`ThreatLevel` pair. Its body is `[npc handle] → [target ref]`, and every one of the 250 captured
 instances across 18 dumps is a low NPC handle locking onto a **player**, which is what identifies it as the aggro
-moment rather than part of a spell-hit bundle.
+moment rather than part of a spell-hit bundle. The lock is ownership, not the target: over the whole corpus it names
+a player in solo play and an id of class 57001 (Team) or 57016 in group fights, and it stays put while the target
+changes. This server always names the player engaged first.
 [V2: NecroL80_mage-necromancer_login_combat.tshark.json]
 
 It goes to **viewers**, not just to the target, and that is measured rather than assumed: in

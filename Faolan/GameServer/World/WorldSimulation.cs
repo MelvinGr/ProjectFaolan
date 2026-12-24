@@ -927,10 +927,11 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
-						case WorldTickEffectType.NpcTargetChanged:
+						case WorldTickEffectType.NpcHatesPlayer:
 						{
+							// It joined a fight already under way, so there is no weapon to draw and no lock to change.
 							if (NpcAutoAttackEnabled)
-								await _output.BroadcastNpcAggro(effect.Entity, effect.Target!);
+								await _output.SendNpcHate(effect.Entity, effect.Target!);
 							break;
 						}
 

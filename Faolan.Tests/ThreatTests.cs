@@ -96,14 +96,59 @@ namespace Faolan.Tests
 			Assert.Same(tank, npc.AggroTarget); // nobody has hit it: the one it noticed first
 
 			npc.Threat.AddDamage(Mage, 50);
-			var turned = Assert.Single(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcTargetChanged);
-			Assert.Same(mage, turned.Target);
+			world.Tick(0.1);
 			Assert.Same(mage, npc.AggroTarget);
 
 			npc.Threat.AddDamage(Tank, 40);
-			Assert.DoesNotContain(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcTargetChanged);
+			world.Tick(0.1);
+			Assert.Same(mage, npc.AggroTarget);
 			npc.Threat.AddDamage(Tank, 20);
-			Assert.Same(tank, Assert.Single(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcTargetChanged).Target);
+			world.Tick(0.1);
+			Assert.Same(tank, npc.AggroTarget);
+		}
+
+		// Retail tells a player the creature hates them as they come onto its list, target or not, and says nothing when
+		// it turns: none of 128 captured switches carries a record for the new target.
+		[Fact]
+		public void APlayerIsToldOnce_WhenTheyJoinTheList_AndNobodyIsWhenItTurns()
+		{
+			var (world, npc, tank, mage) = Fight();
+			Assert.Same(tank, Assert.Single(world.Tick(0.1), IsAggro).Target);
+
+			npc.Threat.AddDamage(Tank, 50);
+			npc.Threat.AddDamage(Mage, 10);
+			var told = Assert.Single(world.Tick(0.1), IsAggro);
+			Assert.Equal(WorldTickEffectType.NpcHatesPlayer, told.Type);
+			Assert.Same(mage, told.Target);
+			Assert.Same(tank, npc.AggroTarget);
+
+			foreach (var (hitter, damage) in new[] { (Mage, 100), (Tank, 100), (Mage, 100) })
+			{
+				npc.Threat.AddDamage(hitter, damage);
+				Assert.DoesNotContain(world.Tick(0.1), IsAggro);
+				Assert.Equal(hitter, npc.AggroTarget!.Handle);
+			}
+
+			static bool IsAggro(WorldTickEffect e)
+			{
+				return e.Type is WorldTickEffectType.NpcEnterCombat or WorldTickEffectType.NpcHatesPlayer;
+			}
+		}
+
+		// A boss put back in its first form after a wipe owes the last raid nothing: they were let go with the second.
+		[Fact]
+		public void ForgettingAFight_ForgetsWhomItWasFighting()
+		{
+			var (world, npc, _, _) = Fight();
+			npc.Threat.AddDamage(Mage, 50);
+			world.Tick(0.1);
+			Assert.Equal(2, npc.AggroSentTo.Count);
+
+			npc.ForgetFight();
+			npc.StandAnew();
+
+			Assert.Empty(npc.AggroSentTo);
+			Assert.Equal(0, npc.Threat.Count);
 		}
 
 		[Fact]
@@ -166,7 +211,7 @@ namespace Faolan.Tests
 			Assert.Contains(effects, e => e.Type == WorldTickEffectType.NpcFaceTarget && e.Entity == npc && e.Target == pet);
 			Assert.All(effects.Where(e => e.Type == WorldTickEffectType.NpcAttack), e => Assert.Same(pet, e.Target));
 			Assert.Contains(effects, e => e.Type == WorldTickEffectType.NpcAttack);
-			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcTargetChanged);
+			Assert.DoesNotContain(effects, e => e.Type == WorldTickEffectType.NpcHatesPlayer);
 			Assert.Same(tank, npc.AggroTarget);
 
 			pet.Vitals!.ApplyHealthDelta(-1000);
@@ -178,7 +223,7 @@ namespace Faolan.Tests
 		}
 
 		// The owner dying does not end the fight with the pet, and lets the dead player's client go. The next player it
-		// turns on is still sent its aggro.
+		// notices is told as they come onto its list, before it has done with the pet.
 		[Fact]
 		public void WithThePetOnTop_ADeadOwnerIsReleased_AndTheNextPlayerIsStillTold()
 		{
@@ -189,13 +234,16 @@ namespace Faolan.Tests
 			world.Tick(0.1);
 
 			tank.Vitals!.ApplyHealthDelta(-100);
-			Assert.Same(tank, Assert.Single(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcAggroReleased).Target);
+			var effects = world.Tick(0.1);
+			Assert.Same(tank, Assert.Single(effects, e => e.Type == WorldTickEffectType.NpcAggroReleased).Target);
+			Assert.Same(mage, Assert.Single(effects, e => e.Type == WorldTickEffectType.NpcHatesPlayer).Target);
 			Assert.True(npc.InCombat);
 			Assert.False(npc.Route.Returning);
 
 			pet.Vitals!.ApplyHealthDelta(-1000);
 			pet.MarkDead();
-			Assert.Same(mage, Assert.Single(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcTargetChanged).Target);
+			Assert.DoesNotContain(world.Tick(0.1), e => e.Type == WorldTickEffectType.NpcHatesPlayer);
+			Assert.Same(mage, npc.AggroTarget);
 		}
 
 		[Fact]

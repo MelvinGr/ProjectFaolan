@@ -814,7 +814,6 @@ namespace Faolan.GameServer.World
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.BossScriptSteps));
 				}
 
-				//
 				// This only says who would start a fight. Whom the creature then fights is its threat list's top.
 				var target = entity.Hostile
 					? (entity.Aggressive
@@ -1263,36 +1262,44 @@ namespace Faolan.GameServer.World
 				return e.Vitals is { MaxHealth: > 0 } vitals ? vitals.Health * 100.0 / vitals.MaxHealth : 100;
 			}
 
-			// Turns a creature already fighting onto the player its list now puts first, and tells the clients. A player
-			// left behind stays on the list and in the fight, unless they died: then they are let go here.
+			// Turns a creature already fighting onto the one its list now puts first, which sends nothing: no captured
+			// switch of target carries a hate or lock record. What a client is told is that the creature hates its player,
+			// once, when they come onto the list. A player left behind stays on the list and in the fight, unless they died:
+			// then they are let go here.
 			//
-			// Turning on a pet sends nothing: no captured hate or lock record names one. The player it last turned on stays
-			// its AggroTarget meanwhile, unless they have died.
+			// While it fights a pet, the player it last turned on stays its AggroTarget, unless they have died.
 			void TurnOn(Zone z, WorldEntity e, WorldEntity target)
 			{
-				var before = e.AggroTarget;
+				if (!e.InCombat || target is { IsPlayer: false, IsCombatPet: false })
+					return;
+
 				if (target.IsPlayer)
 				{
-					if (!e.InCombat || ReferenceEquals(before, target))
-						return;
-
 					e.AggroTarget = target;
-					if (!e.AggroSentTo.Contains(target))
-						e.AggroSentTo.Add(target);
-					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcTargetChanged, target));
+					Tell(target); // a forced engage can hold it on a player who is not on the list
 				}
-				else
-				{
-					if (!target.IsCombatPet || before is not { Vitals.IsDead: true })
-						return;
-
+				else if (e.AggroTarget is { Vitals.IsDead: true })
 					e.AggroTarget = null;
+
+				foreach (var handle in e.Threat.Handles)
+				{
+					if (z.TryGet(handle, out var hated) && hated is { IsPlayer: true, Vitals.IsDead: false })
+						Tell(hated);
 				}
 
 				foreach (var gone in e.AggroSentTo.Where(p => p.Vitals is { IsDead: true } || !z.TryGet(p.Handle, out _)).ToList())
 				{
 					e.AggroSentTo.Remove(gone);
 					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcAggroReleased, gone));
+				}
+
+				void Tell(WorldEntity player)
+				{
+					if (e.AggroSentTo.Contains(player))
+						return;
+
+					e.AggroSentTo.Add(player);
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcHatesPlayer, player));
 				}
 			}
 

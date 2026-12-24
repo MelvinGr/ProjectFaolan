@@ -29,6 +29,11 @@ namespace Faolan.GameServer.World
 		Task BroadcastNpcAggro(WorldEntity npc, WorldEntity target);
 
 		/// <summary>
+		///     Tell a player's own client that an NPC already fighting now hates them too (HateListUpdate and ThreatLevel).
+		/// </summary>
+		Task SendNpcHate(WorldEntity npc, WorldEntity player);
+
+		/// <summary>
 		///     Release an NPC's aggro on the player it engaged, when it disengages or dies: the counterpart of
 		///     <see cref="BroadcastNpcAggro" />, without which the player's client never leaves combat.
 		/// </summary>

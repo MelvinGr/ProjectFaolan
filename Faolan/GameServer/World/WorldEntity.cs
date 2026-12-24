@@ -592,8 +592,8 @@ namespace Faolan.GameServer.World
 		public (uint Handle, DateTimeOffset Until)? ForcedTarget { get; set; }
 
 		/// <summary>
-		///     The players sent this creature's aggro and not yet its release. A fight that turned from one to another owes
-		///     each of them one, or their client stays in combat after it.
+		///     The players told this creature hates them and not yet that it let go. Each is told once a fight, and owed one
+		///     release, or their client stays in combat after it.
 		/// </summary>
 		public List<WorldEntity> AggroSentTo { get; } = [];
 
@@ -1427,6 +1427,8 @@ namespace Faolan.GameServer.World
 		public void ForgetFight()
 		{
 			AggroTarget = null;
+			AggroSentTo.Clear();
+			ForgetThreat();
 			LastAttackerHandle = null;
 			LastCombatAt = DateTimeOffset.MinValue;
 			Attackers = null;
