@@ -234,6 +234,16 @@ namespace Faolan.GameServer.World
 		public IReadOnlyDictionary<CharacterStatId, int> GearBonuses { get; set; } = new Dictionary<CharacterStatId, int>();
 
 		/// <summary>
+		///     The percentage this player's threat is raised by, or lowered when negative: stat 170, summed over gear,
+		///     feats and running buffs by <c>BuffStatEffects.Recompute</c>.
+		/// </summary>
+		/// <remarks>
+		///     Kept apart from <see cref="BuffedStats" />, whose totals stop at zero: a rogue's is below it. It is never
+		///     sent; no captured stat update carries stat 170.
+		/// </remarks>
+		public int HateModifier { get; set; }
+
+		/// <summary>
 		///     This entity's out-of-combat mana regen base, in display units per second - the flat term
 		///     <c>RegenRates.ManaPerSecond</c> adds on top of the Int+Wis sum. 0 for a class that has none, which is
 		///     every rogue and soldier.
@@ -573,6 +583,30 @@ namespace Faolan.GameServer.World
 		// combat after the fight, and every out-of-combat action is refused.
 		public WorldEntity? AggroTarget { get; set; }
 
+		/// <summary>Who this creature hates and how much; it fights the top of the list (<see cref="WorldState" />).</summary>
+		public ThreatList Threat { get; } = new();
+
+		/// <summary>
+		///     The player a forced engage holds this creature on, and until when; it outranks <see cref="Threat" />.
+		/// </summary>
+		public (uint Handle, DateTimeOffset Until)? ForcedTarget { get; set; }
+
+		/// <summary>
+		///     The players told this creature hates them and not yet that it let go. Each is told once a fight, and owed one
+		///     release, or their client stays in combat after it.
+		/// </summary>
+		public List<WorldEntity> AggroSentTo { get; } = [];
+
+		/// <summary>Whether being attacked puts this creature in a fight: the hostile and the neutral, never the friendly.</summary>
+		public bool FightsBack => Hostile || Disposition == DispositionNeutral;
+
+		/// <summary>Ends the creature's grudges.</summary>
+		public void ForgetThreat()
+		{
+			Threat.Clear();
+			ForcedTarget = null;
+		}
+
 		// The entity this NPC's facing is currently bound to with a mode-8 MoveTask - set when it is in attack range and
 		// the bind goes out, cleared whenever a walk segment is broadcast (which replaces the bind on the client) or its
 		// engagement changes, so the bind is sent once per arrival rather than every tick.
@@ -613,6 +647,12 @@ namespace Faolan.GameServer.World
 		///     or abort. The tick clears <see cref="CastInFlight" /> as it resolves, so the handler reads this one.
 		/// </summary>
 		public PendingCast? CastResolved { get; set; }
+
+		/// <summary>
+		///     The casts the tick has made at every player at once (<see cref="CreatureCastAttack.EachPlayer" />), one a
+		///     player, for the effect handler that sends them in the same order.
+		/// </summary>
+		public Queue<PendingCast> InstantCasts { get; } = [];
 
 		/// <summary>
 		///     The finisher a landed mark has the creature owe its target (<see cref="CreatureCastAttack.Execution" />):
@@ -661,11 +701,23 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public BossFight? BossFight { get; set; }
 
+		/// <summary>Its idle routine in progress (<see cref="CreatureKit.Idle" />); null in a fight and for a creature with none.</summary>
+		public IdleRun? Idle { get; set; }
+
+		/// <summary>The buff its own cast put on it, until its death; null for a creature with none.</summary>
+		public SelfBuff? SelfBuff { get; set; }
+
+		/// <summary>The idle steps the tick has queued to be sent, oldest first.</summary>
+		public Queue<IdleStep> IdleSteps { get; } = new();
+
 		/// <summary>The boss's script steps the tick has queued for the broadcaster, oldest first.</summary>
 		public Queue<BossStep> BossSteps { get; } = new();
 
 		/// <summary>The boss whose wave brought this add in, or null. A reset of that boss's fight takes the add away.</summary>
 		public uint? WaveOf { get; set; }
+
+		/// <summary>The boss this one took over from part-way through the fight (<see cref="BossNextForm" />), or null. A wipe puts it back.</summary>
+		public WorldEntity? FirstForm { get; set; }
 
 		/// <summary>
 		///     The world boss this creature's ritual brought in, or null. The boss's flames strike the ritual's
@@ -1102,6 +1154,16 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     For a player: the last player to hurt them, and when. A creature that lands the last blow replaces
+		///     <see cref="LastAttackerHandle" /> but not this, which is what a PvP kill is credited from
+		///     (<c>PvpKillService</c>). Null once a death has been credited.
+		/// </summary>
+		public PlayerHit? LastPlayerHit;
+
+		/// <summary>A hit one player landed on another.</summary>
+		public sealed record PlayerHit(uint AttackerId, DateTimeOffset At);
+
+		/// <summary>
 		///     Everyone who has hit this creature since it was last read, for a world boss (null on every other creature):
 		///     its defender pulse rewards exactly those (<see cref="WorldBossRun.Defenders" />). Fed by
 		///     <see cref="LastAttackerHandle" />, which every hit on a creature already sets.
@@ -1111,6 +1173,12 @@ namespace Faolan.GameServer.World
 		// If this entity is a pet, the handle of the owner (the summoner's client instance); null = not a pet. Set
 		// when the pet is bound via PetIIR owner-assign; QueuePetCommand validates the commander owns it.
 		public uint? OwnerHandle { get; set; }
+
+		/// <summary>
+		///     The owner's death ended this pet's bond (<see cref="PlayerDeathService.ReleasePets" />): it takes no more
+		///     orders, is not carried to another map, and leaves at <see cref="DespawnAt" />.
+		/// </summary>
+		public bool PetReleased { get; set; }
 
 		/// <summary>
 		///     The mob a pet is fighting for its owner (<see cref="WorldState" />'s pet assist); null while it follows.
@@ -1125,6 +1193,9 @@ namespace Faolan.GameServer.World
 
 		/// <summary>Whether this pet fights (a combat pet) or is a social companion; set at the summon.</summary>
 		public bool PetIsCombat { get; set; }
+
+		/// <summary>A player's fighting pet, which creatures fight back as they do its owner. A social pet is nobody's enemy.</summary>
+		public bool IsCombatPet => OwnerHandle != null && PetIsCombat;
 
 		/// <summary>
 		///     The owner told the pet to stand down (the pet bar's Follow or Cease Fire): it follows and assists nothing
@@ -1205,9 +1276,11 @@ namespace Faolan.GameServer.World
 		{
 			Route.ArmRespawn();
 			BeingExecuted = false;
+			SelfBuff = null;
 			_corpseAge = 0;
 			_corpseStage = CorpseStage.None;
 			InCombat = false; // combat ends on death; a respawn re-engages from a clean (sheathed) state
+			ForgetThreat();
 			Execution = null; // a dead creature strikes no one; the mark it left runs out on the client
 			ShieldDistribution = 0; // the shield rose belongs to the fight; the next engage rolls a fresh one
 			ResetMoveStream(); // a mid-chase death stops moving (the corpse does not stream a trailing move)
@@ -1320,7 +1393,16 @@ namespace Faolan.GameServer.World
 			if (!Route.TickRespawnDue(dt))
 				return false;
 
-			Vitals.Health = Vitals.MaxHealth;
+			StandAnew();
+			return true;
+		}
+
+		/// <summary>
+		///     Puts the creature back on its spawn point as it first stood there: every pool full, no move, no fight, no loot.
+		/// </summary>
+		public void StandAnew()
+		{
+			Vitals.ReviveToFull();
 			Position = Route.SpawnPosition;
 			Rotation = Route.SpawnRotation;
 			MoveFrom = Route.SpawnPosition;
@@ -1332,9 +1414,38 @@ namespace Faolan.GameServer.World
 			_corpseStage = CorpseStage.None;
 			DropsNoLoot = false; // the scripted death's mark was that death's: a respawned NPC's next kill drops as usual
 			InCombat = false; // the fresh NPC starts idle (sheathed); re-aggro re-draws via the combat-mode broadcast
+			ForgetThreat();
 			ShieldDistribution = 0; // ...and unrolls its shield rose until it engages again
 			Route.Returning = false;
-			return true;
+		}
+
+		/// <summary>
+		///     Forgets the fight the creature left the room in the middle of: whom it fought, its casts and their clocks, its
+		///     script and what the raid put on it. For a boss taken out alive (<see cref="FirstForm" />), whose fight never
+		///     ended through the tick.
+		/// </summary>
+		public void ForgetFight()
+		{
+			AggroTarget = null;
+			AggroSentTo.Clear();
+			ForgetThreat();
+			LastAttackerHandle = null;
+			LastCombatAt = DateTimeOffset.MinValue;
+			Attackers = null;
+			FacingTargetHandle = null;
+			Route.TargetLostAt = null;
+			CastInFlight = null;
+			CastResolved = null;
+			InstantCasts.Clear();
+			CastCooldowns.Clear();
+			CastsMade.Clear();
+			CastGapRemaining = 0;
+			KitPhase = 0;
+			Execution = null;
+			BossFight = null;
+			BossSteps.Clear();
+			ActiveBuffs.Clear();
+			BuffedStats.Clear();
 		}
 
 		// A transient loot bag dropped on a kill (a world object, not a player/NPC): no vitals, no respawn; it sits at

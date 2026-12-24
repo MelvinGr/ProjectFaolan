@@ -39,6 +39,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public uint? FreshActionId { get; init; }
 
+		/// <summary>The line of its <see cref="BossScript" />'s voice the caster speaks as the cast completes, or null.</summary>
+		public byte? Line { get; init; }
+
 		/// <summary>The gap since its last begin past which a cast opens on <see cref="FreshActionId" /> again.</summary>
 		public double FreshAfterSeconds { get; init; }
 
@@ -83,6 +86,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public int? Damage { get; init; }
 
+		/// <summary>How long the buff it puts on its caster runs, for a cast that is one (<see cref="SelfBuff" />); 0 for any other.</summary>
+		public uint BuffCentiseconds { get; init; }
+
 		/// <summary>The school the health record states.</summary>
 		public DamageSchool School { get; init; } = DamageSchool.Generic;
 
@@ -91,6 +97,45 @@ namespace Faolan.GameServer.World
 
 		/// <summary>How long after the pull its first begin comes: the cooldown it starts a fight on.</summary>
 		public double FirstSeconds { get; init; }
+
+		/// <summary>
+		///     The health it waits for: its first begin comes once the caster is at or below this percent of its health,
+		///     however long that takes. The value is the highest health the captured fights show at that begin. Null for
+		///     a cast that opens on the clock.
+		/// </summary>
+		public double? BelowHealthPercent { get; init; }
+
+		/// <summary>
+		///     The health each of its casts waits for in turn, in percent, the first cast's first: a cast retail makes
+		///     again at each of several thresholds. Each value is the highest health the captured fights show at that begin.
+		///     Empty for a cast that waits on <see cref="BelowHealthPercent" /> alone.
+		/// </summary>
+		public IReadOnlyList<double> HealthSteps { get; init; } = [];
+
+		/// <summary>
+		///     The casts of the same creature that set this one going: each begin of one puts this cast on that delay,
+		///     whatever was left of its own. Empty for a cast that runs on the fight's clock.
+		/// </summary>
+		/// <remarks>
+		///     Such a cast has no opener unless it states <see cref="FirstSeconds" />, and after its begin it waits for the
+		///     next one that sets it going unless it states <see cref="IntervalSeconds" />.
+		/// </remarks>
+		public IReadOnlyList<CastAfter> After { get; init; } = [];
+
+		/// <summary>
+		///     It goes out once at every living player within <see cref="Range" />, all in one instant, each with its own
+		///     begin, complete and hit. For an instant cast only.
+		/// </summary>
+		public bool EachPlayer { get; init; }
+
+		/// <summary>The cooldown the cast starts a fight, or a later cast set, on.</summary>
+		public double OpeningCooldown => After.Count > 0 && FirstSeconds <= 0 ? double.PositiveInfinity : FirstSeconds;
+
+		/// <summary>The highest health its next begin may come at, in percent, after <paramref name="made" /> of them; null for any.</summary>
+		public double? HealthGate(int made)
+		{
+			return made < HealthSteps.Count ? HealthSteps[made] : BelowHealthPercent;
+		}
 
 		/// <summary>
 		///     How many times one life casts it, when retail stops: an opener cast once, or a pair at the start of a fight
@@ -120,9 +165,21 @@ namespace Faolan.GameServer.World
 		/// <summary>The cooldown the cast goes on after its <paramref name="made" />-th begin.</summary>
 		public double CooldownAfter(int made)
 		{
+			if (After.Count > 0 && IntervalSeconds == null)
+				return double.PositiveInfinity;
+
 			return BurstCount > 0 && made % BurstCount == 0 ? BurstEverySeconds - (BurstCount - 1) * CycleSeconds : CycleSeconds;
 		}
 	}
+
+	/// <summary>
+	///     What sets a cast going (<see cref="CreatureCastAttack.After" />): its creature's cast of
+	///     <paramref name="SpellBaseId" />.
+	/// </summary>
+	/// <param name="SpellBaseId">The spell whose begin sets it going.</param>
+	/// <param name="Seconds">From that begin to this cast's.</param>
+	/// <param name="Every">Only every this many begins of it do: 1 for each one.</param>
+	public sealed record CastAfter(uint SpellBaseId, double Seconds, int Every = 1);
 
 	/// <summary>
 	///     The minions a creature calls up the first time it engages a player.
@@ -146,7 +203,19 @@ namespace Faolan.GameServer.World
 	public sealed record CreatureKit(bool Rooted, bool StandOff, double CastGapSeconds, IReadOnlyList<CreatureCastAttack> Casts, CreatureSummon? Summon = null)
 	{
 		/// <summary>How far its longest-reaching cast at a target goes, or 0 for a kit with none.</summary>
-		public float CastRange => Casts.Where(c => !c.OnSelf).Select(c => c.Range).DefaultIfEmpty(0f).Max();
+		public float CastRange => HoldRange ?? Casts.Where(c => !c.OnSelf).Select(c => c.Range).DefaultIfEmpty(0f).Max();
+
+		/// <summary>
+		///     How near a creature that never swings (<see cref="StandOff" />) goes to its target, when that is not its
+		///     longest cast's range: one that walks up to its target to cast. Null for one that keeps its distance.
+		/// </summary>
+		public float? HoldRange { get; init; }
+
+		/// <summary>What it does while it waits for a fight, or null for a creature that only stands or wanders.</summary>
+		public IdleRoutine? Idle { get; init; }
+
+		/// <summary>The <see cref="BehaviorId.BccAction" /> it plays as it respawns, the first behaviour of that life, or null for none.</summary>
+		public uint? SpawnAction { get; init; }
 
 		/// <summary>The raid boss's script - its lines and add waves - or null for every other creature.</summary>
 		public BossScript? Script { get; init; }
@@ -178,10 +247,13 @@ namespace Faolan.GameServer.World
 			return phase == 0 ? Casts : Phases[phase - 1].Casts;
 		}
 
-		/// <summary>How many of <see cref="Phases" /> a fight <paramref name="fightSeconds" /> old has reached.</summary>
-		public int PhaseAt(double fightSeconds)
+		/// <summary>
+		///     How many of <see cref="Phases" /> a fight <paramref name="fightSeconds" /> old, its boss at
+		///     <paramref name="healthPercent" /> of its health, has reached.
+		/// </summary>
+		public int PhaseAt(double fightSeconds, double healthPercent)
 		{
-			return Phases.Count(p => p.AtSeconds <= fightSeconds);
+			return Phases.TakeWhile(p => p.AtSeconds <= fightSeconds && !(p.BelowHealthPercent < healthPercent)).Count();
 		}
 	}
 
@@ -257,7 +329,11 @@ namespace Faolan.GameServer.World
 	///     set shares with the one before keeps its clock; one new to it starts on its own
 	///     <see cref="CreatureCastAttack.FirstSeconds" />, counted from the switch.
 	/// </summary>
-	public sealed record CreatureKitPhase(double AtSeconds, IReadOnlyList<CreatureCastAttack> Casts);
+	public sealed record CreatureKitPhase(double AtSeconds, IReadOnlyList<CreatureCastAttack> Casts)
+	{
+		/// <summary>The health, in percent, the boss must also be down to, or null for a set that comes on the clock alone.</summary>
+		public double? BelowHealthPercent { get; init; }
+	}
 
 	/// <summary>
 	///     The creature kits read off retail captures, by NPC template id.
@@ -1310,10 +1386,13 @@ namespace Faolan.GameServer.World
 			ZelandraPhase, Rupture, HammerAndAnvil, ShurikenBlades, ShadowVisage, CallOfTheInfinite, DarkSpear, LostSouls,
 			ManifestationOfInfinity, ViscousSeed, EthramFalAttack, Affliction, LivingLotus, LotusRegression, Syphon, AcidBreath, FireBreath,
 			ConsumingMadness, ConsumingChaos, ShadowStrikes, AcidOrbBurst, FlameOrbBurst, ChaosOrbBurst,
-			ExecutionersMark, ExecutionersMask, ExecutionerLightningStorm, StormIndestructible, StormLightning
+			ExecutionersMark, ExecutionersMask, ExecutionerLightningStorm, StormIndestructible, StormLightning,
+			.. CryptAndLairKits.Casts, .. BlackRingCitadelKits.Casts, .. StrongholdKits.Casts, .. JadeCitadelKits.Casts,
+			.. FirstSealKits.Casts, .. IronTowerAndOutdoorKits.Casts
 		];
 
-		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new()
+		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new(new[]
+			{ CryptAndLairKits.Kits, BlackRingCitadelKits.Kits, StrongholdKits.Kits, JadeCitadelKits.Kits, FirstSealKits.Kits, IronTowerAndOutdoorKits.Kits }.SelectMany(k => k))
 		{
 			[9503] = Flesheater,
 			[14688] = Flesheater,
@@ -1406,6 +1485,8 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		public static IEnumerable<uint> SummonedTemplateIds => ByTemplate.Values
 			.SelectMany(k => new[] { k.Summon?.TemplateId }.Concat(k.Script?.DeathSpawns?.Select(d => (uint?)d.TemplateId) ?? [])
+				.Append(k.Script?.NextForm?.TemplateId)
+				.Concat(k.Script?.HealthSpawns.Select(s => (uint?)s.TemplateId) ?? [])
 				.Concat(k.Script?.Wave?.TemplateIds.Select(t => (uint?)t) ?? [])
 				.Concat(k.Script?.Hazards.SelectMany(h => h.TemplateIds).Select(t => (uint?)t) ?? [])
 				.Concat(k.Casts.Concat(k.Phases.SelectMany(p => p.Casts)).Select(c => c.Summon?.TemplateId)))

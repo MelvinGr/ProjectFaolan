@@ -4316,6 +4316,53 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellHateEffect", b =>
+                {
+                    b.Property<uint>("SpellId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Amount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("HateType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SpellId", "Sequence");
+
+                    b.ToTable("SpellHateEffects");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellHateEffectCriterion", b =>
+                {
+                    b.Property<uint>("SpellId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Pos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("CriterionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Operator")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Value")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SpellId", "Sequence", "Pos");
+
+                    b.ToTable("SpellHateEffectCriteria");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.SpellProc", b =>
                 {
                     b.Property<uint>("SpellId")
@@ -6650,6 +6697,28 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .IsRequired();
 
                     b.Navigation("Spell");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellHateEffect", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.Spell", "Spell")
+                        .WithMany()
+                        .HasForeignKey("SpellId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Spell");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.SpellHateEffectCriterion", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.SpellHateEffect", "Effect")
+                        .WithMany()
+                        .HasForeignKey("SpellId", "Sequence")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Effect");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.SpellProc", b =>

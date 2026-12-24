@@ -233,8 +233,9 @@ live full-update body is one `Quest_c` record, goals included, and the goal gram
 `+0x30` after `FUN_0091df50` returns, and `Activate` (`FUN_00918080`) passes it to `CoreQuestHolder::AddQuest`
 (`FUN_0080f430`) as its second argument. When it is set, AddQuest also emits the holder's `+0x28` signal
 (`FUN_008115b0`, callback kinds 0..2) beside the ordinary AddQuest signal at `+0x08` (kinds 0..1). Retail sets it on
-3 of the 641 captured full-updates. Each of the three grants a quest the player started by using a world object
-(quest 12409 follows the spear's UseDynel on frame 69845 of `Captchabarb_rogue-barbarian_login_level29`)
+4 of the 748 captured full-updates. Each of the four grants a quest the player started by using a world object
+(`QuestStartObjectCatalog`; quest 12409 follows the spear's UseDynel on frame 69845 of
+`Captchabarb_rogue-barbarian_login_level29`)
 [V3: QuestTests.QuestFullUpdate_ObjectStartedGrant_SetsTheAnnounceByte_AndRoundTrips].
 
 **The objlist element and the @609 goal record are different structs** — the 16-word objlist element is the

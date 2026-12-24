@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Faolan.GameServer.Combat;
 using Faolan.Tests.Support;
 using Xunit;
@@ -38,7 +39,8 @@ namespace Faolan.Tests
 			foreach (var file in Directory.EnumerateFiles(TestPaths.Repo("Faolan"), "*.cs", SearchOption.AllDirectories))
 			{
 				var name = Path.GetFileName(file);
-				foreach (var call in Calls(File.ReadAllText(file), "SendStatDamage("))
+				var source = File.ReadAllText(file);
+				foreach (var call in Calls(source, "SendStatDamage(").Concat(Calls(source, "SendCreatureSpellDamage(")))
 				{
 					// The interface declaration and the listener's forwarder pass the parameter through; only a site that
 					// decides the value is interesting.
@@ -46,7 +48,7 @@ namespace Faolan.Tests
 						continue;
 
 					checkedCount++;
-					// Every SendStatDamage in the tree is a health record (it reports `vitals.Health`), so none of them
+					// Every one of these calls in the tree is a health record (it reports `vitals.Health`), so none of them
 					// may state the zero the 0/5/10 measurement licensed.
 					if (!call.Contains(nameof(CombatResolver.RetailSpellBaseId), StringComparison.Ordinal))
 						continue;
@@ -61,7 +63,7 @@ namespace Faolan.Tests
 				+ string.Join("\n  ", offenders));
 			// The four emitters: the spell-cast hit, the DoT tick, and the NPC's swing and cast. A scan that found
 			// none would pass vacuously.
-			Assert.True(checkedCount >= 4, $"only {checkedCount} SendStatDamage call site(s) found - the scan is probably broken");
+			Assert.True(checkedCount >= 4, $"only {checkedCount} damage call site(s) found - the scan is probably broken");
 		}
 
 		// The argument list of each `<marker>` call, depth-counted so a nested call's parens do not end it early.

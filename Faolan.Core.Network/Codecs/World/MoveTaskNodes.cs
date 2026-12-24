@@ -80,6 +80,20 @@ namespace Faolan.Core.Network.Codecs.World
 			};
 		}
 
+		/// <summary>
+		///     mode-08 with the tail retail's own facing binds carry, <c>[01][pi/4][pi/4][00]</c>: the entity keeps facing
+		///     <paramref name="targetHandle" />, which may be itself.
+		/// </summary>
+		public static MoveTaskNode FaceTarget(uint targetHandle)
+		{
+			var task = ApproachTarget(targetHandle);
+			var quarterPi = BitConverter.GetBytes(Bits(MathF.PI / 4f));
+			if (BitConverter.IsLittleEndian)
+				Array.Reverse(quarterPi);
+			task.ApproachTail = [0x01, .. quarterPi, .. quarterPi, 0x00];
+			return task;
+		}
+
 		// The companion-follow task retail sends for an escortee walking behind a player - a mode-04 list of two
 		// children:
 		//
@@ -107,13 +121,7 @@ namespace Faolan.Core.Network.Codecs.World
 		// retail's captured untimed form.
 		public static MoveTaskNode FollowLeader(Vector3 from, Vector3 to, uint leaderHandle, float seconds = 0f)
 		{
-			var approach = ApproachTarget(leaderHandle);
-			// Retail's tail is [01][pi/4][pi/4][00] where the bare factory leaves the nine trailing bytes zero.
-			var quarterPi = BitConverter.GetBytes(Bits(MathF.PI / 4f));
-			if (BitConverter.IsLittleEndian)
-				Array.Reverse(quarterPi);
-			approach.ApproachTail = [0x01, .. quarterPi, .. quarterPi, 0x00];
-
+			var approach = FaceTarget(leaderHandle);
 			var path = Path([from, to], Vector3.Distance(from, to), from);
 			if (seconds > 0f)
 			{

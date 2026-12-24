@@ -67,10 +67,14 @@ namespace Faolan.GameServer.Combat
 		// The registry of buffs on mobs, which the world tick expires and a kill ends.
 		private readonly BuffTickService _buffTicks;
 
+		// What a spell that lands on a mob does to its threat list.
+		private readonly SpellThreatService _threat;
+
 		public BuffService(ICatalogRepository catalog, ICharacterStatRepository stats, IWorldRepository world, WorldSimulation sim, WorldBroadcaster broadcaster,
-			SpellAreaCatalog spellAreas, SpellPoolEffects poolEffects, BuffStatEffects buffStats, BuffTickService buffTicks, ILogger logger)
+			SpellAreaCatalog spellAreas, SpellPoolEffects poolEffects, BuffStatEffects buffStats, BuffTickService buffTicks, SpellThreatService threat, ILogger logger)
 		{
 			_buffTicks = buffTicks;
+			_threat = threat;
 			_catalog = catalog;
 			_stats = stats;
 			_world = world;
@@ -155,6 +159,7 @@ namespace Faolan.GameServer.Combat
 			// landing also snapshots what the subject carries, which is what a rank table's gates read.
 			chain ??= new SpellChainWalk { RunningAtStart = RunningOn(client, applyTo) };
 			chain.TryEnter(spell?.Id ?? spellId >> 8);
+			await _threat.Land(SubjectEntity(client, applyFrom), SubjectEntity(client, applyTo), spell?.Id ?? spellId >> 8);
 
 			// A cast spell can carry no effect of its own and name a separate record that is the actual buff - the
 			// castable is the trigger, the EffectSpell is what lands. Frozen Hatred is the proven case: the necromancer
@@ -186,7 +191,10 @@ namespace Faolan.GameServer.Combat
 				// the two overlap.
 				await ApplyChainedSpells(client, applyTo, applyFrom, spell.Id, chain);
 				if (chain.TryEnter(effect.Id))
+				{
+					await _threat.Land(SubjectEntity(client, applyFrom), SubjectEntity(client, applyTo), effect.Id);
 					await ApplyChainedSpells(client, applyTo, applyFrom, effect.Id, chain);
+				}
 
 				return;
 			}
@@ -254,6 +262,7 @@ namespace Faolan.GameServer.Combat
 				return;
 
 			var vitals = _sim.GetOrAddPlayerVitals(client);
+			var healthBefore = vitals.Health;
 			var moved = false;
 			foreach (var effect in effects)
 			{
@@ -293,8 +302,11 @@ namespace Faolan.GameServer.Combat
 				_logger.LogInformation("Spell {Spell} moved {Name}'s {Pool} by {Amount}.", spellBase, client.Session.Character.Name, effect.Pool, amount);
 			}
 
-			if (moved)
-				await SendStatUpdate(client, vitals.ToCurrentsBlock(), client.Session.Character.Id);
+			if (!moved)
+				return;
+
+			await SendStatUpdate(client, vitals.ToCurrentsBlock(), client.Session.Character.Id);
+			await _broadcaster.RelayFullHealthToViewers(client, vitals, healthBefore);
 		}
 
 		/// <summary>

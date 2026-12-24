@@ -138,6 +138,8 @@ namespace Faolan.Core.Database
 		DbSet<SpellStatEffectCriterion> SpellStatEffectCriteria { get; }
 		DbSet<SpellAreaEffectCriterion> SpellAreaEffectCriteria { get; }
 		DbSet<SpellAreaEffect> SpellAreaEffects { get; }
+		DbSet<SpellHateEffectCriterion> SpellHateEffectCriteria { get; }
+		DbSet<SpellHateEffect> SpellHateEffects { get; }
 		DbSet<SpellProc> SpellProcs { get; }
 		DbSet<SpellSpellStatModifier> SpellSpellStatModifiers { get; }
 
@@ -277,6 +279,8 @@ namespace Faolan.Core.Database
 		public DbSet<SpellStatEffectCriterion> SpellStatEffectCriteria { get; set; }
 		public DbSet<SpellAreaEffectCriterion> SpellAreaEffectCriteria { get; set; }
 		public DbSet<SpellAreaEffect> SpellAreaEffects { get; set; }
+		public DbSet<SpellHateEffectCriterion> SpellHateEffectCriteria { get; set; }
+		public DbSet<SpellHateEffect> SpellHateEffects { get; set; }
 		public DbSet<SpellProc> SpellProcs { get; set; }
 		public DbSet<SpellSpellStatModifier> SpellSpellStatModifiers { get; set; }
 
@@ -408,6 +412,8 @@ namespace Faolan.Core.Database
 			modelBuilder.Entity<SpellAreaEffect>().HasMany<SpellAreaEffectCriterion>().WithOne(c => c.Effect).OnDelete(DeleteBehavior.Cascade);
 			modelBuilder.Entity<SpellSpellStatModifier>().HasMany<SpellSpellStatModifierCriterion>().WithOne(c => c.Modifier).OnDelete(DeleteBehavior.Cascade);
 			modelBuilder.Entity<Spell>().HasMany<SpellAreaEffect>().WithOne(a => a.Spell).OnDelete(DeleteBehavior.Cascade);
+			modelBuilder.Entity<SpellHateEffect>().HasMany<SpellHateEffectCriterion>().WithOne(c => c.Effect).OnDelete(DeleteBehavior.Cascade);
+			modelBuilder.Entity<Spell>().HasMany<SpellHateEffect>().WithOne(h => h.Spell).OnDelete(DeleteBehavior.Cascade);
 			modelBuilder.Entity<Spell>().HasMany<SpellEffect>().WithOne(e => e.Spell).OnDelete(DeleteBehavior.Cascade);
 
 			// An AA perk's price belongs to the featclass row it prices, so a re-harvest of the client's featclass

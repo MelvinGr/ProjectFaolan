@@ -294,6 +294,204 @@ name no health record or whose trigger the capture does not show; the Memories o
 of Life, Augmented Lotus Fiends and the lotus copies that cast his Viscous Seed and Syphon; the Yothians' Devour and
 Berserk; the three lines that close the Zelandra fight and the Envoy's four.
 
+## Raid bosses: the remaining raids
+
+The bosses below are scripted from every captured fight of theirs in the shared corpus, one kit file per raid. A cast is
+kept only when its captured fights agree on when it comes: on a clock from the pull, at a share of the boss's health
+(`BelowHealthPercent`, `HealthSteps`, a `CreatureKitPhase`), or a set time after another cast of the same boss (`After`).
+Every row's spell, timing and evidence count is in its kit's doc comment. `RaidEncounterCaptureTests` rebuilds each kept
+cast's begin and complete, its abort where one was captured in the form the server sends, each hit's health record, each
+line and each line's text, and holds them to retail's bytes. [V3: RaidEncounterCaptureTests.EveryCast_GoesOutAsRetailSentIt]
+
+**Kyllikki's Crypt (1022), Yakhmar's Cave (1052) and The Dragon's Lair (1084)** (`CryptAndLairKits`)
+
+| boss | casts kept |
+| --- | --- |
+| Champion of the Honorguard (14121) | Sadism (1) at 39.2% health, once; Sadism (2) at 29.9% health, once; Sadism (3) at 19.9% health, once; Sadism (4) at 9.6% health, once |
+| Kyllikki (224) | Frost Javelin 2.5 s in, then every 2.3 s; Spray of Snowballs 20.0 s in, then every 20.0 s; Kyllikki 62.2 s in, once |
+| Yakhmar (574) | Blizzard 0.5 s in, then every 41.1 s; Piercing Gaze 26.3 s in, then every 25.7 s; Yakhmar Shake 96.1 s in, once |
+| Vistrix (9741) | Vistrix Profanity 12.9 s in, then every 17.6 s; Talon Sweep 26.2 s in, then every 27.7 s |
+
+**The Black Ring Citadel (3034, 3044, 3045)** (`BlackRingCitadelKits`)
+
+| boss | casts kept |
+| --- | --- |
+| Sabazios the Insane (11190) | Toxic Frailty 12.0 s in, then every 13.9 s |
+| Yaremka the Soul Eater (8220) | Eat Soul 19.1 s in, then every 17.4 s; Power Smash 22.6 s in, then every 20.4 s; Pacify 38.9 s in, then every 38.4 s |
+| Blood-fused Black Ring Gargoyle (11181) | Bleeding Wound Proc as the fight opens, once; Forgotten 23.1 s in, then every 21.9 s; PBAOE Fear 31.9 s in, then every 32.3 s |
+| Excorant the Gargoyle Master (8221) | Excorant Immunity Shield 0.5 s in, once |
+| Chatha the Demon Lord (11182) | Inferno 13.7 s in, then every 20.5 s; Power Smash 19.8 s in, then every 20.8 s; Savage Toss 35.6 s in, then every 35.8 s |
+| Chatha Commander of Demons (8218) | Lasting Burn 10.6 s in, then every 12.7 s |
+| Seruah (12023) | Astral Force 25.7 s in, then every 16.6 s |
+| Succubus (11188) | Frostwind 4.8 s in, then every 18.4 s; Charmed 10.6 s in, then every 27.9 s |
+| Shadow Imp Lord (11194) | Overwhelming Darkness as the fight opens, once; Consume Shadows as the fight opens, once |
+| Leviathus (11191) | Punch Drunk 8.8 s in, then every 21.6 s; Ignited 15.3 s in, then every 20.1 s; Shield of the Void 17.0 s in, then every 38.8 s; Demonic Current at every living player, 8.3 s after each Shield of the Void; Drained Soul at 49.6%, 24.7% and 9.5% health; Flame Torrent right after each Drained Soul |
+| Athyr-Bast the Shadow Master (8219) | Touch of Fifty Winters 13.2 s in, then every 16.9 s; Frozen at 94.9% health, then every 15.7 s |
+
+**Thoth-Amon's Stronghold (3032, 3042)** (`StrongholdKits`)
+
+| boss | casts kept |
+| --- | --- |
+| Arbanus (17206) | Blood Draw 16.0 s in, then every 39.5 s; Unholy Word 33.8 s in, then every 56.4 s; Grim Bane 6.9 s after 49.6% health, once |
+| Hathor-Ka (8234) | Consume as the fight opens, then every 69.9 s; Pestilent Bolt as the fight opens, then every 2.5 s; Miasma 7.6 s in, 4 at a time 2.0 s apart, every 70.3 s; Virulent Spark 33.5 s in, then every 69.3 s |
+| Daimone (10167) | Generic Raid Boss Immunity as the fight opens, once; Fury as the fight opens, once; Stagger 2.9 s in, then every 26.2 s |
+| Ixion (10169) | Brilliance as the fight opens, then every 15.5 s; Generic Raid Boss Immunity 3.0 s in, once; Fury 3.0 s in, once |
+| Kharon (10168) | Generic Raid Boss Immunity as the fight opens, once; Incinerate 2.6 s in, then every 11.2 s; Living Firestorm 29.2 s in, then every 29.4 s |
+| Master Gyas (18114) | Impel 17.9 s in, then every 21.3 s; Generic Raid Boss Immunity as the fight opens, once |
+| Master Gyas (10165) | Impel at 48.4% health, then every 21.9 s; Generic Raid Boss Immunity 0.2 s in, once; Snare Protection 0.2 s in, once; Whirlwind 8.5 s in, then every 14.2 s; Heedless 38.2 s in, then every 44.2 s; Execute 40.8 s in, then every 43.6 s |
+| The Keeper of Artifacts (8237) | Glacier 1.5 s in, then every 27.9 s; Glacier 1.5 s in, then every 27.9 s; Animate Artifact 40.7 s in, then every 47.1 s |
+| Favored of Louhi (8235) | Spiritual Attunement as the fight opens, once; Halo 0.1 s in, then every 27.2 s; Holy Arc 3.1 s in, then every 23.6 s; Smite 5.6 s in, then every 1.8 s |
+| Hollow Knight (17784) | Singing Sword as the fight opens, once; Target 3.0 s in, then 1.5 s after each Demolish and 4.0 s after each Shatter; Demolish after each Target, once he is within 5 of his target; Shatter 1.5 s after every fifth Demolish |
+| Slave of the Ring (17675) | Demonic Sweep as the fight opens, then every 34.4 s; Rage 28.4 s in, then every 23.6 s |
+| Phylactery (10244) | Unholy Retribution as the fight opens, once; Soul Flay as the fight opens, then every 1.5 s |
+| Thoth-Amon (8181) | Generic Raid Boss Immunity plus Taunt as the fight opens, once; Set 0.1 s in, then every 47.2 s; Ethereal Lash 5.0 s after each Set, then every 14.1 s; Sacrilege 7.1 s in, then every 2.0 s. From 74.9% health, in place of those: Begone and Aegis, once; Mark of Acheron 0.1 s later, then every 67.7 s. From 61.0% health, in place of those: Precognition of Doom 11.0 s later, then every 49.2 s; Shadow Surge 3.0 s and 8.0 s after each Precognition; Set from 19.1 s and Sacrilege from 26.1 s, as before, and Ethereal Lash after each Set |
+| Havoc (18135) | Blast Wave as the fight opens, then every 12.0 s |
+
+**The Jade Citadel courtyard (6420)** (`JadeCitadelKits`)
+
+| boss | casts kept |
+| --- | --- |
+| General Sheng (18423) | General Sheng Cooldown as the fight opens, once; Command Aura as the fight opens, once; Aflame as the fight opens, once; Generic Raid Boss Immunity as the fight opens, once; Speedup 30 0.1 s in, once; General Sheng Gain Archer 5.0 s in, then every 1.3 s; Cyclone 22.7 s in, then every 39.1 s; Sky Pierce 30.7 s in, then every 60.8 s; Trailing Strikes 45.9 s in, then every 48.6 s |
+| Bannerman (18431) | Rally 0.1 s in, then every 31.2 s |
+| Yi Qin (18429) | Generic Raid Boss Immunity as the fight opens, once; General Sheng Cooldown Archer as the fight opens, once; Speedup 30 as the fight opens, once; Poison Arrow 13.4 s in, then every 13.4 s; Volley 16.5 s in, then every 21.7 s |
+| Zhu Meng (18427) | Crest 3.0 s in, then every 26.7 s |
+| Dai Gang (18425) | General Sheng Cooldown Pikeman as the fight opens, once; General Sheng Cooldown Monk as the fight opens, once; General Sheng Cooldown Archer 0.1 s in, once; Generic Raid Boss Immunity 0.1 s in, once; Speedup 30 0.1 s in, once |
+| Sergeant (18434) | Generic Raid Boss Immunity as the fight opens, once; Speedup 30 as the fight opens, once |
+| Archer (18430) | Generic Raid Boss Immunity as the fight opens, once; General Sheng Cooldown Archer as the fight opens, once; Speedup 30 as the fight opens, once |
+| Warfist (18428) | Generic Raid Boss Immunity as the fight opens, once; Speedup 30 as the fight opens, once |
+| Pikeman (18426) | Generic Raid Boss Immunity as the fight opens, once; Speedup 30 as the fight opens, once; Dazing Strike 0.1 s in, then every 12.3 s |
+
+**The Palace of Cetriss's stone guardians (3082) and The First Seal (33082)** (`FirstSealKits`)
+
+| boss | casts kept |
+| --- | --- |
+| Brittle Back (22215) | Sand Storm 18.1 s in, then every 27.4 s |
+| Stone Coat (22214) | Stone Spear 30.1 s in, then every 27.2 s |
+| Emerald Leviathan (22693) | The Light Fantastic 25.0 s in, then every 44.1 s; The Color of Magic 17.0 s in, then every 43.8 s; Bioengineering 31.6 s in, then every 22.4 s; Alchemy 70.2 s in, then every 44.8 s |
+| Acid-Hide Yothian (22687) | XX Yothians as the fight opens, then every 60.8 s; Shed Skin 10.8 s in, then every 21.5 s; Acid Breath 32.3 s in, then every 13.3 s |
+| Char-Hide Yothian (22686) | Shed Skin 11.6 s in, then every 22.0 s |
+| The Whisperer (22685) | XX Yothians 2.4 s in, then every 63.4 s; Charge Orbs 12.4 s in, then every 59.0 s; Acid Laced Orb 15.5 s in, then every 63.3 s; Veil of Whispers 25.5 s in, then every 62.0 s; Chaos Laced Orb 33.5 s in, then every 7.6 s |
+| Serpent Man Mind Flayer (22689) | Serpent's Fury as the fight opens, then every 2.6 s; Mind Flay 6.6 s in, once |
+
+**The Iron Tower (2029), the Blessed Caves (3026) and Khemi (3011)** (`IronTowerAndOutdoorKits`)
+
+| boss | casts kept |
+| --- | --- |
+| Vulferam (17486) | Anti-static Bubble 7.3 s in, then every 10.5 s |
+| Roswalda (15799) | Area Attack 1.4 s in, then every 2.5 s |
+| Disciple of Desumo (15791) | Holy Repulse 6.1 s in, once; Holy Vulnerability 3.4 s in, once |
+| Blood Defiler Guardian (20439) | Hatred Unleashed 18.1 s in, then every 51.6 s; Myth of the Defiler 23.4 s in, then every 52.3 s |
+| Black Ring Arch Mage (20430) | Sting of Set as the fight opens, then every 3.0 s |
+| High Priest Thut-Shotan (21902) | Thut-Shotan as the fight opens, once; Aid 3.7 s in, then every 21.0 s; Lightning Storm 13.7 s in, then every 35.3 s |
+
+**A creature's cast hit** carries the caster's level as its magnitude (`StatDamages.CreatureSpell`), and death reason 5
+when it leaves the target at 0 health. Retail's killing hits carry 5 on about 77%, 10 on about 22%, and 3 on three.
+[V0: death reason 10] Its first word is the target's own protection, which the server does not
+model and sends as 0, so that word matches retail only for a target without any. A cast on action 86514 carries flags 8
+where the others carry 24.
+
+**Second forms.** Master Gyas (18114) gives way to 10165 at 49.2% health and Chatha (8218) to 11182 at 59.8%, each on the
+share of health the first left off at (`BossScript.NextForm`). Chatha's comes from one fight. A wipe on the second form
+takes it away and stands the first back on its own spot at full health. That is this server's choice, after what a wipe
+does to the other bosses: no capture shows one on a second form. [V0: second form on a wipe]
+
+**Adds.** Sabazios's serpents come at five spots: Blood Vipers every 2.1 s, Constrictors every 7.1 s, Elapids every
+12.1 s. The Shadow Imp Lord's Shadow Imps come every 3.1 s at one of six spots, Kyllikki's four Spellguards from 62.2 s.
+The Specter of Leviathus appears 4.9 s after Leviathus dies.
+
+**Arrivals at a boss's health** (`BossScript.HealthSpawns`). Each comes once a fight, on the disposition its type states,
+and a wipe takes it away; none is loaded as a placement.
+
+| boss | health | who | captured |
+| --- | --- | --- | --- |
+| Kharon (10168) | 50.1% | Ixion (10169), greeted by Daimone if she is alive in the room | 6 of the 6 fights that got there |
+| Thoth-Amon (8181) | 61.0% | King Conan (17679), no enemy of the players; the Slave of the Ring (17675) 7.0 s later | 8 of the 8 fights that got there |
+
+**Thoth-Amon's floor (3042).** He stands at (162.8, 290.4, 413.4), where every capture of the floor has him, facing the
+way retail stands him up again after a wipe (12 of 12). The lower floor's way up (3032) leads to this map. His fight and
+three others move the floor's doors (`BossScript.Doors`, `WorldObjectService.MoveDoor`). Each move is two records,
+`object_opened` or `object_closed` and then that state's collision mesh, and a door stays as the fight leaves it.
+[V3: ThothAmonRoomTests.ADoorMoves_WithRetailsRecords]
+
+`faolan.sql` has neither his placement, the floor's doors nor that destination yet; `ThothAmonRoomTests` states what the
+rows have to be, and runs once his creature type is in the seed.
+
+| boss | shuts on the pull | opens on a wipe | opens on its death |
+| --- | --- | --- | --- |
+| Favored of Louhi (8235) | `white_hand_door_1` | `white_hand_door_1` | `white_hand_door_1`, `white_hand_door_2` |
+| The Keeper of Artifacts (8237) | `keeper_door_1` | `keeper_door_1` | none |
+| Hollow Knight (17784) | none | `keeper_door_1` | `keeper_door_1`, `keeper_door_2` |
+| Thoth-Amon (8181) | `thoth_door_1` | `thoth_door_1` | `thoth_door_1` |
+
+Both captured Hollow Knight wipes reset the Keeper with him; no capture has him wipe a raid after the Keeper has died.
+`ThothAmonRoomTests` holds his placement, his character record and the doors' records to the captured bytes.
+
+**While he waits** (`CreatureKit.Idle`, `IdleRoutine`), Thoth-Amon casts out of combat. He opens with Generic Raid Boss
+Immunity plus Taunt and a turn to 180 degrees as he appears, with the effect
+`thoth_thothamon_spellweaving_base_idleversion` on him from then until the pull. From 1.0 s later he repeats one 8.0 s
+cycle: Soul Channel (4267507) on himself for 6.0 s, a stop and a turn on the spot 1.0 s after it, and 1.0 s more. The
+turns go 90, 270 and 0 degrees, over and over. The captures hold 2,901 whole channels; in one sighting of 27 he turned to
+180 every time instead. A pull ends the effect and aborts the channel in flight (16 of 17 pulls; the other fell between
+two channels) before his fight begins, and a wipe starts him over from the opener. [V3: ThothAmonIdleTests.ACycle_GoesOutAsRetailSentIt]
+
+The immunity leaves its 4-hour buff on him (`CreatureCastAttack.BuffCentiseconds`, `SelfBuff`), and the pull's ends that
+one and starts a fresh one. [V3: ThothAmonIdleTests.ThePullsImmunity_RenewsHisBuff] Someone arriving part way is sent
+nothing of a channel in flight, only its complete when that comes: his spawn record states himself as his target, the task
+he is on (bound to himself from a begin to the turn after it, then that turn) and the buff with the time it has left.
+[V3: ThothAmonIdleTests.ALateArrival_IsSentHimAsHeStands]
+
+As a life of his begins, before the opener, the record states run and an idle animation at its start, on all 12 captured
+respawns; the 18 later records of him all state walk, and nothing announces the change.
+[V3: ThothAmonRoomTests.HisRespawn_IsRetailsRecord]
+
+Two records follow it: the action he plays (`BccAction` 41413, `CreatureKit.SpawnAction`), the first behaviour of that
+life, then his current health, stamina and mana, on all 12 respawns. The second goes out after any creature's respawn,
+with the values its spawn record gives. [V3: ThothAmonRoomTests.HisRespawn_IsFollowedByRetailsRecords]
+
+**Lines.** Nine of these bosses speak. Their script record has no `Use3DVoice` parameter, on all 15,499 captured lines of
+these raids, where the Chamber's has it (`BossVoice.StockphraseBare`).
+
+| boss | line | when |
+| --- | --- | --- |
+| Arbanus (17206) | 1, 2 | on the pull; by 49.6% health (41.5 to 49.6 in five fights) |
+| Hathor-Ka (8234) | 1, 2 | on the pull; as she dies |
+| Kharon (10168) | 3 | 2.5 s in |
+| Daimone (10167) | 1 | as Ixion arrives |
+| Ixion (10169) | 3 | 4.2 s in |
+| The Keeper of Artifacts (8237) | 2 | on the pull |
+| Hollow Knight (17784) | 1, 3 | on the pull; at 10.1% health |
+| Thoth-Amon (8181) | 15 | on the pull |
+| General Sheng (18423) | 9, 11 | on the pull (13 of 14 fights); as Sky Pierce completes (44 of 46) |
+
+Not scripted, because the captures do not settle it:
+- **Hits**, where a cast hit fewer players than its radius holds. The cast goes out and does no damage: Gyas's Impel and
+  Execute, the Favored of Louhi's Holy Arc, the Hollow Knight's Shatter and Demolish (86 hits for 201 casts), the Phylactery's Soul Flay, Havoc's Blast Wave,
+  General Sheng's Sky Pierce, Zhu Meng's Crest, Roswalda's area attack, the Disciple's Holy Repulse, and Thoth-Amon's
+  Shadow Surge 4285905.
+- **Casts** that neither a clock, the boss's health nor another of its casts places, among them Final Blow, Soul Collect,
+  Bore, Tempest, Frozen Spike, Targetted Strikes, Unnatural Atrophy, and Leviathus's Flame Wave and Test of Faith;
+  Arbanus's later Grim Banes; Thoth-Amon's Raise Corpse (13 to 31 s after Begone) and his second Generic Raid Boss
+  Immunity (191 to 227 s after it); and the Hollow Knight's Human Prey, which comes 1.0 s after Shatter as one of two
+  spells.
+- **Unleash the Ring** (4256386), 2.0 s after King Conan arrives: its record names no target, and no complete was captured.
+- **Uneven rounds.** Six of the Hollow Knight's 42 Shatters came after fewer than five Demolishes, and 44 of his 205
+  Targets switched player; ours shatters after every fifth and keeps its target.
+- **Lines** whose moment varies: Hathor-Ka's 3 (on 8 of 16 Virulent Sparks), Thoth-Amon's 14 and
+  17, General Sheng's 2, 3, 4, 5 and 8, the Whisperer's (22685) 1 and 2, and the Favored of Louhi's, who opens on 2 in
+  four fights and on 1 in the fifth.
+- **Adds** with no fixed spot or start: Kyllikki's Minions, Yakhmar's Wyrmlings, the Living Firestorms, the Singing Swords,
+  the Cambions, the Harbingers, Excorant's Gargoyles, General Sheng's Pikemen and Warfists, and Thoth-Amon's Obliterator,
+  Overlord, Havoc and Acheronian Souls.
+- **King Conan's door** (`thoth_conan_door`), which opens about 1 s after he arrives and shuts 5.8 s later, stays shut.
+- **Aborts** that carry a reason code. [V0: cast abort reasons] The Incinerate, Mark of Acheron and Holy
+  Vulnerability aborts were captured in that form only, so theirs are not held to a record.
+- **Whole bosses** with no complete fight captured from the pull: Nadjen (22368) and Kothar-Wa (9672).
+
+Nothing spawns Havoc (18135), the Mind Flayer (22689), Excorant's Gargoyle (11181) or General Sheng's Pikeman, Warfist
+and Archer (18426, 18428, 18430) yet: they have a kit but no placement in the game data. 41 of the 51 types
+above have no row in `faolan.sql`, and a kit does nothing until its creature stands somewhere; `RaidSeed` skips the checks
+that need such a row until it is there.
+
 ## World boss: the Black Dragon
 
 The Black Dragon (type 21508, level 80, 20,125,000 health) is the world boss of the Tarantia Noble District (map 2010),
@@ -448,6 +646,7 @@ item rows are stubs with no name or quality, and the relic has none, so the boxe
 ## Gates
 
 `RaidBossTests` pins the bosses' line record, waves, openers, wipe, death spawn and area targeting.
+`RaidEncounterCaptureTests` holds the remaining raids to their captured records.
 `RaidCodecTests` pins each raid body against the captured team bytes it is made of, plus round-trips for `cMatch`
 and the three c2s shapes with no team twin. `RaidServiceTests` pins the state machine — including that a real
 raid's `cMatch` round-trips through its own codec, which is what would catch a list frame or a field width going

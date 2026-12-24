@@ -93,7 +93,8 @@ pair the NPC-hits-player path in `WorldSimulation` sends — and the attacker ge
 A PvP death is not a second death sequence: the release screen, the buff strip and the death penalty are
 the world tick's `TickPlayerDeaths`, which fires off empty vitals whatever emptied them, so a PvP kill takes
 exactly the route a mob kill, a fall or lava does. What the PvP path owns is the scoreboard — the career pair
-the login snapshot carries as stats `0x290` / `0x292` (`Character.PvpKills` / `PvpDeaths`, persisted per kill),
+`0x290` / `0x292` (`Character.PvpKills` / `PvpDeaths`) with its seasonal twins `0x566` / `0x567`, pushed live and
+persisted per kill by `PvpKillService` along with the day's kill counter ([daily-challenges.md](daily-challenges.md)),
 and the match's own kill credit, which is what can end the match on its score limit.
 
 **Open-world PvP follows the realm type and the playfield's ruleset** (`PvpZoneRules`). On a PvP realm (`PvP`,

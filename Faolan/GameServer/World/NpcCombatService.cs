@@ -5,8 +5,10 @@ using System.Threading.Tasks;
 using Faolan.Core;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
 using Faolan.GameServer.Combat;
+using Faolan.GameServer.Wire;
 using Microsoft.Extensions.Logging;
 
 namespace Faolan.GameServer.World
@@ -173,6 +175,76 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     A creature's swing at a player's pet: the swing and the hit for every player who has them streamed, and the
+		///     pet's death when the hit empties it.
+		/// </summary>
+		/// <remarks>
+		///     Retail's creatures do strike pets: 1,015 captured spell hits and 46 swings land on one, and 1,030 pets die.
+		///     The damage is the NPC curve against the pet's level, as a pet's own swing is (<see cref="ApplyPetAttack" />).
+		///     A caster's single spell (<see cref="ApplyNpcCast" />) is a plain swing here, since its debuff is tracked on
+		///     players only; a kit's casts land on a pet as they do on a player.
+		/// </remarks>
+		public async Task ApplyNpcAttackOnPet(WorldEntity npc, WorldEntity pet, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.BeingExecuted || npc.IsDead || pet.Vitals is not { IsDead: false } vitals)
+				return;
+
+			var damage = CombatResolver.ResolveNpcAttackDamage(npc.Level, PetLevel(pet, nearby), npc.RangedAttacker);
+			var direction = CombatShieldRose.RollSwingDirection(Random.Shared);
+			var counter = ++npc.AttackSwingCounter;
+			foreach (var viewer in nearby)
+				if (viewer.Client is { } client && viewer.Knowledge.Known.Contains(npc.Handle))
+					await _output.SendPetAttackAnimation(client, npc.Handle, pet.Handle, damage, counter, direction, npc.RangedAttacker ? NpcSwing.Ranged : npc.Swing);
+
+			pet.LastCombatAt = DateTimeOffset.UtcNow;
+			vitals.ApplyHealthDelta(-(int)damage);
+			foreach (var viewer in nearby)
+			{
+				if (viewer.Client is not { } client || !viewer.Knowledge.Known.Contains(pet.Handle))
+					continue;
+
+				await _output.SendDamageNumber(client, pet.Handle, npc.Handle, damage);
+				await GameWire.SendStatUpdate(client, vitals.ToCurrentsBlock(), pet.Handle);
+			}
+
+			if (vitals.IsDead)
+				await KillCreature(pet, npc, nearby);
+		}
+
+		// A pet with no level of its own takes its owner's.
+		private static uint PetLevel(WorldEntity pet, IReadOnlyList<WorldEntity> nearby)
+		{
+			return pet.Level > 0
+				? pet.Level
+				: Math.Max(1, OwnerOf(pet, nearby)?.Level ?? 1);
+		}
+
+		private static WorldEntity? OwnerOf(WorldEntity pet, IReadOnlyList<WorldEntity> nearby)
+		{
+			return pet.OwnerHandle is { } owner ? nearby.FirstOrDefault(p => p.IsPlayer && p.Handle == owner) : null;
+		}
+
+		/// <summary>
+		///     A creature dying to another creature. No player killed it, so it gives no experience and drops no bag, and its
+		///     corpse fades as any other.
+		/// </summary>
+		/// <remarks>
+		///     A pet's owner is first told it is no longer theirs, which takes it off the pet bar: 67 of 96 captured deaths
+		///     of the capturing player's own pet carry the <c>PetIIR</c> remove, mostly within four frames before the death.
+		/// </remarks>
+		private async Task KillCreature(WorldEntity victim, WorldEntity killer, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (OwnerOf(victim, nearby) is { Client: { } ownerClient } owner)
+				await WorldIir.Send(ownerClient, PetCodec.Build(PetBindings.Remove(owner.Handle, victim.Handle)));
+
+			victim.DropsNoLoot = true;
+			victim.MarkDead();
+			await _buffTicks.EndBuffsOnDeath(victim);
+			await _output.BroadcastNpcDeath(victim);
+			_logger.LogInformation("Combat: {Victim} 0x{Handle:X8} was killed by {Killer}.", victim.Name, victim.Handle, killer.Name);
+		}
+
+		/// <summary>
 		///     Retail throws a rider off their mount under fire: a mounted player who soaks enough damage gets the ride
 		///     buff's end-twin without pressing anything.
 		/// </summary>
@@ -244,6 +316,15 @@ namespace Faolan.GameServer.World
 			var cast = landed.Cast;
 			await SendCastPhase(npc, target, nearby, landed, NpcCastPhase.Complete);
 
+			if (cast.BuffCentiseconds > 0)
+			{
+				var replaces = npc.SelfBuff != null;
+				npc.SelfBuff = new SelfBuff(cast.SpellBaseId, cast.BuffCentiseconds, ServerUptimeClock.Milliseconds);
+				foreach (var record in SelfBuffRecords(npc, npc.SelfBuff, replaces))
+					await SendToViewers(npc, nearby, record);
+				await SendToViewers(npc, nearby, IdleRoutineRecords.ManaRecord(npc));
+			}
+
 			if (cast.Execution is { } finisher)
 			{
 				await MarkForExecution(npc, target, cast, finisher, nearby);
@@ -252,6 +333,20 @@ namespace Faolan.GameServer.World
 
 			foreach (var victim in Victims(npc, target, nearby, cast).ToList())
 				await LandCastHit(npc, victim, cast, nearby);
+		}
+
+		/// <summary>
+		///     One of the casts a creature makes at every player at once (<see cref="CreatureCastAttack.EachPlayer" />): its
+		///     begin, its complete and its hit, before the next player's.
+		/// </summary>
+		public async Task CastAtOnce(WorldEntity npc, WorldEntity target, PendingCast cast, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.IsDead)
+				return;
+
+			await SendCastPhase(npc, target, nearby, cast, NpcCastPhase.Begin);
+			await SendCastPhase(npc, target, nearby, cast, NpcCastPhase.Complete);
+			await LandCastHit(npc, target, cast.Cast, nearby);
 		}
 
 		/// <summary>
@@ -318,11 +413,7 @@ namespace Faolan.GameServer.World
 			}
 			else
 			{
-				victim.DropsNoLoot = true;
-				victim.MarkDead();
-				await _buffTicks.EndBuffsOnDeath(victim);
-				await _output.BroadcastNpcDeath(victim);
-				_logger.LogInformation("Combat: {Victim} 0x{Handle:X8} was executed by {Npc}.", victim.Name, victim.Handle, npc.Name);
+				await KillCreature(victim, npc, nearby);
 			}
 
 			// A target that weakened between a step swing and its strike dies to a plain hit: the Fatality belongs to the
@@ -381,6 +472,16 @@ namespace Faolan.GameServer.World
 				MagicBuffDataCodec.Build(MagicBuffDatas.Apply(finisher.FatalitySpellId, finisher.FatalityCentiseconds, expiryStamp, level, casterIsPlayer: false))));
 		}
 
+		/// <summary>
+		///     A creature's own buff going on: the end of the one it <paramref name="replaces" />, as retail sends when the
+		///     pull renews an immunity still running, then the apply. [V3: ThothAmonIdleTests.ThePullsImmunity_RenewsHisBuff]
+		/// </summary>
+		internal static IReadOnlyList<byte[]> SelfBuffRecords(WorldEntity npc, SelfBuff buff, bool replaces)
+		{
+			var apply = buff.ApplyRecord(npc.Handle, npc.Level);
+			return replaces ? [BuffEndRecord(npc.Handle, npc.Handle, buff.SpellBaseId), apply] : [apply];
+		}
+
 		/// <summary>The end of <paramref name="spellBaseId" />'s buff on <paramref name="applyTo" />, naming its caster.</summary>
 		internal static byte[] BuffEndRecord(uint applyTo, uint applyFrom, uint spellBaseId)
 		{
@@ -414,6 +515,16 @@ namespace Faolan.GameServer.World
 			}
 		}
 
+		/// <summary>One step of a creature's idle routine (<see cref="CreatureKit.Idle" />), to every player who can see it.</summary>
+		public static async Task SendIdleStep(WorldEntity npc, IdleStep step, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.Kit?.Idle is not { } routine)
+				return;
+
+			foreach (var record in IdleRoutineRecords.For(npc, routine, step, GameActionInstanceId.Next))
+				await SendToViewers(npc, nearby, record);
+		}
+
 		/// <summary>
 		///     A creature's aura landing (<see cref="CreatureKit.Aura" />): its health record on every living player within
 		///     the aura's radius, with no cast record.
@@ -438,37 +549,34 @@ namespace Faolan.GameServer.World
 			if (cast.Area <= 0)
 				return roundCaster ? [] : [target];
 
-			// Players, and the performers of the ritual that brought this creature in: the Black Dragon's flames kill
-			// the Dragon Cultists round it and touch no other creature, the pets and guards beside them included.
+			// Players and their pets, and the performers of the ritual that brought this creature in: 658 of the 913
+			// captured hits on a pet landed on others too. The Black Dragon's flames kill the Dragon Cultists round it and
+			// touch no other creature, the pets and guards beside them included, so a world boss is handed no pets
+			// (WorldSimulation.CastVictimsInReach).
 			var centre = cast.AreaCenter ?? (roundCaster ? npc.Position : target.Position);
-			return nearby.Where(p => (p.IsPlayer || p.RitualFor == npc.Handle) && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, centre) <= cast.Area);
+			return nearby.Where(p => (p.IsPlayer || p.IsCombatPet || p.RitualFor == npc.Handle) && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, centre) <= cast.Area);
 		}
 
 		/// <summary>
 		///     A landed cast's hit on a creature: the health it takes, to every player who can see it, and its death when the
-		///     hit empties it. No player killed it, so it gives no experience and drops no bag, and its corpse fades as
-		///     any other. The captured cultists take no other record for a hit [V2: the Tarantia world boss capture, frame 46762].
+		///     hit empties it (<see cref="KillCreature" />). A cast with no damage of its own deals a pet what a swing would,
+		///     and any other creature nothing. The captured cultists take no other record for a hit [V2: the Tarantia world boss capture, frame 46762].
 		/// </summary>
 		private async Task LandCastHitOnNpc(WorldEntity npc, WorldEntity victim, CreatureCastAttack cast, IReadOnlyList<WorldEntity> nearby)
 		{
-			if (victim.Vitals is not { IsDead: false } vitals || cast.Damage is not ({ } damage and > 0))
+			var damage = cast.Damage ?? (victim.IsCombatPet ? (int)CombatResolver.ResolveNpcAttackDamage(npc.Level, PetLevel(victim, nearby)) : 0);
+			if (victim.Vitals is not { IsDead: false } vitals || damage <= 0)
 				return;
 
 			vitals.ApplyHealthDelta(-damage);
 			foreach (var viewer in nearby)
 			{
 				if (viewer.Client is { } client && viewer.Knowledge.Known.Contains(victim.Handle))
-					await _output.SendStatDamage(client, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId);
+					await _output.SendCreatureSpellDamage(client, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId, npc.Level);
 			}
 
-			if (!vitals.IsDead)
-				return;
-
-			victim.DropsNoLoot = true;
-			victim.MarkDead();
-			await _buffTicks.EndBuffsOnDeath(victim);
-			await _output.BroadcastNpcDeath(victim);
-			_logger.LogInformation("Combat: {Npc} 0x{Handle:X8} was killed by {Caster}'s cast attack.", victim.Name, victim.Handle, npc.Name);
+			if (vitals.IsDead)
+				await KillCreature(victim, npc, nearby);
 		}
 
 		// One phase of a cast to everyone who can see the caster, and to the player it is aimed at whatever they know.
@@ -510,7 +618,7 @@ namespace Faolan.GameServer.World
 			victim.LastAttackerHandle = npc.Handle;
 			victim.LastCombatAt = DateTimeOffset.UtcNow;
 			vitals.ApplyHealthDelta(-damage);
-			await _output.SendStatDamage(client!, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId);
+			await _output.SendCreatureSpellDamage(client!, victim.Handle, vitals.Health, -damage, (uint)cast.School, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId, npc.Level);
 			await _output.PushVitals(client!, vitals);
 			await ThrowFromMountIfBattered(victim, damage);
 
@@ -589,7 +697,7 @@ namespace Faolan.GameServer.World
 			await _output.SendDamageNumber(client!, target.Handle, npc.Handle, (uint)damage); // the floating hit number
 			// The same pool move the melee swing sends; see the note there. A cast lands on the player's own handle
 			// too, and states the cast's own spell, because a health record names a real ability as retail's does.
-			await _output.SendStatDamage(client!, target.Handle, vitals.Health, -damage, (uint)DamageSchool.Generic, npc.Handle, spell.SpellId >> 8);
+			await _output.SendCreatureSpellDamage(client!, target.Handle, vitals.Health, -damage, (uint)DamageSchool.Generic, npc.Handle, spell.SpellId >> 8, npc.Level);
 			await _output.PushVitals(client!, vitals);
 			await ThrowFromMountIfBattered(target, damage);
 

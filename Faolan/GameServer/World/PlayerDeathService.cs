@@ -45,16 +45,25 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		private const float RespawnDiscoveryRange = 30f;
 
+		/// <summary>
+		///     How long a pet stays in the world after its owner's death released it: 369 of 500 captured ones quit 13 s
+		///     after the death record.
+		/// </summary>
+		internal const int ReleasedPetSeconds = 13;
+
 		private readonly ICharacterRepository _characters;
 		private readonly IWorldRepository _worldData;
 		private readonly ILogger _logger;
 		private readonly PlayerRegistry _players;
 		private readonly WorldState _world;
 
+		private readonly PvpKillService? _pvpKills;
+
 		private IWorldOutbound _output = null!;
 
-		public PlayerDeathService(WorldState world, PlayerRegistry players, ICharacterRepository characters, IWorldRepository worldData, ILogger logger)
+		public PlayerDeathService(WorldState world, PlayerRegistry players, ICharacterRepository characters, IWorldRepository worldData, ILogger logger, PvpKillService? pvpKills = null)
 		{
+			_pvpKills = pvpKills;
 			_world = world;
 			_players = players;
 			_characters = characters;
@@ -486,12 +495,36 @@ namespace Faolan.GameServer.World
 			await _output.SendShieldOfTheRisen(client); // the same respawn protection as a chosen spot
 		}
 
+		/// <summary>
+		///     Ends the bond with every pet <paramref name="owner" /> has out and starts its last seconds in the world.
+		/// </summary>
+		/// <returns>The released pets' handles.</returns>
+		internal IReadOnlyList<uint> ReleasePets(WorldEntity owner)
+		{
+			var leaves = DateTimeOffset.UtcNow.AddSeconds(ReleasedPetSeconds);
+			var released = new List<uint>();
+			foreach (var pet in _world.ZoneForEntity(owner).Entities.Where(e => !e.IsPlayer && e.OwnerHandle == owner.Handle && e is { IsDead: false, PetReleased: false }))
+			{
+				pet.PetReleased = true;
+				pet.PetHoldFire = true;
+				pet.PetPointCost = 0;
+				if (pet.DespawnAt == null || pet.DespawnAt > leaves)
+					pet.DespawnAt = leaves;
+				released.Add(pet.Handle);
+			}
+
+			return released;
+		}
+
 		private async Task SendDeathScreen(INetworkClient client, Character character, WorldEntity playerEntity, Vector3 deathPosition, bool showToViewers)
 		{
-			// Everyone else sees the death whatever the release screen does, so this goes ahead of the map's
-			// respawn-point check below.
+			// The pets go, and everyone else sees the death, whatever the release screen does, so this goes ahead of the
+			// map's respawn-point check below.
+			var releasedPets = ReleasePets(playerEntity);
+			foreach (var pet in releasedPets)
+				await _output.SendPetRemoval(client, pet);
 			if (showToViewers)
-				await _output.RelayDeathToViewers(client, character.Id, deathPosition, ResolveKiller(playerEntity, deathPosition, character.Id));
+				await _output.RelayDeathToViewers(client, character.Id, deathPosition, ResolveKiller(playerEntity, deathPosition, character.Id), releasedPets);
 
 			var points = await GetRespawnPointsCached(character.MapId);
 			if (points.Length == 0)
@@ -595,11 +628,15 @@ namespace Faolan.GameServer.World
 					var diedNow = !character.IsDead;
 					character.IsDead = true;
 					// The NPC death counter, which is what the character sheet shows. A death to a player is counted on
-					// the PvP pair instead (PvpDeaths, sent as 0x292), by CombatService when the killing blow lands.
+					// the PvP pair instead (PvpDeaths, sent as 0x292), by PvpKillService.
 					if (!KilledByPlayer(pair.Value))
 						character.NpcDeaths++;
 					await _characters.SaveCharacterDeadState(character.Id, true);
 					await _characters.SetCharacterNpcKillCounts(character.Id, character.NpcKills, character.NpcDeaths);
+					// A death a player's swing or spell did not finish (that one is already credited): a bleed, or a
+					// creature landing the last blow on someone a player had just hurt.
+					if (_pvpKills != null)
+						await _pvpKills.Credit(client, pair.Value, KilledByPlayer(pair.Value));
 					await SendDeathScreen(client, character, pair.Value, pair.Value.Position, diedNow);
 				}
 			}

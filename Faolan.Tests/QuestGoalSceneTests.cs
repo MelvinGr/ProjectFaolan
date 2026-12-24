@@ -77,6 +77,53 @@ namespace Faolan.Tests
 				"a36d3b740000c3500131b54f00000000260805100218002211507265616368657243726f7764496e69742a00320908d0860310cfeac609"], records.Select(Hex));
 		}
 
+		// The altar goal is a use of the altar holding the Lotus: a reach would complete as the player walks up, before
+		// the Lotus is used and without the scene.
+		[Fact]
+		public async Task TheBlessedCavesAltarGoal_IsAUseOfTheAltar()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var goal = await db.QuestGoalDefinitions.AsNoTracking().SingleAsync(g => g.QuestDefinitionId == 13666 && g.GoalId == 5997, TestContext.Current.CancellationToken);
+			Assert.Equal(QuestGoalType.UseWorldObject, goal.GoalType);
+			Assert.Equal(731190u, goal.QuestItemId);
+			Assert.Equal("Murder Weapon", (await db.WorldObjects.AsNoTracking().SingleAsync(o => o.Id == goal.TargetWorldObjectId, TestContext.Current.CancellationToken)).Name);
+		}
+
+		// Thut-Shotan's goal is a talk with him that waits for "I will not submit to this!" (36831), the one answer of his
+		// that grants the successor: a reach of its marker would complete outside the tavern, without the knockout.
+		[Fact]
+		public async Task ThutShotansGoal_WaitsForTheAnswerThatGrantsTheSuccessor()
+		{
+			const uint thutShotan = 21903;
+			var ct = TestContext.Current.CancellationToken;
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var quest = await db.QuestDefinitions.AsNoTracking().Include(q => q.Goals).SingleAsync(q => q.QuestId == 19439, ct);
+			var goal = Assert.Single(quest.Goals);
+			Assert.Equal(14166u, goal.GoalId);
+			Assert.Equal(QuestGoalType.TalkToNpc, goal.GoalType);
+			Assert.Equal(thutShotan, goal.TargetTemplateId);
+			Assert.Equal(19440u, quest.NextQuestId);
+
+			var grant = await db.ConversationEdges.AsNoTracking().Include(e => e.From).SingleAsync(e => e.GrantQuestId == 19440, ct);
+			Assert.Equal(36831u, grant.OptionId);
+			Assert.Equal(thutShotan, grant.From!.NpcTemplateId);
+		}
+
+		// Every scene's goal is a goal of its quest in the shipped seed, and the NPC that raises its event exists.
+		[Fact]
+		public async Task EverySceneNamesARealGoalAndNpc()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			foreach (var scene in QuestGoalSceneCatalog.Scenes)
+			{
+				Assert.True(await db.QuestGoalDefinitions.AnyAsync(g => g.QuestDefinitionId == scene.QuestId && g.GoalId == scene.GoalId, TestContext.Current.CancellationToken),
+					$"{scene.Name}: quest {scene.QuestId} has no goal {scene.GoalId}");
+				if (scene.Event is { } ev)
+					Assert.True(await db.NpcTemplates.AnyAsync(t => t.TemplateId == ev.NpcTemplateId, TestContext.Current.CancellationToken), $"{scene.Name}: no NPC {ev.NpcTemplateId}");
+			}
+		}
+
 		// The slave's decapitation, a Halloween capture: the spot, the camera script's start (56163) and stop (56661).
 		[Fact]
 		public void TheDecapitationScript_IsRetailsBodies()
@@ -141,6 +188,23 @@ namespace Faolan.Tests
 			Assert.Empty(QuestGoalSceneCatalog.AtSpot(3027, new System.Numerics.Vector3(53.76f, 10.75f, 66.27f)));
 			Assert.Empty(QuestGoalSceneCatalog.AtSpot(3026, new System.Numerics.Vector3(54.57f, 10.74f, 73.02f)));
 			Assert.Null(QuestGoalSceneCatalog.For(19443, 14171));
+		}
+
+		// The trap and the slave the scene acts on are in the shipped seed, the slave within reach of the spot.
+		[Fact]
+		public async Task TheDecapitationsTrapAndSlave_AreInTheSeed()
+		{
+			var scene = Decapitation;
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var effect = scene.Beats.Select(b => b.Action).OfType<SceneObjectEffect>().Single();
+			var trap = await db.WorldObjects.AsNoTracking().SingleAsync(o => o.Id == effect.WorldObjectId, TestContext.Current.CancellationToken);
+			Assert.Equal(("XX Coin", scene.Spot!.MapId), (trap.Name, trap.MapId));
+
+			var spot = scene.Spot.Trigger.Center;
+			var slaves = await db.NpcSpawns.AsNoTracking().Where(s => s.MapId == scene.Spot.MapId && s.NpcTemplateId == scene.Victim)
+				.ToListAsync(TestContext.Current.CancellationToken);
+			Assert.Contains(slaves, s => new System.Numerics.Vector3(s.PositionX, s.PositionY, s.PositionZ) is var at &&
+			                             (at - spot).Length() <= QuestGoalSceneService.VictimRange);
 		}
 
 		// The slave's corpse leaves no bag, as retail's left none: the corpse sequence skips the drop and keeps the fade

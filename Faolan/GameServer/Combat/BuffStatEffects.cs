@@ -344,7 +344,7 @@ namespace Faolan.GameServer.Combat
 		/// </remarks>
 		public static bool Models(CharacterStatId stat)
 		{
-			return HonoredStats.ContainsKey(stat);
+			return HonoredStats.ContainsKey(stat) || stat == CharacterStatId.HateModifier;
 		}
 
 		/// <summary>
@@ -379,6 +379,10 @@ namespace Faolan.GameServer.Combat
 			var isPercent = row.EffectKind == PercentKind;
 			if (!isPercent && !FlatKinds.Contains(row.EffectKind) && !OverrideKinds.Contains(row.EffectKind))
 				return Gate.UnhandledKind;
+
+			// The hate modifier is applied as a flat amount only, and outside HonoredStats: see Recompute.
+			if (row.StatId == CharacterStatId.HateModifier && FlatKinds.Contains(row.EffectKind))
+				return Gate.Flat;
 
 			// The stat gate is the same for both kinds: a percentage of a stat whose scale we have not verified is
 			// no more usable than a flat amount of it.
@@ -500,6 +504,10 @@ namespace Faolan.GameServer.Combat
 				SumDerived(catalog.DerivedBySpellBase, buffId >> 8, level);
 			}
 
+			// Set here rather than by an HonoredStats entry: it may be negative, which Buffed does not allow, and it is
+			// never reported for sending.
+			entity.HateModifier = entity.GearBonuses.GetValueOrDefault(CharacterStatId.HateModifier) + flat.GetValueOrDefault(CharacterStatId.HateModifier);
+
 			// The attributes are resolved and pushed into the entity before the loop below, because the three max pools
 			// scale off them - `class base + sum(weight x attribute) + class row + flat bonuses`. A +10 Constitution
 			// buff is worth +80 max health on an Assassin, and SetMaxFromBonus re-applies the flat term on top of the
@@ -618,7 +626,9 @@ namespace Faolan.GameServer.Combat
 					// A delta that states conditions applies only when they hold. The carrier is both subject and
 					// target here - a live buff's stat contribution is read off the entity wearing it, and the entity
 					// that cast it is long gone by the time this recomputes.
-					if (delta.Criteria is { } conditions && !CriteriaEvaluator.Permits(conditions, StatOf, StatOf, out _))
+					if (delta.Criteria is { } conditions && !(delta.Stat == CharacterStatId.HateModifier
+						    ? HatePermits(conditions)
+						    : CriteriaEvaluator.Permits(conditions, StatOf, StatOf, out _)))
 						continue;
 
 					var value = delta.At(level);
@@ -632,6 +642,15 @@ namespace Faolan.GameServer.Combat
 					if (!overrides.TryGetValue(delta.Stat, out var already) || Math.Abs(value) > Math.Abs(already))
 						overrides[delta.Stat] = value;
 				}
+			}
+
+			// A buff states its hate modifier once per rank of a feat (Skulk's -5/-8/-12), so the feats have to be read or
+			// every rank adds up. A condition that cannot be read leaves the amount out: The Fortifying Standard states +4
+			// under one and -3 under its opposite.
+			bool HatePermits(IReadOnlyList<ItemTemplateStatModifiers.Criterion> conditions)
+			{
+				return CriteriaEvaluator.Permits(conditions, StatOf, StatOf, out var unread, spell => entity.ActiveBuffs.Keys.Any(id => id >> 8 == spell), entity.TrainedFeats.Contains)
+				       && unread == 0;
 			}
 
 			// The carrier's own sheet, as the evaluator wants it: the live buffed value where one exists, with level

@@ -37,7 +37,7 @@ namespace Faolan.Tests.Support
 			var world = new WorldState(terrain);
 			var players = new PlayerRegistry();
 			var deaths = new PlayerDeathService(world, players, database!, database!, log);
-			var buffTicks = new BuffTickService(world, players, database!, spellAreas!, log);
+			var buffTicks = new BuffTickService(world, players, database!, spellAreas!, new SpellThreatService(database!, log), log);
 
 			return new WorldParts(new WorldSimulation(database!, database!, agents!, log, world, players, deaths, buffTicks, new NpcCombatService(buffTicks, log), terrain),
 				deaths, buffTicks, world, players);

@@ -80,6 +80,9 @@ namespace Faolan.Tests
 				Assert.All(names, n => Assert.Contains(n, expectedName.Split('|')));
 		}
 
+		/// <summary>The type 9 templates retail spawns without a profession name.</summary>
+		private static readonly uint[] UnlabelledGuards = [22326, 22341, 22356, 22363];
+
 		// Every template of a named profession must carry a `ProfessionName`. This is the precondition that makes
 		// naming a member from the client's string honest, and it is not a formality - it has caught a real over-claim.
 		//
@@ -92,6 +95,12 @@ namespace Faolan.Tests
 		// id 28 - and both resolve to the same LDB[253] string "Guard", so the client duplicates that entry. Distinct
 		// ids are therefore not evidence of distinct professions, and the strings themselves cannot be checked here
 		// (the suite runs without the RDB, by design). `--report professions` is where the strings are read.
+		//
+		// `Guard` is claimed for all but four of its templates. Retail sends the Tarantia night districts' Black Dragon
+		// guards (`UnlabelledGuards`) as type 9 with no `profession_name`: npc_stats field 11 is absent from every
+		// captured SimpleCharFullUpdate of theirs (16, 1, 25 and 1 sightings), while their captain, 22327, carries 28 on
+		// all 8 sightings. The name rests on the labelled ones, which all say "Guard". The four must stay null, because the
+		// client copies the field into a stat, and any other unlabelled guard still fails here.
 		[Theory]
 		[InlineData(NpcProfession.Auctioneer)]
 		[InlineData(NpcProfession.WayfarerOfAsura)]
@@ -110,7 +119,10 @@ namespace Faolan.Tests
 				.ToListAsync(TestContext.Current.CancellationToken);
 
 			Assert.NotEmpty(cores);
-			var unlabelled = cores.Where(c => c.ProfessionName == null).Select(c => c.NpcTemplateId).ToList();
+			var sentWithoutLabel = profession == NpcProfession.Guard ? UnlabelledGuards : [];
+			Assert.All(cores.Where(c => sentWithoutLabel.Contains(c.NpcTemplateId)), c => Assert.Null(c.ProfessionName));
+
+			var unlabelled = cores.Where(c => c.ProfessionName == null).Select(c => c.NpcTemplateId).Except(sentWithoutLabel).ToList();
 			Assert.True(unlabelled.Count == 0,
 				$"{profession} is named from the client's profession string, but {unlabelled.Count} of its {cores.Count} template(s) carry none: "
 				+ $"{string.Join(", ", unlabelled.Take(8))}");

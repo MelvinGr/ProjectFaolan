@@ -237,6 +237,25 @@ namespace Faolan.Core.Rdb
 		/// </summary>
 		public const uint ConeFormula = 53259;
 
+		// What a spell does to its target's threat list. The amounts are threat in the wire's hundredths on HateValueAdd,
+		// a percentage on HateModify.
+		public const uint HateValueAdd = 53100;
+		public const uint HateModify = 53102;
+		public const uint HatelistStepUp = 53103;
+		public const uint HatelistStepDown = 53104;
+		public const uint HatelistStepToTop = 53107;
+		public const uint AddComboHate = 53191;
+		public const uint OverrideMostHatedTarget = 53252;
+
+		public const int KeyHateAdd = 239;
+		public const int KeyHateType = 240; // which kind of threat; -1 is every kind
+		public const int KeyHateModify = 241;
+		public const int KeyComboHateAmount = 111;
+
+		/// <summary>The threat elements spells carry. AddHateToPets, on one spell, and HateSetAdd, on none, are left out.</summary>
+		public static readonly HashSet<uint> HateKinds =
+			[HateValueAdd, HateModify, HatelistStepUp, HatelistStepDown, HatelistStepToTop, AddComboHate, OverrideMostHatedTarget];
+
 		/// <summary>
 		///     The kinds whose <see cref="KeyRadius" /> is a spell's area of effect - the elements that select the
 		///     targets an area spell lands on, and so the one place the client states an AoE's blast radius. Every one

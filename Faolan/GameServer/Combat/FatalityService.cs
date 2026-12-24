@@ -1,3 +1,4 @@
+using Faolan.GameServer.Progression;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -77,8 +78,13 @@ namespace Faolan.GameServer.Combat
 		///     Where the fatality groups are read from, once, on the first killing finisher. Null leaves melee
 		///     executions off (<see cref="ChooseMelee" /> always answers null), which the burst-only tests rely on.
 		/// </param>
-		public FatalityService(ILogger logger, ISpellEffectOutbound outbound, SpellEffectService spellEffects, ICatalogRepository? catalog = null)
+		// The day's fatality counter. Null where a host does not supply it: then a fatality moves no counter.
+		private readonly DailyChallengeService? _dailies;
+
+		public FatalityService(ILogger logger, ISpellEffectOutbound outbound, SpellEffectService spellEffects, ICatalogRepository? catalog = null,
+			DailyChallengeService? dailies = null)
 		{
+			_dailies = dailies;
 			_logger = logger;
 			_outbound = outbound;
 			_spellEffects = spellEffects;
@@ -176,6 +182,10 @@ namespace Faolan.GameServer.Combat
 			// the Frozen Hatred proc. Applied wholesale, the other four edges would be in all 36; they are in none.
 			await _outbound.ApplySelfBuff(killer, FatalityBuffA << 8, walkChain: false);
 			await _outbound.ApplySelfBuff(killer, FatalityBuffB << 8, walkChain: false);
+
+			// Retail ticks the day's fatality counter right behind the pair: every one of the 556 captured ticks has them.
+			if (_dailies != null)
+				await _dailies.RecordFatality(killer, killer.Session.Character.Id, DateTimeOffset.UtcNow);
 
 			// Whatever the killer is carrying that procs on a fatality rides the same burst in the capture (frame 1267:
 			// both Fatality ids then Frozen Hatred's 3666099, in one frame).

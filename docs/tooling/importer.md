@@ -775,9 +775,9 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   how many quests fail exactly one arm — is **zero** on every row: the capture-only inputs (the summary's per-string
   LDB key, the `Quest_c` record's `Level` word, every goal's wire KIND tag) are all known for the SAME 114 quests,
   because one captured journal carries all three at once, so no arm can be relaxed to widen coverage. DB-only.
-- **`daily-kills`** — what stats 1000069 / 1000070 count. **1000070 is a witnessed-NPC-death counter with a hard clamp
-  at 20**: where deaths stay under 20 its increments equal them exactly (7 of 15 captures), and four captures with
-  29 / 34 / 37 / 39 deaths all stop dead on 20. **1000069 is the daily FATALITY count** — 49 of 49 of its bumps pair
+- **`daily-kills`** — what stats 1000069 / 1000070 count. **1000070 counts the kills that pay experience, up
+  to 20**, plus the PvP kills credited to the player, which run past it (the report pairs NPC deaths only; the full
+  measurement is in `docs/subsystems/daily-challenges.md`). **1000069 is the daily FATALITY count** — 49 of 49 of its bumps pair
   with the Fatality self-buffs on the player, both ways — and it does NOT clamp at its stated cap of 5. The client
   builds a global tweak accessor for `DailyPvPKillsCap` inside its PvP-XP economy initializers and none for
   `DailyPvEKillsCap`; nothing reads that global but its ctor and its atexit.

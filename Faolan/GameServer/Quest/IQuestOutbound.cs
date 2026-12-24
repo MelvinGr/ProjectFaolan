@@ -44,8 +44,8 @@ namespace Faolan.GameServer.Quest
 
 		// QuestFullUpdate (0x63268258): one quest's full detail - the supersession packet that swaps the displayed quest.
 		// `level` defaults to the quest's harvested QuestDefinition.Level, a per-quest constant; pass an explicit value
-		// only to override.
-		Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null);
+		// only to override. `announce` marks the grant of a quest started by using a world object (QuestStartObjectCatalog).
+		Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null, bool announce = false);
 
 		// QuestLogList / MainQuestUpdate (0x504B7924): the active-quest list that populates the J-panel, with
 		// `trackedDef` highlighted and `activeQuestIds` holding every active quest, tracked one first. Paired with

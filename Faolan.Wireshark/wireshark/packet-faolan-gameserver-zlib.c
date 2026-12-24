@@ -146,9 +146,12 @@ typedef struct faolan_stashed_seg
 } faolan_stashed_seg_t;
 
 #define FAOLAN_STASH_MAX_BYTES (4 * 1024 * 1024)
-/* Segments to hold past a gap before declaring the missing bytes lost from the capture
-   (gap-filling retransmissions arrive within a handful of frames when they exist at all). */
-#define FAOLAN_GAP_GIVEUP_SEGMENTS 16
+/* Segments to hold past a gap before declaring the missing bytes lost from the capture. A
+   retransmission can trail its gap by far more than a handful of segments: a raid's download
+   direction keeps a large window in flight, and at 16 whole stretches of a session whose bytes
+   were all in the capture were dropped. Waiting costs only the stash (bounded in bytes above),
+   and later packets being shown on the frame that ends the wait. */
+#define FAOLAN_GAP_GIVEUP_SEGMENTS 127
 
 typedef struct faolan_direction_state
 {

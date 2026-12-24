@@ -518,6 +518,35 @@ namespace Faolan.GameServer.World
 			}
 		}
 
+		/// <summary>The collision mesh of a raid door standing open: its frame, with the way through clear.</summary>
+		public const uint RaidDoorOpenKdtree = 3232758;
+
+		/// <summary>The collision mesh of a raid door standing shut.</summary>
+		public const uint RaidDoorShutKdtree = 1379602;
+
+		/// <summary>
+		///     A boss's fight opens or shuts a door of its raid, for everyone who can see it; nothing is sent for one that
+		///     already stands that way.
+		/// </summary>
+		/// <remarks>
+		///     Retail sends two records in one frame: <c>object_opened</c> or <c>object_closed</c>, then the collision mesh of
+		///     that state. Both meshes are the same on every raid door of Thoth-Amon's Stronghold, and each door's row states
+		///     the one it starts with. [V3: ThothAmonRoomTests.ADoorMoves_WithRetailsRecords]
+		/// </remarks>
+		public static async Task MoveDoor(Zone zone, LiveWorldObject door, bool open)
+		{
+			ArgumentNullException.ThrowIfNull(zone);
+			ArgumentNullException.ThrowIfNull(door);
+			var look = (door.MovedLook ?? WorldObjectLook.Of(door.Row)) with { BaseAnim = open ? "object_opened" : "object_closed", Kdtree = open ? RaidDoorOpenKdtree : RaidDoorShutKdtree };
+			if (look == (door.MovedLook ?? WorldObjectLook.Of(door.Row)))
+				return;
+
+			door.MovedLook = look;
+			var typeTag = WorldObjectColumns.TypeTagForClass(door.SubOpcode);
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, door.Handle, look.BaseAnim!)));
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, door.Handle, look.Kdtree)));
+		}
+
 		/// <summary>
 		///     An opened door's second step came due, which the tick calls. For the common door that is the collision
 		///     drop: its kd-tree goes to 0 for everyone who can see it, and nothing is sent for a door with no collision

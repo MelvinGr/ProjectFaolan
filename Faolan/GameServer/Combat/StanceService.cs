@@ -344,6 +344,30 @@ namespace Faolan.GameServer.Combat
 				player.WeaponDrawn = false;
 		}
 
+		/// <summary>
+		///     Puts the player in a race dance's stance once its cast has completed: the prepare record, then
+		///     <paramref name="lockRecast" /> (the spell's <c>DispatchLockTemplate</c>, which retail sends between the
+		///     two), then the stance <c>Transition</c> begin (<see cref="DanceStances" />). Only the begin is relayed:
+		///     a watcher gets the cast's begin and complete and then the stance begin, never the prepare (nine foreign
+		///     dancers over three captures, e.g. xxx_rogue-assassin_login_level80_20260811-1657_o f989434-989436). Leaving
+		///     is the client's own <c>Transition</c>, answered by the echo-ack and relayed like any behaviour.
+		/// </summary>
+		public async Task EnterDance(INetworkClient client, DanceStance dance, Func<Task> lockRecast)
+		{
+			var character = client.Session.Character;
+			// One command number for both records, as retail's pairs carry.
+			var phase = client.Session.Commands.Next();
+
+			await WorldIir.Send(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.DanceStancePrepare(character.Id, dance, phase)));
+
+			await lockRecast();
+
+			var enter = BehaviorControlCenterCodec.Build(BehaviorAnimations.DanceStanceEnter(character.Id, dance, character.Sex, phase));
+			await WorldIir.Send(client, enter);
+			await broadcaster.BroadcastBehaviorToViewers(client, enter);
+			logger.LogInformation("Dance: '{Name}' entered dance stance 0x{Stance:X} (action {Action}).", character.Name, dance.Stance, dance.Action);
+		}
+
 		private async Task SendCombatStance(WorldEntity player, bool draw)
 		{
 			if (player.Client is not { IsStopped: false } client)
@@ -496,9 +520,9 @@ namespace Faolan.GameServer.Combat
 			logger.LogInformation("Rest: '{Name}' began resting for {Ms} ms.", character.Name, RestingChannelMs);
 
 			// A rest that runs its full length ends with a complete (BehaviorAnimations.RestCast, complete): 13-15
-			// barbarian capture frames 6211 begin -> 6369 complete at 20.5 s, four full rests alike. Every captured
-			// complete goes to the resting client; no capture has a bystander watch a full rest, so watchers are not
-			// sent it. Only this rest completes: one the player cancelled (CastService.Cancel clears RestingUntil) or
+			// barbarian capture frames 6211 begin -> 6369 complete at 20.5 s, four full rests alike. Watchers get it too:
+			// a level 80 conqueror capture watches another player's full rest, begin frame 345924 and complete frame
+			// 346744, 20.5 s apart. Only this rest completes: one the player cancelled (CastService.Cancel clears RestingUntil) or
 			// started again has moved RestingUntil on, and a cast begun since owns PendingCastArgs, so its cancel must
 			// still find them.
 			var complete = BehaviorControlCenterCodec.Build(BehaviorAnimations.RestCast(character.Id, phase, complete: true));
@@ -511,6 +535,7 @@ namespace Faolan.GameServer.Combat
 				entity.RestingUntil = null;
 				client.Session.PendingCastArgs = null!;
 				await WorldIir.Send(client, complete);
+				await broadcaster.BroadcastBehaviorToViewers(client, complete);
 			}), logger);
 		}
 	}

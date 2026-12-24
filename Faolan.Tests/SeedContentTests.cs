@@ -1822,6 +1822,7 @@ namespace Faolan.Tests
 		[InlineData(12386u, new uint[] { 25354, 25355, 25356 })] // Borcha
 		[InlineData(9512u, new uint[] { 12982, 12983 })] // Arrun of Lacheish
 		[InlineData(12236u, new uint[] { 23640, 23641, 23642 })] // Halen van Dummy
+		[InlineData(11072u, new uint[] { 22628, 22630, 22631 })] // Viltren Al'mackra
 		public async Task ADrawingNpc_RotatesOnlyAmongTheLinesItWasSeenDrawing(uint npc, uint[] drawn)
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));

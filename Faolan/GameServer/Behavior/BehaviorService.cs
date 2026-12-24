@@ -236,7 +236,9 @@ namespace Faolan.GameServer.Behavior
 
 					case BehaviorId.MagicAttack:
 					{
-						await _cast.HandleCast(client, rawPayload, args, behaviorType, target, actionTrailer);
+						// A cast begin relays itself, ahead of its own complete; see CastService.HandleCast.
+						if (await _cast.HandleCast(client, rawPayload, args, behaviorType, target, actionTrailer))
+							absorbed = true;
 
 						break;
 					}
@@ -669,6 +671,12 @@ namespace Faolan.GameServer.Behavior
 				case InteractAction.None:
 				default:
 				{
+					// An object that starts a quest: the ack, then the grant. Once the quest is held the object falls
+					// through to its ordinary use.
+					if (behaviorType == 0x0003 && interaction.WorldObjectId is { } startObjectId &&
+					    await _questProgression.TryStartFromObject(client, startObjectId, () => CombatService.SendBehaviorEchoAck(client, rawPayload)))
+						break;
+
 					// A quest-item pickup (QuestItemEffect dynel, e.g. a quarry Stone Brick): grant the node's own item
 					// and play its harvest visual (the node stays, retail-style - the same brick is harvested again
 					// seconds later in the corpus), but only while a collect goal wants that item

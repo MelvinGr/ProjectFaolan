@@ -64,6 +64,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public bool CollisionDropped { get; set; }
 
+		/// <summary>How a boss's fight left this door (<see cref="WorldObjectService.MoveDoor" />); null while none has moved it.</summary>
+		public WorldObjectLook? MovedLook { get; set; }
+
 		/// <summary>
 		///     What this object does when it is broken, when a capture showed its kind breaking; null for everything
 		///     that cannot be. A breakable object's <see cref="Health" /> is its spawn's own current health.
@@ -103,7 +106,7 @@ namespace Faolan.GameServer.World
 			? Fold(DestructiblePhase.Break)
 			: Opened
 				? WorldObjectLook.Of(Row) with { BaseAnim = "object_open", Kdtree = CollisionDropped ? 0 : Row.Kdtree }
-				: null;
+				: MovedLook;
 
 		private WorldObjectLook Fold(DestructiblePhase phase)
 		{

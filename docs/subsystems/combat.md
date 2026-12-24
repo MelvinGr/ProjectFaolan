@@ -230,8 +230,9 @@ triggers** — decoded from
   (byte-exact golden). `PlayerDeathService.SendDeathScreen` sends it (along with the death-pose + death-Bcc) for the
   player before `DispatchValidResurrectionSpots`.
   Everyone else who has the player spawned is shown the death too (`WorldOutbound.RelayDeathToViewers`): a
-  `LookAtIIR` dropping their target, the death-pose `MoveTaskIIR`, the `SimpleCharKilledByUpdateIIR` and the death
-  `BehaviorControlCenterIIR`, without the release screen. Retail sends the capturing client exactly these about its
+  `LookAtIIR` dropping their target, a `PetIIR` remove for each pet they had out, the death-pose `MoveTaskIIR`, the `SimpleCharKilledByUpdateIIR` and the death
+  `BehaviorControlCenterIIR`, without the release screen. The end records of the player's buffs reach the same
+  watchers through `BuffService.SendBuffRemoval`, as the death strips them. Retail sends the capturing client exactly these about its
   groupmate, within a few milliseconds of the groupmate's own (5-10 group capture, frames 28143-28153 and
   100888-100889), and the groupmate's revive record when they respawn (frames 28391 and 100985), which `SendRevive`
   relays the same way. A character logging in dead is not shown dying again: others see the dead state from its
@@ -870,10 +871,11 @@ A bystander applies an NPC's hit only by playing the swing to its hit frame, so 
 changes: across the corpus the capturing client receives 24,934 `RegenIIR` and 15,077 health `StatDamageIIR` records
 about other players, not only groupmates (in a crowded level-80 dump 57 of the 66 spawned players are named by a
 `RegenIIR`). This server relays the player's own regen ticks and health `StatDamageIIR` records, the rest channel's
-included, to everyone who has them spawned (`WorldBroadcaster.RelayPlayerRecordToViewers`). Retail also sends a
-bystander 3,230 absolute health `StatUpdateIIR`s about other players, arriving together with that player's regen and
-`StatDamageIIR` stream (median gap 0.0 s) and mostly restating their highest health; the event they ride with is not
-identified, and this server sends none.
+included, to everyone who has them spawned (`WorldBroadcaster.RelayPlayerRecordToViewers`). A
+heal that fills another player's health is followed by an absolute health `StatUpdateIIR` about them, within 0.3 s in
+9,972 of 10,028 captured cases; `WorldBroadcaster.RelayFullHealthToViewers` sends it, which also corrects a watcher
+whose copy had drifted. Retail sends the same update after a minority of the changes that do not fill the pool (11,136
+of 164,685 smaller heals, 2,650 of 32,628 damage records); what selects those is not known, and this server sends none.
 
 ## Hostile-coloured is not hostile-behaved
 
@@ -1106,11 +1108,47 @@ answers a call for help, because the captures show mobs 7-11 below the player jo
 one of their pack. It is the same cut as the kill-reward grey rule (`AlternateAdvancementRules`). An unknown level
 (0) on either side never gates.
 
-**A mob in a fight keeps the player it is fighting.** The checks above decide whether a fight starts; they are not
-re-run to end one. Once engaged, a mob whose pick comes back empty falls back on its `AggroTarget`, so a player who
+**Whom it fights is its threat list's top** (`WorldEntity.Threat`, a `ThreatList`; picked by `WorldState.Tick`). The
+checks above only put a player on the list. The rules are read off retail's own threat meter, `ThreatMeterDataIIR`
+(`0x8753247D`), which level 80 raid and world-boss captures carry about once a second, naming every combatant's threat:
+
+- The target holds the highest total in 2,108 of 2,129 snapshots, and the boss turns with no margin: in 57 of 118
+  switches the new target was under 10% ahead.
+- A player's damage is worth its own amount, both in the wire's hundredths (a median 0.96 per point over 168 player
+  sessions; part of the spread is hate modifiers, below). A pet's is worth a quarter. Healing adds nothing: 91% of
+  8,666 heal-only windows moved no damage threat.
+- The attacker's hate modifiers (stat 170: Defensive Stance +5%, Skulk down to -12%, feats either way) add up and scale
+  the hit once: a player carrying two +5% buffs gained exactly 1.100 per point on all five clean hits.
+- A taunt adds temporary threat, which fades by about 20% a second (`ThreatList.TemporaryKeptPerSecond`). It takes
+  the boss only when it puts the taunter on top. Some fade faster or slower than this; why is not known.
+- Players left a retail list only by dying (49 of 49 removals).
+
+The taunts and detaunts themselves are the client's own spell data: 136 elements imported by `rdb-spells` into
+`SpellHateEffects` and landed by `SpellThreatService` (Goad adds 1,000,000 and steps to the top, Forced Engage holds
+the target for 3.5 s, Misdirection halves). The modifiers reach the list through `WorldEntity.HateModifier`, which
+`BuffStatEffects.Recompute` sums over gear, feats and running buffs. A buff whose condition cannot be read adds nothing
+(operators 92, 101 and 102: The Fortifying Standard, Battlefield Commander, Will of Mettle), and
+`FeatComboAttackModifier.HatePercent`, which only Improved Shield Mastery uses, is not applied. `AddComboHate` rows are stored but not applied, because their amount is not
+decoded.
+
+**Turning on somebody else sends nothing.** Around the 128 switches in the threat meter captures (from 2 s before the
+last snapshot with the old target to 3 s after the first with the new one), no `LockedToChangedIIR` names the new
+target, and the hate records there belong to the capturing player joining the list. That is when a client is told: a
+player who comes onto the list of a creature already fighting is sent one `HateListUpdateIIR` and the `ThreatLevelIIR`
+pair (`NpcBroadcaster.SendNpcHate`), to their own client only, and one release when the fight ends
+(`WorldEntity.AggroSentTo`).
+
+**A pet on top of the list is attacked** (`NpcCombatService.ApplyNpcAttackOnPet`). Retail's mobs hit pets: 1,015 captured
+spell hits and 46 swings land on one. No captured hate or lock record names a pet, so turning on one sends none, and a
+fight always opens on a player. Area casts hit the pets beside their owner, except a world boss's. A pet killed this
+way is first unbound from its owner (`PetIIR` mode 1, in 67 of 96 captured deaths of the capturing player's own pet),
+then dies as any creature does, with no experience and no bag. Social pets are never a target.
+
+**A mob in a fight keeps the players it is fighting.** The checks above decide whether a fight starts; they are not
+re-run to end one. The list outlives them, so a player who
 steps down off a bridge out of the vertical band, behind a pillar, past its sight range, or (for a grey mob) goes
-`NpcIrritationForgetSeconds` without hitting it stays its target. The fight ends on the leash, the player's death or
-invisibility, or the player leaving the zone. `--report aggro-drops` reads how retail fights end off the mob's
+`NpcIrritationForgetSeconds` without hitting it stays on it. The fight ends on the leash, or once every player on the list has died, turned
+invisible or left the zone. `--report aggro-drops` reads how retail fights end off the mob's
 combat-mode sheathe (retail never sends a count-0 hate-list record). Of 90 releases of a living player, the player had
 hit the mob in only 8, the most recent of those hits 12s before the release. Half the mobs were 45u or more from
 their spawn, which is the chase radius. The short ones near their spawn are draws of under a few seconds with no hit
@@ -1140,13 +1178,20 @@ walker runs home too: `WorldEntity.CurrentMovementMode` is run while returning, 
 it, and walk again once it is home.
 Losing the target out in the field also sends it home, but only after `NpcChaseDeaggroDelaySeconds` of standing
 its ground (`NpcRoute.TargetLostAt`), so stepping out of aggro range and straight back in is one engagement.
-Killing its player sends it home at once, without the delay and with its grudge (`WorldEntity.LastAttackerHandle`)
+Killing the last player on its list sends it home at once, without the delay and with its grudge (`WorldEntity.LastAttackerHandle`)
 cleared, and a dead player draws no aggro, so a player revived nearby is not picked straight back up.
 A mob already in attack range of its target holds its ground (the mode-8 face bind turns it) instead of walking to
 a new ring slot as the target moves: such a shuffle reverses its last walk, and a reversal in combat starts the client's
 walk-back, which a beast has no animation for (the client logs `HACK_WalkBackStart but animation is empty` and the
 ape stalls until the next segment snaps it).
 Verified in-client (it moves + leashes + stops on de-aggro).
+
+**No leash timer shows in retail's mobs.** A necromancer's pets leave combat in bunches about 30.5 s after they were last
+hit or began a fight, and many of their spawn records name no owner, so a census that counts them as mobs finds a timer
+that is not there. With pets left out by name, no mob lets go 30.35-30.85 s after its last damage (1 expected) and 4 do
+after a fight without any (3 expected). 134 of 7,371 fights in which the mob was hit go more than 32 s without damage to
+it. Whether damage extends the distance limit is open: of fights that reached their type's usual radius, 7 of 15 with a
+hit mob ran past it, against 20 of 178 with an unhit one.
 
 ### Chasers route round what is in their way
 
@@ -1360,7 +1405,9 @@ tick effect) to formally close the move stream, and on engage the broadcaster pu
 The three go out in retail's order: `NecroL80_…_login_combat` shows `LockedToChanged` arriving right after a
 `HateListUpdate`/`ThreatLevel` pair. Its body is `[npc handle] → [target ref]`, and every one of the 250 captured
 instances across 18 dumps is a low NPC handle locking onto a **player**, which is what identifies it as the aggro
-moment rather than part of a spell-hit bundle.
+moment rather than part of a spell-hit bundle. The lock is ownership, not the target: over the whole corpus it names
+a player in solo play and an id of class 57001 (Team) or 57016 in group fights, and it stays put while the target
+changes. This server always names the player engaged first.
 [V2: NecroL80_mage-necromancer_login_combat.tshark.json]
 
 It goes to **viewers**, not just to the target, and that is measured rather than assumed: in
@@ -1502,19 +1549,21 @@ the dynel (`HandleWorldEntrySpawnPoll`, the same structural gate the idle assert
 Retail restates the running `Exp` total (0x034) in a `StatIIR` on every grant, so a kill's pay is the delta of the
 push in its death burst, sent after the kill's `ChainKillIIR` and before the dying creature's LimboDeath behaviour.
 `--report kill-xp` pairs every push with its death and tabulates it; `KillExperienceRules` is what it measured:
-- **Base**, keyed on the creature's level: `ceil(110 x 1.05^(level - 8))` from level 6 up (exact at every captured
-  level 6-19), and 20 / 20 / 30 / 40 / 50 at levels 1-5. Above 19 the curve is extrapolated: no capture holds a kill
-  there.
-- **Level gap** (creature minus player): x1.10 / 1.05 / 1 / 0.95 / 0.90 / 0.80 / 0.65 / 0.45 / 0.30 / 0.15 from +2
-  down to -7; at -8 and below every kill pays 1. Gaps above +2 are unobserved and pay the +2 rate.
+- **Base**, keyed on the creature's level: `ceil(110 x 1.05004^(level - 8))` from level 6 up (measured at levels
+  6-31 and 33-35), and 20 / 20 / 30 / 40 / 50 at levels 1-5. Above 35 the curve is extrapolated.
+- **Level gap** (creature minus player): x1.50 / 1.30 / 1.15 / 1.10 / 1.05 / 1 / 0.95 / 0.90 / 0.80 / 0.65 / 0.45 /
+  0.30 / 0.15 from +5 down to -7; at -8 and below every kill pays 1. The +5 rate is inferred from two grouped kills.
+  Gaps above +5 are unobserved and pay the +5 rate.
 - **Kill chain**, only on a creature at or above the player's level: chain count 2 / 3 / 4 pays x1.15 / 1.25 / 1.35.
+  Chains up to 20 are captured, but none above 4 on a kill that shows a bonus; those pay the count-4 rate.
 - **Tier** (`NpcStatCore.NpcType`): 3 (named) pays x1.6; 1 (minion) pays a tenth of the player's own base whatever
-  the creature's level.
+  the creature's level, and 0.70 / 0.45 / 0.20 of that tenth at gaps of -5 / -6 / -7. 2 (elite) pays x1.15, on 6 of
+  the 8 captured elite kills.
 
-Each step truncates. Over the solo levelling captures (player levels 1-19) this is exact on 332 of 435 kills, and 49
-more pay exactly twice the amount. That doubling, a x1.25 seen on a few stretches of kills, and the reduced pay of a
+Each step is a 32-bit float product, truncated. Over all 2,301 captured kills that are neither grey nor
+minions (creature levels 1-35) this is exact on 1,516, and 234 more pay exactly twice the amount. That doubling, a x1.25 seen on a few stretches of kills, and the reduced pay of a
 grouped kill are not modelled. Open work tracked in #93 (the doubling), #94 (grouped kills), #95 (the x1.25),
-#96 (NpcType 2 elites, Saddur and the Ape King) and #97 (levels above 19, gaps above +2, chains above 4).
+#96 (Saddur and the Ape King) and #97 (creature levels above 35, gaps above +5, chains above 4).
 
 ## Level-up feedback
 On a ding (XP-driven or the GM `.level` set) retail sends, in order: a burst of **`AttributeChanged`/`Increased`**
@@ -1718,7 +1767,8 @@ the last kill. `WorldEntity.RegisterKillInChain` / `TryLapseKillChain` hold the 
 **It is not paired with the kill counters.** Stats `0x6A` (106), `1000069` and `1000070` move on kills in a live
 session, but over the whole corpus **0 of the 67 arrivals coincide with a move of any of them**. Those three are
 the persisted daily kill counters the client's own stat-name table names (`DailyPvEKills` / `DailyPvPKills`); the
-chain is a live announcement and nothing else. The daily counters are not modelled.
+chain is a live announcement and nothing else. What moves the daily counters is
+in [daily-challenges.md](daily-challenges.md).
 
 **The whole feature is one content switch.** `Content:KillStreaks` (default `true`, retail's behaviour) gates
 `CombatService.AnnounceKillChain`, which is where a chain is *started* — with it off nothing is tracked, so the
@@ -2949,6 +2999,46 @@ instance its snapshot entry or `DispatchAddItem` stated.
 
 Melee takes no Combat Rating term: the fit needs none, and `0x36B`, the id `CharacterStatId.CombatRating` names,
 is GenericDamageModifier to the client, which reads it as a percent. Open work tracked in #84.
+
+### A player's shot is weapon + Dexterity + Combat Rating
+
+`CombatResolver.ResolveRangedDamage`, fitted to every bow, crossbow and thrown shot in the corpus:
+
+```
+neutral = (0.55 × weapon average / 100  +  0.35 × Dexterity  +  0.05 × Combat Rating)  ×  roll(0.73..1.27)  ×  gap
+hit     = neutral × (1 + shield rose bonus + crit bonus)
+```
+
+| term | value |
+|---|---|
+| weapon average | (min + max) / 2, property fields 286/285 |
+| Dexterity | the display score, class base plus gear |
+| Combat Rating | the summed item stat `0x36B`, unscaled |
+| gap, target at or below the shooter | 1 + 0.13 per level, to +10 |
+| gap, target above | 1.0 to five levels up, 0.2 at six, 0.05 from seven |
+| rose bonus | +0.20 / 0 / −0.33 / −0.66 for 0 / 1 / 2 / 3 shields |
+| crit chance | 4.4% + 0.032% per point of Critical Rating |
+| crit bonus | 0.87 + 0.0003 per point of Critical Damage Rating |
+
+The evidence is `--report ranged-damage`, which prints retail over the model per level band and gap; `--out <dir>` writes
+every shot as `ranged-damage.csv`. On targets at or below the shooter's level retail reads 0.99 of the model over 84
+shooters and 16,534 hits, with a median error of 11%.
+
+- **Almost all of it is other players.** Their spawn states class, level and every worn item, so the capturing client
+  need not be an archer. It does not state buffs or feats, which is part of what error is left.
+- **The terms add.** Weapon × an attribute factor, melee's shape, reads about four times too high for a level-80
+  non-ranger. One set of constants serves all ten captured classes, and a Strength term gains nothing.
+- **The roll is on the whole hit, not the weapon's min..max.** The ratio between consecutive hits on one target spreads
+  the same whether the weapon is a quarter of the hit or three quarters of it.
+- **Below level 80 the evidence is thin**: a handful of shooters and few hits in each band, 22-30% out where the report
+  can score them. No plain shot at a target two to four or six levels above is captured; the six is the
+  mob-on-player table's. [V0: a player shot at a target six levels above is uncaptured]
+- **The ack labels the hit.** On a plain shot outcome 0 is a guarded hit, `0x16` an unguarded one, 1 a critical and 8 a
+  glancing one (about 0.28 of the rose step, roughly 5% of a shooter's hits with no Hit Rating and almost none past
+  600). `K1` names the struck arc - 1 left, 2 right, 3 middle - and is 0 for a shot from behind, which no shield covers.
+  The server models neither glancing nor shots from behind, and states outcome 0 on every plain shot.
+- **Combo shots carry their own damage** and are not in the fit.
+- The weapon's damage and the gear's ratings need the `rdb-items` module, as melee's do.
 
 ## The rating quad is `400 × level − 300`
 
