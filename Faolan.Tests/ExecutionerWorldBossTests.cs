@@ -154,6 +154,40 @@ namespace Faolan.Tests
 			Assert.Contains(effects, e => e.Entity == boss && e.Target == player);
 		}
 
+		// The boss's target dies while a pet tops its list, and it goes on to a player whose client is already in combat.
+		[Fact]
+		public void APlayerAlreadyTold_IsNotEngagedAgain_WhenTheBossComesOffAPet()
+		{
+			var (world, boss, near, far) = Arena();
+			Kill(near);
+			Kill(far);
+			var zone = world.ZoneFor(10800);
+			var tank = Player(2, new Vector3(1f, 0, 0));
+			var mage = Player(3, new Vector3(2f, 0, 0));
+			var pet = Npc(4, 1, new Vector3(-1f, 0, 0));
+			pet.OwnerHandle = tank.Handle;
+			pet.PetIsCombat = true;
+			zone.Add(tank);
+			zone.Add(mage);
+			zone.Add(pet);
+			world.Tick(0.1);
+			boss.Threat.AddDamage(tank.Handle, 50);
+			boss.Threat.AddDamage(mage.Handle, 10);
+			world.Tick(0.1);
+			Assert.Equal(2, boss.AggroSentTo.Count);
+
+			boss.Threat.AddDamage(pet.Handle, 100_000, byPet: true);
+			tank.Vitals!.ApplyHealthDelta(-(int)tank.Vitals.Health);
+			world.Tick(0.1);
+			Assert.Null(boss.AggroTarget);
+
+			Kill(pet);
+			var effects = world.Tick(0.1);
+			Assert.Same(mage, boss.AggroTarget);
+			Assert.DoesNotContain(effects, e => e.Type is WorldTickEffectType.NpcEnterCombat or WorldTickEffectType.NpcHatesPlayer);
+			Assert.Same(mage, Assert.Single(boss.AggroSentTo));
+		}
+
 		[Fact]
 		public void TheBoss_HasNoLeash()
 		{

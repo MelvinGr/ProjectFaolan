@@ -33,8 +33,8 @@ namespace Faolan.GameServer.World
 		/// <summary>A pet's share of <see cref="ThreatPerDamage" />: 0.25 measured on magic hits, 0.242 on physical.</summary>
 		public const double PetShare = 0.25;
 
-		/// <summary>What is left of a taunt's threat after one second, the median step of the taunts that fade undisturbed.</summary>
-		public const double TemporaryKeptPerSecond = 0.835;
+		/// <summary>What is left of a taunt's threat after one second: the median step of the undisturbed fades in the raid captures.</summary>
+		public const double TemporaryKeptPerSecond = 0.80;
 
 		// What being noticed is worth: enough to be on the list, never enough to outweigh a hit.
 		private const double NoticedThreat = 1;

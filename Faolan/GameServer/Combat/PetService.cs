@@ -201,7 +201,8 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Summons a pet that lives for <paramref name="duration" />, or extends the one already out.
+		///     Summons a pet that lives for <paramref name="duration" />, or extends the one already out. A killed one
+		///     is only a corpse on its way out, so it does not stand in the way of a new pet.
 		/// </summary>
 		/// <remarks>
 		///     Frozen Hatred's fatality pet is the shape this serves - its in-client tooltip reads "the Frozen Hatred
@@ -217,7 +218,7 @@ namespace Faolan.GameServer.Combat
 				return;
 
 			var now = DateTimeOffset.UtcNow;
-			var existing = _simulation.World.ZoneForEntity(owner).Entities.FirstOrDefault(e => e.OwnerHandle == owner.Handle && e.Name == petTemplate && e is { DespawnAt: not null, PetReleased: false });
+			var existing = _simulation.World.ZoneForEntity(owner).Entities.FirstOrDefault(e => e.OwnerHandle == owner.Handle && e.Name == petTemplate && e is { DespawnAt: not null, IsDead: false, PetReleased: false });
 			if (existing != null)
 			{
 				var extended = (existing.DespawnAt!.Value > now

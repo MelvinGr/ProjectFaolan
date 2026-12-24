@@ -1119,8 +1119,8 @@ checks above only put a player on the list. The rules are read off retail's own 
   8,666 heal-only windows moved no damage threat.
 - The attacker's hate modifiers (stat 170: Defensive Stance +5%, Skulk down to -12%, feats either way) add up and scale
   the hit once: a player carrying two +5% buffs gained exactly 1.100 per point on all five clean hits.
-- A taunt adds temporary threat, which fades by about 16.5% a second (`ThreatList.TemporaryKeptPerSecond`). It takes
-  the boss only when it puts the taunter on top. Some taunts fade faster than this; why is not known.
+- A taunt adds temporary threat, which fades by about 20% a second (`ThreatList.TemporaryKeptPerSecond`). It takes
+  the boss only when it puts the taunter on top. Some fade faster or slower than this; why is not known.
 - Players left a retail list only by dying (49 of 49 removals).
 
 The taunts and detaunts themselves are the client's own spell data: 136 elements imported by `rdb-spells` into

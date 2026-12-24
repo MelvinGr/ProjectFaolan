@@ -59,7 +59,7 @@ namespace Faolan.Tests
 			threat.Add(Tank, 1_000_000, temporary: true);
 
 			threat.Advance(1);
-			Assert.Equal(1000 + 835_000, threat.Total(Tank), 3);
+			Assert.Equal(1000 + 800_000, threat.Total(Tank), 3);
 
 			for (var i = 0; i < 1000; i++)
 				threat.Advance(0.1);

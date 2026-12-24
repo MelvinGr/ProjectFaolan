@@ -834,8 +834,13 @@ namespace Faolan.GameServer.World
 					else if (target is { IsPlayer: true } && entity is { InCombat: true, AggroTarget: null })
 					{
 						entity.AggroTarget = target;
-						entity.AggroSentTo.Add(target);
-						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcEnterCombat, target));
+						// A null AggroTarget also follows a player's death while a pet held the boss (TurnOn), and the next
+						// player may have been told already.
+						if (!entity.AggroSentTo.Contains(target))
+						{
+							entity.AggroSentTo.Add(target);
+							effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcEnterCombat, target));
+						}
 					}
 				}
 
