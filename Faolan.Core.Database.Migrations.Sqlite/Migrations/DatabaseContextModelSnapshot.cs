@@ -15,7 +15,7 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
         // If you encounter a merge conflict in the line below, it means you need to
         // discard one of the migration branches and recreate its migrations on top of
         // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-        public override string LastMigrationId => "20261220051627_AbilityGrantTrailer";
+        public override string LastMigrationId => "20261224054441_WorldObjectDisplayText";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -4718,6 +4718,10 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
 
                     b.Property<uint?>("DisplayKnubot")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("DisplayText")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("DisplayToken")
                         .HasMaxLength(64)

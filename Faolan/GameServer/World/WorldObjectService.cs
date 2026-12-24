@@ -94,7 +94,7 @@ namespace Faolan.GameServer.World
 
 			zone.RemoveWorldObject(handle); // stop streaming it without waiting for a zone reload
 			var deleted = await _database.DeleteWorldObject(obj.Id);
-			_logger.LogInformation("Delete: removed world object {Name} 0x{Handle:X8} ({Rows} row(s), by {Player}).", WorldObjectDisplay.ToWire(obj) ?? obj.Name, handle, deleted, player.Name);
+			_logger.LogInformation("Delete: removed world object {Name} 0x{Handle:X8} ({Rows} row(s), by {Player}).", obj.ReadableName ?? WorldObjectDisplay.ToWire(obj), handle, deleted, player.Name);
 			return obj;
 		}
 
@@ -179,7 +179,7 @@ namespace Faolan.GameServer.World
 				await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_open")));
 			}
 
-			_logger.LogInformation("Object: {Player} opened '{Obj}' 0x{Handle:X8}.", player.Name, obj.Name ?? WorldObjectDisplay.ToWire(obj) ?? "object", handle);
+			_logger.LogInformation("Object: {Player} opened '{Obj}' 0x{Handle:X8}.", player.Name, obj.ReadableName ?? WorldObjectDisplay.ToWire(obj) ?? "object", handle);
 
 			// Opening it from closed can spring an ambush (the Strong Gate's Tapah, in the use's own frame). Only from
 			// closed: a use of a door already standing open restarts its countdown and springs nothing.
@@ -267,7 +267,7 @@ namespace Faolan.GameServer.World
 
 			var obj = live.Row;
 
-			var name = obj.Name ?? WorldObjectDisplay.ToWire(obj) ?? "?";
+			var name = obj.ReadableName ?? WorldObjectDisplay.ToWire(obj) ?? "?";
 			ZoneLineDestination teleport;
 			try
 			{
@@ -401,7 +401,7 @@ namespace Faolan.GameServer.World
 			client.Session.SeatedOnHandle = handle;
 			client.Session.SeatedPosition = null; // anchored at the parked spot on the first move after sitting
 			client.Session.SeatedHoldConfirmed = false;
-			_logger.LogInformation("Sit: {Player} sat on '{Obj}' 0x{Handle:X8}.", player.Name, obj.Name, handle);
+			_logger.LogInformation("Sit: {Player} sat on '{Obj}' 0x{Handle:X8}.", player.Name, obj.ReadableName, handle);
 			return true;
 		}
 
@@ -454,7 +454,7 @@ namespace Faolan.GameServer.World
 			await BroadcastDynelVisual(zone, node, SimpleDynelVisualChanges.FadeOut(WorldObjectColumns.TypeTagForClass(node.SubOpcode), handle, DynelVisualSequence.FadeSeconds));
 			zone.StartVisualSequence(node);
 
-			_logger.LogInformation("Harvest: '{Node}' 0x{Handle:X8} fades out; it grows back in {Seconds}s.", node.Row.Name, handle,
+			_logger.LogInformation("Harvest: '{Node}' 0x{Handle:X8} fades out; it grows back in {Seconds}s.", node.Row.ReadableName, handle,
 				(2 * DynelVisualSequence.FadeSeconds) + DynelVisualSequence.RespawnDelaySeconds);
 		}
 
@@ -647,7 +647,7 @@ namespace Faolan.GameServer.World
 				{
 					await BroadcastToViewers(zone, node, carsGroup);
 					await BroadcastDynelVisual(zone, node, SimpleDynelVisualChanges.SetKdTree(typeTag, node.Handle, row.Kdtree));
-					_logger.LogInformation("Harvest: '{Node}' 0x{Handle:X8} has grown back.", row.Name, node.Handle);
+					_logger.LogInformation("Harvest: '{Node}' 0x{Handle:X8} has grown back.", row.ReadableName, node.Handle);
 					break;
 				}
 
@@ -661,7 +661,7 @@ namespace Faolan.GameServer.World
 					await PlayDestructiblePhase(zone, node, DestructiblePhase.Restore);
 					if (node.MaxHealth is { } full)
 						await BroadcastToViewers(zone, node, StatCodec.Build(StatIirs.ForWorldObject(typeTag, node.Handle, CharacterStatId.HealthCurrent, full)));
-					_logger.LogInformation("Destructible: '{Node}' 0x{Handle:X8} stands again.", row.Name, node.Handle);
+					_logger.LogInformation("Destructible: '{Node}' 0x{Handle:X8} stands again.", row.ReadableName, node.Handle);
 					break;
 				}
 			}
@@ -740,7 +740,7 @@ namespace Faolan.GameServer.World
 			await BroadcastToViewers(zone, live,
 				SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.PlayActionAnim(WorldObjectColumns.TypeTagForClass(live.SubOpcode), handle, "action")));
 			await BroadcastToViewers(zone, live, BuildCameraPathScript(client.Session.Character.Id, path));
-			_logger.LogInformation("Object: {Player} started camera path '{Path}' on '{Obj}' (goal {Goal} in {Seconds} s).", player.Name, path.PathName, live.Row.Name ?? "object",
+			_logger.LogInformation("Object: {Player} started camera path '{Path}' on '{Obj}' (goal {Goal} in {Seconds} s).", player.Name, path.PathName, live.Row.ReadableName ?? "object",
 				path.GoalId, path.DurationSeconds);
 		}
 

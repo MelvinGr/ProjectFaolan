@@ -1709,6 +1709,37 @@ namespace Faolan.Tests
 				TestContext.Current.CancellationToken));
 		}
 
+		// A world object's display reference is the name the client shows, and one reference is one string, so the objects
+		// that share a reference share a display text. An object a harvest added without `rdb-world-object-names` after it
+		// shows here as a reference with a text on some rows and none on others.
+		[Fact]
+		public async Task ObjectsSharingADisplayReference_ShareADisplayText()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var rows = await db.WorldObjects.AsNoTracking()
+				.Where(o => o.DisplayKind == InnerElementKind.RemoteFormat && o.DisplayId != null)
+				.Select(o => new { o.DisplayCategory, o.DisplayId, o.DisplayText })
+				.ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Contains(rows, o => o.DisplayText == "Kaphil Bloom");
+			Assert.Empty(rows.GroupBy(o => (o.DisplayCategory, o.DisplayId))
+				.Where(g => g.Select(o => o.DisplayText).Distinct().Count() > 1)
+				.Select(g => $"{g.Key.DisplayCategory}:{g.Key.DisplayId} {string.Join(" / ", g.Select(o => o.DisplayText).Distinct())}"));
+		}
+
+		// The wire's name field is the captured one, however unlike the display text it reads.
+		[Fact]
+		public async Task AWorldObjectsDisplayText_IsNeverSent()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var rows = await db.WorldObjects.AsNoTracking()
+				.Where(o => o.DisplayText != null && o.DisplayText != o.Name)
+				.ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.NotEmpty(rows);
+			Assert.All(rows, o => Assert.Equal(o.Name, WorldObjectColumns.ToMessage(o).Name));
+		}
+
 		// A spawn that carries a guild is a guild city's or battlekeep's staff: it exists only while a guild owns the
 		// site, so it is never static zone content, whatever capture streamed it.
 		[Fact]
@@ -1823,6 +1854,7 @@ namespace Faolan.Tests
 		[InlineData(9512u, new uint[] { 12982, 12983 })] // Arrun of Lacheish
 		[InlineData(12236u, new uint[] { 23640, 23641, 23642 })] // Halen van Dummy
 		[InlineData(11072u, new uint[] { 22628, 22630, 22631 })] // Viltren Al'mackra
+		[InlineData(18877u, new uint[] { 48352, 48353, 48354 })] // Caravan Master
 		public async Task ADrawingNpc_RotatesOnlyAmongTheLinesItWasSeenDrawing(uint npc, uint[] drawn)
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));

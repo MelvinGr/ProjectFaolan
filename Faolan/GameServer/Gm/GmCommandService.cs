@@ -252,7 +252,7 @@ namespace Faolan.GameServer.Gm
 				if (obj != null)
 				{
 					await _agentServerDispatcher.SendSystemMessage(characterId,
-						$"Deleted world object {WorldObjectDisplay.ToWire(obj) ?? obj.Name ?? "(unnamed)"} (0x{handle:X8}) - removed live + DB row (gone on relog too).");
+						$"Deleted world object {obj.ReadableName ?? WorldObjectDisplay.ToWire(obj) ?? "(unnamed)"} (0x{handle:X8}) - removed live + DB row (gone on relog too).");
 					return;
 				}
 
@@ -1294,7 +1294,7 @@ namespace Faolan.GameServer.Gm
 			if (_simulation.World.ZoneForEntity(player).TryGetWorldObject(handle, out var live))
 			{
 				var obj = live.Row;
-				var oname = WorldObjectDisplay.ToWire(obj) ?? obj.Name ?? "(unnamed object)";
+				var oname = obj.ReadableName ?? WorldObjectDisplay.ToWire(obj) ?? "(unnamed object)";
 				// A name-resolved zone-line knows its destination map but no arrival - report the map either way,
 				// and say which the row is, because "no arrival" is exactly what sends the player to the default spawn.
 				var dest = obj.DestinationMapId is { } destMap

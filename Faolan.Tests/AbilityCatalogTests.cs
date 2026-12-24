@@ -47,7 +47,7 @@ namespace Faolan.Tests
 
 			// Only the captured ones carry a key - and the grantable set must be exactly those, never a name-only row.
 			var grantable = all.Where(a => a.IsGrantable).ToList();
-			Assert.Equal(95, grantable.Count);
+			Assert.Equal(105, grantable.Count);
 			Assert.All(grantable, a => Assert.NotEqual(0u, a.Slot));
 		}
 
