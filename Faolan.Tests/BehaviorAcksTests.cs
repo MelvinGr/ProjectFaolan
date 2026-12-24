@@ -412,6 +412,21 @@ namespace Faolan.Tests
 
 		private const string ViciousStrikeCompletionArgs = "08b3c7021043184c20f09fb89a07280e3000388be50d40014801520808d086031080df0b581f608201";
 
+		// Sweep (combo 3536865; 1-10 barbarian, fr56310 -> fr56315): the report came 1.10 s after the request, whose
+		// activation_time and recharge_time add up to 1.09 s.
+		private const string ExpiredSweepReport =
+			"0000005a642cd3d60000c3500131b54f00020000000f0000002808eefd0210a60118c80120bf71280a300038e1efd70140014801520808d0860310c8ac08581d6050000000003deb8520000000010000000000000000000000ca000bbc46";
+
+		private const string ExpiredSweepAnswer =
+			"642cd3d60000c3500131b54f000f0000000f0000002808eefd0210a60118c80120bf71280a300038e1efd70140014801520808d0860310c8ac08581d6050000000003deb8520000000010000000000000000000000ca000bbc46000000000000000000000000";
+
+		[Fact]
+		public void ExpiredReportEcho_MatchesRetailsAnswerToAReportPastTheRecharge()
+		{
+			Assert.Equal(ExpiredSweepAnswer, Convert.ToHexStringLower(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.ExpiredReportEcho(Convert.FromHexString(ExpiredSweepReport), 0x0131B54F))));
+		}
+
 		[Fact]
 		public void ComboCompletionAck_EchoesTheReportAsRetailDoes()
 		{

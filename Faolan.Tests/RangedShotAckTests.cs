@@ -168,6 +168,73 @@ namespace Faolan.Tests
 			Assert.Equal(Body(BystanderComboAbort), Convert.ToHexString(BehaviorControlCenterCodec.Build(abort)).ToLowerInvariant());
 		}
 
+		// The 1-12 ranger capture's own bow combos. Bleeding Puncture I (combo 3154600, activation 1.35 s, recharge 0.62 s):
+		// fr45709 (begin) -> fr45740 (report, 1.86 s after the request) -> fr45744 (completion).
+		private const string BleedingPunctureBegin =
+			"00000088642cd3d60000c3500f4a7b0f0004000000100000002008f7df0410301848280a300038a8c5c001520808d0860310bdc801583e608701000000003f96041a00000001000000200000000000000000000000000000000000000000000000010000c3500000643d0000000006000000c90000000700000002000008ed00000002000000000000000000";
+
+		private const string BleedingPunctureReport =
+			"00000056642cd3d60000c3500f4a7b0f0002000000100000002308f7df041030184820a251280a300038a8c5c001520808d0860310bdc801583e608701000000003f96041a000000010000000000000000000000000000000000";
+
+		private const string BleedingPunctureCompletion =
+			"0000008d642cd3d60000c3500f4a7b0f000f000000100000002508f7df041030184820eabcf619280e300038a8c5c001520808d0860310bdc801583e608701000000003f96041a00000001000000200000000000000000000000000000000000000000000000010000c3500000643d0000000006000000c90000000700000002000008ed00000002000000000000000000";
+
+		// Piercing Shot I (combo 4621180, activation 1.39 s, recharge 0.64 s): fr172520 (begin) -> fr172541 (report, 1.97 s
+		// after the request) -> fr172546 (completion).
+		private const string PiercingShotBegin =
+			"00000088642cd3d60000c3500f4a7b0f0004000000100000002008f9df0410421863280a300038fc869a02520808d086031081800e5840608b01000000003f8ba5e400000001000000300000000000000000000000000000000000000000000000010000c350000380010000000006000000cb0000000600000003000058a200000002000000000000000000";
+
+		private const string PiercingShotReport =
+			"00000056642cd3d60000c3500f4a7b0f0002000000100000002308f9df041042186320a66a280a300038fc869a02520808d086031081800e5840608b01000000003f8ba5e4000000010000000000000000000000000000000000";
+
+		private const string PiercingShotCompletion =
+			"0000008d642cd3d60000c3500f4a7b0f000f000000100000002508f9df041042186320cbf5bd11280e300038fc869a02520808d086031081800e5840608b01000000003f8ba5e400000001000000300000000000000000000000000000000000000000000000010000c350000380010000000006000000cb0000000600000003000058a200000002000000000000000000";
+
+		// Piercing Shot I again: fr170297 (report, 2.00 s after the request) -> fr170301 (echo).
+		private const string ExpiredReport =
+			"00000056642cd3d60000c3500f4a7b0f0002000000100000002308f9df041026183a20f079280a300038fc869a02520808d086031089800e5840608b01000000003ecb4393000000010000000000000000000000000000000000";
+
+		private const string ExpiredReportAnswer =
+			"00000062642cd3d60000c3500f4a7b0f000f000000100000002308f9df041026183a20f079280a300038fc869a02520808d086031089800e5840608b01000000003ecb4393000000010000000000000000000000000000000000000000000000000000000000";
+
+		// Pin Down I (combo 3154601, activation 1.00 s): the begin -> fr71115 (report, 0.69 s after the request) -> fr71119 (abort).
+		private const string PinDownBegin =
+			"00000054642cd3d60000c3500f4a7b0f0004000000100000001508f6df0410051808280a300038a9c5c00158276064000000003efbe76e000000010000002000000000000000000000000000000000000000000000000000";
+
+		private const string PinDownReport =
+			"0000004b642cd3d60000c3500f4a7b0f0002000000100000001808f6df0410051808208d51280a300038a9c5c00158276064000000003efbe76e000000010000000000000000000000000000000000";
+
+		private const string PinDownAbort =
+			"0000005a642cd3d60000c3500f4a7b0f0007000000100000001b08f6df0410051808208efb99d204280a300038a9c5c00158276064000000003efbe76e000000010000002000000000000000000000000000000000000000000000000000";
+
+		private const uint Ranger = 0x0F4A7B0F;
+
+		[Theory]
+		[InlineData(BleedingPunctureReport, BleedingPunctureBegin, 0x48u, 54369898u, BleedingPunctureCompletion)]
+		[InlineData(PiercingShotReport, PiercingShotBegin, 0x63u, 36666059u, PiercingShotCompletion)]
+		public void AComboShotsLateReport_IsAnsweredWithTheCompletion(string report, string begin, uint commandNumber, uint animRandom, string expected)
+		{
+			var completion = BehaviorAcks.ComboCompletionAck(Convert.FromHexString(report), Ranger, animRandom, TailOf(begin), commandNumber);
+
+			Assert.Equal(Body(expected), Convert.ToHexString(BehaviorControlCenterCodec.Build(completion)).ToLowerInvariant());
+		}
+
+		[Fact]
+		public void AComboShotsReportPastItsRecharge_IsEchoed()
+		{
+			var echo = BehaviorAcks.ExpiredReportEcho(Convert.FromHexString(ExpiredReport), Ranger);
+
+			Assert.Equal(Body(ExpiredReportAnswer), Convert.ToHexString(BehaviorControlCenterCodec.Build(echo)).ToLowerInvariant());
+		}
+
+		[Fact]
+		public void AComboShotsEarlyReport_IsAnsweredWithTheAbort()
+		{
+			var abort = BehaviorAcks.ComboReportAbort(Convert.FromHexString(PinDownReport), Ranger, 1246133646, TailOf(PinDownBegin), 8);
+
+			Assert.Equal(Body(PinDownAbort), Convert.ToHexString(BehaviorControlCenterCodec.Build(abort)).ToLowerInvariant());
+		}
+
 		private static byte[] TailOf(string record)
 		{
 			return BehaviorControlCenterCodec.Parse(Convert.FromHexString(record).AsSpan(4)).Tail;

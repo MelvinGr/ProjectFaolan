@@ -191,9 +191,10 @@ namespace Faolan.Core.Network
 		BehaviorCommandNumbers Commands { get; }
 
 		// The last melee swing or shot this server acked: the client's command id, the ack's tail, when the request
-		// arrived (a Stopwatch timestamp) and its activation_time. A combo finisher's report is answered with that tail
-		// re-sent, as a completion once the activation_time has run since the request and as an abort before then
-		// (BehaviorAcks.ComboCompletionAck / ComboReportAbort).
+		// arrived (a Stopwatch timestamp), its activation_time and its recharge_time. A combo finisher's report is answered
+		// with that tail re-sent, as a completion once the activation_time has run since the request and as an abort before
+		// then; once the recharge_time has run too, the report is only echoed (BehaviorAcks.ComboCompletionAck /
+		// ComboReportAbort / ExpiredReportEcho).
 		uint LastMeleeAckCommandId { get; set; }
 		byte[]? LastMeleeAckTail { get; set; }
 
@@ -211,6 +212,7 @@ namespace Faolan.Core.Network
 		uint SkillPointsUnannounced { get; set; }
 		long LastMeleeRequestTimestamp { get; set; }
 		uint LastMeleeActivationCentiseconds { get; set; }
+		uint LastMeleeRechargeCentiseconds { get; set; }
 
 		// The melee combo the player is part-way through, or null between attempts. The client names the combo and the
 		// step on every swing (CommandMessage.combo_id / combo_attack_num), so this is not a reconstruction of the key
@@ -481,6 +483,7 @@ namespace Faolan.Core.Network
 		public Dictionary<uint, Func<Task>> PendingShots { get; } = [];
 		public long LastMeleeRequestTimestamp { get; set; }
 		public uint LastMeleeActivationCentiseconds { get; set; }
+		public uint LastMeleeRechargeCentiseconds { get; set; }
 		public uint? ActiveComboId { get; set; }
 		public int ActiveComboStep { get; set; }
 		public uint ActiveComboCentiseconds { get; set; }

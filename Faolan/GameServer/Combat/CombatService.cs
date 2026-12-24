@@ -425,7 +425,9 @@ namespace Faolan.GameServer.Combat
 			session.LastMeleeAckTail = ack.Tail;
 			session.LastShotCommandNumber = 0;
 			session.LastMeleeRequestTimestamp = requestTimestamp;
-			session.LastMeleeActivationCentiseconds = ack.Args.FromProtobuf<CommandMessage>().ActivationTime;
+			var args = ack.Args.FromProtobuf<CommandMessage>();
+			session.LastMeleeActivationCentiseconds = args.ActivationTime;
+			session.LastMeleeRechargeCentiseconds = args.RechargeTime;
 			var body = BehaviorControlCenterCodec.Build(ack);
 			await SendWorldPacket(client, body);
 			await _outbound.BroadcastBehaviorToViewers(client, body);
@@ -446,8 +448,9 @@ namespace Faolan.GameServer.Combat
 		/// <summary>
 		///     Answers a combo finisher's report (a form-0x0002 Combat:Melee, Combat:Unarmed or Combat:Ranged record),
 		///     closing the command in the client's queue: retail's completion once the finisher's <c>activation_time</c>
-		///     has run since its request, its abort before then (<see cref="BehaviorAcks.ComboCompletionAck" />). The report
-		///     is not a swing: nothing is resolved, damaged or cast again.
+		///     has run since its request, its abort before then (<see cref="BehaviorAcks.ComboCompletionAck" />), and the
+		///     report echoed once the <c>recharge_time</c> has run as well (<see cref="BehaviorAcks.ExpiredReportEcho" />).
+		///     The report is not a swing: nothing is resolved, damaged or cast again.
 		/// </summary>
 		/// <remarks>
 		///     <para>
@@ -482,8 +485,11 @@ namespace Faolan.GameServer.Combat
 			if (completed)
 			{
 				await LandPendingShot(client, commandId);
-				await SendWorldPacket(client, BehaviorControlCenterCodec.Build(
-					BehaviorAcks.ComboCompletionAck(rawPayload, session.Character.Id, animRandom, tail, session.LastShotCommandNumber)));
+				var recharge = session.LastMeleeRechargeCentiseconds;
+				var expired = recharge != 0 && elapsed >= TimeSpan.FromMilliseconds((session.LastMeleeActivationCentiseconds + recharge) * 10.0);
+				await SendWorldPacket(client, BehaviorControlCenterCodec.Build(expired
+					? BehaviorAcks.ExpiredReportEcho(rawPayload, session.Character.Id)
+					: BehaviorAcks.ComboCompletionAck(rawPayload, session.Character.Id, animRandom, tail, session.LastShotCommandNumber)));
 				return;
 			}
 
@@ -932,6 +938,7 @@ namespace Faolan.GameServer.Combat
 			session.LastMeleeAckTail = begin.Tail;
 			session.LastMeleeRequestTimestamp = requestTimestamp;
 			session.LastMeleeActivationCentiseconds = activationCentiseconds;
+			session.LastMeleeRechargeCentiseconds = begin.Args.FromProtobuf<CommandMessage>().RechargeTime;
 			await SendShotRecord(client, begin);
 			Task.RunAfter(TimeSpan.FromMilliseconds(10 * activationCentiseconds), () => _sim.RunInZoneOf(client, () => LandPendingShot(client, commandId)), _logger);
 		}

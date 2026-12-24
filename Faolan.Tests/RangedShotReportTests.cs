@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Faolan.Tests.Support;
@@ -59,6 +60,26 @@ namespace Faolan.Tests
 
 			Assert.Equal([0x0004, 0x000A, 0x000F], Seqs(shooter));
 			Assert.Equal([0x0004, 0x000A], Seqs(watcher));
+
+			// Its recharge_time has not run, so this is the completion and not the echo.
+			var echo = Convert.ToHexStringLower(BehaviorControlCenterCodec.Build(BehaviorAcks.ExpiredReportEcho(Convert.FromHexString(Report), Shooter)));
+			Assert.DoesNotContain(echo, Convert.ToHexStringLower(shooter.Sent[^1]));
+		}
+
+		/// <summary>The request states a recharge_time of 0.83 s, so 1 s later the command has expired.</summary>
+		[Fact]
+		public async Task AReportPastTheRecharge_IsEchoedAfterTheComplete()
+		{
+			var (sim, combat, shooter, watcher) = Scene();
+
+			await sim.RunInZoneOf(shooter, () => combat.SendRangedAttackResponse(shooter, Convert.FromHexString(Request), 0, 1));
+			await Task.Delay(1000, TestContext.Current.CancellationToken);
+			await sim.RunInZoneOf(shooter, () => combat.SendComboReportAnswer(shooter, Convert.FromHexString(Report), CommandId));
+
+			Assert.Equal([0x0004, 0x000A, 0x000F], Seqs(shooter));
+			Assert.Equal([0x0004, 0x000A], Seqs(watcher));
+			var echo = Convert.ToHexStringLower(BehaviorControlCenterCodec.Build(BehaviorAcks.ExpiredReportEcho(Convert.FromHexString(Report), Shooter)));
+			Assert.Contains(echo, Convert.ToHexStringLower(shooter.Sent[^1]));
 		}
 
 		private static (WorldSimulation Sim, CombatService Combat, RecordingNetworkClient Shooter, RecordingNetworkClient Watcher) Scene()

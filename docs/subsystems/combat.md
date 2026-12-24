@@ -79,9 +79,15 @@ See also `docs/re/quests-and-combat.md`.
    captured reports); after it, the shot's complete and then the completion (seq `0x000F`, `flags` 10 -> 14, 8 of 8).
    Both re-send the begin's result block, and state the begin's command number even when the client reported before it
    had one. An aborted shot does not land: no complete and no damage follow (0 of 49 aborted shots dealt the begin's
-   damage, 511 of 512 completed ones did). Viewers get the abort but never the completion. Every captured report is of a
-   plain crossbow shot. A combo shot's is seen only through its abort, relayed to bystanders: the begin with a fresh
-   `anim_random` and nothing else changed (615 records, Piercing Shot V among them).
+   damage, 511 of 512 completed ones did). Viewers get the abort but never the completion. A bow combo follows the same
+   rule (17 reports in the 1-12 ranger capture, on Bleeding Puncture I, Piercing Shot I and Pin Down I): 6 early ones got
+   the abort and 9 later ones the completion. Its abort is the begin with a fresh `anim_random` and nothing else changed
+   (bystanders got 615 more). The other 2 came once `recharge_time` had run after `activation_time` (2.03 s for
+   Piercing Shot I): the command has expired, and the answer is seq `0x000F` with the report's args unchanged and an
+   empty result.
+   [V3: RangedShotAckTests.AComboShotsLateReport_IsAnsweredWithTheCompletion]
+   [V3: RangedShotAckTests.AComboShotsReportPastItsRecharge_IsEchoed]
+   [V3: RangedShotReportTests.AReportPastTheRecharge_IsEchoedAfterTheComplete]
    [V3: RangedShotAckTests.ReportAfterTheActivationTime_IsAnsweredWithTheCompletion]
    [V3: RangedShotAckTests.ReportBeforeTheActivationTime_IsAnsweredWithTheAbort]
    [V3: RangedShotAckTests.AComboShotsAbort_IsItsBeginWithAFreshAnimRandom]
