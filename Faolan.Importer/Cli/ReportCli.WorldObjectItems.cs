@@ -35,7 +35,7 @@ namespace Faolan.Importer.Cli
 				.Select(w => new
 				{
 					Template = w.TemplateItemId!.Value,
-					w.Name,
+					Name = w.DisplayText ?? w.Name,
 					w.MapId
 				})
 				.ToListAsync();

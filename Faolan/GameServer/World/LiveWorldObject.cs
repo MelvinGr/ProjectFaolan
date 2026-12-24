@@ -64,6 +64,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public bool CollisionDropped { get; set; }
 
+		/// <summary>How a boss's fight left this door (<see cref="WorldObjectService.MoveDoor" />); null while none has moved it.</summary>
+		public WorldObjectLook? MovedLook { get; set; }
+
 		/// <summary>
 		///     What this object does when it is broken, when a capture showed its kind breaking; null for everything
 		///     that cannot be. A breakable object's <see cref="Health" /> is its spawn's own current health.
@@ -90,8 +93,8 @@ namespace Faolan.GameServer.World
 		///     A spawn is the whole of what a late viewer learns - retail sends no visual change after a broken object's
 		///     spawn - so the Break steps are folded into it: <c>SetBaseAnim</c> sets the resting animation,
 		///     <c>SetKdTree</c> the collision mesh and <c>ChangeMesh</c> the mesh pair. The weak gate confirms the first
-		///     two to the byte (see <see cref="WorldObjectLook" />); no broken spawn of a mesh-swapping kind was captured,
-		///     and the Pict Hut's folded <c>ChangeMesh</c> is confirmed in-client: a late viewer sees it as rubble.
+		///     two to the byte (see <see cref="WorldObjectLook" />); the broken spawn of mesh 10554
+		///     (27-29 barbarian, fr31563) confirms the mesh pair, and in-client a late viewer sees a broken Pict Hut as rubble.
 		///     <para>
 		///         An opened door is drawn open: <c>object_open</c>, with collision 0 once its drop has come. Retail's
 		///         open spawns of the 4020 West Gate and Wharf Door state collision 0 with <c>object_open</c>, and one sent
@@ -103,7 +106,7 @@ namespace Faolan.GameServer.World
 			? Fold(DestructiblePhase.Break)
 			: Opened
 				? WorldObjectLook.Of(Row) with { BaseAnim = "object_open", Kdtree = CollisionDropped ? 0 : Row.Kdtree }
-				: null;
+				: MovedLook;
 
 		private WorldObjectLook Fold(DestructiblePhase phase)
 		{

@@ -60,7 +60,7 @@ namespace Faolan.Tests
 		// `HarvestCatalog.NodeMaxHealth` a discriminator rather than a coincidence, and it is the claim that would fail
 		// first if word 1 were something per-instance.
 		//
-		// A name can break it - two `Wagon`s in Tarantia Common District at 58,000 and 62,000 - and it is not an
+		// One name breaks it - two `Wagon`s in Tarantia Common District at 58,000 and 62,000 - and it is not an
 		// unexplained exception: their `DisplayId`s are 278481 and 278482, two different entries of LDB category
 		// 55000, and both read `Wagon` in every one of the seven shipped languages (German `Wagen`, French
 		// `Chariot`, Spanish `Carromato`, Russian `Повозка`, Polish `Wóz`, Korean `짐마차`).
@@ -68,13 +68,13 @@ namespace Faolan.Tests
 		// So they are two distinct display identities wearing one text, and the max stays a per-template constant -
 		// the same string-vs-identity split the harvest nodes show, here with the discriminating column named.
 		//
-		// The two columns are different things: `DisplayId` is the localized reference the player actually reads
-		// (field 3), and `Name` is its English text (`rdb-world-object-names`; the wire's own field 2 is a leftover that
-		// changes between captures). Several references can read alike, so grouping by `Name` merges identities on
-		// purpose; it is the right grouping for "is the max a category?" and the wrong one for "are these the same
-		// object". `Supply Crate` is three references, like the wagons.
+		// The two columns are different things: `Name` is the wire's own
+		// internal name (ProtoSimpleDynelIIR field 2, never localized - one object on map 1010 is called
+		// `Blacksmithing Hammer TESTITEM` and displays as `Cotton Shrub`), while `DisplayId` is the localized
+		// reference the player actually reads (field 3). Grouping by `Name` therefore merges identities on purpose;
+		// it is the right grouping for "is the max a category?" and the wrong one for "are these the same object".
 		//
-		// The test asserts the explanation rather than pinning the exceptions: every split name's rows must differ in
+		// The test asserts the explanation rather than pinning the exception: the split name's rows must differ in
 		// `DisplayId`, and each `DisplayId` must carry one max - so a genuinely unexplained split (one DisplayId, two
 		// maxima) fails here instead of being absorbed by the allowance.
 		[Fact]
@@ -87,12 +87,12 @@ namespace Faolan.Tests
 				.Where(x => x.Maxima.Count > 1)
 				.ToList();
 
-			var wagons = Assert.Single(split, x => x.Name == "Wagon");
-			Assert.Equal([58_000u, 62_000u], wagons.Maxima);
-			Assert.Equal([278481u, 278482u], wagons.Rows.Select(r => r.DisplayId).Distinct().Order().ToList());
+			Assert.Equal(["Wagon"], split.Select(x => x.Name));
+			Assert.Equal([58_000u, 62_000u], split[0].Maxima);
 
-			// The explanation: the max is still one per identity.
-			Assert.All(split.SelectMany(x => x.Rows.GroupBy(r => r.DisplayId)),
+			// The explanation: as many distinct name ids as there are maxima, so the max is still one per identity.
+			Assert.Equal([278481u, 278482u], split[0].Rows.Select(r => r.DisplayId).Distinct().Order().ToList());
+			Assert.All(split[0].Rows.GroupBy(r => r.DisplayId),
 				g => Assert.Single(g.Select(r => Trailer(r)[WorldObjectGeometryColumns.HealthMaxWord]).Distinct()));
 		}
 

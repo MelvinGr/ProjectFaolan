@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Faolan.Core.Constants;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
@@ -112,12 +113,13 @@ namespace Faolan.GameServer.World
 
 		private IWorldOutbound _output = null!;
 
-		public BuffTickService(WorldState world, PlayerRegistry players, ICatalogRepository database, SpellAreaCatalog spellAreas, ILogger logger)
+		public BuffTickService(WorldState world, PlayerRegistry players, ICatalogRepository database, SpellAreaCatalog spellAreas, SpellThreatService threat, ILogger logger)
 		{
 			_world = world;
 			_players = players;
 			_database = database;
 			_spellAreas = spellAreas;
+			_threat = threat;
 			_logger = logger;
 		}
 
@@ -126,6 +128,8 @@ namespace Faolan.GameServer.World
 		{
 			_output = output;
 		}
+
+		private readonly SpellThreatService _threat;
 
 		// The non-player entities currently carrying a buff, so the tick can find them without walking every zone.
 		// Written where a buff lands on one and pruned by the tick as they empty, die or despawn: in practice a handful
@@ -361,6 +365,7 @@ namespace Faolan.GameServer.World
 			// at an original landing - an area applying its effect - and non-null only when this call is a chain edge.
 			chain ??= new SpellChainWalk();
 			chain.TryEnter(effectSpellId);
+			await _threat.Land(player, victim, effectSpellId);
 
 			var spell = await _database.GetSpell(effectSpellId);
 			var durationMs = spell?.DurationMs ?? 0;
@@ -604,9 +609,14 @@ namespace Faolan.GameServer.World
 					if (entity.GodMode && buff.DotDelta < 0)
 						continue;
 
+					if (buff.DotDelta < 0 && buff.CasterHandle != entity.Handle && buff.CasterHandle >= EntityHandles.CharacterInstanceBase)
+						PvpKillService.NoteHit(entity, buff.CasterHandle);
+
+					var healthBefore = vitals.Health;
 					vitals.ApplyHealthDelta(buff.DotDelta);
 					await _output.SendStatDamage(client, entity.Handle, vitals.Health, buff.DotDelta, buff.DotType, buff.CasterHandle,
 						buff.BuffId >> 8); // a health record names the real base spell id, as retail's does
+					await _output.RelayFullHealthToViewers(client, vitals, healthBefore);
 					await _output.PushVitals(client, vitals);
 
 					if (vitals.IsDead)

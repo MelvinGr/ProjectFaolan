@@ -68,9 +68,18 @@ namespace Faolan.GameServer
 			// The world model and the player registry are registered in their own right because two collaborators share
 			// them: WorldSimulation, and PlayerDeathService - which must not hold the simulation, so what it is handed
 			// is the state rather than a reference back to its owner.
-			services.AddSingleton(sp => new WorldState(sp.GetService<TerrainService>(), sp.GetRequiredService<ILogger>()));
+			services.AddSingleton(sp =>
+			{
+				var config = sp.GetRequiredService<IConfiguration>();
+				return new WorldState(sp.GetService<TerrainService>(), sp.GetRequiredService<ILogger>())
+				{
+					WorldBossCalendar = config.WorldBossesEnabled ? new WorldBossCalendar((int)config.WorldBossesWindowDays, (int)config.WorldBossesStartHourUtc) : null
+				};
+			});
 			services.AddSingleton<PlayerRegistry>();
+			services.AddSingleton<PvpKillService>();
 			services.AddSingleton<PlayerDeathService>();
+			services.AddSingleton<SpellThreatService>();
 			services.AddSingleton<BuffTickService>();
 			services.AddSingleton<NpcCombatService>();
 			services.AddSingleton<WorldSimulation>();
@@ -171,7 +180,7 @@ namespace Faolan.GameServer
 			services.AddSingleton<KnockbackService>();
 			services.AddSingleton<SpellEffectService>();
 			services.AddSingleton(sp => new FatalityService(sp.GetRequiredService<ILogger>(), sp.GetRequiredService<ISpellEffectOutbound>(),
-				sp.GetRequiredService<SpellEffectService>(), sp.GetRequiredService<IDatabaseRepository>()));
+				sp.GetRequiredService<SpellEffectService>(), sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<DailyChallengeService>()));
 			// The faction standing push is a static send, so the seam names it directly rather than an instance.
 			services.AddSingleton(sp => new FactionService(sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<ILogger>(),
 				GameWire.SendFactionStanding));
@@ -186,7 +195,8 @@ namespace Faolan.GameServer
 					sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<FatalityService>(), sp.GetRequiredService<FactionService>(), sp.GetRequiredService<WorldBroadcaster>(),
 					sp.GetRequiredService<ICsPlayerAgentDispatcher>(), sp.GetRequiredService<SpellPoolEffects>(), sp.GetRequiredService<BuffTickService>(),
 					sp.GetRequiredService<DestructibleService>(), sp.GetRequiredService<BuffStatEffects>(), sp.GetRequiredService<IConfiguration>().ContentKillStreaks,
-					sp.GetRequiredService<PvpZoneRules>(), sp.GetRequiredService<ProcService>());
+					sp.GetRequiredService<PvpZoneRules>(), sp.GetRequiredService<ProcService>(), sp.GetRequiredService<DailyChallengeService>(),
+					sp.GetRequiredService<PvpKillService>());
 				sp.GetRequiredService<LevelUpOutbound>().BindReseed(combat.ReseedFromMaxStats);
 				return combat;
 			});

@@ -328,6 +328,14 @@ placeholder never types a reach, and `QuestProgressionService.LoadReachGoals`, s
 is not tracked. A goal carrying the client's real trigger region is exempt — the volume is the target then,
 and the marker is only a map pin.
 
+## A quest can start from a world object
+
+Four captured quests start from the use of an object, with no dialogue: the Bloodied Spear (12409), the Intriguing
+Note (19439), the List of Names (13787) and the Smuggler Note (14635). Retail acks the UseDynel and sends the
+QuestLogList and the QuestFullUpdate 0.6 to 4.1 s after the use, with the full update's trailing announce byte set; an
+NPC's grant leaves it 0. `QuestStartObjectCatalog` pairs each object with its quest and
+`QuestProgressionService.TryStartFromObject` grants it, straight after the ack.
+
 ## A quest pays what its own record advertised — and nothing where the record is silent
 
 Completing a quest pays the experience and money the quest's own record states: `QuestDefinition.XpReward`
@@ -1322,6 +1330,9 @@ follows the successor's grant and the spent item as retail's does. The steps, in
 
 - **The event is keyed by the goal, not by the NPC.** `NpcScriptEvents` holds every event an NPC fires, and
   `ConversationService` fires those on any close of its window: Thut-Shotan's goodbye must not knock the player out.
+- **Thut-Shotan's goal waits for his answer.** 14166 is a talk goal whose successor (19440) his own dialogue grants, so it
+  is met on "I will not submit to this!" and not on the greeting. Its map marker points at the tavern's door in Khemi, not
+  at him.
 - **The key-39 word is per event, not a counter.** Every captured `Knockout` and `combat` carries 0x961, the one
   `death` 0x962.
 - **A scene with an exit does not wait forever.** The cue routes to `QuestGoalSceneService.OnScript` while the

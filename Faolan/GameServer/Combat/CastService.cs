@@ -10,6 +10,7 @@ using Faolan.Core.Extensions;
 using Faolan.Core.Helpers;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Faolan.Core.Protobuf;
 using Faolan.Core.Rdb;
@@ -64,12 +65,17 @@ namespace Faolan.GameServer.Combat
 		// The procs the caster's feats hang off this spell's line, fired when the cast completes.
 		private readonly ProcService _procs;
 
+		// A race dance's cast ends in the dance stance rather than a buff.
+		private readonly StanceService _stances;
+
 		// The pet-point cap, checked at a summon's begin.
 		private readonly PetService _pets;
 
 		public CastService(ICatalogRepository database, PassiveSpells passives, WorldSimulation sim, BuffTickService buffTicks, CombatService combat, BuffService buffs,
-			SpellEffectService spellEffects, SpellModifierService spellModifiers, SpellAreaCatalog spellAreas, ProcService procs, PetService pets, ILogger logger, WorldBroadcaster broadcaster)
+			SpellEffectService spellEffects, SpellModifierService spellModifiers, SpellAreaCatalog spellAreas, ProcService procs, PetService pets, StanceService stances, ILogger logger,
+			WorldBroadcaster broadcaster)
 		{
+			_stances = stances;
 			_procs = procs;
 			_pets = pets;
 			_database = database;
@@ -85,7 +91,14 @@ namespace Faolan.GameServer.Combat
 			_broadcaster = broadcaster;
 		}
 
-		public async Task HandleCast(INetworkClient client, byte[] rawPayload, CommandMessage args, ushort behaviorType, uint target, byte[] actionTrailer)
+		/// <summary>
+		///     Handles one client cast record: a begin, or the cancel of one in flight.
+		/// </summary>
+		/// <returns>
+		///     True when the cast relayed its own begin to viewers, so the caller must not relay the request again; false
+		///     for a cancel, which the caller relays as before.
+		/// </returns>
+		public async Task<bool> HandleCast(INetworkClient client, byte[] rawPayload, CommandMessage args, ushort behaviorType, uint target, byte[] actionTrailer)
 		{
 			// The BCC behaviorType tells begin from cancel: 3 = begin, 2 = cancel. The client sends the cancel when the
 			// cast is interrupted (moving mid-cast), so honor it by invalidating any in-flight resolve - bumping the
@@ -93,7 +106,7 @@ namespace Faolan.GameServer.Combat
 			if (behaviorType == CastStateCancel)
 			{
 				await Cancel(client, rawPayload, args);
-				return;
+				return false;
 			}
 
 			// The real spell id rides the action trailer (`target`, the uint32 read after the protobuf args), not the
@@ -161,11 +174,20 @@ namespace Faolan.GameServer.Combat
 			// A summon past the pet-point cap is aborted right behind its begin echo, which is retail's answer to a
 			// cast that does not happen (a begin and its abort in the same tenth of a second). The client refuses an
 			// over-cap summon itself and seldom sends one; this holds the cap for one that does. See PetPointBudget.
+			// Viewers are sent neither record: the abort goes to the caster alone, and a begin without it stays open on them.
 			if (spell is { SummonPointCost: > 0 } summon && !await _pets.HasPetPointsFor(client, summon.SummonPointCost.Value))
 			{
 				await CombatService.SendCastInterruptAbort(client, BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Args, rawPayload, args.CommandqueueClientId);
-				return;
+				return true;
 			}
+
+			// Viewers get the begin now, before anything the cast resolves: an instant cast completes (and a race dance
+			// enters its stance) inside this call, and a begin relayed after its own complete leaves the viewer's client
+			// with a cast on the caster that nothing closes, so the next record for that actor - the dance's exit
+			// Transition - never plays. Retail's viewer gets begin then complete (xxx_rogue-assassin_login_level80_20260811-1657_o
+			// f989434).
+			if (BehaviorAcks.Relay(casterHandle, rawPayload, CombatService.CommandNumber(client, rawPayload)) is { } beginRelay)
+				await _broadcaster.BroadcastBehaviorToViewers(client, BehaviorControlCenterCodec.Build(beginRelay));
 
 			// Shield of the Risen breaks the moment an aggressive cast is committed (cast begin), not when the cast time
 			// elapses - a ground AoE (Deathly Blizzard) or an offensive cast at another entity. A self-buff or
@@ -196,7 +218,7 @@ namespace Faolan.GameServer.Combat
 			if (castMs == 0)
 			{
 				await Resolve();
-				return;
+				return true;
 			}
 
 			// Hold the begin's args so the cast-cancel handler can build the state=0x0007 abort that stops the client's
@@ -221,7 +243,7 @@ namespace Faolan.GameServer.Combat
 			// resolves nothing: no damage, XP or loot for a session that has gone.
 			Task.RunAfter(castMs, () => _sim.RunInZoneOf(client, Resolve), _logger);
 
-			return;
+			return true;
 
 			// Resolves the cast: play the ApplySpell (caster -> target, or self when no target), drain mana, and on an
 			// offensive cast apply damage and push the target's vitals.
@@ -246,10 +268,13 @@ namespace Faolan.GameServer.Combat
 				// 2.11 s, so retail's client re-casts the instant the channel ends. No capture repeats a spell that
 				// has a recast (both repeat-cast spells in the corpus carry 0), so the begin-relative reading rests on
 				// the client's behaviour rather than on a measured gap.
+				// A race dance sends its lock later, between its two stance records, which is where retail puts it.
+				var dance = DanceStances.ForSpell(spellId);
 				if (recastGroup != 0)
 				{
 					client.Session.SpellReadyAt[recastGroup] = castBeganAt + spell!.RecastCentiseconds * 10;
-					await SendSpellCooldown(client, spell);
+					if (dance == null)
+						await SendSpellCooldown(client, spell);
 				}
 
 				// Cast-complete: the cast bar closes on the form-0x0a cast behavior (retail's BEGIN2/completion BCC,
@@ -260,6 +285,17 @@ namespace Faolan.GameServer.Combat
 				// cross-player channel is the same BCC replication, so the identical complete body goes to every viewer
 				// who already sees the caster.
 				await _broadcaster.BroadcastBehaviorToViewers(client, BehaviorControlCenterCodec.Build(BehaviorAcks.ChannelCompleteAck(rawPayload, client.Session.Character.Id, CombatService.CommandNumber(client, rawPayload))));
+
+				// A race dance (`Dance: Cimmerian`, ...) is a mode, not an effect: the cast puts the caster in the dance
+				// stance and that is all retail sends - no buff, no mana. Applied as a buff instead, the cast lands nothing
+				// the client can show and the player never starts dancing.
+				if (dance is { } danceStance)
+				{
+					await _stances.EnterDance(client, danceStance, () => recastGroup != 0
+						? SendSpellCooldown(client, spell!)
+						: Task.CompletedTask);
+					return;
+				}
 
 				// A cast whose effect is something the server does - a pet summon (creature + PetIIR owner-assign +
 				// follow) - resolves as that instead of applying a target effect. Decoded from the necro-pet capture

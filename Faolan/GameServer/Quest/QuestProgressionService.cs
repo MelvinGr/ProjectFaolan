@@ -136,7 +136,7 @@ namespace Faolan.GameServer.Quest
 		// The two retail grant packets in order: the QuestLogList, which populates the J-panel with all active quests
 		// and the just-granted one tracked first, then the QuestFullUpdate carrying that quest's detail. Both the order
 		// and the presence matter - the list is what makes the quest appear in the log at all.
-		public async Task SendGrantPackets(INetworkClient client, QuestDefinition grantDef)
+		public async Task SendGrantPackets(INetworkClient client, QuestDefinition grantDef, bool announce = false)
 		{
 			var character = client.Session.Character;
 			var active = await _database.GetCharacterQuests(character.Id, QuestState.Active);
@@ -147,7 +147,25 @@ namespace Faolan.GameServer.Quest
 			ids.AddRange(active.Where(q => q.QuestId != grantDef.QuestId).Select(q => q.QuestId));
 
 			await _outbound.SendQuestLogList(client, grantDef, ids);
-			await _outbound.SendQuestFullUpdate(client, grantDef);
+			await _outbound.SendQuestFullUpdate(client, grantDef, announce: announce);
+		}
+
+		/// <summary>
+		///     The player used a world object that starts a quest (<see cref="QuestStartObjectCatalog" />): grants the quest
+		///     and announces it, and calls <paramref name="acknowledge" /> ahead of the quest packets, where retail acks the
+		///     use.
+		/// </summary>
+		/// <returns>False when the object starts no quest, or one the player already holds or has done.</returns>
+		public async Task<bool> TryStartFromObject(INetworkClient client, uint worldObjectId, Func<Task> acknowledge)
+		{
+			if (QuestStartObjectCatalog.ForWorldObject(worldObjectId) is not { } questId ||
+			    await Grant(client, questId, $"world object {worldObjectId}") is not { } def)
+				return false;
+
+			await acknowledge();
+			await SendGrantPackets(client, def, announce: true);
+			await _outbound.RefreshQuestVisibility(client);
+			return true;
 		}
 
 		/// <summary>

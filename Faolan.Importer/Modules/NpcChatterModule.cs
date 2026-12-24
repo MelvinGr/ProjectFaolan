@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Text;
+using Faolan.Importer.Captures;
 using Faolan.Importer.Cli;
 using Faolan.Importer.Extractors;
 using Microsoft.EntityFrameworkCore;
@@ -61,17 +62,7 @@ namespace Faolan.Importer.Modules
 				if (!File.Exists(file))
 					continue;
 
-				JsonDocument doc;
-				try
-				{
-					doc = JsonDocument.Parse(await File.ReadAllTextAsync(file));
-				}
-				catch
-				{
-					continue;
-				}
-
-				using (doc)
+				using (var doc = TsharkCaptureReader.OpenDump(file))
 				{
 					if (!doc.RootElement.TryGetProperty("Packets", out var packets) || packets.ValueKind != JsonValueKind.Array)
 						continue;

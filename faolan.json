@@ -104,7 +104,6 @@
 		// The message a client is greeted with at login. $BUILDSTRING expands to this server's build.
 		"WelcomeString": "Welcome to Project Faolan!"
 	},
-
 	"Smtp": {
 		// The From address of the mail Faolan.Web sends (password-reset links). Unset, Smtp:UserName is used.
 		"From": null,
@@ -127,5 +126,14 @@
 		"KeysDir": null,
 		// The site's public URL, scheme included (https://faolan.example.org). Links in password-reset mail point here, and without it no reset mail is sent: a link built from the address a request came in on would follow its Host header, which the sender chooses.
 		"PublicUrl": null
+	},
+
+	"WorldBosses": {
+		// Summon each world boss in its month's window, again 30-60 minutes after each kill. Off, only the `.worldboss start` GM command summons one.
+		"Enabled": true,
+		// The hour (UTC) a world boss's window opens on its Wednesday.
+		"StartHourUtc": 0,
+		// How many days a world boss's window stays open from the first Wednesday of its month (the third in December).
+		"WindowDays": 7
 	}
 }

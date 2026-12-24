@@ -19,7 +19,7 @@ namespace Faolan.Tests
 			["offer-unreachable"] = 23,
 			["offer-shown-while-active"] = 16,
 			["partly-wired"] = 16,
-			["no-live-goals"] = 10,
+			["no-live-goals"] = 1,
 			["turnin-same-phase"] = 1,
 			["chain-broken"] = 0,
 			["loot-no-item"] = 0,

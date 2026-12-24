@@ -9,35 +9,35 @@ using Microsoft.EntityFrameworkCore;
 namespace Faolan.Importer.Rdb
 {
 	/// <summary>
-	///     Names each world object that carries a remote-format display reference from the English LDB text that
-	///     reference points at, which is the name the client shows.
+	///     Stores, for each world object that carries a remote-format display reference, the English LDB text that
+	///     reference points at (<c>WorldObject.DisplayText</c>), which is the name the client shows.
 	/// </summary>
 	/// <remarks>
 	///     <para>
 	///         The capture's own name field is not that name on these objects. Retail fills it with a leftover item or
 	///         template name that changes from one capture to the next (a Kaphil Bloom has arrived named
 	///         <c>NPC_Stygia_silk_cloth_belt_(A0003/A0108) using (A0001/A0106)</c> in one capture and correctly in
-	///         another), so the <c>world-objects</c> harvest stores whichever capture it read last. The display reference
-	///         is part of the row's derived id and never varies for one object; the client renders it, never the name
-	///         field.
+	///         another). It is sent as captured all the same, so <c>WorldObject.Name</c> is left alone. The display
+	///         reference is part of the row's derived id and never varies for one object; the client renders it, never the
+	///         name field.
 	///     </para>
 	///     <para>
 	///         Only <see cref="InnerElementKind.RemoteFormat" /> references into the item-name category
-	///         (<see cref="LdbStringIndex.ItemNameCategory" />) are named here: that table ships in plain text, one
-	///         string per id. A <see cref="InnerElementKind.Localized" /> reference keeps its harvested name, which
-	///         the server matches on (<c>Location Object - ...</c> plots, benches).
+	///         (<see cref="LdbStringIndex.ItemNameCategory" />) are resolved: that table ships in plain text, one
+	///         string per id. An object with a <see cref="InnerElementKind.Localized" /> reference has a stable name
+	///         field of its own (<c>Location Object - ...</c> plots, benches).
 	///     </para>
 	/// </remarks>
 	public static class RdbWorldObjectNameImporter
 	{
-		/// <summary>The client's placeholder for an id with no name; a row whose reference reads this keeps its name.</summary>
-		private const string NoName = "[noname]";
+		/// <summary>The client's placeholders for an id with no name; a reference that reads one has no display text.</summary>
+		private static readonly string[] Placeholders = ["[noname]", "[no name]"];
 
 		/// <summary>
-		///     Sets <c>WorldObject.Name</c> from the display text on every row whose reference resolves.
+		///     Sets <c>WorldObject.DisplayText</c> on every row whose reference resolves.
 		/// </summary>
-		/// <returns>How many rows the English text covers, and how many of them were renamed.</returns>
-		public static async Task<(int Resolved, int Renamed)> ImportAsync(DatabaseContext db, string rdbDir, string? proxyBase)
+		/// <returns>How many rows the English text covers, and how many of them changed.</returns>
+		public static async Task<(int Resolved, int Changed)> ImportAsync(DatabaseContext db, string rdbDir, string? proxyBase)
 		{
 			using var rdb = new RdbReader(rdbDir, proxyBase);
 			var english = EnglishItemNames(rdb);
@@ -46,22 +46,22 @@ namespace Faolan.Importer.Rdb
 				.Where(o => o.DisplayKind == InnerElementKind.RemoteFormat && o.DisplayCategory == LdbStringIndex.ItemNameCategory && o.DisplayId != null)
 				.ToListAsync();
 
-			int resolved = 0, renamed = 0;
+			int resolved = 0, changed = 0;
 			foreach (var row in rows)
 			{
-				if (!english.TryGetValue(row.DisplayId!.Value, out var name) || string.IsNullOrWhiteSpace(name) || name == NoName)
+				if (!english.TryGetValue(row.DisplayId!.Value, out var name) || string.IsNullOrWhiteSpace(name) || Placeholders.Contains(name))
 					continue;
 
 				resolved++;
-				if (row.Name == name)
+				if (row.DisplayText == name)
 					continue;
 
-				row.Name = name;
-				renamed++;
+				row.DisplayText = name;
+				changed++;
 			}
 
 			await db.SaveChangesAsync();
-			return (resolved, renamed);
+			return (resolved, changed);
 		}
 
 		private static Dictionary<uint, string> EnglishItemNames(RdbReader rdb)

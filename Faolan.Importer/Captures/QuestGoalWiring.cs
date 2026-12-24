@@ -71,6 +71,7 @@ namespace Faolan.Importer.Captures
 			await SeedTruthRevealedChain(db);
 			await SeedCasildaQuestSnapshot(db);
 			await SeedBlessedCavesAltar(db);
+			await SeedThutShotan(db);
 			await TypeItemGoalsFromTrailingCategory(db); // first of the rules, and the only one that retypes a row
 			await TypeTalkGoalsFromCatalogName(db);
 			await TypeHandInGoalsFromCatalogName(db);
@@ -292,6 +293,30 @@ namespace Faolan.Importer.Captures
 			}
 
 			await SeedGoal(db, 13666, 5997, QuestGoalType.UseWorldObject, questItemId: 731190, worldObjectId: BlessedCavesAltarObjectId);
+		}
+
+		/// <summary>
+		///     "Thirst of the Serpent God" (19439): goal 14166 is a talk with Thut-Shotan, not a reach of its marker.
+		/// </summary>
+		/// <remarks>
+		///     The marker (854/1199) is on Khemi's map, 3000, while Thut-Shotan stands in the Purple Carp Tavern, 3021, so
+		///     the location rule types the goal ReachArea and it completes outside the tavern. Retail completes it on
+		///     "I will not submit to this!", the answer that grants 19440: his line, the goal, the completion, then
+		///     19440's detail. A level 33-34 barbarian capture, frames 39969-39971. As a talk goal whose successor his
+		///     dialogue grants, it waits for that answer (QuestProgressionService.AdvanceTalkGoals). A bare ReachArea is
+		///     handed back to the seed; a hand edit is left alone.
+		/// </remarks>
+		private static async Task SeedThutShotan(DatabaseContext db)
+		{
+			var talk = await db.QuestGoalDefinitions.FirstOrDefaultAsync(g => g.QuestDefinitionId == 19439 && g.GoalId == 14166);
+			if (talk is { GoalType: QuestGoalType.ReachArea, TargetName: null, QuestItemId: null, TargetWorldObjectId: null })
+			{
+				talk.GoalType = QuestGoalType.None;
+				await db.SaveChangesAsync();
+				Console.WriteLine("Corrected quest 19439: goal 14166, the talk with Thut-Shotan, was a ReachArea that completed on proximity.");
+			}
+
+			await SeedGoal(db, 19439, 14166, QuestGoalType.TalkToNpc, "Thut-Shotan");
 		}
 
 		/// <summary>

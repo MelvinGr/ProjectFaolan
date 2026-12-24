@@ -391,6 +391,8 @@ namespace Faolan.GameServer.World
 			}
 
 			var boss = await BuildFromType(zone, type, health, level, placement.Position, placement.Rotation, true);
+			boss.Roams = run.Event.Roams;
+			boss.Attackers = [];
 			zone.Add(boss);
 			run.Boss = boss.Handle;
 			foreach (var herald in LivingHeralds(zone, run))
@@ -449,12 +451,24 @@ namespace Faolan.GameServer.World
 				case BossStep.Hazard hazard when hazard.Index < script.Hazards.Count:
 					await SpawnBossWave(boss, script.Hazards[hazard.Index], hazard.Ordinal);
 					break;
+				case BossStep.HealthSpawn spawn when spawn.Index < script.HealthSpawns.Count:
+					await SpawnAtHealth(boss, script.HealthSpawns[spawn.Index]);
+					break;
+				case BossStep.Pulled:
+					await MoveDoors(boss, script.Doors?.ShutOnPull, false);
+					break;
 				case BossStep.Reset:
 					await ClearBossAdds(boss);
+					await RestoreFirstForm(boss);
+					await MoveDoors(boss, script.Doors?.OpenOnWipe, true);
 					break;
-				case BossStep.Died when script.DeathSpawns is { } next:
+				case BossStep.NextForm when script.NextForm is { } form:
+					await ChangeForm(boss, form);
+					break;
+				case BossStep.Died:
+					await MoveDoors(boss, script.Doors?.OpenOnDeath, true);
 					var zone = _sim.World.ZoneForEntity(boss);
-					foreach (var spawn in next)
+					foreach (var spawn in script.DeathSpawns ?? [])
 					{
 						if (spawn.DelaySeconds > 0)
 							zone.DeathSpawns.Add(spawn, boss.Name);
@@ -515,7 +529,7 @@ namespace Faolan.GameServer.World
 				[
 					ScryScriptParam.Entity("SourceChar", EntityClass.Character, boss),
 					new ScryScriptParam("StockphraseNr", stockphrase.ToString(CultureInfo.InvariantCulture)),
-					new ScryScriptParam("Use3DVoice", "0")
+					.. voice == BossVoice.Stockphrase ? [new ScryScriptParam("Use3DVoice", "0")] : Array.Empty<ScryScriptParam>()
 				]));
 			return GameActionListCodec.Build(new GameActionListIIR(player, ScryScriptWithParamsCodec.StartTypeId, 0, start));
 		}
@@ -530,6 +544,7 @@ namespace Faolan.GameServer.World
 				return;
 
 			var zone = _sim.World.ZoneForEntity(boss);
+			var picked = wave.RandomSpot ? wave.Spots[Random.Shared.Next(wave.Spots.Count)] : (Vector3?)null;
 			for (var i = 0; i < wave.TemplateIds.Count; i++)
 			{
 				var type = await _database.GetNpcByTemplateId(wave.TemplateIds[i]);
@@ -539,7 +554,7 @@ namespace Faolan.GameServer.World
 					continue;
 				}
 
-				var spot = wave.SpotFor(ordinal, i);
+				var spot = picked ?? wave.SpotFor(ordinal, i);
 				var y = _sim.Terrain?.StandingHeight(zone.MapId, spot.X, spot.Z, spot.Y, MinionGroundTolerance) ?? spot.Y;
 				var position = spot with { Y = y };
 				var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(boss.Position.X - spot.X, boss.Position.Z - spot.Z));
@@ -595,6 +610,115 @@ namespace Faolan.GameServer.World
 			}
 
 			zone.Add(helper);
+		}
+
+		/// <summary>
+		///     The creature a boss's falling health brings in (<see cref="BossHealthSpawn" />), and the line that greets it. A
+		///     hostile one is handed the player the boss is fighting. It counts among the boss's adds, so a wipe takes it away.
+		/// </summary>
+		internal async Task SpawnAtHealth(WorldEntity boss, BossHealthSpawn spawn)
+		{
+			if (boss.IsDead)
+				return;
+
+			var type = await _database.GetNpcByTemplateId(spawn.TemplateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				_logger.LogWarning("Boss: {Name}'s health calls type {Type}, which has no usable stat core - not spawned.", boss.Name, spawn.TemplateId);
+				return;
+			}
+
+			var zone = _sim.World.ZoneForEntity(boss);
+			var arrival = await BuildFromType(zone, type, health, level, spawn.Position, spawn.Rotation, type.StatCore.Disposition == WorldEntity.DispositionHostile);
+			arrival.WaveOf = boss.Handle;
+			if (arrival.Hostile && boss.AggroTarget is { } target)
+			{
+				arrival.LastAttackerHandle = target.Handle;
+				arrival.LastCombatAt = DateTimeOffset.UtcNow;
+			}
+
+			zone.Add(arrival);
+			_logger.LogInformation("Boss: {Name} at {Percent}% health brings in {Arrival} on map {Map}.", boss.Name, spawn.BelowHealthPercent, type.Name, zone.MapId);
+
+			if (spawn.Herald is { } herald && zone.Entities.FirstOrDefault(e => e.NpcTemplateId == herald.TemplateId && !e.IsDead) is { Kit.Script: { } script } speaker)
+				await SpeakBossLine(speaker, script.Voice, herald.Stockphrase);
+		}
+
+		/// <summary>
+		///     A boss's next form takes over: the first leaves the room, and the next stands at its own spot on the same
+		///     share of health, already fighting the player the first one was.
+		/// </summary>
+		/// <remarks>
+		///     Every captured change shows the next form's first health record at the percent the last form's ended on
+		///     (Master Gyas: 49.17, 47.7, 48.06 and 49.03; Chatha: 59.7). [V2: the captured raids of maps 3032 and 3044.]
+		/// </remarks>
+		internal async Task ChangeForm(WorldEntity boss, BossNextForm form)
+		{
+			if (boss.IsDead)
+				return;
+
+			var type = await _database.GetNpcByTemplateId(form.TemplateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				_logger.LogWarning("Boss: {Name} changes into type {Type}, which has no usable stat core - it stays as it is.", boss.Name, form.TemplateId);
+				return;
+			}
+
+			var zone = _sim.World.ZoneForEntity(boss);
+			var next = await BuildHostileFromType(zone, type, health, level, form.Position, form.Rotation);
+			if (boss.Vitals is { MaxHealth: > 0 } old && next.Vitals is { } vitals)
+				vitals.Health = Math.Max(1, (uint)(vitals.MaxHealth * ((double)old.Health / old.MaxHealth)));
+			if (boss.AggroTarget is { } target)
+			{
+				next.LastAttackerHandle = target.Handle;
+				next.LastCombatAt = DateTimeOffset.UtcNow;
+			}
+
+			await ClearBossAdds(boss);
+			await _broadcastDespawn(boss);
+			_sim.World.Remove(boss);
+			next.FirstForm = boss;
+			zone.Add(next);
+			_logger.LogInformation("Boss: {Name} changes form on map {Map}.", boss.Name, zone.MapId);
+		}
+
+		/// <summary>
+		///     The fight ended with a boss in its second form: that form leaves, and the first stands on its own spot again at
+		///     full health, ready to be pulled from the start.
+		/// </summary>
+		/// <remarks>
+		///     No capture shows a wipe on a second form. This follows what a wipe does to every other captured boss, which
+		///     stands again as it was before the pull. [V0: second form on a wipe]
+		/// </remarks>
+		private async Task RestoreFirstForm(WorldEntity boss)
+		{
+			var zone = _sim.World.ZoneForEntity(boss);
+			// The first form's own fight can end in the tick it changes in, which leaves its reset to run after the change.
+			var form = boss.FirstForm != null
+				? boss
+				: zone.Entities.FirstOrDefault(e => e.FirstForm == boss);
+			if (form is not { FirstForm: { } first, IsDead: false })
+				return;
+
+			await _broadcastDespawn(form);
+			_sim.World.Remove(form);
+			first.ForgetFight();
+			first.StandAnew();
+			zone.Add(first);
+			_logger.LogInformation("Boss: {Name} stands in its first form again on map {Map}.", first.Name, zone.MapId);
+		}
+
+		/// <summary>Opens or shuts the doors of a boss's room by name, leaving alone one that already stands that way.</summary>
+		private async Task MoveDoors(WorldEntity boss, IReadOnlyList<string>? names, bool open)
+		{
+			var zone = _sim.World.ZoneForEntity(boss);
+			foreach (var name in names ?? [])
+			{
+				if (zone.WorldObjects.FirstOrDefault(o => o.Row.Name == name) is not { } door)
+					_logger.LogWarning("Boss: {Name}'s door '{Door}' is not on map {Map}.", boss.Name, name, zone.MapId);
+				else
+					await WorldObjectService.MoveDoor(zone, door, open);
+			}
 		}
 
 		/// <summary>The fight ended with the boss alive: its living adds leave with it.</summary>

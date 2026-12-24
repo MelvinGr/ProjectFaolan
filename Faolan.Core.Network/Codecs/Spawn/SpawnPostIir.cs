@@ -265,7 +265,8 @@ namespace Faolan.Core.Network.Codecs.Spawn
 	///     <code>
 	///     SourceHandle    the discarded word - 0 on nearly all; the exceptions carry a value in the same range as
 	///                     TargetHandle
-	///     Stamp           +0x14  large values (874724..98289218), unrelated to the timer pair. Unknown
+	///     Stamp           +0x14  when the buff went on, in centiseconds of the server's running time: it stays put
+	///                     while TimerRemaining falls, and lies within 0.6% of the uptime clock's own reading
 	///     TimerTotal      +0x18  the apply path computes this slot itself - duration x stat 0x1D0 DurationModifier x a
 	///                     constant (UpdateBuff @007eeb5e) - so the scaffold carries the same scaled total
 	///                     precomputed. TimerRemaining never exceeds it across all 941 timed records

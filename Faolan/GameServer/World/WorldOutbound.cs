@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Constants;
@@ -114,6 +115,12 @@ namespace Faolan.GameServer.World
 			await _npcs.BroadcastNpcAggro(npc, target);
 			if (target is { IsPlayer: true })
 				await _stances.DrawWeapon(target);
+		}
+
+		public async Task SendNpcHate(WorldEntity npc, WorldEntity player)
+		{
+			await NpcBroadcaster.SendNpcHate(npc, player);
+			await _stances.DrawWeapon(player);
 		}
 
 		// The release that takes the player out of combat (no other mob still engaged) also sheathes their weapon.
@@ -263,16 +270,28 @@ namespace Faolan.GameServer.World
 		///     Retail shows a groupmate's death to the capturing client with these records, in this order and within a few
 		///     milliseconds of the groupmate's own (5-10 group capture: frames 28143 and 28153 for the first death, 100888
 		///     and 100889 for the second): a
-		///     <c>LookAtIIR</c> dropping their target, the mode-6 death-pose <c>MoveTaskIIR</c>, the
+		///     <c>LookAtIIR</c> dropping their target, a <c>PetIIR</c> remove per pet they had out, the mode-6 death-pose <c>MoveTaskIIR</c>, the
 		///     <c>SimpleCharKilledByUpdateIIR</c> naming the killer and the death <c>BehaviorControlCenterIIR</c>
 		///     (<c>LimboDeath</c>, animation 41877). Without them the dead player stands upright on everyone else's screen.
 		/// </remarks>
-		public async Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint)
+		public async Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint, IReadOnlyList<uint> releasedPets)
 		{
 			await _broadcaster.RelayPlayerRecordToViewers(client, LookAtCodec.Build(LookAts.DropTarget(dyingHandle)));
+			foreach (var pet in releasedPets)
+				await _broadcaster.RelayPlayerRecordToViewers(client, PetCodec.Build(PetBindings.Remove(dyingHandle, pet)));
 			await _broadcaster.RelayPlayerRecordToViewers(client, MoveTaskCodec.Build(DeathSequence.Pose(dyingHandle, deathPosition)));
 			await _broadcaster.RelayPlayerRecordToViewers(client, SimpleCharKilledByUpdateCodec.Build(dyingHandle, killerEndpoint));
 			await _broadcaster.RelayPlayerRecordToViewers(client, BehaviorControlCenterCodec.Build(DeathSequence.Bcc(dyingHandle)));
+		}
+
+		public Task SendPetRemoval(INetworkClient client, uint petHandle)
+		{
+			return WorldIir.Send(client, PetCodec.Build(PetBindings.Remove(client.Session.Character.Id, petHandle)));
+		}
+
+		public Task RelayFullHealthToViewers(INetworkClient client, EntityVitals vitals, uint healthBefore)
+		{
+			return _broadcaster.RelayFullHealthToViewers(client, vitals, healthBefore);
 		}
 
 		public Task SendDeathPose(INetworkClient client, uint dyingHandle, Vector3 deathPosition)
@@ -316,20 +335,20 @@ namespace Faolan.GameServer.World
 			if (gains.Health > 0)
 			{
 				// The health gain reaches the player's watchers too, like every other health StatDamageIIR about them.
-				var health = StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.HealthCurrent, vitals.Health * 100, (int)gains.Health * 100));
+				var health = StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.HealthCurrent, vitals.Health * 100, (int)gains.Health * 100, client.Session.Character.Level));
 				await WorldIir.Send(client, health);
 				await _broadcaster.RelayPlayerRecordToViewers(client, health);
 			}
 			if (gains.Stamina > 0)
-				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.StaminaCurrent, vitals.Stamina * 100, (int)gains.Stamina * 100)));
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.StaminaCurrent, vitals.Stamina * 100, (int)gains.Stamina * 100, client.Session.Character.Level)));
 			if (gains.Mana > 0)
-				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.ManaCurrent, vitals.Mana * 100, (int)gains.Mana * 100)));
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.ManaCurrent, vitals.Mana * 100, (int)gains.Mana * 100, client.Session.Character.Level)));
 
 			// Retail puts the sprint bar at the new energy in front of energy's own Resting record.
 			if (energyGain > 0)
 			{
 				await EnergyService.SendSprintBar(client, energy);
-				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.Energy, energy, (int)energyGain)));
+				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Resting(handle, (uint)CharacterStatId.Energy, energy, (int)energyGain, client.Session.Character.Level)));
 			}
 		}
 
@@ -408,7 +427,16 @@ namespace Faolan.GameServer.World
 
 		public async Task SendStatDamage(INetworkClient client, uint targetHandle, uint displayHealth, int delta, uint type, uint casterHandle, uint spellBaseId)
 		{
-			var record = CombatService.StatDamageRecord(targetHandle, displayHealth, delta, type, casterHandle, spellBaseId);
+			await SendDamageRecord(client, targetHandle, CombatService.StatDamageRecord(targetHandle, displayHealth, delta, type, casterHandle, spellBaseId));
+		}
+
+		public Task SendCreatureSpellDamage(INetworkClient client, uint targetHandle, uint displayHealth, int delta, uint type, uint casterHandle, uint spellBaseId, uint casterLevel)
+		{
+			return SendDamageRecord(client, targetHandle, CombatService.CreatureSpellRecord(targetHandle, displayHealth, delta, type, casterHandle, spellBaseId, casterLevel));
+		}
+
+		private async Task SendDamageRecord(INetworkClient client, uint targetHandle, byte[] record)
+		{
 			await WorldIir.Send(client, record);
 
 			// Damage or healing on the player themselves goes to their watchers too, as retail sends it.
@@ -431,9 +459,70 @@ namespace Faolan.GameServer.World
 			return _broadcaster.RunBossStep(boss, step);
 		}
 
-		public Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
+		public async Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
 		{
-			return _broadcaster.RunWorldBossStep(zone, run, step);
+			switch (step)
+			{
+				case WorldBossStep.DefenderPulse:
+					foreach (var defender in FreshDefenders(zone, run))
+						await _buffs.ApplyCasterless(defender.Client, WorldBossEvents.DefenderSpellId, WorldBossEvents.DefenderDurationCentiseconds, attributed: false);
+					return;
+
+				// Whoever hit it after the last pulse helped bring it down as well. Every defender still here gets a last
+				// Defender of Hyboria, whatever the pulse clock says, and then its Slayer buff if it has none
+				// [V2: the level 80 Assassin's White Sands capture, frames 563172 to 563260].
+				case WorldBossStep.Slain:
+					FreshDefenders(zone, run);
+
+					foreach (var handle in run.Defenders)
+					{
+						if (!zone.TryGet(handle, out var slayer) || !slayer.IsPlayer)
+							continue;
+
+						await _buffs.ApplyCasterless(slayer.Client, WorldBossEvents.DefenderSpellId, WorldBossEvents.DefenderDurationCentiseconds, attributed: false);
+						if (EarnsSlayer(slayer, run.Event))
+							await _buffs.ApplyCasterless(slayer.Client, run.Event.SlayerSpellId, WorldBossEvents.SlayerDurationCentiseconds, attributed: false);
+					}
+
+					return;
+			}
+
+			await _broadcaster.RunWorldBossStep(zone, run, step);
+		}
+
+		/// <summary>
+		///     Whether a boss's fall gives <paramref name="defender" /> its Slayer buff: only when it does not carry it.
+		///     None of the 45 captured grants is to a player seen carrying it, and a carrier's buff is left as it is.
+		/// </summary>
+		internal static bool EarnsSlayer(WorldEntity defender, WorldBossEvent worldBoss)
+		{
+			return !defender.ActiveBuffs.ContainsKey(worldBoss.SlayerSpellId << 8);
+		}
+
+		/// <summary>
+		///     The players who have hit the boss since the last pulse, a pet's hits counting for its owner, added to the
+		///     run's defenders; the boss's record of them starts over.
+		/// </summary>
+		internal static List<WorldEntity> FreshDefenders(Zone zone, WorldBossRun run)
+		{
+			List<WorldEntity> fresh = [];
+			if (run.Boss is not { } handle || !zone.TryGet(handle, out var boss) || boss.Attackers is not { } attackers)
+				return fresh;
+
+			foreach (var attacker in attackers.ToList())
+			{
+				if (!zone.TryGet(attacker, out var entity))
+					continue;
+				if (!entity.IsPlayer && entity.OwnerHandle is { } owner && zone.TryGet(owner, out var master))
+					entity = master;
+				if (entity.IsPlayer && !fresh.Contains(entity))
+					fresh.Add(entity);
+			}
+
+			attackers.Clear();
+			foreach (var defender in fresh)
+				run.Defenders.Add(defender.Handle);
+			return fresh;
 		}
 
 		public Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss)

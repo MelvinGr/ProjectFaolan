@@ -137,10 +137,10 @@ the module fails with that instruction rather than silently finding nothing ([mo
 RDB-sourced (require `--Content:RdbDir`, **not** in the default group — opt-in via `--only`):
 `rdb-inventory` (read-only type-count report), `rdb-morphs`, `rdb-appearance`,
 `rdb-spells` (the spell catalog + the 155-row mount catalog, [mounts.md](../subsystems/mounts.md)),
-`rdb-ldb-names` (backfills empty spell names from the English LDB page), `rdb-world-object-names` (names each
-world object with a remote-format display reference from that reference's English LDB text, the name the client
-shows: retail's name field on those objects is a leftover that changes between captures, so `world-objects` stores
-whichever it read last; renames, so it runs as `--mode overwrite --allow-overwrite`), `rdb-achievements` (the achievement
+`rdb-ldb-names` (backfills empty spell names from the English LDB page), `rdb-world-object-names` (fills `WorldObject.DisplayText`,
+the readable name of each world object with a remote-format display reference, from that reference's English LDB text.
+The server uses it in logs, GM text and the "not imported yet" bubble and never sends it: `Name`, the wire's own name
+field, stays as captured), `rdb-achievements` (the achievement
 catalog behind `DispatchAddTag` — LDB 55701 titles + 55700 descriptions, keyed by TAG id; see
 [achievements.md](../subsystems/achievements.md)), `rdb-factions`, `rdb-ldb-abilities`, `rdb-abilities`,
 `rdb-combos`, `rdb-feats`, `rdb-maps`, `rdb-playfield-pvp` (each map's PvP ruleset word, RDB 1000509; see
@@ -294,7 +294,7 @@ Rules and edge cases:
   2. `--only quests,quest-wiring,quest-rewards,quest-reward-items --skip items,spell-effects,spells,npcs,maps,world-objects`
   3. the NPC append and its follow-ups (above)
   4. `--only world-objects --mode insert --skip items,spell-effects,spells,npcs,maps,quests`
-     and then `--only rdb-world-object-names --mode overwrite --allow-overwrite`, which names the new objects
+     and then `--only rdb-world-object-names`, which fills the new objects' readable names
   5. the conversations append, then `--only rdb-quest-text` (above)
 
   Steps 2 and 4 are upserts, and the guard keeps what they would replace: a value captured at one moment (a quest's
@@ -779,9 +779,9 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   how many quests fail exactly one arm — is **zero** on every row: the capture-only inputs (the summary's per-string
   LDB key, the `Quest_c` record's `Level` word, every goal's wire KIND tag) are all known for the SAME 114 quests,
   because one captured journal carries all three at once, so no arm can be relaxed to widen coverage. DB-only.
-- **`daily-kills`** — what stats 1000069 / 1000070 count. **1000070 is a witnessed-NPC-death counter with a hard clamp
-  at 20**: where deaths stay under 20 its increments equal them exactly (7 of 15 captures), and four captures with
-  29 / 34 / 37 / 39 deaths all stop dead on 20. **1000069 is the daily FATALITY count** — 49 of 49 of its bumps pair
+- **`daily-kills`** — what stats 1000069 / 1000070 count. **1000070 counts the kills that pay experience, up
+  to 20**, plus the PvP kills credited to the player, which run past it (the report pairs NPC deaths only; the full
+  measurement is in `docs/subsystems/daily-challenges.md`). **1000069 is the daily FATALITY count** — 49 of 49 of its bumps pair
   with the Fatality self-buffs on the player, both ways — and it does NOT clamp at its stated cap of 5. The client
   builds a global tweak accessor for `DailyPvPKillsCap` inside its PvP-XP economy initializers and none for
   `DailyPvEKillsCap`; nothing reads that global but its ctor and its atexit.
