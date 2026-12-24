@@ -304,6 +304,9 @@ needs the window. It is also what makes the rule safe: a rule keyed to "created 
 the zone on the first login after a server start, since our world builds them all at load. A respawn is a distinct event from world-load creation, so keying on it cannot do that. The
 mode-keeping above stays an approximation of the per-entity state, and rides underneath.
 
+The creature's current health, stamina and mana follow the respawn record, as that record gives them
+(`NpcBroadcaster.RespawnRecords`). [V3: ThothAmonRoomTests.AnOrdinaryRespawn_RestatesThePoolsOfItsSpawnRecord]
+
 The tally is shared by all three import paths — placed NPCs, and pets/companions/mounts, which their own importers
 lift and which have no `NpcSpawns` placement at all (summoned, not placed), so a placed-only correction leaves them
 in their representative's pose permanently.

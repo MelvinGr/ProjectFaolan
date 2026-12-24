@@ -25,6 +25,31 @@ namespace Faolan.Importer.Captures
 	/// </remarks>
 	public static class TsharkCaptureReader
 	{
+		/// <summary>Opens a dump's JSON. Every reader of a <c>*.tshark.json</c> goes through here.</summary>
+		/// <exception cref="InvalidDataException">
+		///     The file is not a complete JSON document, or is larger than one can be. It is never read as an empty
+		///     capture: an import that skips a dump in silence reports success with that session's data missing.
+		/// </exception>
+		/// <remarks>
+		///     Parsed from the UTF-8 bytes, not from a string: a string holds at most about 1.07 billion characters,
+		///     and the dump of one raid night is larger than that.
+		/// </remarks>
+		internal static JsonDocument OpenDump(string path)
+		{
+			using var stream = File.OpenRead(path);
+			if (stream.Length > Array.MaxLength)
+				throw new InvalidDataException($"{path} is {stream.Length:N0} bytes, over the {Array.MaxLength:N0} one dump can be read as. Split it.");
+
+			try
+			{
+				return JsonDocument.Parse(stream);
+			}
+			catch (JsonException e)
+			{
+				throw new InvalidDataException($"{path} is not a complete tshark dump: {e.Message}", e);
+			}
+		}
+
 		/// <param name="includeAllProtocols">
 		///     Keeps the ChatServer stream as well as the Conan connections, for the timeline report - a session's
 		///     global and system chat is part of what happened. It is opt-in because the importers want the Conan-only
@@ -39,17 +64,7 @@ namespace Faolan.Importer.Captures
 		{
 			var list = new List<CapturedPacket>();
 
-			JsonDocument doc;
-			try
-			{
-				doc = JsonDocument.Parse(File.ReadAllText(path));
-			}
-			catch
-			{
-				return list;
-			}
-
-			using (doc)
+			using (var doc = OpenDump(path))
 			{
 				if (!doc.RootElement.TryGetProperty("Packets", out var packets) || packets.ValueKind != JsonValueKind.Array)
 					return list;

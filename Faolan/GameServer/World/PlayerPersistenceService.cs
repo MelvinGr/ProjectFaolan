@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -113,16 +114,26 @@ namespace Faolan.GameServer.World
 			// Only the buffs no dedicated re-applier owns - shield and mount are excluded - and that have not
 			// already expired; world entry re-sends them. Replace-all, like the transform above, so the row set
 			// always mirrors what is currently active.
-			var now = DateTimeOffset.UtcNow;
-			var buffs = entity
+			await _stats.SaveCharacterBuffs(character.Id, BuffRows(entity, DateTimeOffset.UtcNow));
+		}
+
+		/// <summary>
+		///     The rows a save writes for <paramref name="entity" />'s live buffs at <paramref name="now" />. A Slayer
+		///     buff is saved with the time left retail re-sends it with (<see cref="WorldBossEvents.SlayerResendCentiseconds" />),
+		///     so the time offline comes off at most that, as on a prompt relog, and never off the full 32 days.
+		/// </summary>
+		internal static List<CharacterBuff> BuffRows(WorldEntity entity, DateTimeOffset now)
+		{
+			return entity
 				.ActiveBuffs.Values.Where(b => BuffService.ShouldPersistBuff(entity, b) && !b.Expired(now))
 				.Select(b => new CharacterBuff
 				{
 					BuffId = b.BuffId,
-					ExpiresAt = b.ExpiresAt
+					ExpiresAt = WorldBossEvents.IsSlayerSpell(b.BuffId >> 8) && b.ExpiresAt is { } expires
+						? now.AddSeconds(WorldBossEvents.SlayerResendCentiseconds((uint)Math.Clamp((expires - now).TotalSeconds * 100, 0, uint.MaxValue)) / 100.0)
+						: b.ExpiresAt
 				})
 				.ToList();
-			await _stats.SaveCharacterBuffs(character.Id, buffs);
 		}
 
 		/// <summary>

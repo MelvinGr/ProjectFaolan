@@ -79,6 +79,11 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public Task SendNpcHate(WorldEntity npc, WorldEntity player)
+		{
+			return Task.CompletedTask;
+		}
+
 		public Task ReleaseNpcAggro(WorldEntity npc, WorldEntity target)
 		{
 			return Task.CompletedTask;
@@ -276,7 +281,22 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
-		public Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint)
+		public Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint, IReadOnlyList<uint> releasedPets)
+		{
+			RelayedDeaths.Add((dyingHandle, releasedPets));
+			return Task.CompletedTask;
+		}
+
+		public List<(uint Player, IReadOnlyList<uint> ReleasedPets)> RelayedDeaths { get; } = [];
+		public List<uint> RemovedPets { get; } = [];
+
+		public Task SendPetRemoval(INetworkClient client, uint petHandle)
+		{
+			RemovedPets.Add(petHandle);
+			return Task.CompletedTask;
+		}
+
+		public Task RelayFullHealthToViewers(INetworkClient client, EntityVitals vitals, uint healthBefore)
 		{
 			return Task.CompletedTask;
 		}
@@ -350,6 +370,11 @@ namespace Faolan.Tests.Support
 		}
 
 		public Task SendReviveTeleport(INetworkClient client, uint handle, uint mapId, uint playfieldToken)
+		{
+			return Task.CompletedTask;
+		}
+
+		public Task SendCreatureSpellDamage(INetworkClient client, uint targetHandle, uint displayHealth, int delta, uint type, uint casterHandle, uint spellBaseId, uint casterLevel)
 		{
 			return Task.CompletedTask;
 		}

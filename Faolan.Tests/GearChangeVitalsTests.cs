@@ -76,7 +76,7 @@ namespace Faolan.Tests
 		{
 			public BuffService Buffs()
 			{
-				return new BuffService(Repo, Repo, Repo, Sim, TestWorld.Broadcaster(Sim, Repo), null!, null!, new BuffStatEffects(Repo, NullLogger.Instance), null!,
+				return new BuffService(Repo, Repo, Repo, Sim, TestWorld.Broadcaster(Sim, Repo), null!, null!, new BuffStatEffects(Repo, NullLogger.Instance), null!, null!,
 					NullLogger.Instance);
 			}
 

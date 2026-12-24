@@ -6,8 +6,8 @@ using Faolan.Core.Network.Constants;
 namespace Faolan.Core.Network.Codecs.Combat
 {
 	/// <summary>
-	///     LockedToChangedIIR - a target-lock change, 265 records captured. The client reader (FUN_007a0630) reads two u32,
-	///     the locked-to entity reference [class][instance]: Character plus the target handle, or (0, 0) for locked to
+	///     LockedToChangedIIR - who an entity is locked to, its owner rather than its target, 265 records captured. The client reader (FUN_007a0630) reads two u32,
+	///     the locked-to entity reference [class][instance]: Character plus a player, class 57001 plus a team, or (0, 0) for locked to
 	///     nobody. Grammar from that reader; see docs/re/v1-iir-readers.md.
 	/// </summary>
 	/// <remarks>

@@ -132,7 +132,7 @@ namespace Faolan.GameServer.Quest
 		//
 		// Nothing per-character rides along: the goal record's reserved (marker, 4CC-tag) pair is quest data and comes
 		// off the goal row.
-		public async Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null)
+		public async Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null, bool announce = false)
 		{
 			// The per-quest level is a constant harvested into the definition; the captured default applies only when
 			// this quest had no full update in the captures (Level == 0).
@@ -144,7 +144,7 @@ namespace Faolan.GameServer.Quest
 			var templates = def.Rewards.Select(r => r.ItemTemplateId).Concat(def.Line?.Rewards.Select(r => r.ItemTemplateId) ?? []).ToArray();
 			var items = await _world.GetItemsByTemplate(templates);
 			var rewards = QuestRewardLists.ForQuest(def, def.Line, client.Session.Character.Id, id => items.GetValueOrDefault(id));
-			var body = QuestFullUpdateCodec.Build(QuestFullUpdates.ForQuest(client.Session.Character.Id, def, levelValue, rewards));
+			var body = QuestFullUpdateCodec.Build(QuestFullUpdates.ForQuest(client.Session.Character.Id, def, levelValue, rewards) with { Announce = announce });
 
 			await client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
 				s => s.WriteArrayUInt32Length(body)));

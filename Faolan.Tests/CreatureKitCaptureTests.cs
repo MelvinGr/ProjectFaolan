@@ -21,6 +21,11 @@ namespace Faolan.Tests
 	{
 		public static TheoryData<string, uint, uint, uint, string> CapturedBegins => new()
 		{
+			{ nameof(CreatureKits.ExecutionersMark), 0x3E5DFu, 0x3E58Du, 4u, "642cd3d60000c3500003e5df0004000000040000001708829c03180428183000520808d08603108dcb0f60fa010000002d004c2b2e010000000000000000000000fa00" }, // a White Sands world boss capture, frame 5975
+			{ nameof(CreatureKits.ExecutionersMask), 0x3E5DFu, 0x3E5DFu, 56u, "642cd3d60000c3500003e5df0004000000040000001708829c03183828183000520808d0860310dfcb0f60dc010000002d004c2b1d010000000000000000000000dc00" }, // a White Sands world boss capture, frame 19979
+			{ nameof(CreatureKits.ExecutionerLightningStorm), 0x3E5DFu, 0x13165CDu, 16u, "642cd3d60000c3500003e5df0004000000040000001808829c03181028183000520908d0860310cdcbc50960ac020000002d004c2b2f0100000000000000000000012c00" }, // a White Sands world boss capture, frame 8169
+			{ nameof(CreatureKits.StormIndestructible), 0x3E77Eu, 0x3E77Eu, 1u, "642cd3d60000c3500003e77e0004000000040000001408db8904180128183000520808d0860310fece0f0000002d003dd3b80100000000000000000000000000" }, // a White Sands world boss capture, frame 8653
+			{ nameof(CreatureKits.StormLightning), 0x3E77Eu, 0x3E77Eu, 2u, "642cd3d60000c3500003e77e0004000000040000001408db8904180228183000520808d0860310fece0f0000002d004c2b300100000000000000000000000000" }, // a White Sands world boss capture, frame 8655
 			{ nameof(CreatureKits.PoisonSpit), 0x34A10u, 0x21670DEu, 2u, "642cd3d60000c35000034a100004000000040000001808cd8904180228183000520908d0860310dee1d91060fa010000002d0030a492010000000000000000000000fa00" }, // 5-10 Bearshaman, frame 49249
 			{ nameof(CreatureKits.Flamestrike), 0x406FFu, 0x8006F31u, 5u, "642cd3d60000c350000406ff0004000000040000001808829c03180528183000520908d0860310b1de814060fa010000002d00301232010000000000000000000000fa00" }, // an Assassin capture, frame 2850
 			{ nameof(CreatureKits.Flameburst), 0x4070Bu, 0x8006F31u, 3u, "642cd3d60000c3500004070b0004000000040000001708829c03180328183000520908d0860310b1de814060640000002d003012420100000000000000000000006400" }, // an Assassin capture, frame 3214
@@ -141,7 +146,11 @@ namespace Faolan.Tests
 		{
 			var held = CapturedBegins.Select(row => Cast(row.Data.Item1)).ToHashSet(ReferenceEqualityComparer.Instance);
 
-			Assert.Empty(CreatureKits.AllCasts.Where(c => !held.Contains(c)).Select(c => c.SpellBaseId));
+			// The raid files' records are held by RaidEncounterCaptureTests.
+			var elsewhere = RaidEncounterCaptureTests.CastRecords.Where(r => r.Data.Item3 == NpcCastPhase.Begin).Select(r => RaidEncounterCaptureTests.Cast(r.Data.Item1, r.Data.Item2).SpellBaseId)
+				.ToHashSet();
+
+			Assert.Empty(CreatureKits.AllCasts.Where(c => !held.Contains(c) && !elsewhere.Contains(c.SpellBaseId)).Select(c => c.SpellBaseId));
 		}
 
 		private static CreatureCastAttack Cast(string name)

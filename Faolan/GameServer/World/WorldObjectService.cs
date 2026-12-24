@@ -518,6 +518,35 @@ namespace Faolan.GameServer.World
 			}
 		}
 
+		/// <summary>The collision mesh of a raid door standing open: its frame, with the way through clear.</summary>
+		public const uint RaidDoorOpenKdtree = 3232758;
+
+		/// <summary>The collision mesh of a raid door standing shut.</summary>
+		public const uint RaidDoorShutKdtree = 1379602;
+
+		/// <summary>
+		///     A boss's fight opens or shuts a door of its raid, for everyone who can see it; nothing is sent for one that
+		///     already stands that way.
+		/// </summary>
+		/// <remarks>
+		///     Retail sends two records in one frame: <c>object_opened</c> or <c>object_closed</c>, then the collision mesh of
+		///     that state. Both meshes are the same on every raid door of Thoth-Amon's Stronghold, and each door's row states
+		///     the one it starts with. [V3: ThothAmonRoomTests.ADoorMoves_WithRetailsRecords]
+		/// </remarks>
+		public static async Task MoveDoor(Zone zone, LiveWorldObject door, bool open)
+		{
+			ArgumentNullException.ThrowIfNull(zone);
+			ArgumentNullException.ThrowIfNull(door);
+			var look = (door.MovedLook ?? WorldObjectLook.Of(door.Row)) with { BaseAnim = open ? "object_opened" : "object_closed", Kdtree = open ? RaidDoorOpenKdtree : RaidDoorShutKdtree };
+			if (look == (door.MovedLook ?? WorldObjectLook.Of(door.Row)))
+				return;
+
+			door.MovedLook = look;
+			var typeTag = WorldObjectColumns.TypeTagForClass(door.SubOpcode);
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, door.Handle, look.BaseAnim!)));
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, door.Handle, look.Kdtree)));
+		}
+
 		/// <summary>
 		///     An opened door's second step came due, which the tick calls. For the common door that is the collision
 		///     drop: its kd-tree goes to 0 for everyone who can see it, and nothing is sent for a door with no collision
@@ -656,7 +685,17 @@ namespace Faolan.GameServer.World
 
 			var typeTag = WorldObjectColumns.TypeTagForClass(node.SubOpcode);
 			foreach (var step in node.Breakable.Steps.Where(st => st.Phase == phase).OrderBy(st => st.Sequence))
+			{
+				// A particle on no attractor stands at the object, stated in centimetres: the effect of a broken mesh 10554 is its
+				// own position x100 to the byte (27-29 barbarian, fr23141).
+				if (step.Kind == (uint)DynelVisualChange.StartParticleEffect && step.Word1 == 0)
+				{
+					yield return SimpleDynelVisualChanges.StartParticleEffect(typeTag, node.Handle, step.Word0, 0, BitConverter.UInt32BitsToSingle(step.Word2), node.Position * 100f);
+					continue;
+				}
+
 				yield return SimpleDynelVisualChanges.FromStored(typeTag, node.Handle, step.Kind, step.Name, [step.Word0, step.Word1, step.Word2, step.Word3, step.Word4, step.Word5]);
+			}
 		}
 
 		/// <summary>

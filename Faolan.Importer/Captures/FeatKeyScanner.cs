@@ -240,17 +240,7 @@ namespace Faolan.Importer.Captures
 		private static List<(byte[] Body, string Message)> ReadBodies(string path)
 		{
 			var list = new List<(byte[], string)>();
-			JsonDocument doc;
-			try
-			{
-				doc = JsonDocument.Parse(File.ReadAllText(path));
-			}
-			catch
-			{
-				return list;
-			}
-
-			using (doc)
+			using (var doc = TsharkCaptureReader.OpenDump(path))
 			{
 				if (!doc.RootElement.TryGetProperty("Packets", out var packets) || packets.ValueKind != JsonValueKind.Array)
 					return list;

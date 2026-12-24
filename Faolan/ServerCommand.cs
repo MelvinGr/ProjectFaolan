@@ -122,7 +122,8 @@ namespace Faolan
 			Keys.DatabaseProvider, Keys.DatabaseConnectionString, Keys.ServerPublicAddress, Keys.ServerUniverseAgentPort, Keys.ServerPlayerAgentPort,
 			Keys.ServerWelcomeString, Keys.ContentTerrainDir, Keys.ContentClientVersion, Keys.ContentKillStreaks, Keys.ServerPrivateKey,
 			Keys.McpEnabled, Keys.McpPort, Keys.LogFile, Keys.LogPacketBytes,
-			Keys.AccountPremium, Keys.AccountPremiumCharSlots, Keys.AccountFreeCharSlots);
+			Keys.AccountPremium, Keys.AccountPremiumCharSlots, Keys.AccountFreeCharSlots,
+			Keys.WorldBossesEnabled, Keys.WorldBossesStartHourUtc, Keys.WorldBossesWindowDays);
 
 		// Writes a faolan.json holding every setting at its default, then exits - the `--help` list as an editable
 		// file. It overwrites what is there, which is why it is an explicit flag that nothing calls on startup.
