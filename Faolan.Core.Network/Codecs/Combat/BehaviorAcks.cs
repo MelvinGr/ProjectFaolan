@@ -155,11 +155,18 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///         <c>anim_random</c> and neither does retail's answer. So <c>anim_random</c> is refreshed only on a report
 		///         that carries one.
 		///     </para>
+		///     <para>
+		///         A shot reports the same way (<c>Combat:Ranged</c>) and the same rule decides its answer: of the 65
+		///         ranged reports in the corpus whose request is captured too, all 57 that came up to 1.11 s after the
+		///         request got the abort and all 8 from 1.20 s on this completion, on shots whose <c>activation_time</c> is
+		///         1.14 s. The tail is the begin's in all 65, and a plain shot's report carries no <c>anim_random</c>.
+		///     </para>
 		/// </remarks>
 		/// <param name="ackTail">The tail of the ack this server sent for the finisher.</param>
-		public static BehaviorControlCenterIIR ComboCompletionAck(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail)
+		/// <param name="commandNumber">See <see cref="ComboReportAbort" />.</param>
+		public static BehaviorControlCenterIIR ComboCompletionAck(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail, uint commandNumber = 0)
 		{
-			return ComboReportAnswer(rawPayload, instance, animRandom, ackTail, CompletionSeq, CompletedFlag);
+			return ComboReportAnswer(rawPayload, instance, animRandom, ackTail, CompletionSeq, CompletedFlag, commandNumber);
 		}
 
 		/// <summary>
@@ -175,12 +182,18 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     tail carries selector - 1 in the extra word; this server's acks are always selector 1.
 		/// </remarks>
 		/// <param name="ackTail">The tail of the ack this server sent for the finisher.</param>
-		public static BehaviorControlCenterIIR ComboReportAbort(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail)
+		/// <param name="commandNumber">
+		///     The number of the begin the report belongs to, written when the report states none: a client that reports
+		///     before a shot's begin reached it does not know it yet, and retail's answer carries it all the same (10 of 10
+		///     such ranged reports). 0 leaves the report's args as they are.
+		/// </param>
+		public static BehaviorControlCenterIIR ComboReportAbort(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail, uint commandNumber = 0)
 		{
-			return ComboReportAnswer(rawPayload, instance, animRandom, ackTail, AbortSeq, 0);
+			return ComboReportAnswer(rawPayload, instance, animRandom, ackTail, AbortSeq, 0, commandNumber);
 		}
 
-		private static BehaviorControlCenterIIR ComboReportAnswer(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail, ushort seq, uint addFlags)
+		private static BehaviorControlCenterIIR ComboReportAnswer(byte[] rawPayload, uint instance, uint animRandom, byte[] ackTail, ushort seq, uint addFlags,
+			uint commandNumber)
 		{
 			ArgumentNullException.ThrowIfNull(ackTail);
 
@@ -188,6 +201,8 @@ namespace Faolan.Core.Network.Codecs.Combat
 			var args = request.Args.FromProtobuf<CommandMessage>();
 			if (args.ShouldSerializeAnimRandom())
 				args.AnimRandom = animRandom;
+			if (commandNumber != 0 && !args.ShouldSerializeCommandqueueServerId())
+				args.CommandqueueServerId = commandNumber;
 			args.Flags |= addFlags;
 
 			return new BehaviorControlCenterIIR(instance, seq, request.BehaviorId, args.ToProtobuf(), ackTail);

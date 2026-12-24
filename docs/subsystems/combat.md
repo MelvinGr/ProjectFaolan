@@ -72,12 +72,20 @@ See also `docs/re/quests-and-combat.md`.
    bit 5 of word 2, states outcome 7, and its complete carries `anim_random`. Retail's complete lands 0.79 s after a
    plain shot (activation 81) and 1.32 s after a combo shot (activation 135). Every viewer gets both records too, not
    the generic relay's lone echo: retail sends a bystander the shooter's own begin and complete (5,254 and 5,125 such
-   records in the dumps), and a viewer given the begin alone sees the shooter frozen mid-draw. After some combo shots
-   (Piercing Shot I, Pin Down I) the client sends a completion report (seq `0x0002`) and takes no other attack or
-   ability until it is answered; it is answered as a melee finisher's report is (`CombatService.SendComboReportAnswer`),
-   re-sending the shot's result block. Retail's dumps carry no ranged report, so that answer is carried over from
-   melee and unarmed.
-   [V0: inferred, RangedShotAckTests.ComboShotCompletionReport_IsClosedWithTheCompletion]
+   records in the dumps), and a viewer given the begin alone sees the shooter frozen mid-draw.
+   The client can end a shot with a report (seq `0x0002`, the begin's args and the request's tail handed back) and takes
+   no other attack or ability until it is answered (`CombatService.SendComboReportAnswer`). Retail answers by the melee
+   finisher's rule: before the shot's `activation_time` has run since the request, the abort (seq `0x0007`, 57 of 57
+   captured reports); after it, the shot's complete and then the completion (seq `0x000F`, `flags` 10 -> 14, 8 of 8).
+   Both re-send the begin's result block, and state the begin's command number even when the client reported before it
+   had one. An aborted shot does not land: no complete and no damage follow (0 of 49 aborted shots dealt the begin's
+   damage, 511 of 512 completed ones did). Viewers get the abort but never the completion. Every captured report is of a
+   plain crossbow shot. A combo shot's is seen only through its abort, relayed to bystanders: the begin with a fresh
+   `anim_random` and nothing else changed (615 records, Piercing Shot V among them).
+   [V3: RangedShotAckTests.ReportAfterTheActivationTime_IsAnsweredWithTheCompletion]
+   [V3: RangedShotAckTests.ReportBeforeTheActivationTime_IsAnsweredWithTheAbort]
+   [V3: RangedShotAckTests.AComboShotsAbort_IsItsBeginWithAFreshAnimRandom]
+   [V3: RangedShotReportTests.AnEarlyReport_AbortsTheShot_ForTheShooterAndTheViewers]
    [V3: RangedShotAckTests.PlainShot_MatchesCapture]
    [V3: RangedShotAckTests.ShotThatReachesNobody_IsStillAPair_WithNoResultAndNoTarget]
    [V3: RangedShotAckTests.ComboShot_MatchesCapture_AndItsCompleteCarriesAnimRandom]

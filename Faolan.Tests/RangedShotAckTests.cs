@@ -1,8 +1,8 @@
 using System;
 using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Protobuf;
-using Faolan.Core.Extensions;
 using Xunit;
 
 namespace Faolan.Tests
@@ -89,33 +89,88 @@ namespace Faolan.Tests
 			Assert.Equal(expected, BehaviorAcks.DirectionK1(direction));
 		}
 
-		// The client's completion report after a Piercing Shot I finisher, sent to this server (retail's dumps carry no
-		// ranged report), and the begin it follows. The report hands back command number 0x0A and its own anim_random.
-		private const string PiercingShotReport =
-			"00000056642cd3d60000c350020000020002000000100000002308f9df041008180a208bfa01280a300038fc869a02520708d0860310d9025840608b010000000000000000000000010000000000000000000000000000000000";
+		private const uint Crossbowman = 0x0FD308D9;
 
-		private const string PiercingShotBegin =
-			"00000087642cd3d60000c350020000020004000000100000001f08f9df041008180a280a300038fc869a02520708d0860310d9025840608b01000000000000000000000001000000200000000000000000000000000000000000000000000000010000c350000001590000000006000000cb000000070000000300005dc000000002000000000000000000";
+		// A level 80 bear shaman's crossbow, 2026-11-20 22:01: the client's report on a shot and retail's answer to it. The
+		// shot's activation_time is 1.14 s. fr30076 (request) -> fr30098 (begin) -> fr30290 (report, 1.48 s after the
+		// request) -> fr30363 (completion).
+		private const string LateReportBegin =
+			"00000082642cd3d60000c3500fd308d90004000000100000001a08be8d05104e1837280a3000520808d0860310eabd0258326072000000000000000000000001000000000000000000000000000bbc4b0000000000000000000000010000c35000009eea0000000006000000cb000000000000000100005c3100000002000000000000000000";
+
+		private const string LateReport =
+			"0000004d642cd3d60000c3500fd308d90002000000100000001a08be8d05104e1837280a3000520808d0860310eabd0258326072000000000000000000000001000000000000000000000000000bbc4b00";
+
+		private const string LateReportCompletion =
+			"00000082642cd3d60000c3500fd308d9000f000000100000001a08be8d05104e1837280e3000520808d0860310eabd0258326072000000000000000000000001000000000000000000000000000bbc4b0000000000000000000000010000c35000009eea0000000006000000cb000000000000000100005c3100000002000000000000000000";
+
+		// fr44417 (begin) -> fr44460 (report, 0.59 s after the request) -> fr44532 (abort).
+		private const string EarlyReportBegin =
+			"00000083642cd3d60000c3500fd308d90004000000100000001b08be8d0510c201186a280a3000520808d0860310eabd0258326072000000003d978d5000000001000000000000000000000000000bbc4b0000000000000000000000010000c35000009eea0000000006000000cb0000000000000001000069f500000002000000000000000000";
+
+		private const string EarlyReport =
+			"0000004e642cd3d60000c3500fd308d90002000000100000001b08be8d0510c201186a280a3000520808d0860310eabd0258326072000000003d978d5000000001000000000000000000000000000bbc4b00";
+
+		private const string EarlyReportAbort =
+			"00000083642cd3d60000c3500fd308d90007000000100000001b08be8d0510c201186a280a3000520808d0860310eabd0258326072000000003d978d5000000001000000000000000000000000000bbc4b0000000000000000000000010000c35000009eea0000000006000000cb0000000000000001000069f500000002000000000000000000";
+
+		// fr79046 (report) -> fr79097 (begin, command number 0x101) -> fr79103 (abort): the client reported before the begin
+		// reached it, so the report states no command number and the abort does.
+		private const string UnnumberedReport =
+			"0000004c642cd3d60000c3500fd308d90002000000100000001908be8d05109405280a3000520808d0860310fabd0258326072000000003e7be76d00000001000000000000000000000000000bbc4b00";
+
+		private const string UnnumberedReportBegin =
+			"00000084642cd3d60000c3500fd308d90004000000100000001c08be8d05109405188102280a3000520808d0860310fabd0258326072000000003e7be76d00000001000000000000000000000000000bbc4b0000000000000000000000010000c35000009efa0000000006000000cb000000000000000200005fc100000002000000000000000000";
+
+		private const string UnnumberedReportAbort =
+			"00000084642cd3d60000c3500fd308d90007000000100000001c08be8d05109405188102280a3000520808d0860310fabd0258326072000000003e7be76d00000001000000000000000000000000000bbc4b0000000000000000000000010000c35000009efa0000000006000000cb000000000000000200005fc100000002000000000000000000";
+
+		// Another player's Linebreaker (combo 4621106) as a bystander receives it, in the level 80 necromancer capture of
+		// 2026-11-28, part j: fr451495 (begin) -> fr451546 (abort, 0.39 s later).
+		private const string BystanderComboBegin =
+			"00000088642cd3d60000c3500131af3c0004000000100000002008f9df04102b1836280a300038b2869a02520808d086031097ac075840608b01000000003ea147af00000001000000200000000000000000000000000000000000000000000000010000c3500001d6170000000006000000cb0000000700000001000089f300000002000000000000000000";
+
+		private const string BystanderComboAbort =
+			"0000008e642cd3d60000c3500131af3c0007000000100000002608f9df04102b18362085d2baba06280a300038b2869a02520808d086031097ac075840608b01000000003ea147af00000001000000200000000000000000000000000000000000000000000000010000c3500001d6170000000006000000cb0000000700000001000089f300000002000000000000000000";
+
+		[Fact]
+		public void ReportAfterTheActivationTime_IsAnsweredWithTheCompletion()
+		{
+			var completion = BehaviorAcks.ComboCompletionAck(Convert.FromHexString(LateReport), Crossbowman, 0x12345678, TailOf(LateReportBegin), 0x37);
+
+			Assert.Equal(Body(LateReportCompletion), Convert.ToHexString(BehaviorControlCenterCodec.Build(completion)).ToLowerInvariant());
+		}
+
+		[Theory]
+		[InlineData(EarlyReport, EarlyReportBegin, 0x6Au, EarlyReportAbort)]
+		[InlineData(UnnumberedReport, UnnumberedReportBegin, 0x101u, UnnumberedReportAbort)]
+		public void ReportBeforeTheActivationTime_IsAnsweredWithTheAbort(string report, string begin, uint commandNumber, string expected)
+		{
+			var abort = BehaviorAcks.ComboReportAbort(Convert.FromHexString(report), Crossbowman, 0x12345678, TailOf(begin), commandNumber);
+
+			Assert.Equal(Body(expected), Convert.ToHexString(BehaviorControlCenterCodec.Build(abort)).ToLowerInvariant());
+		}
 
 		/// <summary>
-		///     A combo shot's completion report gets the same seq-0x000F completion a melee finisher's does: the report's args
-		///     marked complete with a fresh anim_random, under Combat:Ranged, re-sending the shot's result block. The client
-		///     takes no other attack or ability until it arrives. [V0: inferred from the melee and unarmed reports.]
+		///     The report itself never reaches a bystander, so it is rebuilt here from the begin, as the client does: its
+		///     args with an <c>anim_random</c> of the client's own.
 		/// </summary>
 		[Fact]
-		public void ComboShotCompletionReport_IsClosedWithTheCompletion()
+		public void AComboShotsAbort_IsItsBeginWithAFreshAnimRandom()
 		{
-			var begin = BehaviorControlCenterCodec.Parse(Convert.FromHexString(PiercingShotBegin).AsSpan(4));
+			var begin = BehaviorControlCenterCodec.Parse(Convert.FromHexString(BystanderComboBegin).AsSpan(4));
+			var retail = BehaviorControlCenterCodec.Parse(Convert.FromHexString(BystanderComboAbort).AsSpan(4));
+			var args = begin.Args.FromProtobuf<CommandMessage>();
+			args.AnimRandom = 1;
+			byte[] report = [0, 0, 0, 0, .. BehaviorControlCenterCodec.Build(begin with { Seq = 0x0002, Args = args.ToProtobuf() })];
 
-			var completion = BehaviorAcks.ComboCompletionAck(Convert.FromHexString(PiercingShotReport), 0x02000002, 0x12345678, begin.Tail);
+			var abort = BehaviorAcks.ComboReportAbort(report, begin.Actor, retail.Args.FromProtobuf<CommandMessage>().AnimRandom, begin.Tail, 0x36);
 
-			Assert.Equal(0x000F, completion.Seq);
-			Assert.Equal((uint)BehaviorId.CombatRanged, completion.BehaviorId);
-			Assert.Equal(begin.Tail, completion.Tail);
-			var args = completion.Args.FromProtobuf<CommandMessage>();
-			Assert.Equal(0x0Au, args.CommandqueueServerId);
-			Assert.Equal(0x12345678u, args.AnimRandom);
-			Assert.Equal(14u, args.Flags);
+			Assert.Equal(Body(BystanderComboAbort), Convert.ToHexString(BehaviorControlCenterCodec.Build(abort)).ToLowerInvariant());
+		}
+
+		private static byte[] TailOf(string record)
+		{
+			return BehaviorControlCenterCodec.Parse(Convert.FromHexString(record).AsSpan(4)).Tail;
 		}
 
 		// The reply hex without its u32 length prefix, which the codec does not write.

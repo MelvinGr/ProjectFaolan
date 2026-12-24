@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Threading;
+using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Progression;
@@ -195,6 +196,14 @@ namespace Faolan.Core.Network
 		// (BehaviorAcks.ComboCompletionAck / ComboReportAbort).
 		uint LastMeleeAckCommandId { get; set; }
 		byte[]? LastMeleeAckTail { get; set; }
+
+		// The command number (CommandMessage field 3) of that ack when it was a shot's begin, else 0. A client that
+		// reports before the begin reached it cannot state the number, and retail's answer fills it in.
+		uint LastShotCommandNumber { get; set; }
+
+		// The shots whose complete is still due, by the client's command id: what sends the complete and lands the hit.
+		// A report that comes early takes its shot out, so neither happens (CombatService.SendComboReportAnswer).
+		Dictionary<uint, Func<Task>> PendingShots { get; }
 
 		// The skill points earned by experience progress since the last world-entry snapshot: stored in the pool, but not
 		// yet told to the client. Retail never restates them on their own, and its ding and spend restatements leave them
@@ -468,6 +477,8 @@ namespace Faolan.Core.Network
 		public uint LastMeleeAckCommandId { get; set; }
 		public uint SkillPointsUnannounced { get; set; }
 		public byte[]? LastMeleeAckTail { get; set; }
+		public uint LastShotCommandNumber { get; set; }
+		public Dictionary<uint, Func<Task>> PendingShots { get; } = [];
 		public long LastMeleeRequestTimestamp { get; set; }
 		public uint LastMeleeActivationCentiseconds { get; set; }
 		public uint? ActiveComboId { get; set; }

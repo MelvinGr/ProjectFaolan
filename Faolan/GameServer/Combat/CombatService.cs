@@ -423,6 +423,7 @@ namespace Faolan.GameServer.Combat
 			var session = client.Session;
 			session.LastMeleeAckCommandId = commandId;
 			session.LastMeleeAckTail = ack.Tail;
+			session.LastShotCommandNumber = 0;
 			session.LastMeleeRequestTimestamp = requestTimestamp;
 			session.LastMeleeActivationCentiseconds = ack.Args.FromProtobuf<CommandMessage>().ActivationTime;
 			var body = BehaviorControlCenterCodec.Build(ack);
@@ -444,32 +445,54 @@ namespace Faolan.GameServer.Combat
 
 		/// <summary>
 		///     Answers a combo finisher's report (a form-0x0002 Combat:Melee, Combat:Unarmed or Combat:Ranged record),
-		///     closing the command in the client's
-		///     queue: retail's completion once the finisher's <c>activation_time</c> has run since its request, its abort
-		///     before then (<see cref="BehaviorAcks.ComboCompletionAck" />). The report is not a swing: nothing is
-		///     resolved, damaged or cast again.
+		///     closing the command in the client's queue: retail's completion once the finisher's <c>activation_time</c>
+		///     has run since its request, its abort before then (<see cref="BehaviorAcks.ComboCompletionAck" />). The report
+		///     is not a swing: nothing is resolved, damaged or cast again.
 		/// </summary>
 		/// <remarks>
-		///     A report for a command this server did not just ack is logged and left unanswered rather than given a tail
-		///     retail never pairs with it. This server acks a swing as it arrives, so the report follows its ack.
+		///     <para>
+		///         A report for a command this server did not just ack is logged and left unanswered rather than given a
+		///         tail retail never pairs with it. This server acks a swing as it arrives, so the report follows its ack.
+		///     </para>
+		///     <para>
+		///         An aborted shot does not land. In the corpus none of the 49 shots with a result that were aborted ahead of
+		///         their complete dealt the begin's damage, where 511 of 512 completed ones did, and the complete never
+		///         follows the abort. The abort also goes to the viewers, whose clients hold the shooter mid-draw until the
+		///         shot closes: retail sends them 2,085 of these, 1,822 with no complete before, and never the completion.
+		///     </para>
+		///     <para>
+		///         A completed shot's complete precedes the completion, as in all 8 captured pairs, so a complete that is due
+		///         but has not run yet is run here first.
+		///     </para>
 		/// </remarks>
-		public Task SendComboReportAnswer(INetworkClient client, byte[] rawPayload, uint commandId)
+		public async Task SendComboReportAnswer(INetworkClient client, byte[] rawPayload, uint commandId)
 		{
 			var session = client.Session;
 			if (session.LastMeleeAckCommandId != commandId || session.LastMeleeAckTail is not { } tail)
 			{
 				_logger.LogWarning("Combo report for command {Command} does not follow its ack (last melee ack: command {Last}); left unanswered.",
 					commandId, session.LastMeleeAckCommandId);
-				return Task.CompletedTask;
+				return;
 			}
 
 			var elapsed = Stopwatch.GetElapsedTime(session.LastMeleeRequestTimestamp);
 			var completed = elapsed >= TimeSpan.FromMilliseconds(session.LastMeleeActivationCentiseconds * 10.0);
 			var animRandom = (uint)Random.Shared.Next();
 
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(completed
-				? BehaviorAcks.ComboCompletionAck(rawPayload, session.Character.Id, animRandom, tail)
-				: BehaviorAcks.ComboReportAbort(rawPayload, session.Character.Id, animRandom, tail)));
+			if (completed)
+			{
+				await LandPendingShot(client, commandId);
+				await SendWorldPacket(client, BehaviorControlCenterCodec.Build(
+					BehaviorAcks.ComboCompletionAck(rawPayload, session.Character.Id, animRandom, tail, session.LastShotCommandNumber)));
+				return;
+			}
+
+			session.PendingShots.Remove(commandId);
+			var abort = BehaviorAcks.ComboReportAbort(rawPayload, session.Character.Id, animRandom, tail, session.LastShotCommandNumber);
+			if (abort.BehaviorId == (uint)BehaviorId.CombatRanged)
+				await SendShotRecord(client, abort);
+			else
+				await SendWorldPacket(client, BehaviorControlCenterCodec.Build(abort));
 		}
 
 		/// <summary>
@@ -836,7 +859,7 @@ namespace Faolan.GameServer.Combat
 		/// </remarks>
 		/// <param name="activationCentiseconds">The request's activation_time; zero takes <see cref="DefaultShotCentiseconds" />.</param>
 		/// <param name="onLanded">Runs after a landed shot's damage, with the victim's handle: a combo finisher's spell.</param>
-		/// <returns>Whether the shot will land.</returns>
+		/// <returns>Whether the shot will land, unless the client's report aborts it first (<see cref="SendComboReportAnswer" />).</returns>
 		public async Task<bool> SendRangedAttackResponse(INetworkClient client, byte[] rawPayload, uint targetHandle, uint activationCentiseconds, ComboSwing? combo = null,
 			int finisherDamage = 0, Func<uint, Task>? onLanded = null)
 		{
@@ -851,7 +874,7 @@ namespace Faolan.GameServer.Combat
 			var abilityId = BehaviorTailScan.AbilityId(request.Tail);
 			var direction = CombatShieldRose.SwingDirectionOf(abilityId, combo);
 			var isCombo = combo != null;
-			var delay = TimeSpan.FromMilliseconds(10 * (activationCentiseconds == 0 ? DefaultShotCentiseconds : activationCentiseconds));
+			var activation = activationCentiseconds == 0 ? DefaultShotCentiseconds : activationCentiseconds;
 
 			targetHandle = await SwingTarget(client, targetHandle);
 			var attackerEntity = _sim.PlayerWorldEntity(client);
@@ -863,10 +886,9 @@ namespace Faolan.GameServer.Combat
 			{
 				_logger.LogInformation("Combat: {Player}'s shot at 0x{Target:X8} does not land ({Reason}).", client.Session.Character.Name, targetHandle,
 					defenderEntity == null ? "no target in the zone" : defenderEntity.IsDead ? "target is dead" : "out of range");
-				await SendShotBegin(client, commandId, requestTimestamp,
-					BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, 0, 0, direction, isCombo));
-				Task.RunAfter(delay, () => _sim.RunInZoneOf(client, () => SendShotRecord(client,
-					BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedCompleteSeq, 0, 0, direction, isCombo))), _logger);
+				await BeginShot(client, commandId, phase, requestTimestamp, activation,
+					BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, 0, 0, direction, isCombo),
+					() => SendShotRecord(client, BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedCompleteSeq, 0, 0, direction, isCombo)));
 				return false;
 			}
 
@@ -880,10 +902,8 @@ namespace Faolan.GameServer.Combat
 			var damage = CombatResolver.LandedRangedDamage(neutral, critBonus, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction),
 				defenderEntity.IsPlayer);
 
-			await SendShotBegin(client, commandId, requestTimestamp,
-				BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, targetHandle, damage * VitalsWireScale, direction, isCombo));
-
-			Task.RunAfter(delay, () => _sim.RunInZoneOf(client, async () =>
+			await BeginShot(client, commandId, phase, requestTimestamp, activation,
+				BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, targetHandle, damage * VitalsWireScale, direction, isCombo), async () =>
 			{
 				await SendShotRecord(client, BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedCompleteSeq,
 					targetHandle, damage * VitalsWireScale, direction, isCombo, isCombo ? (uint)Random.Shared.Next() : null));
@@ -891,23 +911,37 @@ namespace Faolan.GameServer.Combat
 				await ApplyDamage(client, targetHandle, (int)damage, $"shot from 0x{instance:X8}", fatality: false);
 				if (onLanded != null)
 					await onLanded(targetHandle);
-			}), _logger);
+			});
 			return true;
 		}
 
 		/// <summary>
-		///     Sends a shot's begin and remembers what the client's completion report after a combo shot is answered from,
-		///     as <see cref="SendMeleeAck" /> does for a swing (<see cref="SendComboReportAnswer" />): the command id, the
-		///     begin's tail, when the request arrived and the shot's <c>activation_time</c>.
+		///     Sends a shot's begin and lands the shot once its <c>activation_time</c> has run, unless the client's report
+		///     aborts it first. Remembers what that report is answered from, as <see cref="SendMeleeAck" /> does for a swing
+		///     (<see cref="SendComboReportAnswer" />): the command id and number, the begin's tail, when the request arrived
+		///     and the activation time.
 		/// </summary>
-		private Task SendShotBegin(INetworkClient client, uint commandId, long requestTimestamp, BehaviorControlCenterIIR begin)
+		/// <param name="land">Sends the complete and deals the shot's damage.</param>
+		private async Task BeginShot(INetworkClient client, uint commandId, uint commandNumber, long requestTimestamp, uint activationCentiseconds,
+			BehaviorControlCenterIIR begin, Func<Task> land)
 		{
 			var session = client.Session;
+			session.PendingShots[commandId] = land;
+			session.LastShotCommandNumber = commandNumber;
 			session.LastMeleeAckCommandId = commandId;
 			session.LastMeleeAckTail = begin.Tail;
 			session.LastMeleeRequestTimestamp = requestTimestamp;
-			session.LastMeleeActivationCentiseconds = begin.Args.FromProtobuf<CommandMessage>().ActivationTime;
-			return SendShotRecord(client, begin);
+			session.LastMeleeActivationCentiseconds = activationCentiseconds;
+			await SendShotRecord(client, begin);
+			Task.RunAfter(TimeSpan.FromMilliseconds(10 * activationCentiseconds), () => _sim.RunInZoneOf(client, () => LandPendingShot(client, commandId)), _logger);
+		}
+
+		/// <summary>Lands a shot whose complete is still due; nothing when it has landed or was aborted.</summary>
+		private static Task LandPendingShot(INetworkClient client, uint commandId)
+		{
+			return client.Session.PendingShots.Remove(commandId, out var land)
+				? land()
+				: Task.CompletedTask;
 		}
 
 		/// <summary>
