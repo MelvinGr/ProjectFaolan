@@ -246,9 +246,20 @@ namespace Faolan.Importer.Captures
 			await db.SaveChangesAsync();
 
 			var storedEdges = await db.ConversationEdges.AsNoTracking().ToDictionaryAsync(e => e.Id, e => e.ToNodeId);
+
+			// A branch gated on the player's race, archetype or sex is authored: the harvest never states the gate, so the
+			// same branch comes back from a capture under the ungated id and would sit beside it, open to everyone
+			// (Nadini's "[MAGE]Glyphs on old parchment..." answer, 2948, is the Mage's only). Such a slot is left alone.
+			var playerGated = (await db.ConversationEdges.AsNoTracking()
+					.Where(e => e.ConditionArchetype != null || e.ConditionRace != null || e.ConditionSex != null)
+					.Select(e => new { e.FromNodeId, e.OptionId, e.ConditionQuestId, e.ConditionQuestState })
+					.ToListAsync())
+				.Select(e => (e.FromNodeId, e.OptionId, e.ConditionQuestId, e.ConditionQuestState))
+				.ToHashSet();
 			var edges = 0;
 			var edgeConflicts = 0;
 			var edgesDangling = 0;
+			var edgesPlayerGated = 0;
 			var wiringAmbiguous = 0;
 			foreach (var e in graph.Edges)
 			{
@@ -269,6 +280,12 @@ namespace Faolan.Importer.Captures
 				{
 					if (storedTarget != e.ToNodeId)
 						edgeConflicts++;
+					continue;
+				}
+
+				if (playerGated.Contains((e.FromNodeId, e.OptionId, e.ConditionQuestId, e.ConditionQuestState)))
+				{
+					edgesPlayerGated++;
 					continue;
 				}
 
@@ -294,8 +311,12 @@ namespace Faolan.Importer.Captures
 			// a map-less one sees every mapped root this harvest adds, as PlaceMaplessRoots would.
 			var placement = await MaplessRootPlacement.LoadAsync(db);
 			var rootsOnAMap = await db.ConversationEntries.AsNoTracking().Where(e => e.MapId != null).ToListAsync();
+			var keyOf = stored.ToDictionary(n => n.Id, n => n.ContentKey);
+			foreach (var n in graph.Nodes)
+				keyOf.TryAdd(n.Id, n.ContentKey);
 			var entries = 0;
 			var entryConflicts = 0;
+			var fuller = new List<string>();
 			var entriesDangling = 0;
 			var rekeyed = 0;
 			var placedOnAMap = 0;
@@ -350,7 +371,16 @@ namespace Faolan.Importer.Captures
 				var id = ConversationEntry.ComputeId(e.NpcTemplateId, e.Trigger, e.TriggerWorldObjectId, e.ConditionQuestId, e.ConditionQuestState, e.RequiresRepeatGreeting, e.MapId);
 				if (storedEntries.TryGetValue(id, out var storedNode))
 				{
-					if (storedNode != e.NodeId)
+					// The fuller greeting takes the slot (ConversationGraph.IsFullerRoot). Changing a stored root is an
+					// overwrite, so an additive run's KeepExistingGuard puts it back unless --allow-overwrite.
+					if (storedNode != e.NodeId && keyOf.TryGetValue(storedNode, out var storedKey) && ConversationGraph.IsFullerRoot(keyOf[e.NodeId], storedKey))
+					{
+						var row = await db.ConversationEntries.FindAsync(id);
+						row!.NodeId = e.NodeId;
+						storedEntries[id] = e.NodeId;
+						fuller.Add($"{e.NpcName} ({e.NpcTemplateId}) {storedKey} -> {keyOf[e.NodeId]}");
+					}
+					else if (storedNode != e.NodeId)
 						entryConflicts++;
 					continue;
 				}
@@ -389,6 +419,13 @@ namespace Faolan.Importer.Captures
 				graph.Report.Add($"append: {skippedAmbiguous} screen(s) and {wiringAmbiguous} branch(es)/root(s) in a group with more than one variant - skipped, only a full rebuild can number them");
 			if (richer > 0)
 				graph.Report.Add($"append: {richer} stored screen(s) have fewer packets than this harvest - kept as stored");
+			if (fuller.Count > 0)
+			{
+				graph.Report.Add($"append: {fuller.Count} root(s) take a fuller greeting than the stored one:");
+				graph.Report.AddRange(fuller.Select(f => $"  {f}"));
+			}
+			if (edgesPlayerGated > 0)
+				graph.Report.Add($"append: {edgesPlayerGated} branch(es) leave a screen and option the store gates on the player's race, archetype or sex - kept as stored");
 			if (edgeConflicts + entryConflicts > 0)
 				graph.Report.Add($"append: {edgeConflicts} branch(es) and {entryConflicts} root(s) are stored with another target - kept as stored");
 			if (rekeyed > 0)

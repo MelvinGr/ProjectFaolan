@@ -1,4 +1,6 @@
+using System;
 using System.Linq;
+using System.Numerics;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
@@ -7,24 +9,17 @@ using Xunit;
 
 namespace Faolan.Tests
 {
-	// The world-object geometry record's six-word "node" is a standing particle effect and the bone it hangs on
-	//, not kd-tree geometry:
+	// The world-object geometry record's six-word "node" is a standing particle effect and where it stands, not kd-tree
+	// geometry:
 	//
-	//     [effect] [0] [0] [0] [0] [attractor]
+	//     [effect] [x*100] [y*100] [z*100] [0] [attractor]
 	//
-	// These gates pin the two words that are named, and - just as importantly - that the other four are still
-	// zero. The moment a capture lands one that is not, the middle of this record becomes decidable and the
-	// `[V0:]` on it can go; until then, naming those four would be inventing their order.
+	// Attractor 34/35 hangs the effect on a bone and leaves the position zero; attractor 0 stands it free at the position.
 	public class WorldObjectParticleNodeTests
 	{
 		// The client's attachment-point values, shared with SimpleDynelVisualChangeCodec.StartParticleEffect's
-		// `attractor` slot. 0 there means "free-standing at the given position"; a node always attaches.
+		// `attractor` slot, where 0 means "free-standing at the given position".
 		private static readonly uint[] Attractors = [34, 35];
-
-		// The one shipped node that breaks the `[effect] [0] [0] [0] [0] [attractor]` shape: the map 3020 "Bounty Hunter
-		// Contract" carries three floats in ordinals 1-3 and attractor 0. It is exempt from the middle-four and attractor
-		// gates until its layout is decoded. Open work tracked in #81.
-		private const uint UndecodedNodeObjectId = 1105654763;
 
 		[Fact]
 		public async Task ANodeIsSixWords()
@@ -55,36 +50,52 @@ namespace Faolan.Tests
 			Assert.All(effects, e => Assert.True(e >= 100_000, $"effect id {e} is too small to be an RDB resource id"));
 		}
 
-		// The middle four are zero throughout, which is exactly why the rotation/offset order cannot be settled.
-		[Theory]
-		[InlineData(1)]
-		[InlineData(2)]
-		[InlineData(3)]
-		[InlineData(4)]
-		public async Task TheMiddleFour_AreStillAllZero(int ordinal)
+		// Ordinals 1-3 are the free-standing position in world centimetres, used exactly when the attractor is 0: an attached
+		// node leaves them zero, and the shipped free-standing one (the map 3020 "Bounty Hunter Contract") names a point a
+		// few metres from its object.
+		[Fact]
+		public async Task ANode_HangsOnABone_OrStandsNearItsObject()
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
-			var values = await Slot(db, ordinal, UndecodedNodeObjectId).Distinct().ToListAsync(TestContext.Current.CancellationToken);
+			var nodes = (await db.WorldObjectWords.AsNoTracking()
+					.Where(w => w.Kind == WorldObjectWordKind.GeometryNode)
+					.ToListAsync(TestContext.Current.CancellationToken))
+				.GroupBy(w => (w.WorldObjectId, Node: w.Ordinal / 6))
+				.Select(g => (g.Key.WorldObjectId, Words: g.OrderBy(w => w.Ordinal).Select(w => w.Value).ToArray()))
+				.ToList();
+			var free = nodes.Where(n => n.Words[5] == 0).ToList();
+
+			Assert.NotEmpty(free);
+			Assert.All(nodes.Except(free), n =>
+			{
+				Assert.Contains(n.Words[5], Attractors);
+				Assert.Equal([0u, 0u, 0u], n.Words[1..4]);
+			});
+
+			foreach (var (id, words) in free)
+			{
+				var o = await db.WorldObjects.AsNoTracking().SingleAsync(x => x.Id == id, TestContext.Current.CancellationToken);
+				var effect = new Vector3(Metres(words[1]), Metres(words[2]), Metres(words[3]));
+				Assert.InRange(Vector3.Distance(effect, new Vector3(o.PositionX, o.PositionY, o.PositionZ)), 0f, 10f);
+			}
+
+			static float Metres(uint word) => BitConverter.UInt32BitsToSingle(word) / 100f;
+		}
+
+		// Ordinal 4 is unnamed because it is zero in every node. A capture that fills it is what would name it.
+		[Fact]
+		public async Task TheFourthWord_IsStillAllZero()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var values = await Slot(db, 4).Distinct().ToListAsync(TestContext.Current.CancellationToken);
 
 			Assert.Equal([0u], values);
 		}
 
-		// Ordinal 5 is the attractor, and this is the evidence for it: it takes exactly the client's two non-zero
-		// attachment-point values and nothing else. A coordinate would not be confined to two integers.
-		[Fact]
-		public async Task TheAttractorSlot_TakesOnlyTheClientsAttachmentPoints()
-		{
-			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
-			var values = await Slot(db, 5, UndecodedNodeObjectId).Distinct().ToListAsync(TestContext.Current.CancellationToken);
-
-			Assert.NotEmpty(values);
-			Assert.All(values, v => Assert.Contains(v, Attractors));
-		}
-
-		// ...and it is constant per effect on one mesh, which a coordinate could not be either. The attachment point
+		// The attractor is constant per effect on one mesh, which a coordinate could not be. The attachment point
 		// belongs to the mesh the effect hangs on, not to the effect: 3139195 hangs on 34 on the Intriguing Note mesh
-		// (1010030:3761257) and on 35 on Kheshatta's Skeleton Key Piece mesh (1010030:238270). This is the second,
-		// independent reason the slot is what it is called.
+		// (1010030:3761257) and on 35 on Kheshatta's Skeleton Key Piece mesh (1010030:238270). This is a
+		// reason the slot is what it is called.
 		[Fact]
 		public async Task EachEffect_AlwaysHangsOnTheSameAttractor_OfOneMesh()
 		{
@@ -113,10 +124,10 @@ namespace Faolan.Tests
 					$"effect {hung.Key.Effect} on mesh {hung.Key.Mesh} hangs on {hung.Select(p => p.Attractor).Distinct().Count()} different attractors - it is not an attachment point after all");
 		}
 
-		private static IQueryable<uint> Slot(DatabaseContext db, int ordinal, uint? exceptObjectId = null)
+		private static IQueryable<uint> Slot(DatabaseContext db, int ordinal)
 		{
 			return db.WorldObjectWords.AsNoTracking()
-				.Where(w => w.Kind == WorldObjectWordKind.GeometryNode && w.Ordinal % 6 == ordinal && w.WorldObjectId != exceptObjectId)
+				.Where(w => w.Kind == WorldObjectWordKind.GeometryNode && w.Ordinal % 6 == ordinal)
 				.Select(w => w.Value);
 		}
 	}

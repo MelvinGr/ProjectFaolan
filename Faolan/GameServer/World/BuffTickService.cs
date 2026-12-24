@@ -3,11 +3,13 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Faolan.Core.Constants;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Text;
+using Faolan.Core.Rdb;
 using Faolan.GameServer.Combat;
 using Microsoft.Extensions.Logging;
 
@@ -39,9 +41,9 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		private const double DotTickSeconds = 2.0;
 
-		// The damage-over-time effect of each base spell, looked up once and reused so the per-cast NPC path does not
-		// hit the database. A delta of 0 means the spell is not a DoT.
-		private readonly ConcurrentDictionary<uint, (int Delta, uint Type, uint IntervalMs)> _dotEffects = new ConcurrentDictionary<uint, (int Delta, uint Type, uint IntervalMs)>();
+		// The damage-over-time columns of each base spell, in wire units, looked up once and reused so the per-cast NPC
+		// path does not hit the database. A delta of 0 means the spell is not a DoT.
+		private readonly ConcurrentDictionary<uint, (int WireDelta, int WirePerLevel, uint Type, uint IntervalMs)> _dotEffects = [];
 
 		// The last aura application per (holder, buff, area). See TickAuras for why it is not WorldEntity.LastDotTick;
 		// the holder is in the key because a mob can carry an area-emitting debuff, so two entities holding the same
@@ -65,19 +67,42 @@ namespace Faolan.GameServer.World
 		///         wire and rewriting it would make the provenance unreadable.
 		///     </para>
 		///     <para>
-		///         The magnitude is floored at 1 rather than truncated, so a small DoT still does something:
-		///         <c>Rend</c>'s -54 is 0 under integer division, and a debuff that ticks for nothing reads as broken
-		///         rather than scaled. The sign is preserved, so a heal-over-time floors at +1 by the same rule.
+		///         The magnitude is rounded and floored at 1, so a small DoT still does something: a level-1 <c>Rend</c>
+		///         ticks 8 wire, under one displayed point, and a debuff that ticks for nothing reads as broken rather
+		///         than scaled. The sign is preserved, so a heal-over-time floors at +1 by the same rule.
 		///     </para>
 		/// </remarks>
-		private static int DisplayDotDelta(int wireDelta)
+		internal static int DisplayDotDelta(int wireDelta)
 		{
 			if (wireDelta == 0)
 				return 0;
 
-			var scaled = wireDelta / (int)CharacterStatId.HealthMax.GetScale();
+			var scaled = (int)Math.Round(wireDelta / (double)CharacterStatId.HealthMax.GetScale(), MidpointRounding.AwayFromZero);
 
 			return scaled != 0 ? scaled : Math.Sign(wireDelta);
+		}
+
+		/// <summary>
+		///     The per-tick delta of a DoT an NPC of <paramref name="casterLevel" /> casts, in display units: the spell's
+		///     captured rate per caster level where it has one, its one captured tick otherwise.
+		/// </summary>
+		/// <remarks>
+		///     Retail scales an NPC's tick with the NPC's level (<c>--report dot-damage</c>; <c>Spell.DotDeltaPerLevel</c>):
+		///     Ripper Volley ticks 0.08 from a level-3 beach archer and 8.78 from a level-30 one. The single
+		///     <c>Spell.DotDelta</c> is whichever tick the corpus caught most - for Ripper Volley the beach's - so spent
+		///     on its own it ticks every Ripper Volley in the world for the floor of 1.
+		///     <para>
+		///         The rate only rescales a spell that is already a DoT (<c>DotDelta</c> non-zero): it is measured from
+		///         every health record naming the spell, which for a spell with an instant hit includes that hit, so the
+		///         rate alone does not make a spell tick.
+		///     </para>
+		/// </remarks>
+		internal static int NpcDotDelta(int wireDelta, int wirePerLevel, uint casterLevel)
+		{
+			if (wireDelta == 0)
+				return 0;
+
+			return DisplayDotDelta(wirePerLevel != 0 && casterLevel > 0 ? wirePerLevel * (int)casterLevel : wireDelta);
 		}
 
 		private readonly ICatalogRepository _database;
@@ -88,12 +113,13 @@ namespace Faolan.GameServer.World
 
 		private IWorldOutbound _output = null!;
 
-		public BuffTickService(WorldState world, PlayerRegistry players, ICatalogRepository database, SpellAreaCatalog spellAreas, ILogger logger)
+		public BuffTickService(WorldState world, PlayerRegistry players, ICatalogRepository database, SpellAreaCatalog spellAreas, SpellThreatService threat, ILogger logger)
 		{
 			_world = world;
 			_players = players;
 			_database = database;
 			_spellAreas = spellAreas;
+			_threat = threat;
 			_logger = logger;
 		}
 
@@ -103,20 +129,36 @@ namespace Faolan.GameServer.World
 			_output = output;
 		}
 
+		private readonly SpellThreatService _threat;
+
 		// The non-player entities currently carrying a buff, so the tick can find them without walking every zone.
 		// Written where a buff lands on one and pruned by the tick as they empty, die or despawn: in practice a handful
 		// of mobs mid-fight, never the world.
 		private readonly ConcurrentDictionary<uint, WorldEntity> _buffedEntities = new ConcurrentDictionary<uint, WorldEntity>();
 
+		/// <summary>The damage-over-time effect of a spell a player cast: its captured tick, in display units.</summary>
 		public async Task<(int Delta, uint Type, uint IntervalMs)> DotEffect(uint baseSpellId)
+		{
+			var dot = await DotColumns(baseSpellId);
+			return (DisplayDotDelta(dot.WireDelta), dot.Type, dot.IntervalMs);
+		}
+
+		/// <summary>The damage-over-time effect of a spell an NPC of <paramref name="casterLevel" /> cast; see <see cref="NpcDotDelta" />.</summary>
+		public async Task<(int Delta, uint Type, uint IntervalMs)> NpcDotEffect(uint baseSpellId, uint casterLevel)
+		{
+			var dot = await DotColumns(baseSpellId);
+			return (NpcDotDelta(dot.WireDelta, dot.WirePerLevel, casterLevel), dot.Type, dot.IntervalMs);
+		}
+
+		private async Task<(int WireDelta, int WirePerLevel, uint Type, uint IntervalMs)> DotColumns(uint baseSpellId)
 		{
 			if (_dotEffects.TryGetValue(baseSpellId, out var cached))
 				return cached;
 
 			var spell = await _database.GetSpell(baseSpellId);
-			var effect = (DisplayDotDelta(spell?.DotDelta ?? 0), spell?.DotType ?? 0, spell?.DotIntervalMs ?? 0);
-			_dotEffects[baseSpellId] = effect;
-			return effect;
+			var dot = (spell?.DotDelta ?? 0, spell?.DotDeltaPerLevel ?? 0, spell?.DotType ?? 0, spell?.DotIntervalMs ?? 0);
+			_dotEffects[baseSpellId] = dot;
+			return dot;
 		}
 
 		public async Task TickBuffExpiry(Zone zone)
@@ -300,7 +342,8 @@ namespace Faolan.GameServer.World
 		/// </param>
 		public async Task<int> ApplyAreaEffect(INetworkClient client, uint sourceHandle, uint casterHandle, SpellAreaEffect area)
 		{
-			var victims = await _output.ApplySpellArea(client, sourceHandle, area.EffectSpellId, area.RadiusMetres, area.MaxTargets);
+			var cone = area.Kind == GameActionTypes.ConeFormula ? CombatTargeting.SpellConeHalfAngleDegrees : (float?)null;
+			var victims = await _output.ApplySpellArea(client, sourceHandle, area.EffectSpellId, area.RadiusMetres, area.MaxTargets, cone);
 			foreach (var handle in victims)
 				await ApplyEffectToEntity(client, handle, casterHandle, area.EffectSpellId);
 
@@ -322,6 +365,7 @@ namespace Faolan.GameServer.World
 			// at an original landing - an area applying its effect - and non-null only when this call is a chain edge.
 			chain ??= new SpellChainWalk();
 			chain.TryEnter(effectSpellId);
+			await _threat.Land(player, victim, effectSpellId);
 
 			var spell = await _database.GetSpell(effectSpellId);
 			var durationMs = spell?.DurationMs ?? 0;
@@ -403,6 +447,27 @@ namespace Faolan.GameServer.World
 			var now = DateTimeOffset.UtcNow;
 			victim.ActiveBuffs[wireId] = new ActiveBuff(wireId, casterHandle, now, durationMs / 1000f) { LastDotTick = now };
 			TrackBuffedEntity(victim);
+		}
+
+		/// <summary>
+		///     Registers a timed effect that another player has landed on a player, onto the victim's own bar, so the
+		///     victim's expiry sweep (<see cref="TickBuffExpiry" />) ends it and their death strip clears it.
+		/// </summary>
+		/// <remarks>
+		///     A player's registry is their entity's <c>ActiveBuffs</c>, which <c>BuffService.SendMagicBuffIir</c> fills
+		///     only when the record lands on the casting client's own player. A PvP debuff lands on someone else's player,
+		///     so without this entry nothing ever sends its end twin: the icon counts to 0 and stays, survives the
+		///     victim's death, and every recast adds another icon beside it. The caster is kept as the entry's caster, so
+		///     the end twin mirrors the apply and <c>ShouldPersistBuff</c> never carries it across a relog.
+		/// </remarks>
+		/// <returns>True when the effect was registered; false for a non-player or an instant.</returns>
+		public static bool TrackPlayerEffect(WorldEntity victim, uint casterHandle, uint wireId, uint durationMs)
+		{
+			if (!victim.IsPlayer || durationMs == 0)
+				return false;
+
+			victim.ActiveBuffs[wireId] = new ActiveBuff(wireId, casterHandle, DateTimeOffset.UtcNow, durationMs / 1000f);
+			return true;
 		}
 
 		/// <summary>
@@ -544,9 +609,14 @@ namespace Faolan.GameServer.World
 					if (entity.GodMode && buff.DotDelta < 0)
 						continue;
 
+					if (buff.DotDelta < 0 && buff.CasterHandle != entity.Handle && buff.CasterHandle >= EntityHandles.CharacterInstanceBase)
+						PvpKillService.NoteHit(entity, buff.CasterHandle);
+
+					var healthBefore = vitals.Health;
 					vitals.ApplyHealthDelta(buff.DotDelta);
 					await _output.SendStatDamage(client, entity.Handle, vitals.Health, buff.DotDelta, buff.DotType, buff.CasterHandle,
 						buff.BuffId >> 8); // a health record names the real base spell id, as retail's does
+					await _output.RelayFullHealthToViewers(client, vitals, healthBefore);
 					await _output.PushVitals(client, vitals);
 
 					if (vitals.IsDead)

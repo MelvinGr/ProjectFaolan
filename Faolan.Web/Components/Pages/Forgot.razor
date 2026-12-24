@@ -1,0 +1,41 @@
+@page "/forgot"
+
+<PageTitle>Forgot password — Project Faolan</PageTitle>
+
+<div class="auth-card">
+	<h1>Forgot password</h1>
+	@if (Sent)
+	{
+		<p class="ok">If that account has an email address on file, a reset link is on its way. It works for one hour.</p>
+		<p class="alt"><a href="/login">Back to log in</a></p>
+	}
+	else
+	{
+		<p class="hint">Enter your username or the email address on your account, and we will mail you a link to choose a new password.</p>
+		<form method="post" action="/auth/forgot">
+			<input name="name" placeholder="Username or email" autocomplete="username" required autofocus/>
+			<button class="btn primary" type="submit">Send reset link</button>
+		</form>
+		@if (Error == "throttled")
+		{
+			<p class="err">Too many requests from here. Try again in a few minutes.</p>
+		}
+		else if (Error == "nomail")
+		{
+			<p class="err">This server cannot send mail. Ask a staff member for a reset link.</p>
+		}
+		<p class="alt">Remembered it? <a href="/login">Log in</a></p>
+	}
+</div>
+
+@code {
+
+	[SupplyParameterFromQuery(Name = "error")]
+	public string? Error { get; set; }
+
+	[SupplyParameterFromQuery(Name = "sent")]
+	public string? SentFlag { get; set; }
+
+	private bool Sent => SentFlag == "1";
+
+}

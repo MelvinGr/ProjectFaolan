@@ -132,8 +132,11 @@ namespace Faolan.GameServer.World
 		///     A player used a static world object that is not a loot bag - a door or gate. It plays its open animation
 		///     to everyone who can see it - the client is told when the doors other players open - and drops its collision
 		///     <see cref="Zone.DoorCollisionDropSeconds" /> later (<see cref="DropDoorCollision" />), then closes itself
-		///     <see cref="Zone.DoorOpenSeconds" /> after the open (<see cref="CloseDoor" />). A spawn sent while it stands
-		///     open shows it open (<see cref="LiveWorldObject.Opened" />).
+		///     <see cref="Zone.DoorOpenSeconds" /> after the open, or its row's own <c>OpenSeconds</c>
+		///     (<see cref="CloseDoor" />). A transition door (<c>OpeningSeconds</c>) drops its collision and plays
+		///     <c>object_opening</c> at once, and <c>object_open</c> follows. A spawn sent while it stands open shows it
+		///     open (<see cref="LiveWorldObject.Opened" />). Opening it from closed springs its ambushes
+		///     (<see cref="LiveWorldObject.Ambushes" />).
 		/// </summary>
 		/// <remarks>
 		///     Setting the kd-tree to 0 is what removes the collision, and <c>object_open</c> is a base animation name
@@ -154,10 +157,38 @@ namespace Faolan.GameServer.World
 			var typeTag = WorldObjectColumns.TypeTagForClass(live.SubOpcode);
 
 			var zone = _sim.World.ZoneForEntity(player);
+			var wasOpen = live.Opened;
 			live.Opened = true;
-			zone.MarkOpen(live);
-			await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_open")));
+			if (obj.OpeningSeconds != null && !wasOpen)
+			{
+				// A transition door, in retail's order and one frame: the collision goes first, then `object_opening`;
+				// the tick sends `object_open` when the transition is over (MarkOpen arms it). The Strong Gate's three
+				// captured opens all do this.
+				if (obj.Kdtree != 0)
+				{
+					live.CollisionDropped = true;
+					await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, handle, 0)));
+				}
+
+				zone.MarkOpen(live);
+				await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_opening")));
+			}
+			else
+			{
+				zone.MarkOpen(live);
+				await BroadcastToViewers(zone, live, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, handle, "object_open")));
+			}
+
 			_logger.LogInformation("Object: {Player} opened '{Obj}' 0x{Handle:X8}.", player.Name, obj.Name ?? WorldObjectDisplay.ToWire(obj) ?? "object", handle);
+
+			// Opening it from closed can spring an ambush (the Strong Gate's Tapah, in the use's own frame). Only from
+			// closed: a use of a door already standing open restarts its countdown and springs nothing.
+			if (!wasOpen)
+			{
+				foreach (var ambush in live.Ambushes)
+					_broadcaster.ScheduleAmbush(client, ambush);
+			}
+
 			return true;
 		}
 
@@ -252,7 +283,7 @@ namespace Faolan.GameServer.World
 				teleport = new ZoneLineDestination(0, null, name);
 			}
 
-			return Task.FromResult(new UsedObjectInteraction(obj.InteractAction, teleport, obj.Id));
+			return Task.FromResult(new UsedObjectInteraction(obj.InteractAction, teleport, obj.Id, obj.QuestEntryOnly, obj.EntryAfterQuestId));
 		}
 
 		/// <summary>
@@ -487,12 +518,50 @@ namespace Faolan.GameServer.World
 			}
 		}
 
+		/// <summary>The collision mesh of a raid door standing open: its frame, with the way through clear.</summary>
+		public const uint RaidDoorOpenKdtree = 3232758;
+
+		/// <summary>The collision mesh of a raid door standing shut.</summary>
+		public const uint RaidDoorShutKdtree = 1379602;
+
 		/// <summary>
-		///     An opened door's collision drop came due, which the tick calls: its kd-tree goes to 0 for everyone who can
-		///     see it. Nothing is sent for a door with no collision of its own, or one whose collision is already down.
+		///     A boss's fight opens or shuts a door of its raid, for everyone who can see it; nothing is sent for one that
+		///     already stands that way.
+		/// </summary>
+		/// <remarks>
+		///     Retail sends two records in one frame: <c>object_opened</c> or <c>object_closed</c>, then the collision mesh of
+		///     that state. Both meshes are the same on every raid door of Thoth-Amon's Stronghold, and each door's row states
+		///     the one it starts with. [V3: ThothAmonRoomTests.ADoorMoves_WithRetailsRecords]
+		/// </remarks>
+		public static async Task MoveDoor(Zone zone, LiveWorldObject door, bool open)
+		{
+			ArgumentNullException.ThrowIfNull(zone);
+			ArgumentNullException.ThrowIfNull(door);
+			var look = (door.MovedLook ?? WorldObjectLook.Of(door.Row)) with { BaseAnim = open ? "object_opened" : "object_closed", Kdtree = open ? RaidDoorOpenKdtree : RaidDoorShutKdtree };
+			if (look == (door.MovedLook ?? WorldObjectLook.Of(door.Row)))
+				return;
+
+			door.MovedLook = look;
+			var typeTag = WorldObjectColumns.TypeTagForClass(door.SubOpcode);
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(typeTag, door.Handle, look.BaseAnim!)));
+			await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetKdTree(typeTag, door.Handle, look.Kdtree)));
+		}
+
+		/// <summary>
+		///     An opened door's second step came due, which the tick calls. For the common door that is the collision
+		///     drop: its kd-tree goes to 0 for everyone who can see it, and nothing is sent for a door with no collision
+		///     of its own or one whose collision is already down. For a transition door it is the end of the transition:
+		///     <c>object_open</c> after its <c>object_opening</c>, the collision having dropped with the use.
 		/// </summary>
 		public static async Task DropDoorCollision(Zone zone, LiveWorldObject door)
 		{
+			if (door.Opened && door.Row.OpeningSeconds != null)
+			{
+				var tag = WorldObjectColumns.TypeTagForClass(door.SubOpcode);
+				await BroadcastToViewers(zone, door, SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.SetBaseAnim(tag, door.Handle, "object_open")));
+				return;
+			}
+
 			if (!door.Opened || door.CollisionDropped || door.Row.Kdtree == 0)
 				return;
 
@@ -616,7 +685,17 @@ namespace Faolan.GameServer.World
 
 			var typeTag = WorldObjectColumns.TypeTagForClass(node.SubOpcode);
 			foreach (var step in node.Breakable.Steps.Where(st => st.Phase == phase).OrderBy(st => st.Sequence))
+			{
+				// A particle on no attractor stands at the object, stated in centimetres: the effect of a broken mesh 10554 is its
+				// own position x100 to the byte (27-29 barbarian, fr23141).
+				if (step.Kind == (uint)DynelVisualChange.StartParticleEffect && step.Word1 == 0)
+				{
+					yield return SimpleDynelVisualChanges.StartParticleEffect(typeTag, node.Handle, step.Word0, 0, BitConverter.UInt32BitsToSingle(step.Word2), node.Position * 100f);
+					continue;
+				}
+
 				yield return SimpleDynelVisualChanges.FromStored(typeTag, node.Handle, step.Kind, step.Name, [step.Word0, step.Word1, step.Word2, step.Word3, step.Word4, step.Word5]);
+			}
 		}
 
 		/// <summary>
@@ -644,6 +723,38 @@ namespace Faolan.GameServer.World
 		private static Task BroadcastDynelVisual(Zone zone, LiveWorldObject node, SimpleDynelVisualChangeIIR change)
 		{
 			return BroadcastToViewers(zone, node, SimpleDynelVisualChangeCodec.Build(change));
+		}
+
+		/// <summary>
+		///     Plays a quest camera path on the object the player used: its <c>PlayActionAnim "action"</c>, then the
+		///     client script that runs the path, framed on the player, to everyone who sees the object - retail's
+		///     bystanders get both. The goal is the caller's (<see cref="QuestCameraPathCatalog" />).
+		/// </summary>
+		public async Task PlayCameraPath(INetworkClient client, uint handle, QuestCameraPath path)
+		{
+			var player = _sim.PlayerWorldEntity(client);
+			if (player == null || !_sim.World.ZoneForEntity(player).TryGetWorldObject(handle, out var live))
+				return;
+
+			var zone = _sim.World.ZoneForEntity(player);
+			await BroadcastToViewers(zone, live,
+				SimpleDynelVisualChangeCodec.Build(SimpleDynelVisualChanges.PlayActionAnim(WorldObjectColumns.TypeTagForClass(live.SubOpcode), handle, "action")));
+			await BroadcastToViewers(zone, live, BuildCameraPathScript(client.Session.Character.Id, path));
+			_logger.LogInformation("Object: {Player} started camera path '{Path}' on '{Obj}' (goal {Goal} in {Seconds} s).", player.Name, path.PathName, live.Row.Name ?? "object",
+				path.GoalId, path.DurationSeconds);
+		}
+
+		/// <summary>The client script that plays a quest camera path, framed on the player who started it.</summary>
+		internal static byte[] BuildCameraPathScript(uint player, QuestCameraPath path)
+		{
+			var script = ScryScriptWithParamsCodec.Build(new ScryScriptWithParams(QuestCameraPathCatalog.ScriptId,
+			[
+				new ScryScriptParam("CameraPathName", path.PathName),
+				new ScryScriptParam("CameraPathDuration", path.DurationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+				new ScryScriptParam("MessageName", "PlayCameraPath"),
+				new ScryScriptParam("InstantTrigger", "1")
+			]));
+			return GameActionListCodec.Build(new GameActionListIIR(player, ScryScriptWithParamsCodec.StartTypeId, 0, script));
 		}
 
 		/// <summary>

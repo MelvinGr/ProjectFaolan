@@ -443,10 +443,10 @@ dinging to the same level. [V3: LevelingCurveCorpusTests.TheResolverReproducesEv
 
 The curve is server data: the client ships none of it. There is no XP table among the 25 named `CoreTables`
 data tables, `GAMETWEAKS` (RDB 1000516) has no level-threshold entry, and the exe's only XP strings are the three
-UI value names it fills from these very stats. So the anchors are the levels a capture pinned — 1–6, 8, 9, 23–25,
-80 (and 81, which is only ever a bar boundary) — and everything between them is linearly interpolated on the
-cumulative curve. The character row keeps within-level progress; the base is added back when the triple is
-authored.
+UI value names it fills from these very stats. So the anchors are the levels a capture pinned — 1–36, 52, 53,
+57, 58, 68–70, 72, 73, 77, 78, 80 (and 81, which is only ever a bar boundary) — and everything between them is
+linearly interpolated on the cumulative curve. The character row keeps within-level progress; the base is added back
+when the triple is authored.
 
 The per-class vitals are still positional (`ApplyClassVitals`, slots 21/23/54/56/60/62/64/66/68 with their +148
 copies) because several of them share a stat id within one list and the id alone cannot say which is which. That

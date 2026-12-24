@@ -157,6 +157,22 @@ namespace Faolan.CSPlayerAgent
 			return _teams.TeamOf(characterId);
 		}
 
+		// A raid's loot options govern every team in it, so they win over the team's own.
+		public GroupLootRules? LootRulesOf(uint characterId)
+		{
+			if (_teams.TeamOf(characterId) is not { } teamId || _teams.SettingsOf(teamId) is not { } settings)
+				return null;
+
+			var members = _teams.MembersOf(teamId);
+			if (_raids.RaidOf(characterId) is { } raidId && _raids.SettingsOf(raidId) is { } raidSettings)
+			{
+				settings = raidSettings;
+				members = _raids.MembersOf(raidId);
+			}
+
+			return new GroupLootRules(teamId, members, settings.LootMode, settings.LootThreshold);
+		}
+
 		// The started custom match holding this character on this map - what routes a minigame entry to the
 		// match-owned instance and tells the entering client the match clock.
 		public PvpMatchWorldEntry? PvpMatchEntryOf(uint characterId, uint mapId)

@@ -91,7 +91,7 @@ namespace Faolan.Importer.Extractors
 
 			void Close((int, uint) key, Tracked t)
 			{
-				if (t.State is State.Broken or State.Breaking or State.Restoring && t.Break.Count > 0)
+				if (!StandsUp(t) && (t.State is State.Broken or State.Breaking or State.Restoring && t.Break.Count > 0))
 				{
 					var restored = t.State == State.Restoring && t.Restore.Count > 0;
 					observations.Add(new Observation(t.Geometry, [.. t.Hit], [.. t.Break], restored ? [.. t.Restore] : null,
@@ -187,7 +187,7 @@ namespace Faolan.Importer.Extractors
 							break;
 						}
 
-						var step = new Step(change.Kind, change.Name, change.Words);
+						var step = new Step(change.Kind, change.Name, WithoutPlacement(change));
 						if (t.State == State.Breaking && p.Ticks - t.BreakAt > BreakWindowTicks)
 							t.State = State.Broken;
 						if (t.State == State.Restoring && p.Ticks - t.RestoreAt > RestoreWindowTicks)
@@ -223,6 +223,26 @@ namespace Faolan.Importer.Extractors
 				Close(key, t);
 
 			return observations;
+		}
+
+		/// <summary>
+		///     Whether the changes after the release put the intact mesh back: an ore vein growing back after it was mined
+		///     (Gold Vein, mesh 3113940, released at health 8 of 1000), which is locked and released like a break.
+		/// </summary>
+		private static bool StandsUp(Tracked t)
+		{
+			return t.Break.Any(s => s.Kind == (uint)DynelVisualChange.ChangeMesh && s.Words[0] == t.Geometry);
+		}
+
+		/// <summary>
+		///     The change's words with a free-standing particle's position zeroed: it is the broken object's own, so it
+		///     belongs to the placement and the server states it when it plays the step.
+		/// </summary>
+		private static IReadOnlyList<uint> WithoutPlacement(SimpleDynelVisualChangeIIR change)
+		{
+			return change.Kind == (uint)DynelVisualChange.StartParticleEffect && change.Words[1] == 0
+				? [change.Words[0], 0, change.Words[2], 0, 0, 0]
+				: change.Words;
 		}
 
 		/// <summary>

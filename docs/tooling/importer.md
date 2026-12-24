@@ -122,6 +122,7 @@ Capture- and DB-sourced, in the default set:
 | `travel-wiring` | local travel: the dialogue branch that sells each trip, its fare and arrival | `maps`, `conversations` |
 | `consumable-uses` | consumable on-use spells → `Items.OnUseSpell` | `items`, `spells` |
 | `starter-spells` | marks create-granted spells as each class's starter kit + the levels later grants land at | `class-spells` |
+| `respawn-effects` | the particle effect each resurrection point plays on discovery (`RespawnPoint.DiscoveryEffect`): the effect after each captured discovery banner, "" where retail sends none; registered after `rdb-respawns`, whose rows it annotates ([combat.md](../subsystems/combat.md)) | — |
 | `buff-durations` | the duration retail states, for spell rows whose RDB record leaves property field 8 empty (registered last, see above) | `spells` |
 | `pet-costs` | the summon point cost retail assigns (PetIIR `f2`) per summon script, over a stated RDB cost that differs (registered last, see above) | — |
 
@@ -139,7 +140,8 @@ RDB-sourced (require `--Content:RdbDir`, **not** in the default group — opt-in
 `rdb-ldb-names` (backfills empty spell names from the English LDB page), `rdb-achievements` (the achievement
 catalog behind `DispatchAddTag` — LDB 55701 titles + 55700 descriptions, keyed by TAG id; see
 [achievements.md](../subsystems/achievements.md)), `rdb-factions`, `rdb-ldb-abilities`, `rdb-abilities`,
-`rdb-combos`, `rdb-feats`, `rdb-maps`, `rdb-name-filter` (the client's forbidden-word list for character names,
+`rdb-combos`, `rdb-feats`, `rdb-maps`, `rdb-playfield-pvp` (each map's PvP ruleset word, RDB 1000509; see
+[pvp-minigames.md](../subsystems/pvp-minigames.md)), `rdb-name-filter` (the client's forbidden-word list for character names,
 RDB 1065100 — stored HASHED, see [character-names.md](../subsystems/character-names.md)), `rdb-respawns`
 (+ CDN fetch), `rdb-quest-catalog` (the client's quest catalog, RDB 1000104 — quest lines/quests/goals + their
 plaintext names; see [quest-catalog-1000104.md](../rdb/quest-catalog-1000104.md)), `rdb-items` (template decrypt),
@@ -264,7 +266,17 @@ Rules and edge cases:
   New types are added and stored types are left untouched. A route attaches only to a spawn the run added, and
   (type, spell) pairs are only added. The report lists every addition per map, which is the line to read before
   committing. NPCs that a quest script spawns (a dialogue `{spawn ...}`, a cutscene) become permanent placements
-  here exactly as they do in overwrite; only `NpcAmbushes` and `NpcEncounters` keep a trigger spawn out.
+  here exactly as they do in overwrite. Only `NpcAmbushes` and `NpcEncounters` (by type, an ambush on a fixed spot
+  only on that spot, `NpcAmbush.Covers`) and `NpcsModule.ScriptedSpawnPoints` (by type and spot, within
+  `NpcImportOps.ScriptedSpawnRadius`) keep a trigger spawn out.
+
+  The radius collapses a group: a camp of NPCs of one name standing within 25u of each other appends as the few
+  the first capture's stored rows cover. Follow an append with the opt-in `npc-fill` module (`NpcFillModule`,
+  `--module-arg <mapId>[:<name>]` to narrow it), which counts instead: it records, across all the run's captures, how
+  many NPCs of a name were live on the client at each instant, and tops each spot (`NpcFillModule.SpotRadius`) up to
+  the largest such count without exceeding it anywhere. It keys on the name rather than the template, because a
+  spawn point rolls one of several templates of a name, and it ends by printing any spot left above the captured
+  maximum (the target is none).
 
   The type-level follow-ups re-measure from the run's captures; in `upsert` the guard puts back every value the
   stored corpus measured, and only `--allow-overwrite` lets the re-measure replace one. `npc-disposition`, `npc-combo-class`, `npc-death-behaviors` and `npc-ambient-animations` take
@@ -681,6 +693,21 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
 
 ### Items and quests
 
+- **`quest-audit`** — DB-only, so run it after every quest or conversation import. Audits every quest step for the
+  four things a playable quest needs, and ranks each finding Fail (the data or engine is wrong), Blocked (the world
+  lacks an NPC, spawn or drop source) or Info. With no arg it prints counts by code and the logic failures on quests a
+  player can be handed, and writes every finding to `quest-audit.tsv` in the temp dir (or to the `.tsv` path given);
+  `--report-arg 10287,10359` prints those quests in full. How the checks work: [quests](../subsystems/quests.md#auditing-a-quest-after-import).
+- **`quest-conformance`** — captures and DB. It replays every captured conversation and compares each screen retail
+  showed with the one our server would serve at the same quest state. An `extra-offer` is an accept path we show where
+  retail had hidden it. It also lists every scene step retail sent next to the quest goal it resolved, and whether we
+  send that step. It writes `quest-conformance.tsv` in the temp dir, or to the `.tsv` path given. How it works:
+  [quests](../subsystems/quests.md#against-the-captures).
+- **`quest-playthrough`** — DB only. It plays every quest headless through the server's quest engine on a scratch
+  copy of the database: it grants the quest, fires its later objectives too early (none may land), then fires each
+  objective's trigger in order to completion, turn-in and successor. It prints the outcomes and their causes, and
+  writes `quest-playthrough.tsv` in the temp dir (or to the `.tsv` path given); `--report-arg 12057,13085` prints those
+  quests. How it works: [quests](../subsystems/quests.md#playing-every-quest-headless).
 - **`acg-pair`** — every ProtoAcgItem in the dumps, tabulated by how template2 relates to template1, with BOTH halves of
   each differing pair decrypted and diffed field by field: they differ only in LEVEL, so the pair is a low/high
   endpoint range.
@@ -748,9 +775,9 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   how many quests fail exactly one arm — is **zero** on every row: the capture-only inputs (the summary's per-string
   LDB key, the `Quest_c` record's `Level` word, every goal's wire KIND tag) are all known for the SAME 114 quests,
   because one captured journal carries all three at once, so no arm can be relaxed to widen coverage. DB-only.
-- **`daily-kills`** — what stats 1000069 / 1000070 count. **1000070 is a witnessed-NPC-death counter with a hard clamp
-  at 20**: where deaths stay under 20 its increments equal them exactly (7 of 15 captures), and four captures with
-  29 / 34 / 37 / 39 deaths all stop dead on 20. **1000069 is the daily FATALITY count** — 49 of 49 of its bumps pair
+- **`daily-kills`** — what stats 1000069 / 1000070 count. **1000070 counts the kills that pay experience, up
+  to 20**, plus the PvP kills credited to the player, which run past it (the report pairs NPC deaths only; the full
+  measurement is in `docs/subsystems/daily-challenges.md`). **1000069 is the daily FATALITY count** — 49 of 49 of its bumps pair
   with the Fatality self-buffs on the player, both ways — and it does NOT clamp at its stated cap of 5. The client
   builds a global tweak accessor for `DailyPvPKillsCap` inside its PvP-XP economy initializers and none for
   `DailyPvEKillsCap`; nothing reads that global but its ctor and its atexit.

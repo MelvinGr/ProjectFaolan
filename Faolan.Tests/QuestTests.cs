@@ -501,6 +501,10 @@ namespace Faolan.Tests
 				Deliver(6502, 785151)
 			};
 			Assert.Empty(QuestProgress.HandedOverItems(loot));
+
+			// Carrying the Cure (12056): a Herbal Remedy for Arden and another for Devlon, two in the bag at the start.
+			var cure = new[] { Deliver(2947, 147218), Deliver(2948, 147218) };
+			Assert.Equal([(147218u, 2u)], QuestProgress.HandedOverItems(cure));
 		}
 
 		// A quest that sends the player to the same NPC twice must let the second visit reach the second goal: every

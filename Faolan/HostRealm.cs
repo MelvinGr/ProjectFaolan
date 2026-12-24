@@ -1,3 +1,5 @@
+using Faolan.Core.Enums;
+
 namespace Faolan
 {
 	/// <summary>
@@ -10,5 +12,5 @@ namespace Faolan
 	///     lifetime. Nothing here needs the entity - the listeners only ever read a port, and the one place that wants
 	///     the live row (<c>SendWorldHandoff</c>) does its own fresh <c>GetRealm</c> read.
 	/// </remarks>
-	public sealed record HostRealm(uint Id, string Name, ushort Port, ushort ChatServerPort, ushort CsPlayerAgentPort);
+	public sealed record HostRealm(uint Id, string Name, ushort Port, ushort ChatServerPort, ushort CsPlayerAgentPort, RealmType Type = RealmType.PvE);
 }

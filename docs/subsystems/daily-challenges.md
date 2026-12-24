@@ -97,6 +97,49 @@ t=530.0  StatUpdateIIR  CounterPictKills 4, DailyDailyCounter 2, DailyWeeklyCoun
 The nine counters occur in **46–72** of the 134 captures each, so retail pushes them routinely rather than
 exceptionally.
 
+## What moves the two kill counters
+
+Both names mislead: they are the client's own, and retail's server puts something else in each slot. Measured over
+every capture in the corpus:
+
+* **`DailyPvPKills` counts kills of any kind.**
+  * A creature's death ticks it for the player it pays experience: 648 of 663 ticks sit with an experience push. Grey
+    creatures count, and so do level-80 kills. It stops at its cap of 20: some 1,300 later kills that paid experience
+    ticked nothing.
+  * A player's death ticks it too, and that does **not** stop at 20 (209 and 274 are captured). The last blow is not
+    needed: a creature landed it in four deaths 0.5-0.8 s after the credited player's hit, and in three raid deaths 6.4,
+    13.5 and 25.2 s after another player's. [V0: how long a hit keeps its claim]
+  * A group shares a player's death. Six captured deaths tick a whole team or raid, damage dealt or not, never the
+    victim. Wherever the capturing player is one of the credited, five of the six, their PvP experience `AAPvPXP`
+    (`0xF4246`) moves with it. In all six the victim was in that same group.
+    [V0: whether a group is credited for an enemy's death, and from how far away]
+  * A level 80 killing a player of about level 37 got murder points and no tick.
+    [V0: the level gap at which a PvP kill stops counting]
+* **`DailyPvEKills` counts fatalities.** All 556 ticks follow the Fatality buff 791221 on the player.
+
+Reaching the cap completed the challenge every time: 25 of 25 at 20 kills, 23 of 23 at 5 fatalities.
+
+What is sent:
+
+| event | records, in order |
+|---|---|
+| reset | one `StatIIR` of 0 each for `DailyPvEKills` to `DailyUnchainedDungeonsCompleted`, then `DailyDailyCounter`, then the weekly and monthly tallies when due; never a `StatUpdateIIR` |
+| creature kill | `StatIIR` counter, then the experience push |
+| the twentieth | `StatIIR` counter, four `StatIIR` tallies, one `StatUpdateIIR` with the four |
+| fatality | the two buffs, then `StatIIR` counter twice; on the fifth the four tallies go between |
+| PvP kill, killer | `StatIIR` `0x290`, `0x566` and the counter |
+| PvP kill, victim | `StatIIR` `0x292` and `0x567` |
+| PvP kill, group and victim | one `StatUpdateIIR` per credited player, naming that player |
+
+[V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr4735 / fr14403 / fr18716 / fr31820]
+[V2: Bshamcap_priest-bearshaman_login_level5-10_a.tshark.json fr28143 / fr28930 / fr28939]
+[V2: AssassinL23_rogue-assassin_login_combos.tshark.json fr84]
+[V2: Caseysconq_soldier-conqueror_login_level80_g.tshark.json fr305825]
+[V2: NecroL80_mage-necromancer_login_gameplay_chat-annotated-4.tshark.json fr8954]
+[V2: Sikoria_priest-tempestofset_login_level80_3_d.tshark.json fr148508]
+[V2: Sikoria_priest-tempestofset_login_level80_3_e.tshark.json fr184985 / fr202441]
+[V2: xxx_rogue-assassin_login_level80_20260808-1612_a.tshark.json fr4973 / fr73685]
+
 ## What we implement
 
 `DailyChallengeService` (`Faolan/GameServer/Progression/`), gated by `DailyChallengeServiceTests`:
@@ -104,11 +147,17 @@ exceptionally.
 * the twelve stats, the five category caps and the three meta caps, as the client states them;
 * a quest-line completion steps `DailyQuestsCompleted` — hooked at `QuestProgressionService.CompleteFinal`, which
   is exactly the chain-end completion the table above isolates;
-* crossing a category's cap completes that challenge and moves the four counters together, in one
-  `StatUpdateIIR` carrying only what changed — the shape the capture shows;
+* crossing a category's cap completes that challenge and moves the four counters together, sent as the
+  table above lists;
+* a creature kill that pays experience ticks `DailyPvPKills` up to 20 (`CombatService.AwardKillXp`), and a fatality
+  ticks `DailyPvEKills` (`FatalityService`);
+* a player's death is credited by `PvpKillService`: the counter for the last player to hurt the victim and that
+  player's group in the same zone, and the career and seasonal totals when that player landed the last blow. Two of its
+  limits are ours: a hit keeps its claim for 30 s, and a victim eight or more levels below pays nothing (outside a
+  minigame);
 * the daily rollover clears the five category counters and the daily meta; the weekly and monthly metas are
   tallies *of challenges* rather than of activity, so only their own periods clear them, and the lifetime counter
-  is never cleared;
+  is never cleared. A due reset is applied on the next tick and sent ahead of it, as its own burst;
 * everything persists to the stat sheet, which is what the login snapshot is authored from — so it survives a
   relog, exactly as retail's own snapshots carry these ids.
 
@@ -118,11 +167,8 @@ depends on, and this is the one case where minting is right.
 
 ## Gaps
 
-* **Four of the five categories have no trigger built.** What counts toward each is resolved for the two
-  kill counters (`--report daily-kills`): `DailyPvPKills` advances once per witnessed NPC death (its PvP
-  name is retail's own misnomer) and saturates at its cap of 20; `DailyPvEKills` advances once per fatality kill
-  and runs past its cap of 5 (13 in one session). Our sim increments neither, and `DailyMinigameWins` /
-  `DailyUnchainedDungeonsCompleted` have no trigger and no corpus evidence.
+* **Two of the five categories have no trigger.** `DailyMinigameWins` and `DailyUnchainedDungeonsCompleted` never move
+  in the corpus.
 * **The completion burst is captured, at exactly the cap crossing.** In four independent
   sessions, the instant a counter reaches its cap the server sends, in one frame: the four challenge counters
   (`DailyDailyCounter`/`DailyWeeklyCounter`/`DailyMonthlyCounter` + `CounterDailyChallenges`), an `UpdateCash`

@@ -12,6 +12,11 @@ The point of this file is that a gap can never go silent. A doc that quietly omi
 Every gap stays listed here until the fact behind it is decoded, so it cannot go silent; open work on a gap is
 tracked as a GitHub issue.
 
+### A player's shot at a target six levels above
+A bow or crossbow shot lands in full on a target up to five levels above the shooter and at about 5% from seven up. No
+plain shot at exactly six up is captured, so `CombatResolver.RangedGapFactor` takes the 20% the mob-on-player curve has at
+that gap ([combat.md](../subsystems/combat.md)). [V0: a player shot at a target six levels above is uncaptured]
+
 ### The hostile-flip `CarsGroup` restate's second copy
 When a conversation turns its NPC on the player, retail restates the creature's collision group to the mob one
 before anything else — `StatIIR [class 0xC350][handle][env 0x00][stat 0x41A][3]` — and that record is what makes
@@ -54,13 +59,12 @@ attribute a Dexterity-class weapon scales with, Strength from worn gear beyond t
 and anything above level 19. Open work tracked in #84.
 `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
 
-### Retail's answer to a ranged completion report
-After some combo shots (Piercing Shot I, Pin Down I) the client sends a seq-`0x0002` Combat:Ranged completion report
-and takes no other attack or ability until it is answered. No retail dump carries one, so retail's answer is unseen;
-this server answers it as it does a melee or unarmed finisher's report: the seq-`0x000F` completion, or the abort
-before the shot's activation time has run (`docs/subsystems/combat.md`). A capture of a retail ranger using those
-combos would settle it.
-`[V0: inferred, RangedShotAckTests.ComboShotCompletionReport_IsClosedWithTheCompletion]`
+### A barbarian stance that ends without a press
+Retail ends and re-applies a barbarian's stance buff with no press, near a `Mount` stat record of 0, and leaves
+`CombatFlags` at 8 when it does (`docs/subsystems/player-actions.md`, *The barbarian stances*). What triggers it is not
+identified, and this server never ends a stance that way. Leaving a stance by a press is also taken to end its
+running proc buffs, as a switch does, but no capture has a rank running when a stance is left without a switch.
+`[V0: the trigger for retail's pressless stance end and re-apply (Captchabarb_rogue-barbarian_login_level29-30 fr4163, fr4287-4299), and whether leaving a stance ends its running ranks]`
 
 ### What a quest pays in XP and cash
 Completing a quest awards nothing on our server, and the payout cannot be measured here.
@@ -335,6 +339,28 @@ has `TeamSetMasterLooter(const ID32&)` / `DispatchTeamMasterLooterChanged` for c
 carries `(0, 0)`, so nothing observed distinguishes it from two more zero words; the second flag has no c2s
 counterpart at all. A capture of a group that sets a master looter closes both at once.
 
+### Group loot: every mode but free-for-all need/greed
+The corpus holds group loot under one rule set only: free-for-all with need-before-greed, threshold 2 (every
+captured `TeamSetLootOption` is `00000000 01 00000002`). That flow is decoded and byte-exact
+([group-loot.md](../subsystems/group-loot.md)), and the server runs it whatever loot mode a group picks:
+
+- [V0: group loot modes other than 0] No capture sets a loot mode other than 0 or turns need/greed off, and none
+  shows a master looter (`TeamSetMasterLooter`, `MasterLooterOpenIIR`, the offer / answer / cancel-offer
+  messages), so round robin and the master looter are not built and those requests are unhandled.
+- [V0: what retail's canNeed flag keys on] Retail clears `canNeed` on 21 of the 61 captured roll lines (9 `01 01`,
+  31 `00 01`, 21 `00 00`, never `01 00`), and one cleared line answers a Need press: retail refused that Need and
+  rolled it as Greed. The item does not decide it: one character gets both values on Devilsmead at item level 30
+  within one session, and two members get different values on the same Scourgewater. Roll timing does not either.
+  The flag does not change who wins: a cleared roll of 53 beat a set one of 46 on bag 0x12dd slot 3
+  (Bshamcap_priest-bearshaman_login_level5-10_b.tshark.json frame 154074). The server sends `canNeed = 1` on every roll,
+  the majority form, and so grants every Need; it cannot reproduce retail's refusals yet.
+- [V0: retail's answer to opening another group's bag] No capture shows an outsider opening a group's bag; the
+  server refuses silently.
+
+Also unbuilt: the locked-items dialog (`DispatchOpenDialogForLockedItemsInLootBag`, `LootLockedItem`), the
+`SetPassOnLootLevel` auto-pass, and the repeated empty `LootSpecialLootUpdateIIR` / `LootRemoveItemsIIR` pairs retail
+sends after a slot settles. A capture of a group that changes its loot mode or sets a master looter closes the first.
+
 ### The two unnamed trade replies
 [V0: the two unnamed trade replies 0x206B and 0x206D] Both are EMPTY-bodied s2c replies in
 the player-trade flow and both are `Reserved0x…` (methods `0x6B` / `0x6D` on GameCharInterface) in our catalog, i.e.
@@ -468,6 +494,19 @@ own readers, which is as certain as static RE gets: a wrong shape desyncs the cl
 name. What is NOT settled is who retail sends each one to. Ours is the team flow one level up — the whole raid
 learns a join, the joining side learns the whole raid — which is the same analogy the guild management fan-out entry below uses, and is
 not evidence. A retail raid on tape settles it.
+
+### Death reason 10 on a creature's killing hit
+[V0: death reason 10] A creature's cast hit that leaves its target at 0 health carries death reason 5 on about 77% of the
+captured ones, 10 on about 22% and 3 on three. What selects 10 or 3 is not decoded; the server always sends 5
+([`../subsystems/raids.md`](../subsystems/raids.md)).
+
+### The reason a creature's cast aborts with
+[V0: cast abort reasons] Most captured aborts of a cast in flight carry status 0, which is what the server sends. The rest
+carry a status (18, 19, 10, 25, 2) or follow a completed cast with phase byte 1, and what each means is not decoded.
+
+### What a wipe does to a boss in its second form
+[V0: second form on a wipe] No capture shows a raid wiping on the second form of Master Gyas or Chatha. The server takes that
+form away and stands the first back up at full health ([`../subsystems/raids.md`](../subsystems/raids.md)).
 
 ### The `cMatch` tail
 [V0: the cMatch tail] `DispatchYouJoinedRaid`'s body ends, after the member teams and the
@@ -608,14 +647,13 @@ more harvested fields, not a decode: `--report gem-slots` already prints them (a
 `[12,13,14,15]`, a 3-slot item `[7,8,9,0]`).
 
 ### The two daily kill caps are daily-challenge completion targets (decoded; no gap)
-`1000069` is the daily fatality count and `1000070` every witnessed kill, clamped at 20 (`--report daily-kills` has
-both identifications). Crossing a cap fires the daily-challenge completion burst: the instant `DailyPvEKills`
+`1000069` is the daily fatality count. `1000070` counts the kills that pay experience up to 20, and the PvP kills
+credited to the player without that limit. Crossing a cap fires the daily-challenge completion burst: the instant `DailyPvEKills`
 reaches 5, and the instant `DailyPvPKills` reaches 20, the server pushes
 `DailyDailyCounter`/`DailyWeeklyCounter`/`DailyMonthlyCounter` + lifetime `CounterDailyChallenges` together with
 level-scaled cash and a `DispatchDisplayItemLootChatMessage` announce. Observed at exactly the cap crossing in
 four independent sessions (three PvE completions, four PvP) and annotated by the player in one ("daily challenge
-compelted"). Full measurement in [daily-challenges.md](../subsystems/daily-challenges.md); the residual clamp
-asymmetry (`DailyPvPKills` alone saturates at its target) is in the reset-timestamps entry below.
+compelted"). Full measurement in [daily-challenges.md](../subsystems/daily-challenges.md).
 
 ## The daily-challenge reset timestamps are never on the wire
 
@@ -635,9 +673,19 @@ carries one, that is the moment to check it rather than to assume this was right
 
 **A neighbouring question this does answer**, for the daily kill caps above: a cap is a completion threshold rather
 than a clamp on at least two counters — the corpus runs `DailyQuestsCompleted` to **7** against a cap of 3 and
-`DailyPvEKills` to **13** against a cap of 5. But it does not generalise cleanly: `DailyPvPKills` stops dead on
-exactly **20**, its own cap, in three independent captures. So the two behaviours coexist and the remaining
-question is why that one counter is bounded when the other two are not.
+`DailyPvEKills` to **13** against a cap of 5. `DailyPvPKills` stops at its cap of **20** only for creature kills; PvP
+kills carry it past (209 and 274 are captured).
+
+## What bounds a PvP kill's credit
+
+[V0: how long a hit keeps its claim] A creature landing the last blow leaves the credit with the player who hurt the victim, up to 25.2 s later
+in the captures. Nothing bounds it from above; `PvpKillService.ClaimSeconds` is 30.
+
+[V0: whether a group is credited for an enemy's death, and from how far away] In all six captured group
+credits the victim was in the credited group. The server credits the group members in the victim's zone.
+
+[V0: the level gap at which a PvP kill stops counting] One example: a level 80 killing a player of about level 37 is
+paid nothing. `PvpKillService.UncreditedLevelGap` borrows the gap at which a creature turns grey.
 
 ## How many vulnerability-window changes a guild gets
 
@@ -672,3 +720,20 @@ level. It is state rather than a trained rank: the same Dark Templar at the same
 capture and `14400` an hour later in another. No buff, guild-city perk or other id in the list separates the 7 from
 the lists that match. The server keeps a stored rank above the schedule's, so it drops nothing; it cannot produce
 this rank on its own.
+
+## What else makes retail ignore a Dash press
+
+[V0: what else makes retail ignore a Dash press] Four `PerformSpecialAction 0x4E6` presses draw no answer at all and
+fall outside any visible 30 s lock (one multiclass level 21-80 capture, frames 76840, 99094 and 99110, and a
+level-80 assassin capture, frame 29207). A fifth, 0.8 s after an answered press, is the lock itself. Whatever the
+other refusal condition is, `EnergyService.Dash` refuses only inside its own lock and below the 33 % gate.
+
+## Whether the 33 % gate is how retail refuses a Dash press
+
+[V0: whether the 33 % gate is how retail refuses a Dash press] Each Dash spell's cost is gated on its pool being more
+than 33 % full (`SpellStatEffectCriteria` seq 0: Melee Dash on stat 1356, Caster Dash on 1357, operator 2). Every
+captured cost record starts from 72 % of the pool or more, so no capture shows a press below the gate.
+`EnergyService.Dash` ignores such a press (nothing sent, no lock), the answer retail is captured giving to the presses
+above; whether retail instead answers with a message, a partial answer or something else needs a capture of a press
+made with the pool at 33 % or less. The four unexplained presses are not this gate: the last stamina seen before
+each is well above 33 %.

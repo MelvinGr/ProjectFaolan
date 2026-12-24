@@ -56,12 +56,14 @@ namespace Faolan.Core.Database.Repositories
 		// The NPC templates whose server-opened conversation fires on approach rather than on using an object.
 		Task<uint[]> GetApproachConversationNpcs();
 		Task<ConanClass[]> GetImportedSpawnClasses(uint mapId);
-		Task<NpcTemplate?> GetNpcByName(string name);
+		// A type by its name, skipping `except`: a summon resolves its creature by name, and a name can be shared by a
+		// world creature it must never bring in (`Mini-Pet: Black Dragon` and the Black Dragon world boss).
+		Task<NpcTemplate?> GetNpcByName(string name, IReadOnlyCollection<uint>? except = null);
 		Task<NpcTemplate?> GetNpcByTemplateId(uint templateId);
 		Task<NpcEncounter?> GetNpcEncounter(uint mapId, uint lureTemplateId);
 		Task<NpcEncounter[]> GetNpcEncounters(uint mapId);
 
-		// The quest-triggered ambushes on `mapId` - the NPCs that appear only when a goal advances. Read once
+		// The triggered ambushes on `mapId` - the NPCs that appear only when a goal advances or an object is used. Read once
 		// per zone load, both to arm the trigger and to skip the captured placements of those types.
 		Task<NpcAmbush[]> GetNpcAmbushes(uint mapId);
 
@@ -83,8 +85,9 @@ namespace Faolan.Core.Database.Repositories
 		Task<Dictionary<uint, uint[]>> GetQuestGiverMap();
 		// NPC template -> every quest whose goal targets that template - the quests that send a player to this NPC
 		// rather than the ones it hands out. The two maps together are "which chains run through this NPC", which is
-		// what the marker rule is actually about.
-		Task<Dictionary<uint, uint[]>> GetQuestGoalTargetMap();
+		// what the marker rule is actually about. Each entry carries the goal's map, where it pins the NPC: one template
+		// stands on several maps (Mithrelle 9164 is in the Tortage volcano and in the line 379 talk goals elsewhere).
+		Task<Dictionary<uint, QuestGoalTarget[]>> GetQuestGoalTargetMap();
 		// The NPC templates that play `profession` - the client's own role tag, not a display-name match.
 		Task<uint[]> GetNpcTemplatesByProfession(NpcProfession profession);
 		Task<NpcSpawnArea[]> GetResolvedSpawnAreas(uint mapId);
@@ -323,17 +326,18 @@ namespace Faolan.Core.Database.Repositories
 			return await ctx.NpcAmbushes.FirstOrDefaultAsync(a => a.QuestDefinitionId == questDefinitionId && a.GoalId == goalId);
 		}
 
-		public async Task<NpcTemplate?> GetNpcByName(string name)
+		public async Task<NpcTemplate?> GetNpcByName(string name, IReadOnlyCollection<uint>? except = null)
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			var lowered = name.ToLowerInvariant();
+			var skipped = except?.ToList() ?? [];
 			return await ctx
 				.NpcTemplates.Include(t => t.Spells)
 				.Include(t => t.StatCore)
 				.Include(t => t.Equipment)
 				.ThenInclude(e => e.Item)
 				.Include(t => t.Morphs)
-				.Where(t => t.Name.ToLower() == lowered && t.StatCore != null)
+				.Where(t => t.Name.ToLower() == lowered && t.StatCore != null && !skipped.Contains(t.TemplateId))
 				.FirstOrDefaultAsync();
 		}
 
@@ -538,7 +542,7 @@ namespace Faolan.Core.Database.Repositories
 		///     name of 27 unrelated templates. A goal that names only a string is skipped here rather than resolved by
 		///     name: an unattributable relation is better than a wrong one on 27 NPCs.
 		/// </remarks>
-		public async Task<Dictionary<uint, uint[]>> GetQuestGoalTargetMap()
+		public async Task<Dictionary<uint, QuestGoalTarget[]>> GetQuestGoalTargetMap()
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			// Kill and loot targets are excluded, and that is measured rather than tidy-minded. A marker says "there is
@@ -553,11 +557,13 @@ namespace Faolan.Core.Database.Repositories
 				.Select(g => new
 				{
 					Template = g.TargetTemplateId!.Value,
-					g.QuestDefinitionId
+					g.QuestDefinitionId,
+					g.MapId
 				})
 				.Distinct()
 				.ToListAsync();
-			return targets.GroupBy(t => t.Template).ToDictionary(g => g.Key, g => g.Select(x => x.QuestDefinitionId).Distinct().OrderBy(q => q).ToArray());
+			return targets.GroupBy(t => t.Template).ToDictionary(g => g.Key,
+				g => g.Select(x => new QuestGoalTarget(x.QuestDefinitionId, x.MapId)).Distinct().OrderBy(q => q.QuestId).ToArray());
 		}
 
 		// Which templates carry a role, straight off the client's own `NpcStats.profession_type`. This is what makes
@@ -733,4 +739,7 @@ namespace Faolan.Core.Database.Repositories
 			return await ctx.NpcSpawns.Where(s => s.NpcSpawnAreaId == areaId).ExecuteUpdateAsync(s => s.SetProperty(sp => sp.NpcSpawnAreaId, (uint?)null));
 		}
 	}
+
+	/// <summary>A quest whose goal sends the player to an NPC template, and the map the goal pins it on (null: none).</summary>
+	public readonly record struct QuestGoalTarget(uint QuestId, uint? MapId);
 }

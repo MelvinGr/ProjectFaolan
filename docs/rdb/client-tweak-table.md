@@ -85,7 +85,7 @@ either absent from the exe or registered with zero references**, `TWK_PvPCowardB
 | `PvPLevelExpModifier` | 0.05 | XP for a player kill |
 | `PvPLootChance` / `PvPLootTable` | 0.25 / 1 | a player kill drops loot a quarter of the time |
 | `PvPCashDropValue` / `PvPGenerateCashValue` | 0.05 / 325 | and cash |
-| `DailyPvPKillsCap` | 20 | the same 20 the daily-kill counter 1000070 is clamped at, from a second source |
+| `DailyPvPKillsCap` | 20 | the same 20 the daily-kill counter 1000070 stops at for creature kills, from a second source |
 | `GuildRenown_PVPKillMultiplier` | 0.5 | a player kill feeds guild renown at half rate |
 | `HardcorePvPXPModifier` | 1.5 | |
 | `IsPvPServer` | 0 | the server-type switch — absent from the exe entirely |
@@ -244,7 +244,7 @@ lookup. `--report rdb-tweaks --report-arg <substring>` filters by name.
 |---|---:|---|
 | `TWK_*` / `TKW_*` | 96 | the combat/regen/spell constants the sections above document |
 | `Camera_*` | 31 | the third-person camera's path, zoom and tilt |
-| `PvP_MonthlyFestival_*`, `WorldBoss_Spawn*` | 66 | event SCHEDULING slots — a spawn day/week per boss, all `0` on this sheet |
+| `PvP_MonthlyFestival_*`, `WorldBoss_Spawn*` | 66 | event SCHEDULING slots — a spawn day/week per boss, all `0` on this sheet but `WorldBoss_SpawnWeek_Boss_3` (4); `WorldBoss_SpawnController` 1 |
 | `Onslaught_*` | 8 | the Onslaught wave scaling — `BarTargetBase` 30, `BarTargetPerLevel` 2, HP/damage per-wave scalars 1.0185 (boss 1.04 / 1.025) |
 | `Combat_Pv[EP]{n}ShieldBonus` | 8 | the directional-shield bonus per difficulty tier: PvE `+0.2 / 0 / −0.33 / −0.66`, PvP `+0.2 / 0 / −0.15 / −0.3` |
 | `AlternateAdvancement_*` | 6 | `XPCap` 1,000,000, the three unused-token caps at 100 each, `PvPModifier` 5, `SpecificTokensAwarded` 3, `GenericTokensAwarded` 1 |

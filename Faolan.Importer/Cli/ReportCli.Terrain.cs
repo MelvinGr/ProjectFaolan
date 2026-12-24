@@ -43,6 +43,28 @@ namespace Faolan.Importer.Cli
 				var heightmap = ReadResource(rdb, RdbHeightmap.ResourceType, mapId);
 				var collision = ReadResource(rdb, RdbCollisionMesh.ResourceType, mapId);
 				byte[] surface = [];
+
+				// A playfield with no 1066611 (Acheronian Ruins) still ships the bare ground as its tilemap's GHM1 grid;
+				// without it the map bakes collision only, and NavGrid, which plans only where there is a heightmap,
+				// lets every chaser fly at its target. Only alongside a collision mesh, though: GHM1 is the ground with
+				// nothing on it, so on its own it would put a walker under every building and bridge. On Skull Gate Pass
+				// (20010, no collision) every spawn stands 7-19u above it and `--report terrain-spawns` boxes all of
+				// them in; Khemi's festival and night variants (3010/3011) ship no collision either.
+				if (heightmap.Length == 0 && collision.Length > 0)
+				{
+					// The grid is keyed by the tilemap the descriptor names, never guessed: a playfield's own id is not
+					// its tilemap's (Border to Kush 13050 draws on 3050), so without a readable ID the map bakes
+					// collision only and says why.
+					var (tilemap, unread) = TilemapId(rdb, mapId);
+					if (tilemap is not { } tilemapId)
+						Console.WriteLine($"  map {mapId}: no 1066611 heightmap and {unread} - no GHM1 ground grid, collision only.");
+					else if (RdbGroundGrid.TryToHeightmapBody(ReadResource(rdb, RdbGroundGrid.ResourceType, tilemapId), out var ground))
+					{
+						heightmap = ground;
+						Console.WriteLine($"  map {mapId}: no 1066611 heightmap - using the GHM1 ground grid of tilemap {tilemapId}.");
+					}
+				}
+
 				if (heightmap.Length == 0 && collision.Length == 0)
 				{
 					skipped++;
@@ -206,6 +228,31 @@ namespace Faolan.Importer.Cli
 			var stats = await SpawnAreaResolver.ResolveAsync(db, roamPaths, SpawnAreaResolver.LoadRaceNames(rdb));
 			Console.WriteLine($"resolved: name={stats.Name} containment={stats.Containment} id-propagation={stats.IdProp} race-unique={stats.RaceUnique}");
 			Console.WriteLine("after:\n" + await Tally());
+		}
+
+		// The tilemap a playfield draws its ground from (1070003 <tilemap ID>), which keys the GHM1 grid; or null and why
+		// not, for the caller to report.
+		private static (uint? Tilemap, string Unread) TilemapId(RdbReader rdb, uint mapId)
+		{
+			if (!rdb.TryGet(PlayfieldDescriptionType, mapId, out var e))
+				return (null, "no 1070003 playfield descriptor");
+			if (!rdb.CanRead(e))
+				return (null, "its 1070003 descriptor is not readable here");
+
+			string xml;
+			try
+			{
+				xml = Encoding.Latin1.GetString(rdb.ReadDecompressed(e));
+			}
+			catch (Exception ex) when (ex is IOException or InvalidDataException)
+			{
+				return (null, $"its 1070003 descriptor failed to read ({ex.Message})");
+			}
+
+			var m = Regex.Match(xml, "<tilemap[^>]*ID=\"(\\d+)\"");
+			return m.Success && uint.TryParse(m.Groups[1].Value, out var tilemap)
+				? (tilemap, "")
+				: (null, "its 1070003 descriptor names no tilemap ID");
 		}
 
 		// The playfield's world-unit width (1070003 <tilemap Width>), for the heightmap cell size. 0 if unavailable.

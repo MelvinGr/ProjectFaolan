@@ -17,7 +17,7 @@ namespace Faolan.Importer.Cli
 	// `--report daily-kills`: what do stats 1000069 and 1000070 actually count?
 	//
 	// The client's stat table names them `DailyPvEKills` and `DailyPvPKills`, and the puzzle was that the PvP-named
-	// one moves 118 times in a corpus with no PvP in it, caps at exactly 20, and outruns the PvE-named one two to
+	// one moves mostly on creature kills, stops there at exactly 20, and outruns the PvE-named one two to
 	// one in the same session. Two readings had been eliminated - the pairing is not off by one, and they are not
 	// one stream under two names - leaving "why does 1000069 run to 13 against its own cap of 5".
 	//
@@ -25,21 +25,15 @@ namespace Faolan.Importer.Cli
 	// monotone +1 counters, so counting a capture's INCREMENTS against the NPC deaths in the same capture says what
 	// each one counts, and no amount of reasoning about the caps can.
 	//
-	// 1000070 is a witnessed-NPC-death counter with a hard clamp at 20. Two separate facts, and the report
-	// separates them because either alone is ambiguous:
-	//   * what: where a capture's deaths stay under 20, its increments equal the death count exactly (9=9, 10=10,
-	//     11=11,... on 7 of 15);
-	//   * where it STOPS: four captures run 29, 34, 37 and 39 deaths and the counter stops dead on 20 in every one.
-	//
-	// So it counts PvE deaths under a PvP name. The name is the client's; what the server puts in the slot is
-	// what this measures, and they disagree. `DailyPvPKillsCap` = 20 is the clamp, so the id pairing is right and the
-	// naming is what is off - which is the opposite way round from the swap that was already rejected.
+	// 1000070 counts the creature kills that pay the player experience, and stops at 20. PvP kills credited to the player
+	// tick it too and run past 20. This report pairs it with NPC deaths alone, so its columns agree only where every
+	// death was the player's own and under the cap; docs/subsystems/daily-challenges.md has the full measurement.
 	//
 	// 1000069 is the daily fatality count. The report's direct pairing puts every one of its bumps within twelve
 	// packets after the two Fatality self-buffs land on the player (5070797 and 791221, the pair FatalityService
 	// applies on a fatality kill), and every one of those applies before a bump - a bijection, both ways, over every
 	// capture. The lifetime PvEFatalities stat is pushed in the same burst. So both counters wear the wrong name:
-	// 1000070 "DailyPvPKills" counts every witnessed kill, clamped at 20, and 1000069 "DailyPvEKills" counts the
+	// 1000070 "DailyPvPKills" counts kills of every kind, and 1000069 "DailyPvEKills" counts the
 	// fatalities among them - which is why it reads as roughly a third (the client's fatality chance is level-tiered,
 	// 5% to 30%) and why the same mob is counted one time and not the next. `DailyPvEKillsCap` = 5 clamps nothing
 	// observable: 13 fatalities have been seen in one session.
@@ -64,8 +58,8 @@ namespace Faolan.Importer.Cli
 	// instant 1000069 reaches 5 - and 1000070 reaches 20 - the server fires the challenge-completion burst:
 	// DailyDailyCounter, DailyWeeklyCounter and DailyMonthlyCounter plus CounterDailyChallenges in one frame, with
 	// level-scaled cash and a DispatchDisplayItemLootChatMessage granting one of item 5063859 (player-annotated
-	// "daily challenge compelted" in NecroL80_..._chat-annotated-3). 1000069 keeps counting past its target while
-	// 1000070 saturates at its own; that residual asymmetry is recorded in docs/subsystems/daily-challenges.md.
+	// "daily challenge compelted" in NecroL80_..._chat-annotated-3). 1000069 keeps counting past its target, and
+	// 1000070 does so for PvP kills only.
 	public static partial class ReportCli
 	{
 		// Shared with --report corpse-timing / death-timing: the BCC pair a death arrives as.
@@ -142,8 +136,8 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine();
 
 			// The finding. Where the capture's deaths stay under 20, 1000070's increments equal them exactly; where
-			// the deaths run past 20, the counter stops dead on 20 and the deaths carry on. That is a witnessed-kill
-			// counter with a hard clamp, and it is two separate facts - what it counts, and where it stops - that the
+			// the deaths run past 20, the counter stops dead on 20 and the deaths carry on. That is a kill
+			// counter that stops at its cap, and it is two separate facts - what it counts, and where it stops - that the
 			// equality alone would not have separated.
 			var under = rows.Where(r => r.Deaths < 20).ToList();
 			Console.WriteLine($"  1000070 == the capture's NPC deaths, where deaths < 20 : {under.Count(r => r.PvP == r.Deaths)}/{under.Count}");

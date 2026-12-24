@@ -13,6 +13,7 @@ namespace Faolan.Web.Components.Pages
 
 		private bool _isSelf;
 		private string? _notice;
+		private string? _resetLink;
 
 		[Parameter]
 		public int Id { get; set; }
@@ -20,6 +21,24 @@ namespace Faolan.Web.Components.Pages
 		protected override async Task LoadAsync()
 		{
 			await Reload();
+		}
+
+		/// <summary>
+		///     Whether the button is offered: an Administrator for anyone, a GameMaster only for a player account.
+		///     Hiding it is not the gate; <see cref="Services.PasswordResetService.CreateStaffLinkAsync" /> decides
+		///     against both accounts as stored when it is pressed.
+		/// </summary>
+		private bool MayMakeResetLink => _account != null && (IsAdministrator || (_account.Type < WebAccountType.GameMaster && _account.GmLevel is null));
+
+		/// <summary>
+		///     A reset link for the player who cannot get one by mail: no address on file, or no SMTP server set up.
+		/// </summary>
+		private async Task MakeResetLink()
+		{
+			_resetLink = await Resets.CreateStaffLinkAsync(SelfId, (uint)Id, Nav.BaseUri);
+			_notice = _resetLink == null
+				? "Only an Administrator can make a reset link for a staff or GM account."
+				: null;
 		}
 
 		private async Task ChangeType(ChangeEventArgs e)

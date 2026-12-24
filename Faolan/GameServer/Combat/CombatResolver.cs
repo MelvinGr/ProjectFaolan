@@ -1,6 +1,7 @@
 using System;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.Combat;
 
 namespace Faolan.GameServer.Combat
 {
@@ -109,6 +110,46 @@ namespace Faolan.GameServer.Combat
 		public const int MeleeGapPercentPerLevel = 13;
 		public const int MeleeGapMinLevels = -5;
 		public const int MeleeGapMaxLevels = 10;
+
+		// Player bow, crossbow and thrown shots, fitted to retail (`--report ranged-damage`, plain shots with the rose's
+		// step divided out): hit = (55% of the weapon's average + 35% of Dexterity + 5% of Combat Rating) x the roll x the
+		// level-gap factor. 21,612 hits by 117 shooters of 10 classes; the free fit reads 0.554 / 0.353 / 0.0503. With each
+		// shooter left out of the fit in turn the held-out shooters are predicted without bias (x1.01) at a median error
+		// of 12% (level-80 rangers 9%). Below level 80 the evidence is thin: nine shooters, median error 24%. The report
+		// scores this code itself: retail / model 0.99 over 84 shooters, median error 11%.
+		//
+		// The terms add. The melee shape - weapon x a strength factor - reads four times too high for a level-80
+		// non-ranger with either attribute in it, because most of a geared shooter's hit does not come from the weapon.
+		// One set of constants serves every class; adding a Strength term gains nothing.
+		//
+		// Combat Rating is the summed item stat 0x36B, unscaled; Dexterity the display score, class base plus gear.
+		// Another player's spawn states what they wear but not their buffs or feats, so those are part of the error.
+		public const int RangedWeaponPercent = 55;
+		public const int RangedDexterityPercent = 35;
+		public const int RangedCombatRatingPercent = 5;
+
+		// A shot varies by +/-27% of the whole hit, evenly, and not by the weapon's min..max: the ratio between a
+		// shooter's consecutive hits on one target spreads the same whether the weapon is a quarter of the hit or three
+		// quarters of it (median |ln ratio| 0.14..0.16 throughout), where a min..max roll would go from 0.10 to 0.29.
+		// 15,689 consecutive pairs: quartiles 0.074 / 0.159 / 0.274 against this roll's 0.073 / 0.160 / 0.274.
+		public const int RangedRollSpreadPercent = 27;
+
+		// A shot at a target below the shooter gains melee's 13% a level, to the same +10. At a target above there is no
+		// slope but a cliff: five levels up still lands in full (7 shooters, 2,103 hits, median 1.01), seven up lands
+		// 4.3%, and 16, 19 and 31 up 4.8..5.5%. Two to four up are uncaptured for a plain shot and read as the full hit
+		// either side of them; six up is uncaptured too and takes the mob-on-player table's 20% [V0: inferred].
+		public const int RangedGapFullLevels = 5;
+		public const double RangedGapSixAboveFactor = 0.2;
+		public const double RangedGapFarAboveFactor = 0.05;
+
+		// A ranged critical is labelled on the wire - outcome 1 in the shot's ack - so both halves are measured. The
+		// chance at level 80 over 65 shooters is 4.4% plus 0.032% per point of Critical Rating. The bonus adds to the
+		// shield rose's rather than multiplying it: over 4,574 crits, hit / neutral less the rose step is 1.02 / 1.04 /
+		// 1.07 / 1.09 into 0 / 1 / 2 / 3 shields. By shooter it is 87% plus 0.03% per point of Critical Damage Rating.
+		public const int RangedBaseCritChanceHundredths = 440;
+		public const double RangedCritChanceHundredthsPerRating = 3.2;
+		public const double RangedBaseCritBonus = 0.87;
+		public const double RangedCritBonusPerRating = 0.0003;
 
 		// The half-mitigation point for the fallback armor curve: the total armor rating at which incoming physical
 		// damage is halved. Provisional, and only reached when the defender's level is unknown - MitigationFraction,
@@ -473,6 +514,68 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     A player's bow, crossbow or thrown shot, in display units and unrounded, before the crit and the defender's
+		///     shield rose (<see cref="LandedRangedDamage" />).
+		/// </summary>
+		/// <remarks>
+		///     The constants and their evidence are on the fields. A weapon whose RDB damage was not imported falls back
+		///     to the level-scaled spell placeholder, which is not measured.
+		/// </remarks>
+		/// <param name="rollPercent">0..100, across +/-<see cref="RangedRollSpreadPercent" />% of the hit; 50 is the average.</param>
+		/// <param name="dexterity">The shooter's display Dexterity (<c>WorldEntity.AttributeScore</c>).</param>
+		/// <param name="combatRating">The shooter's summed Combat Rating.</param>
+		/// <param name="targetLevel">The defender's level; 0 (unknown) reads as the shooter's own, so no gap term.</param>
+		public static double ResolveRangedDamage(int? weaponMinDamage, int? weaponMaxDamage, ushort shooterLevel, int rollPercent = 50, uint dexterity = 0, uint combatRating = 0,
+			uint targetLevel = 0)
+		{
+			var level = Math.Max((ushort)1, shooterLevel);
+			if (weaponMinDamage is not { } min || weaponMaxDamage is not ({ } max and > 0))
+				return ResolveSpellDamage(0, level);
+
+			var weapon = (min + (double)max) / 2 / WeaponDamageScale;
+			var average = (RangedWeaponPercent * weapon + RangedDexterityPercent * (double)dexterity + RangedCombatRatingPercent * (double)combatRating) / 100;
+			var roll = 1 + RangedRollSpreadPercent / 100.0 * (Math.Clamp(rollPercent, 0, 100) - 50) / 50;
+			return average * roll * RangedGapFactor(level, targetLevel == 0 ? level : targetLevel);
+		}
+
+		/// <summary>The level-gap factor on a player's shot: a slope at targets below the shooter, a cliff at targets above.</summary>
+		public static double RangedGapFactor(uint shooterLevel, uint targetLevel)
+		{
+			var gap = (long)Math.Max(1u, shooterLevel) - Math.Max(1u, targetLevel);
+			return gap switch
+			{
+				>= 0 => 1 + MeleeGapPercentPerLevel / 100.0 * Math.Min(gap, MeleeGapMaxLevels),
+				>= -RangedGapFullLevels => 1,
+				-RangedGapFullLevels - 1 => RangedGapSixAboveFactor,
+				_ => RangedGapFarAboveFactor
+			};
+		}
+
+		/// <summary>Whether a shot crits, given the shooter's Critical Rating and a 0..9999 roll.</summary>
+		public static bool IsRangedCriticalHit(uint criticalRating, int rollHundredths)
+		{
+			return rollHundredths < Math.Min(MaxCritChancePercent * 100, RangedBaseCritChanceHundredths + RangedCritChanceHundredthsPerRating * criticalRating);
+		}
+
+		/// <summary>What a ranged critical adds, as a share of the neutral hit.</summary>
+		public static double RangedCritBonus(uint criticalDamageRating)
+		{
+			return RangedBaseCritBonus + RangedCritBonusPerRating * criticalDamageRating;
+		}
+
+		/// <summary>
+		///     The number a landed shot states: the neutral hit with the rose's step and the crit's bonus added together,
+		///     plus a combo finisher's spell damage through the rose alone. Never below 1.
+		/// </summary>
+		/// <param name="critBonus"><see cref="RangedCritBonus" /> on a critical, zero otherwise.</param>
+		public static uint LandedRangedDamage(double neutralDamage, double critBonus, int finisherDamage, uint defenderRose, ShieldArc arc, bool pvp)
+		{
+			var rose = CombatShieldRose.DamageMultiplier(defenderRose, arc, pvp);
+			var landed = neutralDamage * (rose + critBonus) + Math.Max(0, finisherDamage) * rose;
+			return (uint)Math.Max(1, Math.Round(landed, MidpointRounding.AwayFromZero));
+		}
+
+		/// <summary>
 		///     A player's bare-handed punch (behaviour 0x11, empty main hand), in display units, before the defender's
 		///     shield rose (<see cref="CombatShieldRose.ApplyArcMitigation" />).
 		/// </summary>
@@ -534,24 +637,16 @@ namespace Faolan.GameServer.Combat
 		//     level 2  163..268   (153)           level 5  481..567 (357)
 		//     level 3  264..282   (256)           level 6   613   (19)
 		//
-		// i.e. very close to 100 per level, which is also ~1.5% of a same-level player's health pool.
+		// i.e. very close to 100 per level on the beach, which is also ~1.5% of a same-level player's health pool.
 		//
-		// The line holds at the top of the range too, measured against a level-80 player in
-		// `NecroL80_mage-necromancer_login_combat{,2}` (`--report npc-damage`, the BY ATTACKER section):
+		// This is the line, not the curve: above the beach the full hit grows faster than the level (1.5x the line by
+		// level 9, 2.0x by 30, 2.8x from 78 - see LevelBandPercent), and a mob below its victim hits for a sliding
+		// share of it (LevelGapPercent). Two level-75 templates against a level-80 player land 0.96-0.98 x line, which
+		// is the 2.0x band at the gap-5 half, confirmed against the client's own combat log for the same fight
+		// (67-92 displayed, wire x100).
 		//
-		//     level 75 Hired Bodyguard      7 hits   median 7324   vs 7500   = 0.98 x model
-		//     level 75 Zingaran Operative  10 hits   median 7200   vs 7500   = 0.96 x model
-		//
-		// Two unrelated templates, independently within 4% of `level * 100` at level 75. The second capture carries the
-		// client's own combat log for the same fight, so those wire figures are confirmed against what the player saw
-		// (67-92 displayed, wire x100) rather than inferred.
-		//
-		// This constant is the swing against a player at the mob's own level. Retail scales it down hard once the mob
-		// is well below the player - see LevelGapPercent below - so the low `x model` ratios in the report are that
-		// penalty, not evidence against this constant.
-		//
-		// A second per-archetype factor is visible and also unmodelled: ranged mobs sit near 0.2 even at gap 0
-		// (`Poacher Marksman` 0.17, `Bat Pict Archer` 0.21) where same-level melee is ~1.0.
+		// Ranged mobs on the beach sit near 0.2 of it even at gap 0 (`Poacher Marksman` 0.17, `Bat Pict Archer` 0.21);
+		// see RangedPercentAt.
 		public const uint NpcAttackDamagePerLevel = 100;
 
 		/// <summary>
@@ -584,7 +679,7 @@ namespace Faolan.GameServer.Combat
 		///     caller measuring the bare per-level curve passes <paramref name="npcLevel" /> for both, which is the
 		///     un-penalised case by construction.
 		/// </param>
-		/// <param name="ranged">Whether the mob shoots rather than swings (<c>NpcWeapon.IsRanged</c>); see RangedPercent.</param>
+		/// <param name="ranged">Whether the mob shoots rather than swings (<c>NpcWeapon.IsRanged</c>); see RangedPercentAt.</param>
 		public static uint ResolveNpcAttackDamage(uint npcLevel, uint targetLevel, bool ranged = false)
 		{
 			return Math.Max(1u, NpcAttackDamageWire(npcLevel, targetLevel, ranged) / CharacterStatId.HealthMax.GetScale());
@@ -601,140 +696,132 @@ namespace Faolan.GameServer.Combat
 		/// </remarks>
 		public static uint NpcAttackDamageWire(uint npcLevel, uint targetLevel, bool ranged = false)
 		{
-			var scale = LevelGapPercent(npcLevel, targetLevel) * (ranged ? RangedPercent : 100u) / 100 * TopBandPercent(npcLevel) / 100;
+			var scale = LevelGapPercent(npcLevel, targetLevel) * (ranged ? RangedPercentAt(npcLevel) : 100u) / 100 * LevelBandPercent(npcLevel) / 100;
 			return Math.Max(1u, npcLevel) * NpcAttackDamagePerLevel * scale / 100;
 		}
 
-		// The per-level line breaks at the top of the range: a level 78-80 mob hits about 2.8x what
-		// `level * NpcAttackDamagePerLevel` predicts, where a level-75 one hits exactly what it predicts.
+		// The full hit (a mob at or above its victim's level) over the per-level line, by the mob's level. The line is
+		// right only on the beach: retail's hit grows faster than the level from there on.
 		//
-		// Measured off `--report npc-damage`'s BY ATTACKER rows. The comparison is clean because both bands sit at a
-		// level gap the penalty leaves alone (gap 0-2 up here, gap 5 at level 75), so nothing but the base curve is in
-		// play:
+		// Measured with `--report npc-hit-levels`, which takes the victim's level at the moment of each hit, every
+		// melee, unarmed and ranged hit on a player at gap 5 or less, divided by the gap slope below so the near-gap
+		// hits count as full ones:
 		//
-		//     level  attacker                      NpcType  hits  x model
-		//        74  Hired Bodyguard                     4    11     1.01
-		//        75  Zingaran Operative                  4    10     0.96
-		//        75  Hired Bodyguard                     4    19     0.99
-		//        75  Zingaran Stockpiler                 4    14     1.35
-		//        --  ------------------------------  -----  ----  -------
-		//        78  Wharf Rat Thug                      4    18     2.80
-		//        79  Wharf Rat Thug                      4    13     3.00
-		//        80  Ravenous Crocodile Follower         4    32     2.72
-		//        80  Boros                               4    19     2.74
-		//        79  Argus the Thief                     2    20     3.53
-		//        80  Eerika of the Maidens               2    18     3.41
+		//     levels    full hit x line          hits
+		//       1-7     0.83 .. 1.43 (~1.0)     1,803
+		//       8       1.40                      119
+		//       9-21    1.20 .. 1.81 (~1.5)     8,000+
+		//      22-30    1.78 .. 2.14 (~2.0)     2,128
+		//      75       1.92 (0.96 at gap 5)       78
+		//      78-82    2.81 .. 3.11            ~290      (79's 3.92 is the MiniBoss pair, not modelled)
 		//
-		// The factor belongs to the level band, not to a creature rank: `Wharf Rat Thug`, `Boros` and `Ravenous
-		// Crocodile Follower` are all `NpcStatCore.NpcType = 4` - the untitled majority, no nameplate rank, no
-		// `Normalset` - and they sit at 2.72-3.00 alongside the two that really are `MiniBoss`. An ordinary mob in the
-		// band hits like the bosses do.
-		//
-		// Applied to levels 78-80 only, which is exactly where it was measured. The corpus has no NPC->player hits at
-		// 76 or 77, so the knee sits somewhere in (75, 78] and placing it would be inventing; those two levels keep the
-		// plain line rather than inherit an unmeasured boundary.
-		//
-		// 2.8 is the untitled median (2.72-3.00), not the median of all six (~2.9): the MiniBoss pair sits about 1.25x
-		// above the untitled ones and is not modelled, and under-hitting is the cheap direction to be wrong in - the
-		// same bias `LevelGapPercent` takes for the mob-above-player case.
-		private static uint TopBandPercent(uint npcLevel)
+		// The anchors below follow it, linear between them, and were tuned against every (mob level, victim level) bucket
+		// at levels 6-40 with 10 or more hits: 1.5 / 2.0 leaves no overall bias, where 1.7 at 9-21 overshot the
+		// same-level fights (level 15: 25 against retail's 17.6, level 20: 34 against 23.6). Archetypes still spread
+		// about +-22% around it. 31-74 carry almost no captured hits (31: 23 hits, 42: two)
+		// and are held at the 30 and 75 value they agree on. The top band belongs to the level band, not to a creature
+		// rank: `Wharf Rat Thug`, `Boros` and `Ravenous Crocodile Follower` are untitled (`NpcStatCore.NpcType = 4`)
+		// and hit like the MiniBosses beside them.
+		private static uint LevelBandPercent(uint npcLevel)
 		{
-			return npcLevel >= TopBandFirstLevel ? TopBandDamagePercent : 100u;
+			if (npcLevel >= TopBandFirstLevel)
+				return TopBandDamagePercent;
+
+			var (lowLevel, lowPercent) = LevelBandAnchors[0];
+			if (npcLevel <= lowLevel)
+				return lowPercent;
+
+			foreach (var (level, percent) in LevelBandAnchors)
+			{
+				if (npcLevel <= level)
+					return (uint)(lowPercent + ((long)percent - lowPercent) * (npcLevel - lowLevel) / (level - lowLevel));
+
+				(lowLevel, lowPercent) = (level, percent);
+			}
+
+			return lowPercent;
 		}
 
-		// The first level the measured band covers. 76 and 77 are not in it - see TopBandPercent.
+		// (level, full hit as a percent of the line). The beach holds the line; it rises to 1.5x by the jungle, 2.0x by
+		// level 30, and stays there to 77.
+		private static readonly (uint Level, uint Percent)[] LevelBandAnchors = [(7, 100), (9, 150), (21, 150), (30, 200), (77, 200)];
+
+		// The first level of the top band: 77 has seven captured hits (2.76), too few to move the knee off 78.
 		private const uint TopBandFirstLevel = 78;
 
-		// The band's factor, from the four untitled rows (2.72 / 2.74 / 2.80 / 3.00 over 82 hits).
+		// The top band's factor, from the untitled rows (2.72 / 2.74 / 2.80 / 3.00 over 82 hits).
 		private const uint TopBandDamagePercent = 280;
 
-		// A ranged mob deals about a fifth of what a melee mob of the same level does - a factor independent of the
-		// level gap, and visible at gap 0-1 where the per-level curve itself is verified.
+		// A ranged mob on the beach deals about a fifth of what a melee mob of the same level does; above the beach a
+		// ranged mob hits like a melee one.
 		//
-		// Measured by joining `--report npc-damage`'s BY ATTACKER rows to each attacker's main-hand weapon class
-		// (`Items.SearchCategory`, the client's own catalog value rather than a name match):
+		// The beach factor was measured by joining `--report npc-damage`'s BY ATTACKER rows to each attacker's
+		// main-hand weapon class (`Items.SearchCategory`, the client's own catalog value rather than a name match). Its
+		// weight is three bow templates, all level 2-4: `Poacher Marksman` 8758 at 0.17 (31 hits), `Poacher Marksman`
+		// 13961 at 0.18 (18) and `Bat Pict Archer` 937 at 0.21 (70).
 		//
-		//     weapon class   templates  hits   median x model
-		//     bow (30017)            7   127   0.36        <- and 119 of those hits are the three below
-		//     1h edge (30011)       16   488   1.01
-		//     dagger  (30015)       10   122   1.02
-		//     1h blunt(30012)        7    63   1.15
-		//     2h blunt(30014)        3    75   1.00
-		//     polearm (30016)        3   289   1.39
-		//     none (animals)        19   388   1.15
+		// Above level 5 the factor is gone. `--report npc-hit-levels` (the victim's level taken at the moment of each
+		// hit), bow-holding attackers against the same `level * 100` line:
 		//
-		// The three well-sampled bow templates are `Poacher Marksman` 8758 at 0.17 (31 hits), `Poacher Marksman`
-		// 13961 at 0.18 (18) and `Bat Pict Archer` 937 at 0.21 (70) - two zones, three templates, 119 hits, all at
-		// gap 0-1. The other four bow rows are 1-4 hits each and two of them are the known archetype outliers
-		// (`Gaud Guardsman`, `Nemedian Sagittarius`), so the factor is taken from the 119 and not from the median of
-		// seven rows of wildly different weight.
+		//     levels   gap      templates  hits   median x line
+		//       1-5    <= 0             4   393   0.18
+		//      6-20    <= 0            17   256   1.96
+		//      6-20    1-5             15   421   1.52        (melee, same band: 1.26)
+		//     21-40    1-5              5   226   1.88        (melee, same band: 1.64)
 		//
-		// Every melee class sits at ~1.0, which is what makes this a ranged factor rather than a per-weapon damage
-		// model. A weapon roll would not do that: the bow's own catalog damage (819-5733) is higher than the 1h edge's
-		// (505-2864), i.e. the opposite of what is measured.
-		private const uint RangedPercent = 19;
+		// The boundary sits between the beach and the first jungle archers: `Panther Pict Archer` and `Red Hand Sentry`
+		// at level 6 land 0.98 and 0.59, `Bat Pict Hunter` 1.37-1.96 from level 11. Applied everywhere, the beach factor
+		// turned every archer in the game into a 1-point hit - a level-10 shot is 190 wire, 1.9 displayed.
+		private static uint RangedPercentAt(uint npcLevel)
+		{
+			return npcLevel <= BeachLastLevel ? BeachRangedPercent : 100u;
+		}
 
-		// Retail's level-gap penalty: a mob well below the player barely scratches them, and the drop is a cliff rather
-		// than a slope - full damage out to a five-level gap, then two steps to a ~0.11 floor that holds all the way
-		// down. Returned as a percent so the arithmetic above stays integral.
+		// The last level the beach's weak archers occupy.
+		private const uint BeachLastLevel = 5;
+
+		// The beach archers' share of a melee hit, from the 119 well-sampled hits above.
+		private const uint BeachRangedPercent = 19;
+
+		// Retail's level-gap penalty: a mob below its victim hits for less, and the drop is a slope that turns into a
+		// floor - half at a five-level gap, a fifth at six, ~6% from seven down. Returned as a percent so the arithmetic
+		// above stays integral. A mob above the player is not amplified: gaps -1 to -3 measure 1.68-1.80 x line against
+		// 1.40 at gap 0, which the level band already covers.
 		//
-		// Measured by (attacker template, mob level, player level) - `--report npc-damage`, the BY ATTACKER section.
-		// Keyed by template because one name spans several templates and levels, and per-attacker because a level
-		// bucket mixes archetypes. `x model` is the measured median over `level * 100`:
+		// Measured with `--report npc-hit-levels` (the victim's level at the moment of each hit) as each template's
+		// hits at a gap against the same template and level at gap 0 or below, levels 6-40:
 		//
-		//     gap 0-1   0.77 .. 1.57   11 beach templates, 700+ hits   (a same-level player)
-		//     gap 5     0.96, 0.99, 1.35   43 hits, 3 templates at level 75
-		//     gap 6     0.42 (11 hits, template 15441), 0.76 (1 hit)
-		//     gap 7     0.11, 0.13     14 hits, templates 15437/15441 at level 73
-		//     gap 8-10  0.10 .. 0.14   26 hits, templates 15436/15441 at level 70-72
-		//     gap 20-21 0.11           9 hits, Striped Boar at level 59/60
-		//     gap 27+   0.03 .. 0.11   drifts slightly lower; one floor covers it
+		//     gap        1     2     3     4     5     6     7     8+
+		//     x own    0.90  0.95  0.69  0.61  0.50  0.16  0.04  0.05      (727 / 281 / 418 / 530 / 286 / 131 / 54 / 186 hits)
 		//
-		// The single strongest piece is template 15441 `Hired Bodyguard` against one level-80 player, by its own
-		// level: 729 at 70, 732 at 71, 938 at 73, 3125 at 74, 7402 at 75. A 10x swing over five of the attacker's
-		// levels with the defender, its gear and the attacker's template all held fixed. That is also why it is not
-		// armour - a level-normalised mitigation term cannot differ 8x across three levels of attacker - and the same
-		// fight carries the client's combat log, showing 7-14 displayed from a level-72 mob and 67-92 from a
-		// level-75 one.
+		// The high end agrees once the level band is in: three level-75 templates at gap 5 against a level-80 player
+		// land 0.96-0.99 x line, which is 2.0 x 0.5; template 15441 at gap 6 lands 0.42 (2.0 x 0.2); gaps 7-21 at
+		// levels 59-73 land 0.10-0.14 (2.0 x 0.06). The single strongest piece is that template's own ladder against
+		// one level-80 player, by its own level: 729 at 70, 732 at 71, 938 at 73, 3125 at 74, 7402 at 75.
 		//
 		// This is a measured table, not a recovered rule: retail decides the penalty server-side and the client's tweak
 		// table (RDB 1000516) carries no level-difference constant - only TWK_TargetPerLevelArmor/Protection and
-		// TWK_Consequence_XPGainDecayRate. The two plateaus are well sampled; the step between them rests on one
-		// template's 12 hits at gap 6, so that is the number to revisit when a capture at gaps 2-4 or another gap-6
-		// fight arrives.
+		// TWK_Consequence_XPGainDecayRate.
 		//
-		// The mirror case - a mob above the player - is deliberately not modelled and returns 100. Two rows measure it
-		// (level-42 Nemedians against a level-23 player, 5.15 and 6.99) and they point the right way, but they are one
-		// hit each, and a higher-level mob already hits harder through `level * 100`. Amplifying damage 6x on two hits
-		// would be inventing, and a mob a few levels up one-shotting a player is the expensive direction to be wrong in.
-		//
-		// Two archetypes sit off this table and neither is evidence against the gap curve: ranged mobs far below it
-		// (`Poacher Marksman` 0.17 at gap 0, modelled as `RangedPercent`), and a pair of true outliers far above it -
-		// `Black Ring Assassin` at 45x (`Normalset` 13, 3.15M health) and `Gaud Guardsman` at 24x (`Normalset` 32,
-		// 30.5M health, a city guard). Both outliers carry a large `Normalset` and a health pool two orders up, the
-		// shape a skull-tier creature has; neither is modelled.
+		// Two archetypes sit off this table: beach archers far below it (`Poacher Marksman` 0.17 at gap 0, modelled as
+		// `RangedPercentAt`), and a pair of true outliers far above it - `Black Ring Assassin` at 45x (`Normalset` 13,
+		// 3.15M health) and `Gaud Guardsman` at 24x (`Normalset` 32, 30.5M health, a city guard). Both carry a large
+		// `Normalset` and a health pool two orders up, the shape a skull-tier creature has; neither is modelled.
 		public static uint LevelGapPercent(uint npcLevel, uint targetLevel)
 		{
 			var gap = (long)targetLevel - Math.Max(1u, npcLevel);
-			return gap switch
-			{
-				<= FullDamageGap => 100,
-				FullDamageGap + 1 => GapStepPercent,
-				_ => FarBelowPercent
-			};
+			if (gap <= 0)
+				return 100;
+
+			return gap < GapPercents.Length ? GapPercents[gap] : FarBelowPercent;
 		}
 
-		// The largest gap that still deals full damage. Measured 0.96/0.99/1.35 at exactly this gap, against 0.42 one
-		// level further down.
-		private const int FullDamageGap = 5;
+		// Percent of the full hit by gap, 1 through 6 (index 0 unused). Gap 2 takes gap 1's 90: its 0.95 is the smaller
+		// sample, and the hit does not grow with the gap.
+		private static readonly uint[] GapPercents = [100, 90, 90, 70, 60, 50, 20];
 
-		// The one step between the plateaus, at gap 6. The 11-hit measurement (0.42) rather than the mean with the
-		// single 0.76 sighting beside it - that one is a `Vibrant Scorpion`, an archetype the same report shows
-		// sitting above the curve at every gap.
-		private const uint GapStepPercent = 42;
-
-		// The floor, from gap 7 down: 0.10-0.14 over 39 hits and six templates from gap 7 to gap 21.
-		private const uint FarBelowPercent = 11;
+		// The floor, from gap 7 down: 0.04-0.05 x own at levels 6-40, 0.10-0.14 x line (2.0 x 0.06) at levels 59-73.
+		private const uint FarBelowPercent = 6;
 
 		/// <summary>
 		///     Spell damage: the spell's own stated hit where it has one, plus the caster's aggregated Magic Damage

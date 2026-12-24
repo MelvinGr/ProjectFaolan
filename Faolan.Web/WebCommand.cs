@@ -16,7 +16,8 @@ namespace Faolan.Web
 		// A view of the one setting catalog (FaolanSettings): the description and the default live there, so `--help`
 		// here cannot describe a default the code does not use.
 		private static readonly Option[] Options =
-			FaolanSettings.Options(Keys.ContentRdbDir, Keys.DatabaseProvider, Keys.DatabaseConnectionString, Keys.CdnPublicAddress);
+			FaolanSettings.Options(Keys.ContentRdbDir, Keys.DatabaseProvider, Keys.DatabaseConnectionString, Keys.CdnPublicAddress, Keys.SmtpFrom, Keys.SmtpHost, Keys.SmtpPassword,
+				Keys.SmtpPort, Keys.SmtpStartTls, Keys.SmtpUserName, Keys.WebForwardedHeaders, Keys.WebKeysDir, Keys.WebPublicUrl);
 
 		// The resolved configuration (defaults < faolan.json < faolan.user.json < command line < environment), or null
 		// when the parser handled the invocation itself (--help, or it reported a parse error) - the caller should then

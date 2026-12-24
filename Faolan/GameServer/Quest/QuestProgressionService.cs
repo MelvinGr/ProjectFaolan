@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.Quest;
@@ -70,10 +71,15 @@ namespace Faolan.GameServer.Quest
 		// against - see DailyChallengeService for why the hook is the chain end rather than every stage.
 		private readonly DailyChallengeService _dailyChallenges;
 
+		// A satisfied goal may have a scene behind it (QuestGoalSceneCatalog). Optional: a headless run plays none.
+		private readonly QuestGoalSceneService? _goalScenes;
+
 		public QuestProgressionService(IDatabaseRepository database, IQuestOutbound outbound, IEconomyOutbound economy, TortageIntroService tortageIntro,
-			IChatServerDispatcher agents, QuestRewardService rewards, DailyChallengeService dailyChallenges, QuestCutsceneService cutscenes, ILogger logger)
+			IChatServerDispatcher agents, QuestRewardService rewards, DailyChallengeService dailyChallenges, QuestCutsceneService cutscenes, ILogger logger,
+			QuestGoalSceneService? goalScenes = null)
 		{
 			_cutscenes = cutscenes;
+			_goalScenes = goalScenes;
 			_database = database;
 			_outbound = outbound;
 			_economy = economy;
@@ -130,7 +136,7 @@ namespace Faolan.GameServer.Quest
 		// The two retail grant packets in order: the QuestLogList, which populates the J-panel with all active quests
 		// and the just-granted one tracked first, then the QuestFullUpdate carrying that quest's detail. Both the order
 		// and the presence matter - the list is what makes the quest appear in the log at all.
-		public async Task SendGrantPackets(INetworkClient client, QuestDefinition grantDef)
+		public async Task SendGrantPackets(INetworkClient client, QuestDefinition grantDef, bool announce = false)
 		{
 			var character = client.Session.Character;
 			var active = await _database.GetCharacterQuests(character.Id, QuestState.Active);
@@ -141,7 +147,25 @@ namespace Faolan.GameServer.Quest
 			ids.AddRange(active.Where(q => q.QuestId != grantDef.QuestId).Select(q => q.QuestId));
 
 			await _outbound.SendQuestLogList(client, grantDef, ids);
-			await _outbound.SendQuestFullUpdate(client, grantDef);
+			await _outbound.SendQuestFullUpdate(client, grantDef, announce: announce);
+		}
+
+		/// <summary>
+		///     The player used a world object that starts a quest (<see cref="QuestStartObjectCatalog" />): grants the quest
+		///     and announces it, and calls <paramref name="acknowledge" /> ahead of the quest packets, where retail acks the
+		///     use.
+		/// </summary>
+		/// <returns>False when the object starts no quest, or one the player already holds or has done.</returns>
+		public async Task<bool> TryStartFromObject(INetworkClient client, uint worldObjectId, Func<Task> acknowledge)
+		{
+			if (QuestStartObjectCatalog.ForWorldObject(worldObjectId) is not { } questId ||
+			    await Grant(client, questId, $"world object {worldObjectId}") is not { } def)
+				return false;
+
+			await acknowledge();
+			await SendGrantPackets(client, def, announce: true);
+			await _outbound.RefreshQuestVisibility(client);
+			return true;
 		}
 
 		/// <summary>
@@ -197,9 +221,9 @@ namespace Faolan.GameServer.Quest
 			uint? finishing = null)
 		{
 			return Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId, includeDeliveries: includeDeliveries,
-				talkFilter: (def, goal) => finishing is { } next
+				talkFilter: (def, goal) => QuestCutsceneCatalog.ForGoal(goal.GoalId)?.DialogueTrigger == null && (finishing is { } next
 					? def.NextQuestId == next
-					: QuestProgress.IsDelivery(goal) || def.NextQuestId is not { } successor || grantedHere == null || !grantedHere.Contains(successor));
+					: QuestProgress.IsDelivery(goal) || def.NextQuestId is not { } successor || grantedHere == null || !grantedHere.Contains(successor)));
 		}
 
 		/// <summary>
@@ -246,6 +270,41 @@ namespace Faolan.GameServer.Quest
 			}
 
 			return items;
+		}
+
+		/// <summary>
+		///     Whether the player owes <paramref name="npcName" /> a delivery they cannot make yet: an active quest has an
+		///     open delivery goal aimed at the NPC whose earlier goals are not met, or whose items they do not hold in full.
+		/// </summary>
+		/// <remarks>
+		///     Retail's hand-in is the NPC's "hand them over" line, a trade window, and the goods leaving the bag before the
+		///     goal is met and the quest moves on: Turach's "Oh? Faster than I'd feared, too. Hand them over.", then
+		///     KnubotStartTrade, KnubotFinishTrade, the Quarry Stonebrick removed and The Quarry (12371) goal 3497 met (a
+		///     level 1-10 barbarian capture, frames 30830-30858). Every capture reaches it holding the goods; a hand-in the
+		///     player cannot pay is never served.
+		/// </remarks>
+		public async Task<bool> OwesUnpayableDelivery(Character? character, string npcName, uint? npcTemplateId = null)
+		{
+			if (character == null)
+				return false;
+
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+			{
+				var deliveries = QuestProgress.MatchingGoals(def.Goals, QuestGoalType.TalkToNpc, npcName, npcTemplateId).Where(QuestProgress.IsDelivery).ToList();
+				if (deliveries.Count == 0 || await FirstOpenGoal(character.Id, quest, def, deliveries) is not { } first ||
+				    await GoalProgressOf(character.Id, quest, def, first) >= GoalRequired(quest, def, first))
+					continue; // nothing owed to this NPC on this quest
+
+				foreach (var earlier in def.Goals.Where(g => g.Phase < first.Phase && !g.Partial))
+					if (await GoalProgressOf(character.Id, quest, def, earlier) < GoalRequired(quest, def, earlier))
+						return true;
+
+				foreach (var goal in await OpenGoalsOfPhase(character.Id, quest, def, first, deliveries))
+					if (await HeldCount(character.Id, QuestProgress.DeliveryItemId(goal)) < GoalRequired(quest, def, goal))
+						return true;
+			}
+
+			return false;
 		}
 
 		/// <summary>
@@ -311,6 +370,85 @@ namespace Faolan.GameServer.Quest
 
 			await Advance(client, QuestGoalType.UseWorldObject, null!, worldObjectId);
 		}
+
+		/// <summary>
+		///     Starts a quest camera path's goal clock: true when <paramref name="path" />'s goal is open for the player
+		///     and no run of it is already under way, in which case the goal is solved
+		///     <see cref="QuestCameraPath.DurationSeconds" /> from now on the player's zone loop. The caller plays the
+		///     path; see <see cref="QuestCameraPathCatalog" />.
+		/// </summary>
+		public async Task<bool> TryStartCameraPath(INetworkClient client, QuestCameraPath path, Func<Func<Task>, Task> onZoneLoop)
+		{
+			var characterId = client.Session.Character.Id;
+			if (!await GoalOpen(characterId, path.QuestId, path.GoalId) || await GoalSolved(characterId, path.QuestId, path.GoalId) ||
+			    !_cameraPathsRunning.TryAdd((characterId, path.GoalId), 0))
+				return false;
+
+			Task.RunAfter(TimeSpan.FromSeconds(path.DurationSeconds), () => onZoneLoop(async () =>
+			{
+				_cameraPathsRunning.TryRemove((characterId, path.GoalId), out _);
+				if (client.Session.Character?.Id == characterId)
+					await SolveGoal(client, path.GoalId);
+			}), _logger);
+			return true;
+		}
+
+		private async Task<bool> GoalOpen(uint characterId, uint questId, uint goalId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+				if (quest.QuestId == questId && def.Goals.FirstOrDefault(g => g.GoalId == goalId) is { } goal)
+					return await PhaseOpen(characterId, quest, def, goal);
+
+			return false;
+		}
+
+		/// <summary>Whether <paramref name="goal" />'s earlier phases are done, so it can advance (<c>QuestProgress.PhaseOpen</c>).</summary>
+		private async Task<bool> PhaseOpen(uint characterId, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition goal)
+		{
+			return QuestProgress.PhaseOpen(def.Goals, goal, await ProgressAfterTick(characterId, quest, def, goal, await GoalProgressOf(characterId, quest, def, goal)));
+		}
+
+		private async Task<bool> GoalSolved(uint characterId, uint questId, uint goalId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+				if (quest.QuestId == questId && def.Goals.FirstOrDefault(g => g.GoalId == goalId) is { } goal)
+					return await GoalProgressOf(characterId, quest, def, goal) >= GoalRequired(quest, def, goal);
+			return false;
+		}
+
+		/// <summary>
+		///     Asks the Play/Skip question of a cutscene played on using <paramref name="worldObjectId" />, when the player
+		///     holds that scene's goal open. True means the question is out (or already was): the use does nothing else.
+		/// </summary>
+		/// <remarks>
+		///     For the King's volcano scene: retail asks 16 ms after echoing the use of the blood supply, with nothing of
+		///     the object's own action between (a level 20-21 barbarian capture, frames 101215-101217), so the use neither
+		///     teleports nor opens. Once the goal is solved the object is an ordinary object again.
+		/// </remarks>
+		public async Task<bool> TryAskUseObjectCutscene(INetworkClient client, uint worldObjectId)
+		{
+			var character = client.Session.Character;
+			if (character == null)
+				return false;
+
+			foreach (var scene in QuestCutsceneCatalog.ForUseObject(worldObjectId))
+			{
+				foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+				{
+					var goal = def.Goals.FirstOrDefault(g => g.GoalId == scene.GoalId);
+					if (goal == null || await GoalProgressOf(character.Id, quest, def, goal) >= GoalRequired(quest, def, goal))
+						continue;
+
+					return await _cutscenes.TryAsk(client, scene.GoalId);
+				}
+			}
+
+			return false;
+		}
+
+		// The camera paths whose goal clock is running, by (character, goal): a second use of the crane meanwhile
+		// plays nothing.
+		private readonly System.Collections.Concurrent.ConcurrentDictionary<(uint, uint), byte> _cameraPathsRunning = new();
 
 		/// <summary>
 		///     The player's rank in the named faction, or null when that cannot be answered - which is the case while there
@@ -379,6 +517,28 @@ namespace Faolan.GameServer.Quest
 		}
 
 		/// <summary>
+		///     Whether the player holds an active quest with an objective on <paramref name="mapId" /> - what opens a
+		///     quest-instance door (<c>WorldObject.QuestEntryOnly</c>) whose destination is that map.
+		/// </summary>
+		public async Task<bool> HoldsQuestOnMap(uint characterId, uint mapId)
+		{
+			foreach (var (_, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+				if (def.Goals.Any(g => g.MapId == mapId))
+					return true;
+
+			return false;
+		}
+
+		/// <summary>
+		///     Whether the player has completed <paramref name="questId" /> - what opens a door that waits for a quest
+		///     (<c>WorldObject.EntryAfterQuestId</c>).
+		/// </summary>
+		public async Task<bool> HasCompletedQuest(uint characterId, uint questId)
+		{
+			return (await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Completed)).Any(q => q.Quest.QuestId == questId);
+		}
+
+		/// <summary>
 		///     Whether the player is currently escorting the NPC template - an active quest with an unfinished Escort goal
 		///     pointing at it through the goal's TrailingRefId.
 		/// </summary>
@@ -415,11 +575,31 @@ namespace Faolan.GameServer.Quest
 			var targets = new List<ReachGoalTarget>();
 			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
 			{
-				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.ReachArea))
+				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.ReachArea || QuestReachSpots.ForGoal(g.GoalId) != null))
 				{
+					// A goal a camera path owns is solved when its path has run, never by walking near its marker.
+					if (QuestCameraPathCatalog.ForGoal(goal.GoalId) != null)
+						continue;
+
 					var required = GoalRequired(quest, def, goal);
 					if (await GoalProgressOf(characterId, quest, def, goal) >= required)
 						continue; // already reached
+
+					// A cutscene asked on the use of a world object is that use's to ask (TryAskUseObjectCutscene), never a
+					// spot's: For the King's goal row is typed ReachArea with its pin on the blood supply, which would ask
+					// as the player walked up to it.
+					if (QuestCutsceneCatalog.ForGoal(goal.GoalId) is { TriggerWorldObjectId: not null })
+						continue;
+
+					// A spot retail's region script measures and the client data does not ship, in a cylinder
+					// (QuestReachSpots): the goal's row is untyped, so the spot is its whole trigger.
+					if (QuestReachSpots.ForGoal(goal.GoalId) is { } measured)
+					{
+						var spot = measured.Spot;
+						targets.Add(new ReachGoalTarget(quest.QuestId, goal.GoalId, measured.MapId, spot.Center.X, spot.Center.Z, spot.Radius * spot.Radius,
+							Center: spot.Center, HalfHeight: spot.HalfHeight));
+						continue;
+					}
 
 					// A cutscene goal whose spot the server's region script measures asks there, in a sphere: the
 					// marker's circle would ask from the alley below or the roof above (QuestCutsceneCatalog).
@@ -490,6 +670,43 @@ namespace Faolan.GameServer.Quest
 			}
 		}
 
+		/// <summary>
+		///     The scene a dialogue line of NPC type <paramref name="npcTemplateId" /> showing <paramref name="screenIds" /> starts,
+		///     when the player still has its goal open; null otherwise, and the line is an ordinary one.
+		/// </summary>
+		public async Task<QuestCutscene?> DialogueSceneFor(INetworkClient client, uint npcTemplateId, IEnumerable<uint> screenIds)
+		{
+			if (QuestCutsceneCatalog.ForDialogue(npcTemplateId, screenIds) is not { } scene || client.Session.Character is not { } character)
+				return null;
+
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+			{
+				if (def.Goals.FirstOrDefault(g => g.GoalId == scene.GoalId) is { } goal &&
+				    await GoalProgressOf(character.Id, quest, def, goal) < GoalRequired(quest, def, goal))
+					return scene;
+			}
+
+			return null;
+		}
+
+		/// <summary>
+		///     The line that starts <paramref name="scene" /> has been said: its scry event goes out on the NPC, the goal is
+		///     solved, and the scene plays. Retail's order, Kira's Crypt (frames 63750-63763): the line, <c>SendScryEvent</c>
+		///     <c>CutHand</c>, the goal's Satisfied and Advanced, the revealed demon, the script group.
+		/// </summary>
+		/// <param name="closeDialogue">The line's own window close, which the scene holds until the client's camera takes over.</param>
+		public async Task PlayDialogueScene(INetworkClient client, QuestCutscene scene, uint npcHandle, Func<Task> closeDialogue)
+		{
+			var dialogue = scene.Dialogue!;
+			await WorldIir.Send(client, QuestCutsceneService.BuildScryEvent(npcHandle, client.Session.Character.Id, dialogue.EventString, Faolan.Core.Network.Codecs.World.GameActionInstanceId.Next()));
+
+			await SolveGoal(client, scene.GoalId);
+			_outbound.InvalidateReachGoals(client); // the spot that armed it is spent
+
+			if (!_cutscenes.PlayFromDialogue(client, scene, closeDialogue))
+				await closeDialogue();
+		}
+
 		// The NPC standing on a reach goal's pin, if any.
 		private Task<uint?> MarkerNpcOf(QuestGoalDefinition goal)
 		{
@@ -521,6 +738,8 @@ namespace Faolan.GameServer.Quest
 				var required = GoalRequired(quest, def, goal);
 				if (await GoalProgressOf(character.Id, quest, def, goal) >= required)
 					continue; // already solved
+				if (!await PhaseOpen(character.Id, quest, def, goal))
+					continue; // an earlier phase is still open (QuestProgress.PhaseOpen)
 
 				changed = true;
 				await PersistGoalProgress(character.Id, quest, def, goal, required); // solve = jump to required
@@ -663,6 +882,13 @@ namespace Faolan.GameServer.Quest
 				// kill path does - id first, name only where the goal has no resolved template. A talk goal's own
 				// TrailingRefId is no help there, being the hand-over item rather than the NPC; the resolved
 				// `TargetTemplateId` column is what gives those two an id to match on at all.
+				// Only a goal whose earlier phases are done can advance (QuestProgress.PhaseOpen): the turn-in waits for the
+				// objectives before it.
+				var talks = new List<QuestGoalDefinition>();
+				foreach (var g in Talks())
+					if (await PhaseOpen(character.Id, quest, def, g))
+						talks.Add(g);
+
 				var single = triggerType switch
 				{
 					QuestGoalType.Kill        => QuestProgress.MatchingKillGoal(def.Goals, targetTemplateId, targetName),
@@ -672,8 +898,10 @@ namespace Faolan.GameServer.Quest
 					QuestGoalType.Escort      => QuestProgress.MatchingEscortGoal(def.Goals, targetTemplateId ?? 0),
 					QuestGoalType.UseWorldObject => QuestProgress.MatchingUseObjectGoal(def.Goals, targetTemplateId ?? 0),
 					QuestGoalType.DestroyObject => QuestProgress.MatchingDestroyGoal(def.Goals, targetTemplateId ?? 0),
-					_                         => await FirstOpenGoal(character.Id, quest, def, Talks())
+					_                         => await FirstOpenGoal(character.Id, quest, def, talks)
 				};
+				if (single != null && !await PhaseOpen(character.Id, quest, def, single))
+					single = null;
 
 				// A talk hands over everything the NPC is owed at once: every open goal of the phase that aims at it, not only
 				// the first. "A New Value" (14030) has three Phase 1 goals on the Blacksmith, one per stall item, and retail
@@ -681,7 +909,7 @@ namespace Faolan.GameServer.Quest
 				// frames 46679-46830). Goals in a later phase still wait for their turn: "The Barmaid" asks Tina about the
 				// letter (Phase 1) and only then about Nadini (Phase 2), two separate talks.
 				var goals = triggerType == QuestGoalType.TalkToNpc && single != null
-					? await OpenGoalsOfPhase(character.Id, quest, def, single, Talks())
+					? await OpenGoalsOfPhase(character.Id, quest, def, single, talks)
 					: single == null ? [] : [single];
 				foreach (var goal in goals)
 				{
@@ -1133,6 +1361,38 @@ namespace Faolan.GameServer.Quest
 			}
 		}
 
+		/// <summary>
+		///     Whether <paramref name="held" /> waits only for its turn-in at a giver: active, its primary objective counted
+		///     full, and every goal complete.
+		/// </summary>
+		/// <remarks>
+		///     The primary goal being full is not the quest being done: an open hand-in goal is completed by the hand-in,
+		///     which takes the items (12371's bricks go to Turach after its primary "Get 3 stone bricks" is full).
+		/// </remarks>
+		internal async Task<bool> TurnInDue(uint characterId, CharacterQuest held)
+		{
+			return held is { State: QuestState.Active, GoalRequired: > 0 } && held.GoalProgress >= held.GoalRequired
+			                                                              && await EveryGoalComplete(characterId, held.QuestId);
+		}
+
+		/// <summary>
+		///     Whether goal <paramref name="goalId" /> of the player's active quest <paramref name="questId" /> has reached its
+		///     count, read as the engine reads it; false when the quest is not active. For the headless playthrough
+		///     (<c>--report quest-playthrough</c>).
+		/// </summary>
+		internal async Task<bool> GoalReached(uint characterId, uint questId, uint goalId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+			{
+				if (quest.QuestId != questId || def.Goals.FirstOrDefault(g => g.GoalId == goalId) is not { } goal)
+					continue;
+
+				return await GoalProgressOf(characterId, quest, def, goal) >= GoalRequired(quest, def, goal);
+			}
+
+			return false;
+		}
+
 		private async Task<uint> GoalProgressOf(uint characterId, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition goal)
 		{
 			if (IsPrimaryGoal(def, goal))
@@ -1153,9 +1413,14 @@ namespace Faolan.GameServer.Quest
 		/// </remarks>
 		private async Task ObjectiveCompleteAwaitTurnIn(INetworkClient client, Character character, CharacterQuest quest, uint goalId, uint required)
 		{
-			await _database.SetCharacterQuest(character.Id, quest.QuestId, QuestState.Active, required, quest.GoalRequired, quest.GoalTargetName);
+			// Every goal is complete here, so the primary's count is full whichever goal landed last. Writing the last
+			// goal's own count instead would leave a quest finished on a secondary kill - 12057's one Master Polluter after
+			// its nine Polluters - with the primary short, and TurnInDue would never let it be turned in.
+			await _database.SetCharacterQuest(character.Id, quest.QuestId, QuestState.Active, Math.Max(quest.GoalProgress, quest.GoalRequired), quest.GoalRequired,
+				quest.GoalTargetName);
 			_outbound.ForgetQuestMarkers(character.Id);
 			await _outbound.SendQuestGoal(client, quest.QuestId, goalId, QuestGoalUpdate.Satisfied);
+			_goalScenes?.Queue(client, quest.QuestId, goalId);
 			await _outbound.SendQuestIir(client, quest.QuestId, QuestCodec.StateActive);
 			await _agents.SendSystemMessage(character.Id, $"Objective complete ({required}/{required}). Return to the quest giver.");
 		}
@@ -1206,12 +1471,15 @@ namespace Faolan.GameServer.Quest
 
 			if (satisfied && closesPhase)
 				await _outbound.SendQuestGoal(client, questId, goalId, QuestGoalUpdate.Advanced);
+			if (satisfied)
+				_goalScenes?.Queue(client, questId, goalId);
 		}
 
 		// The shared head of every completion: QuestGoal (the goal is met), then QuestIIR active(2) then completed(4).
 		private async Task SendStageCompletion(INetworkClient client, uint questId, uint goalId)
 		{
 			await _outbound.SendQuestGoal(client, questId, goalId, QuestGoalUpdate.Satisfied);
+			_goalScenes?.Queue(client, questId, goalId); // runs once this burst is done, behind the successor and spent item
 			await _outbound.SendQuestIir(client, questId, QuestCodec.StateActive);
 			await _outbound.SendQuestIir(client, questId, QuestCodec.StateCompleted);
 		}
@@ -1245,6 +1513,11 @@ namespace Faolan.GameServer.Quest
 		/// </remarks>
 		public async Task CheckReachGoals(INetworkClient client, WorldEntity player, Vector3 position)
 		{
+			// A spot scene plays on arrival while its quest is active, whether or not the player has a reach goal left.
+			if (_goalScenes != null)
+				await _goalScenes.CheckSpots(client, player, position,
+					async questId => (await _database.GetCharacterQuests(client.Session.Character.Id, QuestState.Active)).Any(q => q.QuestId == questId));
+
 			var pending = player.Knowledge.PendingReachGoals ??= await LoadReachGoals(client.Session.Character.Id);
 			if (pending.Count == 0)
 				return;
@@ -1259,6 +1532,10 @@ namespace Faolan.GameServer.Quest
 			var reached = pending.Where(t => t.MapId == player.MapId && ReachedTarget(t, position)).ToList();
 			foreach (var target in reached)
 			{
+				// A spot reached before its phase opens stays pending, so arriving again once it is open solves it.
+				if (!await GoalOpen(client.Session.Character.Id, target.QuestId, target.GoalId))
+					continue;
+
 				player.Knowledge.PendingReachGoals?.Remove(target);
 				_logger.LogInformation("Player {Char} reached quest {Quest} goal {Goal} area ({X},{Z}).", client.Session.Character.Name, target.QuestId, target.GoalId, target.X, target.Z);
 

@@ -57,8 +57,11 @@ Stat 1 moves the health bar's max; stat 27 (`HealthCurrent`) moves nothing the b
 (in-memory per-handle vitals store; world-authoritative, never persisted), `CombatResolver`. The client's
 `Magic:Attack` interact (`BehaviorId` 0x4) broadcasts the `0x6B87E316` ApplySpell and, for a cast at another
 entity, `ResolveOffensiveCast` applies damage to the target's vitals and pushes a `0x96B8DC59` update so its health
-bar moves. An NPC's combat HP comes from its live world entity (seeded from the spawn's `npc.Health`, falling back
-to `CombatResolver.NpcMaxHealthForLevel`), so a damaged mob's bar matches the HP the client rendered. Tests:
+bar moves. An NPC's combat HP comes from its live world entity, seeded from the max its spawn record states: a
+placed spawn's `npc.Health`, a type-built one's (ambient-pool member, pet) stat-core `Health` through
+`EntityVitals.TypeMaxHealth`, each falling back to `CombatResolver.NpcMaxHealthForLevel` only when the record states
+none. The client applies acked hits to that max itself, so a server max above it leaves the bar at 0% with the mob
+still alive. Tests:
 `CombatTests`.
 
 ### Melee auto-attack — a BehaviorControlCenter FSM

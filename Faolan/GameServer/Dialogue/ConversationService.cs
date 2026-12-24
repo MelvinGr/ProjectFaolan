@@ -211,6 +211,16 @@ namespace Faolan.GameServer.Dialogue
 				return;
 			}
 
+			// A hand-in the player cannot pay is not served: the NPC's line would play on past the trade window and finish
+			// the quest without the goods. The option leading to it is normally not offered (UnavailableOffersFor); this
+			// holds where it was anyway.
+			if (edge.To.TradeLineId != null && await _questProgression.OwesUnpayableDelivery(client.Session.Character, edge.To.NpcName, edge.To.NpcTemplateId))
+			{
+				_logger.LogInformation("Conversation: npc={Name} hand-in 0x{Node:X8} refused: the player cannot deliver the goods yet; closing.", npcName, edge.ToNodeId);
+				await SendConversationClose(client);
+				return;
+			}
+
 			await ServeScreen(client, edge.To, npcHandle, edge.GrantQuestId);
 
 			// The destination pick: retail closes the chat window and then teleports - the close is the served screen's
@@ -438,8 +448,8 @@ namespace Faolan.GameServer.Dialogue
 			if (client.Session is { WorldEntered: false, EntryMode: not WorldEntryMode.CreateWorld })
 				return false;
 
-			// The client sends TalkToNpc(field3=0), the greeting, then a TalkToNpc(field3!=0) in the same instant, which
-			// retail answers with nothing. Only the greeting opens the dialogue; a non-greeting click while a
+			// The client sends TalkToNpc(field3=0), the greeting, then a TalkToNpc(field3!=0) follow-up, which the
+			// behaviour handler commits. Only the greeting opens the dialogue; a non-greeting click while a
 			// conversation is already active is absorbed - true, with no reply - so it does not reset or close it.
 			if (field3 != 0)
 				return client.Session.ConversationNodeId != null;
@@ -569,8 +579,16 @@ namespace Faolan.GameServer.Dialogue
 		///     <para>
 		///         An option is the NPC's own LDB string, and the same string on the same NPC is the same answer, so where
 		///         it went once is where it goes. Borrowed only when it is one answer: every other branch of that option
-		///         unconditional and agreeing on both the screen it serves and the quest it grants. "Goodbye" (0) is
-		///         excluded, because each screen has its own farewell. Anything less closes the window, as before.
+		///         agreeing on both the screen it serves and the quest it grants. "Goodbye" (0) is excluded, because each
+		///         screen has its own farewell. Anything less closes the window.
+		///     </para>
+		///     <para>
+		///         A gated branch blocks the borrow only when it answers differently from the unconditional ones. The
+		///         importer gates a branch on the quest state its capture was in, so the same click recorded once with and
+		///         once without a quest active leaves a gated twin that leads to the same screen. Such a gate says nothing
+		///         about the answer. Laranga's "I'm looking for Nadini." (1061) is the case: every branch of it, gated on
+		///         10592 or 10286 or not gated, reaches her line 1376, so her 12373 greeting, where no capture picked it,
+		///         closed the window.
 		///     </para>
 		///     <para>
 		///         When the branches disagree, the ones clicked on a screen offering exactly the menu on display decide,
@@ -621,16 +639,24 @@ namespace Faolan.GameServer.Dialogue
 		}
 
 		/// <summary>
-		///     The one answer the same option's other branches agree on, or null: none, any of them gated, or two that
-		///     differ in the screen they serve or the quest they grant - unless the branches out of a screen with the
-		///     same menu as <paramref name="displayedContentKey" />, or failing that the closest menu, agree. The rule of <see cref="SameOptionElsewhere" />.
+		///     The one answer the same option's other branches agree on, or null: none, a gated one answering differently from
+		///     the unconditional ones, or two that differ in the screen they serve or the quest they grant - unless the
+		///     branches out of a screen with the same menu as <paramref name="displayedContentKey" />, or failing that the
+		///     closest menu, agree. The rule of <see cref="SameOptionElsewhere" />.
 		/// </summary>
 		/// <param name="elsewhere">The option's branches out of the NPC's other screens, with <c>From</c> loaded for the tie-break.</param>
 		/// <param name="displayedContentKey">The ContentKey of the screen on display, or null to apply no tie-break.</param>
 		internal static ConversationEdge? BorrowSameOption(IReadOnlyList<ConversationEdge> elsewhere, string? displayedContentKey = null)
 		{
-			if (elsewhere.Count == 0 || elsewhere.Any(e => e.ConditionQuestId != null || e.OptionId == 0))
+			if (elsewhere.Count == 0 || elsewhere.Any(e => e.OptionId == 0))
 				return null;
+
+			// A gated branch that leads where an unconditional one does is a capture-state twin, not a different answer.
+			var open = elsewhere.Where(e => e.ConditionQuestId == null).ToList();
+			if (open.Count == 0 || elsewhere.Any(e => e.ConditionQuestId != null && !open.Exists(o => o.ToNodeId == e.ToNodeId && o.GrantQuestId == e.GrantQuestId)))
+				return null;
+
+			elsewhere = open;
 
 			if (OneAnswer(elsewhere) is { } agreed)
 				return agreed;
@@ -647,19 +673,52 @@ namespace Faolan.GameServer.Dialogue
 			// offers. Tina's night greeting is the case - its "[NIGHT TO DAY]" was only ever clicked on a quest
 			// variant of that greeting (the same menu less the quest button) and on a one-button screen; the two lead
 			// to the same line with and without "Goodbye!", and the greeting's own variant is the one that matches.
+			// Equal overlap goes to the screen with the fewest buttons the display lacks: Laranga's "I can't let you in."
+			// offers 12484, 12485 and "I'm looking for Nadini." (1061), and 1061 was clicked on screens offering 1061 and
+			// Goodbye, and on screens adding 1062; both share two buttons with it, and only the first adds none.
 			var byOverlap = elsewhere.Where(e => e.From != null)
-				.GroupBy(e => OptionsOf(e.From.ContentKey).Count(menu.Contains))
-				.OrderByDescending(g => g.Key)
+				.GroupBy(e => (Shared: OptionsOf(e.From.ContentKey).Count(menu.Contains), Extra: OptionsOf(e.From.ContentKey).Count(o => !menu.Contains(o))))
+				.OrderByDescending(g => g.Key.Shared)
+				.ThenBy(g => g.Key.Extra)
 				.FirstOrDefault();
 			return byOverlap == null ? null : OneAnswer([.. byOverlap]);
 
 			static ConversationEdge? OneAnswer(IReadOnlyList<ConversationEdge> edges)
 			{
 				var first = edges[0];
-				return edges.Any(e => e.ToNodeId != first.ToNodeId || e.GrantQuestId != first.GrantQuestId)
-					? null
-					: first;
+				if (edges.All(e => e.ToNodeId == first.ToNodeId && e.GrantQuestId == first.GrantQuestId))
+					return first;
+
+				// Two targets can still be one answer: a capture that re-sent the screen it was on ahead of the reply
+				// stores the pair as one screen, and what stays on display is the reply. Agreeing on the screen left
+				// showing, the clean one is the answer. The importer no longer harvests such screens and the shipped
+				// data holds none (ConversationCaptureGlueTests); this keeps a database appended before then answering.
+				if (edges.Any(e => e.To == null || e.GrantQuestId != first.GrantQuestId))
+					return null;
+
+				var shown = ScreenLeftShowing(first.To!.ContentKey);
+				return edges.All(e => ScreenLeftShowing(e.To!.ContentKey) == shown)
+					? edges.FirstOrDefault(e => e.To!.ContentKey == shown, first)
+					: null;
 			}
+		}
+
+		/// <summary>
+		///     The part of a screen's ContentKey left on display: from the last NPC line that follows a run of options, or
+		///     the whole key when no line does. A stored screen that carries a second line after its options is a capture
+		///     that re-sent one screen ahead of the next.
+		/// </summary>
+		internal static string ScreenLeftShowing(string contentKey)
+		{
+			var parts = contentKey.Split(',');
+			var start = 0;
+			for (var i = 1; i < parts.Length; i++)
+			{
+				if (parts[i].StartsWith(NpcLinePrefix, StringComparison.Ordinal) && parts[i - 1].StartsWith(OptionCategoryPrefix, StringComparison.Ordinal))
+					start = i;
+			}
+
+			return string.Join(",", parts.Skip(start));
 		}
 
 		/// <summary>
@@ -686,7 +745,9 @@ namespace Faolan.GameServer.Dialogue
 			var edges = await OfferGraphBelow(nodeId);
 			var quests = await _database.GetCharacterQuests(character.Id);
 			var held = quests.Select(q => q.QuestId).ToHashSet();
-			var unavailable = new HashSet<uint>(SpentOffers(nodeId, offered, edges, held));
+			var completed = quests.Where(q => q.State == QuestState.Completed).Select(q => q.QuestId).ToHashSet();
+			var unavailable = new HashSet<uint>(SpentOffers(nodeId, offered, edges, held, completed, node.ContentKey,
+				(await _database.GetConversationNodeKeys(node.NpcTemplateId)).Select(k => k.ContentKey)));
 			unavailable.UnionWith(BlockedOptions(offered, await _database.GetConversationOptionWithdrawals(node.NpcTemplateId),
 				await _database.GetConversationOptionRequirements(node.NpcTemplateId), quests));
 
@@ -708,6 +769,12 @@ namespace Faolan.GameServer.Dialogue
 				}
 			}
 
+			// An option that leads to a hand-in the player cannot pay - "[HAS WAGON]I've got your stonebricks." while the
+			// stonebricks are still in the quarry - is not offered. Every capture shows it only once the goods are held.
+			var handIns = offered.Where(o => o != 0 && LeadsToHandIn(nodeId, o, edges)).ToArray();
+			if (handIns.Length > 0 && await _questProgression.OwesUnpayableDelivery(character, node.NpcName, node.NpcTemplateId))
+				unavailable.UnionWith(handIns);
+
 			var granted = edges.Values.SelectMany(es => es).Select(e => e.GrantQuestId).OfType<uint>().Distinct().ToArray();
 			if (granted.Length > 0)
 			{
@@ -725,6 +792,15 @@ namespace Faolan.GameServer.Dialogue
 			var lines = await _database.GetQuestLineMembership(questIds);
 			return QuestOfferBand.JudgedLevels(await _database.GetQuestDefinitions([.. questIds]),
 				lines.ToDictionary(l => l.Key, l => (QuestLineMembership?)l.Value));
+		}
+
+		/// <summary>
+		///     Whether <paramref name="optionId" /> on <paramref name="nodeId" /> opens a hand-in: a screen with an NPC line
+		///     that asks for the goods (<see cref="ConversationNode.TradeLineId" />).
+		/// </summary>
+		internal static bool LeadsToHandIn(uint nodeId, uint optionId, IReadOnlyDictionary<uint, ConversationEdge[]> edges)
+		{
+			return (edges.GetValueOrDefault(nodeId) ?? []).Any(e => e.OptionId == optionId && e.To?.TradeLineId != null);
 		}
 
 		/// <summary>
@@ -846,7 +922,7 @@ namespace Faolan.GameServer.Dialogue
 		///     absent here, or of level 0, never hides an offer.
 		/// </param>
 		/// <remarks>
-		///     The cutoff is <see cref="QuestOfferBand.Above" />: retail offers a quest up to three levels above the player.
+		///     The cutoff is <see cref="QuestOfferBand.Above" />: retail offers a quest up to eight levels above the player.
 		///     The level is the one the quest's own packets carry; the client keeps no requirement of its own. An option that
 		///     also leads to a quest the player can take stays. The measurement, and the quests the band leaves alone, are
 		///     on <see cref="QuestOfferBand" />.
@@ -907,6 +983,9 @@ namespace Faolan.GameServer.Dialogue
 		/// <param name="offered">The options the screen offers, by LDB id.</param>
 		/// <param name="edges">The edges out of each screen below this one, keyed by the screen.</param>
 		/// <param name="held">Every quest the player holds, active or completed.</param>
+		/// <param name="completed">The held quests that are completed; with the two keys, an offer of only these is spent only where retail was seen dropping it.</param>
+		/// <param name="contentKey">This screen's ContentKey.</param>
+		/// <param name="npcKeys">The ContentKeys of every screen of the NPC.</param>
 		/// <remarks>
 		///     <para>
 		///         Retail drops a quest offer once it is taken. Sassan's greeting offers his quest (14510), which leads
@@ -923,18 +1002,55 @@ namespace Faolan.GameServer.Dialogue
 		///         goes. "Goodbye" (0) is never spent. Edge gates are not evaluated here; a gated branch counts like
 		///         any other, which can only keep an option, never hide one that leads somewhere new.
 		///     </para>
+		///     <para>
+		///         While the quest is active the offer always goes. Once it is completed, retail often offers its path again:
+		///         Sancha's "Find the Missing Girl" path (10381) is on her greeting again once 13034 is completed, Skeggi's
+		///         "A Clean Beach" (19605) once 14784 is, and the corpus has retail showing the accept itself for a completed
+		///         quest on 21 screens (Donus, The Architect, Borcha, ...; <c>--report quest-conformance</c>). Where retail
+		///         does drop a completed offer, it serves another screen with the same lines and without the option, as
+		///         Sassan's two lines are each stored with the offer and without it. So given the NPC's screens, an offer
+		///         of only completed quests is spent only when a screen with the same lines offers this menu less it. The
+		///         grant itself never repeats.
+		///     </para>
 		/// </remarks>
-		internal static IReadOnlySet<uint> SpentOffers(uint nodeId, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges, IReadOnlySet<uint> held)
+		internal static IReadOnlySet<uint> SpentOffers(uint nodeId, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges, IReadOnlySet<uint> held,
+			IReadOnlySet<uint>? completed = null, string? contentKey = null, IEnumerable<string>? npcKeys = null)
 		{
 			var spent = new HashSet<uint>();
+			var spentCompleted = new HashSet<uint>();
 			foreach (var option in offered.Distinct())
 			{
-				if (OfferGrants(nodeId, option, offered, edges) is { Count: > 0 } grants && grants.All(held.Contains))
+				if (OfferGrants(nodeId, option, offered, edges) is not { Count: > 0 } grants || !grants.All(held.Contains))
+					continue;
+
+				if (completed != null && contentKey != null && npcKeys != null && grants.All(completed.Contains))
+					spentCompleted.Add(option);
+				else
 					spent.Add(option);
 			}
 
+			if (spentCompleted.Count == 0)
+				return spent;
+
+			// Of the completed offers, the ones some captured screen with the same lines goes without: retail drops those.
+			// Only a variant that is this menu less some options says so; one that offers something else in their place
+			// is the line at another quest state (Sancha's 16898 carries 10373, 10382 or 10472 beside 10370 by state).
+			var lines = LinesOf(contentKey!);
+			var mine = offered.ToHashSet();
+			foreach (var variant in npcKeys!.Where(k => LinesOf(k) == lines))
+			{
+				var has = OptionsOf(variant).Select(o => uint.Parse(o.AsSpan(OptionCategoryPrefix.Length))).ToHashSet();
+				if (has.IsSubsetOf(mine))
+					spent.UnionWith(spentCompleted.Where(o => !has.Contains(o)));
+			}
+
 			return spent;
+
+			static string LinesOf(string key) => string.Join(",", key.Split(',').Where(p => p.StartsWith(NpcLinePrefix, StringComparison.Ordinal)));
 		}
+
+		/// <summary>The LDB category of an NPC's spoken line inside a ContentKey.</summary>
+		private const string NpcLinePrefix = "50002:";
 
 		/// <summary>
 		///     The roots that may answer on <paramref name="mapId" />: those captured on it and those with no map, where a
@@ -1131,7 +1247,8 @@ namespace Faolan.GameServer.Dialogue
 		///     Retail's quest givers always greet. Laranga opens with one of four lines in every capture, whatever the
 		///     player's progress, followed by the offers their state allows and "Goodbye!" (a level 1-10 barbarian
 		///     capture holds eight different menus of his). A lore or turn-in option is never borrowed this way, since it
-		///     speaks to a state the player may not be in; an offer is safe because the trim in
+		///     speaks to a state the player may not be in, unless it is on the NPC's greetings in every captured state
+		///     (<see cref="OnEveryState" />); an offer is safe because the trim in
 		///     <see cref="UnavailableOffersFor" /> removes it once taken, and a greeting whose offers are all taken still
 		///     greets with "Goodbye!". An offer <see cref="QuestOfferBand" /> does not judge counts as one the player
 		///     can take; one it judges must be within its band.
@@ -1160,6 +1277,7 @@ namespace Faolan.GameServer.Dialogue
 		internal static ConversationEntry? AnyStateGreeting(ConversationEntry[] eligible, IReadOnlyCollection<ConversationEdge> graph, IReadOnlySet<uint> held,
 			IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlyDictionary<uint, uint> judged, uint playerLevel, IReadOnlySet<uint>? followUps = null)
 		{
+			var everyState = OnEveryState(eligible);
 			ConversationEntry? best = null;
 			var bestOpen = -1;
 			foreach (var root in eligible.Where(r => r.ConditionGoalId == null))
@@ -1169,6 +1287,9 @@ namespace Faolan.GameServer.Dialogue
 				var fit = true;
 				foreach (var option in offered.Where(o => o != 0))
 				{
+					if (everyState.Contains(option))
+						continue;
+
 					if (OptionGrants(graph, option) is not { Count: > 0 } grants)
 					{
 						fit = false;
@@ -1198,6 +1319,30 @@ namespace Faolan.GameServer.Dialogue
 			}
 
 			return best;
+		}
+
+		/// <summary>
+		///     The options on every one of an NPC's greetings, when those greetings were captured under at least two
+		///     different quest states: options retail offers whatever the player's progress.
+		/// </summary>
+		/// <remarks>
+		///     Sancha's "Tell me of yourself." sits on all of her greetings - before Time to Pay, with The House of Lust
+		///     active, with Paranoia active, with Find the Missing Girl done - in every capture of her (a level 1-10
+		///     barbarian capture frame 38455, a level 10-13 one frame 75284, a level 17-18 one frame 22681). It leads to lore
+		///     and grants nothing, so it is neither an offer nor a turn-in, and a greeting that carries it is still one
+		///     retail serves past every captured state. One state alone cannot show that an option is independent of it.
+		/// </remarks>
+		internal static HashSet<uint> OnEveryState(ConversationEntry[] roots)
+		{
+			var greetings = roots.Where(r => r.ConditionGoalId == null).ToArray();
+			if (greetings.Select(r => (r.ConditionQuestId, r.ConditionQuestState)).Distinct().Count() < 2)
+				return [];
+
+			var common = OptionIdsOf(greetings[0].Node.ContentKey).ToHashSet();
+			foreach (var root in greetings.Skip(1))
+				common.IntersectWith(OptionIdsOf(root.Node.ContentKey));
+			common.Remove(0);
+			return common;
 		}
 
 		/// <summary>
@@ -1410,6 +1555,13 @@ namespace Faolan.GameServer.Dialogue
 				? (IReadOnlySet<uint>)new HashSet<uint>()
 				: await UnavailableOffersFor(character, node, offered);
 
+			// A line that starts a quest scene (QuestCutsceneCatalog: Raboz's "I will.") keeps its window open: the scene
+			// sends the line's close when the client's camera takes over, 3.6 s later in retail, not with the line.
+			var scene = !hasAnswerList && resumeAfterSequence == null
+				? await _questProgression.DialogueSceneFor(client, node.NpcTemplateId, orderedPackets.SelectMany(p => p.Screens).Select(s => s.ScreenId))
+				: null;
+			Func<Task>? sceneClose = null;
+
 			foreach (var p in orderedPackets)
 			{
 				// Every conversation packet is stored structured: the importer requires a recognised SubOpcode, so the
@@ -1439,6 +1591,13 @@ namespace Faolan.GameServer.Dialogue
 				// The sender instance, which retail varies per conversation, is a stored column; the record body is built
 				// from the typed screen columns re-addressed to the live player and clicked NPC.
 				var senderInstance = p.SenderInstance ?? DefaultSenderInstance;
+				if (scene != null && subOp == ConversationSubOpcode.KnubotCloseChatWindow)
+				{
+					var close = BuildKnubotFromColumns(p, liveInstance, clickedNpcHandle, playerName, guildName, npcGuildName, playerSex, spent);
+					sceneClose = () => SendConstructedKnubot(client, senderInstance, liveInstance, close);
+					continue;
+				}
+
 				if (subOp == ConversationSubOpcode.SetDialogueCamera)
 					await SendDialogueCamera(client, senderInstance, liveInstance, clickedNpcHandle, CameraArgsOf(p));
 				else
@@ -1467,6 +1626,9 @@ namespace Faolan.GameServer.Dialogue
 
 			if ((grantDef != null || finishing != null) && !grantSent) // no AnswerList on this screen - send after the (terminal) screen
 				await SendGrant();
+
+			if (scene != null)
+				await _questProgression.PlayDialogueScene(client, scene, clickedNpcHandle, sceneClose ?? (() => Task.CompletedTask));
 
 			// A line that starts a client-side script ({gameactiononplayer StartClientSideScryScript ScriptID N}) gets the
 			// action right behind its screen, as retail sends it. The client runs the script and reports what it does:
@@ -1686,12 +1848,7 @@ namespace Faolan.GameServer.Dialogue
 			foreach (var givenQuestId in givenQuestIds)
 			{
 				var held = Array.Find(quests, q => q.QuestId == givenQuestId);
-				if (held == null || held.State != QuestState.Active || held.GoalRequired == 0 || held.GoalProgress < held.GoalRequired)
-					continue;
-
-				// The primary goal being full is not the quest being done: an open hand-in goal is completed by the hand-in,
-				// which takes the items (12371's bricks go to Turach after its primary "Get 3 stone bricks" is full).
-				if (!await _questProgression.EveryGoalComplete(character.Id, held.QuestId))
+				if (held == null || !await _questProgression.TurnInDue(character.Id, held))
 					continue;
 
 				await _database.SetCharacterQuest(character.Id, held.QuestId, QuestState.Completed, held.GoalProgress, held.GoalRequired, held.GoalTargetName);
@@ -1706,6 +1863,22 @@ namespace Faolan.GameServer.Dialogue
 				_logger.LogInformation("Quest {Quest} turned in to template {NpcTemplate} by {Char} (objective {Progress}/{Required}).", held.QuestId, npcTemplateId, character.Name,
 					held.GoalProgress, held.GoalRequired);
 			}
+		}
+
+		/// <summary>
+		///     A quest cutscene hands the dialogue it held open back: screen <paramref name="nodeId" /> is served into the
+		///     window still up, with no window-open and no camera shot of its own, as retail sends Nadini's next answers
+		///     after the Visions scene (an AnswerList alone, f86276). Nothing is sent once the player has closed the window.
+		/// </summary>
+		public async Task ResumeInOpenWindow(INetworkClient client, uint nodeId)
+		{
+			if (client.Session.ConversationNpcHandle is not { } npcHandle || await _database.GetConversationNode(nodeId) is not { } node)
+			{
+				_logger.LogInformation("Conversation: no open window to resume screen 0x{Node:X8} in; nothing sent.", nodeId);
+				return;
+			}
+
+			await ServeScreen(client, node, npcHandle, inOpenWindow: true);
 		}
 
 		/// <summary>

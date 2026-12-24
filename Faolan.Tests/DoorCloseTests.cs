@@ -118,6 +118,69 @@ namespace Faolan.Tests
 			Assert.Equal([Anim("object_open"), Anim("object_closed")], Records(viewer));
 		}
 
+		// The Acheronian Ruins Strong Gate swings through a transition and stays open far longer than the common door:
+		// its row states both (`WorldObject.OpeningSeconds` / `OpenSeconds`).
+		private static LiveWorldObject StrongGate()
+		{
+			return new LiveWorldObject(WestGateHandle, new WorldObject
+			{
+				Name = "Strong Gate", MapId = MapId, SubOpcode = (uint)IirTypes.SimpleDynelFullUpdateIIR, Kdtree = StrongGateKdtree,
+				ObjectId = StrongGateKdtree, PositionX = 100, PositionY = 10, PositionZ = 100, RotationW = 1, GeometryName = "object_closed",
+				OpeningSeconds = 1.0f, OpenSeconds = 955f
+			});
+		}
+
+		private const uint StrongGateKdtree = 213195;
+
+		[Fact]
+		public void ADoorWithItsOwnOpenTime_ClosesOnIt()
+		{
+			var zone = new Zone(MapId);
+			var gate = StrongGate();
+			zone.MarkOpen(gate);
+
+			Assert.Empty(zone.TickOpenDoors(Zone.DoorOpenSeconds + 1)); // the common door would be shut by now
+			Assert.Empty(zone.TickOpenDoors(955 - Zone.DoorOpenSeconds - 2));
+			Assert.Equal([gate], zone.TickOpenDoors(2));
+		}
+
+		// Retail's use of the Strong Gate, in one frame: kd-tree 0, then object_opening; object_open 1.0 s later (level
+		// 21-22 barbarian capture frames 41010 and 41066).
+		[Fact]
+		public async Task ATransitionDoor_DropsItsCollisionAndSwingsOpen_InRetailsOrder()
+		{
+			var (sim, viewer, gate) = Scene(StrongGate());
+			var objects = new WorldObjectService(sim, null!, TestWorld.Broadcaster(sim), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+			var zone = sim.World.ZoneForEntity(sim.PlayerWorldEntity(viewer)!);
+
+			Assert.True(await objects.OpenWorldObject(viewer, WestGateHandle));
+			Assert.Equal([Kd(0), Anim("object_opening")], Records(viewer));
+			Assert.True(gate.CollisionDropped);
+			// Retail's record of frame 41010 with this gate's handle in place of 0x3b0a.
+			Assert.Equal("e7f4f8f80000c878000042830000000000000e6f626a6563745f6f70656e696e67", Anim("object_opening"));
+
+			Assert.Empty(zone.TickDoorCollisionDrops(0.9));
+			foreach (var door in zone.TickDoorCollisionDrops(0.2))
+				await WorldObjectService.DropDoorCollision(zone, door);
+			Assert.Equal([Kd(0), Anim("object_opening"), Anim("object_open")], Records(viewer));
+
+			await WorldObjectService.CloseDoor(zone, gate);
+			Assert.Equal([Kd(0), Anim("object_opening"), Anim("object_open"), Anim("object_closed"), Kd(StrongGateKdtree)], Records(viewer));
+		}
+
+		// A use of a transition door already standing open does not swing it again: it only restarts the countdown.
+		[Fact]
+		public async Task UsingAnOpenTransitionDoor_DoesNotSwingItAgain()
+		{
+			var (sim, viewer, _) = Scene(StrongGate());
+			var objects = new WorldObjectService(sim, null!, TestWorld.Broadcaster(sim), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+
+			await objects.OpenWorldObject(viewer, WestGateHandle);
+			await objects.OpenWorldObject(viewer, WestGateHandle);
+
+			Assert.Equal([Kd(0), Anim("object_opening"), Anim("object_open")], Records(viewer));
+		}
+
 		// Retail's open West Gate spawns state collision 0 and object_open with field 12 still set; one sent before the
 		// drop still states the gate's collision. Closed, the spawn is the row's own look. The row is the seeded 4020 gate.
 		[Fact]

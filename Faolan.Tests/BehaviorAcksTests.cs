@@ -134,6 +134,24 @@ namespace Faolan.Tests
 			Assert.Equal(expected, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(request, Instance, 9)));
 		}
 
+		// A talk click on an NPC (UseCharacter 0x16, seq 0x0003) is answered with the begin and the abort back to back,
+		// both under command number 1, and the client's seq-0x0002 follow-up with the commit (play2 capture, Turach:
+		// frames 298 -> 300, 304 -> 307). Unanswered, the client keeps the interaction pending and re-sends it later.
+		[Fact]
+		public void TalkClick_IsAnsweredWithBeginAndAbort_AndItsFollowUpWithTheCommit()
+		{
+			const uint player = 0x01317CF8;
+			var click = Convert.FromHexString("0000002e642cd3d60000c35001317cf8000300000016000000140898c8021001280a3000520808d0860310a9f2090000000d");
+			var followUp = Convert.FromHexString("00000030642cd3d60000c35001317cf8000200000016000000160898c80210011801280a3000520808d0860310a9f2090000000d");
+
+			Assert.Equal(Convert.FromHexString("642cd3d60000c35001317cf8000400000016000000160898c80210011801280a3000520808d0860310a9f2090000000d"),
+				BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(click, player, 1)));
+			Assert.Equal(Convert.FromHexString("642cd3d60000c35001317cf8000700000016000000160898c80210011801280a3000520808d0860310a9f2090000000d"),
+				BehaviorControlCenterCodec.Build(BehaviorAcks.AbortEcho(click, player, 1)));
+			Assert.Equal(Convert.FromHexString("642cd3d60000c35001317cf8000f00000016000000160898c80210011801280a3000520808d0860310a9f2090000000d"),
+				BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(followUp, player, 1)));
+		}
+
 		// The channel-complete ack - the record that closes the cast bar when a server-timed channel ends. Request is a
 		// live client's `Ice Strike` cast begin (phase 0x0003, behaviour 4, 21 args bytes + a 22-byte tail); the reply
 		// echoes it at form 0x000A with `18 03` (field3 = phase 3, cast-state complete) spliced in after field2 and the
@@ -332,6 +350,47 @@ namespace Faolan.Tests
 			"000000020000c350000218b10000c350000218c13dc28f5d0000000200000000000000000000000000000000000bbc4b";
 
 		private const string CunningStrikeFinisherAckArgs = "08ecfd021048185c280a3000388ee50d40014801520808d0860310afb108581e6059";
+
+		// Retail's ack to that request (Captchabarb frame 48624). The request's middle is the nine-word form - selector 2 in
+		// word 1 - and the ack echoes it whole with bit 5 on word 3, the flags word of that form. Answered in the eight-word
+		// form instead, the client drops the ack: no hit lands on the bar, no number shows and the combo never completes.
+		private const string CunningStrikeFinisherAck =
+			"642cd3d60000c3500131b54f00040000000f0000002208ecfd021048185c280a3000388ee50d40014801520808d0860310afb108581e6059" +
+			"000000020000c350000218b10000c350000218c13dc28f5d0000000200000000000000200000000000000000000bbc4b0000000000000000" +
+			"000000030000c350000218af0000000006000000cb0000000300000001000016b00000000300000000000000000000c350000218b1000000" +
+			"0006000000cb000000060000000000000b2d0000000300000000000000000000c350000218c10000000006000000cb0000000a0000000300" +
+			"000e35000000030000000000000000";
+
+		[Fact]
+		public void HitResultAck_OnANineWordCombo_EchoesTheRequestsMiddle()
+		{
+			var retail = AttackResultBlockCodec.Parse(BehaviorControlCenterCodec.Parse(Convert.FromHexString(CunningStrikeFinisherAck)).Tail);
+
+			var ours = AttackResultBlockCodec.Parse(BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.HitResultAck(Convert.FromHexString(CunningStrikeFinisherRequest), 0x0131B54F, 0x5C, 0x000218AF, 0x16B0, SwingDirection.Overhead,
+					comboStep: true))).Tail);
+
+			Assert.Equal(9, retail.Middle.Count);
+			Assert.Equal(retail.Middle, ours.Middle);
+		}
+
+		// A fatal finisher of a nine-word combo keeps the form: retail's 165 such acks put the 0x30 on word 3 and the
+		// fatality's group and position on words 7 and 8 (e.g. 3EDC28F7 00000002 00000000 00000030 00000000 000000C9
+		// 000BBC46 003C7D46 00000003).
+		[Fact]
+		public void HitResultAck_OnANineWordFatality_MovesTheFlagsAndThePairDownOneWord()
+		{
+			var ours = AttackResultBlockCodec.Parse(BehaviorControlCenterCodec.Parse(BehaviorControlCenterCodec.Build(
+				BehaviorAcks.HitResultAck(Convert.FromHexString(CunningStrikeFinisherRequest), 0x0131B54F, 0x5C, 0x000218AF, 0x16B0, SwingDirection.Overhead,
+					comboStep: true, fatality: new BehaviorAcks.FatalityMark(0x003C7D46, 3)))).Tail);
+
+			Assert.Equal(9, ours.Middle.Count);
+			Assert.Equal(2u, ours.Middle[1]);
+			Assert.Equal(0x30u, ours.Middle[3]);
+			Assert.Equal(BehaviorAcks.DirectionAbility(SwingDirection.Overhead), ours.Middle[6]);
+			Assert.Equal(0x003C7D46u, ours.Middle[7]);
+			Assert.Equal(3u, ours.Middle[8]);
+		}
 
 		[Fact]
 		public void HitResultAck_OnAComboStep_EchoesTheArgsAsRetailDoes()

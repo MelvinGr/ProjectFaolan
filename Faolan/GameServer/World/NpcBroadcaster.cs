@@ -134,8 +134,9 @@ namespace Faolan.GameServer.World
 		/// <remarks>
 		///     Additive to the combat-mode weapon draw, and gated with the rest of the combat simulation by the caller.
 		///     The three records go out in retail's order: <c>NecroL80_..._login_combat</c> shows LockedToChanged arriving
-		///     right after a hate-list and threat-level pair. LockedToChanged carries [npc handle] -> [target ref], and
-		///     every captured instance is a low NPC handle locking onto a player, which is the aggro moment.
+		///     right after a hate-list and threat-level pair. LockedToChanged says who owns the creature,
+		///     not whom it fights: it names a player, or the team (class 57001) when a team pulled it, and it does not
+		///     change when the creature turns on somebody else.
 		///     <para>
 		///         It goes to viewers rather than only to the target, which is measured: in
 		///         <c>login_2-clients_group-trade-friend</c> the same (npc, target) pair is sent on both clients'
@@ -160,7 +161,7 @@ namespace Faolan.GameServer.World
 			// player - and climbs from there as damage accrues, reaching 3 by the second swing in that fight.
 			var threatOpen = ThreatLevelCodec.Build(target.Handle, 0, 1);
 			var threat = ThreatLevelCodec.Build(target.Handle, 1, 1);
-			// LockedToChanged is the record that is the NPC's: [npc] -> [target], exactly as captured.
+			// LockedToChanged is the record that is the NPC's: [npc] -> [owner], here always the player it engaged.
 			var lockedTo = LockedToChangedCodec.Build(npc.Handle, target.Handle);
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
@@ -173,6 +174,25 @@ namespace Faolan.GameServer.World
 					await WorldIir.Send(viewer.Client, lockedTo);
 				}
 			}
+		}
+
+		/// <summary>
+		///     A player came onto the threat list of an NPC already fighting: put the NPC on that player's hate list and
+		///     raise their threat level, which is what puts their client in combat.
+		/// </summary>
+		/// <remarks>
+		///     It goes to that player alone, and once. Retail's hate records name the player whose client receives them
+		///     (11,553 of 11,583 over the corpus), and in the threat meter captures they come as the player joins the list,
+		///     not when the creature turns on them.
+		/// </remarks>
+		public static async Task SendNpcHate(WorldEntity npc, WorldEntity player)
+		{
+			if (player.Client == null)
+				return;
+
+			await WorldIir.Send(player.Client, HateListUpdateCodec.Build(player.Handle, npc.Handle));
+			await WorldIir.Send(player.Client, ThreatLevelCodec.Build(player.Handle, 0, 1));
+			await WorldIir.Send(player.Client, ThreatLevelCodec.Build(player.Handle, 1, 1));
 		}
 
 		/// <summary>
@@ -197,7 +217,8 @@ namespace Faolan.GameServer.World
 				return false;
 
 			var zone = _sim.World.ZoneForEntity(npc);
-			var stillEngaged = zone.Entities.Any(e => !ReferenceEquals(e, npc) && !e.IsPlayer && !e.IsDead && e.InCombat && ReferenceEquals(e.AggroTarget, target));
+			var stillEngaged = zone.Entities.Any(e => !ReferenceEquals(e, npc) && !e.IsPlayer && !e.IsDead && e.InCombat
+				&& (ReferenceEquals(e.AggroTarget, target) || e.Threat.Contains(target.Handle)));
 
 			var unhate = HateListUpdateCodec.Build(target.Handle, npc.Handle, count: 0);
 			var calm = stillEngaged ? null : ThreatLevelCodec.Build(target.Handle, 0, 0);
@@ -443,6 +464,32 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     An NPC struck down by no player - a creature's spell killed it - dies for everyone who can see it: it drops
+		///     its target, freezes in the death pose and plays its death behaviour, the three records a player's kill
+		///     sends (CombatService.OnNpcKilled). The Dragon Cultists the Black Dragon's flames kill carry exactly these
+		///     [V2: the Tarantia world boss capture, frame 50021].
+		/// </summary>
+		public async Task BroadcastNpcDeath(WorldEntity npc)
+		{
+			ArgumentNullException.ThrowIfNull(npc);
+			byte[][] records =
+			[
+				LookAtCodec.Build(LookAts.DropTarget(npc.Handle)),
+				MoveTaskCodec.Build(DeathSequence.Pose(npc.Handle, npc.Position)),
+				BehaviorControlCenterCodec.Build(DeathSequence.Bcc(npc.Handle, npc.DeathBehaviorId, ++npc.AttackSwingCounter, npc.DeathActivationTime))
+			];
+
+			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client == null || !viewer.Knowledge.Known.Contains(npc.Handle))
+					continue;
+
+				foreach (var record in records)
+					await WorldIir.Send(viewer.Client, record);
+			}
+		}
+
+		/// <summary>
 		///     The companion-follow step, in the shape retail sends it: a mode-04 list whose second child binds the task
 		///     to the leader, rather than the bare path <see cref="BroadcastNpcMove" /> sends for a chase.
 		/// </summary>
@@ -657,14 +704,43 @@ namespace Faolan.GameServer.World
 			if (npc.SpawnBody == null)
 				return;
 
+			var records = RespawnRecords(npc);
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
 			{
 				// Re-add to Known: the corpse's quit removed the handle, so the viewer no longer has it. Adding it
 				// gates the spawn to viewers who need it and restores the invariant that Known means "was sent", so
 				// the later move and combat broadcasts, which check Known, reach them.
 				if (viewer.Client != null && viewer.Knowledge.Known.Add(npc.Handle))
+				{
 					await _broadcaster.SendWorldSpawn(viewer.Client, npc, spawnAnimation: true); // no route replay: the tick drives the wander
+					foreach (var record in records)
+						await WorldIir.Send(viewer.Client, record);
+				}
 			}
+		}
+
+		/// <summary>
+		///     What follows the spawn record of a creature that has just come to life: its kit's
+		///     <see cref="CreatureKit.SpawnAction" />, when it has one, then its current health, stamina and mana.
+		/// </summary>
+		/// <remarks>
+		///     Retail restates the three pools within a second of 9,503 of 9,946 spawn records that carry the entrance flag
+		///     over an idle animation at its start in run mode, and 345 of the rest are a creature removed again at once.
+		///     The values are the spawn record's own, taken from it because it holds the hundredths that
+		///     <see cref="EntityVitals" /> rounds off. [V3: ThothAmonRoomTests.HisRespawn_IsFollowedByRetailsRecords]
+		/// </remarks>
+		internal static IReadOnlyList<byte[]> RespawnRecords(WorldEntity npc)
+		{
+			ArgumentNullException.ThrowIfNull(npc);
+			List<byte[]> records = [];
+			if (npc.Kit?.SpawnAction is { } action)
+				records.Add(BehaviorControlCenterCodec.Build(BehaviorAnimations.ScriptedBehavior(npc.Handle, BehaviorId.BccAction, action, 1)));
+			if (npc.SpawnBody is { } body && SimpleCharFullUpdateCodec.Parse(body).Character?.Stats is { } stats)
+				records.Add(StatUpdateCodec.Build(npc.Handle, new CharacterStatBlock()
+					.SetRaw(CharacterStatId.HealthCurrent, stats.Health)
+					.SetRaw(CharacterStatId.StaminaCurrent, stats.Stamina)
+					.SetRaw(CharacterStatId.ManaCurrent, stats.Mana)));
+			return records;
 		}
 
 		/// <summary>
@@ -927,10 +1003,7 @@ namespace Faolan.GameServer.World
 			var body = NpcSpawnBuilder.BuildFromType(npcType, handle, player.Position, player.Rotation, _sim.World.ZoneForEntity(player).PlayfieldToken);
 
 			var level = npcType.StatCore?.Level ?? 0;
-			var maxHealth = level > 0
-				? CombatResolver.NpcMaxHealthForLevel(level)
-				: 1;
-			var vitals = EntityVitals.ForNpcType(maxHealth, npcType.StatCore);
+			var vitals = EntityVitals.ForNpcType(EntityVitals.TypeMaxHealth(npcType.StatCore), npcType.StatCore);
 			var entity = WorldEntity.ForNpc(handle, player.MapId, player.Position, player.Rotation, npcType.Name, vitals, npcType.TemplateId);
 			entity.RangedAttacker = NpcWeapon.IsRanged(npcType.Equipment); // the combat kit comes from the type: a pet has no placement row
 			var petBody = NpcBodies.Of(npcType);
@@ -1052,6 +1125,55 @@ namespace Faolan.GameServer.World
 
 			return MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.Position,
 				MoveTaskNodes.PatrolTimed(path, npc.Route.RouteSpeed, npc.Position, seconds, seconds)));
+		}
+
+		/// <summary>
+		///     Puts a quest cutscene's scene-only actor into the world for the scene's player: built from its type at the
+		///     scene's spot and facing, with no placement, and held by the scene (<see cref="WorldEntity.InScene" />) from
+		///     the start. Null when the player has left the world or the type has no stat core to build from.
+		/// </summary>
+		/// <remarks>
+		///     Sent straight to the player rather than left to the next interest pass, because the scene's next records
+		///     (a behaviour, the script message naming it) go out in the same beat and are <c>Known</c>-gated: retail sends
+		///     Strom's spawn, his BccAction and his StatUpdate in one frame (Visions, f86067). Nobody else is handed it: an
+		///     actor in a scene is visible only to a viewer who already has it.
+		/// </remarks>
+		public async Task<WorldEntity?> SpawnSceneActor(INetworkClient client, uint npcTemplateId, Vector3 position, Quaternion facing)
+		{
+			if (_sim.PlayerWorldEntity(client) is not { } player)
+				return null;
+
+			var npcType = await _database.GetNpcByTemplateId(npcTemplateId);
+			if (npcType?.StatCore == null)
+			{
+				_logger.LogWarning("Cutscene: actor type {Type} has no stat core to spawn from.", npcTemplateId);
+				return null;
+			}
+
+			var zone = _sim.World.ZoneForEntity(player);
+			var handle = _handles.Next();
+			var entity = WorldEntity.ForNpc(handle, player.MapId, position, facing, npcType.Name, EntityVitals.ForNpcType(EntityVitals.TypeMaxHealth(npcType.StatCore), npcType.StatCore),
+				npcType.TemplateId);
+			entity.InstanceId = player.InstanceId; // the player's instance - see SpawnPetForPlayer
+			entity.Level = npcType.StatCore.Level ?? 0;
+			entity.SpawnBody = NpcSpawnBuilder.BuildFromType(npcType, handle, position, facing, zone.PlayfieldToken);
+			entity.Route.NoRespawn = true;
+			entity.InScene = true;
+			entity.RestartBehaviorPhases();
+
+			zone.Add(entity);
+			if (player.Knowledge.Known.Add(handle))
+				await _broadcaster.SendWorldSpawn(client, entity);
+
+			_logger.LogInformation("Cutscene: spawned actor {Type} 0x{Handle:X8} for {Player}.", npcType.Name, handle, player.Name);
+			return entity;
+		}
+
+		/// <summary>A scene-only actor leaves the world: quit for everyone who has it, and gone from the zone.</summary>
+		public async Task RemoveSceneActor(WorldEntity actor)
+		{
+			await _broadcaster.BroadcastEntityDespawn(actor);
+			_sim.World.Remove(actor);
 		}
 	}
 }

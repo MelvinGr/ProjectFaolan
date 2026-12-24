@@ -86,13 +86,15 @@ rule above.
 
 | selector | action | evidence |
 |---|---|---|
+| `0x01A` | Blood Rage Stance — barbarian | `Abilities.Slot` 26 of ability 1093383; enters, leaves or switches to the stance, then locks both stance buttons for 5 s — see *The barbarian stances* |
+| `0x019` | Reaver Stance — barbarian | `Abilities.Slot` 25 of ability 1093359; answered as Blood Rage is, with the Reaver Stance buff (1093353) — see *The barbarian stances* |
 | `0x064` | search | answered by `BehaviorId.Search` (32), `flags 8`, `activation 159`, 5-byte zero tail |
 | `0x068` | hide (stealth) | answered by `BehaviorId.SneakHide` (30), `flags 10`, tail `00 00 00 64`; emits `SetShadowCoverageIIR` — see below |
 | `0x06A` | rest | annotation `rest`; answered by `StatUpdateIIR` ×4 + `DispatchUpdateSprintbar` ×3 (regen) |
 | `0x06C` `0x06D` `0x070` `0x0F0` | melee combo inputs | [docs/subsystems/combos.md](combos.md) |
 | `0x0FC` | spellweave toggle — necromancer | see *per-class selectors* |
 | `0x0FF` | open Crafting → Recipes book | `…shops_open-crrafting-receipies` |
-| `0x103` | Switch Weapons — the weapon-set swap | answered by `BehaviorId.SwapAlternateEquipmentCommand` (46), accompanied by `DispatchSetItemStat` |
+| `0x103` | Switch Weapons — the weapon-set swap | answered by `BehaviorId.SwapAlternateEquipmentCommand` (46) and a `DispatchSetItemStat` per re-stamped weapon cell — see [Switch Weapons](#switch-weapons-0x103) |
 | `0x105` – `0x109` | pet commands — attack / defend / follow / assist / dismiss | `Abilities.Slot` 261–265; the behaviour-46 records around them are the neighbouring weapon swap, not their answer |
 | `0x10C` | spellweave toggle — demonologist | see *per-class selectors* |
 | `0x10D` | Mount Ability: Mammoth Charge | `Abilities.Slot` 269; sits either side of the `blue snow mamoth mount` annotation |
@@ -100,7 +102,7 @@ rule above.
 | `0x4E1` | Path of Asura (recall to the bound location) | behaviour 177216, slot 4 |
 | `0x4E2` | combat toggle (sheathe / draw) | behaviour id varies per class & weapon |
 | `0x4E4` | crouch — a toggle, same selector both ways | pressed to crouch and again to stand |
-| `0x4E6` | dash | answered by `DispatchUpdateSprintbar` |
+| `0x4E6` | dash | answered by the sprint bar, two `StatDamageIIR` and a 30 s lock - see [Dash](#dash-0x4e6) |
 
 `0x4E1` recalls to the bound location. The Totem of Origins is a different destination — the racial home
 city — and is an item use, not a `0x205A` selector. See `StartingData.RacialHomeMap`.
@@ -140,7 +142,7 @@ does nothing and says so, where a wrong id would silently open a trance on the w
 ### The combat toggle (`0x4E2`) is per weapon — not per class
 
 13 presses over 6 captures, answered by 15 player `Transition` records (`--report player-actions
---report-arg 4E2`) — far better evidenced than crouch (2 answers from 10 presses) or dash (1 from 7).
+--report-arg 4E2`) — far better evidenced than crouch (2 answers from 10 presses).
 
 **The record's 20-byte tail is a `(from, to)` stance pair, and the two action ids of a pair are its two
 directions.** Every sighting:
@@ -180,17 +182,19 @@ item). Two things decide the record:
 | 2H edge (30012) | any | `42040` / `41954` | - / (35, 52) | (41, 51) / (27, 64) |
 | 1H edge (30011) | 1H edge / 1H blunt | `42028` / `41942` | - | (58, 34) / (38, 52) |
 | 1H edge (30011) | empty | `42027` / `41941` | (38, 42) / (45, 44) | (51, 43) / (21, 67) |
-| dagger (30015) | empty | `42038` / `41949` | - | (46, 44) / (39, 45) |
+| 1H edge (30011) | focus (30009) | `42027` / `41941` | - | (51, 43) / (21, 67) |
+| dagger (30015) | empty / focus | `42038` / `41949` | (54, 36) / (35, 50) | (46, 44) / (39, 45) |
 | 1H blunt (30013) | empty | `42048` / `41953` | - | (47, 42) / (24, 69) |
 | empty | empty | `42047` / `41952` | (3, 42) / (19, 58) | - |
-| dagger (30015) | dagger | `49738` / - | (45, 46) / - | - |
+| 1H blunt (30013) | shield (30005) | `134509` / `134510` | - | (39, 52) / (43, 46) |
+| dagger (30015) | dagger | `49738` / `49737` | (45, 46) / (43, 45) | - |
 
 About 4% of every action's records carry (100, 100) instead, on both sexes; no trigger for it has been found and the
 server does not send it.
 
-`CombatStances` holds the table. A loadout or sex no capture shows (the dashes above, a polearm, a shield, a bow) has
-no pair and sends nothing, because a borrowed pair would play another weapon's or another body's animation and read
-as working.
+`CombatStances` holds the table. A loadout or sex no capture shows (the dashes above, a polearm, a bow, a 1H edge with a
+shield, of which only the sheathe `134510` is captured) has no pair and sends nothing, because a borrowed pair would
+play another weapon's or another body's animation and read as working. A focus is an off-hand tome, totem or seal.
 
 **The server draws and sheathes, not only the toggle.** In the corpus the player's draw lands on the tick a mob
 engages them (beside its hate-list record), and the sheathe ~0.1 s after the threat level drops to 0 once the last
@@ -199,6 +203,11 @@ record a weapon drawn in a fight stays drawn. `StanceService.DrawWeapon` runs fr
 `StanceService.SheatheWeapon` from the release that takes the player out of combat; `StanceService.ToggleWeapon`
 answers the toggle with the same record. The player entity's `WeaponDrawn` tracks the state, including the client's
 own `Transition` requests, so neither is sent twice.
+
+**A death is not sheathed.** Every player death in the corpus is the `LimboDeath` record and the threat drop to 0 with
+no stance `Transition` after it, and the first fight after the respawn gets a fresh server draw
+[V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frame 36877]. The death puts the weapon away: `StanceService.SheatheWeapon`
+sends nothing for a dead player, and `StanceService.WeaponLostToDeath` clears `WeaponDrawn` on the death tick.
 
 **What is class-independent and buildable, and what the server answers: retail re-pushes the rating quad.**
 Every press is followed by four `StatIIR` records on the player's own handle, in this order:
@@ -225,7 +234,9 @@ Two occasions, not the rule — most bursts follow neither, so `[V0: what else m
 
 ## The implemented stances
 
-Search, hide and rest are answered; crouch and dash are not, because the corpus does not pin either one. (`--report player-actions --report-arg 4E4 / 4E6`):
+Search, hide, rest and dash are answered; crouch is not, because the corpus does not pin it. Dash is answered by RPCs
+and stat records rather than a player BCC (see [Dash](#dash-0x4e6)), so the BCC tally below does not describe its
+answer. (`--report player-actions --report-arg 4E4 / 4E6`):
 
 | selector | presses | captures | answering player BCCs attributed |
 |---|---:|---:|---|
@@ -301,6 +312,113 @@ Measured on the 1-10 barbarian capture: frame 55349 cast and lock, frames 55354.
 +1950/39000 stamina, +1400/14000 energy), frame 55392 cancel, frame 55396 abort. Mana's 5% is from a 5-10 bear
 shaman capture (+2010 a tick beside +1860 health and +1770 stamina). The tick records are pinned by `RestTests`.
 
+A rest run to its full length ends with a complete, 20.5 s after the begin: the begin record again with seq
+`0x000A` and the tail's last byte 1 (13-15 barbarian capture frames 6211 and 6369; four full rests alike).
+`StanceService.PerformRestCast` sends it when the channel elapses, unless the rest was cancelled or started again.
+Watchers get the begin and the abort when the player stands up, as the resting player does: the 5-10 group capture
+shows the groupmate's rest begin (frame 3985) and its abort (frame 3990) reaching the capturing client. Without the
+abort a watcher's rest bar runs on over the player's head and hides every later cast. Watchers get
+the complete as well: a level 80 conqueror capture holds another player's full rest, begin frame 345924 and complete
+frame 346744, 20.5 s apart.
+[V3: PlayerStanceCodecTests.RestComplete_MatchesTheCapturedRecord]
+
+### The barbarian stances are a buff with procs
+
+The barbarian has two stances, Blood Rage (selector `0x01A`, the `Abilities.Slot` of ability 1093383, buff 1093373)
+and Reaver Stance (selector `0x019`, ability 1093359, buff 1093353). Retail answers a press in one frame, and
+`StanceService.PlanPress` lays the answer out:
+- **No stance on:** three `StatIIR`s on base byte 0 (`CombatStance` 0xF4242 cleared to 0, then set to the stance
+  spell, and `CombatFlags` 0x40E set to 8), then the stance's 24 h `MagicBuffIIR`.
+  [V2: Captchabarb_rogue-barbarian_login_level13-15.tshark.json fr16732-16733]
+  [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4638-4639] [V3: SpellProcRulesTests.AFreshPress_EntersTheStance]
+- **The pressed stance on:** it is left. `CombatStance` is cleared, the buff ended and `CombatFlags` cleared, and
+  nothing is entered. [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4421-4422, fr5062-5063]
+  [V3: SpellProcRulesTests.PressingTheRunningStance_LeavesIt]
+- **The other stance on:** it is left as above, then the pressed one entered.
+  [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4937-4938, fr11555-11557]
+  [V3: SpellProcRulesTests.PressingTheOtherStance_SwitchesToIt]
+
+Every answer then locks both stance buttons for 5.0 s (`DispatchLockTemplate`), the pressed one first. A press
+inside that lock gets no answer at all: a Reaver press 4.6 s after the lock went unanswered, and the next, 5.7 s
+after, was answered. [V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4329, fr4405, fr4421-4422]
+
+After the locks, the stance left ends what its procs put on the player: switching from Reaver ended the running
+Reaver buff 1093356, and switching from Blood Rage ended rank 1093380.
+`BuffService.EndProcProducts` takes them from the stance's `SpellProc` carriers and the spells those carriers chain.
+[V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr7540, fr11557]
+[V3: StanceProcProductsTests.TheBuffsRetailEndedOnASwitch_AreTheLeftStancesProducts]
+
+`CombatFlags` is a separate word from the buff. When the stance buff ends without a press, retail leaves it at 8, and
+the next press opens with one more record, `CombatFlags` cleared to 0. `WorldEntity.StanceCombatFlags` holds the
+value the client was last sent.
+[V2: Captchabarb_rogue-barbarian_login_level20-21.tshark.json fr13429, fr13952-13955]
+[V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr4309, fr4324-4329]
+[V3: SpellProcRulesTests.APressAfterAStanceEndedOnItsOwn_FirstClearsCombatFlags]
+On an in-combat switch retail also wraps the buff change in two short `BehaviorControlCenterIIR` records (phase
+`0xc`, then `0xb`). They appear throughout a session, not only with stances, and this server does not send them.
+[V2: Captchabarb_rogue-barbarian_login_level29-30.tshark.json fr11557, fr11696]
+
+The buff is persisted like any self-buff. At world entry, and at each later entry, retail re-applies it with
+`CombatFlags` 0x40E = 8 just ahead of it, and `BuffService.RestoreBuffs` sends that pair for a restored stance buff.
+Retail puts Shield of the Risen before the pair, while here the shield follows the restored buffs.
+[V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json fr775] [V3: SpellProcRulesTests.OnlyAStanceBuff_CarriesCombatFlags]
+
+What the stance does in a fight is in the buff's own spell record: six `AddProc` elements, one per rank of feat
+122400-122404, each proccing 1093382 on a damaging hit at 15 to 20 procs a minute. 1093382 is a 0.5 s carrier
+whose `CastNano` ladder climbs one Blood Rage rank per proc (1093375, 1093379, 1093380, then 4087095 up to
+4087170), each 15 s of health regeneration, maximum health and a heal. Retail ends the rank below in the same frame,
+just ahead of the new one (Captchabarb_rogue-barbarian_login_level15-17 fr3930, fr3974). Ranks 11-15 are also gated
+on the Insanity feats (122900-122902), so without Insanity the stack stops at 10. The carrier
+goes out on 288 of the barbarian's 1,388 hits in that capture and 211 of 1,043 at level 13-15, about 21%.
+`SpellProc` holds the `AddProc` elements of every buff (1,114 rows over 644 spells), and
+`ProcService.OnWeaponHit` rolls the attack ones on each landed melee hit, as a one-second event at the stated
+rate (25% at 15 a minute). The feat gates read `WorldEntity.TrainedFeats`, which `TrainedFeatState` fills at world entry
+and refreshes on every feat train or reset, so a feat trained mid-session changes the proc rate and the Insanity cap
+at once.
+
+`RankLadders` reads which chain edges are such a ladder: the edges whose `MustHavePassiveAbilityRunning` gates name
+each other's targets in one line, each rung naming at most one rung below it and named by at most one above. The
+walk lands one rung of a ladder, which ends the rung below it, and every other edge of the carrier lands as usual
+(Overwhelming Darkness 813138 lands a rank and `Impending Doom`). Over the corpus timelines the rule holds beyond Blood
+Rage: in 85 ladders a rung landing with the rank below running ends that rank in the same frame 18,807 times and
+leaves it 71 times. Gate groups of another shape (cumulative stacks, two rungs sharing the top, tracker tables) are
+left as lists that all land. [V3: RankTableLadderTests.AMixedCarrier_LandsOneRung_AndItsOtherEdges]
+
+Reaver Stance's buff carries the same six `AddProc` elements, proccing 1093358, whose `CastNano` ladder climbs the
+Reaver damage buffs 1093355-1093357 and 4086380-4086391 the same way.
+
+### A race dance is a cast that ends in a stance
+
+`Dance: Cimmerian` and its three siblings (*"Enter Cimmerian dance mode."*) carry no effect and land no buff.
+The client casts one like any spell (slot 4 `MagicAttack`, the generic 177216 cast action); retail answers with
+the begin and complete, then a `Transition` at seq `0x0010` (the dance's action, timing words 100/100, a 20-byte
+zero tail), the 2 s `DispatchLockTemplate`, and the `Transition` begin into the dance stance, whose tail is
+`(stance, 1)` — the shape of the weapon draw's. Both `Transition` records share one command number. A watcher
+gets the cast's begin and complete and then the stance begin, never the prepare: nine foreign dancers over three
+captures show it, e.g. `xxx_rogue-assassin_login_level80_20260811-1657_o` frames 989434-989436. The order matters:
+`CastService.HandleCast` relays the cast's begin before it resolves, because a dance is an instant cast that
+completes inside that call, and a begin that reaches the watcher after its own complete leaves a cast open on the
+dancer that nothing closes, so the watcher never plays the exit. Once in the stance, the direction keys send `Dance` (BCC `0x0B`) records that play the race's
+`*_Dance_combo1..3`; those, and the client's own `Transition` out of the stance (tail `(1, stance)`), are
+answered by the generic echo-ack and relayed.
+
+The enter record's timing words are the dance and the dancer's sex, whatever their race. All 43 captured enter records
+agree, with the sex read from each dancer's own spawn:
+
+| Dance | spell | action | stance | male | female |
+|---|---:|---:|---:|---:|---:|
+| Cimmerian | 4307375 | 234786 | `0x5E` | 131 | 79 |
+| Aquilonian | 4307373 | 185063 | `0x5F` | 98, recharge 1 | 67 |
+| Stygian | 4307374 | 234788 | `0x60` | 139 | 159 |
+| Khitan | 4307372 | 234787 | `0x61` | 171 | 159 |
+
+The male Aquilonian words come from two NPCs (Aquilonian Folk Dancer); no male player was captured dancing it. In the five
+other cells that hold both, NPCs and players carry the same words.
+
+`CastService` routes a dance's completed cast to `StanceService.EnterDance` instead of the buff path.
+[V3: PlayerStanceCodecTests.DanceStance_MatchesTheCapturedRecords]
+[V3: PlayerStanceCodecTests.DanceStanceEnter_TimesTheDanceBySex]
+
 ## `SetShadowCoverageIIR` (0xD6C1F0CC)
 
 The stealth channel, and the reason `0x068` = hide is the most certain row in the table. Entering hide, the
@@ -354,20 +472,15 @@ neither is universal. Its levels are pooled across classes, which is why the sch
 
 ### Mount abilities are not class kit at all
 
-The 14 `Mount Ability: …` rows are excluded from both derivations, because they hang off owning a mount, not
-off a class or a level. The only two characters that hold a mount ability are a level-80 Necro and a level-80 Demo,
-who are also the only two that own a mount summon spell at all, so a class derivation reads mount ownership as
-class — a level-80 Barbarian who buys a horse gets nothing, and a mountless Necromancer gets six abilities for a
-mount they do not have.
+The 14 `Mount Ability: …` rows are excluded from both derivations, because they hang off a riding feat, not
+off a class or a level: a class derivation over the captured holders would read their riding as class.
 
-`CharacterLoadout.ResolveAbilities` unions them in from `GetMountAbilities`, which is one join — owning a mount
-IS knowing its summon spell (`Mount.Id` is the spell id). `SeedContentTests` asserts zero mount-ability rows
-in `ClassAbility`, not "fewer than twelve": one row means the derivation is reading ownership as class.
-
-Which mount grants which ability is not modelled, because nothing states it: both mount owners own a horse
-*and* a mammoth and both hold all six captured mount abilities, so no capture separates "Mammoth Charge comes
-with the mammoth" from "these six come with owning any mount". We grant the observed set on any ownership;
-per-mount attribution would be invention. [V0: which mount grants which mount ability]
+`CharacterLoadout.ResolveAbilities` unions them in with every other feat-granted ability, from
+`GetAbilitiesGrantedByFeats`: Basic Riding grants Quick Dismount (the rogue one to rogues), then Cavalry Charge,
+Trample and Hind Leg Kick; Mammoth Abilities, Rhino Abilities and Spider Mount Training each grant their mount's
+own. A skill book trains the feat (`Item.TrainsFeatId`, see [mounts.md](mounts.md)). `SeedContentTests` asserts
+zero mount-ability rows in `ClassAbility`, not "fewer than twelve": one row means a derivation is reading riding as
+class.
 
 The universal pass yields exactly Search, Hide and Path of Asura, at level 23. The level is an upper bound, not the
 unlock level — the assassin was 23 when captured, so all the data says is "by 23", and granting at 23 is the
@@ -382,15 +495,76 @@ create burst carries Rest. Rest at 2 and Path of Asura at 4 hold for every class
 carry them (`DingGrantLevelTests`). Hide and Search keep the upper bound outside the barbarian and the bear shaman
 until a capture of another class's dings lands.
 
+## Dash (`0x4E6`)
+
+Retail answers 58 of the 63 captured presses in one frame, all addressed to the player
+[V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json frames 34726-34736]:
+
+1. `DispatchUpdateSprintbar` at the new energy.
+2. `StatDamageIIR` on `Energy` (0xF425C): the new energy and the change applied, `min(max/3, max - current)`; spell
+   Melee Dash 4934961 or Caster Dash 4934960 (whichever was cast), idx 1, magnitude the caster's level. **No record goes out when the
+   change is 0**: the 7 presses made at full energy carry only the other three messages
+   [V2: NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 698]. The 49 full gains (4620 of a
+   14000 pool, 4785 of 14500) never end at the max, and the two short ones (+2989, +1443) both land exactly on it.
+3. `DispatchLockTemplate` 4931272 (the Dash ability), 30 s.
+4. `StatDamageIIR` on `StaminaCurrent` under Melee Dash, or on `ManaCurrent` under Caster Dash: delta `-max/3`,
+   x100, whether or not the pool was full.
+
+**The spell follows the stamina pool, not the archetype.** Melee Dash's cost is gated on `PercentRemainingStamina`
+(stat 1356) more than 33 and Caster Dash's on `PercentRemainingMana` (1357) more than 33 (`SpellStatEffectCriteria`
+seq 0, operator 2 = `CriteriaOperator.Larger`), so a character with no stamina pool can only take Caster Dash. In the corpus those are the necromancers,
+demonologists and Priests of Mitra, whose stat lists carry `MaxStamina` 0 at every captured level from 1 to 80
+[V2: NecroL80_mage-necromancer_login_cast-general-abilities.tshark.json frame 272]. A Herald of Xotli is a mage with a
+stamina pool, and its press gets Melee Dash and a 4620 stamina cost, a third of 14000
+[V2: Hoxxling_mage-heraldofxotli_login_gameplay.tshark.json frame 5977]. `EnergyService.Dash` picks Caster Dash when
+the character's `MaxStamina` is 0.
+
+**A press whose pool is not above 33 % is ignored**: nothing is sent, no energy is granted and no lock starts. Every
+captured cost record starts from 72 % of the pool or more (57 of the 58 at 100 %), so what retail sends below the gate
+is not captured; it is captured ignoring presses, so `EnergyService.Dash` answers below the gate with silence,
+`[V0: whether the 33 % gate is how retail refuses a Dash press]`.
+
+The sprint bar is not re-sent while the client regenerates, so the last bar before a press understates the energy it
+starts from; read the start energy off the energy record, not off that bar. The client then usually asks to sprint by
+itself (`SetSprintInputState 01 01` within ~0.3 s), which the ordinary sprint path grants; that is the speed half of
+Dash. The spell records state both thirds (`--report spell-tooltip --report-arg 4934961,4934960`). Under Caster Dash
+the energy record is the same record naming 4934960 (+2970 of a 9000 pool, magnitude the caster's level), followed by
+the `ManaCurrent` cost [V2: Captchabarb_rogue-barbarian_login_level15-17.tshark.json frame 28468].
+
+Four presses outside any visible lock get no answer at all, so retail refuses a press on some condition besides the
+30 s lock: `[V0: what else makes retail ignore a Dash press]`.
+
+## Switch Weapons (`0x103`)
+
+Every captured press draws, in one frame, the player's own `SwapAlternateEquipmentCommand` record and then one
+`DispatchSetItemStat` per weapon cell that holds an item once the sets have traded places
+[V2: Character20035170_rogue-ranger_create_level1-5.tshark.json frames 24704-24705]:
+
+1. `BehaviorControlCenterIIR`, slot 46, form 4: the args prefix `{action, server command number, flags 8, status 0}`
+   and no tail. The action is the weapon's state, not the class's: 75108 with the weapon drawn (a press right after
+   attacking), 75123 with it sheathed (after a sheathe `Transition`), on the same barbarian in one session
+   [V2: Captchabarb_rogue-barbarian_login_level30-33.tshark.json frames 88693 and 97155]. It is relayed unchanged to
+   everyone who can see the player.
+2. `DispatchSetItemStat` `StaticInstance` (0x17) on the equipped container, in the order 6, 20, 1006, 1020, 8, 21,
+   for the cells holding an item after the swap: the two sets trade cells, so the stamps follow the items (6, 20, 21
+   then 6, 20, 8 for a ranger with a sword and off hand in 6/8 and a bow in 20). Retail's values come from a
+   server-wide counter; ours are the cell's address-derived record id.
+
+The client can also send the swap itself as a c2s `SwapAlternateEquipmentCommand` (form 3); retail echo-acks that
+and sends the same stamps [V2: xxx_mage-necromancer_login_level14-19_20260806-1749_d.tshark.json frames 589091-589105].
+
 ## Code
 
 - `GameServerListener.Inbound.cs` — the `PerformSpecialAction` routing. It answers the spellweave toggle, Path of
-  Asura, search, hide, rest and the combat toggle (the rating quad half of it); crouch and dash are logged and
-  dropped, because neither is pinned by the corpus.
-- `StanceService` — `PerformSearchStance` / `ToggleSneakHide`; `GameWire.SendCombatRatings` — the rating quad.
-- `BehaviorAnimations.SearchStance` / `SneakHideEnter` / `SneakHideExit` — the records, byte-exact
-  (`PlayerStanceCodecTests`).
+  Asura, search, hide, rest, Switch Weapons, Blood Rage Stance and the combat toggle (the rating quad half of it); dash
+  (`EnergyService.Dash`); crouch is logged and dropped, because the corpus does not pin it.
+- `StanceService` — `PerformSearchStance` / `ToggleSneakHide` / `EnterBloodRage` / `SwitchWeapons`; `GameWire.SendCombatRatings` — the
+  rating quad.
+- `SpellProc` and `ProcService.OnWeaponHit` — a running buff's attack procs.
+- `BehaviorAnimations.SearchStance` / `SneakHideEnter` / `SneakHideExit` / `WeaponSwap` — the records, byte-exact
+  (`PlayerStanceCodecTests`, `WeaponSetSwapTests`).
 - `StartingData.SearchStanceAction` / `SneakHideEnterAction` / `SneakHideExitAction` — the per-class animation.
+- `DanceStances` and `BehaviorAnimations.DanceStancePrepare` / `DanceStanceEnter` — the race dances' stance.
 - `Ability.Slot` — the selector, from the ability's own grant.
 - `--report player-actions` — the census + per-selector spec this page is measured from.
 - `StartingData.SpellweaveToggleAction` — the per-class spellweave selector.

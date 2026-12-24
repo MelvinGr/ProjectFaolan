@@ -91,6 +91,21 @@ namespace Faolan.Tests
 
 		// Build a SkeletonReader blob: [12-byte header][u32 ver][u32 count] then per bone
 		// [u32 nameLen][name][quat xyzw][trans xyz][u32 childCount][children...].
+		[Fact]
+		public void RigidPiece_FollowsTheNearestMainChainBone_NotASwingingOne()
+		{
+			// Hips at the origin; the head 1.7 up; a ponytail bone behind the head, nearer the bandana's centre than the
+			// head is. The piece must follow the head: the ponytail swings on its own and carried the bandana off.
+			var skeleton = SkeletonReader.Read(SkeletonBlob([
+				("rig_bone_Hips", [0, 0, 0, 1], [0, 0, 0], [1, 2]),
+				("rig_bone_Head", [0, 0, 0, 1], [0, 1.7f, 0], []),
+				("rig_bone_hair_mid02", [0, 0, 0, 1], [0, 1.62f, -0.14f], [])
+			]));
+			var bandana = new RenderMeshReader.SubMesh([0f, 1.64f, -0.10f, 0f, 1.62f, -0.14f, 0f, 1.6f, -0.12f], null, null, [0, 1, 2]);
+
+			Assert.Equal("rig_bone_Head", RdbAssetExtractor.NearestBone(skeleton, bandana));
+		}
+
 		private static byte[] SkeletonBlob((string Name, float[] Quat, float[] Trans, int[] Kids)[] bones)
 		{
 			var ms = new MemoryStream();

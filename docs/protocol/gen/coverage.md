@@ -8,8 +8,8 @@
 ## Headline
 
 - **861** RPC methods — all **V1** (enumerated + client-verified). See [`opcodes.md`](opcodes.md).
-- **83** IIR carrier types: **71 V3** (byte-exact builder), **12 V2** (built, no golden), **0 V1** (no builder found).
-- **71** codec classes, **59** with a byte-exact test.
+- **85** IIR carrier types: **73 V3** (byte-exact builder), **12 V2** (built, no golden), **0 V1** (no builder found).
+- **73** codec classes, **61** with a byte-exact test.
 - **9** Python dissectors (`tools/capture/decode_*.py`).
 
 ### The distinction this table exists to make
@@ -71,7 +71,9 @@ the margins, but never invents a golden that isn't there.
 | V3 | `KnubotOpenChatWindowIIR` | `KnubotCodec` |
 | V3 | `LookAtIIR` | `LookAtCodec` |
 | V3 | `LootBagFullUpdateIIR` | `WorldObjectCodec` |
+| V3 | `LootCharNeedGreedUpdateIIR` | `LootCharNeedGreedUpdateCodec` |
 | V3 | `LootRemoveItemsIIR` | `LootRemoveItemsCodec` |
+| V3 | `LootSpecialLootUpdateIIR` | `LootSpecialLootUpdateCodec` |
 | V3 | `MagicBuffIIR` | `MagicBuffCodec` |
 | V3 | `MainQuestUpdateIIR` | `MainQuestUpdateCodec` |
 | V3 | `MoveTaskIIR` | `MoveTaskCodec` |

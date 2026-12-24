@@ -12,7 +12,7 @@
    header comment is the byte grammar, and its `Build`/`Parse`/`Read`/`Write` is the executable spec.
    3. The **golden** column names the test that proves those bytes match a real capture.
 
-**83** IIR carrier types · **71 V3** (71 with an auto-cited golden). The
+**85** IIR carrier types · **73 V3** (73 with an auto-cited golden). The
 carrier framing that wraps every one of these is in [`03-iir-carrier.md`](../03-iir-carrier.md); the
 encoding rules for the fields inside are in [`04-encoding.md`](../04-encoding.md).
 
@@ -50,15 +50,17 @@ encoding rules for the fields inside are in [`04-encoding.md`](../04-encoding.md
 | V3 | `KnubotOpenChatWindowIIR` | `0x045B0B0F` | `KnubotCodec` | [V3: KnubotCodecTests.AnswerList_BuildsByteExact] |
 | V3 | `LookAtIIR` | `0x0D155695` | `LookAtCodec` | [V3: MagicBuffLookAtCodecTests.LookAt_ParsesSelectAndDeselect] |
 | V3 | `LootBagFullUpdateIIR` | `0xF096251E` | `WorldObjectCodec` | [V3: WorldObjectCodecTests.DynelFullUpdate_RoundTripsByteExact] |
+| V3 | `LootCharNeedGreedUpdateIIR` | `0x8ACD1AC8` | `LootCharNeedGreedUpdateCodec` | [V3: GroupLootCodecTests.NeedGreedUpdate_MatchesCapture] |
 | V3 | `LootRemoveItemsIIR` | `0x70010162` | `LootRemoveItemsCodec` | [V3: WorldLootTakeTests.LootRemoveItems_MatchesCapture] |
+| V3 | `LootSpecialLootUpdateIIR` | `0xE9EB9694` | `LootSpecialLootUpdateCodec` | [V3: GroupLootCodecTests.SpecialLootUpdate_RoundTripsCapture] |
 | V3 | `MagicBuffIIR` | `0x6B87E316` | `MagicBuffCodec` | [V3: MagicBuffLookAtCodecTests.MagicBuff_LongFormSpellIdIsEchoed] |
 | V3 | `MainQuestUpdateIIR` | `0x504B7924` | `MainQuestUpdateCodec` | [V3: QuestTests.QuestDefinitionExtractor_RoundTripsCasilda] |
 | V3 | `MoveTaskIIR` | `0x96C46740` | `MoveTaskCodec` | [V3: MoveTaskCodecTests.ApproachTargetBody_MatchesCapture] |
 | V3 | `N3TeleportIIR` | `0x5A32F0D7` | `TeleportCodec` | [V3: TeleportHandoffTests.BuildTeleportBeginBody_MatchesCapture] |
 | V3 | `N3ToClientFadeIIR` | `0x66180B20` | `N3ToClientFadeCodec` | [V3: LootTests.BuildFadeBody_MatchesCapture] |
 | V3 | `N3ToClientQuitIIR` | `0x04B82B2D` | `N3ToClientQuitCodec` | [V3: N3ToClientQuitCodecTests.BuildBody_MatchesRetailLayout] |
-| V3 | `NewAllowedLooterIIR` | `0x1E2E0139` | `NewLooterCodec` | [V3: LootTests.BuildNewCurrentLooterBody_MatchesCapture] |
-| V3 | `NewCurrentLooterIIR` | `0xD06568C8` | `NewLooterCodec` | [V3: LootTests.BuildNewCurrentLooterBody_MatchesCapture] |
+| V3 | `NewAllowedLooterIIR` | `0x1E2E0139` | `NewLooterCodec` | [V3: GroupLootCodecTests.AllowedGroup_MatchesCapture] |
+| V3 | `NewCurrentLooterIIR` | `0xD06568C8` | `NewLooterCodec` | [V3: GroupLootCodecTests.AllowedGroup_MatchesCapture] |
 | V3 | `NewLevelIIR` | `0x6D314743` | `NewLevelCodec` | [V3: NewLevelCodecTests.Build_MatchesCapturedLevelUpEvent] |
 | V3 | `PetIIR` | `0x1F4CB0F7` | `PetCodec` | [V3: PetCodecTests.Assign_Combat_MatchesCapture] |
 | V3 | `PlayfieldFIIR` | `0x5D85BFC7` | `PlayfieldFCodec` | [V3: PlayfieldFCodecTests.Parse_ReadsBackWhatTheBuilderWrote] |

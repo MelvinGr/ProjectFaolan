@@ -51,6 +51,20 @@ vertex colour (BGRA u8×4), and UV(s) (half/packed); positions + indices alone a
 than assuming a fixed stride, so it decodes NORMAL (UBYTE4N), TEXCOORD (FLOAT2 for props / SHORT2N for skinned
 bodies), and BLENDINDICES/BLENDWEIGHT skinning per element.
 
+A SHORT2N TEXCOORD is quantised to the range the mesh's UVs actually use, and that range is stored in the blob's
+`INF0` chunk: `"INF0" [u32 version] [u32 chunk size] [f32 scaleU] [f32 scaleV] [f32 offsetU] [f32 offsetV] ...`. The
+texture coordinate is `short / 32767 * scale + offset`, sampled with wrapping; the client's model vertex shader
+applies the same `uv * c.Data.xy + c.Data.zw` per sampler (`TransformUVSamplers` in the install's
+`Data/prog/modelutils.inc`). Bodies and heads store about 0.5/0.5, so a fixed `* 0.5 + 0.5` fits them, but armour
+does not: the female cotton gown 323711 stores scale 0.995/0.467 and offset 1.002/-0.529, the matching bottom 323724
+0.657/0.757 and 0.929/-0.233. Every render mesh holds one section and at most one `INF0` (evidence meshes 323711,
+323724, 14583, 4378064).
+
+The client's chunk reader (FUN_00e51b40) takes the four floats from versions 1 to 3 alike: version 2 adds two
+density floats after them and version 3 a vertex-lighting texture. It skips any other version whole. Of the 50,921
+render meshes readable from the install, 45,541 carry a version-3 chunk, 4,060 a version-2 one (27 of them with SHORT2N
+coordinates) and 1,320 none.
+
 ## Validation
 
 `decode_rendermesh.py` validates every decoded position against the manifest's `<RenderMesh min_* max_*>` bounding

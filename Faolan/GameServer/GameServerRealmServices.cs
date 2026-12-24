@@ -68,9 +68,18 @@ namespace Faolan.GameServer
 			// The world model and the player registry are registered in their own right because two collaborators share
 			// them: WorldSimulation, and PlayerDeathService - which must not hold the simulation, so what it is handed
 			// is the state rather than a reference back to its owner.
-			services.AddSingleton(sp => new WorldState(sp.GetService<TerrainService>(), sp.GetRequiredService<ILogger>()));
+			services.AddSingleton(sp =>
+			{
+				var config = sp.GetRequiredService<IConfiguration>();
+				return new WorldState(sp.GetService<TerrainService>(), sp.GetRequiredService<ILogger>())
+				{
+					WorldBossCalendar = config.WorldBossesEnabled ? new WorldBossCalendar((int)config.WorldBossesWindowDays, (int)config.WorldBossesStartHourUtc) : null
+				};
+			});
 			services.AddSingleton<PlayerRegistry>();
+			services.AddSingleton<PvpKillService>();
 			services.AddSingleton<PlayerDeathService>();
+			services.AddSingleton<SpellThreatService>();
 			services.AddSingleton<BuffTickService>();
 			services.AddSingleton<NpcCombatService>();
 			services.AddSingleton<WorldSimulation>();
@@ -93,6 +102,9 @@ namespace Faolan.GameServer
 
 			// The GM-bendable game clock every GameTime send reads (world entry's and the `.time` replies).
 			services.AddSingleton<RealmClock>();
+
+			// What the trained feats resolve to in combat: loaded at world entry, refreshed by a feat train or reset.
+			services.AddSingleton<TrainedFeatState>();
 
 			// World entry - the ready bursts, the snapshot, the spawn poll. The create flow below takes it as an
 			// ordinary dependency, which is what keeps the graph free of a bound seam into the listener.
@@ -129,9 +141,13 @@ namespace Faolan.GameServer
 			services.AddSingleton(sp => new QuestRewardService(sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<IQuestOutbound>(),
 				sp.GetRequiredService<IEconomyOutbound>(), sp.GetRequiredService<LevelUpService>().ApplyXp, sp.GetRequiredService<ILogger>()));
 			services.AddSingleton<DailyChallengeService>();
+			// The volcano's eruption after For the King: the cutscene service starts it when the scene ends.
+			services.AddSingleton<VolcanoEruptionService>();
 			// The in-world quest cutscenes: a reach goal's Play/Skip question and the scene that follows. Before the quest
 			// services, which ask it; it reaches the quest side only through the quest port.
 			services.AddSingleton<QuestCutsceneService>();
+			// The scenes behind a goal's solve (QuestGoalSceneCatalog) and an NPC's use scene; the quest services queue them.
+			services.AddSingleton<QuestGoalSceneService>();
 			// Bind: the post-grant collect-goal tick. EconomyOutbound is built above the quest services and needs one op
 			// back from them, so it is wired the moment that op's owner exists.
 			services.AddSingleton(sp =>
@@ -139,16 +155,19 @@ namespace Faolan.GameServer
 				var progression = new QuestProgressionService(sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<IQuestOutbound>(),
 					sp.GetRequiredService<IEconomyOutbound>(), sp.GetRequiredService<TortageIntroService>(), sp.GetRequiredService<IChatServerDispatcher>(),
 					sp.GetRequiredService<QuestRewardService>(), sp.GetRequiredService<DailyChallengeService>(), sp.GetRequiredService<QuestCutsceneService>(),
-					sp.GetRequiredService<ILogger>());
+					sp.GetRequiredService<ILogger>(), sp.GetRequiredService<QuestGoalSceneService>());
 				sp.GetRequiredService<EconomyOutbound>().BindCollectGoals(progression.AdvanceCollectGoals);
 				return progression;
 			});
+			// Who in a group gets what from a bag one of them earned; the drop asks it before the bag streams.
+			services.AddSingleton<GroupLootService>();
 			// What dropped: after the quest services, because a kill's bag carries the quest items its killer still needs.
 			services.AddSingleton<LootBroadcaster>();
 			// Breaking a hut or a wall credits a destroy goal, so it follows the quest services; combat swings into it.
 			services.AddSingleton<DestructibleService>();
 
 			// --- spells, buffs, combat --------------------------------------------------------------------------
+			services.AddSingleton<PassiveSpells>();
 			services.AddSingleton<SpellModifierService>();
 			services.AddSingleton<BuffStatEffects>();
 			services.AddSingleton<SpellPoolEffects>();
@@ -161,10 +180,12 @@ namespace Faolan.GameServer
 			services.AddSingleton<KnockbackService>();
 			services.AddSingleton<SpellEffectService>();
 			services.AddSingleton(sp => new FatalityService(sp.GetRequiredService<ILogger>(), sp.GetRequiredService<ISpellEffectOutbound>(),
-				sp.GetRequiredService<SpellEffectService>(), sp.GetRequiredService<IDatabaseRepository>()));
+				sp.GetRequiredService<SpellEffectService>(), sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<DailyChallengeService>()));
 			// The faction standing push is a static send, so the seam names it directly rather than an instance.
 			services.AddSingleton(sp => new FactionService(sp.GetRequiredService<IDatabaseRepository>(), sp.GetRequiredService<ILogger>(),
 				GameWire.SendFactionStanding));
+			// Open-world PvP follows the hosted realm's type.
+			services.AddSingleton(sp => new PvpZoneRules(sp.GetRequiredService<HostRealm>().Type, sp.GetRequiredService<IDatabaseRepository>()));
 			// The kill-streak table is a configured value; the bind re-seeds the level-up port's max-stat recompute.
 			services.AddSingleton(sp =>
 			{
@@ -173,7 +194,9 @@ namespace Faolan.GameServer
 					sp.GetRequiredService<QuestProgressionService>(), sp.GetRequiredService<ILogger>(), sp.GetRequiredService<LevelUpService>(),
 					sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<FatalityService>(), sp.GetRequiredService<FactionService>(), sp.GetRequiredService<WorldBroadcaster>(),
 					sp.GetRequiredService<ICsPlayerAgentDispatcher>(), sp.GetRequiredService<SpellPoolEffects>(), sp.GetRequiredService<BuffTickService>(),
-					sp.GetRequiredService<DestructibleService>(), sp.GetRequiredService<IConfiguration>().ContentKillStreaks);
+					sp.GetRequiredService<DestructibleService>(), sp.GetRequiredService<BuffStatEffects>(), sp.GetRequiredService<IConfiguration>().ContentKillStreaks,
+					sp.GetRequiredService<PvpZoneRules>(), sp.GetRequiredService<ProcService>(), sp.GetRequiredService<DailyChallengeService>(),
+					sp.GetRequiredService<PvpKillService>());
 				sp.GetRequiredService<LevelUpOutbound>().BindReseed(combat.ReseedFromMaxStats);
 				return combat;
 			});
@@ -188,7 +211,13 @@ namespace Faolan.GameServer
 			services.AddSingleton<TravelOutbound>();
 			services.AddSingleton<ITravelOutbound>(sp => sp.GetRequiredService<TravelOutbound>());
 			services.AddSingleton<TravelService>();
-			services.AddSingleton<ConversationService>();
+			// Bind: a quest cutscene that holds a dialogue open hands it back through the conversation's own screen path.
+			services.AddSingleton(sp =>
+			{
+				var conversation = ActivatorUtilities.CreateInstance<ConversationService>(sp);
+				sp.GetRequiredService<QuestCutsceneService>().BindDialogueResume(conversation.ResumeInOpenWindow);
+				return conversation;
+			});
 			services.AddSingleton<QuestShareOutbound>();
 			services.AddSingleton<IQuestShareOutbound>(sp => sp.GetRequiredService<QuestShareOutbound>());
 			services.AddSingleton<QuestSharingService>();
@@ -210,16 +239,20 @@ namespace Faolan.GameServer
 			services.AddSingleton<GuildBankService>();
 			services.AddSingleton<TradeskillService>();
 			services.AddSingleton<ClaimService>();
-			// Two single-op seams: a feat's world reload is a teleport, and a feat that teaches grants a spell.
+			// Single-op seams: a feat's world reload is a teleport, a feat that teaches grants a spell or an ability, and a feat's stat
+			// effects are re-read the way an equip re-reads gear.
 			services.AddSingleton(sp => new FeatService(sp.GetRequiredService<ICharacterProgressionRepository>(), sp.GetRequiredService<ICatalogRepository>(), sp.GetRequiredService<ILogger>(),
 				sp.GetRequiredService<IChatServerDispatcher>(), (id, map, pos) => sp.GetRequiredService<TeleportService>().DoTeleport(id, map, pos),
-				GameWire.SendLearnSpell, GameWire.SendForgetSpell, sp.GetRequiredService<AlternateAdvancementService>()));
+				GameWire.SendLearnSpell, GameWire.SendForgetSpell, (client, ability) => GameWire.SendAddSpecialAbility(client, ability), GameWire.SendRemoveSpecialAbility,
+				sp.GetRequiredService<AlternateAdvancementService>(), sp.GetRequiredService<TrainedFeatState>(),
+				sp.GetRequiredService<BuffService>().RefreshStatBonuses));
 			services.AddSingleton<SkillPointService>();
 
 			// --- mounts + the environment -----------------------------------------------------------------------
 			services.AddSingleton<MountService>();
 			services.AddSingleton(sp => new EnvironmentOutbound(sp.GetRequiredService<BuffService>(), sp.GetRequiredService<MountService>().Dismount));
 			services.AddSingleton<IEnvironmentOutbound>(sp => sp.GetRequiredService<EnvironmentOutbound>());
+			services.AddSingleton<WorldTrapService>();
 			services.AddSingleton<EnvironmentService>();
 
 			// The player stances (search, hide, rest, the weapon draw/sheathe); the tick draws and sheathes through it.

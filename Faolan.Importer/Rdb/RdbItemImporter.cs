@@ -19,7 +19,7 @@ namespace Faolan.Importer.Rdb
 	// The decrypted payload is the full canonical template (12-byte RDB-Id header + binary fields); reversing those
 	// fields into stat columns is the next step, so for now this validates the decrypt end-to-end and (optionally)
 	// dumps the templates for analysis.
-	public static class RdbItemImporter
+	public static partial class RdbItemImporter
 	{
 		private const uint BagPropertyField = 104; // = ContainerKind.Bag (0x68)
 
@@ -150,6 +150,19 @@ namespace Faolan.Importer.Rdb
 				? (name, description)
 				: (null, null);
 		}
+
+		/// <summary>
+		///     The wire feat id a skill book trains: the <c>FeatID=&lt;id&gt;</c> setting in the decrypted template's
+		///     text (<c>FeatID=299900;DeepTeleport=0</c> on Basic Riding Training). Null when the template carries none.
+		/// </summary>
+		public static uint? ReadTrainsFeatId(ReadOnlySpan<byte> template)
+		{
+			var match = TrainsFeatPattern().Match(System.Text.Encoding.Latin1.GetString(template));
+			return match.Success && uint.TryParse(match.Groups[1].ValueSpan, out var feat) && feat != 0 ? feat : null;
+		}
+
+		[System.Text.RegularExpressions.GeneratedRegex(@"FeatID=(\d+)")]
+		private static partial System.Text.RegularExpressions.Regex TrainsFeatPattern();
 
 		public static string? ExtractName(ReadOnlySpan<byte> template)
 		{
@@ -340,6 +353,7 @@ namespace Faolan.Importer.Rdb
 				attackRangeAdded = 0,
 				onUseAdded = 0,
 				lockLinesAdded = 0,
+				trainsFeatAdded = 0,
 				onUseUnknownSpell = 0;
 			var firstSampleShown = false;
 
@@ -604,20 +618,18 @@ namespace Faolan.Importer.Rdb
 					lockLinesAdded++;
 				}
 
-				// Weapon MIN/MAX damage (docs/rdb/item-template-stats.md): property fields 286 (0x11E) = min and
-				// 285 (0x11D) = max, decoded from the client's GUIGetMinDamage()/GUIGetMaxDamage(). Same strict property
-				// run as value/quality. Stored only when both are present and sane (min <= max, non-zero) - non-weapons
-				// (and weapons whose fields sit in the non-monotonic tail) leave them null.
-				var hasMin = TryReadPropertyField(template.AsSpan(12), 286, out var minDmg);
-				var hasMax = TryReadPropertyField(template.AsSpan(12), 285, out var maxDmg);
-				if (hasMin && hasMax && minDmg > 0 && minDmg <= maxDmg)
+				// The feat a skill book trains - see Item.TrainsFeatId.
+				if (ReadTrainsFeatId(template) is { } trainsFeat && item.TrainsFeatId != trainsFeat)
 				{
-					if (item.MinDamage != (int)minDmg || item.MaxDamage != (int)maxDmg)
-					{
-						item.MinDamage = (int)minDmg;
-						item.MaxDamage = (int)maxDmg;
-						weaponDamageAdded++;
-					}
+					item.TrainsFeatId = trainsFeat;
+					trainsFeatAdded++;
+				}
+
+				if (TryReadWeaponDamage(template.AsSpan(12), out var minDmg, out var maxDmg) && (item.MinDamage != minDmg || item.MaxDamage != maxDmg))
+				{
+					item.MinDamage = minDmg;
+					item.MaxDamage = maxDmg;
+					weaponDamageAdded++;
 				}
 
 				// attack RANGE: property field 287, the client's own `Attack Range` stat, in world units x100.
@@ -715,6 +727,8 @@ namespace Faolan.Importer.Rdb
 			if (attackRangeAdded > 0)
 				Console.WriteLine($"  weapon attack range (field 287) set on {attackRangeAdded} item(s).");
 
+			if (trainsFeatAdded > 0)
+				Console.WriteLine($"  {trainsFeatAdded} skill book(s) got the feat they train (FeatID=).");
 			if (lockLinesAdded > 0)
 				Console.WriteLine($"  {lockLinesAdded} consumable(s) got their SHARED-cooldown line from CoreLockSpellLineTemplate.");
 
@@ -799,6 +813,29 @@ namespace Faolan.Importer.Rdb
 			}
 
 			return false;
+		}
+
+		/// <summary>
+		///     A weapon template's min and max damage: property fields 286 (0x11E) and 285 (0x11D), which the client's
+		///     <c>GUIGetMinDamage()</c>/<c>GUIGetMaxDamage()</c> read (<c>docs/rdb/item-template-stats.md</c>).
+		/// </summary>
+		/// <remarks>
+		///     79 templates - the bows, crossbows and thrown weapons of item level 10-18 and the staves of 70-74 - ship
+		///     the two swapped (<c>Deflex Bow</c> 3720606: 286 = 8003,
+		///     285 = 1143, between the level-9 tier's 819..5733 and the level-20 tier's 1807..12600), so the lower of the
+		///     two is the min whichever field holds it.
+		/// </remarks>
+		/// <param name="body">The decrypted template after its 12-byte RDB-Id header.</param>
+		/// <returns>False for a template that does not state both, or states a zero: anything but a weapon.</returns>
+		internal static bool TryReadWeaponDamage(ReadOnlySpan<byte> body, out int min, out int max)
+		{
+			min = max = 0;
+			if (!TryReadPropertyField(body, 286, out var stated286) || !TryReadPropertyField(body, 285, out var stated285) || stated286 == 0 || stated285 == 0)
+				return false;
+
+			min = (int)Math.Min(stated286, stated285);
+			max = (int)Math.Max(stated286, stated285);
+			return true;
 		}
 
 		// Reads the value of property-table field `fieldId` from a decrypted template body (the span after the

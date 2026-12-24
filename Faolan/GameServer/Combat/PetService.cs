@@ -27,6 +27,9 @@ namespace Faolan.GameServer.Combat
 	/// </remarks>
 	public sealed class PetService
 	{
+		// The types a world boss's summoning puts in the world, which no summon spell may resolve to.
+		private static readonly uint[] WorldBossEventTypes = WorldBossEvents.TemplateIds.ToArray();
+
 		private readonly WorldBroadcaster _broadcaster;
 		private readonly CarriedPetHold _carried = new CarriedPetHold();
 		private readonly NpcBroadcaster _npcs;
@@ -115,7 +118,7 @@ namespace Faolan.GameServer.Combat
 			if (zoneChange)
 			{
 				var held = new List<CarriedPet>();
-				foreach (var pet in pets.Where(p => !p.IsDead && p.Name is { Length: > 0 } && (p.DespawnAt == null || p.DespawnAt > now)))
+				foreach (var pet in pets.Where(p => p is { IsDead: false, PetReleased: false } && p.Name is { Length: > 0 } && (p.DespawnAt == null || p.DespawnAt > now)))
 					held.Add(new CarriedPet(pet.Name, pet.PetIsCombat, pet.PetPointCost, pet.DespawnAt - now));
 				_carried.Carry(owner.Handle, held, now);
 			}
@@ -167,7 +170,8 @@ namespace Faolan.GameServer.Combat
 			// Spawn the pet from its creature type (StatCore, Equipment and Morphs columns), with no world placement.
 			// Fall back to the placement path only for a world-placed creature, so a creature whose stat core has not
 			// been lifted to the type can still be summoned as a follower.
-			var npcType = await _database.GetNpcByName(petTemplate);
+			// Never a world boss or its heralds: `Mini-Pet: Black Dragon` shares the Tarantia world boss's name.
+			var npcType = await _database.GetNpcByName(petTemplate, WorldBossEventTypes);
 			var entity = npcType != null
 				? await _npcs.SpawnPetForPlayer(client, npcType)
 				: await _npcs.SpawnNpcForPlayer(client, petTemplate);
@@ -197,7 +201,8 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Summons a pet that lives for <paramref name="duration" />, or extends the one already out.
+		///     Summons a pet that lives for <paramref name="duration" />, or extends the one already out. A killed one
+		///     is only a corpse on its way out, so it does not stand in the way of a new pet.
 		/// </summary>
 		/// <remarks>
 		///     Frozen Hatred's fatality pet is the shape this serves - its in-client tooltip reads "the Frozen Hatred
@@ -213,7 +218,7 @@ namespace Faolan.GameServer.Combat
 				return;
 
 			var now = DateTimeOffset.UtcNow;
-			var existing = _simulation.World.ZoneForEntity(owner).Entities.FirstOrDefault(e => e.OwnerHandle == owner.Handle && e.Name == petTemplate && e.DespawnAt != null);
+			var existing = _simulation.World.ZoneForEntity(owner).Entities.FirstOrDefault(e => e.OwnerHandle == owner.Handle && e.Name == petTemplate && e is { DespawnAt: not null, IsDead: false, PetReleased: false });
 			if (existing != null)
 			{
 				var extended = (existing.DespawnAt!.Value > now
@@ -299,7 +304,7 @@ namespace Faolan.GameServer.Combat
 			// An all-pets command reaches every pet the owner has out; a per-pet one only the pet it names.
 			var hold = command is PetCommand.Follow or PetCommand.AllFollow or PetCommand.CeaseFire;
 			var all = command is PetCommand.AllFollow or PetCommand.AllAssist or PetCommand.AllDefend;
-			foreach (var pet in _simulation.World.ZoneForEntity(owner).Entities.Where(e => e.OwnerHandle == owner.Handle && (all || e.Handle == petHandle)))
+			foreach (var pet in _simulation.World.ZoneForEntity(owner).Entities.Where(e => e.OwnerHandle == owner.Handle && !e.PetReleased && (all || e.Handle == petHandle)))
 				pet.PetHoldFire = hold; // the world tick drops a held pet's fight on its next pass
 		}
 	}

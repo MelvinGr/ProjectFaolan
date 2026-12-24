@@ -21,6 +21,7 @@ namespace Faolan.Web.Services
 		DateTimeOffset CreationDate,
 		DateTimeOffset? LastConnection,
 		string? LastIp,
+		string? Email,
 		List<AccountChar> Characters,
 
 		// The account's GM privilege mask, or null when it is not a GM at all. This IS what goes on the wire.
@@ -57,7 +58,9 @@ namespace Faolan.Web.Services
 
 			return new AccountDetail(a.Id, a.UserName, a.Type, a.State, a.CreationDate, a.LastConnection, string.IsNullOrEmpty(a.LastIpAddress)
 				? null
-				: a.LastIpAddress, chars, a.GmLevel);
+				: a.LastIpAddress, string.IsNullOrEmpty(a.Email)
+				? null
+				: a.Email, chars, a.GmLevel);
 		}
 
 		public async Task<List<AccountRow>> ListAccountsAsync()

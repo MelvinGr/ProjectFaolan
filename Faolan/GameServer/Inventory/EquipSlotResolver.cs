@@ -99,6 +99,31 @@ namespace Faolan.GameServer.Inventory
 				.ToList();
 		}
 
+		/// <summary>
+		///     The worn slots, other than <paramref name="slot" /> itself, that must be emptied for
+		///     <paramref name="incoming" /> to be worn in <paramref name="slot" />: whatever sits in a slot the incoming item
+		///     consumes (a two-hander's off hand), and any worn item that itself consumes <paramref name="slot" /> (a
+		///     two-hander, when a one-hander goes into its off hand). <paramref name="slot" /> is not listed because
+		///     what is there swaps into the bag cell the incoming item came from.
+		/// </summary>
+		/// <remarks>
+		///     Retail moves these out rather than refusing the equip: dual-wielding in slots 6 and 8 and dragging the
+		///     two-hander "Alley Crusher" from bag 19 onto slot 6, the server's reply re-sets bag 20 (the off hand, into
+		///     the first free cell), bag 19 (the main hand, swapped) and equipped 6, in that order.
+		///     [V2: 1-10 barbarian.tshark.json frames 40650-40652]
+		/// </remarks>
+		public static IReadOnlyList<CharacterEquipmentSlot> Displaced(Item incoming, CharacterEquipmentSlot slot, IReadOnlyDictionary<CharacterEquipmentSlot, Item> worn)
+		{
+			var displaced = Occupies(incoming, slot).Where(worn.ContainsKey).ToList();
+			foreach (var (wornSlot, item) in worn)
+			{
+				if (wornSlot != slot && !displaced.Contains(wornSlot) && Occupies(item, wornSlot).Contains(slot))
+					displaced.Add(wornSlot);
+			}
+
+			return displaced;
+		}
+
 		private static IEnumerable<int> SetBits(uint mask)
 		{
 			for (var bit = 0; bit < 32; bit++)

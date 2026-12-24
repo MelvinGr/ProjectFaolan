@@ -147,6 +147,11 @@ namespace Faolan.Core.Network
 		// The cutscene goals whose setup (asset preload and client script group) has gone out this session, so each is
 		// sent once as the player first draws near.
 		HashSet<uint> QuestCutsceneSetups { get; }
+
+		// The goal scene whose exit waits for the client's cue (QuestGoalSceneCatalog), or null. Set when such a scene
+		// starts, so its ScriptMessage routes to it rather than to the create flow, and cleared when the cue arrives or
+		// the scene times out.
+		QuestGoalScene? QuestGoalScene { get; set; }
 		uint? GatheringPickupHandle { get; set; }
 
 
@@ -379,6 +384,12 @@ namespace Faolan.Core.Network
 	public sealed record QuestCutsceneRun(QuestCutscene Scene, IReadOnlyDictionary<string, uint> Actors)
 	{
 		public bool Playing => Actors.Count > 0;
+
+		/// <summary>
+		///     Whether the Play/Skip question has gone out. False only for a scene asked from a dialogue answer while its
+		///     client script is starting (<see cref="QuestCutscene.DialogueTrigger" />): no answer counts until it is asked.
+		/// </summary>
+		public bool Asked { get; init; } = true;
 	}
 
 	public sealed class NetworkClientSession : INetworkClientSession
@@ -443,6 +454,7 @@ namespace Faolan.Core.Network
 		public ActiveVistaScene? ActiveVista { get; set; }
 		public QuestCutsceneRun? QuestCutscene { get; set; }
 		public HashSet<uint> QuestCutsceneSetups { get; } = [];
+		public QuestGoalScene? QuestGoalScene { get; set; }
 
 		// The quest pickup the player is gathering, until its timer pays out. A second use of the same object while it
 		// runs is ignored, and a use of another one replaces it, so only the latest gather can pay.

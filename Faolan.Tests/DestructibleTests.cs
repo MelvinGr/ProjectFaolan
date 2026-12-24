@@ -169,6 +169,39 @@ namespace Faolan.Tests
 			Assert.False(zone.BreakableBlocksSight(new Vector3(230f, 11.3f, 222f), new Vector3(230f, 11.3f, 212f))); // past its end
 			Assert.False(zone.BreakableBlocksSight(new Vector3(215f, 11.3f, 212f), new Vector3(228f, 11.3f, 212f))); // in front of it
 		}
+
+		// A break particle on no attractor stands at the object itself, x100: the captured record of mesh 10554 (27-29
+		// barbarian, handle 0x2B9E, fr23141), from a step that stores no position.
+		[Fact]
+		public void AFreeStandingBreakParticle_PlaysAtTheObjectsOwnPosition()
+		{
+			var row = new WorldObject { SubOpcode = (uint)IirTypes.DestructibleFullUpdateIIR, PositionX = 1118.72998046875f, PositionY = 322.1006774902344f, PositionZ = 707.4297485351562f };
+			var node = new LiveWorldObject(0x2B9E, row)
+			{
+				Breakable = new DestructibleType { GeometryAssetId = 10554, Steps = [Step(DestructiblePhase.Break, 0, DynelVisualChange.StartParticleEffect, null, 3882056)] }
+			};
+
+			var change = Assert.Single(WorldObjectService.DestructibleVisuals(node, DestructiblePhase.Break));
+
+			Assert.Equal("E7F4F8F80000C87900002B9E0000000002003B3C48000000000000000047DA808046FBA423478A2B7D", Convert.ToHexString(SimpleDynelVisualChangeCodec.Build(change)));
+		}
+
+		// Every shipped kind breaks into something else, and a kind that states a respawn time has the steps to stand up with.
+		[Fact]
+		public async Task ShippedKinds_BreakIntoAnotherLook_AndRestoreWhenTimed()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var kinds = await db.DestructibleTypes.Include(t => t.Steps).ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Equal(11, kinds.Count);
+			Assert.All(kinds, k =>
+			{
+				Assert.Contains(k.Steps, s => s.Phase == DestructiblePhase.Break);
+				Assert.DoesNotContain(k.Steps, s => s.Phase == DestructiblePhase.Break && s.Kind == (uint)DynelVisualChange.ChangeMesh && s.Word0 == k.GeometryAssetId);
+				Assert.Equal(k.RespawnSeconds != null, k.Steps.Any(s => s.Phase == DestructiblePhase.Restore));
+			});
+		}
+
 		// The Pict Hut's harvested steps, as shipped (mesh 221312).
 		private static DestructibleType Hut() => new()
 		{

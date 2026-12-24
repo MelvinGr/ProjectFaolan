@@ -89,6 +89,53 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		// "Acolyte's Longsword" (64, OccupySlots 256) dragged onto the main hand while "Poacher's Gaff" (320) is in the
+		// off hand: the gaff has to leave. The main hand itself is a swap, not a displacement.
+		public void ATwoHanderPushesOutTheOffHandOfItsSet()
+		{
+			var longsword = Template(64, 6, 256);
+			var gaff = Template(320, 6);
+
+			Assert.Equal([CharacterEquipmentSlot.OffHandWeapon],
+				EquipSlotResolver.Displaced(longsword, CharacterEquipmentSlot.MainWeapon, new Dictionary<CharacterEquipmentSlot, Item>
+				{
+					[CharacterEquipmentSlot.MainWeapon] = gaff,
+					[CharacterEquipmentSlot.OffHandWeapon] = gaff,
+					[CharacterEquipmentSlot.RangedWeapon] = gaff,
+					[CharacterEquipmentSlot.Ammo] = gaff
+				}));
+
+			// Set 2 is its own pair of hands.
+			Assert.Equal([CharacterEquipmentSlot.Ammo],
+				EquipSlotResolver.Displaced(longsword, CharacterEquipmentSlot.RangedWeapon, new Dictionary<CharacterEquipmentSlot, Item>
+				{
+					[CharacterEquipmentSlot.OffHandWeapon] = gaff,
+					[CharacterEquipmentSlot.Ammo] = gaff
+				}));
+		}
+
+		[Fact]
+		// The other direction: a one-hander into the off hand of a worn two-hander pushes the two-hander out.
+		public void AnOffHandItemPushesOutAWornTwoHander()
+		{
+			var longsword = Template(64, 6, 256);
+			var gaff = Template(320, 6);
+
+			Assert.Equal([CharacterEquipmentSlot.MainWeapon],
+				EquipSlotResolver.Displaced(gaff, CharacterEquipmentSlot.OffHandWeapon, new Dictionary<CharacterEquipmentSlot, Item>
+				{
+					[CharacterEquipmentSlot.MainWeapon] = longsword
+				}));
+
+			// A two-hander in set 2 is not in set 1's way, and one-handers never displace each other.
+			Assert.Empty(EquipSlotResolver.Displaced(gaff, CharacterEquipmentSlot.OffHandWeapon, new Dictionary<CharacterEquipmentSlot, Item>
+			{
+				[CharacterEquipmentSlot.RangedWeapon] = longsword,
+				[CharacterEquipmentSlot.MainWeapon] = gaff
+			}));
+		}
+
+		[Fact]
 		// "Prison key", "Boar Pelt", "Crate of Steel" and 1,046 more: Placement 0. Not equippable is a statement the
 		// template makes, and it is the single most common answer in the catalogue.
 		public void PlacementZeroIsNotEquippable()

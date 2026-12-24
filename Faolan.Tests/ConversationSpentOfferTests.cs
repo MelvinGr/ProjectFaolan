@@ -163,6 +163,40 @@ namespace Faolan.Tests
 			Assert.Empty(ConversationService.SpentOffers(Greeting, [QuestOption, TellMeOption, 0], Sassan, new HashSet<uint> { 10238 }));
 		}
 
+		// Retail serves Sassan's greeting line without 14510 once his quest is completed, so the completed offer goes.
+		[Fact]
+		public void ACompletedOffer_GoesWhereRetailServedTheLineWithoutIt()
+		{
+			var held = new HashSet<uint> { SassansHut };
+			var spent = ConversationService.SpentOffers(Greeting, [QuestOption, TellMeOption, 0], Sassan, held, held,
+				"50002:23584,50001:14510,50001:14517,50001:0", ["50002:23584,50001:14510,50001:14517,50001:0", "50002:23584,50001:14517,50001:0"]);
+
+			Assert.Equal([QuestOption], spent);
+		}
+
+		// Sancha's "Find the Missing Girl" path is on her greeting again once 13034 is completed: no captured screen with
+		// that line goes without it, so it stays. While the quest is active it goes regardless.
+		[Fact]
+		public void ACompletedOffer_StaysWhereRetailNeverDroppedIt_ButAnActiveOneGoes()
+		{
+			var held = new HashSet<uint> { SassansHut };
+			string[] keys = ["50002:23584,50001:14510,50001:14517,50001:0"];
+
+			Assert.Empty(ConversationService.SpentOffers(Greeting, [QuestOption, TellMeOption, 0], Sassan, held, held, keys[0], keys));
+			Assert.Equal([QuestOption], ConversationService.SpentOffers(Greeting, [QuestOption, TellMeOption, 0], Sassan, held, new HashSet<uint>(), keys[0], keys));
+		}
+
+		// A same-line screen that offers another option in the offer's place is the line at another quest state, not the
+		// line with the offer dropped: Sancha's 16898 carries 10373, 10382 or 10472 beside 10370 by state.
+		[Fact]
+		public void ACompletedOffer_StaysWhereTheSameLineOnlySwapsItForAnotherOption()
+		{
+			var held = new HashSet<uint> { SassansHut };
+			string[] keys = ["50002:23584,50001:14510,50001:14517,50001:0", "50002:23584,50001:99999,50001:14517,50001:0"];
+
+			Assert.Empty(ConversationService.SpentOffers(Greeting, [QuestOption, TellMeOption, 0], Sassan, held, held, keys[0], keys));
+		}
+
 		// A branch that grants a held quest and another that is not held still has something to give.
 		[Fact]
 		public void ABranchThatStillGrantsSomething_IsKept()
@@ -188,8 +222,8 @@ namespace Faolan.Tests
 			Assert.Empty(ConversationService.SpentOffers(1, [7, 0], graph, new HashSet<uint> { 100 }));
 		}
 
-		// An offer is left off when its quest is more than three levels above the player (QuestOfferBand.Above).
-		// Idogbe's level 7 and 8 quests are both offered to a level 5 player.
+		// An offer is left off when its quest is more than eight levels above the player (QuestOfferBand.Above). Idogbe's
+		// screen, with its two offers' quests put at levels 18 and 17: both are offered to a level 10 player.
 		[Fact]
 		public void AnOfferPastTheOfferBand_IsLeftOff()
 		{
@@ -202,12 +236,12 @@ namespace Faolan.Tests
 				[4] = [Edge(0, 5)],
 				[5] = []
 			};
-			var levels = new Dictionary<uint, uint> { [14792] = 8, [14795] = 7 };
+			var levels = new Dictionary<uint, uint> { [14792] = 18, [14795] = 17 };
 			uint[] offered = [blockade, thoughtful, tellMe, 0];
 
-			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, levels, 5));
-			Assert.Equal(new HashSet<uint> { blockade }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 4));
-			Assert.Equal(new HashSet<uint> { blockade, thoughtful }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 3));
+			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, levels, 10));
+			Assert.Equal(new HashSet<uint> { blockade }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 9));
+			Assert.Equal(new HashSet<uint> { blockade, thoughtful }, ConversationService.OffersAboveLevel(1, offered, graph, levels, 8));
 			Assert.Empty(ConversationService.OffersAboveLevel(1, offered, graph, new Dictionary<uint, uint>(), 1)); // unknown level never hides
 		}
 
@@ -226,6 +260,34 @@ namespace Faolan.Tests
 			Assert.Equal<uint>([100], ConversationService.OptionGrants(graph, 7));
 			Assert.Equal<uint>([200], ConversationService.OptionGrants(graph, 5));
 			Assert.Empty(ConversationService.OptionGrants(graph, 4));
+		}
+
+		// Sancha past The House of Lust (14022): every greeting of hers carries "Tell me of yourself." (10370), which
+		// grants nothing, in every captured state (a level 1-10 barbarian capture frame 38455, a level 10-13 one frame
+		// 75284). It is not state-bound lore, so her offer greeting is still served, its spent Time to Pay offer trimmed.
+		[Fact]
+		public void AnOptionOnEveryStatesGreeting_DoesNotDisqualifyTheAnyStateGreeting()
+		{
+			const uint TimeToPayOffer = 14702, TellMeOfYourself = 10370, TurnIn = 14707, Bloodlust = 14012;
+			var ungated = new ConversationEntry { NodeId = 1, Node = new ConversationNode { Id = 1, ContentKey = "50002:16900,50001:14702,50001:10370,50001:0" } };
+			var houseOfLust = new ConversationEntry { NodeId = 2, ConditionQuestId = 14022, ConditionQuestState = QuestState.Active,
+				Node = new ConversationNode { Id = 2, ContentKey = "50002:16901,50001:14707,50001:10370,50001:0" } };
+			ConversationEdge[] graph =
+			[
+				EdgeFrom(1, TimeToPayOffer, 3), EdgeFrom(3, 1, 4, Bloodlust),
+				EdgeFrom(1, TellMeOfYourself, 5),
+				EdgeFrom(2, TurnIn, 6)
+			];
+			var defs = new Dictionary<uint, QuestDefinition> { [Bloodlust] = new() { QuestId = Bloodlust, ChainHeadQuestId = Bloodlust } };
+			ConversationEntry[] eligible = [ungated, houseOfLust];
+
+			HashSet<uint> everyState = [TellMeOfYourself];
+			Assert.Equal(everyState, ConversationService.OnEveryState(eligible));
+			Assert.Same(ungated, ConversationService.AnyStateGreeting(eligible, graph, new HashSet<uint> { Bloodlust, 14022 }, defs, new Dictionary<uint, uint>(), 7));
+
+			// One captured state cannot show an option is independent of it: the lore option disqualifies as before.
+			Assert.Empty(ConversationService.OnEveryState([ungated]));
+			Assert.Null(ConversationService.AnyStateGreeting([ungated], graph, new HashSet<uint> { Bloodlust }, defs, new Dictionary<uint, uint>(), 7));
 		}
 
 		private static ConversationEdge EdgeFrom(uint from, uint option, uint to, uint? grant = null)

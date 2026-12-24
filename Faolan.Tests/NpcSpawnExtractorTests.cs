@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Faolan.Core.Extensions;
+using Faolan.Core.Progression;
 using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Protobuf;
 using Faolan.Importer.Captures;
 using Faolan.Importer.Extractors;
+using Faolan.Importer.Modules;
 using Faolan.Tests.Support;
 using Xunit;
 
@@ -101,10 +104,38 @@ namespace Faolan.Tests
 		{
 			var capture = new NamedCapture("pet", [MapChange(4020), Spawn(0x000041A8, 933.9f, 158.9f, 717.6f, "Ravager of Jhil", 18463, 0x013189AE), Spawn(0x000041A9, 940f, 158.9f, 717.6f, "Skeggi", 9000)]);
 
-			var (spawns, _, types) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), new HashSet<uint>());
+			var (spawns, _, types) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), (_, _, _, _) => false);
 
 			Assert.Equal("Skeggi", Assert.Single(spawns).Name);
 			Assert.DoesNotContain(types, t => t.TemplateId == 18463);
+		}
+
+		// A creature a script spawns at a fixed point is not a placement there, though its type stands elsewhere. The
+		// volcano's Mercenary victim of the second group appears on its point, while the camp's own Mercenary of Acheron
+		// stands 0.67 units off it (631.054, 288.044, 476.555) and is a real placement, as is any other creature there.
+		[Fact]
+		public void BurstTruthSpawns_DropsAScriptedSpawnPoint_AndKeepsTheType()
+		{
+			var point = NpcsModule.ScriptedSpawnPoints.Single(p => p.Position.X == 630.771f);
+			var capture = new NamedCapture("eruption", [MapChange(point.MapId),
+				Spawn(0x000041A8, point.Position.X, point.Position.Y + 0.0001f, point.Position.Z, "Mercenary of Acheron", point.TemplateId),
+				Spawn(0x000041A9, 631.054f, 288.044f, 476.555f, "Mercenary of Acheron", point.TemplateId),
+				Spawn(0x000041AA, point.Position.X, point.Position.Y, point.Position.Z + 0.01f, "Skeggi", 9000)]);
+
+			var (spawns, _, types) = NpcImportOps.BuildBurstTruthSpawns([capture], new HashSet<string>(), new HashSet<uint>(), (_, _, _, _) => false, NpcsModule.ScriptedSpawnPoints);
+
+			Assert.Equal([0x000041A9u, 0x000041AAu], spawns.Select(s => s.Handle).Order());
+			Assert.Contains(types, t => t.Handle == 0x000041A8);
+		}
+
+		// Every victim of the eruption is a scripted spawn point, so the import leaves none of them standing.
+		[Fact]
+		public void ScriptedSpawnPoints_CoverEveryEruptionVictim()
+		{
+			var victims = VolcanoEruption.Victims.SelectMany(g => g.Victims).ToList();
+
+			Assert.Equal(victims.Count, NpcsModule.ScriptedSpawnPoints.Count);
+			Assert.All(victims, v => Assert.Contains(new ScriptedSpawnPoint(VolcanoEruption.MapId, v.NpcTemplateId, v.Position), NpcsModule.ScriptedSpawnPoints));
 		}
 
 		// A real PlayfieldFIIR, built by the codec: PlayfieldFCodec.Parse reads the record to its last byte, so a

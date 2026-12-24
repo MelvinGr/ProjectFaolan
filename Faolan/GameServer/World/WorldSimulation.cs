@@ -293,9 +293,6 @@ namespace Faolan.GameServer.World
 				// Cache the worn-gear natural mana/stamina regen added onto the base regen tick.
 				NaturalManaRegen = (uint)Math.Max(0, statBonuses?.GetValueOrDefault(CharacterStatId.NaturalManaRegen) ?? 0),
 				NaturalStaminaRegen = (uint)Math.Max(0, statBonuses?.GetValueOrDefault(CharacterStatId.NaturalStaminaRegen) ?? 0),
-				// Seed the live drawn weapon set from the persisted value so a mid-session swap starts from the set the
-				// character last had out; the statBonuses above were aggregated for that same set.
-				ActiveWeaponSet = character.ActiveWeaponSet,
 				// Keep the gear bonuses themselves, not just their sum into the fields above: they are the baseline a
 				// buff's stat delta is added to, and removed from, by BuffStatEffects.
 				GearBonuses = statBonuses ?? new Dictionary<CharacterStatId, int>(),
@@ -604,6 +601,7 @@ namespace Faolan.GameServer.World
 				// same setter StatUpdateIIR's apply uses (entity+0x10c vtable +0xc), so this is retail's own channel for
 				// moving the bars without a full stat block.
 				await _output.SendRegen(client, entity.Handle, (int)(vitals.Health - beforeH) * 100, (int)(vitals.Mana - beforeM) * 100, (int)(vitals.Stamina - beforeS) * 100);
+				await _output.RelayFullHealthToViewers(client, vitals, beforeH);
 				// Then the authoritative 0x96B8DC59 block, which is the in-client-verified channel and what actually
 				// makes regen visible. The delta alone does not: regen stops ticking in-client even though the packet is
 				// byte-identical in shape to all 1,502 captured retail RegenIIRs (len 29, env 0, class 0xC350, three
@@ -636,9 +634,11 @@ namespace Faolan.GameServer.World
 				if (gains is { Health: 0, Stamina: 0, Mana: 0 } && energyGain == 0)
 					continue;
 
+				var healthBefore = vitals.Health;
 				vitals.Regenerate(gains.Health, gains.Stamina, gains.Mana);
 				session.Energy += energyGain;
 				await _output.SendRestTick(pair.Key, entity.Handle, gains, vitals, energyGain, session.Energy);
+				await _output.RelayFullHealthToViewers(pair.Key, vitals, healthBefore);
 				await _output.PushVitals(pair.Key, vitals);
 			}
 		}
@@ -789,7 +789,7 @@ namespace Faolan.GameServer.World
 							// Gated by NpcAutoAttackEnabled; the swing plays the decoded attack-animation ack (see
 							// ApplyNpcAttack).
 							if (NpcAutoAttackEnabled)
-								await _npcCombat.ApplyNpcAttack(effect.Entity, effect.Target!);
+								await StrikeTarget(effect, _npcCombat.ApplyNpcAttack);
 							break;
 						}
 
@@ -805,28 +805,58 @@ namespace Faolan.GameServer.World
 						case WorldTickEffectType.NpcCast:
 						{
 							if (NpcAutoAttackEnabled)
-								await _npcCombat.ApplyNpcCast(effect.Entity, effect.Target!);
+								await StrikeTarget(effect, _npcCombat.ApplyNpcCast);
 							break;
 						}
 
 						case WorldTickEffectType.NpcCastAttackBegin:
 						{
 							if (NpcAutoAttackEnabled)
-								await _npcCombat.BeginCastAttack(effect.Entity, effect.Target!);
+								await _npcCombat.BeginCastAttack(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
 							break;
 						}
 
 						case WorldTickEffectType.NpcCastAttackComplete:
 						{
 							if (NpcAutoAttackEnabled)
-								await _npcCombat.CompleteCastAttack(effect.Entity, effect.Target!);
+								await _npcCombat.CompleteCastAttack(effect.Entity, effect.Target!, CastVictimsInReach(effect.Entity));
+							break;
+						}
+
+						case WorldTickEffectType.NpcInstantCast:
+						{
+							// Taken off the queue either way, so a player's cast is never sent as another's.
+							var instant = effect.Entity.InstantCasts.Dequeue();
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.CastAtOnce(effect.Entity, effect.Target!, instant, NearbyPlayers(effect.Entity));
+							break;
+						}
+
+						case WorldTickEffectType.NpcExecutionStrike:
+						{
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.StrikeExecution(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
+							break;
+						}
+
+						case WorldTickEffectType.NpcExecutionLapsed:
+						{
+							// Not gated on NpcAutoAttackEnabled: the mark went out, and only its end takes it off.
+							await NpcCombatService.LapseExecution(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
+							break;
+						}
+
+						case WorldTickEffectType.NpcAuraPulse:
+						{
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.PulseAura(effect.Entity, CastVictimsInReach(effect.Entity));
 							break;
 						}
 
 						case WorldTickEffectType.NpcCastAttackAbort:
 						{
 							// Not gated on NpcAutoAttackEnabled: a begin already went out, and only the abort closes it.
-							await _npcCombat.AbortCastAttack(effect.Entity, effect.Target!);
+							await _npcCombat.AbortCastAttack(effect.Entity, effect.Target!, NearbyPlayers(effect.Entity));
 							break;
 						}
 
@@ -834,6 +864,22 @@ namespace Faolan.GameServer.World
 						{
 							if (NpcAutoAttackEnabled)
 								await _output.SummonMinions(effect.Entity, effect.Target!);
+							break;
+						}
+
+						case WorldTickEffectType.NpcIdleSteps:
+						{
+							// Not gated on NpcAutoAttackEnabled: it is out of combat, and only its end closes a begun cast.
+							while (effect.Entity.IdleSteps.TryDequeue(out var idleStep))
+								await NpcCombatService.SendIdleStep(effect.Entity, idleStep, NearbyPlayers(effect.Entity));
+							break;
+						}
+
+						case WorldTickEffectType.BossScriptSteps:
+						{
+							// Not gated on NpcAutoAttackEnabled: a reset or a death must still be carried out.
+							while (effect.Entity.BossSteps.TryDequeue(out var step))
+								await _output.RunBossStep(effect.Entity, step);
 							break;
 						}
 
@@ -872,12 +918,20 @@ namespace Faolan.GameServer.World
 							{
 								await _output.BroadcastNpcCombatMode(effect.Entity, effect.Type == WorldTickEffectType.NpcEnterCombat);
 								// On engage, also push the aggro so the threat is visible; on disengage, release it.
-								if (effect is { Type: WorldTickEffectType.NpcEnterCombat, Target: not null })
+								if (effect is { Type: WorldTickEffectType.NpcEnterCombat, Target.IsPlayer: true })
 									await _output.BroadcastNpcAggro(effect.Entity, effect.Target);
 								else if (effect is { Type: WorldTickEffectType.NpcExitCombat, Target: not null })
 									await _output.ReleaseNpcAggro(effect.Entity, effect.Target);
 							}
 
+							break;
+						}
+
+						case WorldTickEffectType.NpcHatesPlayer:
+						{
+							// It joined a fight already under way, so there is no weapon to draw and no lock to change.
+							if (NpcAutoAttackEnabled)
+								await _output.SendNpcHate(effect.Entity, effect.Target!);
 							break;
 						}
 
@@ -891,7 +945,7 @@ namespace Faolan.GameServer.World
 
 						case WorldTickEffectType.NpcAggroReleased:
 						{
-							// The NPC died engaged: release its aggro on the player, so the client leaves combat.
+							// The NPC is done with this player: release its aggro, so the client leaves combat.
 							if (NpcAutoAttackEnabled)
 								await _output.ReleaseNpcAggro(effect.Entity, effect.Target!);
 							break;
@@ -1020,6 +1074,13 @@ namespace Faolan.GameServer.World
 				await _playerDeaths.DiscoverNearbyRespawnPoints(zone);
 				await TickAreaBanners(zone);
 
+				if (zone.WorldBoss is { } worldBoss)
+					while (worldBoss.Steps.TryDequeue(out var step))
+						await _output.RunWorldBossStep(zone, worldBoss, step);
+
+				foreach (var (spawn, boss) in zone.DeathSpawns.Advance(dt))
+					await _output.SpawnDueDeathSpawn(zone, spawn, boss);
+
 				if (clocks.Regen.Advance(dt, out var regenElapsed))
 					await RegenerateConnectedPlayers(zone, regenElapsed);
 
@@ -1139,6 +1200,34 @@ namespace Faolan.GameServer.World
 			public TickAccumulator InterestSweep { get; } = new TickAccumulator(InterestSweepIntervalSeconds);
 			public TickAccumulator AmbientMaintain { get; } = new TickAccumulator(AmbientMaintainIntervalSeconds);
 			public TickMetrics Metrics { get; } = new TickMetrics(1.0 / BaseTickSeconds);
+		}
+
+		/// <summary>
+		///     Whom a landing cast may strike: the players near the caster and their pets. For a map's world boss it is the
+		///     players and the performers of the ritual that brought it in (<see cref="WorldEntity.RitualFor" />), whose
+		///     captured casts touch no pet. <see cref="NpcCombatService.Victims" /> picks from these.
+		/// </summary>
+		private List<WorldEntity> CastVictimsInReach(WorldEntity caster)
+		{
+			var zone = World.ZoneForEntity(caster);
+			var players = NearbyPlayers(caster);
+			return zone.WorldBoss?.Boss == caster.Handle
+				? players.Concat(zone.Entities.Where(e => e.RitualFor == caster.Handle)).ToList()
+				: players.Concat(zone.Entities.Where(e => e.IsCombatPet)).ToList();
+		}
+
+		/// <summary>A creature's swing or single cast: on a player as given, on a pet as a plain swing every viewer sees.</summary>
+		private Task StrikeTarget(WorldTickEffect effect, Func<WorldEntity, WorldEntity, Task> onPlayer)
+		{
+			return effect.Target!.IsPlayer
+				? onPlayer(effect.Entity, effect.Target)
+				: _npcCombat.ApplyNpcAttackOnPet(effect.Entity, effect.Target, NearbyPlayers(effect.Entity));
+		}
+
+		/// <summary>The players within <see cref="PlayerInterestRange" /> of an entity: who may be shown what it does.</summary>
+		private List<WorldEntity> NearbyPlayers(WorldEntity entity)
+		{
+			return World.ZoneForEntity(entity).PlayersInRange(entity.Position, PlayerInterestRange).ToList();
 		}
 	}
 }

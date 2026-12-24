@@ -133,17 +133,28 @@ namespace Faolan.GameServer.World
 			// The map's scripted encounters, keyed by lure type - one query per zone load rather than per placement.
 			var encounters = (await _npcs.GetNpcEncounters(mapId)).ToDictionary(e => e.LureNpcTemplateId);
 
-			// The map's trigger-spawned types: a quest ambusher, an encounter boss and a creature's summoned minion (the
-			// Flesheater's Lesser Feeders) alike. None stands in the world - they appear when a goal advances, a lure
-			// swaps or their summoner engages - so a captured placement of one is a harvest of the trigger firing, and
-			// it is skipped below. The importer already excludes ambushers and bosses from the burst-truth set, so for
-			// those this is the second net, for a database built before that rule; for a summoned minion, which the
-			// importer cannot tell from a placed creature, it is the only one.
-			var triggerSpawned = (await _npcs.GetNpcAmbushes(mapId)).Select(a => a.NpcTemplateId)
-				.Concat(encounters.Values.Select(e => e.BossNpcTemplateId))
+			// The map's trigger-spawned creatures: an ambusher, an encounter boss and a creature's summoned minion (the
+			// Flesheater's Lesser Feeders) alike. None stands in the world - they appear when a goal advances, an object
+			// opens, a lure swaps or their summoner engages - so a captured placement of one is a harvest of the trigger
+			// firing, and it is skipped below. The importer already excludes ambushers and bosses from the burst-truth
+			// set, so for those this is the second net, for a database built before that rule; for a summoned minion,
+			// which the importer cannot tell from a placed creature, it is the only one. An ambush on a fixed spot claims
+			// only the placements on that spot (`NpcAmbush.Covers`): its type can stand elsewhere in its own right, as
+			// Tapah does in the Acheronian Ruins.
+			var ambushes = await _npcs.GetNpcAmbushes(mapId);
+			var triggerSpawned = encounters.Values.Select(e => e.BossNpcTemplateId)
 				.Concat(CreatureKits.SummonedTemplateIds)
+				.Concat(WorldBossEvents.TemplateIds)
 				.ToHashSet();
 			var zone = _sim.World.ZoneFor(mapId, instanceId);
+			// Each copy of a world boss's map gets its own run: on the world's calendar, or idle until `.worldboss start`.
+			if (WorldBossEvents.ForMap(mapId) is { } worldBoss)
+				zone.WorldBoss ??= _sim.World.WorldBossCalendar is { } calendar
+					? new WorldBossRun(worldBoss, calendar, Random.Shared.NextDouble)
+					: new WorldBossRun(worldBoss);
+			// Whether a kill here is for good (the Tortage beach): every placement then fades after death instead of
+			// reviving, and the ambient pools are filled once and not replenished.
+			var staysDead = (await _world.GetMap(mapId))?.NpcsStayDead == true;
 
 			// The map's RDB spawn areas, so each NPC carries its area label ready for the live .togglenpcgroup toggle.
 			// Computed at load - a cheap query stored as a string - so the toggle is instant and also catches NPCs that
@@ -201,7 +212,7 @@ namespace Faolan.GameServer.World
 			{
 				// This type only exists inside a triggered spawn, so a row for it is not a creature standing in the
 				// world.
-				if (triggerSpawned.Contains(npc.NpcTemplateId))
+				if (triggerSpawned.Contains(npc.NpcTemplateId) || ambushes.Any(a => a.Covers(mapId, npc.NpcTemplateId, npc.PositionX, npc.PositionZ)))
 					continue;
 
 				var npcName = npc.NpcTemplate.Name;
@@ -242,13 +253,15 @@ namespace Faolan.GameServer.World
 				if (npc.ShowWhileQuestId is { } stagedFor)
 					entity.GateQuestIds = [stagedFor];
 				entity.ShowFromQuestId = npc.ShowFromQuestId;
+				// And a scene's actor that its goal brings out (Glath-Gorleg from Kira's Crypt).
+				entity.ShowFromGoalId = QuestCutsceneCatalog.RevealingGoal(mapId, npc.NpcTemplateId, npc.Position, QuestCutsceneService.ActorMatchRadius);
 
 				// And, separately, whether it stays dead. A story kill target must not respawn: killing Scavenger Tuut
 				// for Casilda's quest completes the goal and he should stay dead, retail solo-instancing him, so he
 				// despawns after death instead of reviving, while his loot bag - the quest key - is a separate entity
 				// and still drops. This is not implied by the visibility gate: a quest-only target on a repeatable
 				// quest is gated and must come back.
-				if (_storyKillTargets.Contains(npc.NpcTemplateId))
+				if (staysDead || _storyKillTargets.Contains(npc.NpcTemplateId))
 					entity.Route.NoRespawn = true;
 
 				// Attach this NPC's captured route, linked by exact spawn position, replaying the captured MoveTask
@@ -449,7 +462,7 @@ namespace Faolan.GameServer.World
 
 			BindFormationFollowers(zone, followers);
 
-			await _ambient.LoadAsync(mapId, instanceId, zone);
+			await _ambient.LoadAsync(mapId, instanceId, zone, staysDead);
 
 			_logger.LogInformation("World: loaded {Count} NPC(s) into map {Map} instance 0x{Instance:X8} ({Raw} DB rows, no runtime dedup) in {Ms} ms.", zone.Count, mapId, instanceId, npcs.Length, clock.ElapsedMilliseconds);
 			if (unpaced > 0)
@@ -483,6 +496,7 @@ namespace Faolan.GameServer.World
 
 			var zone = _sim.World.ZoneFor(mapId, instanceId);
 			var breakables = await _world.GetDestructibleTypes();
+			var ambushes = (await _npcs.GetNpcAmbushes(mapId)).Where(a => a.TriggerWorldObjectId != null).ToLookup(a => a.TriggerWorldObjectId!.Value);
 			zone.WorldObjects =
 			[
 				.. (await _world.GetWorldObjects(mapId)).Select(row =>
@@ -493,7 +507,8 @@ namespace Faolan.GameServer.World
 						: null;
 					var obj = new LiveWorldObject(zone.AllocateHandle(), row)
 					{
-						Breakable = breakable
+						Breakable = breakable,
+						Ambushes = [.. ambushes[row.Id]]
 					};
 
 					// A harvest node starts full on every zone load. Retail's nodes are shared across the whole

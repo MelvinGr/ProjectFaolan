@@ -17,6 +17,14 @@ namespace Faolan.Web.Components.Pages
 		[CascadingParameter]
 		private Task<AuthenticationState>? AuthState { get; set; }
 
+		/// <summary>The outcome of the last password change (<c>/auth/password</c>).</summary>
+		[SupplyParameterFromQuery(Name = "pw")]
+		public string? Pw { get; set; }
+
+		/// <summary>The outcome of the last email change (<c>/auth/email</c>).</summary>
+		[SupplyParameterFromQuery(Name = "mail")]
+		public string? Mail { get; set; }
+
 		protected override async Task OnInitializedAsync()
 		{
 			// An account-only page: bounce to login when signed out. Routes uses a plain RouteView, so there is no

@@ -26,6 +26,9 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		private const int PosXOffset = 20;
 		private const int PosStride = 5;
 
+		/// <summary>Where the rotation's first fixed32 lives: past the position, behind <c>[0x12][quat len][0x0D]</c>. Same stride.</summary>
+		private const int RotXOffset = 37;
+
 		/// <summary>
 		///     Overwrites the transform's playfield-instance varint in the record - the [u32 iirType][record] form the codec
 		///     builds - in place. Returns false, leaving the record untouched, if the value is outside the 4-byte varint
@@ -66,6 +69,19 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			record.WriteF32Le(PosXOffset, position.X);
 			record.WriteF32Le(PosXOffset + PosStride, position.Y);
 			record.WriteF32Le(PosXOffset + 2 * PosStride, position.Z);
+		}
+
+		/// <summary>Overwrites the transform's rotation with the entity's live one, in place. A no-op on a record too short to hold one.</summary>
+		/// <remarks>A zero is written without its sign, as retail's spawns of a turned creature state it.</remarks>
+		public static void WriteRotation(byte[] record, Quaternion rotation)
+		{
+			if (record == null || record.Length < RotXOffset + 3 * PosStride + 4)
+				return;
+
+			record.WriteF32Le(RotXOffset, rotation.X + 0f);
+			record.WriteF32Le(RotXOffset + PosStride, rotation.Y + 0f);
+			record.WriteF32Le(RotXOffset + 2 * PosStride, rotation.Z + 0f);
+			record.WriteF32Le(RotXOffset + 3 * PosStride, rotation.W + 0f);
 		}
 
 		/// <summary>

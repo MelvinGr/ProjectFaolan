@@ -65,6 +65,12 @@ namespace Faolan.GameServer.World
 			if (index < 0 || index >= bag.LootItems.Count || bag.LootItems[index] == 0)
 				return null;
 
+			if (bag.GroupLoot is { } group && !group.CanTake(player.Handle, index))
+			{
+				_logger.LogInformation("Loot: {Player} may not take slot {Index} of bag 0x{Handle:X8} - the group's rules hold it.", player.Name, index, bagHandle);
+				return null;
+			}
+
 			var item = bag.LootItems[index];
 			bag.LootItems[index] = 0; // looted-slot sentinel: survivors keep their stable position for the next drag
 			_logger.LogInformation("Loot: {Player} loots item #{Index} (0x{Item:X}) from bag 0x{Handle:X8} ({Left} left).", player.Name, index, item, bagHandle, bag.LootItems.Count(i => i != 0));
@@ -82,12 +88,22 @@ namespace Faolan.GameServer.World
 			if (player == null || !_sim.World.ZoneForEntity(player).TryGet(bagHandle, out var bag) || !bag.IsLootable || bag.LootItems.All(i => i == 0))
 				return [];
 
-			// Take the still-present items, skipping already-drag-looted slots.
-			var taken = bag.LootItems.Select((item, position) => (Position: position, Item: item)).Where(e => e.Item != 0).ToArray();
+			// Take the still-present items, skipping already-drag-looted slots and, in a group's bag, the slots its rules
+			// hold for a roll or for someone else: retail's loot-all on a need/greed bag takes only the free slots.
+			var taken = bag.LootItems.Select((item, position) => (Position: position, Item: item))
+				.Where(e => e.Item != 0 && (bag.GroupLoot?.CanTake(player.Handle, e.Position) ?? true))
+				.ToArray();
 			foreach (var (position, _) in taken)
 				bag.LootItems[position] = 0;
 			_logger.LogInformation("Loot: {Player} loots {Count} item(s) from bag 0x{Handle:X8}.", player.Name, taken.Length, bagHandle);
 			return taken;
+		}
+
+		/// <summary>Whether the bag is a group's (GroupLootService): several members share its window.</summary>
+		public bool IsGroupBag(INetworkClient client, uint bagHandle)
+		{
+			var player = _sim.PlayerWorldEntity(client);
+			return player != null && _sim.World.ZoneForEntity(player).TryGet(bagHandle, out var bag) && bag.GroupLoot != null;
 		}
 
 		/// <summary>The quest-typed items still in the bag, each with its display position in the loot window.</summary>

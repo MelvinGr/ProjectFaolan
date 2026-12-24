@@ -69,6 +69,18 @@ namespace Faolan.Core.Database.Tables
 		// they behave as "not imported" for every class either way and the flag costs nothing if the inference is wrong.
 		public bool ClassSpecific { get; set; }
 
+		/// <summary>
+		///     Whether a creature killed on this map stays dead for the life of the zone copy: a placed spawn does not
+		///     respawn and an ambient pool is filled once and never topped up.
+		/// </summary>
+		/// <remarks>
+		///     Set on Tortage Island (4010), the solo beach playfield. Across seven retail captures, about 246 kills there
+		///     were never followed by a new entity at the dead one's spot (the same scan finds City of Tortage's pirates
+		///     returning at 0.0 u); a kill there is progress through the opening, not a farm. Every other map keeps the
+		///     default respawn.
+		/// </remarks>
+		public bool NpcsStayDead { get; set; }
+
 		[MaxLength(128)]
 		public string Name { get; set; } = null!;
 
@@ -77,13 +89,13 @@ namespace Faolan.Core.Database.Tables
 		// element that box carries. Empty = the door teleports straight through, which is what half the captured doors
 		// do.
 		//
-		// It is scoped to the destination map rather than to the door, because that is what the corpus groups by:
-		// the 17 harvested door walk-throughs split cleanly by destination with no door disagreeing with another door
-		// to the same map (both doors into Tarantia Noble District confirm and carry the same key; both directions of
-		// the Spider Caverns / Old Tarantia / King Conan's Castle lines confirm inbound only). The key is a
-		// destination-map-name-string key, which is the same statement from the other side. What the corpus cannot
-		// rule out is a map that confirms from one door and not another - none is observed, and per-door storage would
-		// have cost a column on 141 doors to express it.
+		// It is scoped to the destination map: the key is the map's name string, and every box into one map carries the
+		// same one (both doors into Tarantia Noble District). Whether a given trip shows the box is not settled by the
+		// map or by the door: the same door raises it on some walk-throughs and not on others, within one session (Old
+		// Tarantia to Tarantia Common District, 2 of 8 by one level-80 character; the City of Tortage door to White Sands
+		// Isle, both ways by one level-1 character; the Conarch Village and Spider Caverns doors into Conall's Valley,
+		// boxless at level 80 and boxed at level 35). What decides it is not in the captures, so a map any capture boxed
+		// into confirms on every trip, and a map no capture boxed into (City of Tortage, Old Tarantia) never does.
 		//
 		// The box's other two fields are re-derivable and so are not columns: its `id` is this map's Id and its
 		// category is always 520, the client's map-name category. 520 is plaintext, so the client never decrypts with
@@ -137,7 +149,7 @@ namespace Faolan.Core.Database.Tables
 		// Left in place because it is what the map-change path sends and changing it is a live wire change; 529 of the
 		// 530 rows carry the default 3 (Old Tarantia is 0), so it is effectively still a constant.
 		public uint PlayfieldBlobLastWord { get; set; } = 3; // the scene blob's last word - see the warning above
-		public uint PlayfieldFieldC { get; set; } = 7; // the word before the flags (7 on most maps, 0 on 1010/2010/2040/5007, 6 on 11040)
+		public uint PlayfieldFieldC { get; set; } = 7; // the PvP ruleset id (RDB 1000510) PlayfieldFIIR sends: 7 no-PvP, 0 open ground, 6 siege; from rdb-playfield-pvp
 		public uint PlayfieldFlags { get; set; } // the final PlayfieldFIIR flag word (beach 0, Old Tarantia 1 - the mount-rule bit)
 
 		// The map's real playfield-instance token - the value the client scopes the character to when it loads

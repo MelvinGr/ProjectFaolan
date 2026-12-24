@@ -91,10 +91,25 @@ namespace Faolan.GameServer.Combat
 		// afterwards. Never a direct reference to that listener: the relationship is mutual.
 		private readonly ICsPlayerAgentDispatcher _csPlayerAgent;
 
+		// Open-world PvP on a PvP realm, where PvpZoneRules allows it. Null where a host does not supply it: then only
+		// minigame opponents may fight.
+		private readonly PvpZoneRules? _pvpZones;
+
+		// The day's kill counter, and what a player's death pays whoever killed them. Null where a host does not supply
+		// them: then a kill moves neither.
+		private readonly DailyChallengeService? _dailies;
+		private readonly PvpKillService? _pvpKills;
+
+		// Attack procs rolled on a landed melee hit. Null where a host does not supply it: then nothing procs.
+		private readonly ProcService? _procs;
+
 		// World-visible records (a death, an animation) go to everyone who can see the subject, not just to the client
 		// whose action caused them. See WorldBroadcaster.BroadcastEntityRecords for the measurement behind that.
 		private readonly WorldBroadcaster _outbound;
 		private readonly BuffTickService _buffTicks;
+
+		// Re-applies the live buffs on top of a reseed (ReseedFromMaxStats).
+		private readonly BuffStatEffects _buffStats;
 		private readonly DestructibleService _destructibles;
 
 		// The spell's own stated hit, so a cast's damage is the spell's rather than the level's. Same catalog the
@@ -103,9 +118,18 @@ namespace Faolan.GameServer.Combat
 
 		public CombatService(WorldSimulation sim, ICatalogRepository catalog, ICharacterRepository characters, ICharacterStatRepository stats, QuestProgressionService questProgression, ILogger logger,
 			LevelUpService levelUp, AlternateAdvancementService alternateAdvancement, FatalityService fatality, FactionService factions, WorldBroadcaster outbound, ICsPlayerAgentDispatcher csPlayerAgent,
-			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, bool killStreaks)
+			SpellPoolEffects poolEffects, BuffTickService buffTicks, DestructibleService destructibles, BuffStatEffects buffStats, bool killStreaks,
+			PvpZoneRules? pvpZones = null,
+			ProcService? procs = null,
+			DailyChallengeService? dailies = null,
+			PvpKillService? pvpKills = null)
 		{
+			_dailies = dailies;
+			_pvpKills = pvpKills;
+			_pvpZones = pvpZones;
+			_procs = procs;
 			_destructibles = destructibles;
+			_buffStats = buffStats;
 			_poolEffects = poolEffects;
 			_buffTicks = buffTicks;
 			_csPlayerAgent = csPlayerAgent;
@@ -145,12 +169,29 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     Whether a spell states a health hit of its own - a negative health pool row, flat or percent. A channelled
+		///     area castable that states none (Waves of Flame) did all its damage through its areas; one that does
+		///     (Grip of Death, three health hits beside its 5 m area) still lands them on its target.
+		/// </summary>
+		public async Task<bool> StatesOwnHit(uint spellId, uint casterLevel)
+		{
+			return StatesHit(await _poolEffects.ForSpellBase(spellId, casterLevel));
+		}
+
+		/// <summary>The rule of <see cref="StatesOwnHit" /> over the effects themselves.</summary>
+		public static bool StatesHit(IReadOnlyList<SpellPoolEffects.PoolEffect> effects)
+		{
+			return effects.Any(e => e.Pool == CharacterStatId.HealthCurrent && e.Amount < 0);
+		}
+
+		/// <summary>
 		///     The damage-half of a spell's stated pool effects, as a pure function of them - split from its caller so
 		///     the rule is testable against the shipped catalog without a world, a client or a database.
 		/// </summary>
 		public static int StatedHit(IReadOnlyList<SpellPoolEffects.PoolEffect> effects, uint casterLevel, int rollPercent)
 		{
 			var total = 0;
+			var statesDamage = false;
 			foreach (var effect in effects)
 			{
 				// `max` only matters to a percent-of-pool effect, and a percent of the target's pool is not a number
@@ -159,12 +200,21 @@ namespace Faolan.GameServer.Combat
 				if (effect.Pool != CharacterStatId.HealthCurrent || effect.IsPercent)
 					continue;
 
+				// The sign is the stored amount's, read before the hundredths division: `Intense Heat` states -42 (0.42
+				// points), which divides to 0 and would otherwise read as "states nothing".
+				if (effect.Amount < 0)
+					statesDamage = true;
+
 				var rolled = effect.Rolled(0, casterLevel, rollPercent);
 				if (rolled < 0)
 					total += -rolled;
 			}
 
-			return total;
+			// A spell that states a hit below one point still states one: 0 here hands the caller's `20 + level*5`
+			// placeholder a spell whose own number is a fraction, which is how a level-5 Demonologist's Incinerate splash
+			// hit for 45 beside a 39-46 point Fires of Gehenna. Retail lands the fraction itself (Incinerate (1)'s splash
+			// sends -20 and -27 hundredths); rounding up to 1 is a limit of this server's whole-point health pools.
+			return statesDamage ? Math.Max(1, total) : total;
 		}
 
 		/// <summary>
@@ -243,6 +293,18 @@ namespace Faolan.GameServer.Combat
 			var vitals = _sim.GetOrAddPlayerVitals(client);
 
 			vitals.ReseedMaxFrom(seeded);
+
+			// The next buff or gear sync rebases off the entity's cached inputs, so they have to move with the reseed.
+			// The seed is gear-only, so the live buffs are folded back in at once - an attribute buff's share of the
+			// pools and of MagicDamageFor would otherwise be missing until the next buff or gear change - and the pools
+			// are refilled on the buffed maxima, as the reseed promises.
+			if (_sim.PlayerWorldEntity(client) is { } entity)
+			{
+				entity.RestateStatInputs(classBase, statBonuses);
+				await _buffStats.Sync(entity);
+				vitals.ReviveToFull();
+			}
+
 			return vitals;
 		}
 
@@ -346,18 +408,38 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Sends a melee swing's ack and remembers what a combo finisher's report is answered from
-		///     (<see cref="SendComboReportAnswer" />): the command id, the ack's tail, when the request arrived and the
-		///     swing's <c>activation_time</c>.
+		///     Sends a melee swing's ack to the attacker and to every player who can see them, and remembers what a combo
+		///     finisher's report is answered from (<see cref="SendComboReportAnswer" />): the command id, the ack's tail,
+		///     when the request arrived and the swing's <c>activation_time</c>.
 		/// </summary>
-		private static Task SendMeleeAck(INetworkClient client, uint commandId, long requestTimestamp, BehaviorControlCenterIIR ack)
+		/// <remarks>
+		///     A bystander gets the attacker's own ack, result block and all: in the 15-17 barbarian capture, each of the 74
+		///     hits by another player on an NPC reaches the capturing client as that player's seq-0x0004 Combat:Melee
+		///     record naming the NPC, about half a second ahead of its <c>DamageResultIIR</c> (frame 11988 before 12002).
+		///     An air swing's ack is the plain echo, so a viewer gets what the generic relay would have sent.
+		/// </remarks>
+		private async Task SendMeleeAck(INetworkClient client, uint commandId, long requestTimestamp, BehaviorControlCenterIIR ack)
 		{
 			var session = client.Session;
 			session.LastMeleeAckCommandId = commandId;
 			session.LastMeleeAckTail = ack.Tail;
 			session.LastMeleeRequestTimestamp = requestTimestamp;
 			session.LastMeleeActivationCentiseconds = ack.Args.FromProtobuf<CommandMessage>().ActivationTime;
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(ack));
+			var body = BehaviorControlCenterCodec.Build(ack);
+			await SendWorldPacket(client, body);
+			await _outbound.BroadcastBehaviorToViewers(client, body);
+		}
+
+		/// <summary>
+		///     Sends a player's hit number (<c>DamageResultIIR</c>) to the attacker and to every other player who can see
+		///     the target, which is how their clients learn of the hit (<see cref="WorldBroadcaster.BroadcastHitToOtherViewers" />).
+		/// </summary>
+		private async Task SendHitNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint displayDamage, DamageSchool school)
+		{
+			await SendDamageNumber(client, targetHandle, attackerHandle, displayDamage, school);
+			var attacker = _sim.PlayerWorldEntity(client);
+			if (attacker != null && _sim.World.ZoneForEntity(attacker).TryGet(targetHandle, out var target))
+				await _outbound.BroadcastHitToOtherViewers(target, attacker, DamageResultCodec.Build(targetHandle, attackerHandle, displayDamage * VitalsWireScale, school));
 		}
 
 		/// <summary>
@@ -435,7 +517,7 @@ namespace Faolan.GameServer.Combat
 			// handle) must not hit the player. An air swing gets the plain echo-ack (no result block) so the client
 			// plays no hit-react on the player, matching the unarmed air-swing path - retail's air swing is the bare
 			// ack and nothing more.
-			targetHandle = SwingTarget(client, targetHandle);
+			targetHandle = await SwingTarget(client, targetHandle);
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
 			// A breakable world object (a Pict Hut, the Mausoleum wall) is not a world entity, so it has its own reach
 			// and its own hit; see DestructibleService.
@@ -539,12 +621,16 @@ namespace Faolan.GameServer.Combat
 			}
 
 			// 2) DamageResultIIR - the hit / floating number (crits are just a bigger number, same school).
-			await SendDamageNumber(client, targetHandle, instance, damage, school);
+			await SendHitNumber(client, targetHandle, instance, damage, school);
 
 			// Apply to the target's live vitals (world-authoritative), push its health bar, and run the kill
 			// lifecycle (despawn + scheduled respawn) on death. A melee fatality is decided at the ack above, so a kill
 			// reaching here is an ordinary one.
-			await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}", fatality: false);
+			await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}", fatality: false, hitInAck: true);
+
+			// The procs the player's running buffs hang off a weapon hit (Blood Rage, Reaver Stance).
+			if (_procs != null)
+				await _procs.OnWeaponHit(client, targetHandle);
 
 			// Cleave: the swing also hits the hostile NPCs in front of the attacker, for their reduced share.
 			await ApplySplash(client, instance, splash);
@@ -685,7 +771,7 @@ namespace Faolan.GameServer.Combat
 
 			// An unarmed swing reaches no further than an armed one; out of reach it is indistinguishable from an air
 			// swing.
-			targetHandle = SwingTarget(client, targetHandle);
+			targetHandle = await SwingTarget(client, targetHandle);
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
 			var breakable = hasEnemyTarget ? _destructibles.Resolve(client, targetHandle) : null;
 			var abilityId = BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail);
@@ -743,9 +829,9 @@ namespace Faolan.GameServer.Combat
 		///         (fr18733 -> fr18737). Retail's ranged DamageResult states school 2, Piercing, on every captured shot.
 		///     </para>
 		///     <para>
-		///         The damage is rolled as a swing's is (<see cref="CombatResolver.ResolveMeleeDamage" />, the crit, the
-		///         defender's shield rose), because no ranged damage model is fitted yet; a bow with no imported damage
-		///         falls back to the level curve, as a weapon without one does in melee.
+		///         The damage is the ranged model's, not a swing's: the weapon, Dexterity and Combat Rating
+		///         (<see cref="CombatResolver.ResolveRangedDamage" />), then the crit and the defender's shield rose
+		///         together (<see cref="CombatResolver.LandedRangedDamage" />).
 		///     </para>
 		/// </remarks>
 		/// <param name="activationCentiseconds">The request's activation_time; zero takes <see cref="DefaultShotCentiseconds" />.</param>
@@ -767,7 +853,7 @@ namespace Faolan.GameServer.Combat
 			var isCombo = combo != null;
 			var delay = TimeSpan.FromMilliseconds(10 * (activationCentiseconds == 0 ? DefaultShotCentiseconds : activationCentiseconds));
 
-			targetHandle = SwingTarget(client, targetHandle);
+			targetHandle = await SwingTarget(client, targetHandle);
 			var attackerEntity = _sim.PlayerWorldEntity(client);
 			WorldEntity? defenderEntity = null;
 			if (attackerEntity != null && targetHandle != 0 && targetHandle != instance && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
@@ -786,11 +872,13 @@ namespace Faolan.GameServer.Combat
 
 			attackerEntity.LastCombatAt = DateTimeOffset.UtcNow; // attacking -> in combat (halts HP/mana regen)
 			var weapon = await _stats.GetEquippedWeaponDamage(instance);
-			var damage = (uint)CombatResolver.ResolveMeleeDamage(weapon?.Min, weapon?.Max, client.Session.Character.Level, Random.Shared.Next(101),
-				attackerEntity.AttributeScore(CharacterStatId.Strength), defenderEntity.Level);
-			if (CombatResolver.IsCriticalHit((uint)Math.Max(0, attackerEntity.CriticalRating), Random.Shared.Next(100)))
-				damage = (uint)CombatResolver.ApplyCritDamage((int)damage, attackerEntity.CriticalDamageRating);
-			damage = LandedMeleeDamage(damage, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction), defenderEntity.IsPlayer);
+			var neutral = CombatResolver.ResolveRangedDamage(weapon?.Min, weapon?.Max, client.Session.Character.Level, Random.Shared.Next(101),
+				attackerEntity.AttributeScore(CharacterStatId.Dexterity), attackerEntity.CombatRating, defenderEntity.Level);
+			var critBonus = CombatResolver.IsRangedCriticalHit(attackerEntity.CriticalRating, Random.Shared.Next(10_000))
+				? CombatResolver.RangedCritBonus(attackerEntity.CriticalDamageRating)
+				: 0;
+			var damage = CombatResolver.LandedRangedDamage(neutral, critBonus, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction),
+				defenderEntity.IsPlayer);
 
 			await SendShotBegin(client, commandId, requestTimestamp,
 				BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, targetHandle, damage * VitalsWireScale, direction, isCombo));
@@ -922,7 +1010,7 @@ namespace Faolan.GameServer.Combat
 		///         That split keeps the buff registry with the world model, which owns it.
 		///     </para>
 		/// </remarks>
-		public async Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets)
+		public async Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets, float? coneHalfAngleDegrees = null)
 		{
 			var player = _sim.PlayerWorldEntity(client);
 			if (player == null || radius <= 0)
@@ -953,18 +1041,41 @@ namespace Faolan.GameServer.Combat
 			// none, so everything in range is hit - not "nothing", which is what treating 0 as the cap would mean.
 			// Same gate as melee splash and the ground blast: `Hostile`, not merely "not friendly", or an aura sweeps
 			// up neutral bystanders (yellow-name civilians) that a sword swing beside them would spare.
-			var inRange = zone
-				.EntitiesInRange(source.Position, radius, sourceHandle)
-				.Where(e => e is { IsPlayer: false, Hostile: true, IsDead: false })
-				.Select(e => e.Handle);
-
-			var victims = (maxTargets > 0 ? inRange.Take((int)maxTargets) : inRange).ToList();
-
-			foreach (var handle in victims)
+			//
+			// A cone (`ConeFormula`) is the same circle cut to the arc in front of the source, read off its facing at
+			// this moment, so a channelled cone follows the caster as they turn.
+			//
+			// A player in the area is a victim when the caster may fight them - the same `MayFight` rule a targeted hit
+			// meets (a PvP zone, a minigame opponent, never a groupmate), so Waves of Flame burns an enemy player in
+			// the cone and spares everyone else. The caster is never their own victim, even when the area radiates from
+			// a mob they infected.
+			var facing = CombatTargeting.Facing(source);
+			var victims = new List<uint>();
+			foreach (var e in zone.EntitiesInRange(source.Position, radius, sourceHandle))
 			{
-				await ApplyDamage(client, handle, damage, $"area effect {effectSpellId} from 0x{sourceHandle:X8}");
-				await SendSpellDamageNumber(client, handle, sourceHandle, damage, effectSpellId);
+				if (maxTargets > 0 && victims.Count >= maxTargets)
+					break;
+
+				if (e.IsDead || e.Handle == player.Handle)
+					continue;
+
+				if (coneHalfAngleDegrees is { } half && !CombatTargeting.IsInFrontOf(source.Position, facing, e.Position, half))
+					continue;
+
+				if (e.IsPlayer ? !await MayFight(client, e) : !e.Hostile)
+					continue;
+
+				victims.Add(e.Handle);
 			}
+
+			// The number rides the damage funnel's onDamaged, as a targeted cast's does, so it lands ahead of the vitals
+			// and death records. Sent after them, the client is told a corpse took damage after its death pose, and the
+			// victim stood at 0 health with its hostility gone. It names the player as the caster even when the area
+			// radiates from an infected mob: the player is who the kill is credited to, and a StatDamage naming another
+			// NPC as the source is a mob-on-mob hit as far as the client is concerned.
+			foreach (var handle in victims)
+				await ApplyDamage(client, handle, damage, $"area effect {effectSpellId} from 0x{sourceHandle:X8}",
+					() => SendSpellDamageNumber(client, handle, player.Handle, damage, effectSpellId));
 
 			return victims;
 		}
@@ -995,7 +1106,8 @@ namespace Faolan.GameServer.Combat
 			if (damage <= 0)
 				return;
 
-			await ApplyDamage(owner, targetHandle, damage, $"pet 0x{petHandle:X8}", () => SendDamageNumber(owner, targetHandle, petHandle, (uint)damage), fatality: false);
+			await ApplyDamage(owner, targetHandle, damage, $"pet 0x{petHandle:X8}", () => SendDamageNumber(owner, targetHandle, petHandle, (uint)damage), fatality: false,
+				petHandle: petHandle);
 		}
 
 		/// <summary>
@@ -1031,19 +1143,22 @@ namespace Faolan.GameServer.Combat
 			// The same gate melee splash uses (CombatTargeting.CleaveTargets) - "vendors standing nearby must never
 			// take splash" applies no less to a blast than to a sword. `Hostile` rather than "not friendly": neutral
 			// (disposition 2) covers 386 templates, 279 of them yellow-name civilians, and a blast dropped in a town
-			// centre must spare them as a swing does. `IsDead` keeps corpses from taking ticks.
-			var victims = _sim
-				.World.ZoneForEntity(player)
-				.EntitiesInRange(target, radius, casterHandle)
-				.Where(e => e is { IsPlayer: false, Hostile: true, IsDead: false })
-				.Select(e => e.Handle)
-				.ToList();
-
-			foreach (var handle in victims)
+			// centre must spare them as a swing does. `IsDead` keeps corpses from taking ticks. A player is a victim
+			// when the caster may fight them, as in ApplySpellArea.
+			var victims = new List<uint>();
+			foreach (var e in _sim.World.ZoneForEntity(player).EntitiesInRange(target, radius, casterHandle))
 			{
-				await ApplyDamage(client, handle, tickDamage, $"AoE spell {spellId} from 0x{casterHandle:X8} at {target}");
-				await SendSpellDamageNumber(client, handle, casterHandle, tickDamage, spellId);
+				if (e.IsDead || e.Handle == player.Handle)
+					continue;
+
+				if (e.IsPlayer ? await MayFight(client, e) : e.Hostile)
+					victims.Add(e.Handle);
 			}
+
+			// The number goes through onDamaged so it precedes the death records (see ApplySpellArea).
+			foreach (var handle in victims)
+				await ApplyDamage(client, handle, tickDamage, $"AoE spell {spellId} from 0x{casterHandle:X8} at {target}",
+					() => SendSpellDamageNumber(client, handle, casterHandle, tickDamage, spellId));
 
 			return victims.Count;
 		}
@@ -1055,12 +1170,49 @@ namespace Faolan.GameServer.Combat
 		///     lock and break it, the client naming the object only in the <c>LookAtIIR</c> that selects it. So a swing
 		///     with no target falls back to the selection - but only when the selection is a breakable object, since an
 		///     empty target at an NPC is the air swing it looks like.
+		///     <para>
+		///         A player the attacker may not fight (<see cref="ApplyDamage" />'s PvP rule) is no target at all. The
+		///         client applies a hit's result block itself, so a reply naming that player would empty their bar on every
+		///         screen while the server, which refuses the damage, keeps them at full health: they never die and never
+		///         regenerate, because by the server's count nothing was lost. As no target the swing is an air swing.
+		///     </para>
 		/// </summary>
-		private uint SwingTarget(INetworkClient client, uint targetHandle)
+		private async ValueTask<uint> SwingTarget(INetworkClient client, uint targetHandle)
 		{
-			return targetHandle == 0 && client.Session.SelectedTargetHandle is { } selected and not 0 && _destructibles.Resolve(client, selected) != null
+			var target = targetHandle == 0 && client.Session.SelectedTargetHandle is { } selected and not 0 && _destructibles.Resolve(client, selected) != null
 				? selected
 				: targetHandle;
+
+			if (PlayerTarget(client, target) is { } victim && !await MayFight(client, victim))
+			{
+				_logger.LogInformation("Combat: {Player}'s attack on player '{Victim}' is an air swing - PvP is not allowed here.",
+					client.Session.Character.Name, victim.Name);
+				return 0;
+			}
+
+			return target;
+		}
+
+		/// <summary>
+		///     Whether the player behind <paramref name="client" /> may fight <paramref name="victim" />: as opponents of
+		///     one started minigame match, or in the open world of a PvP realm where <see cref="PvpZoneRules" /> allows it,
+		///     when the two are not in one group.
+		/// </summary>
+		/// <remarks>
+		///     Groupmates never fight in the open world. In the Bear Shaman's White Sands capture the two players were
+		///     grouped on entry and fought only after one left the group (<c>LeaveTeam</c>, then <c>RemoveFromGroupIIR</c>
+		///     for both, then the first attack nine seconds later).
+		/// </remarks>
+		private async ValueTask<bool> MayFight(INetworkClient client, WorldEntity victim)
+		{
+			var attackerId = client.Session.Character.Id;
+			if (_csPlayerAgent.ArePvpMatchOpponents(attackerId, victim.Handle))
+				return true;
+
+			if (_csPlayerAgent.TeamIdOf(attackerId) is { } team && _csPlayerAgent.TeamIdOf(victim.Handle) == team)
+				return false;
+
+			return _pvpZones != null && _sim.PlayerWorldEntity(client) is { } attacker && await _pvpZones.AllowsOpenWorldFight(attacker, victim);
 		}
 
 		/// <summary>
@@ -1188,7 +1340,7 @@ namespace Faolan.GameServer.Combat
 			foreach (var (victim, damage) in splash)
 			{
 				await SendDamageNumber(client, victim.Handle, instance, damage, DamageSchool.Crushing);
-				await ApplyNpcDamage(client, victim.Handle, (int)damage, $"melee cleave from 0x{instance:X8}", fatality: false);
+				await ApplyNpcDamage(client, victim.Handle, (int)damage, $"melee cleave from 0x{instance:X8}", fatality: false, hitInAck: true);
 			}
 		}
 
@@ -1209,17 +1361,20 @@ namespace Faolan.GameServer.Combat
 		///     pose (546) and BccIIR (549).
 		/// </param>
 		/// <param name="fatality">Passed through to <see cref="ApplyNpcDamage" />.</param>
-		private async Task ApplyDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null)
+		/// <param name="hitInAck">Passed through to <see cref="ApplyNpcDamage" />.</param>
+		/// <param name="petHandle">Passed through to <see cref="ApplyNpcDamage" />.</param>
+		private async Task ApplyDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
+			bool hitInAck = false, uint? petHandle = null)
 		{
 			if (PlayerTarget(client, targetHandle) is not { } victim)
 			{
-				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality);
+				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality, hitInAck, petHandle);
 				return;
 			}
 
-			if (!_csPlayerAgent.ArePvpMatchOpponents(client.Session.Character.Id, victim.Handle))
+			if (!await MayFight(client, victim))
 			{
-				_logger.LogInformation("Combat: {Player}'s hit on player '{Victim}' is refused - PvP is only allowed between opponents of one started minigame match.",
+				_logger.LogInformation("Combat: {Player}'s hit on player '{Victim}' is refused - PvP is not allowed here.",
 					client.Session.Character?.Name ?? "<no character>", victim.Name);
 
 				return;
@@ -1270,6 +1425,7 @@ namespace Faolan.GameServer.Combat
 			// like every other.
 			victim.LastAttackerHandle = attacker?.Handle ?? victim.LastAttackerHandle;
 			victim.LastCombatAt = DateTimeOffset.UtcNow;
+			PvpKillService.NoteHit(victim, attackerClient.Session.Character.Id);
 			vitals.ApplyHealthDelta(-damage);
 
 			if (onDamaged != null)
@@ -1290,12 +1446,8 @@ namespace Faolan.GameServer.Combat
 
 			_logger.LogInformation("Combat: {Killer} killed player {Victim} ({Cause}).", attackerCharacter.Name, victimCharacter.Name, cause);
 
-			// The PvP career pair the login snapshot carries as stats 0x290 / 0x292. Persisted per event for the same
-			// reason as the PvE pair: a kill is earned once.
-			attackerCharacter.PvpKills++;
-			victimCharacter.PvpDeaths++;
-			await _characters.SetCharacterPvpKillCounts(attackerCharacter.Id, attackerCharacter.PvpKills, attackerCharacter.PvpDeaths);
-			await _characters.SetCharacterPvpKillCounts(victimCharacter.Id, victimCharacter.PvpKills, victimCharacter.PvpDeaths);
+			if (_pvpKills != null)
+				await _pvpKills.Credit(victimClient, victim, killingBlow: true);
 
 			// And the match's own scoreboard, which may end it on the score limit.
 			await _csPlayerAgent.CreditPvpMatchKill(attackerCharacter.Id, victimCharacter.Id);
@@ -1306,7 +1458,18 @@ namespace Faolan.GameServer.Combat
 		///     burst alone), true is an execution landing (<see cref="ScheduleFatalityKill" />), false is an ordinary
 		///     melee or pet kill.
 		/// </param>
-		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null)
+		/// <param name="hitInAck">
+		///     The hit was stated in the attacker's swing ack (a melee, unarmed or cleave result record), which the client
+		///     applies to the target's health itself. Retail sends no health update after such a hit: across ~2,800
+		///     distinct player melee hits on NPCs in the corpus none is followed by a <c>StatUpdateIIR</c> stat 27 for the
+		///     target, the only one being an Evade reset to full (1-10 barbarian fr97569). A pin of our own on top of the
+		///     client's application made a melee mob's bar jump up by roughly one hit mid-fight in-client; the likely
+		///     reading [V0: inferred, not traced in the client] is that the pin lands before the swing's impact applies the
+		///     ack's damage, so the hit is taken twice and the next pin lifts it back. A lethal hit still sends its zero.
+		/// </param>
+		/// <param name="petHandle">The pet that dealt it, whose threat it then is; null when the player did.</param>
+		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
+			bool hitInAck = false, uint? petHandle = null)
 		{
 			var target = ResolveNpcVitals(client, targetHandle, out var npcEntity);
 			if (target == null)
@@ -1320,8 +1483,11 @@ namespace Faolan.GameServer.Combat
 			// what stops the anti-whittle full-heal from resetting a mob mid-fight.
 			if (npcEntity != null)
 			{
-				npcEntity.LastAttackerHandle = _sim.PlayerWorldEntity(client)?.Handle ?? npcEntity.LastAttackerHandle;
+				var attacker = _sim.PlayerWorldEntity(client);
+				npcEntity.LastAttackerHandle = attacker?.Handle ?? npcEntity.LastAttackerHandle;
 				npcEntity.LastCombatAt = DateTimeOffset.UtcNow;
+				if (npcEntity.FightsBack && (petHandle ?? attacker?.Handle) is { } source)
+					npcEntity.Threat.AddDamage(source, damage, byPet: petHandle != null, petHandle == null ? attacker!.HateModifier : 0);
 			}
 
 			// A victim mid-execution dies to the execution's own blow and nothing else: a finisher's combo spell, a DoT
@@ -1359,11 +1525,23 @@ namespace Faolan.GameServer.Combat
 			if (onDamaged != null)
 				await onDamaged();
 
-			// A hit moves a pool, so retail's currents-only form is what goes out here.
-			await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
+			// A hit moves a pool, so retail's currents-only form is what goes out here - unless the swing ack already
+			// carried the hit to the client (see hitInAck).
+			if (PinsHealthAfterHit(hitInAck, target.IsDead))
+				await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
 
 			if (target.IsDead)
 				await OnNpcKilled(client, targetHandle, npcEntity!, cause);
+		}
+
+		/// <summary>
+		///     Whether a hit on an NPC is followed by a <c>StatUpdateIIR</c> pinning its health for the attacker. Not when
+		///     the swing ack already carried the hit, which the client applies itself, unless the hit killed - see
+		///     <c>hitInAck</c> on <see cref="ApplyNpcDamage" />.
+		/// </summary>
+		internal static bool PinsHealthAfterHit(bool hitInAck, bool targetDead)
+		{
+			return !hitInAck || targetDead;
 		}
 
 		// A kill's share of the killer's advancement: the XP the creature is worth, handed to the progression service
@@ -1382,6 +1560,10 @@ namespace Faolan.GameServer.Combat
 			// is PvE by construction.
 			character.NpcKills++;
 			await _characters.SetCharacterNpcKillCounts(character.Id, character.NpcKills, character.NpcDeaths);
+
+			// The day's kill counter ticks on the kills that pay experience, just ahead of the experience push.
+			if (_dailies != null)
+				await _dailies.RecordMonsterKill(killer, character.Id, DateTimeOffset.UtcNow);
 
 			await _levelUp.ApplyXp(killer, KillExperienceRules.KillXp(character.Level, npc.Level, chainCount, npc.NpcType));
 
@@ -1507,8 +1689,16 @@ namespace Faolan.GameServer.Combat
 		///     this class treats it as one (`GetSpell(spellId)`, `MagicDamageFor(spellId)`). Shifting it again hands the
 		///     client an id it cannot load ("Resource 1040005:14321 does not exist in any available RDB sources"), and
 		///     the spell's own GameActions - the recast setter among them - are lost with it.
+		///     <para>
+		///         The same record goes to every other player who can see the target. Retail relays it: across the
+		///         multi-player dumps a bystander receives other players' spell and DoT StatDamage on NPCs (the
+		///         <c>Spicytruffle</c> demonologist dump carries 419 naming another character as the caster, the
+		///         <c>NecroL80</c> dumps a groupmate's 32-point ticks on a mob). The client applies its delta to the
+		///         target's health itself, so this one record is both the number and the bar on a bystander's screen;
+		///         sent to the caster alone, everyone else saw the mob untouched until it died.
+		///     </para>
 		/// </remarks>
-		private Task SendSpellDamageNumber(INetworkClient client, uint npcHandle, uint casterHandle, int damage, uint spellId)
+		private async Task SendSpellDamageNumber(INetworkClient client, uint npcHandle, uint casterHandle, int damage, uint spellId)
 		{
 			// A PvP target is asked for first, and quietly: ResolveNpcVitals refuses a player entity by design and
 			// reports it as a targeting bug, so going through it for a legal opponent would log an error on every
@@ -1518,18 +1708,24 @@ namespace Faolan.GameServer.Combat
 			// Only ever reached from ApplyNpcDamage's onDamaged, which already resolved the same handle - so a null
 			// here means the target vanished between the hit and its number, and a floating number read off nothing
 			// is worse than none.
-			return vitals == null
-				? Task.CompletedTask
-				: SendStatDamage(client, npcHandle, vitals.Health, -damage, SpellDamageStatId, casterHandle, spellId); // already a base id - see the remarks
+			if (vitals == null)
+				return;
+
+			var record = StatDamageRecord(npcHandle, vitals.Health, -damage, SpellDamageStatId, casterHandle, spellId); // already a base id - see the remarks
+			await SendWorldPacket(client, record);
+
+			var attacker = _sim.PlayerWorldEntity(client);
+			if (attacker != null && _sim.World.ZoneForEntity(attacker).TryGet(npcHandle, out var target))
+				await _outbound.BroadcastHitToOtherViewers(target, attacker, record);
 		}
 
 		// The hit side of a punch: DamageResultIIR + the target's live-vitals application (the retail post-ack pair of
 		// the armed swing path). No cleave: a retail punch hits its target alone.
 		private async Task SendSwingDamage(INetworkClient client, uint instance, uint targetHandle, uint damage)
 		{
-			await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
+			await SendHitNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
 
-			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}", fatality: false);
+			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}", fatality: false, hitInAck: true);
 		}
 
 		/// <summary>
@@ -1564,6 +1760,18 @@ namespace Faolan.GameServer.Combat
 
 			var instance = client.Session.Character.Id;
 			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, CommandNumber(client, rawPayload))));
+		}
+
+		/// <summary>
+		///     The abort twin of <see cref="SendBehaviorEchoAck" /> under the same command number: see
+		///     <c>BehaviorAcks.AbortEcho</c>. No-op for a malformed (too-short) payload.
+		/// </summary>
+		public static Task SendBehaviorAbortEcho(INetworkClient client, byte[] rawPayload)
+		{
+			if (rawPayload.Length < 26)
+				return Task.CompletedTask;
+
+			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.AbortEcho(rawPayload, client.Session.Character.Id, CommandNumber(client, rawPayload))));
 		}
 
 		/// <summary>
@@ -1630,7 +1838,13 @@ namespace Faolan.GameServer.Combat
 		/// </param>
 		public static Task SendDamageNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint displayDamage, DamageSchool school = DamageSchool.Piercing)
 		{
-			return SendWorldPacket(client, DamageResultCodec.Build(targetHandle, attackerHandle, displayDamage * VitalsWireScale, school));
+			return SendWorldPacket(client, DamageNumberRecord(targetHandle, attackerHandle, displayDamage, school));
+		}
+
+		/// <summary>The <c>DamageResultIIR</c> <see cref="SendDamageNumber" /> sends, for a display-scale damage.</summary>
+		public static byte[] DamageNumberRecord(uint targetHandle, uint attackerHandle, uint displayDamage, DamageSchool school = DamageSchool.Piercing)
+		{
+			return DamageResultCodec.Build(targetHandle, attackerHandle, displayDamage * VitalsWireScale, school);
 		}
 
 		/// <summary>
@@ -1669,7 +1883,17 @@ namespace Faolan.GameServer.Combat
 		public static async Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing,
 			uint? targetHandle = null)
 		{
-			var playerHandle = targetHandle ?? client.Session.Character.Id;
+			foreach (var body in NpcAttackRecords(targetHandle ?? client.Session.Character.Id, npcHandle, damage, swingCounter, direction, comboId, swing))
+				await SendWorldPacket(client, body);
+		}
+
+		/// <summary>
+		///     The records of one NPC attack on <paramref name="playerHandle" />, in send order (see
+		///     <see cref="SendNpcAttackAnimation" />): one for a melee swing, a begin and a complete for a shot. Every
+		///     player who sees the NPC gets the same records the victim does.
+		/// </summary>
+		public static IReadOnlyList<byte[]> NpcAttackRecords(uint playerHandle, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing)
+		{
 			// The hit result's damage is on the wire scale (display x100), like the DamageResult's.
 			damage *= VitalsWireScale;
 			// args.f1 (bcc_action_id) is the swing animation, not an ability id (an ability id there plays the player's
@@ -1679,21 +1903,15 @@ namespace Faolan.GameServer.Combat
 			var resultType = BehaviorAcks.SwingDirectionCode(direction);
 			var action = swing.ActionFor(direction);
 			if (swing.Behavior != BehaviorId.CombatRanged)
-			{
-				await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, action, swingCounter,
-					BehaviorAnimations.NpcMeleeAckSeq, swing.Behavior, resultType: resultType, comboId: comboId)));
-				return;
-			}
+				return [BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, action, swingCounter,
+					BehaviorAnimations.NpcMeleeAckSeq, swing.Behavior, resultType: resultType, comboId: comboId))];
 
 			// A shot is two records - begin then complete - carrying the same swing counter, the same combo and a
 			// byte-identical tail. The begin alone leaves the client with a half-finished action; the melee behaviour
 			// plays a sword swing for a bow.
-			foreach (var sequence in new[] { BehaviorAnimations.RangedBeginSeq, BehaviorAnimations.RangedCompleteSeq })
-			{
-				var body = BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, action, swingCounter, sequence,
-					BehaviorId.CombatRanged, RangedFlags, RangedRechargeTime, RangedActivationTime, resultType, comboId: comboId));
-				await SendWorldPacket(client, body);
-			}
+			return [..new[] { BehaviorAnimations.RangedBeginSeq, BehaviorAnimations.RangedCompleteSeq }.Select(sequence => BehaviorControlCenterCodec.Build(
+				BehaviorAnimations.NpcAttackAck(npcHandle, playerHandle, damage, action, swingCounter, sequence, BehaviorId.CombatRanged, RangedFlags, RangedRechargeTime,
+					RangedActivationTime, resultType, comboId: comboId)))];
 		}
 
 		// What a captured NPC shot carries in the three args melee sets differently: flags 24 (357 of 424), recharge
@@ -1708,8 +1926,14 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		public static Task SendNpcCastAttack(INetworkClient client, uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
 		{
-			return SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcMagicAttack(npcHandle, targetHandle, cast.ActionId, counter, cast.SpellBaseId,
-				cast.ActivationCentiseconds, cast.Lead, phase)));
+			return SendWorldPacket(client, NpcCastAttackRecord(npcHandle, targetHandle, cast, counter, phase));
+		}
+
+		/// <summary>The record of one phase of a creature's cast attack; see <see cref="SendNpcCastAttack" />.</summary>
+		public static byte[] NpcCastAttackRecord(uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
+		{
+			return BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcMagicAttack(npcHandle, targetHandle, cast.ActionId, counter, cast.SpellBaseId,
+				cast.ActivationCentiseconds, cast.Lead, phase));
 		}
 
 		/// <summary>
@@ -1732,7 +1956,13 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		public static Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta)
 		{
-			return SendWorldPacket(client, RegenCodec.Build(handle, healthDelta, manaDelta, staminaDelta));
+			return SendWorldPacket(client, RegenRecord(handle, healthDelta, manaDelta, staminaDelta));
+		}
+
+		/// <summary>The RegenIIR record <see cref="SendRegen" /> sends, for relaying the same tick to others.</summary>
+		public static byte[] RegenRecord(uint handle, int healthDelta, int manaDelta, int staminaDelta)
+		{
+			return RegenCodec.Build(handle, healthDelta, manaDelta, staminaDelta);
 		}
 
 		/// <summary>
@@ -1754,8 +1984,21 @@ namespace Faolan.GameServer.Combat
 		/// <param name="displayDelta">The signed change, in those same display units. Negative for damage.</param>
 		public static Task SendStatDamage(INetworkClient client, uint targetHandle, uint displayHealth, int displayDelta, uint type, uint casterHandle, uint spellBaseId)
 		{
-			return SendWorldPacket(client,
-				StatDamageCodec.Build(StatDamages.Combat(targetHandle, displayHealth * VitalsWireScale, displayDelta * (int)VitalsWireScale, (DamageSchool)type, casterHandle, 1, spellBaseId)));
+			return SendWorldPacket(client, StatDamageRecord(targetHandle, displayHealth, displayDelta, type, casterHandle, spellBaseId));
+		}
+
+		/// <summary>The StatDamageIIR record <see cref="SendStatDamage" /> sends, for relaying the same change to others.</summary>
+		public static byte[] StatDamageRecord(uint targetHandle, uint displayHealth, int displayDelta, uint type, uint casterHandle, uint spellBaseId)
+		{
+			return StatDamageCodec.Build(StatDamages.Combat(targetHandle, displayHealth * VitalsWireScale, displayDelta * (int)VitalsWireScale, (DamageSchool)type, casterHandle, 1,
+				spellBaseId));
+		}
+
+		/// <summary>The record of a creature's cast landing: <see cref="StatDamages.CreatureSpell" />, from display units.</summary>
+		public static byte[] CreatureSpellRecord(uint targetHandle, uint displayHealth, int displayDelta, uint type, uint casterHandle, uint spellBaseId, uint casterLevel)
+		{
+			return StatDamageCodec.Build(StatDamages.CreatureSpell(targetHandle, displayHealth * VitalsWireScale, displayDelta * (int)VitalsWireScale, (DamageSchool)type, casterHandle,
+				spellBaseId, casterLevel));
 		}
 
 		// The x100 the client keeps its vitals in. It divides only when it draws, so every vitals number on the wire

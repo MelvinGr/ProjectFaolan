@@ -29,6 +29,11 @@ namespace Faolan.GameServer.World
 		Task BroadcastNpcAggro(WorldEntity npc, WorldEntity target);
 
 		/// <summary>
+		///     Tell a player's own client that an NPC already fighting now hates them too (HateListUpdate and ThreatLevel).
+		/// </summary>
+		Task SendNpcHate(WorldEntity npc, WorldEntity player);
+
+		/// <summary>
 		///     Release an NPC's aggro on the player it engaged, when it disengages or dies: the counterpart of
 		///     <see cref="BroadcastNpcAggro" />, without which the player's client never leaves combat.
 		/// </summary>
@@ -75,6 +80,21 @@ namespace Faolan.GameServer.World
 		///     locked onto.
 		/// </summary>
 		Task SummonMinions(WorldEntity summoner, WorldEntity target);
+
+		/// <summary>Carry out one step of a raid boss's script (<see cref="BossScript" />): a line, a wave, a reset or its death.</summary>
+		Task RunBossStep(WorldEntity boss, BossStep step);
+
+		/// <summary>Carry out one step of a world boss's summoning (<see cref="WorldBossRun" />) in <paramref name="zone" />.</summary>
+		Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step);
+
+		/// <summary>Bring in a boss's death spawn whose delay has passed (<see cref="PendingDeathSpawns" />).</summary>
+		Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss);
+
+		/// <summary>
+		///     An NPC that no player killed - a creature's spell struck it down - drops its target, freezes in its death
+		///     pose and plays its death, for everyone who can see it.
+		/// </summary>
+		Task BroadcastNpcDeath(WorldEntity npc);
 
 		/// <summary>
 		///     Broadcast an NPC's tick step - its MoveTask transform - to the players who can see it, whether it is
@@ -200,9 +220,13 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		Task ApplySelfBuff(INetworkClient client, uint wireSpellId);
 
+		/// <summary>Puts Shield of the Risen on the player, as retail does at world entry and at every respawn.</summary>
+		Task SendShieldOfTheRisen(INetworkClient client);
+
 		/// <summary>
 		///     The floating combat-damage number over the player when an NPC hits them: <c>DamageResultIIR</c> with the
-		///     player as target and the NPC as attacker. The player-attacks-NPC direction rides <c>CombatService</c>.
+		///     player as target and the NPC as attacker, to the player and to every other player who can see them. The
+		///     player-attacks-NPC direction rides <c>CombatService</c>.
 		/// </summary>
 		Task SendDamageNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint damage);
 
@@ -224,6 +248,16 @@ namespace Faolan.GameServer.World
 		Task SendDeathBcc(INetworkClient client, uint dyingHandle);
 
 		/// <summary>
+		///     Shows a player's death to everyone else who has them spawned: their target dropped, the death pose, the kill
+		///     record and the death animation, the same records the dying player is sent, without the release screen.
+		///     <paramref name="releasedPets" /> are the pets the death released, one PetIIR remove each.
+		/// </summary>
+		Task RelayDeathToViewers(INetworkClient client, uint dyingHandle, Vector3 deathPosition, uint killerEndpoint, IReadOnlyList<uint> releasedPets);
+
+		/// <summary>Tells a player that <paramref name="petHandle" /> is no longer their pet (PetIIR remove).</summary>
+		Task SendPetRemoval(INetworkClient client, uint petHandle);
+
+		/// <summary>
 		///     The death-pose MoveTask (movement type 0x06) retail forces onto the dying player just before the kill
 		///     record, putting the avatar into the incapacitated state at the death position.
 		/// </summary>
@@ -237,7 +271,8 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     Send the NPC's attack-animation ack to the player it hit - a <c>BehaviorControlCenterIIR</c> with the NPC
-		///     handle as actor - so the client plays the NPC's swing and the player's hit-react.
+		///     handle as actor - so the client plays the NPC's swing and the player's hit-react. Every other player who
+		///     can see the NPC gets the same records, so they see it attack too.
 		/// </summary>
 		/// <remarks>
 		///     Visual only: the health move rides <see cref="PushVitals" />.
@@ -266,6 +301,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		Task SendRegen(INetworkClient client, uint handle, int healthDelta, int manaDelta, int staminaDelta);
 
+		/// <summary>States a player's health to their watchers when a heal has just filled it (<see cref="WorldBroadcaster.RelayFullHealthToViewers" />).</summary>
+		Task RelayFullHealthToViewers(INetworkClient client, EntityVitals vitals, uint healthBefore);
+
 		/// <summary>
 		///     One rest tick on the resting player: a <c>Resting</c> StatDamageIIR per pool that rose, in retail's order -
 		///     health, stamina, mana, then the sprint bar at the new energy and energy's own record. A pool whose gain is 0
@@ -281,6 +319,14 @@ namespace Faolan.GameServer.World
 		///     <c>FormatFeedbackCodec.BuildRespawnPointDiscoveredXml</c>.
 		/// </param>
 		Task SendRespawnPointDiscoveredBanner(INetworkClient client, uint pointId, string? nameKey);
+
+		/// <summary>
+		///     The particle effect retail plays on a player who has just discovered a resurrection point: a
+		///     <c>StartParticleEffect</c> GameAction naming the point's effect, sent after the banner and the spots re-send
+		///     (<see cref="Faolan.Core.Network.Codecs.World.StartParticleEffectActionCodec" />).
+		/// </summary>
+		/// <param name="effect">The point's <c>RespawnPoint.DiscoveryEffect</c>.</param>
+		Task SendRespawnPointDiscoveredEffect(INetworkClient client, string effect);
 
 		/// <summary>The kill-chain announcement, <c>ChainKillIIR</c> on the player's own handle.</summary>
 		/// <remarks>
@@ -354,6 +400,12 @@ namespace Faolan.GameServer.World
 		Task SendStatDamage(INetworkClient client, uint targetHandle, uint displayHealth, int delta, uint type, uint casterHandle, uint spellBaseId);
 
 		/// <summary>
+		///     <see cref="SendStatDamage" /> for a creature's cast, which states <paramref name="casterLevel" /> in the
+		///     record's magnitude word (<c>StatDamages.CreatureSpell</c>).
+		/// </summary>
+		Task SendCreatureSpellDamage(INetworkClient client, uint targetHandle, uint displayHealth, int delta, uint type, uint casterHandle, uint spellBaseId, uint casterLevel);
+
+		/// <summary>
 		///     Apply a spell's area - <paramref name="effectSpellId" /> to up to <paramref name="maxTargets" /> entities
 		///     within <paramref name="radius" /> metres of <paramref name="sourceHandle" /> - and answer which entities
 		///     it reached.
@@ -367,7 +419,7 @@ namespace Faolan.GameServer.World
 		///     The victim handles rather than a count: the caller has to put the effect itself on each victim, so it
 		///     needs to know who they were.
 		/// </returns>
-		Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets);
+		Task<IReadOnlyList<uint>> ApplySpellArea(INetworkClient client, uint sourceHandle, uint effectSpellId, float radius, uint maxTargets, float? coneHalfAngleDegrees = null);
 
 		/// <summary>
 		///     The ApplySpell (<c>MagicBuffIIR</c>) carrier for a buff landing on someone other than the caster - the
@@ -396,8 +448,8 @@ namespace Faolan.GameServer.World
 		Task ApplyPetHit(INetworkClient owner, uint targetHandle, uint petHandle, int damage);
 
 		/// <summary>
-		///     A pet's swing animation at a mob, for one viewer: the NPC melee ack with the mob as its target rather than
-		///     the viewer.
+		///     A pet's swing animation at a mob, or a mob's at a pet, for one viewer: the NPC melee ack with the creature
+		///     struck as its target rather than the viewer.
 		/// </summary>
 		Task SendPetAttackAnimation(INetworkClient client, uint petHandle, uint targetHandle, uint damage, uint swingCounter, SwingDirection direction, NpcSwing swing);
 

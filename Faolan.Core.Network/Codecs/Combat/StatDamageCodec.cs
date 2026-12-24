@@ -239,6 +239,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// <summary>The count word both entity-caused forms carry.</summary>
 		private const uint CasterCount = 2;
 
+		/// <summary>
+		///     The death reason on a creature's hit that takes the target's last health. All but three captured hits that left 0
+		///     carry this or, on about a quarter of them, 10; no other hit carries either. [V2: the captured creature
+		///     hits on players. V0: what makes it 10.]
+		/// </summary>
+		private const uint KilledByCreature = 5;
+
 		private const uint SpellweaveGaugeMagnitude = 80;
 
 		/// <summary>
@@ -247,23 +254,51 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// </summary>
 		public const uint RestingSpellId = 3164147;
 
-		private const uint RestingMagnitude = 6;
-
 		/// <summary>
 		///     One tick of the rest channel raising <paramref name="statId" /> on the resting player, who is both target and
 		///     caster. <paramref name="statValue" /> is the pool after the tick and <paramref name="delta" /> the rise, both
 		///     x100. Retail sends a health and a stamina record every 0.5 s while a pool is below its max (1-10 barbarian
-		///     capture fr55354: health +1987 to 25812, stamina +1950, idx 1, magnitude 6).
+		///     capture fr55354: health +1987 to 25812, stamina +1950, idx 1). The magnitude word is the resting character's
+		///     level: 6 there, and in every other resting session whose character's level is known (levels 2 to 34, and 80).
 		/// </summary>
-		public static StatDamageIIR Resting(uint player, uint statId, uint statValue, int delta)
+		public static StatDamageIIR Resting(uint player, uint statId, uint statValue, int delta, uint level)
 		{
-			return new StatDamageIIR(player, 0x00, statValue, statId, CasterCount, delta, (DamageSchool)0, EntityClass.Character, player, 1, RestingSpellId, RestingMagnitude);
+			return new StatDamageIIR(player, 0x00, statValue, statId, CasterCount, delta, (DamageSchool)0, EntityClass.Character, player, 1, RestingSpellId, level);
 		}
 
-		/// <summary>A spell or damage-over-time tick from <paramref name="caster" /> on <paramref name="target" />.</summary>
-		public static StatDamageIIR Combat(uint target, uint statValue, int delta, DamageSchool school, uint caster, uint idx, uint spellBaseId)
+		/// <summary>
+		///     A pool moved by a spell the player cast on themselves, <paramref name="player" /> as both target and
+		///     caster: idx 1, school 0, and the caster's level in the magnitude word. Dash states its two moves this way
+		///     (15-17 barbarian capture fr83548: Melee Dash 4934961 at level 17, Energy +4620 to 10226 and StaminaCurrent
+		///     -31185 to 63315).
+		/// </summary>
+		public static StatDamageIIR SelfSpell(uint player, uint statId, uint statValue, int delta, uint spellBaseId, uint casterLevel)
 		{
-			return new StatDamageIIR(target, 0x00, statValue, HealthStatId, CasterCount, delta, school, EntityClass.Character, caster, idx, spellBaseId, 1);
+			return new StatDamageIIR(player, 0x00, statValue, statId, CasterCount, delta, (DamageSchool)0, EntityClass.Character, player, 1, spellBaseId, casterLevel);
+		}
+
+		/// <summary>
+		///     A spell or damage-over-time tick from <paramref name="caster" /> on <paramref name="target" />.
+		///     <paramref name="magnitude" /> is 1 on a combat tick (frame 6689) and the caster's level on the volcano's
+		///     Scorched Skin (21 on every tick of a level 21 player, a level 20-21 barbarian capture frame 102700).
+		/// </summary>
+		public static StatDamageIIR Combat(uint target, uint statValue, int delta, DamageSchool school, uint caster, uint idx, uint spellBaseId, uint magnitude = 1)
+		{
+			return new StatDamageIIR(target, 0x00, statValue, HealthStatId, CasterCount, delta, school, EntityClass.Character, caster, idx, spellBaseId, magnitude);
+		}
+
+		/// <summary>
+		///     A creature's cast landing on <paramref name="target" />: a <see cref="Combat" /> record with idx 1 and the
+		///     caster's level in the magnitude word.
+		/// </summary>
+		/// <remarks>
+		///     <c>Word1</c> is the target's own: one player takes the same value from every creature that hits them, and a
+		///     player without that protection takes 0, which is what this states. [V2: 108,436 captured creature hits on
+		///     players, about 96% of them with the caster's level here.]
+		/// </remarks>
+		public static StatDamageIIR CreatureSpell(uint target, uint statValue, int delta, DamageSchool school, uint caster, uint spellBaseId, uint casterLevel)
+		{
+			return Combat(target, statValue, delta, school, caster, 1, spellBaseId) with { Magnitude = casterLevel, DeathReason = statValue == 0 ? KilledByCreature : 0 };
 		}
 
 		/// <summary>

@@ -18,13 +18,20 @@ namespace Faolan.Core.Network.Codecs.Combat
 	///     [u32 k2][u32 trailer0][u32 trailer1]</c>.
 	/// </summary>
 	/// <remarks>
-	///     The layout and the middle's selector (1 gives eight words; 2, 3 or 4 give nine) are decoded in
+	///     The layout and the middle's selector (1 gives eight words; 2 through 10 give nine) are decoded in
 	///     docs/re/behaviorcontrolcenter-grammar.md; each middle word's Command slot is on <see cref="BehaviorAcks" />.
 	///     The block itself does not say whether it is a ranged one: a single trailing byte after the results is read as
 	///     the ranged terminator.
 	/// </remarks>
 	public static class AttackResultBlockCodec
 	{
+		/// <summary>
+		///     The highest middle selector the nine-word form is seen with. Retail's melee acks carry selectors 2 to 8 and
+		///     10, and every one of the 11,756 across the corpus is followed, after nine words, by a result count and a
+		///     result that opens with the character class.
+		/// </summary>
+		public const uint MaxNineWordSelector = 10;
+
 		public static byte[] Build(AttackResultBlock value)
 		{
 			ArgumentNullException.ThrowIfNull(value);
@@ -77,8 +84,8 @@ namespace Faolan.Core.Network.Codecs.Combat
 			var middleCount = selector switch
 			{
 				1 => 8,
-				2 or 3 or 4 => 9,
-				_ => throw CodecParseException.Unexpected(nameof(AttackResultBlockCodec), r.Position - 4, "a middle selector of 1 to 4", selector.ToString())
+				>= 2 and <= MaxNineWordSelector => 9,
+				_ => throw CodecParseException.Unexpected(nameof(AttackResultBlockCodec), r.Position - 4, $"a middle selector of 1 to {MaxNineWordSelector}", selector.ToString())
 			};
 
 			var middle = new uint[middleCount];

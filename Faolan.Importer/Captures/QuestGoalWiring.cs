@@ -32,6 +32,12 @@ namespace Faolan.Importer.Captures
 		/// </remarks>
 		private const uint AcheronianGateObjectId = 975369919;
 
+		/// <remarks>
+		///     The "Murder Weapon" world object in the Blessed Caves (map 3026, 251.0/289.5) - the altar quest 13666's goal
+		///     5997 "Use the Lotus on the Altar" is solved by using. A derived key, like <see cref="AcheronianGateObjectId" />.
+		/// </remarks>
+		private const uint BlessedCavesAltarObjectId = 3890714722;
+
 		/// <summary>
 		///     Overlays the hand-authored quest wiring onto the harvested definitions - the fields captures do not
 		///     carry: the server trigger (GoalType, TargetName and QuestItemId via <see cref="SeedGoal" />), the chain
@@ -62,7 +68,10 @@ namespace Faolan.Importer.Captures
 			await SeedCasildaChain(db);
 			await SeedEmptyStallsChain(db);
 			await SeedMageTrainerChain(db);
+			await SeedTruthRevealedChain(db);
 			await SeedCasildaQuestSnapshot(db);
+			await SeedBlessedCavesAltar(db);
+			await SeedThutShotan(db);
 			await TypeItemGoalsFromTrailingCategory(db); // first of the rules, and the only one that retypes a row
 			await TypeTalkGoalsFromCatalogName(db);
 			await TypeHandInGoalsFromCatalogName(db);
@@ -263,6 +272,54 @@ namespace Faolan.Importer.Captures
 		}
 
 		/// <summary>
+		///     "Blood Corruption" (13666): goal 5997 "Use the Lotus on the Altar" is a use of the altar while holding the
+		///     Lotus (731190, goal 5996's), not a reach of its marker.
+		/// </summary>
+		/// <remarks>
+		///     The altar stands on the goal's marker (251/290), so the location rule types the goal ReachArea and it
+		///     completes as the player walks up. Retail completes it on the use: the player uses the altar, and the goal,
+		///     the completion, 12176's grant and the Lotus leaving the quest bag all follow in that frame, behind which
+		///     the goal's scene starts (QuestGoalSceneCatalog). A level 35 capture, frames 5448-5459. A bare ReachArea is
+		///     handed back to the seed; a hand edit is left alone.
+		/// </remarks>
+		private static async Task SeedBlessedCavesAltar(DatabaseContext db)
+		{
+			var altar = await db.QuestGoalDefinitions.FirstOrDefaultAsync(g => g.QuestDefinitionId == 13666 && g.GoalId == 5997);
+			if (altar is { GoalType: QuestGoalType.ReachArea, TargetName: null, QuestItemId: null, TargetWorldObjectId: null })
+			{
+				altar.GoalType = QuestGoalType.None;
+				await db.SaveChangesAsync();
+				Console.WriteLine("Corrected quest 13666: goal 5997 'Use the Lotus on the Altar' was a ReachArea that completed on proximity.");
+			}
+
+			await SeedGoal(db, 13666, 5997, QuestGoalType.UseWorldObject, questItemId: 731190, worldObjectId: BlessedCavesAltarObjectId);
+		}
+
+		/// <summary>
+		///     "Thirst of the Serpent God" (19439): goal 14166 is a talk with Thut-Shotan, not a reach of its marker.
+		/// </summary>
+		/// <remarks>
+		///     The marker (854/1199) is on Khemi's map, 3000, while Thut-Shotan stands in the Purple Carp Tavern, 3021, so
+		///     the location rule types the goal ReachArea and it completes outside the tavern. Retail completes it on
+		///     "I will not submit to this!", the answer that grants 19440: his line, the goal, the completion, then
+		///     19440's detail. A level 33-34 barbarian capture, frames 39969-39971. As a talk goal whose successor his
+		///     dialogue grants, it waits for that answer (QuestProgressionService.AdvanceTalkGoals). A bare ReachArea is
+		///     handed back to the seed; a hand edit is left alone.
+		/// </remarks>
+		private static async Task SeedThutShotan(DatabaseContext db)
+		{
+			var talk = await db.QuestGoalDefinitions.FirstOrDefaultAsync(g => g.QuestDefinitionId == 19439 && g.GoalId == 14166);
+			if (talk is { GoalType: QuestGoalType.ReachArea, TargetName: null, QuestItemId: null, TargetWorldObjectId: null })
+			{
+				talk.GoalType = QuestGoalType.None;
+				await db.SaveChangesAsync();
+				Console.WriteLine("Corrected quest 19439: goal 14166, the talk with Thut-Shotan, was a ReachArea that completed on proximity.");
+			}
+
+			await SeedGoal(db, 19439, 14166, QuestGoalType.TalkToNpc, "Thut-Shotan");
+		}
+
+		/// <summary>
 		///     "[NPE] Empty Stalls": Dead Men's Tools (14020) is superseded by 14030, the walk back to the Blacksmith.
 		///     Idempotent.
 		/// </summary>
@@ -293,6 +350,22 @@ namespace Faolan.Importer.Captures
 		private static async Task SeedMageTrainerChain(DatabaseContext db)
 		{
 			await Chain(db, 10928, 10830);
+		}
+
+		/// <summary>
+		///     The rogue's "Awakening I" hands over to "Letter to the King I": Truth Revealed (11180) is followed by The
+		///     Stygian Refugee (12562). Idempotent.
+		/// </summary>
+		/// <remarks>
+		///     Tina's "[LETTER TO THE KING]Do you need anything more of me?" satisfies 11180's "Talk to Tina" (goal 1768),
+		///     offers its reward window, completes it and grants 12562 in one burst, four answers into the conversation
+		///     (a level 1-10 barbarian capture, frames 75036-75040). <c>quest-chains</c> leaves the link out because the
+		///     two quests sit on different quest lines (528 and 1116). Without it the talk goal completes on Tina's
+		///     greeting and the reward window opens before she has heard what the player overheard.
+		/// </remarks>
+		private static async Task SeedTruthRevealedChain(DatabaseContext db)
+		{
+			await Chain(db, 11180, 12562);
 		}
 
 		/// <summary>

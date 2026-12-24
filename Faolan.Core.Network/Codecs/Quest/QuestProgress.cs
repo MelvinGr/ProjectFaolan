@@ -52,6 +52,25 @@ namespace Faolan.Core.Network.Codecs.Quest
 		}
 
 		/// <summary>
+		///     Whether <paramref name="goal" /> can advance yet: every live goal of an earlier phase has reached its count.
+		/// </summary>
+		/// <remarks>
+		///     Phase is the order the player plays a quest in (<see cref="InPlayOrder" />), and a later phase is not open until
+		///     the earlier ones close: retail sends the <c>Advanced</c> that opens it only then (<see cref="PhaseComplete" />).
+		///     Without this a quest's last step - "return to the giver" - could be solved first, and the quest would then
+		///     complete in the field on the last kill, skipping its turn-in. A goal with Phase 0, which the catalog does not
+		///     order, is open at any time and holds no other goal back; partial goals, which nothing can advance, hold
+		///     nothing back either.
+		/// </remarks>
+		public static bool PhaseOpen(IEnumerable<QuestGoalDefinition> goals, QuestGoalDefinition goal, Func<QuestGoalDefinition, uint> progressOf)
+		{
+			if (goal.Phase == 0)
+				return true;
+
+			return goals.Where(g => !g.Partial && g.Phase != 0 && g.Phase < goal.Phase).All(g => progressOf(g) >= Math.Max(g.RequiredCount, 1));
+		}
+
+		/// <summary>
 		///     A quest's goals in the order they are played, which is the client's Phase rather than Sequence.
 		/// </summary>
 		/// <remarks>
@@ -153,7 +172,7 @@ namespace Faolan.Core.Network.Codecs.Quest
 
 		/// <summary>
 		///     The items the quest giver hands over when the quest starts: each delivery's item that no other goal of the
-		///     same quest has the player acquire, with the count the delivery asks for.
+		///     same quest has the player acquire, with the counts of every delivery of it added up.
 		/// </summary>
 		/// <remarks>
 		///     A delivery of something the quest itself has the player fetch (the Quarry's stone bricks, a looted head, the
@@ -163,6 +182,11 @@ namespace Faolan.Core.Network.Codecs.Quest
 		///     packet 31396: item 222055 "Personal Letter" ahead of quest 10287 "The Barmaid", whose first goal hands it to
 		///     Tina). An item fetched by an earlier quest of the chain is still listed; the caller grants only what the
 		///     player does not already hold.
+		///     <para>
+		///         Each delivery takes its own copy. "Carrying the Cure" (12056) gives a Herbal Remedy (147218) to Arden and
+		///         another to Devlon, and retail adds two to the quest bag as the quest starts, slots 7 and 8, and takes one
+		///         at each hand-in: a level 24-26 barbarian capture, packets 4575-4577, 5082 and 8679.
+		///     </para>
 		/// </remarks>
 		public static IReadOnlyList<(uint ItemId, uint Count)> HandedOverItems(IEnumerable<QuestGoalDefinition> goals)
 		{
@@ -181,7 +205,7 @@ namespace Faolan.Core.Network.Codecs.Quest
 				.Select(g => (ItemId: DeliveryItemId(g), Count: Math.Max(1u, g.RequiredCount)))
 				.Where(d => d.ItemId != 0 && !acquired.Contains(d.ItemId))
 				.GroupBy(d => d.ItemId)
-				.Select(grp => (grp.Key, grp.Max(d => d.Count)))
+				.Select(grp => (grp.Key, (uint)grp.Sum(d => d.Count)))
 				.ToList();
 		}
 

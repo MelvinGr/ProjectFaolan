@@ -119,6 +119,20 @@ namespace Faolan.Core.Database.Tables
 		/// </summary>
 		public int DotDelta { get; set; }
 
+		/// <summary>
+		///     The damage-over-time tick per level of an NPC caster, in wire units (x100 of displayed health); negative =
+		///     a bleed, 0 = not measured. The median of <c>delta / casterLevel</c> over the captured ticks an NPC of level
+		///     5 or more landed on a player.
+		/// </summary>
+		/// <remarks>
+		///     <see cref="DotDelta" /> is one captured tick, and an NPC's tick scales with its level (<c>--report
+		///     dot-damage</c>): Ripper Volley ticks -8 from a level-3 beach archer, -276 at level 10, -537 at 20 and -878
+		///     at 30, so the most common tick in the corpus - the beach - is a hundredth of a level-30 one. Below level 5
+		///     the ticks sit far under the line (the beach mobs), so they are left out of the rate; a level-1 tick is
+		///     under one displayed point either way.
+		/// </remarks>
+		public int DotDeltaPerLevel { get; set; }
+
 		[MaxLength(128)]
 		public string Name { get; set; } = null!;
 

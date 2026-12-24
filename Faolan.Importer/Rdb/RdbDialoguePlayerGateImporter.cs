@@ -28,8 +28,16 @@ namespace Faolan.Importer.Rdb
 	///         of those branches and leaves the other screen unreachable, and every player is walked down the one it kept.
 	///     </para>
 	///     <para>
-	///         A screen is for one kind of player when every answer it offers bar "Goodbye" carries a tag of the same kind
-	///         naming the same value. Each branch into it is gated on that value and each branch into a screen that is not
+	///         A screen is for one kind of player when it offers at least one answer tagged for a player and every tagged
+	///         answer names the same one. Its untagged answers are everyone's, but the screen as a whole is the one that
+	///         player is served: another player gets the screen without the tagged answer, which is a different screen.
+	///         Turach's "That's piss-poor Stygian work" is the case. A Stygian is offered "[STYGIAN]You mock Stygian
+	///         iron?" beside the two common answers, and four non-Stygian players are offered only the common two (a
+	///         Herald of Xotli capture frame 5936 against level 1-10 barbarian 22542, level 1-5 ranger 17422, level 5-10
+	///         bear shaman 3907 and a Tortage necromancer 1171). A screen that also offers untagged answers is gated only
+	///         where the same option out of the same screen leads elsewhere too, to the variant other players are served:
+	///         without that variant, gating it would take the common answers away from everyone else, which is worse than
+	///         showing them one answer too many. Each branch into it is gated on that value and each branch into a screen that is not
 	///         is ungated, so a re-run reflects the text as it stands. A combined tag (<c>[STYGIAN/AQUILONIAN]</c>) gates
 	///         one branch per race. A gated screen that no branch reaches gets the branches of its sibling: the screen with
 	///         the same lines from the same NPC, gated on another value of the same kind. That is the same answer clicked
@@ -95,17 +103,19 @@ namespace Faolan.Importer.Rdb
 		}
 
 		/// <summary>
-		///     The gate a screen's answers all agree on, or null when it offers no answer bar "Goodbye", or any answer is
-		///     untagged (or unreadable), or they name different players.
+		///     The gate a screen's tagged answers all agree on, or null when none of its answers is tagged for a player
+		///     (null in <paramref name="answerTags" /> is an untagged answer) or the tagged ones name different players.
 		/// </summary>
+		/// <remarks>The caller vetoes a screen with an unreadable answer, whose tag is unknown rather than absent.</remarks>
 		public static PlayerGate? GateOf(IReadOnlyCollection<PlayerGate?> answerTags)
 		{
 			ArgumentNullException.ThrowIfNull(answerTags);
-			if (answerTags.Count == 0 || answerTags.Any(t => t == null))
+			var tagged = answerTags.OfType<PlayerGate>().ToList();
+			if (tagged.Count == 0)
 				return null;
 
-			var first = answerTags.First()!;
-			return answerTags.All(t => first.SameAs(t!))
+			var first = tagged[0];
+			return tagged.All(first.SameAs)
 				? first
 				: null;
 		}
@@ -129,6 +139,7 @@ namespace Faolan.Importer.Rdb
 
 			// Every row of an answer is the same button wherever the screen repeats it, so one tag per (node, answer).
 			var tagsByNode = new Dictionary<uint, Dictionary<uint, PlayerGate?>>();
+			var unknownByNode = new HashSet<uint>();
 			foreach (var answer in answers)
 			{
 				var tags = tagsByNode.TryGetValue(answer.ConversationNodeId, out var t)
@@ -147,13 +158,21 @@ namespace Faolan.Importer.Rdb
 				else
 					result.Missing++;
 
+				if (text == null)
+					unknownByNode.Add(answer.ConversationNodeId);
+
 				tags[answer.ScreenId] = TagOf(text);
 			}
 
 			var gateOf = new Dictionary<uint, PlayerGate>();
+			var mixed = new HashSet<uint>();
 			foreach (var (node, tags) in tagsByNode)
-				if (GateOf(tags.Values) is { } gate)
+				if (!unknownByNode.Contains(node) && GateOf(tags.Values) is { } gate)
+				{
 					gateOf[node] = gate;
+					if (tags.Values.Any(t => t == null))
+						mixed.Add(node);
+				}
 
 			result.Screens = gateOf.Count;
 
@@ -163,12 +182,20 @@ namespace Faolan.Importer.Rdb
 			var rooted = (await db.Set<ConversationEntry>().AsNoTracking().Select(e => e.NodeId).ToListAsync()).ToHashSet();
 			var edges = await db.Set<ConversationEdge>().ToListAsync();
 
+			// A screen with untagged answers keeps its gate only beside a variant for other players: the same option out
+			// of the same screen leading to a screen not gated on the same player.
+			var targets = edges.ToLookup(e => (e.FromNodeId, e.OptionId), e => e.ToNodeId);
+			bool Gates(uint from, uint option, uint to, PlayerGate gate)
+			{
+				return !mixed.Contains(to) || targets[(from, option)].Any(other => other != to && !(gateOf.TryGetValue(other, out var g) && g.SameAs(gate)));
+			}
+
 			// 1. Gate (or ungate) every branch by the screen it leads to. The gates are part of the branch's id, so a
 			// change is new rows: the old one goes first, in its own save, so the two never meet in one statement.
 			var replaced = new List<ConversationEdge>();
 			foreach (var group in edges.GroupBy(e => (e.FromNodeId, e.OptionId, e.ConditionQuestId, e.ConditionQuestState, e.ToNodeId)))
 			{
-				var want = gateOf.TryGetValue(group.Key.ToNodeId, out var g)
+				var want = gateOf.TryGetValue(group.Key.ToNodeId, out var g) && Gates(group.Key.FromNodeId, group.Key.OptionId, group.Key.ToNodeId, g)
 					? g.Expand()
 					: [(null, null, null)];
 				var have = group.Select(e => (e.ConditionArchetype, e.ConditionRace, e.ConditionSex)).ToHashSet();
@@ -279,7 +306,7 @@ namespace Faolan.Importer.Rdb
 
 		public sealed class Result
 		{
-			/// <summary>Screens whose answers are all one kind of player's.</summary>
+			/// <summary>Screens offering answers tagged for one kind of player.</summary>
 			public int Screens { get; set; }
 
 			/// <summary>Branches whose gates changed to a screen's gate, and branches whose gates were cleared.</summary>
