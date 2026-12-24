@@ -150,7 +150,7 @@ WorldObjectDynelColumnTests]. It is not opaque geometry - it opens with an RDB a
   standing particle effect and where it stands:
 
   ```
-  [effect] [x*100] [y*100] [z*100] [0] [attractor]
+  [effect] [x*100] [y*100] [z*100] [rotation] [attractor]
   ```
 
   - **`effect`** (ordinal 0) is an RDB **1010207** record — the particle-effect type (`--report rdb-id`).
@@ -159,15 +159,29 @@ WorldObjectDynelColumnTests]. It is not opaque geometry - it opens with an RDB a
     position words are the offset from it, almost always zero; **0** leaves it free-standing at the position, the same
     rule as the client's `if (attractor < 1)` branch for the visual-change payload.
   - **position** (ordinals 1–3) is three floats in world centimetres, the x100 scale the `StartParticleEffect` game
-    action uses. Three captured objects fill it with attractor 0. Two state their own position exactly
-    ((1010.62, 148.45, 758.88) carries (101062.5, 14844.9, 75888.5)); the map 3020 "Bounty Hunter Contract" at
-    (458.60, 48.34, 1003.83) carries (45699.6, 4861.9, 99894.9), about 5 m away.
+    action uses. With attractor 0 it is often the object's own position exactly ((1010.62, 148.45, 758.88) carries
+    (101062.5, 14844.9, 75888.5)); the map 3020 "Bounty Hunter Contract" at (458.60, 48.34, 1003.83) carries
+    (45699.6, 4861.9, 99894.9), about 5 m away.
     With attractor 35, the `AnimateArtifact` objects on the upper floor of Thoth-Amon's Stronghold carry (0, 1, 0).
-  - **Ordinal 4 is `0` in every captured node.** The visual-change payload's rotation is the one field left for it,
-    but no capture shows a value.
-  - **The list is live state, not a property of the object.** Kheshatta's two "Pile of Rocks" (mesh 364727) arrive with
-    no node in 101 of 122 captured sightings and with one or two in the other 21. Compare several sightings before
-    storing a node as permanent.
+  - **`rotation`** (ordinal 4) is a float in degrees, the field the visual-change payload has under the same name. It is
+    `0` in 8,195 of 8,207 captured nodes. The other twelve are five destructibles with effect 714134 and attractor 0
+    (level 80 necromancer capture of 2026-11-28, part `q`, frames 740120-741276; level 80 bear shaman capture of
+    2026-12-18, part `p`, frames 716697 and 717462). They stand in a ring, and each value is the yaw that faces the
+    effect to the ring's middle, `0` looking along +z and `90` along +x:
+
+    | object (x, z) | rotation |
+    | --- | --- |
+    | 282.0, 378.5 | 45 |
+    | 261.0, 413.0 | 90 |
+    | 282.0, 447.5 | 135 |
+    | 305.5, 447.5 | 225 |
+    | 305.5, 378.5 | 315 |
+
+  - **The list is live state, not a property of the object.** An object can keep its handle, position and mesh through a
+    session while its nodes change: in the level 33-34 barbarian capture, handle 37617 has no node at frame 40083 and
+    effect 5023271 on attractor 35 at frame 57908. Two of Kheshatta's six "Pile of Rocks" (mesh 364727) arrive with no
+    node in 101 of 122 captured sightings and with one or two in the other 21; the other four never show one. Compare
+    several sightings before storing a node as permanent.
 
   **It is not the visual-change payload with its columns rotated.** That payload's order is client-confirmed:
   `[effect][attractor][rotation][x][y][z]`, attractor at index **1** where the node has it at index **5**.
