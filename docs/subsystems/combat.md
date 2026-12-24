@@ -1108,11 +1108,47 @@ answers a call for help, because the captures show mobs 7-11 below the player jo
 one of their pack. It is the same cut as the kill-reward grey rule (`AlternateAdvancementRules`). An unknown level
 (0) on either side never gates.
 
-**A mob in a fight keeps the player it is fighting.** The checks above decide whether a fight starts; they are not
-re-run to end one. Once engaged, a mob whose pick comes back empty falls back on its `AggroTarget`, so a player who
+**Whom it fights is its threat list's top** (`WorldEntity.Threat`, a `ThreatList`; picked by `WorldState.Tick`). The
+checks above only put a player on the list. The rules are read off retail's own threat meter, `ThreatMeterDataIIR`
+(`0x8753247D`), which level 80 raid and world-boss captures carry about once a second, naming every combatant's threat:
+
+- The target holds the highest total in 2,108 of 2,129 snapshots, and the boss turns with no margin: in 57 of 118
+  switches the new target was under 10% ahead.
+- A player's damage is worth its own amount, both in the wire's hundredths (a median 0.96 per point over 168 player
+  sessions; part of the spread is hate modifiers, below). A pet's is worth a quarter. Healing adds nothing: 91% of
+  8,666 heal-only windows moved no damage threat.
+- The attacker's hate modifiers (stat 170: Defensive Stance +5%, Skulk down to -12%, feats either way) add up and scale
+  the hit once: a player carrying two +5% buffs gained exactly 1.100 per point on all five clean hits.
+- A taunt adds temporary threat, which fades by about 20% a second (`ThreatList.TemporaryKeptPerSecond`). It takes
+  the boss only when it puts the taunter on top. Some fade faster or slower than this; why is not known.
+- Players left a retail list only by dying (49 of 49 removals).
+
+The taunts and detaunts themselves are the client's own spell data: 136 elements imported by `rdb-spells` into
+`SpellHateEffects` and landed by `SpellThreatService` (Goad adds 1,000,000 and steps to the top, Forced Engage holds
+the target for 3.5 s, Misdirection halves). The modifiers reach the list through `WorldEntity.HateModifier`, which
+`BuffStatEffects.Recompute` sums over gear, feats and running buffs. A buff whose condition cannot be read adds nothing
+(operators 92, 101 and 102: The Fortifying Standard, Battlefield Commander, Will of Mettle), and
+`FeatComboAttackModifier.HatePercent`, which only Improved Shield Mastery uses, is not applied. `AddComboHate` rows are stored but not applied, because their amount is not
+decoded.
+
+**Turning on somebody else sends nothing.** Around the 128 switches in the threat meter captures (from 2 s before the
+last snapshot with the old target to 3 s after the first with the new one), no `LockedToChangedIIR` names the new
+target, and the hate records there belong to the capturing player joining the list. That is when a client is told: a
+player who comes onto the list of a creature already fighting is sent one `HateListUpdateIIR` and the `ThreatLevelIIR`
+pair (`NpcBroadcaster.SendNpcHate`), to their own client only, and one release when the fight ends
+(`WorldEntity.AggroSentTo`).
+
+**A pet on top of the list is attacked** (`NpcCombatService.ApplyNpcAttackOnPet`). Retail's mobs hit pets: 1,015 captured
+spell hits and 46 swings land on one. No captured hate or lock record names a pet, so turning on one sends none, and a
+fight always opens on a player. Area casts hit the pets beside their owner, except a world boss's. A pet killed this
+way is first unbound from its owner (`PetIIR` mode 1, in 67 of 96 captured deaths of the capturing player's own pet),
+then dies as any creature does, with no experience and no bag. Social pets are never a target.
+
+**A mob in a fight keeps the players it is fighting.** The checks above decide whether a fight starts; they are not
+re-run to end one. The list outlives them, so a player who
 steps down off a bridge out of the vertical band, behind a pillar, past its sight range, or (for a grey mob) goes
-`NpcIrritationForgetSeconds` without hitting it stays its target. The fight ends on the leash, the player's death or
-invisibility, or the player leaving the zone. `--report aggro-drops` reads how retail fights end off the mob's
+`NpcIrritationForgetSeconds` without hitting it stays on it. The fight ends on the leash, or once every player on the list has died, turned
+invisible or left the zone. `--report aggro-drops` reads how retail fights end off the mob's
 combat-mode sheathe (retail never sends a count-0 hate-list record). Of 90 releases of a living player, the player had
 hit the mob in only 8, the most recent of those hits 12s before the release. Half the mobs were 45u or more from
 their spawn, which is the chase radius. The short ones near their spawn are draws of under a few seconds with no hit
@@ -1142,13 +1178,20 @@ walker runs home too: `WorldEntity.CurrentMovementMode` is run while returning, 
 it, and walk again once it is home.
 Losing the target out in the field also sends it home, but only after `NpcChaseDeaggroDelaySeconds` of standing
 its ground (`NpcRoute.TargetLostAt`), so stepping out of aggro range and straight back in is one engagement.
-Killing its player sends it home at once, without the delay and with its grudge (`WorldEntity.LastAttackerHandle`)
+Killing the last player on its list sends it home at once, without the delay and with its grudge (`WorldEntity.LastAttackerHandle`)
 cleared, and a dead player draws no aggro, so a player revived nearby is not picked straight back up.
 A mob already in attack range of its target holds its ground (the mode-8 face bind turns it) instead of walking to
 a new ring slot as the target moves: such a shuffle reverses its last walk, and a reversal in combat starts the client's
 walk-back, which a beast has no animation for (the client logs `HACK_WalkBackStart but animation is empty` and the
 ape stalls until the next segment snaps it).
 Verified in-client (it moves + leashes + stops on de-aggro).
+
+**No leash timer shows in retail's mobs.** A necromancer's pets leave combat in bunches about 30.5 s after they were last
+hit or began a fight, and many of their spawn records name no owner, so a census that counts them as mobs finds a timer
+that is not there. With pets left out by name, no mob lets go 30.35-30.85 s after its last damage (1 expected) and 4 do
+after a fight without any (3 expected). 134 of 7,371 fights in which the mob was hit go more than 32 s without damage to
+it. Whether damage extends the distance limit is open: of fights that reached their type's usual radius, 7 of 15 with a
+hit mob ran past it, against 20 of 178 with an unhit one.
 
 ### Chasers route round what is in their way
 
@@ -1362,7 +1405,9 @@ tick effect) to formally close the move stream, and on engage the broadcaster pu
 The three go out in retail's order: `NecroL80_…_login_combat` shows `LockedToChanged` arriving right after a
 `HateListUpdate`/`ThreatLevel` pair. Its body is `[npc handle] → [target ref]`, and every one of the 250 captured
 instances across 18 dumps is a low NPC handle locking onto a **player**, which is what identifies it as the aggro
-moment rather than part of a spell-hit bundle.
+moment rather than part of a spell-hit bundle. The lock is ownership, not the target: over the whole corpus it names
+a player in solo play and an id of class 57001 (Team) or 57016 in group fights, and it stays put while the target
+changes. This server always names the player engaged first.
 [V2: NecroL80_mage-necromancer_login_combat.tshark.json]
 
 It goes to **viewers**, not just to the target, and that is measured rather than assumed: in

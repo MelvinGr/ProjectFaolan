@@ -29,6 +29,11 @@ namespace Faolan.GameServer.World
 		Task BroadcastNpcAggro(WorldEntity npc, WorldEntity target);
 
 		/// <summary>
+		///     Tell a player's own client that an NPC already fighting now hates them too (HateListUpdate and ThreatLevel).
+		/// </summary>
+		Task SendNpcHate(WorldEntity npc, WorldEntity player);
+
+		/// <summary>
 		///     Release an NPC's aggro on the player it engaged, when it disengages or dies: the counterpart of
 		///     <see cref="BroadcastNpcAggro" />, without which the player's client never leaves combat.
 		/// </summary>
@@ -443,8 +448,8 @@ namespace Faolan.GameServer.World
 		Task ApplyPetHit(INetworkClient owner, uint targetHandle, uint petHandle, int damage);
 
 		/// <summary>
-		///     A pet's swing animation at a mob, for one viewer: the NPC melee ack with the mob as its target rather than
-		///     the viewer.
+		///     A pet's swing animation at a mob, or a mob's at a pet, for one viewer: the NPC melee ack with the creature
+		///     struck as its target rather than the viewer.
 		/// </summary>
 		Task SendPetAttackAnimation(INetworkClient client, uint petHandle, uint targetHandle, uint damage, uint swingCounter, SwingDirection direction, NpcSwing swing);
 

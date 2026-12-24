@@ -79,6 +79,7 @@ namespace Faolan.GameServer
 			services.AddSingleton<PlayerRegistry>();
 			services.AddSingleton<PvpKillService>();
 			services.AddSingleton<PlayerDeathService>();
+			services.AddSingleton<SpellThreatService>();
 			services.AddSingleton<BuffTickService>();
 			services.AddSingleton<NpcCombatService>();
 			services.AddSingleton<WorldSimulation>();

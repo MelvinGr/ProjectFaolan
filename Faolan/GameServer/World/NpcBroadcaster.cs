@@ -134,8 +134,9 @@ namespace Faolan.GameServer.World
 		/// <remarks>
 		///     Additive to the combat-mode weapon draw, and gated with the rest of the combat simulation by the caller.
 		///     The three records go out in retail's order: <c>NecroL80_..._login_combat</c> shows LockedToChanged arriving
-		///     right after a hate-list and threat-level pair. LockedToChanged carries [npc handle] -> [target ref], and
-		///     every captured instance is a low NPC handle locking onto a player, which is the aggro moment.
+		///     right after a hate-list and threat-level pair. LockedToChanged says who owns the creature,
+		///     not whom it fights: it names a player, or the team (class 57001) when a team pulled it, and it does not
+		///     change when the creature turns on somebody else.
 		///     <para>
 		///         It goes to viewers rather than only to the target, which is measured: in
 		///         <c>login_2-clients_group-trade-friend</c> the same (npc, target) pair is sent on both clients'
@@ -160,7 +161,7 @@ namespace Faolan.GameServer.World
 			// player - and climbs from there as damage accrues, reaching 3 by the second swing in that fight.
 			var threatOpen = ThreatLevelCodec.Build(target.Handle, 0, 1);
 			var threat = ThreatLevelCodec.Build(target.Handle, 1, 1);
-			// LockedToChanged is the record that is the NPC's: [npc] -> [target], exactly as captured.
+			// LockedToChanged is the record that is the NPC's: [npc] -> [owner], here always the player it engaged.
 			var lockedTo = LockedToChangedCodec.Build(npc.Handle, target.Handle);
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
@@ -173,6 +174,25 @@ namespace Faolan.GameServer.World
 					await WorldIir.Send(viewer.Client, lockedTo);
 				}
 			}
+		}
+
+		/// <summary>
+		///     A player came onto the threat list of an NPC already fighting: put the NPC on that player's hate list and
+		///     raise their threat level, which is what puts their client in combat.
+		/// </summary>
+		/// <remarks>
+		///     It goes to that player alone, and once. Retail's hate records name the player whose client receives them
+		///     (11,553 of 11,583 over the corpus), and in the threat meter captures they come as the player joins the list,
+		///     not when the creature turns on them.
+		/// </remarks>
+		public static async Task SendNpcHate(WorldEntity npc, WorldEntity player)
+		{
+			if (player.Client == null)
+				return;
+
+			await WorldIir.Send(player.Client, HateListUpdateCodec.Build(player.Handle, npc.Handle));
+			await WorldIir.Send(player.Client, ThreatLevelCodec.Build(player.Handle, 0, 1));
+			await WorldIir.Send(player.Client, ThreatLevelCodec.Build(player.Handle, 1, 1));
 		}
 
 		/// <summary>
@@ -197,7 +217,8 @@ namespace Faolan.GameServer.World
 				return false;
 
 			var zone = _sim.World.ZoneForEntity(npc);
-			var stillEngaged = zone.Entities.Any(e => !ReferenceEquals(e, npc) && !e.IsPlayer && !e.IsDead && e.InCombat && ReferenceEquals(e.AggroTarget, target));
+			var stillEngaged = zone.Entities.Any(e => !ReferenceEquals(e, npc) && !e.IsPlayer && !e.IsDead && e.InCombat
+				&& (ReferenceEquals(e.AggroTarget, target) || e.Threat.Contains(target.Handle)));
 
 			var unhate = HateListUpdateCodec.Build(target.Handle, npc.Handle, count: 0);
 			var calm = stillEngaged ? null : ThreatLevelCodec.Build(target.Handle, 0, 0);

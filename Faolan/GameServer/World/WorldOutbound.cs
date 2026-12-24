@@ -117,6 +117,12 @@ namespace Faolan.GameServer.World
 				await _stances.DrawWeapon(target);
 		}
 
+		public async Task SendNpcHate(WorldEntity npc, WorldEntity player)
+		{
+			await NpcBroadcaster.SendNpcHate(npc, player);
+			await _stances.DrawWeapon(player);
+		}
+
 		// The release that takes the player out of combat (no other mob still engaged) also sheathes their weapon.
 		public async Task ReleaseNpcAggro(WorldEntity npc, WorldEntity target)
 		{

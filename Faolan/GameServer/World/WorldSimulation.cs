@@ -789,7 +789,7 @@ namespace Faolan.GameServer.World
 							// Gated by NpcAutoAttackEnabled; the swing plays the decoded attack-animation ack (see
 							// ApplyNpcAttack).
 							if (NpcAutoAttackEnabled)
-								await _npcCombat.ApplyNpcAttack(effect.Entity, effect.Target!);
+								await StrikeTarget(effect, _npcCombat.ApplyNpcAttack);
 							break;
 						}
 
@@ -805,7 +805,7 @@ namespace Faolan.GameServer.World
 						case WorldTickEffectType.NpcCast:
 						{
 							if (NpcAutoAttackEnabled)
-								await _npcCombat.ApplyNpcCast(effect.Entity, effect.Target!);
+								await StrikeTarget(effect, _npcCombat.ApplyNpcCast);
 							break;
 						}
 
@@ -927,6 +927,14 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
+						case WorldTickEffectType.NpcHatesPlayer:
+						{
+							// It joined a fight already under way, so there is no weapon to draw and no lock to change.
+							if (NpcAutoAttackEnabled)
+								await _output.SendNpcHate(effect.Entity, effect.Target!);
+							break;
+						}
+
 						case WorldTickEffectType.NpcFaceTarget:
 						{
 							// The NPC reached attack range: keep it turned toward its target as the target moves.
@@ -937,7 +945,7 @@ namespace Faolan.GameServer.World
 
 						case WorldTickEffectType.NpcAggroReleased:
 						{
-							// The NPC died engaged: release its aggro on the player, so the client leaves combat.
+							// The NPC is done with this player: release its aggro, so the client leaves combat.
 							if (NpcAutoAttackEnabled)
 								await _output.ReleaseNpcAggro(effect.Entity, effect.Target!);
 							break;
@@ -1195,8 +1203,9 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     Whom a landing cast may strike: the players near the caster, and the performers of the ritual that brought
-		///     it in (<see cref="WorldEntity.RitualFor" />). <see cref="NpcCombatService.Victims" /> picks from these.
+		///     Whom a landing cast may strike: the players near the caster and their pets. For a map's world boss it is the
+		///     players and the performers of the ritual that brought it in (<see cref="WorldEntity.RitualFor" />), whose
+		///     captured casts touch no pet. <see cref="NpcCombatService.Victims" /> picks from these.
 		/// </summary>
 		private List<WorldEntity> CastVictimsInReach(WorldEntity caster)
 		{
@@ -1204,7 +1213,15 @@ namespace Faolan.GameServer.World
 			var players = NearbyPlayers(caster);
 			return zone.WorldBoss?.Boss == caster.Handle
 				? players.Concat(zone.Entities.Where(e => e.RitualFor == caster.Handle)).ToList()
-				: players;
+				: players.Concat(zone.Entities.Where(e => e.IsCombatPet)).ToList();
+		}
+
+		/// <summary>A creature's swing or single cast: on a player as given, on a pet as a plain swing every viewer sees.</summary>
+		private Task StrikeTarget(WorldTickEffect effect, Func<WorldEntity, WorldEntity, Task> onPlayer)
+		{
+			return effect.Target!.IsPlayer
+				? onPlayer(effect.Entity, effect.Target)
+				: _npcCombat.ApplyNpcAttackOnPet(effect.Entity, effect.Target, NearbyPlayers(effect.Entity));
 		}
 
 		/// <summary>The players within <see cref="PlayerInterestRange" /> of an entity: who may be shown what it does.</summary>

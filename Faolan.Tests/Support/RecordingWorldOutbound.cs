@@ -79,6 +79,11 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public Task SendNpcHate(WorldEntity npc, WorldEntity player)
+		{
+			return Task.CompletedTask;
+		}
+
 		public Task ReleaseNpcAggro(WorldEntity npc, WorldEntity target)
 		{
 			return Task.CompletedTask;

@@ -73,7 +73,7 @@ namespace Faolan.Tests
 			var worldBoss = WorldBossEvents.BlackOneExecutioner;
 			var sim = TestWorld.Simulation();
 			var broadcaster = TestWorld.Broadcaster(sim);
-			var buffs = new BuffService(null!, null!, null!, sim, broadcaster, null!, null!, null!, null!, NullLogger.Instance);
+			var buffs = new BuffService(null!, null!, null!, sim, broadcaster, null!, null!, null!, null!, null!, NullLogger.Instance);
 			var output = new WorldOutbound(broadcaster, null!, null!, null!, buffs, null!, null!, null!, null!, null!);
 			var zone = sim.World.ZoneFor(worldBoss.MapId);
 			var boss = WorldEntity.ForNpc(Boss, worldBoss.MapId, Vector3.Zero, Quaternion.Identity, "B", EntityVitals.FromMax(10_350_000, 0, 10_350_000), 21549);
@@ -137,7 +137,7 @@ namespace Faolan.Tests
 			var stats = DispatchProxy.Create<ICharacterStatRepository, BuffStore>();
 			((BuffStore)(object)stats).Buffs = [stored];
 			var sim = TestWorld.Simulation();
-			var buffs = new BuffService(null!, stats, null!, sim, TestWorld.Broadcaster(sim), null!, null!, null!, null!, NullLogger.Instance);
+			var buffs = new BuffService(null!, stats, null!, sim, TestWorld.Broadcaster(sim), null!, null!, null!, null!, null!, NullLogger.Instance);
 			var client = new RecordingNetworkClient(Player);
 			var entity = new WorldEntity(Player, 10800, true, "P", client);
 			sim.World.ZoneFor(10800).Add(entity);
@@ -185,7 +185,7 @@ namespace Faolan.Tests
 			saved.ExpiresAt = saved.ExpiresAt!.Value.AddHours(-hoursOffline); // the same as restoring that much later
 			var stats = DispatchProxy.Create<ICharacterStatRepository, BuffStore>();
 			((BuffStore)(object)stats).Buffs = [saved];
-			var buffs = new BuffService(null!, stats, null!, sim, TestWorld.Broadcaster(sim), null!, null!, null!, null!, NullLogger.Instance);
+			var buffs = new BuffService(null!, stats, null!, sim, TestWorld.Broadcaster(sim), null!, null!, null!, null!, null!, NullLogger.Instance);
 			entity.ActiveBuffs.Clear();
 
 			await buffs.RestoreBuffs(client);

@@ -278,6 +278,7 @@ namespace Faolan.Importer.Rdb
 			var unparsedElements = 0;
 			var recordsWithUnparsed = 0;
 			var unparsedSamples = new List<string>();
+			var hateEffects = new Dictionary<uint, List<(SpellHateEffect Row, ItemTemplateStatModifiers.Criterion[] Criteria)>>();
 			var areaEffects = new Dictionary<uint, List<SpellAreaEffect>>();
 			var spellProcs = new Dictionary<uint, List<SpellProc>>();
 			var procsSkipped = 0;
@@ -443,6 +444,21 @@ namespace Faolan.Importer.Rdb
 					{
 						selfResurrectionSpell = element.Value(GameActionTypes.KeySpell) ?? 0;
 						selfResurrectionPercent = element.Value(GameActionTypes.KeySelfResurrectionPercent) ?? 0;
+					}
+
+					// what the spell does to its target's threat list: the taunts and detaunts.
+					if (GameActionTypes.HateKinds.Contains(element.Kind))
+					{
+						if (!hateEffects.TryGetValue(entry.Id, out var hates))
+							hateEffects[entry.Id] = hates = [];
+						hates.Add((new SpellHateEffect
+						{
+							SpellId = entry.Id,
+							Sequence = (uint)hates.Count,
+							Kind = element.Kind,
+							Amount = (int)(element.Value(GameActionTypes.KeyHateAdd) ?? element.Value(GameActionTypes.KeyHateModify) ?? element.Value(GameActionTypes.KeyComboHateAmount) ?? 0),
+							HateType = (int)(element.Value(GameActionTypes.KeyHateType) ?? uint.MaxValue)
+						}, [.. element.Criteria]));
 					}
 
 					// the AoE blast radius. It is an area-TARGETING element's Radius key, not a property field -
@@ -770,6 +786,13 @@ namespace Faolan.Importer.Rdb
 			if (staleAreas.Count > 0)
 				db.SpellAreaEffects.RemoveRange(staleAreas);
 
+			// The threat changes, on the same delete-then-insert, their conditions explicitly first.
+			db.SpellHateEffectCriteria.RemoveRange(await db.SpellHateEffectCriteria.Where(c => affected.Contains(c.SpellId)).ToListAsync());
+			db.SpellHateEffects.RemoveRange(await db.SpellHateEffects.Where(h => affected.Contains(h.SpellId)).ToListAsync());
+			var affectedHates = hateEffects.Where(h => statEffectScope.Contains(h.Key)).SelectMany(h => h.Value).ToList();
+			db.SpellHateEffects.AddRange(affectedHates.Select(h => h.Row));
+			logger?.LogInformation("RdbSpellImporter: {Rows} threat changes over {Spells} spells.", affectedHates.Count, affectedHates.Select(h => h.Row.SpellId).Distinct().Count());
+
 			// The buff-carried procs, on the same delete-then-insert scoped to every record parsed.
 			var staleProcs = await db.SpellProcs.Where(p => affected.Contains(p.SpellId)).ToListAsync();
 			if (staleProcs.Count > 0)
@@ -989,6 +1012,15 @@ namespace Faolan.Importer.Rdb
 			db.SpellStatEffectCriteria.AddRange(pendingCriteria);
 			db.SpellAreaEffectCriteria.AddRange(pendingAreaCriteria);
 			db.SpellSpellStatModifierCriteria.AddRange(pendingModCriteria);
+			db.SpellHateEffectCriteria.AddRange(affectedHates.SelectMany(h => h.Criteria.Select((c, pos) => new SpellHateEffectCriterion
+			{
+				SpellId = h.Row.SpellId,
+				Sequence = h.Row.Sequence,
+				Pos = (uint)pos,
+				CriterionId = c.Id,
+				Value = c.Value,
+				Operator = c.Operator
+			})));
 			await db.SaveChangesAsync();
 			logger?.LogInformation("RdbSpellImporter: {Rows} spell stat-modifier CRITERIA.", pendingModCriteria.Count);
 			var criterionRows = pendingCriteria.Count;

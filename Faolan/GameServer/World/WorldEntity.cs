@@ -234,6 +234,16 @@ namespace Faolan.GameServer.World
 		public IReadOnlyDictionary<CharacterStatId, int> GearBonuses { get; set; } = new Dictionary<CharacterStatId, int>();
 
 		/// <summary>
+		///     The percentage this player's threat is raised by, or lowered when negative: stat 170, summed over gear,
+		///     feats and running buffs by <c>BuffStatEffects.Recompute</c>.
+		/// </summary>
+		/// <remarks>
+		///     Kept apart from <see cref="BuffedStats" />, whose totals stop at zero: a rogue's is below it. It is never
+		///     sent; no captured stat update carries stat 170.
+		/// </remarks>
+		public int HateModifier { get; set; }
+
+		/// <summary>
 		///     This entity's out-of-combat mana regen base, in display units per second - the flat term
 		///     <c>RegenRates.ManaPerSecond</c> adds on top of the Int+Wis sum. 0 for a class that has none, which is
 		///     every rogue and soldier.
@@ -572,6 +582,30 @@ namespace Faolan.GameServer.World
 		// are the client's own "in combat"; without the matching release on disengage or death the player stays in
 		// combat after the fight, and every out-of-combat action is refused.
 		public WorldEntity? AggroTarget { get; set; }
+
+		/// <summary>Who this creature hates and how much; it fights the top of the list (<see cref="WorldState" />).</summary>
+		public ThreatList Threat { get; } = new();
+
+		/// <summary>
+		///     The player a forced engage holds this creature on, and until when; it outranks <see cref="Threat" />.
+		/// </summary>
+		public (uint Handle, DateTimeOffset Until)? ForcedTarget { get; set; }
+
+		/// <summary>
+		///     The players told this creature hates them and not yet that it let go. Each is told once a fight, and owed one
+		///     release, or their client stays in combat after it.
+		/// </summary>
+		public List<WorldEntity> AggroSentTo { get; } = [];
+
+		/// <summary>Whether being attacked puts this creature in a fight: the hostile and the neutral, never the friendly.</summary>
+		public bool FightsBack => Hostile || Disposition == DispositionNeutral;
+
+		/// <summary>Ends the creature's grudges.</summary>
+		public void ForgetThreat()
+		{
+			Threat.Clear();
+			ForcedTarget = null;
+		}
 
 		// The entity this NPC's facing is currently bound to with a mode-8 MoveTask - set when it is in attack range and
 		// the bind goes out, cleared whenever a walk segment is broadcast (which replaces the bind on the client) or its
@@ -1160,6 +1194,9 @@ namespace Faolan.GameServer.World
 		/// <summary>Whether this pet fights (a combat pet) or is a social companion; set at the summon.</summary>
 		public bool PetIsCombat { get; set; }
 
+		/// <summary>A player's fighting pet, which creatures fight back as they do its owner. A social pet is nobody's enemy.</summary>
+		public bool IsCombatPet => OwnerHandle != null && PetIsCombat;
+
 		/// <summary>
 		///     The owner told the pet to stand down (the pet bar's Follow or Cease Fire): it follows and assists nothing
 		///     until an Assist or Defend command lifts it.
@@ -1243,6 +1280,7 @@ namespace Faolan.GameServer.World
 			_corpseAge = 0;
 			_corpseStage = CorpseStage.None;
 			InCombat = false; // combat ends on death; a respawn re-engages from a clean (sheathed) state
+			ForgetThreat();
 			Execution = null; // a dead creature strikes no one; the mark it left runs out on the client
 			ShieldDistribution = 0; // the shield rose belongs to the fight; the next engage rolls a fresh one
 			ResetMoveStream(); // a mid-chase death stops moving (the corpse does not stream a trailing move)
@@ -1376,6 +1414,7 @@ namespace Faolan.GameServer.World
 			_corpseStage = CorpseStage.None;
 			DropsNoLoot = false; // the scripted death's mark was that death's: a respawned NPC's next kill drops as usual
 			InCombat = false; // the fresh NPC starts idle (sheathed); re-aggro re-draws via the combat-mode broadcast
+			ForgetThreat();
 			ShieldDistribution = 0; // ...and unrolls its shield rose until it engages again
 			Route.Returning = false;
 		}
@@ -1388,6 +1427,8 @@ namespace Faolan.GameServer.World
 		public void ForgetFight()
 		{
 			AggroTarget = null;
+			AggroSentTo.Clear();
+			ForgetThreat();
 			LastAttackerHandle = null;
 			LastCombatAt = DateTimeOffset.MinValue;
 			Attackers = null;
