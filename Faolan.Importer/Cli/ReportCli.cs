@@ -779,6 +779,11 @@ namespace Faolan.Importer.Cli
 				AggroDrops(ctx.Captures);
 				return 0;
 			}),
+			new("home-facing", "When a retail mob walks home after a fight, which way does it end up facing: its spawn's way, or the way it walked?", Needs.Captures, async ctx =>
+			{
+				HomeFacing(ctx.Captures);
+				return 0;
+			}),
 			new("weapon-stance", "Which draw/sheathe Transition action does retail play on the player for which main/off-hand weapon class?", Needs.Captures, async ctx =>
 			{
 				WeaponStance(ctx.Captures);

@@ -13,8 +13,75 @@ namespace Faolan.Tests
 	// range swings on a fixed cadence, emitting an NpcAttack effect for the listener to turn into a vitals hit.
 	public class NpcAiTests
 	{
+		// Pulls a mob whose spawn faces +X out to `distance` along +X, lets it go, and returns the mob and what its viewers
+		// are left with: the last move or stop the tick reported once it settled.
+		private static (WorldEntity Npc, WorldTickEffectType? Last) FightAndLetGo(float distance, bool rooted = false)
+		{
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			npc.Route.SpawnRotation = SpawnFacing;
+			if (rooted)
+				npc.Kit = new CreatureKit(true, false, 0, []);
+			zone.Add(npc);
+			var player = Player(2, distance + 1f, 0);
+			npc.Position = new Vector3(distance, 0, 0);
+			zone.Add(player);
+			world.Tick(0.1);
+			Assert.True(npc.InCombat);
+
+			zone.Remove(player.Handle);
+			WorldTickEffectType? last = null;
+			for (var i = 0; i < 100; i++)
+			{
+				foreach (var e in world.Tick(0.1))
+				{
+					if (e.Entity == npc && e.Type is WorldTickEffectType.NpcMove or WorldTickEffectType.NpcStopped)
+						last = e.Type;
+				}
+
+				if (npc.Route.TargetLostAt != null)
+					npc.Route.TargetLostAt = DateTimeOffset.UtcNow.AddSeconds(-WorldState.NpcChaseDeaggroDelaySeconds);
+			}
+
+			return (npc, last);
+		}
+
+		private static readonly Quaternion SpawnFacing = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 1.2f);
+
+		[Theory]
+		[InlineData(20f)] // a walk home of several segments
+		[InlineData(1.5f)] // fought beside its spawn: only the last step is left
+		public void MobHomeFromAFight_StandsOnItsSpawn_FacingTheSpawnsWay(float distance)
+		{
+			var (npc, last) = FightAndLetGo(distance);
+
+			Assert.Equal(WorldTickEffectType.NpcMove, last); // the walk's own turn ends it: no stop after
+			Assert.Equal(SpawnFacing, npc.MoveTurn);
+			Assert.InRange(Vector3.Distance(npc.Position, npc.Route.SpawnPosition), 0f, 0.05f);
+			Assert.False(npc.TurnHomeDue);
+		}
+
 		[Fact]
-		public void ArrivesHome_EmitsNpcStopped()
+		public void MobThatNeverLeftItsSpawn_TurnsBackInPlace()
+		{
+			var (npc, last) = FightAndLetGo(0f);
+
+			Assert.Equal(WorldTickEffectType.NpcStopped, last);
+			Assert.Equal(SpawnFacing, npc.MoveTurn);
+		}
+
+		[Fact]
+		public void RootedCreature_TurnsBackInPlace()
+		{
+			var (npc, last) = FightAndLetGo(0f, true);
+
+			Assert.Equal(WorldTickEffectType.NpcStopped, last);
+			Assert.Equal(SpawnFacing, npc.MoveTurn);
+		}
+
+		[Fact]
+		public void ArrivesHome_EndsOnTheTurn_WithNoStop()
 		{
 			var world = new WorldState();
 			var zone = world.ZoneFor(4010);
@@ -25,14 +92,15 @@ namespace Faolan.Tests
 
 			world.Tick(0.5); // flips to returning
 			var stopped = false;
-			for (var i = 0; i < 400 && !stopped; i++)
+			for (var i = 0; i < 400 && npc.Route.Returning; i++)
 			{
 				foreach (var e in world.Tick(0.5))
 					stopped |= e.Type == WorldTickEffectType.NpcStopped && e.Entity == npc;
 			}
 
-			Assert.True(stopped, "an NPC arriving home should emit NpcStopped");
 			Assert.False(npc.Route.Returning);
+			Assert.False(stopped, "the turn closes the walk home; retail sends no stop after it");
+			Assert.NotNull(npc.MoveTurn);
 		}
 
 		[Fact]

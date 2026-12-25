@@ -368,6 +368,24 @@ namespace Faolan.Core.Network.Codecs.World
 			return node;
 		}
 
+		// The last leg of a mob's walk back to its spawn: the path to the spawn point, then the turn to the way the spawn
+		// faces - `[mode 1, mode 2]`, the path anchored at its start and the rotate's tail 1. Every walk home after a fight
+		// in six captures closes this way (`--report home-facing`: 68 of 68, the turn on the spawn's own rotation in 67), so
+		// a mob home again stands as it did before it was pulled rather than facing the way it walked. `seconds` > 0 states
+		// how long the path takes, the server's pace for a streamed segment; retail's own is untimed.
+		public static MoveTaskNode WalkHome(Vector3 from, Vector3 home, Quaternion facing, float seconds = 0f)
+		{
+			var path = ScriptedLeg([from, home], Vector3.Distance(from, home));
+			if (seconds > 0f)
+			{
+				path.HeaderFlags = 0x00; // bit0 CLEAR -> the [duration][remaining] pair follows
+				path.HeaderDuration = Bits(seconds);
+				path.HeaderRemaining = Bits(seconds);
+			}
+
+			return Sequence([path, ScriptedTurn(home, facing)]);
+		}
+
 		private static uint Bits(float value)
 		{
 			return BitConverter.SingleToUInt32Bits(value);

@@ -567,9 +567,9 @@ namespace Faolan.GameServer.World
 			//
 			// A streamed segment carries the time the server took to walk it (MoveSegmentSeconds), so the client covers it
 			// in step with the server and the next segment lands as this one ends; a one-off hop is sent untimed.
-			var walk = npc.MoveSegmentSeconds > 0f
-				? MoveTaskNodes.WalkTimed(npc.MoveFrom, npc.MoveEnd, npc.MoveSegmentSeconds)
-				: MoveTaskNodes.Walk(npc.MoveFrom, npc.MoveEnd);
+			//
+			// The segment that ends on the NPC's spawn closes with the turn to the spawn's facing (MoveTurn).
+			var walk = SegmentTask(npc, npc.MoveFrom, npc.MoveEnd, npc.MoveSegmentSeconds);
 			var body = MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.MoveFrom, walk));
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
@@ -611,9 +611,20 @@ namespace Faolan.GameServer.World
 			if (remaining < 0.05f)
 				return null;
 
-			return npc.MoveSegmentSeconds > 0f && npc.MoveSpeed > 0f
-				? MoveTaskNodes.WalkTimed(npc.Position, end, remaining / npc.MoveSpeed)
-				: MoveTaskNodes.Walk(npc.Position, end);
+			return SegmentTask(npc, npc.Position, end, npc.MoveSegmentSeconds > 0f && npc.MoveSpeed > 0f
+				? remaining / npc.MoveSpeed
+				: 0f);
+		}
+
+		// The task that walks `npc` over a segment: timed when `seconds` is stated, and closed by a turn on the last leg home.
+		private static MoveTaskNode SegmentTask(WorldEntity npc, Vector3 from, Vector3 to, float seconds)
+		{
+			if (npc.MoveTurn is { } facing)
+				return MoveTaskNodes.WalkHome(from, to, facing, seconds);
+
+			return seconds > 0f
+				? MoveTaskNodes.WalkTimed(from, to, seconds)
+				: MoveTaskNodes.Walk(from, to);
 		}
 
 		/// <summary>
@@ -822,7 +833,7 @@ namespace Faolan.GameServer.World
 		{
 			npc.FormationBoundTo = null; // a stop replaces the formation bind on the client
 			TraceMove("stop", npc, npc.MoveFrom, npc.MoveEnd, 0f);
-			var facing = npc.MoveFrom.FaceTowards(npc.MoveEnd);
+			var facing = npc.MoveTurn ?? npc.MoveFrom.FaceTowards(npc.MoveEnd);
 			var record = StopCodec.Build(npc.Handle, npc.MoveEnd, facing);
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))

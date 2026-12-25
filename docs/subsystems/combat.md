@@ -1415,8 +1415,16 @@ pair of ranged hits from outside aggro range. It is deliberately longer than eit
 the gap between two casts of a slow spell (Smite is a 2s cast on a 1s recast) plus the walk into range, and at
 4s or 5s a full heal would land mid-fight.
 
-On arrival home the NPC also emits a **StopIIR** (`StopCodec` → `BroadcastNpcStop`, the `NpcStopped`
-tick effect) to formally close the move stream, and on engage the broadcaster pushes the NPC's
+**Home again, a mob faces the way its spawn faces**, not the way it walked back. Retail sends the walk home as one
+ListMoveTask, `[path to the spawn point, turn to the spawn's rotation]`, and no stop after it: over six captures all 68
+walks home after a fight close with that turn, 67 of them on the rotation the mob was streamed in with, and walks as
+short as half a unit are made (`--report home-facing`). `EmitSegment` marks the segment that ends on the spawn
+(`WorldEntity.MoveTurn`) and `MoveTaskNodes.WalkHome` builds it; `SettleHome` makes the last step for a mob that fought
+within `NpcMeleeRange` of its spawn. One already on the spot, a rooted creature included, is turned by a **StopIIR**
+at its position. A wanderer or route walker takes no turn: its next walk follows.
+
+A chase or a wanderer's return that ends closes its move stream with a **StopIIR** (`StopCodec` → `BroadcastNpcStop`,
+the `NpcStopped` tick effect), and on engage the broadcaster pushes the NPC's
 **aggro** — a `HateListUpdate` + `ThreatLevel` + `LockedToChanged` (`HateListUpdateCodec` / `ThreatLevelCodec` /
 `LockedToChangedCodec` → `BroadcastNpcAggro`) — alongside the combat-mode weapon-draw. All are gated by
 `NpcAutoAttackEnabled`.
