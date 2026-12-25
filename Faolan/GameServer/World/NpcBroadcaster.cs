@@ -464,6 +464,58 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     The NPC sits down, gets up, or has its animation cut short (<see cref="BehaviorAnimations.SitDown" />,
+		///     <see cref="BehaviorAnimations.StandUp" />). Getting up and cutting short both end on an idle assert, retail's
+		///     last record before the walk or the fight.
+		/// </summary>
+		public async Task BroadcastNpcPosture(WorldEntity npc, WorldTickEffectType change)
+		{
+			ArgumentNullException.ThrowIfNull(npc);
+
+			var records = new List<byte[]>(2);
+			if (change == WorldTickEffectType.NpcSatDown)
+				records.Add(BehaviorControlCenterCodec.Build(BehaviorAnimations.SitDown(npc.Handle, npc.NextBehaviorPhase())));
+			else
+			{
+				if (change == WorldTickEffectType.NpcStoodUp)
+					records.Add(BehaviorControlCenterCodec.Build(BehaviorAnimations.StandUp(npc.Handle, npc.NextBehaviorPhase())));
+				records.Add(BehaviorControlCenterCodec.Build(npc is { InCombat: true, Body: NpcBody.Humanoid }
+					? BehaviorAnimations.CombatIdle(npc.Handle, npc.NextBehaviorPhase())
+					: BehaviorAnimations.Heartbeat(npc.Handle, npc.NextBehaviorPhase())));
+			}
+
+			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
+			{
+				if (viewer.Client == null || !viewer.Knowledge.Confirmed.Contains(npc.Handle))
+					continue;
+
+				foreach (var record in records)
+					await WorldIir.Send(viewer.Client, record);
+			}
+		}
+
+		/// <summary>
+		///     What a viewer that has just built an NPC is told of its pose: the idle assert, and nothing when the record
+		///     it built from already sat it down. Retail follows no seated spawn with an idle assert or a sit-down.
+		/// </summary>
+		/// <param name="sentSeated">
+		///     Whether that record showed it seated. One that sat down or got up since then, before this viewer could be
+		///     told, is caught up here.
+		/// </param>
+		public static async Task SendNpcPosture(INetworkClient recipient, WorldEntity npc, bool sentSeated)
+		{
+			ArgumentNullException.ThrowIfNull(npc);
+
+			var seated = npc.Presentation.Seated;
+			if (sentSeated && !seated)
+				await WorldIir.Send(recipient, BehaviorControlCenterCodec.Build(BehaviorAnimations.StandUp(npc.Handle, npc.NextBehaviorPhase())));
+			if (!sentSeated || !seated)
+				await SendNpcIdleAssert(recipient, npc);
+			if (seated && !sentSeated)
+				await WorldIir.Send(recipient, BehaviorControlCenterCodec.Build(BehaviorAnimations.SitDown(npc.Handle, npc.NextBehaviorPhase())));
+		}
+
+		/// <summary>
 		///     An NPC struck down by no player - a creature's spell killed it - dies for everyone who can see it: it drops
 		///     its target, freezes in the death pose and plays its death behaviour, the three records a player's kill
 		///     sends (CombatService.OnNpcKilled). The Dragon Cultists the Black Dragon's flames kill carry exactly these

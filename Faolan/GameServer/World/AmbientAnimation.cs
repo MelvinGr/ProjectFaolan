@@ -25,6 +25,15 @@ namespace Faolan.GameServer.World
 	public static class AmbientAnimations
 	{
 		/// <summary>
+		///     Whether the animation is played sitting on the ground: the four clips retail plays between a sit-down and a
+		///     stand-up transition (<c>BehaviorAnimations.SitDown</c> / <c>StandUp</c>).
+		/// </summary>
+		public static bool IsSeated(uint animationId)
+		{
+			return animationId is 42167 or 42170 or 42171 or 42172;
+		}
+
+		/// <summary>
 		///     A weighted pick: an animation retail played twice as often is twice as likely.
 		///     <paramref name="random" /> is passed in so a test can drive the draw.
 		/// </summary>

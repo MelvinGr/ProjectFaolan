@@ -43,6 +43,17 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 		private const uint IdleBehaviorAction = 41413; // the capture's `08 c5 c3 02` varint
 
+		private const uint CombatIdleBehaviorAction = 41442; // the weapon-drawn counterpart of IdleBehaviorAction
+		private const uint SitDownTransition = 42025;
+		private const uint StandUpTransition = 42175;
+
+		/// <summary>How long sitting down takes, in centiseconds: 340 on 606 of 697 captured records, 400 on the rest.</summary>
+		public const uint SitDownCentiseconds = 340;
+
+		// The behaviour-tree states a Transition's tail names.
+		private const uint StandingState = 1;
+		private const uint SeatedState = 9;
+
 		/// <summary>
 		///     The search stance's activation word - 159 on both captured classes, so it is the record's constant rather than
 		///     the per-character part (that is the action id; see StartingData.SearchStanceAction).
@@ -374,6 +385,49 @@ namespace Faolan.Core.Network.Codecs.Combat
 			}.ToProtobuf();
 
 			return new BehaviorControlCenterIIR(actor, SeqBegin, (uint)BehaviorId.Emote, args, []);
+		}
+
+		/// <summary>
+		///     An NPC sits down on the ground: the transition into the state its seated ambient animations belong to. The
+		///     client keeps it seated, walking included, until <see cref="StandUp" />. Byte-exact against the local level
+		///     5-10 bear shaman capture (actor 0x00034333).
+		/// </summary>
+		public static BehaviorControlCenterIIR SitDown(uint actor, uint tick)
+		{
+			return StateTransition(actor, SitDownTransition, tick, StandingState, SeatedState, SitDownCentiseconds);
+		}
+
+		/// <summary>
+		///     A seated NPC gets up. Retail follows it with an idle assert - <see cref="Heartbeat" />, or
+		///     <see cref="CombatIdle" /> - before any walk.
+		/// </summary>
+		public static BehaviorControlCenterIIR StandUp(uint actor, uint tick)
+		{
+			return StateTransition(actor, StandUpTransition, tick, SeatedState, StandingState, null);
+		}
+
+		/// <summary>The <see cref="Heartbeat" /> of a humanoid with its weapon drawn, sent when a fight cuts its idling short.</summary>
+		public static BehaviorControlCenterIIR CombatIdle(uint actor, uint tick)
+		{
+			return ScriptedBehavior(actor, BehaviorId.BccAction, CombatIdleBehaviorAction, tick);
+		}
+
+		// A move between two behaviour-tree states. The tail is [to][from] and three zero words.
+		private static BehaviorControlCenterIIR StateTransition(uint actor, uint actionId, uint tick, uint from, uint to, uint? durationCentiseconds)
+		{
+			var args = new CommandMessage
+			{
+				BccActionId = actionId,
+				CommandqueueServerId = tick,
+				Flags = 0x18,
+				ExecutionStatus = 0
+			};
+			if (durationCentiseconds is { } duration)
+				args.ActivationTime = duration;
+
+			using var tail = new FaolanStream();
+			tail.WriteUInt32(to).WriteUInt32(from).WriteUInt32(0).WriteUInt32(0).WriteUInt32(0);
+			return new BehaviorControlCenterIIR(actor, SeqBegin, (uint)BehaviorId.Transition, args.ToProtobuf(), tail.ToArray());
 		}
 
 		/// <summary>

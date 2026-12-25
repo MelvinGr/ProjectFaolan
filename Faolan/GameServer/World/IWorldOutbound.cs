@@ -58,6 +58,14 @@ namespace Faolan.GameServer.World
 		Task BroadcastNpcAmbientAnimation(WorldEntity npc);
 
 		/// <summary>
+		///     Broadcast an idling NPC sitting down, standing up, or having its animation cut short, to the players who have
+		///     it confirmed.
+		/// </summary>
+		/// <param name="npc">The NPC.</param>
+		/// <param name="change"><c>NpcSatDown</c>, <c>NpcStoodUp</c> or <c>NpcAnimationCut</c>.</param>
+		Task BroadcastNpcPosture(WorldEntity npc, WorldTickEffectType change);
+
+		/// <summary>
 		///     Broadcast a defender's directional-combat shield rose (<c>CombatShieldIIR</c>) to the players who can see
 		///     it, so the client draws the guard arcs and the attacker can aim at the weakest one.
 		/// </summary>

@@ -25,6 +25,23 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void BuildSitDownAndStandUp_MatchCapture()
+		{
+			// One creature of the level 5-10 bear shaman capture, sitting down and getting up again.
+			Assert.Equal("642cd3d60000c350000343330004000000010000000d08a9c802181b2818300060d4020000000900000001000000000000000000000000",
+				Convert.ToHexStringLower(BehaviorControlCenterCodec.Build(BehaviorAnimations.SitDown(0x00034333, 27))));
+			Assert.Equal("642cd3d60000c350000343330004000000010000000a08bfc9021811281830000000000100000009000000000000000000000000",
+				Convert.ToHexStringLower(BehaviorControlCenterCodec.Build(BehaviorAnimations.StandUp(0x00034333, 17))));
+		}
+
+		[Fact]
+		public void BuildCombatIdle_MatchesCapture()
+		{
+			Assert.Equal("642cd3d60000c350000349550004000000070000000a08e2c302180228183000",
+				Convert.ToHexStringLower(BehaviorControlCenterCodec.Build(BehaviorAnimations.CombatIdle(0x00034955, 2))));
+		}
+
+		[Fact]
 		public void BuildAmbientEmote_MatchesCapture()
 		{
 			// The recurring ambient animation, which is a different command from the heartbeat above -

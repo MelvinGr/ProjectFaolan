@@ -184,6 +184,20 @@ after this one finishes plus a short pause. See the ambient section of
 [behaviorcontrolcenter-grammar.md](../re/behaviorcontrolcenter-grammar.md) for the measurements and
 `BehaviorAnimations.AmbientEmote` for the record.
 
+**An NPC never walks through one.** The client plays a clip out over a move and keeps a seated creature seated, so
+`NpcPresentation.Performing` holds the next beat or wander hop until the creature is done:
+
+- A clip on its feet runs its stated length, then the path goes out. The Drunken Pirate's 41279 (11.60 s) is followed
+  by his path 11.6 s and 12.6 s later in the level 1-10 barbarian capture.
+- Four clips are seated (42167, 42170, 42171, 42172). Retail plays them between two `BehaviorId.Transition` records: sit down
+  (42025, 3.4 s, tail state 1 to 9) and stand up (42175, 9 to 1), then the idle assert 41413, then the path. A sit holds
+  p50 2 clips. A viewer who streams a
+  seated NPC in gets it seated in the spawn record (`bcc_state` 9, idle 42176; `NpcSpawnBuilder.WithPosture`) and
+  neither an idle assert nor a sit-down. A type stored in that pose starts each life seated.
+- A fight, a follow or a cutscene ends either at once: the stand-up if seated, then an idle assert - 41442 for a
+  humanoid in combat - ahead of the combat mode and the chase. Retail also names a weapon-specific draw transition
+  there (42040, 42042); the plain stand-up stands in for it.
+
 ## NPC-follows-NPC: the ambient formation
 
 Two NPCs that look like they chase each other (the annotation *"giner & scruffy should be chasing each other"*) are

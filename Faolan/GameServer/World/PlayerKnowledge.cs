@@ -65,6 +65,12 @@ namespace Faolan.GameServer.World
 		public HashSet<uint> Confirmed { get; } = [];
 
 		/// <summary>
+		///     The NPCs whose last spawn record showed this client a seated creature. One that sits down or gets up
+		///     between the record and the client's poll is told apart by it (<c>NpcBroadcaster.SendNpcPosture</c>).
+		/// </summary>
+		public HashSet<uint> SentSeated { get; } = [];
+
+		/// <summary>
 		///     Whether this client is past its loading screen: its world entry is delivered and its ready burst - flushed
 		///     on the first 0x2020 poll after the load - has gone out.
 		/// </summary>
