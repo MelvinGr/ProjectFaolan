@@ -922,6 +922,13 @@ namespace Faolan.GameServer.World
 		// seconds; 0 sends the untimed form (a wander hop), which the client paces off the entity's own movement mode.
 		public float MoveSegmentSeconds { get; set; }
 
+		// The facing the segment in flight ends on, set when it ends on the NPC's own spawn; null leaves it facing the way it
+		// walked.
+		public Quaternion? MoveTurn { get; set; }
+
+		// It has been in a fight since it was last home, so it owes the walk back even from a step away.
+		public bool HomeStepDue { get; set; }
+
 		// How long the viewers' copy of the segment in flight still has to run.
 		public double ClientWalkRemaining { get; set; }
 
@@ -1001,6 +1008,7 @@ namespace Faolan.GameServer.World
 			MoveSegmentSeconds = 0;
 			SegmentEnd = null;
 			MoveTo = null;
+			MoveTurn = null;
 			FormationBoundTo = null;
 			EscortFacing = false;
 			ClearNavRoute();
@@ -1405,6 +1413,7 @@ namespace Faolan.GameServer.World
 			Vitals.ReviveToFull();
 			Position = Route.SpawnPosition;
 			Rotation = Route.SpawnRotation;
+			HomeStepDue = false; // the respawn puts it there
 			MoveFrom = Route.SpawnPosition;
 			ResetMoveStream(); // a fresh NPC starts stationary
 			// Drop any unlooted corpse-bag contents - the entity is a live NPC again, not a bag.
