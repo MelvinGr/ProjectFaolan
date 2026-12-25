@@ -29,6 +29,7 @@ using Faolan.GameServer.Combat;
 using Faolan.GameServer.CreateFlow;
 using Faolan.GameServer.Economy;
 using Faolan.GameServer.Feats;
+using Faolan.GameServer.Progression;
 using Faolan.GameServer.Quest;
 using Faolan.GameServer.Scripting;
 using Faolan.GameServer.Wire;
@@ -821,9 +822,12 @@ namespace Faolan.GameServer.Session
 				// snapshot - the daily-challenge counters (ids 1000066+) land there the first time a quest completes - and
 				// a sheet of any other size fails the guard in the builder. Retail pushes those on the live StatUpdate
 				// channel; every captured login sheet is exactly the 91.
-				var statSheet = (await _database.GetCharacterStats(character.Id))
+				var storedStats = await _database.GetCharacterStats(character.Id);
+				// The Fresh Kill pool as it stands now: it refills at midnight whether or not the player was here for it.
+				var freshKills = FreshKillService.Remaining(storedStats, DateTimeOffset.UtcNow);
+				var statSheet = storedStats
 					.Where(s => SubClassStatBlock.SheetStatIds.Contains((uint)s.StatId))
-					.Select(s => (s.StatId, s.Value)).ToArray();
+					.Select(s => (s.StatId, Value: s.StatId == CharacterStatId.PowerSessionRemaining ? freshKills : s.Value)).ToArray();
 				timing.Mark("stat-sheet");
 				// The Completed tab rides the snapshot too; a create-world entry has none.
 				var completedJournal = isCreateEntry

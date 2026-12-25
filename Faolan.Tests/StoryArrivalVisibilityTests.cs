@@ -25,5 +25,26 @@ namespace Faolan.Tests
 
 			Assert.Equal(visible, siKhu.IsVisibleTo(player));
 		}
+
+		// Casilda waits in the night Thirsty Dog from "Blood of a Whore" (12795) until "For the King" (12564) is done: a
+		// level 20-21 barbarian capture streams her on the visits during those two steps (frames 88400 and 90434) and not
+		// on the visits before the first or after the second. The third case is the moment between the steps, which her
+		// own dialogue causes: she must not vanish under its window.
+		[Theory]
+		[InlineData(new uint[0], new uint[0], false)]
+		[InlineData(new uint[] { 12795 }, new uint[0], true)]
+		[InlineData(new uint[0], new uint[] { 12795 }, true)]
+		[InlineData(new uint[] { 12564 }, new uint[] { 12795 }, true)]
+		[InlineData(new uint[] { 12796 }, new uint[] { 12795, 12564 }, false)]
+		public void ASpanOfQuests_ShowsFromTheFirstsStartToTheLastsEnd(uint[] active, uint[] completed, bool visible)
+		{
+			var casilda = new WorldEntity(0x31, 4022, false, "Casilda", null!);
+			casilda.StageForQuests(12795, 12564);
+			var player = new WorldEntity(0x02000003, 4022, true, "Viewer", null!);
+			player.Knowledge.ActiveQuestIds.UnionWith(active);
+			player.Knowledge.CompletedQuestIds.UnionWith(completed);
+
+			Assert.Equal(visible, casilda.IsVisibleTo(player));
+		}
 	}
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Numerics;
 using Faolan.Core.Database;
@@ -48,6 +49,28 @@ namespace Faolan.Tests
 				read.Post.MoveTask = null;
 				Assert.Equal(body, SimpleCharFullUpdateCodec.Build(read));
 			}
+		}
+
+		// The last leg home closes with the turn, for the viewers who watched it set off and for one streaming the NPC in
+		// halfway alike: `[mode 1, mode 2]`, the path anchored at its start, the rotate on the spawn's point and rotation.
+		[Fact]
+		public void WalkInFlight_OnTheLastLegHome_KeepsTheTurnToTheSpawnsFacing()
+		{
+			var home = new Vector3(20, 0, 0);
+			var facing = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 1.2f);
+			var npc = WorldEntity.ForNpc(0x90001, 4010, new Vector3(10, 0, 0), Quaternion.Identity, "Mob", EntityVitals.FromMax(100, 0, 100));
+			npc.SegmentEnd = home;
+			npc.MoveTurn = facing;
+			npc.MoveSpeed = 5f;
+			npc.MoveSegmentSeconds = 2f; // even were one stated, this form never carries it
+
+			var walk = NpcBroadcaster.WalkInFlight(npc);
+			Assert.NotNull(walk);
+			Assert.Equal([MoveTaskNodes.ModePath, MoveTaskNodes.ModeRotate], walk!.Children.Select(c => c.Mode));
+			Assert.Equal(BitConverter.SingleToUInt32Bits(npc.Position.X), walk.Children[0].TrailerWords[4]);
+			Assert.Equal(0x01, walk.Children[0].HeaderFlags); // no duration pair
+			Assert.Equal(1, walk.Children[1].RotateTail);
+			Assert.Equal(new[] { home.X, home.Y, home.Z, facing.X, facing.Y, facing.Z, facing.W }.Select(BitConverter.SingleToUInt32Bits), walk.Children[1].Vec7);
 		}
 
 		[Fact]

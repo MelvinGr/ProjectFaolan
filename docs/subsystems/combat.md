@@ -39,12 +39,19 @@ See also `docs/re/quests-and-combat.md`.
 2. **Air swings (no target) get exactly that and nothing else** - armed and unarmed alike.
 3. **Targeted armed hits** additionally get the result-block ack variant (the 81-byte block with the
    damage slot - on the wire scale, display x100, like `DamageResultIIR`'s - and the `0x06 000000CB` constant -
-   `SendNormalAttackResponse`), then `DamageResultIIR
-   (0xFEC4158A)` + the target's vitals application. No `EnergyIIR (0x40749B8A)` follows: it carries the sprint
+   `SendNormalAttackResponse`), then, **when the swing connects**, the target's vitals application and the
+   `DamageResultIIR (0xFEC4158A)`. The ack goes out at once; the hit follows by the request's own `activation_time`
+   (CommandMessage field 12, centiseconds), as a bow shot's does: over 6,939 armed and unarmed hits in four captures
+   the median delay is 1.0 times it (52 -> 0.52 s, 64 -> 0.64 s, 112 -> 1.12 s). A cleave's secondaries, a combo
+   finisher's spell and a hit on a breakable object land at the same moment (`CombatService.LandAtImpact`); a finisher's
+   stamina is spent at the ack. A finisher the client's early report aborts does not land
+   [V3: MeleeImpactTests.AnEarlyReport_AbortsTheSwing_WhichDealsNothing]. The client applies the ack's damage itself and skips a `DamageResultIIR` whose attacker
+   it can see, so a death sent with the ack overtakes the killing hit.
+   [V3: MeleeImpactTests.AHit_LandsWhenTheSwingConnects_NotWithItsAck] No `EnergyIIR (0x40749B8A)` follows: it carries the sprint
    pool, not stamina, and loading a stamina value into the client's pool empties the sprint bar (`EnergyCodec`).
 4. **Targeted unarmed hits** get the same result-block ack under their own behaviour id, `0x11`, in place of the
    echo-ack, with the request's direction ability echoed in middle word 5 (`SendUnarmedAttackResponse`; 1-5 ranger
-   fr6947 -> fr6949: Overhead 769099, result type `0xCB`), then the `DamageResultIIR` and the vitals application.
+   fr6947 -> fr6949: Overhead 769099, result type `0xCB`), then the hit when the swing connects, as an armed one.
    The result's K2 word (after the damage) is 3, not the melee 2: all 5,678 results in the corpus's `0x11` acks
    carry 3, player and NPC alike. Every captured unarmed request (744) names a direction ability; one that names
    none gets the air-swing echo-ack and a logged warning rather than an invented hit.
@@ -102,7 +109,10 @@ identity quad would go (behavior acks, the 0xF result block, 0x2052 grants).
 
 ## NPC death lifecycle (loot bag -> corpse fade -> respawn)
 
-A killed NPC does not instant-pop. The killing blow pushes the `health=0` vitals (`ApplyNpcDamage`), then
+A killed NPC does not instant-pop. A weapon's killing hit sends no health update for the victim: its records are the
+target drop, the death pose, the death BCC and then the hit's own `DamageResultIIR`, in one frame and in that order on
+388 of 398 captured kills [V3: MeleeImpactTests.AKillingHit_SendsTheDeathThenTheNumber_AndNoHealthUpdate]. Any other
+killing blow (a spell, a pet) pushes the `health=0` vitals first (`ApplyNpcDamage`). Either way
 `CombatService.OnNpcKilled` `MarkDead`s the world entity (+ XP + kill quests) and plays the death anim via the
 retail NPC-death pair — a **death-pose `MoveTaskIIR`** (0x96C46740, movement-type 0x06, freezes the corpse in
 place) + a **death-behavior `BehaviorControlCenterIIR`** (0x642CD3D6, behaviorId 41877) on the dying handle
@@ -854,8 +864,9 @@ top-level **actor = the NPC handle** (the player's own attack ack puts the playe
 the targeted-hit attack ack with the roles swapped: `args.SpellTarget.handle` and the result-block target
 both name the **player** the NPC hit, and the args carry **no Mode field** (the player-only field-2 - the
 clean NPC-vs-player tell). `seq` is the constant `0x0004` (server-initiated, not echoing a client seq).
-Sending it plays the NPC's swing + the player's hit-react; the authoritative HP move still rides the
-world-tick `StatUpdate` (the ack's damage is just the floating number, so the two don't double-apply).
+Sending it plays the NPC's swing + the player's hit-react, and at the hit frame the client takes the ack's damage off
+the player's health bar itself. So a swing sends no health `StatUpdate` or `StatDamageIIR` beside it unless it kills
+(`EntityVitals.ApplySwingHit`).
 
 Decode: `CombatDamageCodecTests` (98/98 frames of the strickenbla capture). Builder
 `BehaviorAnimations.NpcAttackAck`, byte-exact against frame 6472 in
@@ -1415,8 +1426,17 @@ pair of ranged hits from outside aggro range. It is deliberately longer than eit
 the gap between two casts of a slow spell (Smite is a 2s cast on a 1s recast) plus the walk into range, and at
 4s or 5s a full heal would land mid-fight.
 
-On arrival home the NPC also emits a **StopIIR** (`StopCodec` → `BroadcastNpcStop`, the `NpcStopped`
-tick effect) to formally close the move stream, and on engage the broadcaster pushes the NPC's
+**Home again, a mob faces the way its spawn faces**, not the way it walked back. Retail sends the walk home as one
+ListMoveTask, `[path to the spawn point, turn to the spawn's rotation]`, and no stop after it: over six captures all 68
+walks home after a fight close with that turn, 67 of them on the rotation the mob was streamed in with, and walks as
+short as half a unit are made (`--report home-facing`). `EmitSegment` marks the segment that ends on the spawn
+(`WorldEntity.MoveTurn`) and `MoveTaskNodes.WalkHome` builds it, untimed: no captured `[path, turn]` states a duration.
+`StepHome` makes the last step for a mob within `NpcMeleeRange` of its spawn. One that never left the spot, a rooted
+creature included, is sent nothing and keeps the facing it fought with, as the Pict Healer `0x12E45` of the level 21-22
+barbarian capture does (frames 45480, 48632). A wanderer or route walker takes no turn: its next walk follows.
+
+A chase or a wanderer's return that ends closes its move stream with a **StopIIR** (`StopCodec` → `BroadcastNpcStop`,
+the `NpcStopped` tick effect), and on engage the broadcaster pushes the NPC's
 **aggro** — a `HateListUpdate` + `ThreatLevel` + `LockedToChanged` (`HateListUpdateCodec` / `ThreatLevelCodec` /
 `LockedToChangedCodec` → `BroadcastNpcAggro`) — alongside the combat-mode weapon-draw. All are gated by
 `NpcAutoAttackEnabled`.
@@ -1580,9 +1600,23 @@ push in its death burst, sent after the kill's `ChainKillIIR` and before the dyi
   the 8 captured elite kills.
 
 Each step is a 32-bit float product, truncated. Over all 2,301 captured kills that are neither grey nor
-minions (creature levels 1-35) this is exact on 1,516, and 234 more pay exactly twice the amount. That doubling, a x1.25 seen on a few stretches of kills, and the reduced pay of a
-grouped kill are not modelled. Open work tracked in #93 (the doubling), #94 (grouped kills), #95 (the x1.25),
+minions (creature levels 1-35) this is exact on 1,516, and 234 more pay exactly twice the amount. That doubling and
+the reduced pay of a grouped kill are not modelled. Open work tracked in #93 (the doubling), #94 (grouped kills),
 #96 (Saddur and the Ape King) and #97 (creature levels above 35, gaps above +5, chains above 4).
+
+## Fresh Kills
+The number at the end of the XP bar is `PowerSessionRemaining` (0x06A), a daily pool of 20. `FreshKillRules` is the
+rule, measured over every dump in the corpus (400 captured decrements), and `FreshKillService` runs it:
+- **Which kills spend one:** the player is level 5 or higher, the creature is at the player's level or above, and it is
+  not a minion (`NpcStatCore.NpcType` 1). No captured kill outside those terms spent one.
+- **What it pays:** x1.25 of the kill's experience, after the chain and tier factors, truncated. Alternate-advancement
+  pay is not raised, although the pool keeps draining at the level cap.
+- **On the wire:** one `StatIIR` with the new count, ahead of the kill's `Exp` push. The client echoes it back.
+  [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json t=04:42:55 to 05:18:55, 20 down to 0]
+- **Refill:** midnight UTC, pushed live to a connected player (captured at 00:00:16 to 00:00:20).
+
+In a group retail spends one member's Fresh Kill and gives the bonus to every member. Here only the killer earns a
+kill's experience, so the killer's own pool is the one spent.
 
 ## Level-up feedback
 On a ding (XP-driven or the GM `.level` set) retail sends, in order: a burst of **`AttributeChanged`/`Increased`**

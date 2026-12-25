@@ -133,6 +133,7 @@ namespace Faolan.GameServer
 		private readonly CharacterSessionFence _fence;
 		// The teardown lease each disconnecting connection took in ClientDisconnecting, handed to its ClientDisconnected.
 		private readonly ConcurrentDictionary<INetworkClient, CharacterSessionFence.TeardownLease> _teardowns = new();
+		private readonly FreshKillService _freshKills;
 
 		// Quest sharing: reaches the team roster through the CS seam and the wire through IQuestShareOutbound.
 		private readonly QuestSharingService _questSharing;
@@ -234,7 +235,7 @@ namespace Faolan.GameServer
 		public GameServerListener(ILoggerFactory loggerFactory, IConfiguration configuration, IDatabaseRepository database, HostRealm realm,
 			IChatServerDispatcher agentServerDispatcher, IGameServerDispatcher gameServerDispatcher,
 			ICsPlayerAgentDispatcher csPlayerAgentDispatcher, ConnectionRegistry connections, WorldSimulation simulation,
-			PlayerDeathService playerDeaths, PlayerPersistenceService persistence, QuestBroadcaster questBroadcaster, WorldBroadcaster broadcaster,
+			PlayerDeathService playerDeaths, PlayerPersistenceService persistence, FreshKillService freshKills, QuestBroadcaster questBroadcaster, WorldBroadcaster broadcaster,
 			TeleportService teleport, CreateFlowService createFlow, EconomyOutbound economyOutbound, TradeService trade,
 			QuestRewardService questRewards, BuffService buffs, PetService pets, EnergyService energy, SpellweaveService spellweave,
 			ConversationService conversation, QuestShareOutbound questShare, QuestSharingService questSharing, ApprenticeService apprentice,
@@ -254,6 +255,7 @@ namespace Faolan.GameServer
 			_playerDeaths = playerDeaths;
 			_persistence = persistence;
 			_fence = fence;
+			_freshKills = freshKills;
 			_questBroadcaster = questBroadcaster;
 			_broadcaster = broadcaster;
 			_teleport = teleport;
@@ -371,6 +373,7 @@ namespace Faolan.GameServer
 			// connection. Tasks are stored so they can be awaited on shutdown.
 			_loopCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 			_persistence.Start(_loopCts.Token); // periodic crash-safety flush of the live world state
+			_freshKills.Start(_loopCts.Token); // the midnight Fresh Kill refill
 			_simulation.Start(_loopCts.Token, _worldOutbound); // the simulation tick (regen, NPC AI, death/respawn, discovery)
 			return base.StartAsync(cancellationToken);
 		}
@@ -384,7 +387,7 @@ namespace Faolan.GameServer
 			// shutdown token either way.
 			if (_loopCts != null)
 				await _loopCts.CancelAsync();
-			await Task.WhenAll(_simulation.StopAsync(), _persistence.StopAsync());
+			await Task.WhenAll(_simulation.StopAsync(), _persistence.StopAsync(), _freshKills.StopAsync());
 			_loopCts?.Dispose();
 
 			// The final save. Shutdown does not disconnect the clients, so no logout save runs for them, and without this

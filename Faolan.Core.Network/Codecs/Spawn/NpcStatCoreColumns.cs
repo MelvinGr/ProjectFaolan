@@ -186,8 +186,10 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		///     <para>
 		///         The action slot is unambiguously that. Only 31 of 1018 lifted types carry <c>AnimActionId</c> at all;
 		///         retail sends 0 on 93% of spawns, <c>AnimActionTimer</c> 0 on 92% and <c>AnimActionBlend</c> false on 95%
-		///         (<c>--report field-stability</c>, third table), so a non-zero value means the representative was caught
-		///         part-way through an emote and says nothing about the type.
+		///         (<c>--report field-stability</c>, third table), so a non-zero value on one representative is usually
+		///         an emote caught part-way through. The exception is a pose the type holds (the seated slaves' 60375),
+		///         which one sighting cannot tell apart: the importer's <c>PerSpawnEventModes</c> restores it afterwards
+		///         from all of them.
 		///     </para>
 		///     <para>
 		///         Presence is preserved: a field is reset only where the type actually carried one, and never introduced.

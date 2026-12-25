@@ -90,9 +90,6 @@ namespace Faolan.GameServer.World
 		private const double SlowTickReportSeconds = 30.0;
 		private const double SlowTickThreshold = 0.9;
 
-		// How long after dealing/taking damage a player counts as "in combat" (HP + mana regen halted). Provisional.
-		private const double CombatRegenPause = 6.0;
-
 		// Vitals regen cadence (rate-based; dt-scaled by the real elapsed time when it fires).
 		private const double RegenIntervalSeconds = 1.0;
 
@@ -290,7 +287,8 @@ namespace Faolan.GameServer.World
 				CombatRating = (uint)Math.Max(0, statBonuses?.GetValueOrDefault(CharacterStatId.CombatRating) ?? 0),
 				// Cache the worn-gear Magic Damage added flat to the player's spell hits.
 				MagicDamage = (uint)Math.Max(0, statBonuses?.GetValueOrDefault(CharacterStatId.MagicDamage) ?? 0),
-				// Cache the worn-gear natural mana/stamina regen added onto the base regen tick.
+				// Cache the worn-gear natural regen, which is what they regain in combat.
+				NaturalHealthRegen = (uint)Math.Max(0, statBonuses?.GetValueOrDefault(CharacterStatId.NaturalHealthRegen) ?? 0),
 				NaturalManaRegen = (uint)Math.Max(0, statBonuses?.GetValueOrDefault(CharacterStatId.NaturalManaRegen) ?? 0),
 				NaturalStaminaRegen = (uint)Math.Max(0, statBonuses?.GetValueOrDefault(CharacterStatId.NaturalStaminaRegen) ?? 0),
 				// Keep the gear bonuses themselves, not just their sum into the fields above: they are the baseline a
@@ -573,26 +571,14 @@ namespace Faolan.GameServer.World
 				if (vitals.IsDead)
 					continue; // corpses do not regen - the respawn timer revives them
 
-				// Health and mana regen are out-of-combat only (retail's OOCHealth/ManaRegeneration): halted while the
-				// player has dealt or taken damage within CombatRegenPause. Stamina, the action resource, keeps going.
 				var entity = pair.Value;
-				var inCombat = (DateTimeOffset.UtcNow - entity.LastCombatAt).TotalSeconds < CombatRegenPause;
 				uint beforeH = vitals.Health, beforeM = vitals.Mana, beforeS = vitals.Stamina;
-
-				// Retail's rates, from the character's attribute scores (RegenRates: the tweak table's own 0.15 and 0.38
-				// modifiers, each confirmed against a captured RegenIIR delta at x100 precision). Stamina keeps its
-				// worn-gear Natural Stamina Regen on top - that item stat (0x385) is additive to the out-of-combat rate.
-				uint strength = entity.AttributeScore(CharacterStatId.Strength),
-					constitution = entity.AttributeScore(CharacterStatId.Constitution),
-					dexterity = entity.AttributeScore(CharacterStatId.Dexterity),
-					intelligence = entity.AttributeScore(CharacterStatId.Intelligence),
-					wisdom = entity.AttributeScore(CharacterStatId.Wisdom);
-				var changed = vitals.Regenerate(inCombat
-						? 0u
-						: RegenRates.Gain(RegenRates.HealthPerSecond(constitution, strength, vitals.MaxHealth), elapsedSeconds),
-					RegenRates.Gain(RegenRates.StaminaPerSecond(constitution, strength, dexterity), elapsedSeconds) + (uint)(entity.NaturalStaminaRegen * elapsedSeconds), inCombat
-						? 0u
-						: RegenRates.Gain(RegenRates.ManaPerSecond(intelligence, wisdom, entity.NonCombatManaRegenBase), elapsedSeconds) + (uint)(entity.NaturalManaRegen * elapsedSeconds));
+				var rates = RegenRates.For(entity, vitals.MaxHealth, entity.InCombatWithin(RegenRates.CombatSeconds));
+				var carry = entity.RegenCarry;
+				var changed = vitals.Regenerate(RegenRates.Gain(rates.Health, elapsedSeconds, ref carry.Health),
+					RegenRates.Gain(rates.Stamina, elapsedSeconds, ref carry.Stamina),
+					RegenRates.Gain(rates.Mana, elapsedSeconds, ref carry.Mana));
+				entity.RegenCarry = carry;
 				if (!changed)
 					continue;
 

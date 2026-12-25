@@ -66,7 +66,8 @@ table:
 (CharacterStats/NpcStats).
 
 **Runtime → `WorldEntity`, canonical at spawn (not stored):** the animation phase (`AnimActionId`/`Timer`,
-`AnimIdleId`/`Timer`), `BccState`, current HP.
+`AnimIdleId`/`Timer`), `BccState`, current HP. A pose a type holds is the exception, stored on
+`NpcStatCore` (see the per-spawn-event fields below).
 
 Constant-everywhere fields (`Side`, `MovementMultiplier`, `Mount*`, the `*Blend` flags, `SpawnAnimation`
 which is zeroed on every fresh spawn) are hardcoded in the builder rather than stored.
@@ -247,6 +248,11 @@ placement. `PerSpawnEventModes` tallies each field over all of a type's sighting
 
 It is not a blanket reset to a resting value: 14 types are never captured in `BccState` 1 — the Door Warden
 (19619) is state 11 in all 15 of its sightings — so a type *can* rest somewhere other than the common value.
+
+`Bcc.AnimActionId` carries either an emote caught part-way through or a pose the creature holds. The lift resets
+the slot, and `PerSpawnEventModes` puts it back when most of a type's sightings (at least 20) carry the same action. The
+chained slaves of the Tortage camp (types 8399, 9697 and Claudiu 5107) sit this way: idle 42024, action 60375 with
+timer 1, in 1,612 of 1,707 sightings over 70 capture dumps, on all three maps they stand on (4020, 4569, 4570).
 
 **`SpawnAnimation` is a decaying state, not merely per-event.** Over the 4,687 entities sighted more than
 once, 351 change their answer, 346 of those are on for the first sighting and off thereafter, and not one ever

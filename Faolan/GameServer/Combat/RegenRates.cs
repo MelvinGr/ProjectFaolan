@@ -1,9 +1,12 @@
 using System;
+using Faolan.Core.Enums;
+using Faolan.GameServer.World;
 
 namespace Faolan.GameServer.Combat
 {
 	/// <summary>
-	///     The out-of-combat vitals regen rates, per second, in display units.
+	///     The vitals regen rates, per second, in display units: the out-of-combat ones, and the in-combat ("Natural")
+	///     ones that replace them during a fight (<see cref="For" />).
 	///     <para>
 	///         These are not tuned guesses. Each coefficient is a named constant out of the client's own tweak table (RDB
 	///         1000516, <c>docs/rdb/client-tweak-table.md</c>) and every result is confirmed byte-for-byte against retail's
@@ -69,6 +72,17 @@ namespace Faolan.GameServer.Combat
 		// TWK_OOCManaRegenIntModifier / TWK_OOCManaRegenWisModifier.
 		public const double OutOfCombatManaAttributeModifier = 0.38;
 
+		// TWK_NaturalStaminaRegen{Str,Dex,Con}Modifier and TWK_NaturalManaRegen{Int,Wis}Modifier: the in-combat twins. There
+		// is no health one.
+		public const double NaturalStaminaAttributeModifier = 0.05;
+		public const double NaturalManaAttributeModifier = 0.07;
+
+		/// <summary>
+		///     How long after the last hit dealt or taken a character stays on the in-combat rates. In the captures of
+		///     characters without a health-regen buff, the first full-rate tick comes a median 5.0 s after that hit.
+		/// </summary>
+		public const double CombatSeconds = 5.0;
+
 		// The flat term each pool adds on top of its attribute sum. It is not in the tweak table - there is no
 		// TWK_*RegenBase - but is the pool's regen stat's own seeded value, which the client adds the attribute
 		// "trickledown" onto (see the class remark). Read straight off the client: stat 278 seeds to 2000 and 279 to
@@ -108,8 +122,7 @@ namespace Faolan.GameServer.Combat
 		public const double HealthRegenMaxFractionPerSecond = 0.0463;
 
 		/// <summary>
-		///     Health: Constitution + Strength. Halted in combat by the caller, which is retail's out-of-combat versus
-		///     natural split.
+		///     Health out of combat: Constitution + Strength.
 		/// </summary>
 		public static double HealthPerSecond(uint constitution, uint strength, uint maxHealth = 0)
 		{
@@ -121,8 +134,7 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Stamina: Constitution + Strength + Dexterity. Keeps ticking in combat, because it is the action resource
-		///     and the tweak table has no "Natural" health twin while it does have Natural stamina and mana modifiers.
+		///     Stamina out of combat: Constitution + Strength + Dexterity.
 		/// </summary>
 		public static double StaminaPerSecond(uint constitution, uint strength, uint dexterity)
 		{
@@ -130,13 +142,68 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Mana: Intelligence + Wisdom, at the higher 0.38 modifier, plus the class's mana-regen base in display
+		///     Mana out of combat: Intelligence + Wisdom, at the higher 0.38 modifier, plus the class's mana-regen base in display
 		///     units - the class's stat 280, which the simulation supplies from
 		///     <c>WorldEntity.NonCombatManaRegenBase</c>. See <see cref="ManaFlatRate" />.
 		/// </summary>
 		public static double ManaPerSecond(uint intelligence, uint wisdom, double classManaBase = ManaFlatRate)
 		{
 			return OutOfCombatManaAttributeModifier * (intelligence + wisdom) + classManaBase;
+		}
+
+		/// <summary>Stamina in combat: the attribute sum at the natural modifier, with no flat term.</summary>
+		public static double NaturalStaminaPerSecond(uint constitution, uint strength, uint dexterity)
+		{
+			return NaturalStaminaAttributeModifier * (constitution + strength + dexterity);
+		}
+
+		/// <summary>Mana in combat: the attribute sum at the natural modifier, without the class base.</summary>
+		public static double NaturalManaPerSecond(uint intelligence, uint wisdom)
+		{
+			return NaturalManaAttributeModifier * (intelligence + wisdom);
+		}
+
+		/// <summary>
+		///     The three pools' rates for a player, in or out of combat.
+		/// </summary>
+		/// <remarks>
+		///     The Natural Health/Mana/Stamina Regen that gear and buffs grant belongs to the in-combat rate alone. A level
+		///     13 barbarian goes from 6.55 stamina a second in combat to 26.35 out of it: the second is the plain
+		///     out-of-combat rate for 109 attribute points, and the first is those points at 0.05 plus 1.10 that the second
+		///     does not carry. Health has no attribute term in combat, so only a grant moves it, which is how the
+		///     barbarian's Blood Rage ranks heal mid-fight (2.66, 5.31 and 7.97 a second up to level 20).
+		/// </remarks>
+		public static (double Health, double Mana, double Stamina) For(WorldEntity entity, uint maxHealth, bool inCombat)
+		{
+			uint strength = entity.AttributeScore(CharacterStatId.Strength),
+				constitution = entity.AttributeScore(CharacterStatId.Constitution),
+				dexterity = entity.AttributeScore(CharacterStatId.Dexterity),
+				intelligence = entity.AttributeScore(CharacterStatId.Intelligence),
+				wisdom = entity.AttributeScore(CharacterStatId.Wisdom);
+
+			return inCombat
+				? (entity.NaturalHealthRegen,
+					NaturalManaPerSecond(intelligence, wisdom) + entity.NaturalManaRegen,
+					NaturalStaminaPerSecond(constitution, strength, dexterity) + entity.NaturalStaminaRegen)
+				: (HealthPerSecond(constitution, strength, maxHealth),
+					ManaPerSecond(intelligence, wisdom, entity.NonCombatManaRegenBase),
+					StaminaPerSecond(constitution, strength, dexterity));
+		}
+
+		/// <summary>
+		///     The whole points a rate yields over <paramref name="elapsedSeconds" />, keeping the fraction in
+		///     <paramref name="carry" /> for the next tick: in combat a low-level rate is around one point a second, where
+		///     rounding each tick would be off by half.
+		/// </summary>
+		public static uint Gain(double perSecond, double elapsedSeconds, ref double carry)
+		{
+			if (perSecond <= 0 || elapsedSeconds <= 0)
+				return 0;
+
+			carry += perSecond * elapsedSeconds;
+			var whole = Math.Floor(carry + 1e-9);
+			carry = Math.Max(0, carry - whole);
+			return (uint)whole;
 		}
 
 		/// <summary>

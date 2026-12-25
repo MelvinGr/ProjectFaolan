@@ -273,11 +273,13 @@ namespace Faolan.GameServer.Behavior
 						// deliver the combo's spell. The step tracking above is deliberately still advanced on a miss:
 						// the client counts the step it pressed either way, and desyncing the two ends would be worse.
 						// A finisher's spell is rolled first: whether swing and spell together kill decides whether the
-						// finisher is a fatality, which its ack has to announce.
+						// finisher is a fatality, which its ack has to announce. The spell lands with the hit, when the swing
+						// connects; its stamina is spent at once, since the client gates the next combo on it.
 						var finisherDamage = combo is { IsFinisher: true } ? await _comboFinisher.RollDamage(client, combo) : 0;
-						var landing = await _combat.SendNormalAttackResponse(client, rawPayload, targetHandle, args.CommandqueueClientId, combo, finisherDamage);
+						var landing = await _combat.SendNormalAttackResponse(client, rawPayload, targetHandle, args.CommandqueueClientId, combo, finisherDamage,
+							combo is { IsFinisher: true } ? () => _comboFinisher.Deliver(client, combo, targetHandle) : null);
 						if (landing.Landed && combo is { IsFinisher: true })
-							await _comboFinisher.Deliver(client, combo, targetHandle);
+							await _comboFinisher.SpendStamina(client, combo);
 						// The swing's ack goes to the viewers itself, result block included; the generic relay would add a
 						// second, bare one.
 						absorbed = true;
@@ -294,7 +296,13 @@ namespace Faolan.GameServer.Behavior
 						var combo = await _combos.TrackSwing(client, args);
 						var finisherDamage = combo is { IsFinisher: true } ? await _comboFinisher.RollDamage(client, combo) : 0;
 						await _combat.SendRangedAttackResponse(client, rawPayload, args.Target?.Instance ?? 0, args.ActivationTime, combo, finisherDamage,
-							combo is { IsFinisher: true } ? victim => _comboFinisher.Deliver(client, combo, victim) : null);
+							combo is { IsFinisher: true }
+								? async victim =>
+								{
+									await _comboFinisher.SpendStamina(client, combo);
+									await _comboFinisher.Deliver(client, combo, victim);
+								}
+								: null);
 						// The shot sends its own begin and complete to the viewers; the generic relay would add a third,
 						// bare begin that never completes.
 						absorbed = true;

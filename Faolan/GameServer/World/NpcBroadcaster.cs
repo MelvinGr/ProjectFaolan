@@ -611,10 +611,9 @@ namespace Faolan.GameServer.World
 			//
 			// A streamed segment carries the time the server took to walk it (MoveSegmentSeconds), so the client covers it
 			// in step with the server and the next segment lands as this one ends; a one-off hop is sent untimed.
-			var walk = npc.MoveSegmentSeconds > 0f
-				? MoveTaskNodes.WalkTimed(npc.MoveFrom, npc.MoveEnd, npc.MoveSegmentSeconds)
-				: MoveTaskNodes.Walk(npc.MoveFrom, npc.MoveEnd);
-			var body = MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.MoveFrom, walk));
+			//
+			// The segment that ends on the NPC's spawn closes with the turn to the spawn's facing (MoveTurn).
+			var body = MoveTaskCodec.Build(MoveRecord(npc));
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
 			{
@@ -655,9 +654,28 @@ namespace Faolan.GameServer.World
 			if (remaining < 0.05f)
 				return null;
 
-			return npc.MoveSegmentSeconds > 0f && npc.MoveSpeed > 0f
-				? MoveTaskNodes.WalkTimed(npc.Position, end, remaining / npc.MoveSpeed)
-				: MoveTaskNodes.Walk(npc.Position, end);
+			return SegmentTask(npc, npc.Position, end, npc.MoveSegmentSeconds > 0f && npc.MoveSpeed > 0f
+				? remaining / npc.MoveSpeed
+				: 0f);
+		}
+
+		/// <summary>The record <see cref="BroadcastNpcMove" /> sends for the segment the NPC has just set off on.</summary>
+		public static MoveTaskIIR MoveRecord(WorldEntity npc)
+		{
+			ArgumentNullException.ThrowIfNull(npc);
+			return new MoveTaskIIR(npc.Handle, npc.MoveFrom, SegmentTask(npc, npc.MoveFrom, npc.MoveEnd, npc.MoveSegmentSeconds));
+		}
+
+		// The task that walks `npc` over a segment: timed when `seconds` is stated. The last leg home is retail's
+		// `[path, turn]`, which is never timed.
+		private static MoveTaskNode SegmentTask(WorldEntity npc, Vector3 from, Vector3 to, float seconds)
+		{
+			if (npc.MoveTurn is { } facing)
+				return MoveTaskNodes.WalkHome(from, to, facing);
+
+			return seconds > 0f
+				? MoveTaskNodes.WalkTimed(from, to, seconds)
+				: MoveTaskNodes.Walk(from, to);
 		}
 
 		/// <summary>
