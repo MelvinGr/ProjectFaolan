@@ -18,10 +18,11 @@ namespace Faolan.Core.Progression
 	///     twice the amount. The doubling is unexplained and is not modelled: it lands at random positions in a session
 	///     (no rested pool drains), with no stat push beside it. Open work tracked in #93.
 	///     <para />
+	///     A Fresh Kill's bonus comes on top of this, see <see cref="FreshKillRules" />.
+	///     <para />
 	///     A grouped kill pays less (0.55-0.8 of this) and is not modelled either: the captures that hold group
-	///     join/leave events are exactly the ones whose kills miss. Open work tracked in #94; the x1.25 stretches,
-	///     Saddur and the Ape King, and the extrapolated ranges (creature levels above 35, gaps above +5, chains above
-	///     4) in #95, #96 and #97.
+	///     join/leave events are exactly the ones whose kills miss. Open work tracked in #94; Saddur and the Ape King,
+	///     and the extrapolated ranges (creature levels above 35, gaps above +5, chains above 4) in #96 and #97.
 	/// </remarks>
 	public static class KillExperienceRules
 	{

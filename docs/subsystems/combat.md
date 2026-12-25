@@ -1580,9 +1580,23 @@ push in its death burst, sent after the kill's `ChainKillIIR` and before the dyi
   the 8 captured elite kills.
 
 Each step is a 32-bit float product, truncated. Over all 2,301 captured kills that are neither grey nor
-minions (creature levels 1-35) this is exact on 1,516, and 234 more pay exactly twice the amount. That doubling, a x1.25 seen on a few stretches of kills, and the reduced pay of a
-grouped kill are not modelled. Open work tracked in #93 (the doubling), #94 (grouped kills), #95 (the x1.25),
+minions (creature levels 1-35) this is exact on 1,516, and 234 more pay exactly twice the amount. That doubling and
+the reduced pay of a grouped kill are not modelled. Open work tracked in #93 (the doubling), #94 (grouped kills),
 #96 (Saddur and the Ape King) and #97 (creature levels above 35, gaps above +5, chains above 4).
+
+## Fresh Kills
+The number at the end of the XP bar is `PowerSessionRemaining` (0x06A), a daily pool of 20. `FreshKillRules` is the
+rule, measured over every dump in the corpus (400 captured decrements), and `FreshKillService` runs it:
+- **Which kills spend one:** the player is level 5 or higher, the creature is at the player's level or above, and it is
+  not a minion (`NpcStatCore.NpcType` 1). No captured kill outside those terms spent one.
+- **What it pays:** x1.25 of the kill's experience, after the chain and tier factors, truncated. Alternate-advancement
+  pay is not raised, although the pool keeps draining at the level cap.
+- **On the wire:** one `StatIIR` with the new count, ahead of the kill's `Exp` push. The client echoes it back.
+  [V2: Captchabarb_rogue-barbarian_create_level1-10.tshark.json t=04:42:55 to 05:18:55, 20 down to 0]
+- **Refill:** midnight UTC, pushed live to a connected player (captured at 00:00:16 to 00:00:20).
+
+In a group retail spends one member's Fresh Kill and gives the bonus to every member. Here only the killer earns a
+kill's experience, so the killer's own pool is the one spent.
 
 ## Level-up feedback
 On a ding (XP-driven or the GM `.level` set) retail sends, in order: a burst of **`AttributeChanged`/`Increased`**
