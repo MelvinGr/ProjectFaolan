@@ -458,14 +458,14 @@ namespace Faolan.GameServer.Combat
 		///         tail retail never pairs with it. This server acks a swing as it arrives, so the report follows its ack.
 		///     </para>
 		///     <para>
-		///         An aborted shot does not land. In the corpus none of the 49 shots with a result that were aborted ahead of
+		///         An aborted shot or swing does not land. In the corpus none of the 49 shots with a result that were aborted ahead of
 		///         their complete dealt the begin's damage, where 511 of 512 completed ones did, and the complete never
-		///         follows the abort. The abort also goes to the viewers, whose clients hold the shooter mid-draw until the
+		///         follows the abort; for swings see <see cref="BehaviorAcks.ComboReportAbort" />. A shot's abort also goes to the viewers, whose clients hold the shooter mid-draw until the
 		///         shot closes: retail sends them 2,085 of these, 1,822 with no complete before, and never the completion.
 		///     </para>
 		///     <para>
-		///         A completed shot's complete precedes the completion, as in all 8 captured pairs, so a complete that is due
-		///         but has not run yet is run here first.
+		///         A completed shot's complete precedes the completion, as in all 8 captured pairs, so a complete (or a swing's
+		///         hit) that is due but has not run yet is run here first.
 		///     </para>
 		/// </remarks>
 		public async Task SendComboReportAnswer(INetworkClient client, byte[] rawPayload, uint commandId)
@@ -484,7 +484,7 @@ namespace Faolan.GameServer.Combat
 
 			if (completed)
 			{
-				await LandPendingShot(client, commandId);
+				await LandPendingHit(client, commandId);
 				var recharge = session.LastMeleeRechargeCentiseconds;
 				var expired = recharge != 0 && elapsed >= TimeSpan.FromMilliseconds((session.LastMeleeActivationCentiseconds + recharge) * 10.0);
 				await SendWorldPacket(client, BehaviorControlCenterCodec.Build(expired
@@ -493,7 +493,7 @@ namespace Faolan.GameServer.Combat
 				return;
 			}
 
-			session.PendingShots.Remove(commandId);
+			session.PendingHits.Remove(commandId);
 			var abort = BehaviorAcks.ComboReportAbort(rawPayload, session.Character.Id, animRandom, tail, session.LastShotCommandNumber);
 			if (abort.BehaviorId == (uint)BehaviorId.CombatRanged)
 				await SendShotRecord(client, abort);
@@ -529,8 +529,12 @@ namespace Faolan.GameServer.Combat
 		///     DamageResult as part of one number (<see cref="LandedMeleeDamage" />), and so counts towards whether the
 		///     finisher kills and is a fatality; zero on any other swing.
 		/// </param>
+		/// <param name="onLanded">
+		///     Runs once the hit has landed, after its damage: a combo finisher's spell. Not run when the target is gone by
+		///     then. An execution runs it at the ack, while the victim is still held for the killing blow.
+		/// </param>
 		public async Task<MeleeLanding> SendNormalAttackResponse(INetworkClient client, byte[] rawPayload, uint targetHandle, uint mode = 0, ComboSwing? combo = null,
-			int finisherDamage = 0)
+			int finisherDamage = 0, Func<Task>? onLanded = null)
 		{
 			// rawPayload = [bodyLen u32][subop u32][c350 u32][instance u32][seq u16][behaviorId u32][argsLen u32][args][reqTail]
 			if (rawPayload.Length < 26)
@@ -616,7 +620,13 @@ namespace Faolan.GameServer.Combat
 				var objectDamage = DestructibleService.WireDamage(damage + (uint)Math.Max(0, finisherDamage));
 				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, objectDamage, objectSwing,
 					comboStep: combo is { StepCount: > 1 }, destructible: true));
-				await _destructibles.Hit(client, breakable, objectDamage);
+				LandAtImpact(client, mode, rawPayload, async () =>
+				{
+					if (!breakable.IsBroken)
+						await _destructibles.Hit(client, breakable, objectDamage);
+					if (onLanded != null)
+						await onLanded();
+				});
 				return new MeleeLanding(true, null);
 			}
 
@@ -646,27 +656,85 @@ namespace Faolan.GameServer.Combat
 				// (13-15 barbarian fr14388: the fatal ack's own hits on the second guard land at once).
 				ScheduleFatalityKill(client, defenderEntity!, damage, school, started.Spot);
 				await ApplySplash(client, instance, splash);
+				if (onLanded != null)
+					await onLanded();
 				return new MeleeLanding(true, swingArc);
 			}
 
-			// 2) DamageResultIIR - the hit / floating number (crits are just a bigger number, same school).
-			await SendHitNumber(client, targetHandle, instance, damage, school);
+			// 2) At the impact: the target's live vitals (world-authoritative), its DamageResultIIR (crits are just a
+			// bigger number, same school) and the kill lifecycle on death. A melee fatality is decided at the ack above,
+			// so a kill reaching here is an ordinary one.
+			LandAtImpact(client, mode, rawPayload, async () =>
+			{
+				if (StillHittable(client, defenderEntity))
+				{
+					await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}",
+						() => SendHitNumber(client, targetHandle, instance, damage, school), fatality: false, hitInAck: true);
 
-			// Apply to the target's live vitals (world-authoritative), push its health bar, and run the kill
-			// lifecycle (despawn + scheduled respawn) on death. A melee fatality is decided at the ack above, so a kill
-			// reaching here is an ordinary one.
-			await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}", fatality: false, hitInAck: true);
+					// The procs the player's running buffs hang off a weapon hit (Blood Rage, Reaver Stance).
+					if (_procs != null)
+						await _procs.OnWeaponHit(client, targetHandle);
 
-			// The procs the player's running buffs hang off a weapon hit (Blood Rage, Reaver Stance).
-			if (_procs != null)
-				await _procs.OnWeaponHit(client, targetHandle);
+					if (onLanded != null)
+						await onLanded();
+				}
 
-			// Cleave: the swing also hits the hostile NPCs in front of the attacker, for their reduced share.
-			await ApplySplash(client, instance, splash);
+				// Cleave: the swing also hits the hostile NPCs in front of the attacker, for their reduced share.
+				await ApplySplash(client, instance, splash);
+			});
 
 			// No EnergyIIR follows: it carries the sprint pool, not stamina (EnergyCodec), and no retail hit carries one
 			// after a hit.
 			return new MeleeLanding(true, swingArc);
+		}
+
+		/// <summary>
+		///     Runs a melee swing's hit when the swing connects: the request's own <c>activation_time</c> after its ack.
+		/// </summary>
+		/// <remarks>
+		///     <para>
+		///         Retail acks a swing at once and sends the hit's <c>DamageResultIIR</c>, and a kill's death records with it,
+		///         when the swing connects. The request states that moment in centiseconds (CommandMessage field 12), as a
+		///         bow shot's does: over 6,939 armed and unarmed hits in four captures (1-10, 13-15 and 15-17 barbarian,
+		///         1-12 ranger) the median delay is 1.0 times it - 0.52 s on 52, 0.64 s on 64, 1.12 s on 112.
+		///     </para>
+		///     <para>
+		///         The client applies the ack's damage itself, and skips a <c>DamageResultIIR</c> whose attacker it can see (FUN_0148bf20).
+		///         A death sent with the ack therefore reaches it ahead of the killing hit, whose number then never shows
+		///         [V0: inferred, not traced in the client].
+		///     </para>
+		///     <para>
+		///         On the attacker's zone loop, and not at all once they have left the world or their client's early report
+		///         has aborted the swing (<see cref="SendComboReportAnswer" />).
+		///     </para>
+		/// </remarks>
+		private void LandAtImpact(INetworkClient client, uint commandId, byte[] rawPayload, Func<Task> land)
+		{
+			client.Session.PendingHits[commandId] = land;
+			var args = BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Args.FromProtobuf<CommandMessage>();
+			Task.RunAfter(MeleeImpactDelay(args.ActivationTime), () => _sim.RunInZoneOf(client, () => LandPendingHit(client, commandId)), _logger);
+		}
+
+		/// <summary>How long after its ack a melee swing connects, from the request's activation_time in centiseconds.</summary>
+		/// <remarks>
+		///     The value is the client's own, so it is capped: no captured swing states more than 1.7 s. A request that
+		///     states none takes <see cref="DefaultSwingCentiseconds" />.
+		/// </remarks>
+		internal static TimeSpan MeleeImpactDelay(uint activationCentiseconds)
+		{
+			return TimeSpan.FromMilliseconds(10 * Math.Min(activationCentiseconds == 0 ? DefaultSwingCentiseconds : activationCentiseconds, MaxSwingCentiseconds));
+		}
+
+		// The commonest captured swing length, and a ceiling above the longest one (170).
+		private const uint DefaultSwingCentiseconds = 52;
+		private const uint MaxSwingCentiseconds = 300;
+
+		// Whether a swing's victim can still take the hit when the swing connects: something else may have killed it, or
+		// it (or the attacker) may have left the zone, since the ack.
+		private bool StillHittable(INetworkClient client, WorldEntity? victim)
+		{
+			return victim is { IsDead: false } && _sim.PlayerWorldEntity(client) is { } attacker
+				&& _sim.World.ZoneForEntity(attacker).TryGet(victim.Handle, out var present) && ReferenceEquals(present, victim);
 		}
 
 		/// <summary>
@@ -809,7 +877,11 @@ namespace Faolan.GameServer.Combat
 				// No capture holds an unarmed swing at a destructible, so it keeps the echo-ack and hits the object.
 				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.EchoAck(rawPayload, instance, phase));
 				if (_destructibles.CanHit(client, breakable))
-					await _destructibles.Hit(client, breakable, DestructibleService.WireDamage((uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level)));
+				{
+					var objectDamage = DestructibleService.WireDamage((uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level));
+					LandAtImpact(client, mode, rawPayload, () => breakable.IsBroken ? Task.CompletedTask : _destructibles.Hit(client, breakable, objectDamage));
+				}
+
 				return;
 			}
 
@@ -839,7 +911,12 @@ namespace Faolan.GameServer.Combat
 
 			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, direction,
 				behavior: BehaviorId.CombatUnarmed, directionAbility: abilityId));
-			await SendSwingDamage(client, instance, targetHandle, damage);
+
+			LandAtImpact(client, mode, rawPayload, async () =>
+			{
+				if (StillHittable(client, defenderEntity))
+					await SendSwingDamage(client, instance, targetHandle, damage);
+			});
 		}
 
 		/// <summary>
@@ -932,7 +1009,7 @@ namespace Faolan.GameServer.Combat
 			BehaviorControlCenterIIR begin, Func<Task> land)
 		{
 			var session = client.Session;
-			session.PendingShots[commandId] = land;
+			session.PendingHits[commandId] = land;
 			session.LastShotCommandNumber = commandNumber;
 			session.LastMeleeAckCommandId = commandId;
 			session.LastMeleeAckTail = begin.Tail;
@@ -940,13 +1017,13 @@ namespace Faolan.GameServer.Combat
 			session.LastMeleeActivationCentiseconds = activationCentiseconds;
 			session.LastMeleeRechargeCentiseconds = begin.Args.FromProtobuf<CommandMessage>().RechargeTime;
 			await SendShotRecord(client, begin);
-			Task.RunAfter(TimeSpan.FromMilliseconds(10 * activationCentiseconds), () => _sim.RunInZoneOf(client, () => LandPendingShot(client, commandId)), _logger);
+			Task.RunAfter(TimeSpan.FromMilliseconds(10 * activationCentiseconds), () => _sim.RunInZoneOf(client, () => LandPendingHit(client, commandId)), _logger);
 		}
 
-		/// <summary>Lands a shot whose complete is still due; nothing when it has landed or was aborted.</summary>
-		private static Task LandPendingShot(INetworkClient client, uint commandId)
+		/// <summary>Lands a shot or swing that is still due; nothing when it has landed or was aborted.</summary>
+		private static Task LandPendingHit(INetworkClient client, uint commandId)
 		{
-			return client.Session.PendingShots.Remove(commandId, out var land)
+			return client.Session.PendingHits.Remove(commandId, out var land)
 				? land()
 				: Task.CompletedTask;
 		}
@@ -1380,8 +1457,9 @@ namespace Faolan.GameServer.Combat
 		{
 			foreach (var (victim, damage) in splash)
 			{
-				await SendDamageNumber(client, victim.Handle, instance, damage, DamageSchool.Crushing);
-				await ApplyNpcDamage(client, victim.Handle, (int)damage, $"melee cleave from 0x{instance:X8}", fatality: false, hitInAck: true);
+				if (StillHittable(client, victim))
+					await ApplyNpcDamage(client, victim.Handle, (int)damage, $"melee cleave from 0x{instance:X8}",
+						() => SendDamageNumber(client, victim.Handle, instance, damage, DamageSchool.Crushing), fatality: false, hitInAck: true);
 			}
 		}
 
@@ -1506,7 +1584,8 @@ namespace Faolan.GameServer.Combat
 		///     target, the only one being an Evade reset to full (1-10 barbarian fr97569). A pin of our own on top of the
 		///     client's application made a melee mob's bar jump up by roughly one hit mid-fight in-client; the likely
 		///     reading [V0: inferred, not traced in the client] is that the pin lands before the swing's impact applies the
-		///     ack's damage, so the hit is taken twice and the next pin lifts it back. A lethal hit still sends its zero.
+		///     ack's damage, so the hit is taken twice and the next pin lifts it back. A lethal hit sends none either: 387 of
+		///     398 captured killing hits put no health update on the victim. Its number follows the death records.
 		/// </param>
 		/// <param name="petHandle">The pet that dealt it, whose threat it then is; null when the player did.</param>
 		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
@@ -1558,6 +1637,14 @@ namespace Faolan.GameServer.Combat
 				return;
 			}
 
+			// A killing hit the ack carried: the target drop, the pose, the death BCC and then the hit's DamageResult, in
+			// one frame (388 of 398 captured kills), with the experience behind them.
+			if (hitInAck && target.IsDead && npcEntity != null)
+			{
+				await OnNpcKilled(client, targetHandle, npcEntity, cause, onDamaged);
+				return;
+			}
+
 			if (target.IsDead && _fatality != null && npcEntity != null && fatality == null)
 			{
 				await _fatality.OnKill(client, _sim.PlayerWorldEntity(client), npcEntity);
@@ -1568,7 +1655,7 @@ namespace Faolan.GameServer.Combat
 
 			// A hit moves a pool, so retail's currents-only form is what goes out here - unless the swing ack already
 			// carried the hit to the client (see hitInAck).
-			if (PinsHealthAfterHit(hitInAck, target.IsDead))
+			if (PinsHealthAfterHit(hitInAck))
 				await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
 
 			if (target.IsDead)
@@ -1577,12 +1664,12 @@ namespace Faolan.GameServer.Combat
 
 		/// <summary>
 		///     Whether a hit on an NPC is followed by a <c>StatUpdateIIR</c> pinning its health for the attacker. Not when
-		///     the swing ack already carried the hit, which the client applies itself, unless the hit killed - see
+		///     the swing ack already carried the hit, which the client applies itself, a killing one included - see
 		///     <c>hitInAck</c> on <see cref="ApplyNpcDamage" />.
 		/// </summary>
-		internal static bool PinsHealthAfterHit(bool hitInAck, bool targetDead)
+		internal static bool PinsHealthAfterHit(bool hitInAck)
 		{
-			return !hitInAck || targetDead;
+			return !hitInAck;
 		}
 
 		// A kill's share of the killer's advancement: the XP the creature is worth, handed to the progression service
@@ -1630,7 +1717,8 @@ namespace Faolan.GameServer.Combat
 		// An NPC was killed by `killer`: a model NPC is marked dead (starting its respawn timer), despawned for nearby
 		// players (the tick respawns it), and awards the killer XP. A non-model NPC (no world entity) is just dropped
 		// from the session store.
-		private async Task OnNpcKilled(INetworkClient killer, uint targetHandle, WorldEntity npcEntity, string cause)
+		// `afterDeathRecords` runs between the death BCC and the experience: a weapon kill's damage number.
+		private async Task OnNpcKilled(INetworkClient killer, uint targetHandle, WorldEntity npcEntity, string cause, Func<Task>? afterDeathRecords = null)
 		{
 			if (npcEntity != null)
 			{
@@ -1680,6 +1768,8 @@ namespace Faolan.GameServer.Combat
 				await _outbound.BroadcastEntityRecords(npcEntity,
 					MoveTaskCodec.Build(DeathSequence.Pose(targetHandle, npcEntity.Position)),
 					BehaviorControlCenterCodec.Build(DeathSequence.Bcc(targetHandle, npcEntity.DeathBehaviorId, ++npcEntity.AttackSwingCounter, npcEntity.DeathActivationTime)));
+				if (afterDeathRecords != null)
+					await afterDeathRecords();
 
 				// The chain goes out before the experience, as retail sends it: the kill's XP carries the chain bonus of
 				// the count this very kill reached (ChainKillIIR then the Exp push, in one frame).
@@ -1779,9 +1869,8 @@ namespace Faolan.GameServer.Combat
 		// the armed swing path). No cleave: a retail punch hits its target alone.
 		private async Task SendSwingDamage(INetworkClient client, uint instance, uint targetHandle, uint damage)
 		{
-			await SendHitNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
-
-			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}", fatality: false, hitInAck: true);
+			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}",
+				() => SendHitNumber(client, targetHandle, instance, damage, DamageSchool.Crushing), fatality: false, hitInAck: true); // player physical melee
 		}
 
 		/// <summary>
