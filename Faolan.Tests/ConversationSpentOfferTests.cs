@@ -150,6 +150,21 @@ namespace Faolan.Tests
 			Assert.Equal([QuestOption], spent);
 		}
 
+		// A hub: each offer's last screen returns to the menu, so each path comes to the other options. Mizra Suffi's.
+		[Fact]
+		public void AHubsOffers_EachGoOnTheirOwn()
+		{
+			var hub = new Dictionary<uint, ConversationEdge[]>
+			{
+				[1] = [Edge(13712, 2), Edge(13713, 3)],
+				[2] = [Edge(13849, 4, 13087)],
+				[3] = [Edge(13853, 4, 13091)],
+				[4] = [Edge(12213, 1)]
+			};
+
+			Assert.Equal([13713u], ConversationService.SpentOffers(1, [13712, 13713, 0], hub, new HashSet<uint> { 13091 }));
+		}
+
 		// The detour's own screen then offers nothing but "Goodbye!", as retail's does.
 		[Fact]
 		public void TheDetoursScreen_DropsTheOfferToo()
@@ -260,6 +275,41 @@ namespace Faolan.Tests
 			Assert.Equal<uint>([100], ConversationService.OptionGrants(graph, 7));
 			Assert.Equal<uint>([200], ConversationService.OptionGrants(graph, 5));
 			Assert.Empty(ConversationService.OptionGrants(graph, 4));
+		}
+
+		// "Tell me about yourself" (7) is answered with a screen that offers the quest (8) again. On a greeting that offers
+		// both and where no capture clicked either, the quest's option goes where retail dropped it and the lore stays.
+		[Fact]
+		public void ABorrowedLoreAnswer_StaysWhenTheQuestItReoffersIsHeld()
+		{
+			ConversationEdge[] graph = [EdgeFrom(10, 7, 11), EdgeFrom(11, 8, 12, 100), EdgeFrom(20, 8, 12, 100)];
+			const string greeting = "50002:1,50001:7,50001:8,50001:0";
+			var held = new HashSet<uint> { 100 };
+
+			Assert.Equal([8u], ConversationService.BorrowedOffersGone(greeting, [7, 8, 0], [], graph, [greeting, "50002:1,50001:7,50001:0"], held, held, null, 0));
+			Assert.Empty(ConversationService.BorrowedOffersGone(greeting, [7, 8, 0], [], graph, [greeting], held, held, null, 0));
+			Assert.Equal([8u], ConversationService.BorrowedOffersGone(greeting, [7, 8, 0], [], graph, [greeting], held, new HashSet<uint>(), null, 0));
+			Assert.Empty(ConversationService.BorrowedOffersGone(greeting, [7, 8, 0], [], graph, [greeting, "50002:1,50001:7,50001:0"], new HashSet<uint>(), new HashSet<uint>(), null, 0));
+		}
+
+		// An NPC that draws parts with any of its farewells; one that does not says the captured one, and lends its only
+		// farewell to a screen no capture said "Goodbye" on. A "Goodbye" that leads elsewhere is served as captured.
+		[Fact]
+		public void Goodbye_DrawsOrLendsTheNpcsFarewell()
+		{
+			ConversationNode[] farewells = [new ConversationNode { Id = 1 }, new ConversationNode { Id = 2 }, new ConversationNode { Id = 3 }];
+			var rng = new System.Random(7);
+			var captured = EdgeFrom(10, 0, 2);
+
+			var drawn = Enumerable.Range(0, 60).Select(_ => ConversationService.PickFarewell(captured, farewells, true, rng)!.Id).ToHashSet();
+			Assert.Equal([1u, 2u, 3u], drawn.Order().ToArray());
+			Assert.Null(ConversationService.PickFarewell(captured, farewells, false, rng));
+			Assert.Null(ConversationService.PickFarewell(null, farewells, false, rng));
+			Assert.Equal(1u, ConversationService.PickFarewell(null, farewells[..1], false, rng)!.Id);
+			Assert.Null(ConversationService.PickFarewell(EdgeFrom(10, 0, 9), farewells, true, rng));
+			Assert.True(ConversationNode.IsFarewell("50002:28639,100:0"));
+			Assert.False(ConversationNode.IsFarewell("50002:38576,50002:38583,100:0"));
+			Assert.False(ConversationNode.IsFarewell("50002:28639,50001:0"));
 		}
 
 		// Sancha past The House of Lust (14022): every greeting of hers carries "Tell me of yourself." (10370), which

@@ -850,6 +850,9 @@ namespace Faolan.Tests
 			Assert.Null(QuestProgress.MatchingKillGoal(goals, 10173329, "Atzel Watchman"));
 			// The 51000 sibling matches as before...
 			Assert.Equal(3490u, QuestProgress.MatchingKillGoal(goals, 9500, null!)?.GoalId);
+			// ...the category goal advances for a creature that is a member of its category...
+			Assert.Equal(6340u, QuestProgress.MatchingKillGoal(goals, 9451, "Atzel Watch", new HashSet<uint> { 10173329 })?.GoalId);
+			Assert.Null(QuestProgress.MatchingKillGoal(goals, 9451, "Atzel Watch", new HashSet<uint> { 177870 }));
 			// ...and so does a hand-authored goal with no typed reference at all, where TrailingRefId means what the
 			// person who set it meant.
 			var handAuthored = new[] { new QuestGoalDefinition { Sequence = 1, GoalId = 900, GoalType = QuestGoalType.Kill, TrailingRefId = 9500 } };

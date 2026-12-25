@@ -29,8 +29,19 @@ namespace Faolan.Core.Database.Repositories
 		// The options the NPC offers only to a player who has taken a given quest.
 		Task<ConversationOptionRequirement[]> GetConversationOptionRequirements(uint npcTemplateId);
 
+		// The items the NPC hands over when the player picks this answer.
+		Task<ConversationOptionItem[]> GetConversationOptionItems(uint npcTemplateId, uint optionId);
+
 		// Whether the NPC draws its greeting line at random each time (RotatingGreeting).
 		Task<bool> RotatesGreeting(uint npcTemplateId);
+
+		// The NPC's screens that open the chat window on a talk, content loaded: every greeting captured, those no root
+		// leads to included. A screen only a server-opened conversation starts on is left out.
+		Task<ConversationNode[]> GetGreetingScreens(uint npcTemplateId);
+
+		// The farewells of the NPC who says `nodeId`, content loaded: the screens of one line that close the window and that
+		// "Goodbye" leads to. One no branch leads to counts; one only another answer leads to does not.
+		Task<ConversationNode[]> GetFarewellScreens(uint nodeId);
 
 		// The branches that option `optionId` takes out of the OTHER screens of the NPC who says `fromNodeId`, each with
 		// its destination screen and the screen it leaves loaded: what the same answer does elsewhere in that NPC's
@@ -186,10 +197,52 @@ namespace Faolan.Core.Database.Repositories
 			return await ctx.ConversationOptionRequirements.AsNoTracking().Where(r => r.NpcTemplateId == npcTemplateId).ToArrayAsync();
 		}
 
+		public async Task<ConversationOptionItem[]> GetConversationOptionItems(uint npcTemplateId, uint optionId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.ConversationOptionItems.AsNoTracking().Where(i => i.NpcTemplateId == npcTemplateId && i.OptionId == optionId).ToArrayAsync();
+		}
+
 		public async Task<bool> RotatesGreeting(uint npcTemplateId)
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.RotatingGreetings.AnyAsync(r => r.NpcTemplateId == npcTemplateId);
+		}
+
+		public async Task<ConversationNode[]> GetGreetingScreens(uint npcTemplateId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx
+				.ConversationNodes.AsNoTracking()
+				.Include(n => n.Packets)
+				.ThenInclude(p => p.Screens)
+				.ThenInclude(s => s.Parameters)
+				.AsSplitQuery()
+				.Where(n => n.NpcTemplateId == npcTemplateId && n.Packets.Any(p => p.SubOpcode == ConversationSubOpcode.KnubotOpenChatWindow))
+				.Where(n => ctx.ConversationEntries.Any(e => e.NodeId == n.Id && e.Trigger == ConversationTrigger.Talk) || !ctx.ConversationEntries.Any(e => e.NodeId == n.Id))
+				.ToArrayAsync();
+		}
+
+		public async Task<ConversationNode[]> GetFarewellScreens(uint nodeId)
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var npcTemplateId = ctx.ConversationNodes.Where(n => n.Id == nodeId).Select(n => n.NpcTemplateId);
+			var closing = await ctx.ConversationNodes.AsNoTracking()
+				.Where(n => npcTemplateId.Contains(n.NpcTemplateId) && n.ContentKey.EndsWith(",100:0") && n.TradeLineId == null && n.ClientScriptId == null)
+				.Where(n => ctx.ConversationEdges.Any(e => e.ToNodeId == n.Id && e.OptionId == 0) || !ctx.ConversationEdges.Any(e => e.ToNodeId == n.Id))
+				.Where(n => !ctx.ConversationEdges.Any(e => e.ToNodeId == n.Id && e.GrantQuestId != null) && !ctx.ConversationEntries.Any(e => e.NodeId == n.Id))
+				.Select(n => new { n.Id, n.ContentKey })
+				.ToArrayAsync();
+			var ids = closing.Where(n => ConversationNode.IsFarewell(n.ContentKey)).Select(n => n.Id).ToArray();
+			return await ctx
+				.ConversationNodes.AsNoTracking()
+				.Include(n => n.Packets)
+				.ThenInclude(p => p.Screens)
+				.ThenInclude(s => s.Parameters)
+				.AsSplitQuery()
+				.Where(n => ids.Contains(n.Id))
+				.OrderBy(n => n.Id)
+				.ToArrayAsync();
 		}
 
 		public async Task<ConversationEdge[]> GetSameOptionEdgesElsewhere(uint fromNodeId, uint optionId)

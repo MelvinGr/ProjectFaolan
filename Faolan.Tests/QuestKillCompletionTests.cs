@@ -6,6 +6,7 @@ using Faolan.Core.Database;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
+using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Server.ChatServer;
 using Faolan.GameServer.Progression;
 using Faolan.GameServer.Quest;
@@ -15,14 +16,16 @@ using Xunit;
 
 namespace Faolan.Tests
 {
-	// A quest with no successor whose last objective is a kill waits for its turn-in at the giver. "Destroying the
-	// Defilers" (12057) asks for nine Vanir Polluters (the primary goal) and one Vanir Master Polluter: whichever falls
-	// last, the quest must then be due for its turn-in. Found by `--report quest-playthrough`.
-	public class QuestKillTurnInTests : IDisposable
+	// Retail closes a quest on the kill that meets its last objective, successor or not: "Destroying the Defilers" (12057)
+	// asks for nine Vanir Polluters (the primary goal) and one Vanir Master Polluter, and its capture sends QuestIIR
+	// completed in the last kill's own burst. And a goal that names a creature category counts every member of it.
+	public class QuestKillCompletionTests : IDisposable
 	{
 		private const uint CharacterId = 0x01000001;
 		private const uint QuestId = 90201;
-		private const uint Polluter = 9036, MasterPolluter = 9541;
+		private const uint CategoryQuestId = 90202;
+		private const uint Polluter = 9036, MasterPolluter = 9541, Watchman = 9066, Sentry = 9067;
+		private const uint VanirGuards = 121264;
 
 		private readonly List<string> _databases = [];
 
@@ -35,7 +38,7 @@ namespace Faolan.Tests
 		[Theory]
 		[InlineData(true)]
 		[InlineData(false)]
-		public async Task TheLastKill_LeavesTheQuestDueForItsTurnIn_WhicheverGoalItWas(bool masterLast)
+		public async Task TheLastKill_CompletesTheQuest_WhicheverGoalItWas(bool masterLast)
 		{
 			var (service, client, database) = await Harness();
 
@@ -47,8 +50,23 @@ namespace Faolan.Tests
 				await service.AdvanceKillGoals(client, MasterPolluter, "Vanir Master Polluter");
 
 			var held = (await database.GetCharacterQuests(CharacterId)).Single(q => q.QuestId == QuestId);
-			Assert.Equal(QuestState.Active, held.State);
-			Assert.True(await service.TurnInDue(CharacterId, held));
+			Assert.Equal(QuestState.Completed, held.State);
+		}
+
+		[Fact]
+		public async Task ACategoryGoal_CountsItsMembers_AndNothingElse()
+		{
+			var (service, client, database) = await Harness();
+			await service.Grant(client, CategoryQuestId, nameof(QuestKillCompletionTests));
+
+			await service.AdvanceKillGoals(client, Polluter, "Vanir Polluter"); // a Vanir, but no member
+			await service.AdvanceKillGoals(client, Watchman, "Vanir Watchman");
+			Assert.Equal(1u, (await Held()).GoalProgress);
+
+			await service.AdvanceKillGoals(client, Sentry, "Vanir Sentry");
+			Assert.Equal(QuestState.Completed, (await Held()).State);
+
+			async Task<CharacterQuest> Held() => (await database.GetCharacterQuests(CharacterId)).Single(q => q.QuestId == CategoryQuestId);
 		}
 
 		private async Task<(QuestProgressionService Service, RecordingNetworkClient Client, DatabaseRepository Database)> Harness()
@@ -70,6 +88,18 @@ namespace Faolan.Tests
 					GoalId = 3542, QuestDefinitionId = QuestId, Sequence = 2, Phase = 1, GoalType = QuestGoalType.Kill, RequiredCount = 1,
 					TargetName = "Vanir Master Polluter", TrailingRefId = MasterPolluter
 				});
+				ctx.QuestDefinitions.Add(new QuestDefinition { QuestId = CategoryQuestId, QuestLineId = 9201, Name = "Invasion and Destruction", GoalId = 2981 });
+				ctx.QuestGoalDefinitions.Add(new QuestGoalDefinition
+				{
+					GoalId = 2981, QuestDefinitionId = CategoryQuestId, Sequence = 1, Phase = 1, GoalType = QuestGoalType.Kill, RequiredCount = 2,
+					TrailingCategory = QuestProgress.CreatureCategoryNameCategory, TrailingRefId = VanirGuards
+				});
+				foreach (var (id, name) in new[] { (Watchman, "Vanir Watchman"), (Sentry, "Vanir Sentry") })
+				{
+					ctx.NpcTemplates.Add(new NpcTemplate { TemplateId = id, Name = name });
+					ctx.KillCategoryMembers.Add(new KillCategoryMember { CategoryId = VanirGuards, NpcTemplateId = id, Kills = 6 });
+				}
+
 				await ctx.SaveChangesAsync(TestContext.Current.CancellationToken);
 			}
 
@@ -80,7 +110,7 @@ namespace Faolan.Tests
 				new DailyChallengeService(database, NullLogger.Instance), null!, NullLogger.Instance);
 
 			var client = new RecordingNetworkClient(CharacterId);
-			await service.Grant(client, QuestId, nameof(QuestKillTurnInTests));
+			await service.Grant(client, QuestId, nameof(QuestKillCompletionTests));
 			return (service, client, database);
 		}
 	}

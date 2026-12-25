@@ -83,19 +83,28 @@ namespace Faolan.Tests
 			Assert.True(bad.Count == 0, "a reserved slot's marker types its identity - 70099 an ACGHash token, 50003 an LDB refId:\n  " + string.Join("\n  ", bad));
 		}
 
-		// The Rosetta stone: where the goal spells the reference as an LDB ref instead of a token, it is the goal's
-		// own trailing reference. This is what makes slot [1..2] "the goal's target" rather than an unknown id.
+		// The Rosetta stone: where the goal spells the reference as an LDB ref instead of a token, it names the goal's
+		// item, and that is the goal's own trailing reference unless the trailing reference names the world object
+		// the item is used on. This is what makes slot [1..2] "the goal's item" rather than an unknown id.
 		[Fact]
-		public async Task LdbRefSlots_HoldTheGoalsOwnTrailingRefId()
+		public async Task LdbRefSlots_HoldTheGoalsItem_TheTrailingRefIdOrTheObjectItIsUsedOn()
 		{
 			var rows = (from g in await Goals()
 				from slot in Slots(g)
 				where slot.Marker == LdbRefMarker
 				select (g.GoalId, slot.Identity, g.TrailingRefId)).ToList();
-
 			Assert.NotEmpty(rows);
-			var bad = rows.Where(r => r.Identity != r.TrailingRefId).Select(r => $"goal {r.GoalId}: slot {r.Identity} != TrailingRefId {r.TrailingRefId}").ToList();
-			Assert.True(bad.Count == 0, "a 50003 slot restates the goal's own target reference:\n  " + string.Join("\n  ", bad));
+
+			await using var db = new DatabaseContext(TestDb.Options(TestPaths.FaolanDb));
+			var ct = TestContext.Current.CancellationToken;
+			var items = (await db.Items.Select(i => i.Id).ToListAsync(ct)).ToHashSet();
+			var objectRefs = (await db.WorldObjects.Where(o => o.DisplayId != null).Select(o => o.DisplayId!.Value).ToListAsync(ct)).ToHashSet();
+
+			var bad = rows
+				.Where(r => !items.Contains(r.Identity) || r.Identity != r.TrailingRefId && !objectRefs.Contains(r.TrailingRefId))
+				.Select(r => $"goal {r.GoalId}: slot {r.Identity} (item: {items.Contains(r.Identity)}), TrailingRefId {r.TrailingRefId}").ToList();
+			Assert.True(bad.Count == 0, "a 50003 slot names the goal's item - its target, or the item used on the object the target reference names:\n  " + string.Join("\n  ", bad));
+			Assert.Contains(rows, r => r.Identity == r.TrailingRefId);
 		}
 
 		// The token identifies the object, so it must agree wherever the same object is referenced and must not be

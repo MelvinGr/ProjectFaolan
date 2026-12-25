@@ -83,7 +83,7 @@ namespace Faolan.Importer.Cli
 
 			foreach (var c in captures)
 			{
-				CompareDialogue(c, audit, judged, rotating, dialogue, counts);
+				CompareDialogue(c, audit, judged, dialogue, counts);
 				CensusGreetingDraws(c, draws);
 				CensusScenes(c, dialogueScripts, literals, scenes);
 			}
@@ -239,7 +239,7 @@ namespace Faolan.Importer.Cli
 			}
 		}
 
-		private static void CompareDialogue(NamedCapture capture, QuestAudit audit, IReadOnlyDictionary<uint, uint> judged, IReadOnlySet<uint> rotating, Dictionary<(uint, string, string), DialogueDiff> diffs, Dictionary<string, int> counts)
+		private static void CompareDialogue(NamedCapture capture, QuestAudit audit, IReadOnlyDictionary<uint, uint> judged, Dictionary<(uint, string, string), DialogueDiff> diffs, Dictionary<string, int> counts)
 		{
 			void Count(string code) => counts[code] = counts.GetValueOrDefault(code) + 1;
 
@@ -287,7 +287,7 @@ namespace Faolan.Importer.Cli
 				uint? ours;
 				if (walk.AnswerPath.Length == 0)
 				{
-					ours = graph.Opening(ConversationTrigger.Talk, null, walk.RepeatGreeting, walk.MapId, quests, goals, audit.Quests, audit.FollowUps)?.NodeId;
+					ours = graph.Opening(ConversationTrigger.Talk, null, walk.RepeatGreeting, walk.MapId, quests, goals, audit.Quests, audit.FollowUps, facts.Level ?? 80, judged)?.NodeId;
 					if (ours == null)
 					{
 						Count("no-greeting");
@@ -304,7 +304,9 @@ namespace Faolan.Importer.Cli
 						continue;
 					}
 
-					var candidates = parents.Select(p => graph.Pick(p, walk.OptionId, quests, facts)?.ToNodeId).OfType<uint>().Distinct().ToArray();
+					var candidates = parents.Select(p => graph.Pick(p, walk.OptionId, quests, facts)?.ToNodeId).OfType<uint>()
+						.SelectMany(n => graph.Refusals.TryGetValue(n, out var refusal) ? new[] { n, refusal } : [n])
+						.Concat(walk.OptionId == 0 ? parents.SelectMany(graph.FarewellsFrom) : []).Distinct().ToArray();
 					if (candidates.Length == 0)
 					{
 						Count("no-branch");
@@ -318,7 +320,7 @@ namespace Faolan.Importer.Cli
 				var ourKey = graph.ContentKeys[ours.Value];
 				if (Lines(ourKey) != Lines(retailKey))
 				{
-					var drawn = walk.AnswerPath.Length == 0 ? GreetingLineDrawn(graph, npc, rotating.Contains(npc), ourKey, retailKey) : null;
+					var drawn = walk.AnswerPath.Length == 0 ? GreetingLineDrawn(graph, ourKey, retailKey) : null;
 					if (drawn == null)
 					{
 						Count("different-screen");
@@ -458,11 +460,11 @@ namespace Faolan.Importer.Cli
 		///     we have; an NPC not marked always says one line, so a line of another of its greetings over the same menu
 		///     is a draw we do not make.
 		/// </summary>
-		private static (string? Code, string Detail)? GreetingLineDrawn(QuestAudit.NpcGraph graph, uint npc, bool rotates, string ourKey, string retailKey)
+		private static (string? Code, string Detail)? GreetingLineDrawn(QuestAudit.NpcGraph graph, string ourKey, string retailKey)
 		{
-			var lines = graph.Entries.Where(e => e.Trigger == ConversationTrigger.Talk).Select(e => Lines(graph.ContentKeys.GetValueOrDefault(e.NodeId, ""))).ToHashSet();
-			if (rotates)
-				return lines.Contains(Lines(retailKey)) ? (null, "") : ("greeting-line-not-imported", $"retail drew {Line(retailKey)}, which none of our greetings carries");
+			var lines = graph.GreetingScreens.Select(n => Lines(graph.ContentKeys.GetValueOrDefault(n, ""))).ToHashSet();
+			if (graph.Draws)
+				return lines.Contains(Lines(retailKey)) ? (null, "") : ("greeting-line-not-imported", $"retail drew {Line(retailKey)}, which none of our greeting screens carries");
 
 			return lines.Contains(Lines(retailKey)) && Menu(ourKey) == Menu(retailKey)
 				? ("greeting-not-rotating", $"retail said {Line(retailKey)} where we always say {Line(ourKey)}, over the same menu")

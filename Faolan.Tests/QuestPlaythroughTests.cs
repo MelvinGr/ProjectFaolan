@@ -17,7 +17,7 @@ namespace Faolan.Tests
 			["goal-stuck"] = 1,
 			["early-complete"] = 0,
 			["early-advance"] = 0,
-			["no-turn-in"] = 0,
+			["not-completed"] = 0,
 			["successor-not-granted"] = 0,
 			["grant-failed"] = 0,
 			["crash"] = 0

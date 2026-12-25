@@ -29,7 +29,7 @@ namespace Faolan.Importer.Audit
 	/// <summary>The outcome of playing one quest headless (<see cref="QuestPlaythrough" />).</summary>
 	/// <param name="Outcome">
 	///     <c>completes</c>; a logic failure: <c>early-complete</c>, <c>early-advance</c>, <c>goal-stuck</c>,
-	///     <c>no-turn-in</c>, <c>successor-not-granted</c>, <c>grant-failed</c>, <c>crash</c>; <c>blocked</c> when an
+	///     <c>not-completed</c>, <c>successor-not-granted</c>, <c>grant-failed</c>, <c>crash</c>; <c>blocked</c> when an
 	///     objective cannot fire for want of imported data (an item, a reach target, the target NPC type) or a server
 	///     feature (faction ranks); <c>untyped</c> for a quest with a goal the engine has no trigger for, which is not played.
 	/// </param>
@@ -75,13 +75,16 @@ namespace Faolan.Importer.Audit
 		private readonly QuestProgressionService _service;
 		private readonly IReadOnlyDictionary<uint, string> _npcNames;
 		private readonly ILookup<uint, uint> _dialogueGrants;
+		private readonly ILookup<uint, uint> _killCategories;
 		private readonly DatabaseRepository _database;
 
-		private QuestPlaythrough(DbContextOptions<DatabaseContext> options, IReadOnlyDictionary<uint, string> npcNames, ILookup<uint, uint> dialogueGrants)
+		private QuestPlaythrough(DbContextOptions<DatabaseContext> options, IReadOnlyDictionary<uint, string> npcNames, ILookup<uint, uint> dialogueGrants,
+			ILookup<uint, uint> killCategories)
 		{
 			_options = options;
 			_npcNames = npcNames;
 			_dialogueGrants = dialogueGrants;
+			_killCategories = killCategories;
 
 			var database = _database = new DatabaseRepository(new Factory(options));
 			var outbound = new SilentQuestOutbound();
@@ -116,12 +119,13 @@ namespace Faolan.Importer.Audit
 				var options = DatabaseExtensions.BuildOptions(FaolanDbProvider.Sqlite, $"Data Source={copy}");
 				List<QuestDefinition> quests;
 				Dictionary<uint, string> names;
-				ILookup<uint, uint> grants;
+				ILookup<uint, uint> grants, killCategories;
 				await using (var db = new DatabaseContext(options))
 				{
 					await SeedCharacter(db);
 					quests = await db.QuestDefinitions.AsNoTracking().Include(q => q.Goals).OrderBy(q => q.QuestId).ToListAsync();
 					names = await db.NpcTemplates.AsNoTracking().ToDictionaryAsync(t => t.TemplateId, t => t.Name);
+					killCategories = (await db.KillCategoryMembers.AsNoTracking().ToListAsync()).ToLookup(m => m.CategoryId, m => m.NpcTemplateId);
 					grants = (await (from e in db.ConversationEdges.AsNoTracking()
 							join n in db.ConversationNodes.AsNoTracking() on e.FromNodeId equals n.Id
 							where e.GrantQuestId != null
@@ -129,7 +133,7 @@ namespace Faolan.Importer.Audit
 						.ToLookup(g => g.NpcTemplateId, g => g.Quest);
 				}
 
-				var player = new QuestPlaythrough(options, names, grants);
+				var player = new QuestPlaythrough(options, names, grants, killCategories);
 				var results = new List<PlaythroughResult>();
 				var todo = quests.Where(q => only == null || only.Contains(q.QuestId)).ToList();
 				for (var i = 0; i < todo.Count; i++)
@@ -206,26 +210,14 @@ namespace Faolan.Importer.Audit
 					}
 				}
 
-				// A quest whose objectives are all done but which stays active waits for its turn-in: greeting an NPC that
-				// grants it completes it (ConversationService's turn-in, on the same rule).
-				var turnedIn = "";
+				// The last objective completes the quest, whatever its kind.
 				if (await StateOf(def.QuestId) == QuestState.Active)
-				{
-					var givers = (await _database.GetQuestGiverMap()).Where(g => g.Value.Contains(def.QuestId)).Select(g => g.Key).ToList();
-					var held = (await _database.GetCharacterQuests(CharacterId)).First(q => q.QuestId == def.QuestId);
-					if (givers.Count == 0)
-						return Result("blocked", "every objective landed and the quest waits for its turn-in at the NPC that grants it, but no dialogue grants it");
-					if (!await _service.TurnInDue(CharacterId, held))
-						return Result("no-turn-in", "every objective landed but the turn-in is not due (the primary objective's count is not full)");
-
-					await _database.SetCharacterQuest(CharacterId, def.QuestId, QuestState.Completed, held.GoalProgress, held.GoalRequired, held.GoalTargetName);
-					turnedIn = $"turned in to {string.Join("/", givers.Select(g => _npcNames.GetValueOrDefault(g) ?? g.ToString()))}";
-				}
+					return Result("not-completed", "every objective landed and the quest is still active");
 
 				if (def.NextQuestId is { } next && await StateOf(next) is not (QuestState.Active or QuestState.Completed))
 					return Result("successor-not-granted", $"completed, but its successor {next} was not granted");
 
-				return Result("completes", string.Join("; ", new[] { early > 0 ? $"{early} early trigger(s) refused" : "", turnedIn, scenes > 0 ? $"{scenes} scene(s) answered" : "" }.Where(s => s.Length > 0)));
+				return Result("completes", string.Join("; ", new[] { early > 0 ? $"{early} early trigger(s) refused" : "", scenes > 0 ? $"{scenes} scene(s) answered" : "" }.Where(s => s.Length > 0)));
 			}
 			catch (Exception e)
 			{
@@ -257,6 +249,12 @@ namespace Faolan.Importer.Audit
 			{
 				case QuestGoalType.Kill:
 				{
+					var member = goal.TrailingCategory == QuestProgress.CreatureCategoryNameCategory
+						? _killCategories[goal.TrailingRefId].Select(m => (uint?)m).FirstOrDefault()
+						: null;
+					if (template == null && goal.TargetName == null && member is { } creature)
+						return await Repeat(() => _service.AdvanceKillGoals(client, creature, _npcNames.GetValueOrDefault(creature) ?? ""));
+
 					var type = template ?? (goal.TrailingRefId > 0 ? goal.TrailingRefId : null);
 					if (type == null && name.Length == 0)
 						return "the goal names no target";

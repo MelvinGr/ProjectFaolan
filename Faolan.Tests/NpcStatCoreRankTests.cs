@@ -117,7 +117,8 @@ namespace Faolan.Tests
 				.Where(x => x.Name == "Keaira" || x.Name == "King Conan")
 				.ToListAsync(TestContext.Current.CancellationToken);
 
-			Assert.Equal(2, rows.Count);
+			// King Conan is two creature types: one in his throne room, one in the Noble District.
+			Assert.Equal(3, rows.Count);
 			Assert.All(rows, r => Assert.True(r.Normalset != null && skullValues.Contains((int)r.Normalset),
 				$"{r.Name} has normalset {r.Normalset?.ToString() ?? "NULL"}, which the client would draw WITHOUT skulls"));
 		}

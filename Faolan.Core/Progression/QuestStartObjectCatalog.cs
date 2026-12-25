@@ -25,7 +25,11 @@ namespace Faolan.Core.Progression
 			// List of Names (3032): a level 80 herald of xotli capture frames 124450-124458.
 			[3986107695] = 13787,
 			// Smuggler Note, Tortage (4020): a level 14-19 necromancer capture frames 605338-605350.
-			[2154009621] = 14635
+			[2154009621] = 14635,
+			// Gargoyle Torso (3034): a level 80 bear shaman capture, t122.
+			[3913625712] = 13748,
+			// Bottle, White Sands Isle (10800): a level 17-19 bear shaman capture, t1264.8.
+			[3939114609] = 14888
 		}.ToFrozenDictionary();
 
 		/// <summary>The quest using world object <paramref name="worldObjectId" /> starts, or null.</summary>

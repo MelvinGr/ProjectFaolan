@@ -105,9 +105,10 @@ namespace Faolan.Tests
 			Assert.Equal(thutShotan, goal.TargetTemplateId);
 			Assert.Equal(19440u, quest.NextQuestId);
 
-			var grant = await db.ConversationEdges.AsNoTracking().Include(e => e.From).SingleAsync(e => e.GrantQuestId == 19440, ct);
-			Assert.Equal(36831u, grant.OptionId);
-			Assert.Equal(thutShotan, grant.From!.NpcTemplateId);
+			// Both answers of the one screen grant it: one capture takes each.
+			var grants = await db.ConversationEdges.AsNoTracking().Include(e => e.From).Where(e => e.GrantQuestId == 19440).ToListAsync(ct);
+			Assert.Equal([36825u, 36831u], grants.Select(e => e.OptionId).Order());
+			Assert.Equal(thutShotan, Assert.Single(grants.Select(e => e.From!.NpcTemplateId).Distinct()));
 		}
 
 		// Every scene's goal is a goal of its quest in the shipped seed, and the NPC that raises its event exists.

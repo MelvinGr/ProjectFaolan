@@ -1694,8 +1694,8 @@ namespace Faolan.GameServer.Combat
 						? "then it leaves the world (no respawn)"
 						: $"respawns in {npcEntity.Route.RespawnDelaySeconds}s");
 				// A kill advances/completes any matching kill goal. A chained stage (e.g. Casilda's 13479) completes and
-				// supersedes to the next stage; a chainless kill quest keeps the turn-in path. Matched by the stable
-				// target template id (the goal's TrailingRefId), name as fallback.
+				// supersedes to the next stage; a quest with no successor completes. Matched by the stable target template
+				// id (the goal's TrailingRefId), then by creature category, name as fallback.
 				foreach (var credited in KillCreditedTo(killer, _csPlayerAgent.TeamMembersOf(killer.Session.Character.Id),
 					         _sim.World.ZoneForEntity(npcEntity).PlayersInRange(npcEntity.Position, WorldSimulation.PlayerInterestRange)))
 					await _questProgression.AdvanceKillGoals(credited, npcEntity.NpcTemplateId, npcEntity.Name);

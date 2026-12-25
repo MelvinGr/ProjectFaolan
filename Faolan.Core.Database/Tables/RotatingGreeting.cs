@@ -4,8 +4,8 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace Faolan.Core.Database.Tables
 {
 	/// <summary>
-	///     An NPC whose greeting line retail draws at random each time the player opens its window, independent of the
-	///     options that follow.
+	///     An NPC whose greeting line and farewell line retail draws at random, each time its window opens or closes,
+	///     independent of the options around them.
 	/// </summary>
 	/// <remarks>
 	///     <para>
@@ -17,15 +17,14 @@ namespace Faolan.Core.Database.Tables
 	///     </para>
 	///     <para>
 	///         For an NPC listed here <c>ConversationService.RotateGreetingLine</c> swaps the opening screen's line for one
-	///         drawn from the lines of all its greetings. Authored from the captures, not harvested, so a conversations
-	///         re-import keeps it.
+	///         drawn from the lines of all its greetings, and <c>ConversationService.PickFarewell</c> answers "Goodbye" with
+	///         any of its farewells. Authored from the captures, not harvested, so a conversations re-import keeps it.
 	///     </para>
 	///     <para>
-	///         The evidence is <c>--report quest-conformance</c>'s greeting-draw census: a re-opened greeting whose line
-	///         changes over the same menu, map and captured quest state, and comes back (A, B, A) in one session. An NPC
-	///         is listed only when every line its greetings carry was seen drawn that way, because the draw takes any of
-	///         them: Valeria, Rhiderch, Delia, Battlemaster Bronwith and Blaine draw too, but each carries a greeting line
-	///         no capture caught in the draw, which may belong to a quest state.
+	///         An NPC is listed when the captures hold two or more of its one-line greetings or farewells. Of 591 greetings
+	///         re-opened in one capture with the same map, menu and quest state, 442 change line; an even draw over each
+	///         NPC's lines predicts 425. Not listed: an NPC whose lines follow the quest state instead (Casilda 9411, whose
+	///         greetings are the steps of her escort).
 	///     </para>
 	/// </remarks>
 	public class RotatingGreeting

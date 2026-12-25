@@ -193,21 +193,25 @@ namespace Faolan.Tests
 			Assert.False(handIn.ClientScriptOnNpc);
 		}
 
-		// Nadini's destiny dialogue forks by race and then by archetype, and the Mage's Awakening I (10928) is only down
-		// the Aquilonian and Mage branches: "I need your help, Nadini." (2968) leads to the screen answering
-		// "[AQUILONIAN]No, sage..." for an Aquilonian only, and its answer (2948) to "[MAGE]Glyphs on old parchment..."
-		// for a Mage only. Ungated, every class was walked to the Mage trainer.
+		// Nadini's destiny dialogue words "No, sage..." by race and then sends each class to its own trainer: "I need your
+		// help, Nadini." (2968) leads to the "[AQUILONIAN]No, sage..." screen for an Aquilonian only, and only a Mage is
+		// walked to the screen answering "[MAGE]Glyphs on old parchment...", the road to the Mage's Awakening I (10928).
+		// A captured Stygian Mage gets the Mage answers too, so the class decides whatever the race.
 		[Fact]
-		public async Task NadinisMageAwakening_IsOnlyDownTheAquilonianMageBranches()
+		public async Task NadinisMageAwakening_IsOnlyDownTheMageBranches_OfEveryRace()
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 			var ct = TestContext.Current.CancellationToken;
 
-			var race = await db.ConversationEdges.SingleAsync(e => e.FromNodeId == 0xE4C25C84 && e.OptionId == 2968 && e.ToNodeId == 0xBF3EB9B6, ct);
-			var archetype = await db.ConversationEdges.SingleAsync(e => e.FromNodeId == 0xBF3EB9B6 && e.OptionId == 2948, ct);
+			var byRace = await db.ConversationEdges.Where(e => e.FromNodeId == 0xE4C25C84 && e.OptionId == 2968).ToDictionaryAsync(e => e.ToNodeId, e => e.ConditionRace, ct);
+			Assert.Equal(3, byRace.Count);
+			Assert.Equal(Race.Aquilonian, byRace[0xBF3EB9B6]);
+			Assert.Equal(Race.Cimmerian, byRace[0x09BF66ED]);
+			Assert.Equal(Race.Stygian, byRace[0x2452F38F]);
 
-			Assert.Equal(Race.Aquilonian, race.ConditionRace);
-			Assert.Equal(ConanArchetype.Mage, archetype.ConditionArchetype);
+			var toMageTrainer = await db.ConversationEdges.Where(e => e.ToNodeId == 0x80EB1DC4).ToListAsync(ct);
+			Assert.All(toMageTrainer, e => Assert.Equal(ConanArchetype.Mage, e.ConditionArchetype));
+			Assert.Equal([0x09BF66EDu, 0x2452F38Fu, 0x53490B86u, 0xBF3EB9B6u], toMageTrainer.Select(e => e.FromNodeId).Order());
 		}
 
 		// Turach answers "Turach, can you break these shackles?" (2142) with the screen offering "[STYGIAN]You mock
@@ -453,8 +457,8 @@ namespace Faolan.Tests
 				$"only {kills.Count(g => g.Separator == null)} catalog-only kill goals are typed; the sentence rule types 45.");
 
 			// ...and the typing ran, rather than the verb vanishing from the harvest. All 30 kill-verb goals are typed:
-			// the 24 naming an NPC template (51000) and the 6 naming a monster category (51100), which are typed and
-			// inert because the group resolves to no NPC we hold.
+			// the 24 naming an NPC template (51000) and those naming a creature category (51100), which
+			// KillCategoryMembers resolves to NPC types.
 			var byVerb = await db.QuestGoalDefinitions.CountAsync(g => g.Separator == (uint)QuestGoalKind.Kill && g.GoalType == QuestGoalType.Kill, ct);
 			Assert.True(byVerb >= 30, $"only {byVerb} kill-verb goals are typed Kill; the harvest carries 30.");
 
@@ -609,7 +613,9 @@ namespace Faolan.Tests
 			// ...and both sentence rules really did run, so none of this is vacuous.
 			Assert.True(handIns.Count >= 7, $"only {handIns.Count} catalog-only hand-in goals are typed; the rule types 7.");
 			var talk = await db.QuestGoalDefinitions.CountAsync(g => g.GoalType == QuestGoalType.TalkToNpc && g.Separator == null, ct);
-			Assert.True(talk >= 700, $"only {talk} catalog-only goals are typed TalkToNpc; the sentence rules type 762.");
+			// Every capture that shows a goal's wire record moves it out of this catalog-only scope, so the floor only has to
+			// prove the rules ran.
+			Assert.True(talk >= 600, $"only {talk} catalog-only goals are typed TalkToNpc; the sentence rules type several hundred.");
 		}
 
 		// A goal that asks for N states N in its own objective sentence, and it must be stored.
@@ -1749,15 +1755,19 @@ namespace Faolan.Tests
 			Assert.Empty(await db.NpcSpawns.Where(s => s.GuildId != null).Select(s => s.Id).ToListAsync(TestContext.Current.CancellationToken));
 		}
 
+		// Si-Khu arrives in the Thirsty Dog with "Letter to the King I" (12562) and stays (NpcSpawn.ShowFromQuestId). For a
+		// priest he also lies in the Mitra temple from "Ninus the Priest" (11367) on, where "The Poisoned" (11374) gives him
+		// the bloodroot: a level 6-13 bear shaman capture streams him there during both and after them.
 		[Fact]
 		public async Task SiKhu_ArrivesWithLetterToTheKing()
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 
-			var gates = await db.NpcSpawns.Where(s => s.NpcTemplate.Name == "Si-Khu").Select(s => s.ShowFromQuestId).ToListAsync(TestContext.Current.CancellationToken);
+			var gates = await db.NpcSpawns.Where(s => s.NpcTemplate.Name == "Si-Khu").Select(s => new { InTheInn = s.PositionX < 100, s.ShowFromQuestId })
+				.ToListAsync(TestContext.Current.CancellationToken);
 
-			Assert.NotEmpty(gates);
-			Assert.All(gates, q => Assert.Equal(12562u, q));
+			Assert.Equal(12562u, Assert.Single(gates, g => g.InTheInn).ShowFromQuestId);
+			Assert.Equal(11367u, Assert.Single(gates, g => !g.InTheInn).ShowFromQuestId);
 		}
 
 		[Fact]
@@ -1849,11 +1859,11 @@ namespace Faolan.Tests
 		[Theory]
 		[InlineData(14101u, new uint[] { 29193, 29194, 29196 })] // The Smuggler
 		[InlineData(14498u, new uint[] { 31022, 31023 })] // Proxima
-		[InlineData(7370u, new uint[] { 11000, 11002 })] // Gormley
+		[InlineData(7370u, new uint[] { 10756, 11000, 11002 })] // Gormley
 		[InlineData(12386u, new uint[] { 25354, 25355, 25356 })] // Borcha
 		[InlineData(9512u, new uint[] { 12982, 12983 })] // Arrun of Lacheish
 		[InlineData(12236u, new uint[] { 23640, 23641, 23642 })] // Halen van Dummy
-		[InlineData(11072u, new uint[] { 22628, 22630, 22631 })] // Viltren Al'mackra
+		[InlineData(11072u, new uint[] { 22628, 22631, 22632 })] // Viltren Al'mackra
 		[InlineData(18877u, new uint[] { 48352, 48353, 48354 })] // Caravan Master
 		public async Task ADrawingNpc_RotatesOnlyAmongTheLinesItWasSeenDrawing(uint npc, uint[] drawn)
 		{
@@ -1865,6 +1875,23 @@ namespace Faolan.Tests
 				.Join(db.ConversationNodes, e => e.NodeId, n => n.Id, (e, n) => n.ContentKey).ToListAsync(ct);
 			var lines = greetings.Select(k => k.Split(',').First(p => p.StartsWith("50002:", System.StringComparison.Ordinal))).Distinct().Order().ToArray();
 			Assert.Equal(drawn.Select(l => $"50002:{l}").Order().ToArray(), lines);
+		}
+
+		// A goal is met at the NPC its marker points at: of several NPCs sharing a name, the one standing on the goal's map.
+		// "Slaying Ulric" (11901) marks the Ulric asleep in the mansion (4555), not the one of the Noble District alley.
+		[Fact]
+		public async Task AGoalsTarget_StandsOnTheGoalsMap_WhenANamesakeDoes()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			var spawns = (await db.NpcSpawns.Select(s => new { s.NpcTemplateId, s.NpcTemplate.Name, s.MapId }).Distinct().ToListAsync(ct));
+			var names = spawns.ToLookup(s => s.NpcTemplateId, s => s.Name);
+			var goals = await db.QuestGoalDefinitions.Where(g => g.TargetTemplateId != null && g.MapId != null).Select(g => new { g.GoalId, g.TargetTemplateId, g.MapId }).ToListAsync(ct);
+
+			var astray = goals.Where(g => !spawns.Any(s => s.NpcTemplateId == g.TargetTemplateId && s.MapId == g.MapId) &&
+				spawns.Any(s => s.MapId == g.MapId && s.NpcTemplateId != g.TargetTemplateId && names[g.TargetTemplateId!.Value].Contains(s.Name))).Select(g => g.GoalId);
+
+			Assert.Empty(astray);
 		}
 
 		[Fact]

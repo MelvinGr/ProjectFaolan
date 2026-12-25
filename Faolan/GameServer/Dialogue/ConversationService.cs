@@ -191,6 +191,12 @@ namespace Faolan.GameServer.Dialogue
 
 			var optionId = client.Session.ConversationOptions[(int)answerIndex];
 			var edge = await PickConversationEdge(client, fromNodeId, optionId);
+			if (optionId == 0 && await Farewell(fromNodeId, edge) is { } farewell)
+			{
+				await ServeScreen(client, farewell, npcHandle);
+				return;
+			}
+
 			if (edge == null)
 			{
 				_logger.LogInformation("Conversation: npc={Name} has no captured branch for option {Option} out of screen 0x{Node:X8}; closing.", npcName, optionId, fromNodeId);
@@ -221,7 +227,14 @@ namespace Faolan.GameServer.Dialogue
 				return;
 			}
 
+			// What the answer has the NPC hand over reaches the bag, and its goal is Satisfied, ahead of the reply.
+			await _questProgression.GiveAnswerItems(client, edge.To.NpcTemplateId, optionId);
+
 			await ServeScreen(client, edge.To, npcHandle, edge.GrantQuestId);
+
+			// What the quest just granted uses up is handed over after its journal entry.
+			if (edge.GrantQuestId is { } taken)
+				await _questProgression.GiveAnswerItems(client, edge.To.NpcTemplateId, optionId, taken);
 
 			// The destination pick: retail closes the chat window and then teleports - the close is the served screen's
 			// only packet - so the trip runs after the screen, in the same text-precedes-state order the quest grants
@@ -420,7 +433,7 @@ namespace Faolan.GameServer.Dialogue
 					opening.ConditionQuestId, opening.ConditionQuestState);
 
 			if (trigger == ConversationTrigger.Talk && await _database.RotatesGreeting(npcTemplateId))
-				RotateGreetingLine(opening.Node, roots.Select(r => r.Node), Random.Shared);
+				RotateGreetingLine(opening.Node, await _database.GetGreetingScreens(npcTemplateId), Random.Shared);
 
 			await ServeScreen(client, opening.Node, npcHandle);
 			return opening;
@@ -514,6 +527,38 @@ namespace Faolan.GameServer.Dialogue
 			await _questProgression.AdvanceTalkGoals(client, opened.NpcName, npcTemplateId,
 				includeDeliveries: !await _database.TakesHandInsByTrade(npcTemplateId), grantedHere: await GrantedBy(npcTemplateId));
 			return true;
+		}
+
+		/// <summary>
+		///     The line the NPC parts with when the player answers "Goodbye" on <paramref name="fromNodeId" />, or null to take
+		///     <paramref name="captured" /> as it is.
+		/// </summary>
+		private async Task<ConversationNode?> Farewell(uint fromNodeId, ConversationEdge? captured)
+		{
+			var farewells = await _database.GetFarewellScreens(fromNodeId);
+			var draws = farewells.Length > 1 && await _database.RotatesGreeting(farewells[0].NpcTemplateId);
+			return PickFarewell(captured, farewells, draws, Random.Shared);
+		}
+
+		/// <summary>The choice <see cref="Farewell" /> makes, over loaded data.</summary>
+		/// <param name="captured">The branch "Goodbye" takes out of the screen, or null when no capture clicked it there.</param>
+		/// <param name="farewells">The NPC's farewells (<c>GetFarewellScreens</c>).</param>
+		/// <param name="draws">Whether the NPC draws its opening and parting lines (<see cref="RotatingGreeting" />).</param>
+		/// <remarks>
+		///     Retail's farewell belongs to the NPC, not to the screen: over the corpus Alyssa answers "Goodbye" on any of her
+		///     screens with one of five lines, evenly, and an NPC with one farewell says it from every screen (Turach's
+		///     2834, 36 times from 15 screens). So an NPC that draws takes any of its farewells, and a screen no capture said
+		///     "Goodbye" on answers with the NPC's farewell where there is only one. A "Goodbye" that leads to anything but a
+		///     farewell is served as captured.
+		/// </remarks>
+		internal static ConversationNode? PickFarewell(ConversationEdge? captured, IReadOnlyList<ConversationNode> farewells, bool draws, Random rng)
+		{
+			if (captured != null && farewells.All(f => f.Id != captured.ToNodeId))
+				return null;
+			if (draws && farewells.Count > 1)
+				return farewells[rng.Next(farewells.Count)];
+
+			return captured == null && farewells.Count == 1 ? farewells[0] : null;
 		}
 
 		/// <summary>
@@ -746,8 +791,8 @@ namespace Faolan.GameServer.Dialogue
 			var quests = await _database.GetCharacterQuests(character.Id);
 			var held = quests.Select(q => q.QuestId).ToHashSet();
 			var completed = quests.Where(q => q.State == QuestState.Completed).Select(q => q.QuestId).ToHashSet();
-			var unavailable = new HashSet<uint>(SpentOffers(nodeId, offered, edges, held, completed, node.ContentKey,
-				(await _database.GetConversationNodeKeys(node.NpcTemplateId)).Select(k => k.ContentKey)));
+			var keys = (await _database.GetConversationNodeKeys(node.NpcTemplateId)).Select(k => k.ContentKey).ToArray();
+			var unavailable = new HashSet<uint>(SpentOffers(nodeId, offered, edges, held, completed, node.ContentKey, keys));
 			unavailable.UnionWith(BlockedOptions(offered, await _database.GetConversationOptionWithdrawals(node.NpcTemplateId),
 				await _database.GetConversationOptionRequirements(node.NpcTemplateId), quests));
 
@@ -758,15 +803,8 @@ namespace Faolan.GameServer.Dialogue
 			if (borrowed.Length > 0)
 			{
 				var (_, graph) = await _database.GetConversationGraph(node.NpcTemplateId);
-				var borrowedGrants = borrowed.ToDictionary(o => o, o => OptionGrants(graph, o));
-				var ids = borrowedGrants.Values.SelectMany(g => g).Distinct().ToArray();
-				var judged = await JudgedOfferLevels(ids);
-				foreach (var (option, grants) in borrowedGrants)
-				{
-					if (grants.Count > 0 && grants.All(q => held.Contains(q) ||
-					                                        (judged.TryGetValue(q, out var level) && QuestOfferBand.Above(character.Level, level))))
-						unavailable.Add(option);
-				}
+				var ids = borrowed.SelectMany(o => OptionGrants(graph, o)).Distinct().ToArray();
+				unavailable.UnionWith(BorrowedOffersGone(node.ContentKey, offered, here, graph, keys, held, completed, await JudgedOfferLevels(ids), character.Level));
 			}
 
 			// An option that leads to a hand-in the player cannot pay - "[HAS WAGON]I've got your stonebricks." while the
@@ -806,17 +844,18 @@ namespace Faolan.GameServer.Dialogue
 		/// <summary>
 		///     For an NPC that draws its greeting line at random (<see cref="RotatingGreeting" />), swaps the line of the
 		///     greeting about to be served for one drawn evenly from the distinct lines of its greetings, leaving the menu
-		///     as it is. The line is the first category-50002 screen; its parameters are the session slots, which every
+		///     as it is. The line is the greeting's only category-50002 screen; its parameters are the session slots, which every
 		///     greeting line carries alike.
 		/// </summary>
 		/// <param name="opening">The greeting to serve, loaded for this conversation only: it is changed in place.</param>
 		internal static void RotateGreetingLine(ConversationNode opening, IEnumerable<ConversationNode> greetings, Random rng)
 		{
-			var target = LineOf(opening);
+			// A greeting that takes goods or starts a script does so by its own line.
+			var target = opening.TradeLineId == null && opening.ClientScriptId == null ? LineOf(opening) : null;
 			if (target == null)
 				return;
 
-			var lines = greetings.Select(LineOf).OfType<ConversationScreen>().DistinctBy(s => s.ScreenId).OrderBy(s => s.ScreenId).ToArray();
+			var lines = greetings.Where(g => g.TradeLineId == null && g.ClientScriptId == null).Select(LineOf).OfType<ConversationScreen>().DistinctBy(s => s.ScreenId).OrderBy(s => s.ScreenId).ToArray();
 			if (lines.Length < 2)
 				return;
 
@@ -827,10 +866,12 @@ namespace Faolan.GameServer.Dialogue
 			target.Antitag = drawn.Antitag;
 			target.Parameters = drawn.Parameters;
 
-			static ConversationScreen? LineOf(ConversationNode node) => node.Packets
-				.OrderBy(p => p.Sequence)
-				.SelectMany(p => p.Screens.OrderBy(s => s.Sequence))
-				.FirstOrDefault(s => s.Category == NpcLineCategory);
+			// A greeting of several lines says something particular; only a one-line greeting is drawn.
+			static ConversationScreen? LineOf(ConversationNode node)
+			{
+				var spoken = node.Packets.SelectMany(p => p.Screens).Where(s => s.Category == NpcLineCategory).ToArray();
+				return spoken.Length == 1 ? spoken[0] : null;
+			}
 		}
 
 		/// <summary>The LDB category of an NPC's spoken line in a screen (a ContentKey's <c>50002:N</c>).</summary>
@@ -943,7 +984,7 @@ namespace Faolan.GameServer.Dialogue
 		}
 
 		/// <summary>
-		///     The quests the branches below one option grant, or null when the option is "Goodbye" or a detour through
+		///     The quests the branches below one option grant, or null when the option is "Goodbye" or only a detour to
 		///     another option the same screen offers (<see cref="SpentOffers" /> explains the detour).
 		/// </summary>
 		internal static HashSet<uint>? OfferGrants(uint nodeId, uint option, IReadOnlyList<uint> offered, IReadOnlyDictionary<uint, ConversationEdge[]> edges)
@@ -951,6 +992,7 @@ namespace Faolan.GameServer.Dialogue
 			if (option == 0 || !edges.TryGetValue(nodeId, out var outOfScreen))
 				return null;
 
+			var detour = false;
 			var grants = new HashSet<uint>();
 			var seen = new HashSet<uint>();
 			var queue = new Queue<ConversationEdge>(outOfScreen.Where(e => e.OptionId == option));
@@ -965,13 +1007,13 @@ namespace Faolan.GameServer.Dialogue
 				foreach (var next in below)
 				{
 					if (next.OptionId != 0 && next.OptionId != option && offered.Contains(next.OptionId))
-						return null;
-
-					queue.Enqueue(next);
+						detour = true;
+					else
+						queue.Enqueue(next);
 				}
 			}
 
-			return grants;
+			return detour && grants.Count == 0 ? null : grants;
 		}
 
 		private const int MaxOfferScreens = 64;
@@ -997,9 +1039,10 @@ namespace Faolan.GameServer.Dialogue
 		///     </para>
 		///     <para>
 		///         An option is spent when the branches below it grant at least one quest and every quest they grant is
-		///         held. A branch that passes through another option this screen also offers is not the offer itself
-		///         but a detour to it: it is kept, and the other option decides. That is what keeps 14517 while 14510
-		///         goes. "Goodbye" (0) is never spent. Edge gates are not evaluated here; a gated branch counts like
+		///         held. A branch that comes to another option this screen also offers is not followed through it: what lies
+		///         there is that option's offer, and an option with no grant of its own is a detour and is kept. That is
+		///         what keeps 14517 while 14510 goes, and what lets each offer of a hub that every answer returns to (Mizra
+		///         Suffi's 12213) go on its own. "Goodbye" (0) is never spent. Edge gates are not evaluated here; a gated branch counts like
 		///         any other, which can only keep an option, never hide one that leads somewhere new.
 		///     </para>
 		///     <para>
@@ -1017,36 +1060,16 @@ namespace Faolan.GameServer.Dialogue
 			IReadOnlySet<uint>? completed = null, string? contentKey = null, IEnumerable<string>? npcKeys = null)
 		{
 			var spent = new HashSet<uint>();
-			var spentCompleted = new HashSet<uint>();
 			foreach (var option in offered.Distinct())
 			{
 				if (OfferGrants(nodeId, option, offered, edges) is not { Count: > 0 } grants || !grants.All(held.Contains))
 					continue;
 
-				if (completed != null && contentKey != null && npcKeys != null && grants.All(completed.Contains))
-					spentCompleted.Add(option);
-				else
+				if (completed == null || contentKey == null || npcKeys == null || !grants.All(completed.Contains) || DroppedOnSameLines(contentKey, option, npcKeys))
 					spent.Add(option);
 			}
 
-			if (spentCompleted.Count == 0)
-				return spent;
-
-			// Of the completed offers, the ones some captured screen with the same lines goes without: retail drops those.
-			// Only a variant that is this menu less some options says so; one that offers something else in their place
-			// is the line at another quest state (Sancha's 16898 carries 10373, 10382 or 10472 beside 10370 by state).
-			var lines = LinesOf(contentKey!);
-			var mine = offered.ToHashSet();
-			foreach (var variant in npcKeys!.Where(k => LinesOf(k) == lines))
-			{
-				var has = OptionsOf(variant).Select(o => uint.Parse(o.AsSpan(OptionCategoryPrefix.Length))).ToHashSet();
-				if (has.IsSubsetOf(mine))
-					spent.UnionWith(spentCompleted.Where(o => !has.Contains(o)));
-			}
-
 			return spent;
-
-			static string LinesOf(string key) => string.Join(",", key.Split(',').Where(p => p.StartsWith(NpcLinePrefix, StringComparison.Ordinal)));
 		}
 
 		/// <summary>The LDB category of an NPC's spoken line inside a ContentKey.</summary>
@@ -1349,7 +1372,11 @@ namespace Faolan.GameServer.Dialogue
 		///     The quests an option leads to anywhere in one NPC's dialogue: every grant below each branch of that option,
 		///     following the screens it opens through any option but "Goodbye".
 		/// </summary>
-		internal static HashSet<uint> OptionGrants(IReadOnlyCollection<ConversationEdge> graph, uint option)
+		/// <param name="offered">
+		///     The menu the option sits on, when it matters: a branch is not followed through another option of that menu, whose
+		///     offer it is (<see cref="SpentOffers" />).
+		/// </param>
+		internal static HashSet<uint> OptionGrants(IReadOnlyCollection<ConversationEdge> graph, uint option, IReadOnlyCollection<uint>? offered = null)
 		{
 			var byNode = graph.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
 			var grants = new HashSet<uint>();
@@ -1365,13 +1392,63 @@ namespace Faolan.GameServer.Dialogue
 
 				foreach (var next in below)
 				{
-					if (next.OptionId != 0)
+					if (next.OptionId != 0 && (offered == null || next.OptionId == option || !offered.Contains(next.OptionId)))
 						queue.Enqueue(next);
 				}
 			}
 
 			return grants;
 		}
+
+		/// <summary>
+		///     The options of a screen that no capture clicked there and whose branch, borrowed from another of the NPC's
+		///     screens, only leads to quests the player holds or that are too far above them.
+		/// </summary>
+		/// <param name="here">The branches out of this screen; an option with one of its own is judged by <see cref="SpentOffers" />.</param>
+		/// <param name="graph">Every branch of the NPC.</param>
+		/// <param name="levels">The levels <see cref="QuestOfferBand" /> judges, or null when the player's level is not known.</param>
+		/// <remarks>
+		///     The same two rules hold as on the screen's own branches (<see cref="SpentOffers" />). A detour is not an offer:
+		///     "Tell me about yourself." is answered with a screen that offers the quest again, and it stays when the quest
+		///     goes (The Gravesinger's 14485, Serving Wench's 492, Semira's 964). And a completed quest's path goes only
+		///     where retail was seen dropping it.
+		/// </remarks>
+		internal static IReadOnlySet<uint> BorrowedOffersGone(string contentKey, IReadOnlyList<uint> offered, IReadOnlyCollection<ConversationEdge> here,
+			IReadOnlyCollection<ConversationEdge> graph, IReadOnlyCollection<string> npcKeys, IReadOnlySet<uint> held, IReadOnlySet<uint> completed,
+			IReadOnlyDictionary<uint, uint>? levels, uint playerLevel)
+		{
+			var gone = new HashSet<uint>();
+			foreach (var option in offered.Distinct())
+			{
+				if (option == 0 || here.Any(e => e.OptionId == option) || OptionGrants(graph, option, offered) is not { Count: > 0 } grants)
+					continue;
+
+				if (grants.All(q => held.Contains(q) || TooHigh(q)) && (!grants.All(completed.Contains) || DroppedOnSameLines(contentKey, option, npcKeys)))
+					gone.Add(option);
+			}
+
+			return gone;
+
+			bool TooHigh(uint quest) => levels != null && levels.TryGetValue(quest, out var level) && QuestOfferBand.Above(playerLevel, level);
+		}
+
+		/// <summary>
+		///     Whether some captured screen of the NPC says the same lines and offers this menu less <paramref name="option" />.
+		/// </summary>
+		/// <remarks>
+		///     Only a variant that is this menu less some options says retail drops the option; one that offers something else
+		///     in its place is the line at another quest state (Sancha's 16898 carries 10373, 10382 or 10472 beside 10370 by
+		///     state).
+		/// </remarks>
+		private static bool DroppedOnSameLines(string contentKey, uint option, IEnumerable<string> npcKeys)
+		{
+			var lines = LinesOf(contentKey);
+			var mine = OptionIdsOf(contentKey).ToHashSet();
+			return npcKeys.Where(k => LinesOf(k) == lines).Select(k => OptionIdsOf(k).ToHashSet()).Any(has => has.IsSubsetOf(mine) && !has.Contains(option));
+		}
+
+		/// <summary>The NPC lines of a ContentKey, in order.</summary>
+		private static string LinesOf(string key) => string.Join(",", key.Split(',').Where(p => p.StartsWith(NpcLinePrefix, StringComparison.Ordinal)));
 
 		/// <summary>The option ids a screen offers, in order, read off its ContentKey.</summary>
 		internal static List<uint> OptionIdsOf(string contentKey)

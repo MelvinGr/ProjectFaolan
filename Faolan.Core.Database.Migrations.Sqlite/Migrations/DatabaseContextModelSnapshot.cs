@@ -1246,6 +1246,29 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.ToTable("ConversationNodes");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionItem", b =>
+                {
+                    b.Property<uint>("NpcTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("OptionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("QuestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("ItemTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("NpcTemplateId", "OptionId", "QuestId", "ItemTemplateId");
+
+                    b.HasIndex("ItemTemplateId");
+
+                    b.HasIndex("QuestId");
+
+                    b.ToTable("ConversationOptionItems");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionRequirement", b =>
                 {
                     b.Property<uint>("NpcTemplateId")
@@ -2191,6 +2214,24 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasKey("ItemId", "StatId");
 
                     b.ToTable("ItemStatModifiers");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.KillCategoryMember", b =>
+                {
+                    b.Property<uint>("CategoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("NpcTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("Kills")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("CategoryId", "NpcTemplateId");
+
+                    b.HasIndex("NpcTemplateId");
+
+                    b.ToTable("KillCategoryMembers");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.Mail", b =>
@@ -5324,6 +5365,33 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Navigation("NpcTemplate");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionItem", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.Item", "ItemTemplate")
+                        .WithMany()
+                        .HasForeignKey("ItemTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                        .WithMany()
+                        .HasForeignKey("NpcTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
+                        .WithMany()
+                        .HasForeignKey("QuestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ItemTemplate");
+
+                    b.Navigation("NpcTemplate");
+
+                    b.Navigation("Quest");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionRequirement", b =>
                 {
                     b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
@@ -5754,6 +5822,17 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .IsRequired();
 
                     b.Navigation("Item");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.KillCategoryMember", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                        .WithMany()
+                        .HasForeignKey("NpcTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("NpcTemplate");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.Mail", b =>
