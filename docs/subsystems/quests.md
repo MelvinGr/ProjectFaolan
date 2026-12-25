@@ -74,7 +74,7 @@ mechanism itself is real.
 
 | type | fired by | matched on |
 |---|---|---|
-| `Kill` | `CombatService` on an NPC death | the target template, `TargetName` as fallback |
+| `Kill` | `CombatService` on an NPC death | the target template or creature category, `TargetName` as fallback |
 | `LootFromNpc` | `LootService` when an item leaves a corpse bag | the bag's source NPC (template, name as fallback) and the item id |
 | `TalkToNpc` | `ConversationService` on the NPC greeting | the target template, `TargetName` as fallback. Solves the goal (jumps to required) rather than +1, so a "deliver N to X" hand-in completes in one talk |
 | `Escort` | the `UseObject` handler, on the object that plays the escortee's farewell | `TrailingRefId` — the escortee's template, resolved from `ConversationNode.TriggerWorldObjectId`, see below |
@@ -104,7 +104,7 @@ that text's leading verb, counted:
 | `5` | `Craft` | 9 | make (9/9) | *"Make Visionwine"*, *"Make Ale of Auspice"* (quests 13141/13143/13145) |
 | `9` | `RegionScoped` | 3 | enter, overcome, locate | goal 1448 → `Trappers Haven`; only 1 of the 3 is a reach |
 | `10` | `Use` | 1 | use | *"Use the Vial to Capture Gas"* (11252) |
-| `12` | `Kill` | 30 | kill, beat, cleanse, destroy, slaughter | Saddur, Scavenger Tuut (targets are `npc_template` / monster-category refs) |
+| `12` | `Kill` | 102 | kill, beat, cleanse, destroy, slaughter | Saddur, Scavenger Tuut (targets are `npc_template` / monster-category refs) |
 | `20` | `Deliver` | 13 | deliver, give, bring | goal 3497 — *"Deliver 3 stone bricks to Turach"* |
 | `22` | `Generic` | 60 | ~19 different verbs | the catch-all; carries a map pin but no single semantics |
 | `23` | `Collect` | 44 | get, collect, gather, recover, remove, search, steal | goal 3495, and every large count (*Poisonous Gland* ×20, *Shadeleaf* ×10, a ×50) |
@@ -135,13 +135,13 @@ Reading a kind off the target reference instead of the verb gets three of them w
 
 | category | `TrailingRefId` is | goals |
 |---|---|---:|
-| `50200` `item.name` | an item template id | 74 |
-| `51000` `npc_template.name` | an NPC template id | 24 |
-| `51100` `categorytree.description` | a category | 6 |
-| `51200` `bounded_areas.bounded_area` | a region name id | 3 |
+| `50200` `item.name` | an item template id | 353 |
+| `51000` `npc_template.name` | an NPC template id | 85 |
+| `51100` `categorytree.description` | a creature category (`KillCategoryMembers`) | 21 |
+| `51200` `bounded_areas.bounded_area` | a region name id | 36 |
 
-All 107 resolve. That reference is the target, so `TargetName` is mostly a label: kill goals already match on the
-template id and only fall back to the name.
+All 495 resolve in the LDB. That reference is the target, so `TargetName` is mostly a label: kill goals match on the template
+id or on the creature category, and only fall back to the name.
 
 ### Every goal type matches on a template first
 
@@ -334,11 +334,21 @@ and the marker is only a map pin.
 
 ## A quest can start from a world object
 
-Four captured quests start from the use of an object, with no dialogue: the Bloodied Spear (12409), the Intriguing
-Note (19439), the List of Names (13787) and the Smuggler Note (14635). Retail acks the UseDynel and sends the
+Six captured quests start from the use of an object, with no dialogue: the Bloodied Spear (12409), the Intriguing
+Note (19439), the List of Names (13787), the Smuggler Note (14635), the Gargoyle Torso (13748) and the Bottle on White
+Sands Isle (14888). Retail acks the UseDynel and sends the
 QuestLogList and the QuestFullUpdate 0.6 to 4.1 s after the use, with the full update's trailing announce byte set; an
 NPC's grant leaves it 0. `QuestStartObjectCatalog` pairs each object with its quest and
 `QuestProgressionService.TryStartFromObject` grants it, straight after the ack.
+
+**Items used on an NPC.** A talk goal that names a `SpentItemId` is met by using the NPC while holding that item; where
+the NPC has no dialogue no window opens (`QuestProgressionService.TryUseItemOnNpc`). An answer that grants such a quest
+hands the item over right after the grant (`ConversationOptionItem`, `GiveAnswerItems`). "Experimental Cures" (17844,
+17845, 17847) is the case: the Alchemical Tools give the cure and a Diseased Sailor takes it.
+
+**A hand-in greeting belongs to the quest it is worded for.** A captured menu was filed under whichever quest the
+capturing player held, so a hand-over line can sit behind an unrelated gate and never be served. Its entry is gated on
+the delivering quest and, with one delivery goal, on that goal (`ConditionGoalId`), which is when retail shows it.
 
 ## A quest pays what its own record advertised — and nothing where the record is silent
 
@@ -570,6 +580,9 @@ prefers the quest whose goals are aimed at that NPC (`ConversationVariants.Split
 **A quest the NPC's own dialogue finishes is finished on the answer, not the greeting.** When one of the NPC's
 dialogue branches grants a quest's successor, that quest's spoken goals on the NPC wait for the answer that grants
 it (`QuestProgressionService.AdvanceTalkGoals`, `grantedHere` and `finishing`); hand-ins stay with the trade window.
+A successor the player already holds or has done holds nothing back, and `CompleteAndSupersede` leaves it as it is
+rather than granting it again: *The Screaming Horror* (10204) can hand out *Pieces of a Puzzle* (10205) before its
+tiger is dead.
 The answer then sends the goal's `Satisfied`, the completion and the successor's detail after the NPC's line and
 before the answer list, where a grant goes. Five such quests in the shipped data are captured this way, in a
 1-10 barbarian capture: *The Guard* (10286 g399) on Laranga's "[ACCEPT]I'll bring her your note." (frame 31385),
@@ -670,15 +683,24 @@ also treats a template id of `0` as unknown — its caller passes `WorldEntity.N
 that is `0` for anything with no template — and skips `Partial` goals.
 
 A goal is a kill goal because the client's verb says so (`Separator` = `QuestGoalKind.Kill`), which
-`QuestGoalWiring.TypeKillGoalsFromKind` is what applies. All 30 are typed, and they split two ways — the verb decides,
+`QuestGoalWiring.TypeKillGoalsFromKind` is what applies. All 102 are typed, and they split two ways — the verb decides,
 not whether the target resolves:
 
 | target reference | goals | matched by |
 |---|---:|---|
-| `51000` `npc_template.name` | 24 | `TrailingRefId` against the killed entity's template id |
-| `51100` `categorytree.description` | 6 | nothing — the id is an editor group (*"Kill Atzel's Watch"*, *"Kill Undeads in Xibaluku"*) resolving to no NPC we hold |
+| `51000` `npc_template.name` | 81 | `TrailingRefId` against the killed entity's template id |
+| `51100` `categorytree.description` | 21 | `KillCategoryMembers`: the killed type is a member of the goal's category (*"Kill Picts in the Acheronian Ruins"*) |
 
-Those six are also why `MatchingKillGoal` matches by id only when the goal's own typed reference is an NPC
+A category's members are harvested, not looked up: no spawn record, stat core or quest record of the member
+creatures states the category, and the names mislead. Retail sends a goal's tick just before the death record of the
+creature it counts, in the same burst (`QuestKillCreditExtractor`), so each captured kill either names a member or,
+between two ticks of the goal, a creature that is none: a Demonic Pict does not count for *"Picts"* (177870), nor a
+Vanir Tamer for *"Vanir Guards"* (121264). `--report quest-kill-credit` prints both sides, and the opt-in
+`quest-kill-categories` module stores the members. A category no capture shows a kill for has no members and its goal
+cannot advance. A goal can carry a category beside a resolved target: *"Kill Black Ones"* (7668) counts the Black One
+(10585) it resolves to and the Lesser Black One (10587).
+
+The categories are also why `MatchingKillGoal` matches by id only when the goal's own typed reference is an NPC
 template (category `51000`, or `0` for a hand-authored goal with no typed reference). A category id runs
 246,944 .. 10,367,287 — a different id space — and comparing one to a template id is safe only until an id
 collides, which is a matter of NPC coverage rather than design. `SeedContentTests
@@ -822,7 +844,10 @@ the turn-in line. `TryTurnInQuests` and `AdvanceTalkGoals` therefore both run af
 
 **Not every quest ends at a giver.** In the same captures, 13479 (*The Scavenger*) and 13563 (*The
 Scavenger's Key*) complete on the kill and the loot with no dialogue at all — goal satisfied, `QuestIIR`
-2 → 4, and the next stage granted in the same burst. A chain stage supersedes where its goal is met; only the
+2 → 4, and the next stage granted in the same burst. A quest with no successor ends the same way: over every dump, each
+quest whose last goal was a kill closed within the kill's own burst, the `QuestIIR` pair three to seven packets after
+the Satisfied (11607 *"Bring Down Strom"*, 14888 *"A Lonely Message"*, 12057 *"Destroying the Defilers"*). A quest that
+ends at a giver has a talk goal for it. A chain stage supersedes where its goal is met; only the
 talk-goal stage (13480) completes in a conversation. *Dead Men's Tools* (14020) supersedes to 14030 the same way, on its third
 pickup. No wire field states a chain, so each one is seeded in `QuestGoalWiring`, and a missing seed ends the
 line silently at the stage before it.
@@ -1885,8 +1910,7 @@ on a scratch copy of the database, as a level 80 character holding nothing:
    where the NPC's own dialogue grants it), the item arriving in the bag for a loot, collect or use, standing inside a
    reach goal's loaded target (a scene asked there is answered with Play), the use of the world object, a select, an
    escort and a destroy.
-4. A quest left active with every objective done waits for its turn-in at an NPC that grants it, on the rule the
-   dialogue's turn-in uses (`QuestProgressionService.TurnInDue`).
+4. With every objective done the quest must be completed: its last objective closes it, whatever its kind.
 5. A completed quest with a successor must have handed it over.
 
 | outcome | meaning |
@@ -1894,9 +1918,9 @@ on a scratch copy of the database, as a level 80 character holding nothing:
 | `completes` | it played to the end |
 | `early-advance`, `early-complete` | a later objective landed, or the quest completed, before the earlier phases were done |
 | `goal-stuck` | an objective's trigger fired and it did not land |
-| `no-turn-in` | every objective landed but the turn-in is never due |
+| `not-completed` | every objective landed and the quest is still active |
 | `successor-not-granted`, `grant-failed`, `crash` | as named |
-| `blocked` | an objective cannot fire for want of imported data (an item, a reach target, the target NPC type), a server feature (faction ranks), or a dialogue that grants the quest to turn it in at |
+| `blocked` | an objective cannot fire for want of imported data (an item, a reach target, the target NPC type), a server feature (faction ranks) |
 | `untyped` | a goal has no trigger type, so the quest is not played (`quest-audit` reports these as `unwired`) |
 
 Whether a player can reach the quest at all, the dialogue that offers it and whether its targets are spawned, is the

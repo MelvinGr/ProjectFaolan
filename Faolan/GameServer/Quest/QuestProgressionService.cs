@@ -126,6 +126,9 @@ namespace Faolan.GameServer.Quest
 
 			await _database.SetCharacterQuest(character.Id, questId, QuestState.Active, goalRequired: goalRequired, goalTargetName: goalTargetName);
 			_outbound.ForgetQuestMarkers(character.Id);
+			// The pending reach goals are cached at the player's first move, so a visit quest taken after it would
+			// otherwise stay unseen until the next map change.
+			_outbound.InvalidateReachGoals(client);
 			if (def != null)
 				await GrantHandedOverItems(client, def);
 			_logger.LogInformation("Quest {QuestId} granted to {Name} from {Source} (goalRequired={Req}, target={Target}).", questId, character.Name, source, goalRequired,
@@ -173,7 +176,7 @@ namespace Faolan.GameServer.Quest
 		/// </summary>
 		/// <remarks>
 		///     Matched primarily by the stable template id, which is the goal's TrailingRefId, with the name as a fallback
-		///     for group-kill goals - see QuestProgress.MatchingKillGoal. A null
+		///     and category membership for a goal that names a kind of creature - see QuestProgress.MatchingKillGoal. A null
 		///     <paramref name="templateId" /> means no type id is known, so the match is by name only.
 		/// </remarks>
 		public Task AdvanceKillGoals(INetworkClient client, uint? templateId, string npcName)
@@ -217,13 +220,17 @@ namespace Faolan.GameServer.Quest
 		/// <param name="finishing">
 		///     The quest an answer is granting: only the quests it succeeds advance, their held-back goals included.
 		/// </param>
-		public Task AdvanceTalkGoals(INetworkClient client, string npcName, uint? npcTemplateId = null, bool includeDeliveries = true, IReadOnlySet<uint>? grantedHere = null,
+		public async Task AdvanceTalkGoals(INetworkClient client, string npcName, uint? npcTemplateId = null, bool includeDeliveries = true, IReadOnlySet<uint>? grantedHere = null,
 			uint? finishing = null)
 		{
-			return Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId, includeDeliveries: includeDeliveries,
+			// A successor the player already has is never granted here, so its answer would not come to finish the quest.
+			var toGrant = grantedHere is { Count: > 0 } && client.Session.Character is { } character
+				? grantedHere.Except((await _database.GetCharacterQuests(character.Id)).Select(q => q.QuestId)).ToHashSet()
+				: grantedHere;
+			await Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId, includeDeliveries: includeDeliveries,
 				talkFilter: (def, goal) => QuestCutsceneCatalog.ForGoal(goal.GoalId)?.DialogueTrigger == null && (finishing is { } next
 					? def.NextQuestId == next
-					: QuestProgress.IsDelivery(goal) || def.NextQuestId is not { } successor || grantedHere == null || !grantedHere.Contains(successor)));
+					: QuestProgress.IsDelivery(goal) || def.NextQuestId is not { } successor || toGrant == null || !toGrant.Contains(successor)));
 		}
 
 		/// <summary>
@@ -233,6 +240,32 @@ namespace Faolan.GameServer.Quest
 		public Task AdvanceSelectGoals(INetworkClient client, string npcName, uint npcTemplateId)
 		{
 			return Advance(client, QuestGoalType.SelectNpc, npcName, npcTemplateId: npcTemplateId);
+		}
+
+		/// <summary>
+		///     The player used an NPC that has nothing to say: meets an active goal aimed at it that spends an item the
+		///     player holds. True when there was one.
+		/// </summary>
+		/// <remarks>
+		///     "Use the Cure on a Sailor" (17844, goal 12037): the click on a Diseased Sailor opens no window, the cure
+		///     leaves the quest bag and the quest completes (a level 19-20 necromancer capture, 1084.1-1088.2 s).
+		/// </remarks>
+		public async Task<bool> TryUseItemOnNpc(INetworkClient client, string npcName, uint npcTemplateId)
+		{
+			if (client.Session.Character is not { } character)
+				return false;
+
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+			{
+				var goals = QuestProgress.MatchingGoals(def.Goals, QuestGoalType.TalkToNpc, npcName, npcTemplateId).Where(g => g.SpentItemId != null).ToList();
+				if (goals.Count == 0 || await FirstOpenGoal(character.Id, quest, def, goals) is not { SpentItemId: { } item } || await HeldCount(character.Id, item) == 0)
+					continue;
+
+				await Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId, talkFilter: (_, goal) => goal.SpentItemId == item);
+				return true;
+			}
+
+			return false;
 		}
 
 		/// <summary>
@@ -749,6 +782,7 @@ namespace Faolan.GameServer.Quest
 					await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, true, await PhaseComplete(character.Id, quest, def, goal, required));
 
 				_logger.LogInformation("Quest {Quest} goal {Goal} solved (reach) for {Char}.", quest.QuestId, goalId, character.Name);
+				await CreditHeldItems(client!, quest.QuestId);
 			}
 
 			if (changed)
@@ -783,6 +817,42 @@ namespace Faolan.GameServer.Quest
 			}
 
 			return PickupItemFor(pickupItemId, wanted);
+		}
+
+		/// <summary>
+		///     Hands over what an NPC gives for the answer the player picked (<see cref="ConversationOptionItem" />), each item
+		///     only while its quest is active and that quest's collect goal for it is still short.
+		/// </summary>
+		/// <remarks>
+		///     The grant itself ticks the goal, as for a pickup (<see cref="ResolveCollectPickupItem" />). An item a goal
+		///     only spends ticks nothing: the Alchemical Tools hand over the cure (4501715) right after granting "Experimental
+		///     Cures: First Test" (17844), a level 19-20 necromancer capture, 1077.9 s.
+		/// </remarks>
+		/// <param name="granted">The quest the answer has just granted, for what it hands over; null for quests already held.</param>
+		public async Task GiveAnswerItems(INetworkClient client, uint npcTemplateId, uint optionId, uint? granted = null)
+		{
+			var rows = await _database.GetConversationOptionItems(npcTemplateId, optionId);
+			if (rows.Length == 0)
+				return;
+
+			var character = client.Session.Character;
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
+			{
+				foreach (var row in rows.Where(r => r.QuestId == def.QuestId && (granted == null || r.QuestId == granted)))
+				{
+					var spent = def.Goals.Any(g => g.SpentItemId == row.ItemTemplateId);
+					if (spent && await HeldCount(character.Id, row.ItemTemplateId) > 0)
+						continue;
+
+					var goal = def.Goals.FirstOrDefault(g => g.GoalType == QuestGoalType.CollectItem && g.TrailingRefId == row.ItemTemplateId);
+					if (!spent && (goal == null || await GoalProgressOf(character.Id, quest, def, goal) >= GoalRequired(quest, def, goal)))
+						continue;
+
+					if (await _economy.GrantItemToBackpack(client, row.ItemTemplateId) == null)
+						_logger.LogWarning("Quest {Quest}: NPC {Npc} could not hand {Char} item {Item} for option {Option}.", def.QuestId, npcTemplateId, character.Name,
+							row.ItemTemplateId, optionId);
+				}
+			}
 		}
 
 		/// <summary>
@@ -843,8 +913,7 @@ namespace Faolan.GameServer.Quest
 		///         A quest can have several goals, so the trigger ticks the matching goal rather than always the first; the
 		///         quest completes only once every goal has reached its required count. A tick that leaves the quest
 		///         incomplete - this goal not yet done, or a sibling goal still pending - refreshes the HUD and stays
-		///         Active. A complete quest supersedes to the next stage, or, for a chainless kill, awaits turn-in at the
-		///         giver.
+		///         Active. A complete quest supersedes to the next stage, or completes outright when it has none.
 		///     </para>
 		///     <para>
 		///         There are two id parameters because <paramref name="targetTemplateId" /> does not mean one thing across
@@ -865,8 +934,14 @@ namespace Faolan.GameServer.Quest
 			if (character == null || (string.IsNullOrEmpty(targetName) && targetTemplateId is null))
 				return;
 
+			// The creature categories this kill counts for: a goal can ask for "Picts" rather than for one type.
+			var categories = triggerType == QuestGoalType.Kill && targetTemplateId is > 0 and { } killed
+				? await _database.GetKillCategories(killed)
+				: null;
+
 			// Snapshot the quests up front: CompleteAndSupersede writes the next stage Active, but the captured chain
 			// never re-matches the same trigger on the just-granted stage, so iterating the snapshot is safe.
+			var opened = new HashSet<uint>(); // quests a goal of which this trigger met, whose next step may now be open
 			var changed = false;
 			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(character.Id, QuestState.Active))
 			{
@@ -891,7 +966,7 @@ namespace Faolan.GameServer.Quest
 
 				var single = triggerType switch
 				{
-					QuestGoalType.Kill        => QuestProgress.MatchingKillGoal(def.Goals, targetTemplateId, targetName),
+					QuestGoalType.Kill        => QuestProgress.MatchingKillGoal(def.Goals, targetTemplateId, targetName, categories),
 					QuestGoalType.CollectItem => QuestProgress.MatchingCollectGoal(def.Goals, targetTemplateId ?? 0),
 					QuestGoalType.UseItem     => QuestProgress.MatchingUseGoal(def.Goals, targetTemplateId ?? 0),
 					QuestGoalType.LootFromNpc => QuestProgress.MatchingLootGoal(def.Goals, targetName, targetTemplateId ?? 0, npcTemplateId),
@@ -1002,8 +1077,13 @@ namespace Faolan.GameServer.Quest
 					if (progress >= required && goal.SpentItemId != null && QuestProgress.RequiredHeldItemId(goal) == 0)
 						await ConsumeRequiredItem(client!, character.Id, goal);
 					await _agents.SendSystemMessage(character.Id, $"Objective {progress}/{required}.");
+					if (progress >= required)
+						opened.Add(quest.QuestId);
 				}
 			}
+
+			foreach (var questId in opened)
+				await CreditHeldItems(client!, questId);
 
 			// A stage change can un-gate or re-gate NPCs - completing Casilda's kill stage despawns Tuut - so re-run the
 			// player's interest pass and gated visibility tracks the new quest state immediately.
@@ -1192,6 +1272,36 @@ namespace Faolan.GameServer.Quest
 			return open.Count == 0 ? [first] : open;
 		}
 
+		/// <summary>
+		///     Counts what the player already carries toward the collect goals of <paramref name="questId" /> that have just
+		///     opened: a goal of a later phase ignores its item while it is closed, so one obtained early would otherwise
+		///     never count.
+		/// </summary>
+		/// <remarks>
+		///     The Zingaran Bandits speak up while Xantia's Tiger still lives, and hand over the Cursed Jawbone that "The
+		///     Screaming Horror" (10204) asks for only after the tiger (goal 280, phase 1; goal 3477, phase 2). They do not
+		///     offer it twice.
+		/// </remarks>
+		private async Task CreditHeldItems(INetworkClient client, uint questId)
+		{
+			var characterId = client.Session.Character.Id;
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+			{
+				if (quest.QuestId != questId)
+					continue;
+
+				foreach (var goal in def.Goals.Where(g => g is { GoalType: QuestGoalType.CollectItem, Phase: > 1, TrailingRefId: not 0 }))
+				{
+					if (await GoalProgressOf(characterId, quest, def, goal) != 0 || !await PhaseOpen(characterId, quest, def, goal))
+						continue;
+
+					var held = await HeldCount(characterId, goal.TrailingRefId);
+					if (held > 0)
+						await AdvanceCollectGoals(client, goal.TrailingRefId, held);
+				}
+			}
+		}
+
 		private async Task<uint> HeldCount(uint characterId, uint itemId)
 		{
 			return (await _database.GetCharacterItems(characterId)).Where(i => i.TemplateId == itemId).Aggregate(0u, (sum, i) => sum + Math.Max(1u, i.Count));
@@ -1249,6 +1359,15 @@ namespace Faolan.GameServer.Quest
 
 			// Reached only through CompleteObjective's `NextQuestId is not null` guard, so the successor id is present.
 			var nextQuestId = def.NextQuestId!.Value;
+
+			// A successor the player already took from an NPC's own greeting, or has done, keeps its state: the bandits of
+			// 10204 can be talked into granting 10205 before the tiger is dead, and granting it again would reset it.
+			if ((await _database.GetCharacterQuests(character.Id)).Any(q => q.QuestId == nextQuestId))
+			{
+				_logger.LogInformation("Quest {Quest} completed for {Char}; its successor {Next} is already held.", quest.QuestId, character.Name, nextQuestId);
+				return;
+			}
+
 			var nextDef = await _database.GetQuestDefinition(nextQuestId);
 			var nextGoal = nextDef == null ? null : QuestProgress.InPlayOrder(nextDef.Goals).FirstOrDefault();
 			await _database.SetCharacterQuest(character.Id, nextQuestId, QuestState.Active, 0, nextGoal?.RequiredCount ?? 0, nextGoal?.TargetName);
@@ -1305,7 +1424,7 @@ namespace Faolan.GameServer.Quest
 			await _agents.SendSystemMessage(character.Id, "Quest updated.");
 		}
 
-		// The final stage of a chain, or a chainless loot or talk goal: complete it outright, with no successor to grant.
+		// The final stage of a chain, or a quest with no chain: complete it outright, with no successor to grant.
 		private async Task CompleteFinal(INetworkClient client, Character character, CharacterQuest quest, uint goalId, uint required)
 		{
 			await SendStageCompletion(client, quest.QuestId, goalId);
@@ -1326,10 +1445,16 @@ namespace Faolan.GameServer.Quest
 		/// <remarks>
 		///     <para>
 		///         Shared by the trigger path (Advance) and the direct-solve path (SolveGoal): the completion is identical,
-		///         only how the objective is reached differs. It supersedes to the next stage, holds for turn-in on a
-		///         chainless kill, or completes outright, then runs the goal's completion side-effects. Keyed off the goal
-		///         - its type and target - rather than the trigger, so both callers share one code path. It does not run
+		///         only how the objective is reached differs. It supersedes to the next stage or completes outright, then runs the goal's
+		///         completion side-effects. Keyed off the goal rather than the trigger, so both callers share one code path.
+		///         It does not run
 		///         RefreshQuestVisibility; the caller does that once after its loop.
+		///     </para>
+		///     <para>
+		///         A kill completes its quest like any other goal: over every dump, each quest that closed on a kill sent
+		///         QuestIIR 2 and 4 in the kill's own burst, before the corpse's death record, with or without a successor
+		///         (11607 "Bring Down Strom", 14888 "A Lonely Message", 12057 "Destroying the Defilers"). A quest that ends
+		///         at its giver states a talk goal for it.
 		///     </para>
 		///     <para>
 		///         The completion packet names the goal that just completed, not <c>def.GoalId</c>. On a single-goal quest
@@ -1342,23 +1467,13 @@ namespace Faolan.GameServer.Quest
 		{
 			if (def.NextQuestId is not null)
 				await CompleteAndSupersede(client, character, quest, def, goal.GoalId); // the escort follow / beach wall fire from here when the NEXT stage is an Escort
-			else if (goal.GoalType == QuestGoalType.Kill)
-				await ObjectiveCompleteAwaitTurnIn(client, character, quest, goal.GoalId, required); // legacy chainless kill
 			else
-				await CompleteFinal(client, character, quest, goal.GoalId, required); // chainless loot/talk -> just complete
+				await CompleteFinal(client, character, quest, goal.GoalId, required);
 
-			// A quest that rewards an item opens its reward window now, and deliberately not on the turn-in path above:
-			// that one leaves the quest Active awaiting a hand-in, and the reward belongs to completion. The captures put
-			// the offer inside the completion burst.
-			//
-			// The XP and money the quest's own record states are paid on the same condition and for the same reason: the
-			// turn-in path has not completed anything yet, so it pays and opens the window at its own flip
-			// (ConversationService.TryTurnInQuests) rather than here.
-			if (goal.GoalType != QuestGoalType.Kill || def.NextQuestId is not null)
-			{
-				await _rewards.GrantCompletionRewards(client, quest.QuestId);
-				await _rewards.OfferOnCompletion(client, quest.QuestId);
-			}
+			// The XP and money the quest's own record states, and its reward window: the captures put the offer inside the
+			// completion burst.
+			await _rewards.GrantCompletionRewards(client, quest.QuestId);
+			await _rewards.OfferOnCompletion(client, quest.QuestId);
 		}
 
 		/// <summary>
@@ -1366,6 +1481,8 @@ namespace Faolan.GameServer.Quest
 		///     full, and every goal complete.
 		/// </summary>
 		/// <remarks>
+		///     No objective leaves a quest in this state, which completes when its last goal is met
+		///     (<see cref="CompleteObjective" />); a character saved in it by an earlier build is still let out at the giver.
 		///     The primary goal being full is not the quest being done: an open hand-in goal is completed by the hand-in,
 		///     which takes the items (12371's bricks go to Turach after its primary "Get 3 stone bricks" is full).
 		/// </remarks>
@@ -1400,29 +1517,6 @@ namespace Faolan.GameServer.Quest
 
 			var rows = await _database.GetCharacterQuestGoals(characterId, quest.QuestId);
 			return rows.FirstOrDefault(r => r.GoalId == goal.GoalId)?.Progress ?? 0;
-		}
-
-		/// <summary>
-		///     The path for a chainless kill quest: the kill finishes the objective but the quest stays Active and is
-		///     marked Completed when the player turns it in at the giver (ConversationService.TryTurnInQuests), at which
-		///     point the '?' giver marker appears.
-		/// </summary>
-		/// <remarks>
-		///     Kept so a standalone kill-and-return quest works; the Casilda chain, where every stage has a successor,
-		///     never reaches here.
-		/// </remarks>
-		private async Task ObjectiveCompleteAwaitTurnIn(INetworkClient client, Character character, CharacterQuest quest, uint goalId, uint required)
-		{
-			// Every goal is complete here, so the primary's count is full whichever goal landed last. Writing the last
-			// goal's own count instead would leave a quest finished on a secondary kill - 12057's one Master Polluter after
-			// its nine Polluters - with the primary short, and TurnInDue would never let it be turned in.
-			await _database.SetCharacterQuest(character.Id, quest.QuestId, QuestState.Active, Math.Max(quest.GoalProgress, quest.GoalRequired), quest.GoalRequired,
-				quest.GoalTargetName);
-			_outbound.ForgetQuestMarkers(character.Id);
-			await _outbound.SendQuestGoal(client, quest.QuestId, goalId, QuestGoalUpdate.Satisfied);
-			_goalScenes?.Queue(client, quest.QuestId, goalId);
-			await _outbound.SendQuestIir(client, quest.QuestId, QuestCodec.StateActive);
-			await _agents.SendSystemMessage(character.Id, $"Objective complete ({required}/{required}). Return to the quest giver.");
 		}
 
 		private async Task PersistGoalProgress(uint characterId, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition goal, uint progress)

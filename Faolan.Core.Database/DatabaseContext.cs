@@ -70,6 +70,7 @@ namespace Faolan.Core.Database
 		DbSet<ConversationOptionWithdrawal> ConversationOptionWithdrawals { get; }
 		DbSet<RotatingGreeting> RotatingGreetings { get; }
 		DbSet<ConversationOptionRequirement> ConversationOptionRequirements { get; }
+		DbSet<ConversationOptionItem> ConversationOptionItems { get; }
 		DbSet<ConversationEntry> ConversationEntries { get; }
 		DbSet<ConversationNode> ConversationNodes { get; }
 		DbSet<ConversationPacket> ConversationPackets { get; }
@@ -92,6 +93,7 @@ namespace Faolan.Core.Database
 		DbSet<TravelDestination> TravelDestinations { get; }
 		DbSet<MapLootEntry> MapLootEntries { get; }
 		DbSet<NpcQuestDrop> NpcQuestDrops { get; }
+		DbSet<KillCategoryMember> KillCategoryMembers { get; }
 		DbSet<MorphTarget> MorphTargets { get; }
 		DbSet<Mount> Mounts { get; }
 		DbSet<MountCreature> MountCreatures { get; }
@@ -211,6 +213,7 @@ namespace Faolan.Core.Database
 		public DbSet<ConversationOptionWithdrawal> ConversationOptionWithdrawals { get; set; }
 		public DbSet<RotatingGreeting> RotatingGreetings { get; set; }
 		public DbSet<ConversationOptionRequirement> ConversationOptionRequirements { get; set; }
+		public DbSet<ConversationOptionItem> ConversationOptionItems { get; set; }
 		public DbSet<ConversationEntry> ConversationEntries { get; set; }
 		public DbSet<ConversationNode> ConversationNodes { get; set; }
 		public DbSet<ConversationPacket> ConversationPackets { get; set; }
@@ -233,6 +236,7 @@ namespace Faolan.Core.Database
 		public DbSet<TravelDestination> TravelDestinations { get; set; }
 		public DbSet<MapLootEntry> MapLootEntries { get; set; }
 		public DbSet<NpcQuestDrop> NpcQuestDrops { get; set; }
+		public DbSet<KillCategoryMember> KillCategoryMembers { get; set; }
 		public DbSet<MorphTarget> MorphTargets { get; set; }
 		public DbSet<Mount> Mounts { get; set; }
 		public DbSet<MountCreature> MountCreatures { get; set; }

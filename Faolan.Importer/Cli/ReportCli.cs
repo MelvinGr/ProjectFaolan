@@ -443,6 +443,11 @@ namespace Faolan.Importer.Cli
 				CorpseTiming(ctx.Captures);
 				return 0;
 			}),
+			new("quest-kill-credit", "Which NPC types retail counted for each kill objective, and which it did not while the objective was open; --report-arg <quest> for one.", Needs.Captures, ctx =>
+			{
+				QuestKillCredits(ctx.Captures, ctx.Arg);
+				return Task.FromResult(0);
+			}),
 			new("quest-drops", "Which NPC templates retail saw drop which quest-typed items, and the drop rate while the goal was open - the evidence behind npc-quest-drops.", Needs.Captures, async ctx =>
 			{
 				await using (var db = OpenDb())

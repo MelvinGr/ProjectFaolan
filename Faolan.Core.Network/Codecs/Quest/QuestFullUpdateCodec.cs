@@ -86,7 +86,7 @@ namespace Faolan.Core.Network.Codecs.Quest
 	///     (FUN_008115b0, every callback kind 0..2) beside the ordinary AddQuest signal (+0x08, kinds 0..1). It is set on 4
 	///     of the 748 captured full-updates, and each of the four is the grant of a quest the player started by using a
 	///     world object rather than by talking to an NPC (QuestStartObjectCatalog): 12409 follows a UseDynel on frame
-	///     69845 of Captchabarb_rogue-barbarian_login_level29, and 13787, 14635 and 19439 follow the same exchange. What
+	///     69845 of a level 29 barbarian capture, and 13787, 14635 and 19439 follow the same exchange. What
 	///     the +0x28 listeners draw is not decoded. Open work tracked in #133.
 	/// </param>
 	public sealed record QuestFullUpdateIIR(uint PlayerHandle, QuestcRecord Record, bool Announce = false);

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -119,6 +120,13 @@ namespace Faolan.Core.Database.Tables
 		///     <c>conversation-trades</c> import module finds the line in the captures and stamps it here.
 		/// </remarks>
 		public uint? TradeLineId { get; set; }
+
+		/// <summary>Whether a ContentKey is one NPC line and the closing of the window: what "Goodbye" is answered with.</summary>
+		public static bool IsFarewell(string contentKey)
+		{
+			var parts = contentKey.Split(',');
+			return parts.Length == 2 && parts[0].StartsWith("50002:", StringComparison.Ordinal) && parts[1] == "100:0";
+		}
 
 		public static uint ComputeId(uint npcTemplateId, string contentKey, uint discriminator)
 		{

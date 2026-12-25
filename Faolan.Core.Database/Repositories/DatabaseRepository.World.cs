@@ -22,6 +22,9 @@ namespace Faolan.Core.Database.Repositories
 
 		/// <summary>The quest items an NPC type is captured dropping, with the drop evidence (<see cref="NpcQuestDrop" />).</summary>
 		Task<NpcQuestDrop[]> GetNpcQuestDrops(uint npcTemplateId);
+
+		/// <summary>The creature categories a kill of this NPC type counts for (<see cref="KillCategoryMember" />).</summary>
+		Task<HashSet<uint>> GetKillCategories(uint npcTemplateId);
 		Task<Map[]> GetMaps();
 		Task<QuestLine[]> GetQuestLines();
 		Task<QuestDefinition?> GetQuestDefinition(uint questId);
@@ -198,6 +201,15 @@ namespace Faolan.Core.Database.Repositories
 
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			return await ctx.NpcQuestDrops.Where(d => d.NpcTemplateId == npcTemplateId).OrderBy(d => d.ItemTemplateId).ToArrayAsync();
+		}
+
+		public async Task<HashSet<uint>> GetKillCategories(uint npcTemplateId)
+		{
+			if (npcTemplateId == 0)
+				return [];
+
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			return await ctx.KillCategoryMembers.Where(m => m.NpcTemplateId == npcTemplateId).Select(m => m.CategoryId).ToHashSetAsync();
 		}
 
 		public async Task<Map[]> GetMaps()

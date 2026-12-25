@@ -56,6 +56,7 @@ namespace Faolan.Importer.Audit
 		private readonly Dictionary<uint, QuestDefinition> _quests;
 		private readonly Dictionary<uint, NpcTemplate> _templates;
 		private readonly ILookup<string, uint> _templatesByName;
+		private readonly ILookup<uint, uint> _killCategories;
 		private readonly HashSet<uint> _spawnedTemplates;
 		private readonly HashSet<uint> _templatesWithDialogue;
 		private readonly HashSet<uint> _droppedItems;
@@ -66,11 +67,13 @@ namespace Faolan.Importer.Audit
 		private readonly HashSet<uint> _followUps;
 
 		private QuestAudit(Dictionary<uint, QuestDefinition> quests, Dictionary<uint, NpcTemplate> templates, HashSet<uint> spawnedTemplates,
-			HashSet<uint> droppedItems, HashSet<uint> pickupItems, HashSet<uint> worldObjects, HashSet<uint> mapsWithSpawns, Dictionary<uint, NpcGraph> graphs)
+			HashSet<uint> droppedItems, HashSet<uint> pickupItems, HashSet<uint> worldObjects, HashSet<uint> mapsWithSpawns, Dictionary<uint, NpcGraph> graphs,
+			ILookup<uint, uint> killCategories)
 		{
 			_quests = quests;
 			_templates = templates;
 			_templatesByName = templates.Values.ToLookup(t => t.Name, t => t.TemplateId, StringComparer.OrdinalIgnoreCase);
+			_killCategories = killCategories;
 			_spawnedTemplates = spawnedTemplates;
 			_droppedItems = droppedItems;
 			_pickupItems = pickupItems;
@@ -107,6 +110,7 @@ namespace Faolan.Importer.Audit
 			var pickups = (await db.WorldObjects.AsNoTracking().Where(o => o.PickupItemId != null).Select(o => o.PickupItemId!.Value).Distinct().ToListAsync())
 				.ToHashSet();
 			var worldObjects = (await db.WorldObjects.AsNoTracking().Select(o => o.Id).ToListAsync()).ToHashSet();
+			var killCategories = (await db.KillCategoryMembers.AsNoTracking().ToListAsync()).ToLookup(m => m.CategoryId, m => m.NpcTemplateId);
 			var maps = (await db.NpcSpawns.AsNoTracking().Select(s => s.MapId).Distinct().ToListAsync()).ToHashSet();
 
 			var nodes = await db.ConversationNodes.AsNoTracking().Select(n => new { n.Id, n.NpcTemplateId, n.ContentKey }).ToListAsync();
@@ -122,6 +126,25 @@ namespace Faolan.Importer.Audit
 			foreach (var e in entries)
 				if (stubs.TryGetValue(e.NodeId, out var node))
 					e.Node = node;
+
+			// Lending a branch between screens (ConversationService.BorrowSameOption) reads the menus of both ends.
+			foreach (var e in edges)
+			{
+				if (stubs.TryGetValue(e.FromNodeId, out var from))
+					e.From = from;
+				if (stubs.TryGetValue(e.ToNodeId, out var to))
+					e.To = to;
+			}
+
+			// ConversationService.RotateGreetingLine and PickFarewell: the lines an NPC opens and parts with.
+			var opening = (await db.ConversationPackets.AsNoTracking().Where(p => p.SubOpcode == ConversationSubOpcode.KnubotOpenChatWindow)
+				.Select(p => p.ConversationNodeId).Distinct().ToListAsync()).ToHashSet();
+			var serverOpened = entries.GroupBy(e => e.NodeId).Where(g => g.All(e => e.Trigger != ConversationTrigger.Talk)).Select(g => g.Key).ToHashSet();
+			var special = (await db.ConversationNodes.AsNoTracking().Where(n => n.TradeLineId != null || n.ClientScriptId != null).Select(n => n.Id).ToListAsync()).ToHashSet();
+			var tradeLines = await db.ConversationNodes.AsNoTracking().Where(n => n.TradeLineId != null).ToDictionaryAsync(n => n.Id, n => n.TradeLineId!.Value);
+			var goodbyes = edges.Where(e => e.OptionId == 0).Select(e => e.ToNodeId).ToHashSet();
+			var answers = edges.Where(e => e.GrantQuestId != null || (e.OptionId != 0 && !goodbyes.Contains(e.ToNodeId))).Select(e => e.ToNodeId).Concat(entries.Select(e => e.NodeId)).ToHashSet();
+			var rotating = (await db.RotatingGreetings.AsNoTracking().Select(r => r.NpcTemplateId).ToListAsync()).ToHashSet();
 			var graphs = new Dictionary<uint, NpcGraph>();
 			foreach (var byTemplate in nodes.GroupBy(n => n.NpcTemplateId))
 			{
@@ -133,10 +156,19 @@ namespace Faolan.Importer.Audit
 					edges.Where(e => ids.Contains(e.FromNodeId)).GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray()),
 					entries.Where(e => e.NpcTemplateId == byTemplate.Key && nodeTemplate.ContainsKey(e.NodeId)).ToArray(),
 					withdrawals.Where(w => w.NpcTemplateId == byTemplate.Key).ToArray(),
-					requirements.Where(r => r.NpcTemplateId == byTemplate.Key).ToArray());
+					requirements.Where(r => r.NpcTemplateId == byTemplate.Key).ToArray())
+				{
+					Draws = rotating.Contains(byTemplate.Key),
+					Refusals = byTemplate.Where(n => tradeLines.ContainsKey(n.Id))
+						.Select(n => (n.Id, Refusal: ConversationService.RefusalNodeFor(n.Id, tradeLines[n.Id],
+							byTemplate.Select(k => (k.Id, k.ContentKey, tradeLines.TryGetValue(k.Id, out var line) ? line : (uint?)null)))))
+						.Where(p => p.Refusal != null).ToDictionary(p => p.Id, p => p.Refusal!.Value),
+					GreetingScreens = ids.Where(id => opening.Contains(id) && !serverOpened.Contains(id) && !special.Contains(id)).ToHashSet(),
+					Farewells = [.. byTemplate.Where(n => ConversationNode.IsFarewell(n.ContentKey) && !special.Contains(n.Id) && !answers.Contains(n.Id)).Select(n => stubs[n.Id])]
+				};
 			}
 
-			return new QuestAudit(quests, templates, spawned, dropped, pickups, worldObjects, maps, graphs);
+			return new QuestAudit(quests, templates, spawned, dropped, pickups, worldObjects, maps, graphs, killCategories);
 		}
 
 		/// <summary>The option buttons a screen shows, by LDB id, in order: the <c>50001:</c> entries of its content key.</summary>
@@ -411,7 +443,12 @@ namespace Faolan.Importer.Audit
 
 		private void CheckNpcTarget(QuestDefinition quest, QuestGoalDefinition g, string verb, List<QuestFinding> findings, bool needsDialogue)
 		{
-			var templates = QuestProgress.TargetTemplateOf(g) is { } id
+			var members = g is { GoalType: QuestGoalType.Kill, TrailingCategory: QuestProgress.CreatureCategoryNameCategory }
+				? _killCategories[g.TrailingRefId].ToArray()
+				: [];
+			var templates = members.Length > 0
+				? members
+				: QuestProgress.TargetTemplateOf(g) is { } id
 				? [id]
 				: string.IsNullOrEmpty(g.TargetName)
 					? []
@@ -468,6 +505,32 @@ namespace Faolan.Importer.Audit
 			ConversationOptionRequirement[] Requirements)
 		{
 			private const int MaxScreens = 512;
+
+			/// <summary>Whether the NPC draws its greeting and farewell lines (<see cref="RotatingGreeting" />).</summary>
+			public bool Draws { get; init; }
+
+			/// <summary>The screen served when the player keeps the goods, by the hand-in screen (<see cref="ConversationService.RefusalNodeFor" />).</summary>
+			public IReadOnlyDictionary<uint, uint> Refusals { get; init; } = new Dictionary<uint, uint>();
+
+			/// <summary>The screens whose line a drawn greeting takes (<c>GetGreetingScreens</c>, less those that trade or start a script).</summary>
+			public IReadOnlySet<uint> GreetingScreens { get; init; } = new HashSet<uint>();
+
+			/// <summary>The screens "Goodbye" is answered with (<c>GetFarewellScreens</c>).</summary>
+			public IReadOnlyList<ConversationNode> Farewells { get; init; } = [];
+
+			/// <summary>
+			///     The screens "Goodbye" can be answered with on <paramref name="node" /> besides a captured branch
+			///     (<see cref="ConversationService.PickFarewell" />): all the NPC's farewells where it draws, its one farewell
+			///     where no capture said "Goodbye" there.
+			/// </summary>
+			public IEnumerable<uint> FarewellsFrom(uint node)
+			{
+				var captured = (Edges.GetValueOrDefault(node) ?? []).Where(e => e.OptionId == 0).ToArray();
+				if (captured.Length > 0 && !captured.Any(e => Farewells.Any(f => f.Id == e.ToNodeId)))
+					return [];
+
+				return (Draws && Farewells.Count > 1) || (captured.Length == 0 && Farewells.Count == 1) ? Farewells.Select(f => f.Id) : [];
+			}
 
 			private string Name => Entries.FirstOrDefault()?.NpcName ?? "";
 
@@ -633,18 +696,9 @@ namespace Faolan.Importer.Audit
 			private IEnumerable<uint> BorrowedOffersGone(uint node, uint[] offered, IReadOnlyCollection<CharacterQuest> quests, PlayerFacts? player,
 				IReadOnlyDictionary<uint, uint>? judgedLevels)
 			{
-				var here = Edges.GetValueOrDefault(node) ?? [];
-				var held = quests.Select(q => q.QuestId).ToHashSet();
-				foreach (var option in offered.Distinct())
-				{
-					if (option == 0 || Array.Exists(here, e => e.OptionId == option))
-						continue;
-
-					var grants = ConversationService.OptionGrants(AllEdges, option);
-					if (grants.Count > 0 && grants.All(q => held.Contains(q) || (player?.Level is { } level && judgedLevels != null &&
-					                                                             judgedLevels.TryGetValue(q, out var at) && Faolan.GameServer.Quest.QuestOfferBand.Above(level, at))))
-						yield return option;
-				}
+				return ConversationService.BorrowedOffersGone(ContentKeys.GetValueOrDefault(node) ?? "", offered, Edges.GetValueOrDefault(node) ?? [], AllEdges, [.. ContentKeys.Values],
+					quests.Select(q => q.QuestId).ToHashSet(),
+					quests.Where(q => q.State == QuestState.Completed).Select(q => q.QuestId).ToHashSet(), player?.Level != null ? judgedLevels : null, player?.Level ?? 0);
 			}
 
 			/// <summary>
@@ -679,14 +733,19 @@ namespace Faolan.Importer.Audit
 			}
 
 			// PickConversationEdge: one branch is taken as is, several go to the latest-held gate, else the ungated one. An
-			// option never walked out of this screen borrows its branch from another screen, when that is one answer.
+			// option never walked out of this screen takes the branches of a screen with the same menu, or borrows its branch
+			// from another screen when that is one answer.
 			public ConversationEdge? Pick(uint node, uint option, IReadOnlyCollection<CharacterQuest> quests, PlayerFacts? player = null)
 			{
 				var branches = ForPlayer((Edges.GetValueOrDefault(node) ?? []).Where(e => e.OptionId == option), player);
 				if (branches.Length == 0 && option != 0)
 				{
-					var elsewhere = ForPlayer(Edges.Where(kv => kv.Key != node).SelectMany(kv => kv.Value).Where(e => e.OptionId == option && e.ConditionQuestId == null), player);
-					return elsewhere.Select(e => e.ToNodeId).Distinct().Count() == 1 ? elsewhere[0] : null;
+					var elsewhere = ForPlayer(Edges.Where(kv => kv.Key != node).SelectMany(kv => kv.Value).Where(e => e.OptionId == option), player);
+					var sameMenu = ConversationService.SameMenuBranches(elsewhere, ContentKeys.GetValueOrDefault(node));
+					if (!sameMenu.Any(e => e.ConditionQuestId != null))
+						return ConversationService.BorrowSameOption(elsewhere, ContentKeys.GetValueOrDefault(node));
+
+					branches = [.. sameMenu];
 				}
 
 				return branches.Length switch
@@ -723,10 +782,13 @@ namespace Faolan.Importer.Audit
 			/// <summary>
 			///     The greeting <c>ConversationService.OpenRoot</c> serves a player holding <paramref name="quests" /> (with
 			///     <paramref name="goalRows" /> for the goals past the first) on <paramref name="mapId" />, or null when it serves
-			///     none. A player past every captured state gets the server's any-state greeting, which this does not build: null.
+			///     none. A player past every captured state gets the server's any-state greeting
+			///     (<see cref="ConversationService.AnyStateGreeting(ConversationEntry[], IReadOnlyCollection{ConversationEdge}, IReadOnlySet{uint}, IReadOnlyDictionary{uint, QuestDefinition}, IReadOnlyDictionary{uint, uint}, uint, IReadOnlySet{uint})" />)
+			///     when <paramref name="level" /> and <paramref name="judgedLevels" /> are given, and null without them.
 			/// </summary>
 			public ConversationEntry? Opening(ConversationTrigger trigger, uint? worldObjectId, bool repeat, uint? mapId, IReadOnlyCollection<CharacterQuest> quests,
-				IReadOnlyCollection<CharacterQuestGoal> goalRows, IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlySet<uint> followUps)
+				IReadOnlyCollection<CharacterQuestGoal> goalRows, IReadOnlyDictionary<uint, QuestDefinition> defs, IReadOnlySet<uint> followUps, uint? level = null,
+				IReadOnlyDictionary<uint, uint>? judgedLevels = null)
 			{
 				var roots = ConversationService.EligibleRoots(Entries.Where(e => e.Trigger == trigger && e.TriggerWorldObjectId == worldObjectId).ToArray(), mapId);
 				if (roots.Length == 0)
@@ -743,9 +805,11 @@ namespace Faolan.Importer.Audit
 				if (opening == null)
 				{
 					if (ConversationService.PastTheGates(eligible, withDefs.Where(q => q.Quest.State == QuestState.Completed), TemplateId, Name))
-						return null;
-
-					opening = Array.Find(eligible, r => r.ConditionQuestId == null);
+						opening = level is { } l && judgedLevels != null
+							? ConversationService.AnyStateGreeting(eligible, AllEdges, quests.Select(q => q.QuestId).ToHashSet(), defs, judgedLevels, l, followUps)
+							: null;
+					else
+						opening = Array.Find(eligible, r => r.ConditionQuestId == null);
 				}
 
 				if (opening == null)

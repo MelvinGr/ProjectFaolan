@@ -867,6 +867,11 @@ namespace Faolan.GameServer.Behavior
 			if (await _conversation.TryReplayConversation(client, args.CommandqueueServerId, npcHandle))
 				return;
 
+			// An NPC the player uses a quest item on (a sick sailor and the cure) opens no window either.
+			if (client.Session.SpawnedNpcTemplatesByHandle.TryGetValue(npcHandle, out var usedTemplate) && client.Session.SpawnedNpcNamesByHandle.TryGetValue(npcHandle, out var usedName) &&
+			    await _questProgression.TryUseItemOnNpc(client, usedName, usedTemplate))
+				return;
+
 			// Beach login with no captured node for this (Mode, Field3): close the chat window so the
 			// client doesn't hang waiting for a reply (the "advance a step -> chat locks, can't ESC"
 			// bug). Conversation replay is coverage-bound, so an un-captured branch is expected.

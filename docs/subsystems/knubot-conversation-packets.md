@@ -56,7 +56,7 @@ path key is lossy against the shipped data:
 An option is only wired where some capture picked it, yet one option often appears on several of an NPC's screens.
 When the screen on display has no edge for the picked option, `ConversationService` takes the edge the same option
 takes from that NPC's other screens, provided every such edge agrees on its target and grant and none is quest-gated;
-option `0` (*"Goodbye"*) is never borrowed, because each screen has its own farewell. Wall-Captain Laranga's greeting
+option `0` (*"Goodbye"*) is not borrowed this way: a farewell belongs to the NPC, not the screen (below). Wall-Captain Laranga's greeting
 offers *"I seek to enter the city."* (1062), which no capture picked there; it follows the branch 1062 takes out of
 her Nadini screen.
 When those edges disagree, the ones clicked on a screen offering exactly the menu on display decide; failing that,
@@ -77,7 +77,10 @@ An option whose branches only grant quests the player already holds is left off 
 through two screens to the grant of *Sassan's Hut* (14014), and "tell me about yourself" (14517), whose screen offers
 14510 again; once the quest is done a capture shows the same greeting without 14510 and the same 14517 line with only
 *"Goodbye!"*. A branch that passes through another option of the same screen is a detour to that offer, not the offer,
-so it stays. While the quest is active the offer is always dropped.
+so it stays. The same holds for an option no capture clicked on the screen, judged by its branch elsewhere
+(`ConversationService.BorrowedOffersGone`): *"Tell me about yourself"* re-offers the quest and is never the offer.
+
+While the quest is active the offer is always dropped.
 
 Once the quest is completed, retail often offers its path again: Sancha's *Find the Missing Girl* path is back on her
 greeting once 13034 is completed, Skeggi's *A Clean Beach* once 14784 is, and the corpus has retail showing the accept
@@ -300,11 +303,15 @@ capture has one character meet these NPCs across two dumps — so the runtime ho
 Laranga is the exception the counter does not cover: he greets with one of five lines on any menu, and a level 1-10
 barbarian capture shows *"Welcome to the city of Tortage!"*, *"Greetings, friend."*, then *"Welcome..."* again in one
 session (`A>B>A`). An NPC listed in `RotatingGreeting` has its greeting's line swapped for one drawn evenly from the
-lines of all its greetings (`ConversationService.RotateGreetingLine`); the menu is untouched.
+lines of all its greetings (`ConversationService.RotateGreetingLine`); the menu is untouched. The draw is common: of
+591 greetings re-opened in one capture with the same map, menu and quest state, 442 change line where an even draw
+over each NPC's own lines predicts 425.
 
-The two groups this does not explain stay reported: Casilda's `0>0>0>0>0` farewell (three variants —
-*"Farewell, then."* / *"I'll never forget your help."* / *"Gods go with you."*, plainly chain beats the captured
-state cannot separate) and Cavan's greeting, whose two variants differ in their option list too (`6416`
+The line an NPC parts with is drawn the same way, from the NPC's own farewells and whatever the screen: Alyssa answers
+*"Goodbye"* with one of five lines about equally often, from 21 different screens. The same `RotatingGreeting` row draws
+it, and an NPC with a single farewell says it from every screen (`ConversationService.PickFarewell`).
+
+One group this does not explain stays reported: Cavan's greeting, whose two variants differ in their option list too (`6416`
 *[HELPING THE SETTLEMENT]* present on one), so its condition is quest availability rather than a greeting count.
 
 ### The map — a third condition

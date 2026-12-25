@@ -113,6 +113,12 @@ namespace Faolan.Core.Network.Codecs.Quest
 		public const uint NpcTemplateNameCategory = 51000;
 
 		/// <summary>
+		///     LDB category 51100 is <c>categorytree.description</c>: a goal whose TrailingCategory is 51100 names a creature
+		///     category, and its TrailingRefId is the category id <c>KillCategoryMember</c> lists the NPC types of.
+		/// </summary>
+		public const uint CreatureCategoryNameCategory = 51100;
+
+		/// <summary>
 		///     Whether a goal is a delivery - a hand-in that takes something out of the player's hands, rather than an
 		///     objective that puts something in them.
 		/// </summary>
@@ -478,10 +484,15 @@ namespace Faolan.Core.Network.Codecs.Quest
 		/// </summary>
 		/// <remarks>
 		///     <paramref name="name" /> is a fallback for a goal seeded without a matching template id: either a name-only
-		///     seed, or a "kill N of a group" goal whose reference is a monster-group id with no single template, where the
-		///     shared name is the only key that catches every variant. Kill-typed goals only.
+		///     seed, or a group whose variants share one name. Kill-typed goals only.
+		///     <para>
+		///         A goal that names a creature category (<see cref="CreatureCategoryNameCategory" />) is matched by membership:
+		///         <paramref name="categories" /> are the categories the killed type counts for. This holds beside a resolved
+		///         target template, since "Kill Black Ones" (7668) resolves to the Black One and counts the Lesser Black One too.
+		///     </para>
 		/// </remarks>
-		public static QuestGoalDefinition? MatchingKillGoal(IEnumerable<QuestGoalDefinition> goals, uint? templateId, string name)
+		public static QuestGoalDefinition? MatchingKillGoal(IEnumerable<QuestGoalDefinition> goals, uint? templateId, string name,
+			IReadOnlySet<uint>? categories = null)
 		{
 			// Partial goals are excluded: they have no verb, target or count, so nothing about them says "kill this". A
 			// partial row can still be typed by a later harvest, and it must not match while it is half-filled.
@@ -491,16 +502,19 @@ namespace Faolan.Core.Network.Codecs.Quest
 			// here. A templateId of 0 - what the one caller passes for anything with no template behind it - must not
 			// reach the by-id branch, or killing such a creature advances an arbitrary kill goal of every open quest.
 			// Nor may a non-NPC target reference: a Kill goal's TrailingRefId is only a template id when its own typed
-			// reference says so (TrailingCategory 51000, npc_template.name), and six shipped kill goals point at a
-			// monster category instead (51100, categorytree.description - "Kill Atzel's Watch", "Kill Undeads in
-			// Xibaluku"), whose ids run 246,944 to 10,367,287 in an id space of their own.
+			// reference says so (TrailingCategory 51000, npc_template.name); a category goal's (51100,
+			// categorytree.description) is an id in a space of its own, matched by the category pass below.
 			//
-			// Two passes, and it stays two rather than collapsing into one TargetsNpc scan: a quest can hold both an
+			// Separate passes rather than one TargetsNpc scan: a quest can hold both an
 			// id-targeted and a name-targeted kill goal, and a single pass would hand the kill to whichever comes first
 			// in sequence even when a later goal names the creature's exact template. An id match is better evidence
 			// than a string match wherever it sits in the quest.
 			if (templateId is > 0 and { } id && kills.FirstOrDefault(g => TargetTemplateOf(g) == id) is { } byId)
 				return byId;
+
+			if (categories is { Count: > 0 }
+			    && kills.FirstOrDefault(g => g.TrailingCategory == CreatureCategoryNameCategory && categories.Contains(g.TrailingRefId)) is { } byCategory)
+				return byCategory;
 
 			// Name pass, restricted to goals with no target id. A goal that names a template and did not match it above
 			// has answered - it is not this creature - and must not get a second chance on a string that two templates
