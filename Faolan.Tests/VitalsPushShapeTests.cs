@@ -1,3 +1,4 @@
+using System;
 using Faolan.Core.Enums;
 using Faolan.GameServer.Combat;
 using Xunit;
@@ -31,9 +32,8 @@ namespace Faolan.Tests
 			Assert.Equal(3, block.Records.Count);
 		}
 
-		// The one that matters in a fight: HP regen is halted in combat but stamina's is not, so the regen tick keeps
-		// firing every second. Before this, each of those ticks restated `HealthCurrent` - announcing a health change
-		// that had not happened, once a second, for the whole fight.
+		// The one that matters in a fight: most characters regain stamina but no health in combat, so the regen tick keeps
+		// firing every second, and restating `HealthCurrent` with it would announce a change that did not happen.
 		[Fact]
 		public void ATickWhereOnlyStaminaMovedDoesNotRestateHealth()
 		{
@@ -54,6 +54,57 @@ namespace Faolan.Tests
 			vitals.ToChangedCurrentsBlock();
 
 			Assert.Empty(vitals.ToChangedCurrentsBlock().Records);
+		}
+
+		private static readonly DateTimeOffset T0 = DateTimeOffset.UnixEpoch;
+		private static readonly TimeSpan HitFrame = TimeSpan.FromSeconds(0.6);
+
+		// The client takes a swing off its own bar, so nothing is owed for it, before or after it lands.
+		[Fact]
+		public void ASwingHitOwesNoHealthPush()
+		{
+			var vitals = Vitals();
+			vitals.ToChangedCurrentsBlock(T0);
+			var before = vitals.Health;
+
+			vitals.ApplySwingHit(10, T0, HitFrame);
+
+			Assert.Equal(before - 10, vitals.Health);
+			Assert.Empty(vitals.ToChangedCurrentsBlock(T0).Records);
+			Assert.Empty(vitals.ToChangedCurrentsBlock(T0.AddSeconds(5)).Records);
+		}
+
+		// A health change while a swing is in flight states the health without that swing, which the client still has to
+		// take off; once it has landed the true health goes out.
+		[Fact]
+		public void AHealthPushLeavesOutTheSwingStillInFlight()
+		{
+			var vitals = Vitals();
+			vitals.Health -= 50;
+			vitals.ToChangedCurrentsBlock(T0);
+			var before = vitals.Health;
+
+			vitals.ApplySwingHit(10, T0, HitFrame);
+			vitals.ApplyHealthDelta(3);
+			var inFlight = Assert.Single(vitals.ToChangedCurrentsBlock(T0.AddSeconds(0.1)).Records);
+			vitals.ApplyHealthDelta(3);
+			var landed = Assert.Single(vitals.ToChangedCurrentsBlock(T0.AddSeconds(1)).Records);
+
+			Assert.Equal((before + 3) * 100, inFlight.RawValue);
+			Assert.Equal((before - 4) * 100, landed.RawValue);
+		}
+
+		[Fact]
+		public void AKillingSwingPushesZeroHealth()
+		{
+			var vitals = Vitals();
+			vitals.ToChangedCurrentsBlock(T0);
+
+			vitals.ApplySwingHit(1, T0, HitFrame);
+			vitals.ApplySwingHit(100000, T0, HitFrame);
+
+			var block = vitals.ToChangedCurrentsBlock(T0);
+			Assert.Equal(0u, Assert.Single(block.Records).RawValue);
 		}
 
 		// The client's copy is reseeded by the world-entry snapshot, not by a push, so our record of what it holds is

@@ -259,6 +259,26 @@ namespace Faolan.Tests
 			Assert.All(swings, e => Assert.Same(tank, e.Target));
 		}
 
+		// A swing on a player lowers the bar through its own attack record, so a health update or StatDamageIIR beside it
+		// would count the hit twice. Only the killing one is pushed.
+		[Fact]
+		public async Task ASwingOnAPlayer_PushesHealthOnlyWhenItKills()
+		{
+			var combat = new NpcCombatService(TestWorld.Build().BuffTicks, NullLogger.Instance);
+			var output = new RecordingWorldOutbound();
+			combat.BindOutbound(output);
+			var player = new WorldEntity(Tank, 4010, true, "Tank", new RecordingNetworkClient(Tank)) { Vitals = EntityVitals.FromMax(100000, 0, 100), Level = 10 };
+
+			await combat.ApplyNpcAttack(Mob(), player);
+			Assert.InRange(player.Vitals.Health, 1u, 99999u);
+			Assert.Equal((0, 0), (output.VitalsPushes, output.StatDamages));
+
+			player.Vitals.Health = 1;
+			await combat.ApplyNpcAttack(Mob(), player);
+			Assert.True(player.Vitals.IsDead);
+			Assert.Equal((1, 0), (output.VitalsPushes, output.StatDamages));
+		}
+
 		// The owner sees the swing's number and the pet's health, and on the killing hit loses the pet from the bar before
 		// it dies.
 		[Fact]

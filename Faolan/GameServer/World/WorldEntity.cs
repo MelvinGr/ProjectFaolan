@@ -404,9 +404,8 @@ namespace Faolan.GameServer.World
 			return AttributeScore(attribute) * 10 + 10;
 		}
 
-		// UTC time this player last dealt or took damage. HP/mana regen is out-of-combat only in retail (the client's
-		// OOCHealth/ManaRegeneration stats), so while within WorldSimulation.CombatRegenPause of this the HP+mana regen
-		// is halted; stamina (the action resource) keeps regenerating. MinValue = never in combat (fresh player regens).
+		// UTC time this player last dealt or took damage. Within RegenRates.CombatSeconds of it the pools regenerate at the
+		// in-combat rates (RegenRates.For). MinValue = never in combat.
 		public DateTimeOffset LastCombatAt { get; set; } = DateTimeOffset.MinValue;
 
 		// Whether this entity has been in combat within the last `seconds`. On a player this gates regen; on an NPC it
@@ -557,14 +556,6 @@ namespace Faolan.GameServer.World
 		// RangedAttacker, for the same reason: that is where the equipment rows are already Included. Whether a given
 		// swing actually carries it is a per-swing roll - see NpcWeapon.MeleeComboShare.
 		public uint MeleeComboId { get; set; }
-
-		// The creature's own attack ability, as a spell base id (`NpcSpells.SpellId >> 8`), 0 when it has none - and
-		// most do not: 35 of 1,227 templates carry a row at all. It is what a health `StatDamageIIR` has to name, and
-		// the reason the field exists: retail's physical hits on the player name exactly these (`Ripper Volley`,
-		// `Rend`, `Butcher`), and a record naming anything the client's spell catalog lacks - 0, or a combo template -
-		// is voided by it, taking the health with it. Not the same thing as MeleeComboId, which is a combo template
-		// the client does not hold as a spell.
-		public uint AttackSpellBaseId { get; set; }
 
 		// The class-family rows this NPC may swing instead of its generic one, already level-gated at load. Empty for
 		// every NPC whose archetype the weapon does not answer, which is most of them - see
@@ -1128,11 +1119,15 @@ namespace Faolan.GameServer.World
 		// of spells they cast (CombatResolver.ResolveSpellDamage). 0 for NPCs and players with no such gear.
 		public uint MagicDamage { get; set; }
 
-		// The player's aggregated Natural Mana/Stamina Regen from worn gear (display units/sec), summed at world entry
-		// and added onto the base regen tick (WorldSimulation). 0 for NPCs and players with no such gear.
+		// The player's Natural Health/Mana/Stamina Regen from worn gear and buffs (display units/sec): what they regain in
+		// combat on top of the attribute rate (RegenRates.For). 0 for NPCs and players with none.
+		public uint NaturalHealthRegen { get; set; }
 		public uint NaturalManaRegen { get; set; }
 
 		public uint NaturalStaminaRegen { get; set; }
+
+		// The fraction of a point each pool's last regen tick left over (RegenRates.Gain).
+		public (double Health, double Mana, double Stamina) RegenCarry { get; set; }
 
 		// The player's aggregated magical Protection rating from worn gear; mitigates incoming magic damage
 		// (CombatResolver.ApplyMagicMitigation). 0 for NPCs and players with no Protection gear.

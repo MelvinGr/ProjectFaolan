@@ -133,6 +133,55 @@ namespace Faolan.GameServer.Combat
 			Health = (uint)next;
 		}
 
+		// Swing hits the client has been told of in an attack record but has not yet taken off its own bar, which it does
+		// at the swing's hit frame.
+		private readonly Queue<(DateTimeOffset LandsAt, uint Damage)> _swingsInFlight = new Queue<(DateTimeOffset LandsAt, uint Damage)>();
+
+		/// <summary>
+		///     Applies a hit the client takes off its own health bar when the swing's hit frame plays, so no health push
+		///     has to follow it.
+		/// </summary>
+		/// <remarks>
+		///     The attack record carries the damage and the client subtracts it itself. An absolute health sent beside it
+		///     arrives first and is then lowered by the same hit again, and the next absolute raises the bar back: health
+		///     appears to regenerate in the middle of a fight. Retail sends a health update within 0.3 s of about 1% of the
+		///     hits in most of the level 1-35 barbarian captures. A killing hit does need the push, so it leaves the health
+		///     due.
+		/// </remarks>
+		public void ApplySwingHit(int damage, DateTimeOffset now, TimeSpan hitFrame)
+		{
+			var before = Health;
+			ApplyHealthDelta(-damage);
+			if (IsDead)
+			{
+				_swingsInFlight.Clear();
+				_pushedHealth = uint.MaxValue;
+				return;
+			}
+
+			var lost = before - Health;
+			if (lost == 0)
+				return;
+
+			_swingsInFlight.Enqueue((now + hitFrame, lost));
+			if (_pushedHealth != uint.MaxValue)
+				_pushedHealth -= Math.Min(_pushedHealth, lost);
+		}
+
+		// The health to state to the client now: the hits still in flight are left in, because the client will take them
+		// off itself.
+		private uint HealthOnClient(DateTimeOffset now)
+		{
+			while (_swingsInFlight.TryPeek(out var landed) && landed.LandsAt <= now)
+				_swingsInFlight.Dequeue();
+
+			var health = Health;
+			foreach (var (_, damage) in _swingsInFlight)
+				health += damage;
+
+			return Math.Min(health, MaxHealth);
+		}
+
 		/// <summary>Applies a mana delta (negative = spend, positive = restore), clamped to <c>[0, MaxMana]</c>.</summary>
 		public void ApplyManaDelta(int delta)
 		{
@@ -320,16 +369,16 @@ namespace Faolan.GameServer.Combat
 		///         three-current form, while that three-current form is what retail says about other entities (x4,676).
 		///     </para>
 		///     <para>
-		///         Pushing all three regardless costs a health record on every tick of a fight: HP regen halts in
-		///         combat but stamina's does not, so the regen tick fires every second and would restate
+		///         Pushing all three regardless costs a health record on every tick of a fight: most characters regain
+		///         no health in combat but do regain stamina, so the regen tick fires every second and would restate
 		///         <c>HealthCurrent</c> with it, announcing a change that did not happen.
 		///     </para>
 		/// </remarks>
-		public CharacterStatBlock ToChangedCurrentsBlock()
+		public CharacterStatBlock ToChangedCurrentsBlock(DateTimeOffset? now = null)
 		{
 			var block = new CharacterStatBlock();
 			if (Health != _pushedHealth)
-				block.Set(CharacterStatId.HealthCurrent, Health);
+				block.Set(CharacterStatId.HealthCurrent, HealthOnClient(now ?? DateTimeOffset.UtcNow));
 			if (Stamina != _pushedStamina)
 				block.Set(CharacterStatId.StaminaCurrent, Stamina);
 			if (Mana != _pushedMana)
@@ -389,6 +438,7 @@ namespace Faolan.GameServer.Combat
 		public void ForgetPushedCurrents()
 		{
 			_pushedHealth = _pushedStamina = _pushedMana = uint.MaxValue;
+			_swingsInFlight.Clear();
 		}
 
 		/// <summary>

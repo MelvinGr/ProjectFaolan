@@ -396,16 +396,6 @@ namespace Faolan.GameServer.World
 				{
 					foreach (var s in typeSpells)
 						entity.Spells.Add(new NpcSpellCast(s.SpellId, NpcSpellEffectColumns.ToBuffData(s.SpellId, s.Duration, s.DescriptorSlot3, s.CastingLevel, s.FlagA, s.DescriptorSlot0, s.DescriptorSlot8)));
-
-					// The ability a physical hit names in its health record. This is the only place it is assigned, and
-					// without it the guard in the NPC combat path never fires, so a melee swing puts no health record
-					// on the wire at all. The base id is the spell row's wire id shifted right by 8, and this is where
-					// that row is in hand.
-					//
-					// The first row wins: a creature's rows are its abilities and retail names one of them per physical
-					// hit (Ripper Volley, Rend, Butcher), so which one is a fidelity question where having none at all
-					// is a missing record.
-					entity.AttackSpellBaseId = typeSpells.First().SpellId >> 8;
 				}
 
 				// The bark lines for this NPC type; an NPC with no captured group stays silent. The entity caches the

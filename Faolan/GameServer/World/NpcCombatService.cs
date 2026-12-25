@@ -26,6 +26,11 @@ namespace Faolan.GameServer.World
 	/// </remarks>
 	public sealed class NpcCombatService
 	{
+		// When the client takes an attack record's damage off the health bar: about 0.6 s into a melee swing, and a shot's
+		// activation time.
+		private static readonly TimeSpan SwingHitFrame = TimeSpan.FromSeconds(0.6);
+		private static readonly TimeSpan ShotHitFrame = TimeSpan.FromSeconds(0.81);
+
 		private readonly BuffTickService _buffTicks;
 		private readonly ILogger _logger;
 
@@ -109,8 +114,8 @@ namespace Faolan.GameServer.World
 			// the arc falls out of it.
 			var direction = CombatShieldRose.RollSwingDirection(Random.Shared);
 			damage = (int)CombatShieldRose.ApplyArcMitigation((uint)damage, target.ShieldDistribution, CombatShieldRose.ArcOf(direction), playerVersusPlayer: true);
-			// Play the NPC's swing animation before the health move lands, so the hit reads as swing then damage. It
-			// is visual only; the authoritative health change is the PushVitals below. The swing always plays: a
+			// Play the NPC's swing animation before the health move lands, so the hit reads as swing then damage. It is
+			// also what lowers the player's own health bar, at its hit frame. The swing always plays: a
 			// godmode target still sees the mob attack, it simply takes no damage.
 			//
 			// Retail puts a combo on 427 of 1,504 captured NPC melee acks, so a mob combos on some swings and swings
@@ -150,24 +155,14 @@ namespace Faolan.GameServer.World
 
 			target.LastAttackerHandle = npc.Handle; // attribute the death to this mob rather than to the player
 			target.LastCombatAt = DateTimeOffset.UtcNow; // taking damage puts the player in combat, halting regen
-			vitals.ApplyHealthDelta(-damage);
+			// The attack record above carries the damage and the client takes it off its own bar at the hit frame, so neither
+			// an absolute health nor a health StatDamageIIR goes with it: either would count the hit twice. Retail's health
+			// StatDamageIIR near a swing is another hit, with other damage (1,782 of 1,783 in the captures of characters
+			// below level 80). Only a killing hit is pushed.
+			vitals.ApplySwingHit(damage, DateTimeOffset.UtcNow, npc.RangedAttacker ? ShotHitFrame : SwingHitFrame);
 			await _output.SendDamageNumber(client!, target.Handle, npc.Handle, (uint)damage); // the floating hit number
-			// Retail never sends an entity-caused health record without a spell: of 656 own-handle health records the
-			// only zeroes are school 12, the world - a fall or a hazard. Its physical hits name the creature's own
-			// ability (Ripper Volley 3239371, Rend 3236937, Butcher), which are exactly the rows NpcSpells carries, so
-			// a swing with no ability sends no health record, because retail has none to send.
-			//
-			// The guard is not there because the client would reject a zero. The client's apply (StatDamageIIR_t slot
-			// 2, FUN_008d5960) reads spellBaseId only inside `if (deathReason == 10)` and the health write above it is
-			// unconditional; in-client, a record naming Rend carrying idx 1, a real statValue and a 39 HP delta moved
-			// the bar exactly as little as a zero did.
-			//
-			// The real gap is the data: only 35 of 1,227 NPC templates carry an ability, so most swings still move no
-			// bar. Filling that in is the fix, not zeroing a field retail always fills.
-			if (npc.AttackSpellBaseId != 0)
-				await _output.SendStatDamage(client!, target.Handle, vitals.Health, -damage, (uint)DamageSchool.Generic, npc.Handle, npc.AttackSpellBaseId);
-
-			await _output.PushVitals(client!, vitals);
+			if (vitals.IsDead)
+				await _output.PushVitals(client!, vitals);
 			await ThrowFromMountIfBattered(target, damage);
 
 			if (vitals.IsDead)
