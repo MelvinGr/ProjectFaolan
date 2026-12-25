@@ -81,6 +81,7 @@ namespace Faolan.GameServer.Combat
 		// The AA pool is the second thing a kill advances. A separate service for the same reason LevelUpService is
 		// one - what a kill decides is the amount, and what the amount then does is not combat's business.
 		private readonly AlternateAdvancementService _alternateAdvancement;
+		private readonly FreshKillService? _freshKills;
 		private readonly ILogger _logger;
 		private readonly QuestProgressionService _questProgression;
 
@@ -122,8 +123,10 @@ namespace Faolan.GameServer.Combat
 			PvpZoneRules? pvpZones = null,
 			ProcService? procs = null,
 			DailyChallengeService? dailies = null,
-			PvpKillService? pvpKills = null)
+			PvpKillService? pvpKills = null,
+			FreshKillService? freshKills = null)
 		{
+			_freshKills = freshKills;
 			_dailies = dailies;
 			_pvpKills = pvpKills;
 			_pvpZones = pvpZones;
@@ -1602,11 +1605,16 @@ namespace Faolan.GameServer.Combat
 			character.NpcKills++;
 			await _characters.SetCharacterNpcKillCounts(character.Id, character.NpcKills, character.NpcDeaths);
 
+			// Retail pushes the Fresh Kill count first, then the day's kill counter, then the kill's experience.
+			var xp = KillExperienceRules.KillXp(character.Level, npc.Level, chainCount, npc.NpcType);
+			if (_freshKills != null && await _freshKills.TrySpend(killer, npc.Level, npc.NpcType, DateTimeOffset.UtcNow))
+				xp = FreshKillRules.WithBonus(xp);
+
 			// The day's kill counter ticks on the kills that pay experience, just ahead of the experience push.
 			if (_dailies != null)
 				await _dailies.RecordMonsterKill(killer, character.Id, DateTimeOffset.UtcNow);
 
-			await _levelUp.ApplyXp(killer, KillExperienceRules.KillXp(character.Level, npc.Level, chainCount, npc.NpcType));
+			await _levelUp.ApplyXp(killer, xp);
 
 			// The alternate-advancement pool is the other thing a kill feeds, and it is the one that keeps filling once
 			// the level bar cannot - retail pays AA xp only at the level cap. The service decides whether this kill

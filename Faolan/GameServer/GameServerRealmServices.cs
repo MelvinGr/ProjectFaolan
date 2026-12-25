@@ -143,6 +143,7 @@ namespace Faolan.GameServer
 			services.AddSingleton<DailyChallengeService>();
 			// The volcano's eruption after For the King: the cutscene service starts it when the scene ends.
 			services.AddSingleton<VolcanoEruptionService>();
+			services.AddSingleton<FreshKillService>();
 			// The in-world quest cutscenes: a reach goal's Play/Skip question and the scene that follows. Before the quest
 			// services, which ask it; it reaches the quest side only through the quest port.
 			services.AddSingleton<QuestCutsceneService>();
@@ -196,7 +197,7 @@ namespace Faolan.GameServer
 					sp.GetRequiredService<ICsPlayerAgentDispatcher>(), sp.GetRequiredService<SpellPoolEffects>(), sp.GetRequiredService<BuffTickService>(),
 					sp.GetRequiredService<DestructibleService>(), sp.GetRequiredService<BuffStatEffects>(), sp.GetRequiredService<IConfiguration>().ContentKillStreaks,
 					sp.GetRequiredService<PvpZoneRules>(), sp.GetRequiredService<ProcService>(), sp.GetRequiredService<DailyChallengeService>(),
-					sp.GetRequiredService<PvpKillService>());
+					sp.GetRequiredService<PvpKillService>(), sp.GetRequiredService<FreshKillService>());
 				sp.GetRequiredService<LevelUpOutbound>().BindReseed(combat.ReseedFromMaxStats);
 				return combat;
 			});

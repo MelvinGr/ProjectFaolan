@@ -119,8 +119,8 @@ as a citation, until the id is used.
   at **`17` for NecroL80**, the character a live observation caught three kills into her session. Nothing else in
   the trio is in the snapshot, so the reset instant and the bonus counter arrive (if at all) as stat updates.
 
-  Unknown: **how much extra XP a Fresh Kill grants, and what makes a monster "worthy"**. Neither the client's
-  names nor the guide says, and no capture measures it.
+  A Fresh Kill pays x1.25 experience, on a kill at or above the player's level that is not a minion, from level 5 up,
+  and the pool refills at midnight UTC: `docs/subsystems/combat.md`, **Fresh Kills**.
 
 ### The daily counters are a whole subsystem
 
