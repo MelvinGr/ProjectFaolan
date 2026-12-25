@@ -101,6 +101,11 @@ namespace Faolan.Core.Database.Tables
 		///     capture Tina's <c>SiKhuSpawn</c> event spawns him as she grants it (frame 75048), the earlier visits to
 		///     the inn never stream him, and the later ones always do, with the line three quests further on. He stands
 		///     on the inn door's arrival point. Editorial, set by hand. SetNull when the quest is deleted.
+		///     <para>
+		///         With <see cref="ShowWhileQuestId" /> set too, the placement stands from this quest's start until that one
+		///         is completed: Casilda waits in the night Thirsty Dog from "Blood of a Whore" (12795) through "For the
+		///         King" (12564).
+		///     </para>
 		/// </remarks>
 		public uint? ShowFromQuestId { get; set; }
 

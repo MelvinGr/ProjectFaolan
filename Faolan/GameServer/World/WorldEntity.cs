@@ -1235,6 +1235,28 @@ namespace Faolan.GameServer.World
 			_attackCooldownRemaining = interval;
 		}
 
+		/// <summary>Applies a placement's own quest staging (<c>NpcSpawn.ShowFromQuestId</c> / <c>ShowWhileQuestId</c>).</summary>
+		/// <remarks>
+		///     With both set the placement stands for a stretch of a quest line: from the first quest's start until the
+		///     second is completed. The span has no gap where one step completes and the next is granted, so an NPC whose
+		///     own dialogue completes the first step is not despawned under its open window.
+		/// </remarks>
+		public void StageForQuests(uint? showFrom, uint? showWhile)
+		{
+			ShowFromQuestId = showFrom;
+			if (showWhile is not { } last)
+				return;
+
+			if (showFrom == null)
+			{
+				GateQuestIds = [last];
+				return;
+			}
+
+			GateQuestIds = null!; // the span replaces whatever gate the template's goals gave it
+			HideWhenQuestCompletedId = last;
+		}
+
 		// Whether `viewer` (a player) may see this entity in interest streaming. Ungated entities are visible to all;
 		// a gated NPC requires the viewer to hold one of its gating quests active.
 		public bool IsVisibleTo(WorldEntity viewer)
