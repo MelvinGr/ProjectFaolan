@@ -16,6 +16,11 @@ namespace Faolan.Importer.Captures
 	///     The mode is a measurement of that type's own sightings, not a reset to a resting value: a type can rest
 	///     somewhere other than the common value (the Door Warden, 19619, is BccState 11 in all of its sightings), so
 	///     flattening the column would trade one wrong pose for another.
+	///     The action slot (Bcc.AnimActionId) is tallied too, because it carries two different things: an emote caught
+	///     part-way through, and a pose the creature holds. The chained slaves of the Tortage camp (8399, 9697 and
+	///     Claudiu, 5107) idle on the generic 42024 and sit through action 60375 in 94% of 1,707 sightings. An action
+	///     carried by most of at least <see cref="MinPoseSightings" /> sightings is therefore the type's pose; anything
+	///     less leaves the slot as the lift reset it.
 	///     Presence is preserved throughout: a field the type never sends stays null on the core, which keeps it off
 	///     the wire. SpawnAnimation in particular is a presence flag and never a number, so whether retail sent it is
 	///     the only thing its column carries.
@@ -25,6 +30,10 @@ namespace Faolan.Importer.Captures
 	/// </remarks>
 	public sealed class PerSpawnEventModes
 	{
+		/// <summary>The fewest sightings that can tell a held pose from an emote the captures happened to catch.</summary>
+		public const int MinPoseSightings = 20;
+
+		private readonly Dictionary<uint, Dictionary<uint, int>> _actions = [];
 		private readonly Dictionary<uint, Dictionary<uint, int>> _bccStates = [];
 		private readonly Dictionary<uint, Dictionary<uint, int>> _idleAnimations = [];
 		private readonly Dictionary<uint, Dictionary<uint, int>> _movementModes = [];
@@ -51,6 +60,9 @@ namespace Faolan.Importer.Captures
 				Tally(_bccStates, templateId, message.Stats.BccState);
 			if (message.Bcc?.ShouldSerializeAnimIdleId() == true)
 				Tally(_idleAnimations, templateId, message.Bcc.AnimIdleId);
+
+			// Absent and 0 both mean "no action playing", and both count against a pose.
+			Tally(_actions, templateId, message.Bcc?.AnimActionId ?? 0);
 		}
 
 		/// <summary>
@@ -74,6 +86,26 @@ namespace Faolan.Importer.Captures
 				core.BccState = state;
 			if (core.AnimIdleId != null && Mode(_idleAnimations, templateId) is { } idle)
 				core.AnimIdleId = idle;
+
+			if (HeldPose(templateId) is { } pose)
+			{
+				core.AnimActionId = pose;
+				core.AnimActionTimer = 1; // fully blended in, as a held pose is sent
+				core.AnimActionBlend = true;
+			}
+		}
+
+		// The action most of the type's sightings carry, or null when they carry none or are too few to say.
+		private uint? HeldPose(uint templateId)
+		{
+			if (!_actions.TryGetValue(templateId, out var tally))
+				return null;
+
+			var total = tally.Values.Sum();
+			var (action, count) = tally.MaxBy(t => t.Value);
+			return total >= MinPoseSightings && action != 0 && count * 2 > total
+				? action
+				: null;
 		}
 
 		/// <summary>
@@ -114,9 +146,9 @@ namespace Faolan.Importer.Captures
 				if (!coresByTemplate.TryGetValue(template, out var core))
 					continue;
 
-				var before = (core.MovementMode, core.SpawnAnimation, core.BccState, core.AnimIdleId);
+				var before = (core.MovementMode, core.SpawnAnimation, core.BccState, core.AnimIdleId, core.AnimActionId);
 				Apply(template, core);
-				if (before != (core.MovementMode, core.SpawnAnimation, core.BccState, core.AnimIdleId))
+				if (before != (core.MovementMode, core.SpawnAnimation, core.BccState, core.AnimIdleId, core.AnimActionId))
 					corrected++;
 			}
 
