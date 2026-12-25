@@ -241,8 +241,12 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public int VitalsPushes { get; private set; }
+		public int StatDamages { get; private set; }
+
 		public Task PushVitals(INetworkClient client, EntityVitals vitals)
 		{
+			VitalsPushes++;
 			return Task.CompletedTask;
 		}
 
@@ -381,6 +385,7 @@ namespace Faolan.Tests.Support
 
 		public Task SendStatDamage(INetworkClient client, uint targetHandle, uint statValue, int delta, uint type, uint casterHandle, uint spellBaseId)
 		{
+			StatDamages++;
 			return Task.CompletedTask;
 		}
 	}

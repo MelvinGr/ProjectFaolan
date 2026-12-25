@@ -97,8 +97,7 @@ into, so nothing computes renown gain.
 
 ## Out-of-combat regen: the attribute modifiers
 
-The regen split we already implement — health and mana halt in combat, stamina does not — **is** this table's
-`OOC` vs `Natural` distinction:
+Retail's in-combat and out-of-combat rates are this table's `Natural` and `OOC` modifiers:
 
 | tweak | value |
 |---|---|
@@ -121,9 +120,8 @@ For `TWK_OOCHealthRegenStrModifier` the slot is `0x02D24498` and the regen routi
 `0x02D244A0`, which reads 0.15 in the running process. `TweakGlobals.java` counts both addresses; the string-table
 test above does not depend on it at all.
 
-The `Natural*` modifiers are the in-combat twins and are not solved: there is no `TWK_NaturalHealthRegen*` at
-all, matching the sheet showing `Natural Health Regen = 0` for every captured character, but the mana/stamina ones
-(0.07 / 0.05) have no captured delta to check against, since every captured `RegenIIR` is out of combat.
+The `Natural*` modifiers are the in-combat twins, confirmed against captured in-combat ticks (see "In combat: the
+natural rates" in the same page). There is no `TWK_NaturalHealthRegen*`: in combat health comes only from gear and buffs.
 
 ## Armour and protection targets
 

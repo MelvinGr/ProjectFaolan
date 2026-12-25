@@ -854,8 +854,9 @@ top-level **actor = the NPC handle** (the player's own attack ack puts the playe
 the targeted-hit attack ack with the roles swapped: `args.SpellTarget.handle` and the result-block target
 both name the **player** the NPC hit, and the args carry **no Mode field** (the player-only field-2 - the
 clean NPC-vs-player tell). `seq` is the constant `0x0004` (server-initiated, not echoing a client seq).
-Sending it plays the NPC's swing + the player's hit-react; the authoritative HP move still rides the
-world-tick `StatUpdate` (the ack's damage is just the floating number, so the two don't double-apply).
+Sending it plays the NPC's swing + the player's hit-react, and at the hit frame the client takes the ack's damage off
+the player's health bar itself. So a swing sends no health `StatUpdate` or `StatDamageIIR` beside it unless it kills
+(`EntityVitals.ApplySwingHit`).
 
 Decode: `CombatDamageCodecTests` (98/98 frames of the strickenbla capture). Builder
 `BehaviorAnimations.NpcAttackAck`, byte-exact against frame 6472 in

@@ -233,7 +233,31 @@ tick sends the delta and then the block on every tick (delta first, so the absol
 can never double-apply): the delta alone does not visibly regen in-client, so the block is what moves the bars, and
 trimming it to retail's top-off-only shape needs the delta channel proven in-client first.
 
-## The regen rates — attribute-driven, and confirmed against the captured deltas
+## In combat: the natural rates
+
+For 5.0 s after the last hit a player deals or takes, the pools regenerate at the in-combat rates instead of the ones
+below [V1: Faolan.Tests/RegenRatesTests.cs]:
+
+| pool | in-combat rate |
+|---|---|
+| health | Natural Health Regen from gear and buffs only (stat `0x383`); no attribute term |
+| stamina | `0.05 × (Con + Str + Dex)` + Natural Stamina Regen (`0x385`) |
+| mana | `0.07 × (Int + Wis)` + Natural Mana Regen (`0x1F2`), without the class base |
+
+The natural grants belong to the in-combat rate alone. A level 13-15 barbarian's stamina goes from `655` in combat to
+`2635` out of it: 2635 is exactly 109 attribute points at 0.15 plus 10, and 655 is the same 109 at 0.05 plus 1.10 that
+the out-of-combat tick does not carry. A level 23-25 necromancer's mana goes from `742` to `6228`, both exactly 106
+points.
+
+Characters without a health-regen buff regain no health mid-fight. The barbarian does, from the Blood Rage ranks
+(1093375, 1093379, 1093380), whose Natural Health Regen of 266, 531 and 797 is the size of the captured ticks.
+
+A mob's swing sends no health update: the client takes the attack record's damage off its own bar at the hit frame, so an
+absolute health beside it counts the hit twice and the next one raises the bar again. Retail sends one within 0.3 s of
+about 1% of the hits in most of the level 1-35 barbarian captures. `EntityVitals.ApplySwingHit` keeps the hits still in
+flight, so any other push in the fight states the health the client should hold.
+
+## The out-of-combat regen rates — attribute-driven, and confirmed against the captured deltas
 
 A `RegenIIR` delta is the per-second rate ×100, so the corpus states retail's rate for a known character to two
 decimals. That is what pins these formulas; they use the coefficients out of the client's own tweak table (RDB
@@ -292,7 +316,7 @@ full-pool restores either (NecroL80's delta `6523` is a ×100 wire value, 65.23/
 display value — same digits, different quantities). Lined up properly,
 their most common deltas are exactly 1% and 2% of max mana per second — NecroL80 `6523` and `13046` on a 6523 pool,
 DemoL80 `5830` on 5830 — and none of their deltas inverts to a whole attribute sum under any observed class base.
-Plausibly the `TWK_NaturalManaRegen*` in-combat twin; undecoded either way.
+Undecoded: the in-combat rate above does not produce a share of the max.
 
 The health and stamina bases do NOT vary this way in the three characters observed — 2000 and 1000 for all of them,
 including a Necromancer that has no stamina pool at all.

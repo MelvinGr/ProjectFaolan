@@ -200,6 +200,7 @@ namespace Faolan.GameServer.Combat
 			[CharacterStatId.MagicDamage] = (e, v) => e.MagicDamage = v,
 			[CharacterStatId.NaturalManaRegen] = (e, v) => e.NaturalManaRegen = v,
 			[CharacterStatId.NaturalStaminaRegen] = (e, v) => e.NaturalStaminaRegen = v,
+			[CharacterStatId.NaturalHealthRegen] = (e, v) => e.NaturalHealthRegen = v,
 
 			// The three max pools. A buff really does raise them - Focused Mind carries stat 507 across its whole rank
 			// ladder, Sustaining Wrath stat 1 in 9000-wire steps - and the values are stored at the ordinary x100
@@ -247,9 +248,7 @@ namespace Faolan.GameServer.Combat
 			[CharacterStatId.SiegeInvulnerabilityRating] = null,
 			[CharacterStatId.GenericInvulnerabilityRating] = null,
 
-			// The out-of-combat regen trio plus natural health regen, completing the 0x383/0x384/0x385 run whose mana
-			// and stamina halves are honored above. `Hearty Meal` carries a 264..2640 rank ladder on the health one.
-			[CharacterStatId.NaturalHealthRegen] = null,
+			// The out-of-combat regen trio. The Natural (in-combat) three are honored above.
 			[CharacterStatId.NonCombatHealthRegen] = null,
 			[CharacterStatId.NonCombatManaRegen] = null,
 			[CharacterStatId.NonCombatStaminaRegen] = null,
