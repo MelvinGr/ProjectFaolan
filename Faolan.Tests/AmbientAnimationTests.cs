@@ -147,6 +147,77 @@ namespace Faolan.Tests
 		}
 
 		// Ticks `seconds` of world at 10 Hz and counts the ambient-animation effects.
+		[Fact]
+		public void APatroller_FinishesItsAnimationBeforeItWalksOn()
+		{
+			// The Drunken Pirate's 41279 runs 11.6 s, far past the turnaround pause it starts in.
+			var (world, npc) = AtTheEndOfABeat([new AmbientAnimation(41279, 1160, 1)]);
+			var started = false;
+			var seconds = 0.0;
+			for (var i = 0; i < 300; i++)
+			{
+				var effects = world.Tick(0.1);
+				if (started)
+					seconds += 0.1;
+				if (effects.Any(e => e.Type == WorldTickEffectType.NpcPatrol))
+					break;
+
+				started |= effects.Any(e => e.Type == WorldTickEffectType.NpcAmbientAnimation);
+				Assert.Equal(0f, npc.Position.Z);
+			}
+
+			Assert.True(started);
+			Assert.InRange(seconds, 11.4, 11.9);
+		}
+
+		[Fact]
+		public void ASeatedPatroller_SitsDownFirst_AndStandsUpBeforeItWalksOn()
+		{
+			var (world, npc) = AtTheEndOfABeat([new AmbientAnimation(42170, 400, 1)]);
+			var order = new List<WorldTickEffectType>();
+			for (var i = 0; i < 6000 && !order.Contains(WorldTickEffectType.NpcPatrol); i++)
+			{
+				order.AddRange(world.Tick(0.1).Select(e => e.Type));
+				if (!order.Contains(WorldTickEffectType.NpcPatrol))
+					Assert.Equal(0f, npc.Position.Z);
+			}
+
+			Assert.Equal(WorldTickEffectType.NpcSatDown, order[0]);
+			Assert.Equal(WorldTickEffectType.NpcAmbientAnimation, order[1]);
+			Assert.Equal([WorldTickEffectType.NpcStoodUp, WorldTickEffectType.NpcPatrol], order.TakeLast(2));
+			Assert.Single(order, WorldTickEffectType.NpcSatDown);
+		}
+
+		[Theory]
+		[InlineData(42172, WorldTickEffectType.NpcStoodUp)]
+		[InlineData(41280, WorldTickEffectType.NpcAnimationCut)]
+		public void AFight_EndsTheAnimationBeforeTheChase(uint animationId, WorldTickEffectType ending)
+		{
+			var (world, npc) = Idler([new AmbientAnimation(animationId, 3080, 1)]);
+			world.Tick(0.1);
+			Assert.True(npc.Presentation.Performing);
+
+			npc.Hostile = true;
+			world.ZoneFor(2000).Add(new WorldEntity(99, 2000, true, "P", null!) { Position = new Vector3(8, 0, 0) });
+			var types = world.Tick(0.1).Where(e => e.Entity == npc).Select(e => e.Type).ToList();
+
+			Assert.False(npc.Presentation.Performing);
+			Assert.Contains(WorldTickEffectType.NpcMove, types);
+			Assert.InRange(types.IndexOf(ending), 0, types.IndexOf(WorldTickEffectType.NpcMove) - 1);
+			Assert.InRange(types.IndexOf(ending), 0, types.IndexOf(WorldTickEffectType.NpcEnterCombat) - 1);
+		}
+
+		// A route walker paused at the start of a long beat, its first animation due.
+		private static (WorldState World, WorldEntity Npc) AtTheEndOfABeat(AmbientAnimation[] animations)
+		{
+			var (world, npc) = Idler(animations);
+			npc.Route.PatrolWaypoints = [Vector3.Zero, new Vector3(0, 0, 500)];
+			npc.Route.WalksRoute = true;
+			npc.Route.RejoinRouteAtNearest(npc.Position);
+			npc.Route.ArmRouteDwell(WorldState.RouteTurnaroundDwellSeconds);
+			return (world, npc);
+		}
+
 		private static int Count(WorldState world, double seconds)
 		{
 			var performed = 0;

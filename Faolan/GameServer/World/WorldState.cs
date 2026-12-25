@@ -7,6 +7,7 @@ using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Network.Codecs.Combat;
 using Microsoft.Extensions.Logging;
 
 namespace Faolan.GameServer.World
@@ -274,6 +275,10 @@ namespace Faolan.GameServer.World
 		// this matches.
 		public const double AmbientAnimationPauseMedianSeconds = 2.2;
 
+		// The chance a seated creature gets up rather than plays another seated animation, once it has played one. Retail
+		// plays p50 2 between a sit-down and the stand-up (26 sits of one, 36 of two, 18 of three, 13 longer).
+		private const double StandUpChance = 0.4;
+
 		// The live zones keyed by (mapId, instanceId). A map can have several copies (instances): the default shared
 		// instance plus any per-character Solo / per-party Group copies. DefaultInstance (0) is the shared copy every
 		// Shared map uses, and what ZoneFor(mapId) resolves to.
@@ -535,6 +540,7 @@ namespace Faolan.GameServer.World
 
 					AbortCast(zone, entity); // a cast that had not landed dies with its caster
 					EndIdle(entity);
+					entity.Presentation.EndPerformance(); // the death pose replaces whatever it was idling at
 
 					// A raid boss's fight ends with its death, and what its death brings comes in.
 					if (entity.BossFight != null)
@@ -610,11 +616,15 @@ namespace Faolan.GameServer.World
 					entity.ClientWalkRemaining = Math.Max(0, entity.ClientWalkRemaining - deltaSeconds);
 				AdvanceSegment(entity);
 				FlushEndedMove(entity);
+				entity.Presentation.TickClip(deltaSeconds);
 
 				// A cutscene's actor is the scene's to move (QuestCutsceneService): nothing below may play an idle over its
 				// choreography, pick a fight, or walk it home from where the scene has put it.
 				if (entity.InScene)
+				{
+					StopPerforming(entity);
 					continue;
+				}
 
 				// The ambient idle animation - a citizen leaning on a wall, scratching, looking round. Per-entity and
 				// self-timed: the animation's own length plus the pause the creature stands for afterwards, because
@@ -634,14 +644,11 @@ namespace Faolan.GameServer.World
 				{
 					if (!IsStanding(zone, entity))
 					{
+						StopPerforming(entity);
 						entity.Presentation.ArmAmbientAnimation(AmbientAnimationPauseMedianSeconds); // busy - look again shortly
 					}
-					else if (AmbientAnimations.Pick(entity.Presentation.AmbientAnimations, Random.Shared) is { } picked)
-					{
-						entity.Presentation.AmbientAnimationPicked = picked;
-						entity.Presentation.ArmAmbientAnimation(picked.DurationCentiseconds / 100.0 + ExponentialPause(AmbientAnimationPauseMedianSeconds));
-						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcAmbientAnimation));
-					}
+					else
+						PlayNextAmbient(entity);
 				}
 
 				// While engaged, the defender moves one shield to another arc every 5-12s (the captured cadence), so
@@ -683,6 +690,7 @@ namespace Faolan.GameServer.World
 				// or logs out.
 				if (entity.FollowTargetHandle is { } followTargetHandle)
 				{
+					StopPerforming(entity);
 					// The leader may be an NPC: an ambient formation-follow is one creature bound to another
 					// creature's movement. A dead NPC leader does drop the binding - a formation has nothing to hold
 					// onto once its leader is a corpse.
@@ -979,7 +987,7 @@ namespace Faolan.GameServer.World
 					// Retail wander (capture-verified): a beach NPC drifts with a single short 2-point move to a
 					// nearby anchor every ~25-60s - not a continuous client-walked route. The one segment is broadcast
 					// up front and the client walks it at its own pace, the model alongside it (AdvanceSegment).
-					if (entity.Route.Patrols && entity.Route.TickPatrolCycle(deltaSeconds))
+					if (entity.Route.Patrols && entity.Route.TickPatrolCycle(deltaSeconds) && !entity.Presentation.Performing)
 					{
 						// Ambient anti-stacking: an area-managed pool member (SpawnAreaId set) avoids drifting onto a
 						// point another live entity already occupies (within ~2u, matching FreeAmbientPoint), so a pool
@@ -1189,6 +1197,8 @@ namespace Faolan.GameServer.World
 				if (inCombat)
 					EndIdle(e); // before the aggro goes out, as retail orders the pull
 				e.InCombat = inCombat;
+				if (inCombat)
+					StopPerforming(e); // on its feet before it draws
 				e.FacingTargetHandle = null; // a fresh engage, or none: re-bind on the next arrival
 				// Engaging remembers the player it hated, and disengaging hands that player to the exit effect so the
 				// broadcaster can release the aggro it pushed on engage.
@@ -1857,6 +1867,7 @@ namespace Faolan.GameServer.World
 			// wander hop goes untimed, as retail's do.
 			void EmitSegment(WorldEntity e, Vector3 end, WorldTickEffectType moveType, WorldEntity? target, bool timed)
 			{
+				StopPerforming(e);
 				e.MoveSpeed = e.ClientSpeed;
 				var seconds = e.MoveSpeed > 0f
 					? HorizontalDistance(e.Position, end) / e.MoveSpeed
@@ -1956,6 +1967,13 @@ namespace Faolan.GameServer.World
 
 				if (!e.Route.TickRouteDwell(deltaSeconds))
 					return; // standing at a turnaround; the client is already holding the same pose
+
+				// It finishes what it is doing there first, however long past the pause that runs: retail sends the next
+				// path the moment the clip's stated length is up (the Drunken Pirate's 41279, 11.60 s, then the path 11.6 s
+				// later), and a seated creature's straight after it stands up. The client plays a clip out over a walk, so
+				// a beat sent sooner slides the NPC down the street in it.
+				if (e.Presentation.Performing)
+					return;
 
 				// The beat is issued to the client as the captured multi-waypoint patrol and walked there - the server
 				// does not stream it. Streaming it as 2-point chase segments would cost 19.3 MoveTask/s against retail's
@@ -2109,6 +2127,56 @@ namespace Faolan.GameServer.World
 
 				e.ChaseStuckSeconds = 0;
 				return true;
+			}
+
+			// The next thing an idling creature does: an animation on its feet, sitting down, a seated animation, or getting
+			// up. The seated clips only make sense between the two transitions - without the sit-down they play from
+			// standing, and without the stand-up the client keeps the creature seated through its next walk.
+			void PlayNextAmbient(WorldEntity e)
+			{
+				var presentation = e.Presentation;
+				var pause = ExponentialPause(AmbientAnimationPauseMedianSeconds);
+				if (presentation is { Seated: true, SeatedClipsPlayed: > 0 } && Random.Shared.NextDouble() < StandUpChance)
+				{
+					StopPerforming(e);
+					presentation.ArmAmbientAnimation(pause);
+					return;
+				}
+
+				var choices = presentation.Seated
+					? presentation.AmbientAnimations.Where(a => AmbientAnimations.IsSeated(a.AnimationId)).ToArray()
+					: presentation.AmbientAnimations;
+				if (AmbientAnimations.Pick(choices, Random.Shared) is not { } picked)
+					return;
+
+				double seconds;
+				if (AmbientAnimations.IsSeated(picked.AnimationId) && !presentation.Seated)
+				{
+					seconds = BehaviorAnimations.SitDownCentiseconds / 100.0;
+					presentation.SitDown(seconds);
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcSatDown));
+				}
+				else
+				{
+					seconds = picked.DurationCentiseconds / 100.0;
+					presentation.AmbientAnimationPicked = picked;
+					presentation.BeginClip(seconds);
+					effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcAmbientAnimation));
+				}
+
+				presentation.ArmAmbientAnimation(seconds + pause);
+			}
+
+			// Puts `e` back on its feet with nothing playing, ahead of a move or a fight. A no-op when it is idle.
+			void StopPerforming(WorldEntity e)
+			{
+				if (!e.Presentation.Performing)
+					return;
+
+				effects.Add(new WorldTickEffect(e, e.Presentation.Seated
+					? WorldTickEffectType.NpcStoodUp
+					: WorldTickEffectType.NpcAnimationCut));
+				e.Presentation.EndPerformance();
 			}
 
 			// Ends `e`'s move (it reached its target / home / leader). The segment in flight is walked to its end - the
@@ -2562,7 +2630,7 @@ namespace Faolan.GameServer.World
 		{
 			if (entity.Moving || entity.SegmentEnd != null || entity.InCombat || entity.Route.Returning || entity.FollowTargetHandle != null)
 				return false;
-			if (entity.Route.WalksRoute && !entity.Route.RouteDwelling)
+			if (entity.Route.WalksRoute && !entity.Route.RouteDwelling && !entity.Presentation.Seated) // seated, it holds the walk
 				return false;
 
 			// An NPC that never initiates keeps idling while a player stands beside it - it is not about to fight, so

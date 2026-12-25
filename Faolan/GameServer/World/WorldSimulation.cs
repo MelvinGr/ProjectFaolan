@@ -978,6 +978,15 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
+						case WorldTickEffectType.NpcSatDown:
+						case WorldTickEffectType.NpcStoodUp:
+						case WorldTickEffectType.NpcAnimationCut:
+						{
+							if (NpcAmbientAnimationEnabled)
+								await _output.BroadcastNpcPosture(effect.Entity, effect.Type);
+							break;
+						}
+
 					case WorldTickEffectType.EncounterBark:
 						{
 							// The lure calls for help as a player closes. Cosmetic - the swap is what matters - but

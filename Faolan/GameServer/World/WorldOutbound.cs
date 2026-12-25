@@ -140,6 +140,11 @@ namespace Faolan.GameServer.World
 			return _npcs.BroadcastNpcAmbientAnimation(npc);
 		}
 
+		public Task BroadcastNpcPosture(WorldEntity npc, WorldTickEffectType change)
+		{
+			return _npcs.BroadcastNpcPosture(npc, change);
+		}
+
 		public Task BroadcastNpcCombatMode(WorldEntity npc, bool inCombat)
 		{
 			return _npcs.BroadcastNpcCombatMode(npc, inCombat);

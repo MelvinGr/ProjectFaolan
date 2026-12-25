@@ -37,6 +37,9 @@ namespace Faolan.GameServer.World
 		NpcPatrol, // a patrolling NPC (Entity) should re-issue its patrol route so it keeps walking its loop
 		NpcFollow, // a companion NPC (Entity) stepped toward the player it follows (Target); broadcast its MoveTask, ungated because this is not combat
 		NpcAmbientAnimation, // the NPC (Entity) performs one of its creature's ambient idle animations (Entity.Presentation.AmbientAnimationPicked): a BehaviorId.Emote record
+		NpcSatDown, // the NPC (Entity) sat down on the ground to idle: its seated animations follow
+		NpcStoodUp, // a seated NPC (Entity) got up, to walk or to fight: the stand-up transition and an idle assert, ahead of whatever moves it
+		NpcAnimationCut, // a move or a fight ended the NPC's (Entity) ambient animation before its length was up: an idle assert
 		TimedDespawn, // a summon with a lifetime (Entity) ran out of time; fade it for nearby players and remove it (the Frozen Hatred fatality pet)
 		PetAttack, // a pet's swing at the mob it is assisting its owner against (Target); the hit is credited to the owner
 		EncounterBark, // a scripted-encounter lure (Entity) noticed an approaching player (Target) at its bark radius - cry for help once

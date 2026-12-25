@@ -515,6 +515,7 @@ namespace Faolan.GameServer.Session
 			if (viewer != null && _simulation.World.ZoneForEntity(viewer).TryGet(requestId, out var confirmed) && !confirmed.IsPlayer && !confirmed.IsLoot)
 			{
 				await NpcBroadcaster.SendNpcIdleAssert(client, confirmed);
+				await NpcBroadcaster.SendNpcSeated(client, confirmed);
 				await NpcBroadcaster.SendNpcWalkInFlight(client, confirmed);
 
 				// A mob that was already fighting when this viewer built its dynel would otherwise never get the

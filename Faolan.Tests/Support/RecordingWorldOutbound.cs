@@ -104,6 +104,11 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public Task BroadcastNpcPosture(WorldEntity npc, WorldTickEffectType change)
+		{
+			return Task.CompletedTask;
+		}
+
 		public Task BroadcastShieldRose(WorldEntity entity)
 		{
 			return Task.CompletedTask;

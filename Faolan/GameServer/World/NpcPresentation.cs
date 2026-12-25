@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Network.Codecs.Text;
@@ -133,6 +134,49 @@ namespace Faolan.GameServer.World
 		public void ArmAmbientAnimation(double seconds)
 		{
 			_ambientAnimationRemaining = seconds;
+		}
+
+		/// <summary>Seconds the animation in progress, or the sitting down, still runs on the client.</summary>
+		public double ClipRemaining { get; private set; }
+
+		/// <summary>Whether the client has this NPC sitting on the ground.</summary>
+		public bool Seated { get; private set; }
+
+		/// <summary>How many seated animations it has played since it sat down.</summary>
+		public int SeatedClipsPlayed { get; private set; }
+
+		/// <summary>
+		///     Whether it is mid-animation or seated. The client does not end either for a walk, so an NPC moved in this
+		///     state slides along in the pose: it finishes first, or is told to stop.
+		/// </summary>
+		public bool Performing => ClipRemaining > 0 || Seated;
+
+		public void BeginClip(double seconds)
+		{
+			ClipRemaining = seconds;
+			if (Seated)
+				SeatedClipsPlayed++;
+		}
+
+		public void SitDown(double seconds)
+		{
+			Seated = true;
+			SeatedClipsPlayed = 0;
+			ClipRemaining = seconds;
+		}
+
+		public void TickClip(double dt)
+		{
+			if (ClipRemaining > 0)
+				ClipRemaining = Math.Max(0, ClipRemaining - dt);
+		}
+
+		/// <summary>It is back on its feet with nothing playing.</summary>
+		public void EndPerformance()
+		{
+			Seated = false;
+			SeatedClipsPlayed = 0;
+			ClipRemaining = 0;
 		}
 	}
 }
