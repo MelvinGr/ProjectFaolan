@@ -1614,6 +1614,19 @@ namespace Faolan.GameServer.Combat
 			await _alternateAdvancement.AwardKillXp(killer, npc.Level, npc.NpcType, npc.NpcFlags);
 		}
 
+		/// <summary>
+		///     Whose kill goals a death advances: the killer's, and those of every team member near enough to share its loot.
+		/// </summary>
+		/// <remarks>
+		///     In a level 80 raid capture goal 14367 (quest 19558) is Satisfied for the capturing player as the boss dies
+		///     (202.4-202.8 s), the last hit on it dealt by a member of that player's team. No capture measures the range,
+		///     or shows whether a raid's other teams are credited.
+		/// </remarks>
+		internal static INetworkClient[] KillCreditedTo(INetworkClient killer, IReadOnlyList<uint> team, IEnumerable<WorldEntity> nearby)
+		{
+			return [killer, .. nearby.Where(p => p.Client != null && p.Client != killer && team.Contains(p.Handle)).Select(p => p.Client!)];
+		}
+
 		// An NPC was killed by `killer`: a model NPC is marked dead (starting its respawn timer), despawned for nearby
 		// players (the tick respawns it), and awards the killer XP. A non-model NPC (no world entity) is just dropped
 		// from the session store.
@@ -1683,7 +1696,9 @@ namespace Faolan.GameServer.Combat
 				// A kill advances/completes any matching kill goal. A chained stage (e.g. Casilda's 13479) completes and
 				// supersedes to the next stage; a chainless kill quest keeps the turn-in path. Matched by the stable
 				// target template id (the goal's TrailingRefId), name as fallback.
-				await _questProgression.AdvanceKillGoals(killer, npcEntity.NpcTemplateId, npcEntity.Name);
+				foreach (var credited in KillCreditedTo(killer, _csPlayerAgent.TeamMembersOf(killer.Session.Character.Id),
+					         _sim.World.ZoneForEntity(npcEntity).PlayersInRange(npcEntity.Position, WorldSimulation.PlayerInterestRange)))
+					await _questProgression.AdvanceKillGoals(credited, npcEntity.NpcTemplateId, npcEntity.Name);
 				return;
 			}
 
