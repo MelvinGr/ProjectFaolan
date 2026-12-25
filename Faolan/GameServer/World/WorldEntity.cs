@@ -1442,6 +1442,7 @@ namespace Faolan.GameServer.World
 			InCombat = false; // the fresh NPC starts idle (sheathed); re-aggro re-draws via the combat-mode broadcast
 			ForgetThreat();
 			ShieldDistribution = 0; // ...and unrolls its shield rose until it engages again
+			Presentation.ResumeSpawnPosture();
 			Route.Returning = false;
 		}
 

@@ -103,6 +103,7 @@ namespace Faolan.GameServer.World
 			entity.Level = bossLevel;
 			entity.SightRange = WorldState.SightRangeFor(null, boss.StatCore?.SightSkill);
 			entity.Community = boss.StatCore?.Community;
+			entity.Presentation.StartPosture(NpcSpawnBuilder.SitsOnTheGround(boss.StatCore));
 			// The tier words the kill's experience and AA pay read (KillExperienceRules, AlternateAdvancementRules).
 			entity.NpcType = boss.StatCore?.NpcType;
 			entity.NpcFlags = boss.StatCore?.NpcFlags;
@@ -148,6 +149,7 @@ namespace Faolan.GameServer.World
 			entity.Level = lureLevel;
 			entity.SightRange = WorldState.SightRangeFor(null, lure.StatCore?.SightSkill);
 			entity.Community = lure.StatCore?.Community;
+			entity.Presentation.StartPosture(NpcSpawnBuilder.SitsOnTheGround(lure.StatCore));
 			// The tier words the kill's experience and AA pay read (KillExperienceRules, AlternateAdvancementRules).
 			entity.NpcType = lure.StatCore?.NpcType;
 			entity.NpcFlags = lure.StatCore?.NpcFlags;
@@ -782,6 +784,7 @@ namespace Faolan.GameServer.World
 			entity.Level = level;
 			entity.SightRange = WorldState.SightRangeFor(null, type.StatCore?.SightSkill);
 			entity.Community = type.StatCore?.Community;
+			entity.Presentation.StartPosture(NpcSpawnBuilder.SitsOnTheGround(type.StatCore));
 			// The tier words the kill's experience and AA pay read (KillExperienceRules, AlternateAdvancementRules).
 			entity.NpcType = type.StatCore?.NpcType;
 			entity.NpcFlags = type.StatCore?.NpcFlags;

@@ -128,6 +128,46 @@ namespace Faolan.Core.Network.Codecs.Spawn
 			return SimpleCharFullUpdateCodec.Build(record);
 		}
 
+		private const uint StandingBccState = 1;
+		private const uint SeatedBccState = 9;
+		private const uint StandingIdle = 42024;
+		private const uint SeatedIdle = 42176;
+
+		/// <summary>
+		///     Whether a type's stored pose is sitting on the ground, the one its seated ambient animations and the
+		///     stand-up transition belong to. State 9 alone does not say so: a few creatures lie down in it, on an idle
+		///     of their own.
+		/// </summary>
+		public static bool SitsOnTheGround(NpcStatCore? core)
+		{
+			return core is { BccState: SeatedBccState, AnimIdleId: SeatedIdle };
+		}
+
+		/// <summary>
+		///     The same spawn record for an NPC sitting on the ground, or back on its feet, whichever its type states.
+		/// </summary>
+		/// <remarks>
+		///     The behaviour state and the idle are the whole difference: retail sent 187 NPCs both ways within one
+		///     capture, and every pair reads 1 with 42024 against 9 with 42176. A seated record also names the clip in
+		///     progress in its action slot or, on 495 of 825, leaves the slot out, which is the form built here.
+		/// </remarks>
+		public static byte[] WithPosture(byte[] body, bool seated)
+		{
+			var record = SimpleCharFullUpdateCodec.Parse(body);
+			var stats = record.Character.Stats ??= new ProtoCoreCharacterIIR.CharacterStats();
+			var bcc = record.Character.Bcc ??= new ProtoCoreCharacterIIR.CharacterBcc();
+			stats.BccState = seated ? SeatedBccState : StandingBccState;
+			bcc.AnimIdleId = seated ? SeatedIdle : StandingIdle;
+			if (seated)
+			{
+				bcc.ResetAnimActionId();
+				bcc.ResetAnimActionTimer();
+				bcc.ResetAnimActionBlend();
+			}
+
+			return SimpleCharFullUpdateCodec.Build(record);
+		}
+
 		/// <summary>The same spawn record with the character the NPC has targeted.</summary>
 		public static byte[] WithTarget(byte[] body, uint target)
 		{

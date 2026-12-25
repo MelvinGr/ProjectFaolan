@@ -757,6 +757,7 @@ namespace Faolan.GameServer.World
 					client.Session.SpawnedNpcTemplatesByHandle[npc.Handle] = npc.NpcTemplateId;
 				}
 
+				NoteSentPosture(entity, npc);
 				records.Add(BuildWorldSpawnRecord(client, npc, token));
 				npcs.Add(npc);
 			}
@@ -1001,6 +1002,8 @@ namespace Faolan.GameServer.World
 			}
 			else
 			{
+				if (_sim.PlayerWorldEntity(recipient) is { } viewer)
+					NoteSentPosture(viewer, subject);
 				await recipient.SendAsync(BuildWorldSpawnRecord(recipient, subject, playfieldToken, spawnAnimation));
 			}
 
@@ -1153,6 +1156,14 @@ namespace Faolan.GameServer.World
 				await _database.GetTalentTreeFeatWireIds());
 		}
 
+		private static void NoteSentPosture(WorldEntity viewer, WorldEntity npc)
+		{
+			if (npc.Presentation.Seated)
+				viewer.Knowledge.SentSeated.Add(npc.Handle);
+			else
+				viewer.Knowledge.SentSeated.Remove(npc.Handle);
+		}
+
 		private static Rpc BuildWorldSpawnRecord(INetworkClient recipient, WorldEntity subject, uint playfieldToken, bool spawnAnimation = false)
 		{
 			// A freed escortee is described by her freed body - the ordinary idle instead of the story pose, and walk
@@ -1209,6 +1220,9 @@ namespace Faolan.GameServer.World
 				body = NpcSpawnBuilder.AtLifeStart(body, SpawnPostIirs.MovementModeRun);
 			if (subject.Idle?.TaskOf(subject) is { } task)
 				body = NpcSpawnBuilder.WithMoveTask(NpcSpawnBuilder.WithTarget(body, subject.Handle), task);
+			// Sitting is in the record, and a viewer it is sent to is told nothing more of it.
+			if (subject.Presentation.Seated != subject.Presentation.SpawnsSeated)
+				body = NpcSpawnBuilder.WithPosture(body, subject.Presentation.Seated);
 			if (subject.SelfBuff?.InSpawn(subject.Handle, subject.Level, nowMs) is { } buff)
 				body = NpcSpawnBuilder.WithBuff(body, buff);
 			return body;

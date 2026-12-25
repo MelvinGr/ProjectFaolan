@@ -413,6 +413,8 @@ namespace Faolan.GameServer.World
 					entity.Presentation.EncounterLines = barks[BarkTrigger.EncounterScript].ToArray();
 				}
 
+				entity.Presentation.StartPosture(NpcSpawnBuilder.SitsOnTheGround(npc.NpcTemplate.StatCore));
+
 				// The ambient idle animations this creature performs while standing about, weighted as retail was
 				// captured playing them. A type with none stands still, which is the honest gap and the reason this is
 				// not defaulted to the type's single AnimIdleId: that is the pose it holds, not something it does.

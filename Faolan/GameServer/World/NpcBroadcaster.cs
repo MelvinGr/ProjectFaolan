@@ -495,16 +495,24 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
-		///     Sits an NPC down for one viewer that has just built it standing, so its seated animations, and the stand-up
-		///     that ends them, start from the pose they belong to. Nothing when it is on its feet.
+		///     What a viewer that has just built an NPC is told of its pose: the idle assert, and nothing when the record
+		///     it built from already sat it down. Retail follows no seated spawn with an idle assert or a sit-down.
 		/// </summary>
-		public static Task SendNpcSeated(INetworkClient recipient, WorldEntity npc)
+		/// <param name="sentSeated">
+		///     Whether that record showed it seated. One that sat down or got up since then, before this viewer could be
+		///     told, is caught up here.
+		/// </param>
+		public static async Task SendNpcPosture(INetworkClient recipient, WorldEntity npc, bool sentSeated)
 		{
 			ArgumentNullException.ThrowIfNull(npc);
 
-			return npc.Presentation.Seated
-				? WorldIir.Send(recipient, BehaviorControlCenterCodec.Build(BehaviorAnimations.SitDown(npc.Handle, npc.NextBehaviorPhase())))
-				: Task.CompletedTask;
+			var seated = npc.Presentation.Seated;
+			if (sentSeated && !seated)
+				await WorldIir.Send(recipient, BehaviorControlCenterCodec.Build(BehaviorAnimations.StandUp(npc.Handle, npc.NextBehaviorPhase())));
+			if (!sentSeated || !seated)
+				await SendNpcIdleAssert(recipient, npc);
+			if (seated && !sentSeated)
+				await WorldIir.Send(recipient, BehaviorControlCenterCodec.Build(BehaviorAnimations.SitDown(npc.Handle, npc.NextBehaviorPhase())));
 		}
 
 		/// <summary>

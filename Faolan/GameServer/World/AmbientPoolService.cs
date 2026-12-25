@@ -179,6 +179,7 @@ namespace Faolan.GameServer.World
 			entity.Aggressive = NpcWeapon.Initiates(wearing?.Equipment, wearing is { Morphs.Count: > 0 });
 			entity.SightRange = WorldState.SightRangeFor(wearing?.SightSkill, pool.Type.StatCore?.SightSkill);
 			entity.Community = pool.Type.StatCore?.Community;
+			entity.Presentation.StartPosture(NpcSpawnBuilder.SitsOnTheGround(pool.Type.StatCore));
 			entity.LootContainer = pool.Type.LootContainerTemplateId; // drop this type's container on death
 			// What the member shoots with and how far, both taken from the outfit it was dressed in, which is a real
 			// harvested placement's kit.

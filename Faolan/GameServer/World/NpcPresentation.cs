@@ -142,6 +142,9 @@ namespace Faolan.GameServer.World
 		/// <summary>Whether the client has this NPC sitting on the ground.</summary>
 		public bool Seated { get; private set; }
 
+		/// <summary>Whether its stored spawn record already has it sitting, so it starts each life seated.</summary>
+		public bool SpawnsSeated { get; private set; }
+
 		/// <summary>How many seated animations it has played since it sat down.</summary>
 		public int SeatedClipsPlayed { get; private set; }
 
@@ -150,6 +153,20 @@ namespace Faolan.GameServer.World
 		///     state slides along in the pose: it finishes first, or is told to stop.
 		/// </summary>
 		public bool Performing => ClipRemaining > 0 || Seated;
+
+		/// <summary>Takes the pose its type spawns in.</summary>
+		public void StartPosture(bool spawnsSeated)
+		{
+			SpawnsSeated = spawnsSeated;
+			ResumeSpawnPosture();
+		}
+
+		/// <summary>It is as its spawn record first showed it, with nothing playing.</summary>
+		public void ResumeSpawnPosture()
+		{
+			EndPerformance();
+			Seated = SpawnsSeated;
+		}
 
 		public void BeginClip(double seconds)
 		{

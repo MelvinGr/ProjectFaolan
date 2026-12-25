@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Faolan.Core.Database;
+using Faolan.Core.Network.Codecs.Spawn;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Faolan.Tests.Support;
@@ -206,6 +208,86 @@ namespace Faolan.Tests
 			Assert.InRange(types.IndexOf(ending), 0, types.IndexOf(WorldTickEffectType.NpcMove) - 1);
 			Assert.InRange(types.IndexOf(ending), 0, types.IndexOf(WorldTickEffectType.NpcEnterCombat) - 1);
 		}
+
+		[Fact]
+		public void ACreatureStoredSeated_PlaysItsClipsWithoutSittingDownAgain_AndGetsUpForAFight()
+		{
+			var (world, npc) = Idler([new AmbientAnimation(42171, 620, 1)]);
+			npc.Presentation.StartPosture(true);
+
+			Assert.Equal(WorldTickEffectType.NpcAmbientAnimation, Assert.Single(world.Tick(0.1)).Type);
+
+			npc.Presentation.EndPerformance(); // on its feet for a fight, which it dies in
+			Assert.False(npc.Presentation.Seated);
+			npc.StandAnew();
+			Assert.True(npc.Presentation.Seated);
+		}
+
+		[Fact]
+		public void ASpawnRecord_StatesThePoseTheCreatureIsInNow()
+		{
+			using var ctx = new DatabaseContext(TestDb.ReadOnly(TestPaths.FaolanDb));
+			var types = ctx.NpcTemplates.Include(n => n.StatCore).Include(n => n.Equipment).ThenInclude(e => e.Item).Include(n => n.Morphs).AsNoTracking();
+
+			// The Bribed Jailor is stored seated.
+			var sitter = types.Single(n => n.TemplateId == 21347);
+			var stander = types.First(n => n.StatCore!.IirHeader != null && n.StatCore.BccState == 1 && n.StatCore.AnimIdleId == 42024);
+			foreach (var type in new[] { sitter, stander })
+			{
+				var npc = WorldEntity.ForNpc(7, 2000, Vector3.Zero, Quaternion.Identity, type.Name, EntityVitals.FromMax(100, 0, 100));
+				npc.Presentation.StartPosture(NpcSpawnBuilder.SitsOnTheGround(type.StatCore));
+				Assert.Equal(type == sitter, npc.Presentation.Seated);
+				var body = NpcSpawnBuilder.BuildFromType(type, 7, Vector3.Zero, Quaternion.Identity, 0x00A0BEEF);
+				Assert.Same(body, WorldBroadcaster.WithStateOf(npc, body, 0));
+
+				if (npc.Presentation.Seated)
+					npc.Presentation.EndPerformance();
+				else
+					npc.Presentation.SitDown(3.4);
+
+				var before = SimpleCharFullUpdateCodec.Parse(body);
+				var sent = SimpleCharFullUpdateCodec.Parse(WorldBroadcaster.WithStateOf(npc, body, 0));
+				Assert.Equal(npc.Presentation.Seated ? 9u : 1u, sent.Character.Stats.BccState);
+				Assert.Equal(npc.Presentation.Seated ? 42176u : 42024u, sent.Character.Bcc.AnimIdleId);
+
+				// Nothing but the pose moved: put back, it is the stored record.
+				sent.Character.Stats.BccState = before.Character.Stats.BccState;
+				sent.Character.Bcc = before.Character.Bcc;
+				Assert.Equal(body, SimpleCharFullUpdateCodec.Build(sent));
+			}
+		}
+
+		[Fact]
+		public void ACreatureLyingDown_IsNotSeated()
+		{
+			// The Wild Quilin shares state 9 with the seated types, on an idle of its own the stand-up does not end.
+			using var ctx = new DatabaseContext(TestDb.ReadOnly(TestPaths.FaolanDb));
+			var core = ctx.NpcTemplates.Include(n => n.StatCore).AsNoTracking().Single(n => n.TemplateId == 18947).StatCore!;
+			Assert.Equal(9u, core.BccState);
+			Assert.False(NpcSpawnBuilder.SitsOnTheGround(core));
+		}
+
+		[Theory]
+		[InlineData(true, true)] // built sitting: told nothing
+		[InlineData(false, false, IdleAssert)]
+		[InlineData(false, true, IdleAssert, SitDown)] // it sat down before the client had built it
+		[InlineData(true, false, StandUp, IdleAssert)] // or got up
+		public async Task AViewer_IsToldOnlyThePoseItsSpawnRecordDidNotShow(bool sentSeated, bool seated, params string[] records)
+		{
+			var npc = WorldEntity.ForNpc(7, 2000, Vector3.Zero, Quaternion.Identity, "Pirate", EntityVitals.FromMax(100, 0, 100));
+			npc.Presentation.StartPosture(seated);
+			var viewer = new RecordingNetworkClient(0x02000001);
+
+			await NpcBroadcaster.SendNpcPosture(viewer, npc, sentSeated);
+
+			Assert.Equal(records.Length, viewer.Sent.Count);
+			Assert.All(records.Zip(viewer.Sent), r => Assert.Contains(r.First, Convert.ToHexString(r.Second)));
+		}
+
+		// The behaviour ids as the records carry them, field 1 and a varint.
+		private const string IdleAssert = "08C5C302"; // 41413
+		private const string SitDown = "08A9C802"; // 42025
+		private const string StandUp = "08BFC902"; // 42175
 
 		// A route walker paused at the start of a long beat, its first animation due.
 		private static (WorldState World, WorldEntity Npc) AtTheEndOfABeat(AmbientAnimation[] animations)
