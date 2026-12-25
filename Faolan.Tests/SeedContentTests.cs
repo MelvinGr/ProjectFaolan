@@ -1929,5 +1929,33 @@ namespace Faolan.Tests
 			Assert.Single(standing);
 			Assert.False(ambush.Covers(4025, 9745, standing[0].PositionX, standing[0].PositionZ));
 		}
+
+		// The night Casilda (11860) has one placement, in the Thirsty Dog, for "Blood of a Whore" through "For the King":
+		// a level 20-21 barbarian capture streams her there (frame 88400) in her dress, with her own face and hair.
+		[Fact]
+		public async Task TheNightCasilda_StandsDressedInTheTavern_ForHerQuestOnly()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var casilda = await db.NpcSpawns.Include(s => s.Equipment).Include(s => s.Morphs).SingleAsync(s => s.NpcTemplateId == 11860, ct);
+			Assert.Equal(4022u, casilda.MapId);
+			Assert.Equal(65.27f, casilda.PositionX, 0.1f);
+			Assert.Equal(12795u, casilda.ShowFromQuestId);
+			Assert.Equal(12564u, casilda.ShowWhileQuestId);
+			Assert.Equal(3, casilda.Equipment.Count);
+			Assert.Equal(15, casilda.Morphs.Count);
+		}
+
+		// A placement flagged as wearing equipment has rows for it: without them the client draws the bare body.
+		[Fact]
+		public async Task EveryPlacementThatWearsEquipment_HasIt()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var bare = await db.NpcSpawns.Where(s => s.HasEquipment && !s.Equipment.Any())
+				.Select(s => $"{s.NpcTemplate.Name} ({s.Id}) on map {s.MapId}").ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.True(bare.Count == 0, "undressed placements: " + string.Join(", ", bare));
+		}
 	}
 }

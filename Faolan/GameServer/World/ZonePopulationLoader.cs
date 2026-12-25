@@ -250,9 +250,7 @@ namespace Faolan.GameServer.World
 				if (_questGatedNpcs.TryGetValue(npc.NpcTemplateId, out var gateQuests))
 					entity.GateQuestIds = gateQuests;
 				// A placement staged for one quest step is that step's alone, whatever its template's goals say.
-				if (npc.ShowWhileQuestId is { } stagedFor)
-					entity.GateQuestIds = [stagedFor];
-				entity.ShowFromQuestId = npc.ShowFromQuestId;
+				entity.StageForQuests(npc.ShowFromQuestId, npc.ShowWhileQuestId);
 				// And a scene's actor that its goal brings out (Glath-Gorleg from Kira's Crypt).
 				entity.ShowFromGoalId = QuestCutsceneCatalog.RevealingGoal(mapId, npc.NpcTemplateId, npc.Position, QuestCutsceneService.ActorMatchRadius);
 

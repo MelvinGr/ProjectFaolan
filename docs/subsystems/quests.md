@@ -1470,6 +1470,12 @@ entry). Ulric and Quesado in the Noble District alley are staged for *The Traito
 capture streams them at frame 73780 while it is active, and never on the earlier night visits a few dozen units
 away. Editorial, like the goal flag.
 
+A placement with both columns set stands for a stretch of a quest line: from the start of `ShowFromQuestId` until
+`ShowWhileQuestId` is completed (`WorldEntity.StageForQuests`). Casilda (11860) waits in the night Thirsty Dog from
+*Blood of a Whore* (12795) through *For the King* (12564): a level 20-21 barbarian capture streams her there during both
+steps (frames 88400 and 90434), and neither on the visit before the first nor on those after the second. Her own dialogue
+completes the first step, so a gate on that quest alone would remove her under her open window.
+
 An NPC a quest brings who then stays is staged by `NpcSpawn.ShowFromQuestId` instead (`WorldEntity.ShowFromQuestId`):
 streamed once the player holds the quest, active or completed. Si-Khu stands in the Thirsty Dog, on the inn door's
 arrival point, from *Letter to the King I* (12562) on: in the same capture Tina's `SiKhuSpawn` event spawns him as she
