@@ -261,7 +261,7 @@ namespace Faolan.GameServer.Quest
 				if (goals.Count == 0 || await FirstOpenGoal(character.Id, quest, def, goals) is not { SpentItemId: { } item } || await HeldCount(character.Id, item) == 0)
 					continue;
 
-				await Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId, talkFilter: (_, goal) => goal.SpentItemId == item);
+				await Advance(client, QuestGoalType.TalkToNpc, npcName, npcTemplateId: npcTemplateId, talkFilter: (_, goal) => goal.SpentItemId == item, itemUsedOnNpc: true);
 				return true;
 			}
 
@@ -928,7 +928,7 @@ namespace Faolan.GameServer.Quest
 		///     by its whole count, so picking up three bricks at once is three of the three.
 		/// </param>
 		private async Task Advance(INetworkClient client, QuestGoalType triggerType, string targetName, uint? targetTemplateId = null, uint step = 1,
-			uint? npcTemplateId = null, bool includeDeliveries = true, Func<QuestDefinition, QuestGoalDefinition, bool>? talkFilter = null)
+			uint? npcTemplateId = null, bool includeDeliveries = true, Func<QuestDefinition, QuestGoalDefinition, bool>? talkFilter = null, bool itemUsedOnNpc = false)
 		{
 			var character = client.Session.Character;
 			if (character == null || (string.IsNullOrEmpty(targetName) && targetTemplateId is null))
@@ -1057,6 +1057,15 @@ namespace Faolan.GameServer.Quest
 					// The whole quest is done only when this goal hit its count and every other goal is already complete.
 					if (progress >= required && await AllGoalsComplete(character.Id, quest, def, goal, progress))
 					{
+						// An item used on an NPC leaves the bag before the quest closes: the cure of 17844 goes in frame 22277
+						// and the quest closes in frame 22289 of a level 19-20 necromancer capture.
+						if (itemUsedOnNpc)
+						{
+							await ConsumeRequiredItem(client!, character.Id, goal);
+							await CompleteObjective(client!, character, quest, def, goal, required, itemUsedOnNpc: true);
+							break;
+						}
+
 						await CompleteObjective(client!, character, quest, def, goal, required);
 
 						// The key an "unlock X" goal demanded is spent by the unlocking, and it goes after the completion
@@ -1350,10 +1359,10 @@ namespace Faolan.GameServer.Quest
 		///     The next stage's QuestFullUpdate is what makes the client swap the displayed quest in place. No QuestLogList
 		///     is sent, because the supersession reuses the existing log slot (fr1356).
 		/// </remarks>
-		private async Task CompleteAndSupersede(INetworkClient client, Character character, CharacterQuest quest, QuestDefinition def, uint goalId)
+		private async Task CompleteAndSupersede(INetworkClient client, Character character, CharacterQuest quest, QuestDefinition def, uint goalId, bool itemUsedOnNpc)
 		{
 			var required = Math.Max(quest.GoalRequired, 1);
-			await SendStageCompletion(client, quest.QuestId, goalId);
+			await SendStageCompletion(client, quest.QuestId, goalId, itemUsedOnNpc);
 			await _database.SetCharacterQuest(character.Id, quest.QuestId, QuestState.Completed, required, required, quest.GoalTargetName);
 			_outbound.ForgetQuestMarkers(character.Id);
 
@@ -1425,9 +1434,9 @@ namespace Faolan.GameServer.Quest
 		}
 
 		// The final stage of a chain, or a quest with no chain: complete it outright, with no successor to grant.
-		private async Task CompleteFinal(INetworkClient client, Character character, CharacterQuest quest, uint goalId, uint required)
+		private async Task CompleteFinal(INetworkClient client, Character character, CharacterQuest quest, uint goalId, uint required, bool itemUsedOnNpc)
 		{
-			await SendStageCompletion(client, quest.QuestId, goalId);
+			await SendStageCompletion(client, quest.QuestId, goalId, itemUsedOnNpc);
 			await _database.SetCharacterQuest(character.Id, quest.QuestId, QuestState.Completed, required, required, quest.GoalTargetName);
 			_outbound.ForgetQuestMarkers(character.Id);
 
@@ -1463,12 +1472,12 @@ namespace Faolan.GameServer.Quest
 		///         [V2: same four captures as the Advanced pairs]
 		///     </para>
 		/// </remarks>
-		private async Task CompleteObjective(INetworkClient client, Character character, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition goal, uint required)
+		private async Task CompleteObjective(INetworkClient client, Character character, CharacterQuest quest, QuestDefinition def, QuestGoalDefinition goal, uint required, bool itemUsedOnNpc = false)
 		{
 			if (def.NextQuestId is not null)
-				await CompleteAndSupersede(client, character, quest, def, goal.GoalId); // the escort follow / beach wall fire from here when the NEXT stage is an Escort
+				await CompleteAndSupersede(client, character, quest, def, goal.GoalId, itemUsedOnNpc); // the escort follow / beach wall fire from here when the NEXT stage is an Escort
 			else
-				await CompleteFinal(client, character, quest, goal.GoalId, required);
+				await CompleteFinal(client, character, quest, goal.GoalId, required, itemUsedOnNpc);
 
 			// The XP and money the quest's own record states, and its reward window: the captures put the offer inside the
 			// completion burst.
@@ -1569,9 +1578,23 @@ namespace Faolan.GameServer.Quest
 				_goalScenes?.Queue(client, questId, goalId);
 		}
 
-		// The shared head of every completion: QuestGoal (the goal is met), then QuestIIR active(2) then completed(4).
-		private async Task SendStageCompletion(INetworkClient client, uint questId, uint goalId)
+		/// <summary>
+		///     The shared head of every completion: QuestGoal (the goal is met), then QuestIIR active (2) and completed (4).
+		/// </summary>
+		/// <remarks>
+		///     A quest closed by using an item on an NPC sends no QuestGoal, and QuestIIR 3 in place of 2: 17844, 17845 and
+		///     17847 in frames 22289, 23630 and 24642 of a level 19-20 necromancer capture.
+		/// </remarks>
+		private async Task SendStageCompletion(INetworkClient client, uint questId, uint goalId, bool itemUsedOnNpc)
 		{
+			if (itemUsedOnNpc)
+			{
+				_goalScenes?.Queue(client, questId, goalId);
+				await _outbound.SendQuestIir(client, questId, QuestCodec.StateClosedWithoutGoal);
+				await _outbound.SendQuestIir(client, questId, QuestCodec.StateCompleted);
+				return;
+			}
+
 			await _outbound.SendQuestGoal(client, questId, goalId, QuestGoalUpdate.Satisfied);
 			_goalScenes?.Queue(client, questId, goalId); // runs once this burst is done, behind the successor and spent item
 			await _outbound.SendQuestIir(client, questId, QuestCodec.StateActive);

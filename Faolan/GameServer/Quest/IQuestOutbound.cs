@@ -60,7 +60,7 @@ namespace Faolan.GameServer.Quest
 		// so the quest can move to its next goal. It carries no running count; the journal holds that.
 		Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update);
 
-		// QuestIIR (0x97E02314): add/update `questId` in the journal at `state` (StateActive 2 / StateCompleted 4).
+		// QuestIIR (0x97E02314): add/update `questId` in the journal at `state` (StateActive 2 / StateClosedWithoutGoal 3 / StateCompleted 4).
 		Task SendQuestIir(INetworkClient client, uint questId, uint state);
 
 		// QuestRewardNotifyIIR (0x8BB2799C) as an offer: the reward window a completing quest presents, listing what it

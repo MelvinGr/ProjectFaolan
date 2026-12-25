@@ -8,6 +8,7 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Server.ChatServer;
 using Faolan.GameServer.Economy;
 using Faolan.GameServer.Progression;
@@ -75,6 +76,29 @@ namespace Faolan.Tests
 			Assert.True(await service.TryUseItemOnNpc(client, "Diseased Sailor", sailor));
 			Assert.DoesNotContain(await repo.GetCharacterItems(CharacterId, ContainerKind.Quest), i => i.TemplateId == cure);
 			Assert.Contains(await repo.GetCharacterQuests(CharacterId), q => q.QuestId == firstTest && q.State == QuestState.Completed);
+		}
+
+		// Retail takes the cure, then closes the quest with QuestIIR 3 and 4 and no QuestGoal, and swaps in the successor: the
+		// removals are frames 22277, 23626 and 24618 of the same capture, the closes frames 22289, 23630 and 24642.
+		[Theory]
+		[InlineData(17844u, 17840u)]
+		[InlineData(17845u, 17842u)]
+		[InlineData(17847u, 17835u)]
+		public async Task UsingTheCure_TakesItAndClosesTheQuest_WithoutAGoalTick(uint test, uint successor)
+		{
+			const uint tools = 19423, sailor = 19219;
+			var (service, repo, client, outbound) = await Harness();
+			await service.Grant(client, test, nameof(QuestAnswerItemTests));
+			await using (var ctx = new DatabaseContext(TestDb.Options(_path)))
+				foreach (var answer in await ctx.ConversationOptionItems.Where(i => i.NpcTemplateId == tools).ToListAsync(TestContext.Current.CancellationToken))
+					await service.GiveAnswerItems(client, tools, answer.OptionId, test);
+			Assert.NotEmpty(await repo.GetCharacterItems(CharacterId, ContainerKind.Quest));
+			outbound.Calls.Clear();
+			outbound.QuestBagCount = async () => (await repo.GetCharacterItems(CharacterId, ContainerKind.Quest)).Length;
+
+			Assert.True(await service.TryUseItemOnNpc(client, "Diseased Sailor", sailor));
+
+			Assert.Equal([$"quest {test} state 3, 0 in bag", $"quest {test} state 4, 0 in bag", $"full update {successor}"], outbound.Calls);
 		}
 
 		// The bandits hand over the jawbone (22143) while the tiger of the first step still lives: it counts once that step is
@@ -150,6 +174,26 @@ namespace Faolan.Tests
 		private sealed class ReachOutbound : NoOpQuestOutbound
 		{
 			public int Invalidated { get; private set; }
+
+			public List<string> Calls { get; } = [];
+			public Func<Task<int>> QuestBagCount { get; set; } = () => Task.FromResult(0);
+
+			public override Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update)
+			{
+				Calls.Add($"goal {goalId} {update}");
+				return Task.CompletedTask;
+			}
+
+			public override async Task SendQuestIir(INetworkClient client, uint questId, uint state)
+			{
+				Calls.Add($"quest {questId} state {state}, {await QuestBagCount()} in bag");
+			}
+
+			public override Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null, bool announce = false)
+			{
+				Calls.Add($"full update {def.QuestId}");
+				return Task.CompletedTask;
+			}
 
 			public override void InvalidateReachGoals(INetworkClient client) => Invalidated++;
 		}

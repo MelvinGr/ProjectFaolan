@@ -11,7 +11,8 @@ namespace Faolan.Core.Network.Codecs.Quest
 	/// </summary>
 	/// <remarks>
 	///     On completion retail sends it twice for the quest - state 2 (active/update) then state 4 (completed); see the
-	///     Stihetfv compeltefirstquest capture, quest 13479 at idx 858 and 860.
+	///     Stihetfv compeltefirstquest capture, quest 13479 at idx 858 and 860. A quest that closes with no goal tick sends
+	///     state 3 in place of 2 (<see cref="StateClosedWithoutGoal" />).
 	///     <para>The u32 length prefix belongs to the framing sender, not to this body.</para>
 	/// </remarks>
 	public static class QuestCodec
@@ -29,6 +30,13 @@ namespace Faolan.Core.Network.Codecs.Quest
 		///     GameServerListener.Inbound's QuestIIR case makes that distinction.
 		/// </remarks>
 		public const uint StateActive = 2;
+
+		/// <summary>
+		///     Sent in place of <see cref="StateActive" />, right before <see cref="StateCompleted" />, by a quest that closes
+		///     with no QuestGoal. All five captured: 17844, 17845, 17847, 17556 and 19444.
+		/// </summary>
+		public const uint StateClosedWithoutGoal = 3;
+
 		public const uint StateCompleted = 4;
 
 		/// <summary>Canonical build: the only method here that writes bytes.</summary>

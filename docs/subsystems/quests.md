@@ -344,7 +344,9 @@ NPC's grant leaves it 0. `QuestStartObjectCatalog` pairs each object with its qu
 **Items used on an NPC.** A talk goal that names a `SpentItemId` is met by using the NPC while holding that item; where
 the NPC has no dialogue no window opens (`QuestProgressionService.TryUseItemOnNpc`). An answer that grants such a quest
 hands the item over right after the grant (`ConversationOptionItem`, `GiveAnswerItems`). "Experimental Cures" (17844,
-17845, 17847) is the case: the Alchemical Tools give the cure and a Diseased Sailor takes it.
+17845, 17847) is the case: the Alchemical Tools give the cure and a Diseased Sailor takes it. The cure leaves the quest
+bag first; the quest then closes with `QuestIIR` 3 and 4 and no `QuestGoal` (frames 22289, 23630 and 24642 of a level
+19-20 necromancer capture).
 
 **A hand-in greeting belongs to the quest it is worded for.** A captured menu was filed under whichever quest the
 capturing player held, so a hand-over line can sit behind an unrelated gate and never be served. Its entry is gated on
@@ -548,7 +550,7 @@ than watching a node dissolve for nothing.
 ## A goal update has three shapes, and the quest picks which one
 
 What a goal move puts on the wire is decided by the state of the quest, not by the goal or by what triggered
-it. There are four shapes across the corpus:
+it. There are five shapes across the corpus:
 
 | the goal | what retail sends |
 |---|---|
@@ -556,6 +558,7 @@ it. There are four shapes across the corpus:
 | met, and a goal of the same phase is still open | `QuestGoal(Satisfied)` |
 | met, its phase is done, and the quest still has an unfinished goal | `QuestGoal(Satisfied)`, `QuestGoal(Advanced)` |
 | met, and that was the last one | `QuestGoal(Satisfied)`, `QuestIIR` 2 (active), `QuestIIR` 4 (completed) |
+| met by using an item on an NPC, and that was the last one | `QuestIIR` 3, `QuestIIR` 4 (completed) |
 
 Two things follow that are easy to get wrong in either direction.
 
@@ -639,7 +642,7 @@ That screen's own window-open would make the client close its window, and the an
 conversation. An answer that does arrive with no conversation behind it closes the window it names, so the player is
 never left locked in a dialogue.
 
-**A `QuestIIR` means the quest changed state, so it appears only on the third shape.** The fourteen captured
+**A `QuestIIR` means the quest changed state, so it appears only when the last goal is met.** The fourteen captured
 `Progress`/`Advanced` frames carry none — an active-refresh after every objective tick is a packet retail does
 not send.
 
