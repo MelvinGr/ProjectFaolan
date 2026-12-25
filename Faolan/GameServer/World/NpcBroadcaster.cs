@@ -569,8 +569,7 @@ namespace Faolan.GameServer.World
 			// in step with the server and the next segment lands as this one ends; a one-off hop is sent untimed.
 			//
 			// The segment that ends on the NPC's spawn closes with the turn to the spawn's facing (MoveTurn).
-			var walk = SegmentTask(npc, npc.MoveFrom, npc.MoveEnd, npc.MoveSegmentSeconds);
-			var body = MoveTaskCodec.Build(new MoveTaskIIR(npc.Handle, npc.MoveFrom, walk));
+			var body = MoveTaskCodec.Build(MoveRecord(npc));
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
 			{
@@ -616,11 +615,19 @@ namespace Faolan.GameServer.World
 				: 0f);
 		}
 
-		// The task that walks `npc` over a segment: timed when `seconds` is stated, and closed by a turn on the last leg home.
+		/// <summary>The record <see cref="BroadcastNpcMove" /> sends for the segment the NPC has just set off on.</summary>
+		public static MoveTaskIIR MoveRecord(WorldEntity npc)
+		{
+			ArgumentNullException.ThrowIfNull(npc);
+			return new MoveTaskIIR(npc.Handle, npc.MoveFrom, SegmentTask(npc, npc.MoveFrom, npc.MoveEnd, npc.MoveSegmentSeconds));
+		}
+
+		// The task that walks `npc` over a segment: timed when `seconds` is stated. The last leg home is retail's
+		// `[path, turn]`, which is never timed.
 		private static MoveTaskNode SegmentTask(WorldEntity npc, Vector3 from, Vector3 to, float seconds)
 		{
 			if (npc.MoveTurn is { } facing)
-				return MoveTaskNodes.WalkHome(from, to, facing, seconds);
+				return MoveTaskNodes.WalkHome(from, to, facing);
 
 			return seconds > 0f
 				? MoveTaskNodes.WalkTimed(from, to, seconds)
@@ -833,7 +840,7 @@ namespace Faolan.GameServer.World
 		{
 			npc.FormationBoundTo = null; // a stop replaces the formation bind on the client
 			TraceMove("stop", npc, npc.MoveFrom, npc.MoveEnd, 0f);
-			var facing = npc.MoveTurn ?? npc.MoveFrom.FaceTowards(npc.MoveEnd);
+			var facing = npc.MoveFrom.FaceTowards(npc.MoveEnd);
 			var record = StopCodec.Build(npc.Handle, npc.MoveEnd, facing);
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))

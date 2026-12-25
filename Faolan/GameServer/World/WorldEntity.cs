@@ -923,11 +923,11 @@ namespace Faolan.GameServer.World
 		public float MoveSegmentSeconds { get; set; }
 
 		// The facing the segment in flight ends on, set when it ends on the NPC's own spawn; null leaves it facing the way it
-		// walked. Also the facing of a stop that turns an NPC back in place.
+		// walked.
 		public Quaternion? MoveTurn { get; set; }
 
-		// It has been in a fight since it last stood at its spawn facing the spawn's way, so it owes the turn back.
-		public bool TurnHomeDue { get; set; }
+		// It has been in a fight since it was last home, so it owes the walk back even from a step away.
+		public bool HomeStepDue { get; set; }
 
 		// How long the viewers' copy of the segment in flight still has to run.
 		public double ClientWalkRemaining { get; set; }
@@ -1413,7 +1413,7 @@ namespace Faolan.GameServer.World
 			Vitals.ReviveToFull();
 			Position = Route.SpawnPosition;
 			Rotation = Route.SpawnRotation;
-			TurnHomeDue = false; // the respawn record carries the spawn's facing
+			HomeStepDue = false; // the respawn puts it there
 			MoveFrom = Route.SpawnPosition;
 			ResetMoveStream(); // a fresh NPC starts stationary
 			// Drop any unlooted corpse-bag contents - the entity is a live NPC again, not a bag.

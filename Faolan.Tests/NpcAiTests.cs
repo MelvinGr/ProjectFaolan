@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Network.Codecs.World;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Xunit;
@@ -13,9 +14,9 @@ namespace Faolan.Tests
 	// range swings on a fixed cadence, emitting an NpcAttack effect for the listener to turn into a vitals hit.
 	public class NpcAiTests
 	{
-		// Pulls a mob whose spawn faces +X out to `distance` along +X, lets it go, and returns the mob and what its viewers
-		// are left with: the last move or stop the tick reported once it settled.
-		private static (WorldEntity Npc, WorldTickEffectType? Last) FightAndLetGo(float distance, bool rooted = false)
+		// Pulls a mob out to `distance` along +X, lets it go, and returns the mob and what its viewers are sent from then
+		// on: each move's record as the broadcaster builds it, null for a stop.
+		private static (WorldEntity Npc, List<MoveTaskIIR?> Sent) FightAndLetGo(float distance, bool rooted = false)
 		{
 			var world = new WorldState();
 			var zone = world.ZoneFor(4010);
@@ -31,20 +32,20 @@ namespace Faolan.Tests
 			Assert.True(npc.InCombat);
 
 			zone.Remove(player.Handle);
-			WorldTickEffectType? last = null;
+			var sent = new List<MoveTaskIIR?>();
 			for (var i = 0; i < 100; i++)
 			{
 				foreach (var e in world.Tick(0.1))
 				{
 					if (e.Entity == npc && e.Type is WorldTickEffectType.NpcMove or WorldTickEffectType.NpcStopped)
-						last = e.Type;
+						sent.Add(e.Type == WorldTickEffectType.NpcMove ? NpcBroadcaster.MoveRecord(npc) : null);
 				}
 
 				if (npc.Route.TargetLostAt != null)
 					npc.Route.TargetLostAt = DateTimeOffset.UtcNow.AddSeconds(-WorldState.NpcChaseDeaggroDelaySeconds);
 			}
 
-			return (npc, last);
+			return (npc, sent);
 		}
 
 		private static readonly Quaternion SpawnFacing = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 1.2f);
@@ -54,30 +55,51 @@ namespace Faolan.Tests
 		[InlineData(1.5f)] // fought beside its spawn: only the last step is left
 		public void MobHomeFromAFight_StandsOnItsSpawn_FacingTheSpawnsWay(float distance)
 		{
-			var (npc, last) = FightAndLetGo(distance);
+			var (npc, sent) = FightAndLetGo(distance);
 
-			Assert.Equal(WorldTickEffectType.NpcMove, last); // the walk's own turn ends it: no stop after
-			Assert.Equal(SpawnFacing, npc.MoveTurn);
+			// The last record is retail's own form: an untimed path (header 0x01, no duration pair), then the turn. No stop after.
+			var task = sent[^1]?.Task;
+			Assert.NotNull(task);
+			Assert.Equal([MoveTaskNodes.ModePath, MoveTaskNodes.ModeRotate], task!.Children.Select(c => c.Mode));
+			Assert.Equal(0x01, task.Children[0].HeaderFlags);
+			Assert.Equal(new[] { SpawnFacing.X, SpawnFacing.Y, SpawnFacing.Z, SpawnFacing.W }.Select(BitConverter.SingleToUInt32Bits), task.Children[1].Vec7[3..]);
 			Assert.InRange(Vector3.Distance(npc.Position, npc.Route.SpawnPosition), 0f, 0.05f);
-			Assert.False(npc.TurnHomeDue);
+			Assert.False(npc.Route.Returning);
+			Assert.False(npc.HomeStepDue);
 		}
 
-		[Fact]
-		public void MobThatNeverLeftItsSpawn_TurnsBackInPlace()
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void MobThatNeverLeftItsSpawn_IsSentNothing_AndKeepsItsFacing(bool rooted)
 		{
-			var (npc, last) = FightAndLetGo(0f);
+			var (_, sent) = FightAndLetGo(0f, rooted);
 
-			Assert.Equal(WorldTickEffectType.NpcStopped, last);
-			Assert.Equal(SpawnFacing, npc.MoveTurn);
+			Assert.Empty(sent);
 		}
 
+		// The client paces the untimed last leg off the movement mode, so a walker must still be running until it is home.
 		[Fact]
-		public void RootedCreature_TurnsBackInPlace()
+		public void Walker_KeepsRunning_UntilTheLastLegHomeIsWalked()
 		{
-			var (npc, last) = FightAndLetGo(0f, true);
+			var world = new WorldState();
+			var zone = world.ZoneFor(4010);
+			var npc = NpcTemplate(1, 0, 0);
+			npc.MovementMode = 1;
+			zone.Add(npc);
+			npc.Position = new Vector3(5f, 0, 0);
+			npc.Route.Returning = true;
 
-			Assert.Equal(WorldTickEffectType.NpcStopped, last);
-			Assert.Equal(SpawnFacing, npc.MoveTurn);
+			for (var i = 0; i < 200 && npc.Route.Returning; i++)
+			{
+				world.Tick(0.05);
+				if (npc.SegmentEnd != null)
+					Assert.Equal(2u, npc.CurrentMovementMode);
+			}
+
+			Assert.False(npc.Route.Returning);
+			Assert.Null(npc.SegmentEnd);
+			Assert.InRange(Vector3.Distance(npc.Position, npc.Route.SpawnPosition), 0f, 0.05f);
 		}
 
 		[Fact]

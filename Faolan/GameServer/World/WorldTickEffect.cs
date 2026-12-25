@@ -22,7 +22,7 @@ namespace Faolan.GameServer.World
 		NpcAggroReleased, // an NPC (Entity) is done with a player (Target) it had engaged, by its own death or theirs, or as one of several at the end of a fight: release its aggro on that player - no sheathe
 		NpcHatesPlayer, // a player (Target) came onto an engaged NPC's (Entity) threat list: tell that player's client
 		NpcFaceTarget, // an engaged NPC (Entity) arrived in attack range of its Target: bind its facing to the Target (mode-8 MoveTask) so it turns as the Target moves
-		NpcStopped, // an NPC (Entity) ended its move, or turned back to its spawn's facing where it stands; broadcast its StopIIR (final position and facing)
+		NpcStopped, // an NPC (Entity) ended its move; broadcast its StopIIR (final position and facing)
 		NpcCast, // a caster NPC (Entity) casts a spell at a player (Target); the caller sends ApplySpell and applies damage
 		NpcCastAttackBegin, // a creature (Entity) starts its kit's cast attack at a player (Target): the Magic:Attack begin
 		NpcCastAttackComplete, // ...and the cast lands: the Magic:Attack complete and the damage, naming the ability

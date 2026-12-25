@@ -1419,9 +1419,10 @@ the gap between two casts of a slow spell (Smite is a 2s cast on a 1s recast) pl
 ListMoveTask, `[path to the spawn point, turn to the spawn's rotation]`, and no stop after it: over six captures all 68
 walks home after a fight close with that turn, 67 of them on the rotation the mob was streamed in with, and walks as
 short as half a unit are made (`--report home-facing`). `EmitSegment` marks the segment that ends on the spawn
-(`WorldEntity.MoveTurn`) and `MoveTaskNodes.WalkHome` builds it; `SettleHome` makes the last step for a mob that fought
-within `NpcMeleeRange` of its spawn. One already on the spot, a rooted creature included, is turned by a **StopIIR**
-at its position. A wanderer or route walker takes no turn: its next walk follows.
+(`WorldEntity.MoveTurn`) and `MoveTaskNodes.WalkHome` builds it, untimed: no captured `[path, turn]` states a duration.
+`StepHome` makes the last step for a mob within `NpcMeleeRange` of its spawn. One that never left the spot, a rooted
+creature included, is sent nothing and keeps the facing it fought with, as the Pict Healer `0x12E45` of the level 21-22
+barbarian capture does (frames 45480, 48632). A wanderer or route walker takes no turn: its next walk follows.
 
 A chase or a wanderer's return that ends closes its move stream with a **StopIIR** (`StopCodec` → `BroadcastNpcStop`,
 the `NpcStopped` tick effect), and on engage the broadcaster pushes the NPC's

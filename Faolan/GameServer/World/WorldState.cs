@@ -905,12 +905,11 @@ namespace Faolan.GameServer.World
 				// back in is one engagement rather than a chase, a turn for home, and a fresh aggro. The stamp is
 				// cleared the moment it has a target again, so the delay only ever measures an uninterrupted absence.
 				//
-				// One that fought within NpcMeleeRange of its spawn has no walk to make but still owes the last step and the
-				// turn back, after the same delay.
+				// One that fought within NpcMeleeRange of its spawn still owes the last step back, after the same delay.
 				var settle = false;
 				if (target != null)
 					entity.Route.TargetLostAt = null;
-				else if ((homeDist > NpcMeleeRange || entity.TurnHomeDue) && !entity.Route.Patrols && !entity.Route.Returning)
+				else if ((homeDist > NpcMeleeRange || entity.HomeStepDue) && !entity.Route.Patrols && !entity.Route.Returning)
 				{
 					entity.Route.TargetLostAt ??= DateTimeOffset.UtcNow;
 					if ((DateTimeOffset.UtcNow - entity.Route.TargetLostAt.Value).TotalSeconds >= NpcChaseDeaggroDelaySeconds)
@@ -943,6 +942,11 @@ namespace Faolan.GameServer.World
 						continue;
 					}
 
+					// It is still running home until the last step is walked. The client paces that step off the movement mode,
+					// so the mode must not go back to a walk under it.
+					if (!entity.Route.Patrols && StepHome(entity))
+						continue;
+
 					entity.Route.Returning = false;
 					// A walker ran home; the mode update that sheathed it said run, so tell viewers it walks again.
 					if (entity.CurrentMovementMode != entity.RunsFromWalk(true))
@@ -954,8 +958,6 @@ namespace Faolan.GameServer.World
 					entity.Vitals.ReviveToFull(); // home again
 					if (entity.Route.Patrols)
 						EndMove(entity, true); // its wander or beat takes over: stop once the last segment is walked
-					else
-						SettleHome(entity);
 					continue;
 				}
 
@@ -991,11 +993,8 @@ namespace Faolan.GameServer.World
 					if (entity.SegmentEnd != null)
 						continue;
 
-					if (settle)
-					{
-						SettleHome(entity);
+					if (settle && StepHome(entity))
 						continue;
-					}
 
 					// Retail wander (capture-verified): a beach NPC drifts with a single short 2-point move to a
 					// nearby anchor every ~25-60s - not a continuous client-walked route. The one segment is broadcast
@@ -1210,7 +1209,7 @@ namespace Faolan.GameServer.World
 				if (inCombat)
 					EndIdle(e); // before the aggro goes out, as retail orders the pull
 				e.InCombat = inCombat;
-				e.TurnHomeDue |= inCombat && !e.Route.Patrols;
+				e.HomeStepDue |= inCombat && !e.Route.Patrols;
 				e.FacingTargetHandle = null; // a fresh engage, or none: re-bind on the next arrival
 				// Engaging remembers the player it hated, and disengaging hands that player to the exit effect so the
 				// broadcaster can release the aggro it pushed on engage.
@@ -1397,19 +1396,12 @@ namespace Faolan.GameServer.World
 					SetCombat(e, false);
 					if (e.Vitals.Health < e.Vitals.MaxHealth && !e.InCombatWithin(NpcAntiWhittleSeconds))
 						e.Vitals.ReviveToFull();
-					if (e.TurnHomeDue)
-					{
-						e.Route.TargetLostAt ??= DateTimeOffset.UtcNow;
-						if ((DateTimeOffset.UtcNow - e.Route.TargetLostAt.Value).TotalSeconds >= NpcChaseDeaggroDelaySeconds)
-							TurnHomeInPlace(e);
-					}
 					return;
 				}
 
 				// A fresh engagement calls its allies in, the same as the mobile path.
 				if (!e.InCombat && target.IsPlayer)
 					CallForHelp(z, e, target);
-				e.Route.TargetLostAt = null;
 				EngageWithKit(z, e, target);
 				TurnOn(z, e, target);
 				if (e.FacingTargetHandle != target.Handle)
@@ -1908,7 +1900,7 @@ namespace Faolan.GameServer.World
 					? e.Route.SpawnRotation
 					: null;
 				e.SegmentAge = 0;
-				e.MoveSegmentSeconds = timed
+				e.MoveSegmentSeconds = timed && e.MoveTurn == null // the last leg home is never timed (MoveTaskNodes.WalkHome)
 					? seconds
 					: 0f;
 				e.ClientWalkRemaining = seconds;
@@ -1916,34 +1908,24 @@ namespace Faolan.GameServer.World
 				effects.Add(new WorldTickEffect(e, moveType, target));
 			}
 
-			// A mob back within NpcMeleeRange of its spawn ends on the spawn point facing the spawn's way. No StopIIR follows:
-			// the turn that closes the walk is how retail ends it (`--report home-facing`).
-			void SettleHome(WorldEntity e)
+			// The last step home of a mob within NpcMeleeRange of its spawn: onto the spawn point, closing with the turn to
+			// the spawn's facing, and no StopIIR after it (`--report home-facing`). False when there is no step to make. A mob
+			// already on the spot keeps the way it faces, as retail's do (level 21-22 barbarian, Pict Healer 0x12E45: let go
+			// at yaw 153.5 on a spawn at 191.0, and still at 153.5 when it streams back in).
+			bool StepHome(WorldEntity e)
 			{
 				e.Moving = false;
 				e.StopPending = false;
-				e.TurnHomeDue = false;
+				e.HomeStepDue = false;
 				if (e.SegmentEnd != null && e.MoveTurn != null)
-					return; // the leg in flight already ends there
+					return true; // the leg in flight already ends there
 
 				var home = e.Route.SpawnPosition;
 				if (HorizontalDistance(e.Position, home) <= HomeSpotEpsilon || _nav?.FallsOff(e.MapId, e.Position, home) == true)
-					TurnHomeInPlace(e);
-				else
-					EmitSegment(e, home, WorldTickEffectType.NpcMove, null, timed: true);
-			}
+					return false;
 
-			// Turns an NPC back to its spawn's facing where it stands: a StopIIR, the only record retail sends a rooted
-			// creature, carries the position and the facing with no walk.
-			void TurnHomeInPlace(WorldEntity e)
-			{
-				e.TurnHomeDue = false;
-				e.Route.TargetLostAt = null;
-				e.ResetMoveStream();
-				e.MoveFrom = e.Position;
-				e.MoveTo = e.Position;
-				e.MoveTurn = e.Route.SpawnRotation;
-				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcStopped));
+				EmitSegment(e, home, WorldTickEffectType.NpcMove, null, timed: false);
+				return true;
 			}
 
 			// Walks the model along the segment in flight at the speed the client walks it, so a re-aim, a stop, a
