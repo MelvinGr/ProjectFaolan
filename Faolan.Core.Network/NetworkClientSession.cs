@@ -202,9 +202,9 @@ namespace Faolan.Core.Network
 		// reports before the begin reached it cannot state the number, and retail's answer fills it in.
 		uint LastShotCommandNumber { get; set; }
 
-		// The shots whose complete is still due, by the client's command id: what sends the complete and lands the hit.
-		// A report that comes early takes its shot out, so neither happens (CombatService.SendComboReportAnswer).
-		Dictionary<uint, Func<Task>> PendingShots { get; }
+		// The shots and melee swings that have yet to land, by the client's command id: what lands the hit (and sends a
+		// shot's complete). A report that comes early takes its command out, so it never does (CombatService.SendComboReportAnswer).
+		Dictionary<uint, Func<Task>> PendingHits { get; }
 
 		// The skill points earned by experience progress since the last world-entry snapshot: stored in the pool, but not
 		// yet told to the client. Retail never restates them on their own, and its ding and spend restatements leave them
@@ -480,7 +480,7 @@ namespace Faolan.Core.Network
 		public uint SkillPointsUnannounced { get; set; }
 		public byte[]? LastMeleeAckTail { get; set; }
 		public uint LastShotCommandNumber { get; set; }
-		public Dictionary<uint, Func<Task>> PendingShots { get; } = [];
+		public Dictionary<uint, Func<Task>> PendingHits { get; } = [];
 		public long LastMeleeRequestTimestamp { get; set; }
 		public uint LastMeleeActivationCentiseconds { get; set; }
 		public uint LastMeleeRechargeCentiseconds { get; set; }

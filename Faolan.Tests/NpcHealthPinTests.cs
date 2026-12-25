@@ -13,21 +13,14 @@ namespace Faolan.Tests
 		[Fact]
 		public void AHitTheSwingAckCarried_IsNotPinned()
 		{
-			Assert.False(CombatService.PinsHealthAfterHit(hitInAck: true, targetDead: false));
-		}
-
-		// The kill still sends its zero: it can only move the bar down, so it cannot read as a heal.
-		[Fact]
-		public void AKillingHitTheSwingAckCarried_StillSendsItsZero()
-		{
-			Assert.True(CombatService.PinsHealthAfterHit(hitInAck: true, targetDead: true));
+			Assert.False(CombatService.PinsHealthAfterHit(hitInAck: true));
 		}
 
 		// A spell, a DoT tick, a pet's hit or a GM command has no ack the client applies, so its pin stays.
 		[Fact]
 		public void AHitWithNoAck_IsPinned()
 		{
-			Assert.True(CombatService.PinsHealthAfterHit(hitInAck: false, targetDead: false));
+			Assert.True(CombatService.PinsHealthAfterHit(hitInAck: false));
 		}
 	}
 }

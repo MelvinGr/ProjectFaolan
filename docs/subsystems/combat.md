@@ -39,12 +39,19 @@ See also `docs/re/quests-and-combat.md`.
 2. **Air swings (no target) get exactly that and nothing else** - armed and unarmed alike.
 3. **Targeted armed hits** additionally get the result-block ack variant (the 81-byte block with the
    damage slot - on the wire scale, display x100, like `DamageResultIIR`'s - and the `0x06 000000CB` constant -
-   `SendNormalAttackResponse`), then `DamageResultIIR
-   (0xFEC4158A)` + the target's vitals application. No `EnergyIIR (0x40749B8A)` follows: it carries the sprint
+   `SendNormalAttackResponse`), then, **when the swing connects**, the target's vitals application and the
+   `DamageResultIIR (0xFEC4158A)`. The ack goes out at once; the hit follows by the request's own `activation_time`
+   (CommandMessage field 12, centiseconds), as a bow shot's does: over 6,939 armed and unarmed hits in four captures
+   the median delay is 1.0 times it (52 -> 0.52 s, 64 -> 0.64 s, 112 -> 1.12 s). A cleave's secondaries, a combo
+   finisher's spell and a hit on a breakable object land at the same moment (`CombatService.LandAtImpact`); a finisher's
+   stamina is spent at the ack. A finisher the client's early report aborts does not land
+   [V3: MeleeImpactTests.AnEarlyReport_AbortsTheSwing_WhichDealsNothing]. The client applies the ack's damage itself and skips a `DamageResultIIR` whose attacker
+   it can see, so a death sent with the ack overtakes the killing hit.
+   [V3: MeleeImpactTests.AHit_LandsWhenTheSwingConnects_NotWithItsAck] No `EnergyIIR (0x40749B8A)` follows: it carries the sprint
    pool, not stamina, and loading a stamina value into the client's pool empties the sprint bar (`EnergyCodec`).
 4. **Targeted unarmed hits** get the same result-block ack under their own behaviour id, `0x11`, in place of the
    echo-ack, with the request's direction ability echoed in middle word 5 (`SendUnarmedAttackResponse`; 1-5 ranger
-   fr6947 -> fr6949: Overhead 769099, result type `0xCB`), then the `DamageResultIIR` and the vitals application.
+   fr6947 -> fr6949: Overhead 769099, result type `0xCB`), then the hit when the swing connects, as an armed one.
    The result's K2 word (after the damage) is 3, not the melee 2: all 5,678 results in the corpus's `0x11` acks
    carry 3, player and NPC alike. Every captured unarmed request (744) names a direction ability; one that names
    none gets the air-swing echo-ack and a logged warning rather than an invented hit.
@@ -102,7 +109,10 @@ identity quad would go (behavior acks, the 0xF result block, 0x2052 grants).
 
 ## NPC death lifecycle (loot bag -> corpse fade -> respawn)
 
-A killed NPC does not instant-pop. The killing blow pushes the `health=0` vitals (`ApplyNpcDamage`), then
+A killed NPC does not instant-pop. A weapon's killing hit sends no health update for the victim: its records are the
+target drop, the death pose, the death BCC and then the hit's own `DamageResultIIR`, in one frame and in that order on
+388 of 398 captured kills [V3: MeleeImpactTests.AKillingHit_SendsTheDeathThenTheNumber_AndNoHealthUpdate]. Any other
+killing blow (a spell, a pet) pushes the `health=0` vitals first (`ApplyNpcDamage`). Either way
 `CombatService.OnNpcKilled` `MarkDead`s the world entity (+ XP + kill quests) and plays the death anim via the
 retail NPC-death pair — a **death-pose `MoveTaskIIR`** (0x96C46740, movement-type 0x06, freezes the corpse in
 place) + a **death-behavior `BehaviorControlCenterIIR`** (0x642CD3D6, behaviorId 41877) on the dying handle

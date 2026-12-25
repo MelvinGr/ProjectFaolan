@@ -92,7 +92,18 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Delivers a completed melee combo once its finisher's swing has landed: the stamina, the combo spell's
+		///     Spends a completed combo's stamina, by the client's own formula. The client gates starting a combo on being
+		///     able to afford it, so spending it here keeps the two ends agreeing rather than letting a player chain
+		///     combos for free.
+		/// </summary>
+		public async Task SpendStamina(INetworkClient client, ComboSwing swing)
+		{
+			await _combat.SpendComboStamina(client, await _combos.StaminaCost(
+				client.Session.Character.Class, client.Session.Character.Level, _sim.GetOrAddPlayerVitals(client).MaxStamina, swing));
+		}
+
+		/// <summary>
+		///     Delivers a completed combo once its finisher's hit has landed: the combo spell's
 		///     lasting half (DoT, debuff), the procs and the knockback. The spell's damage has already landed in the
 		///     swing (<see cref="RollDamage" />).
 		/// </summary>
@@ -100,12 +111,6 @@ namespace Faolan.GameServer.Combat
 		{
 			var casterHandle = client.Session.Character.Id;
 			var spellId = swing.SpellId;
-
-			// The combo costs stamina by the client's own formula, and the client gates starting a combo on being
-			// able to afford it - so spending it here keeps the two ends agreeing rather than letting a player
-			// chain combos for free.
-			await _combat.SpendComboStamina(client, await _combos.StaminaCost(
-				client.Session.Character.Class, client.Session.Character.Level, _sim.GetOrAddPlayerVitals(client).MaxStamina, swing));
 
 			// No target: the finisher still played, but there is nothing to land it on (retail's air swing).
 			if (targetHandle == 0 || targetHandle == casterHandle)

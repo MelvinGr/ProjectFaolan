@@ -44,7 +44,7 @@ namespace Faolan.Tests
 			// Begin, abort, and no complete once the activation time has passed.
 			Assert.Equal([0x0004, 0x0007], Seqs(shooter));
 			Assert.Equal([0x0004, 0x0007], Seqs(watcher));
-			Assert.Empty(shooter.Session.PendingShots);
+			Assert.Empty(shooter.Session.PendingHits);
 		}
 
 		[Fact]

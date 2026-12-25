@@ -178,7 +178,8 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// </summary>
 		/// <remarks>
 		///     Retail sends it to landed finishers as well as to ones with no result, so it says "the finisher ended early",
-		///     not "it missed". Byte-exact on the args and the tail against a Vicious Strike I abort (1-10 barbarian,
+		///     not "it missed". The swing it ends deals nothing: of 10 aborted finishers whose victim still lived, none dealt
+		///     its damage at the impact, where 45 of 58 completed ones did (eight barbarian, ranger and assassin captures). Byte-exact on the args and the tail against a Vicious Strike I abort (1-10 barbarian,
 		///     05:54:21.403 request with activation_time 130, 21.665 report, 21.743 abort). Above selector 1 retail's abort
 		///     tail carries selector - 1 in the extra word; this server's acks are always selector 1.
 		/// </remarks>
