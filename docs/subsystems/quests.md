@@ -270,6 +270,10 @@ cannot reproduce all yield nothing rather than a guess: a **role** (*"Kill the C
 a **title** the prose adds or drops (*"Kill slavemaster Saddur"* → Saddur, *"Kill Zhu-la"* → Heiromonk Zhu-La),
 and one editorial rename (*"Destroy Po-Sha's Source of Corruption"* → Ravenous Fiend).
 
+**A team shares kill goals.** `CombatService.KillCreditedTo` credits a kill to the killer and to every team member
+within the range that shares its loot. In a level 80 raid capture goal 14367 (quest 19558) is met as a boss dies to a
+team member's hit. No capture measures the range, or shows whether a raid's other teams are credited.
+
 **`GatesTargetVisibility` is never set by the rule.** These are population mobs, and gating one hides every
 same-named NPC from every player not on the quest and forces `NoRespawn`.
 
