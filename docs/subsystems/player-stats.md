@@ -259,8 +259,9 @@ flight, so any other push in the fight states the health the client should hold.
 
 A player's melee swing, unarmed hit or shot on another player follows the same rule: its attack record reaches both
 clients, so neither is sent an absolute health beside it unless it kills (`CombatService.ApplyPlayerDamage`). A spell, an
-area effect or a pet's hit has no such record and is still followed by one. Any of them, and each tick of another
-character's damage over time, starts the 5.0 s again for both players.
+area effect or a pet's hit has no such record and is still followed by one. Any of them starts the 5.0 s again for both
+players. A tick of damage over time starts it again for the victim only: in the level 80 bear shaman capture of
+2026-12-19 the caster's stamina returns at the out-of-combat rate while Puncture (3138952) keeps ticking.
 
 ## The out-of-combat regen rates — attribute-driven, and confirmed against the captured deltas
 

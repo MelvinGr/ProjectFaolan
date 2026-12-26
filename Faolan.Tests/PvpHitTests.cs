@@ -58,8 +58,9 @@ namespace Faolan.Tests
 			Assert.True(h.Attacker.InCombatWithin(RegenRates.CombatSeconds));
 		}
 
+		// Retail's caster is back on the full regen rate 5 s after their last hit, however long the bleed goes on.
 		[Fact]
-		public async Task ABleedFromAnotherPlayerKeepsBothInCombat()
+		public async Task ABleedFromAnotherPlayerKeepsOnlyTheVictimInCombat()
 		{
 			var h = new Harness();
 			h.Bleed(AttackerHandle, -5);
@@ -67,7 +68,7 @@ namespace Faolan.Tests
 			await h.Parts.BuffTicks.TickDots(new Zone(MapId));
 
 			Assert.True(h.Victim.InCombatWithin(RegenRates.CombatSeconds));
-			Assert.True(h.Attacker.InCombatWithin(RegenRates.CombatSeconds));
+			Assert.False(h.Attacker.InCombatWithin(RegenRates.CombatSeconds));
 		}
 
 		// A heal over time, or a cost a player's own spell puts on them, is nobody's hit.
