@@ -609,8 +609,16 @@ namespace Faolan.GameServer.World
 					if (entity.GodMode && buff.DotDelta < 0)
 						continue;
 
-					if (buff.DotDelta < 0 && buff.CasterHandle != entity.Handle && buff.CasterHandle >= EntityHandles.CharacterInstanceBase)
-						PvpKillService.NoteHit(entity, buff.CasterHandle);
+					// Bleeding from someone else's debuff is being hit by them, so it holds the victim, and a player who
+					// cast it, on the in-combat regen rates.
+					if (buff.DotDelta < 0 && buff.CasterHandle != entity.Handle)
+					{
+						entity.LastCombatAt = now;
+						if (ClientForHandle(buff.CasterHandle) is { } caster)
+							_players[caster].LastCombatAt = now;
+						if (buff.CasterHandle >= EntityHandles.CharacterInstanceBase)
+							PvpKillService.NoteHit(entity, buff.CasterHandle);
+					}
 
 					var healthBefore = vitals.Health;
 					vitals.ApplyHealthDelta(buff.DotDelta);

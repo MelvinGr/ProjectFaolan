@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Faolan.Core.Enums;
 using Faolan.GameServer.Combat;
 using Xunit;
@@ -92,6 +93,31 @@ namespace Faolan.Tests
 
 			Assert.Equal((before + 3) * 100, inFlight.RawValue);
 			Assert.Equal((before - 4) * 100, landed.RawValue);
+		}
+
+		// The three-current block about another character follows the same rule: a spell landing on a player whose swing
+		// hit is still in flight must not count that swing early.
+		[Fact]
+		public void TheCurrentsBlockLeavesOutTheSwingStillInFlight()
+		{
+			var vitals = Vitals();
+			var before = vitals.Health;
+
+			vitals.ApplySwingHit(10, T0, HitFrame);
+
+			Assert.Equal(before * 100, vitals.ToCurrentsBlock(T0).Records.Single(r => r.StatId == CharacterStatId.HealthCurrent).RawValue);
+			Assert.Equal((before - 10) * 100, vitals.ToCurrentsBlock(T0.AddSeconds(1)).Records.Single(r => r.StatId == CharacterStatId.HealthCurrent).RawValue);
+		}
+
+		// Dead is dead whatever is still in flight, or a bleed's kill would state the health of a living player.
+		[Fact]
+		public void ADeathWhileASwingIsInFlightStatesZero()
+		{
+			var vitals = Vitals();
+			vitals.ApplySwingHit(10, T0, HitFrame);
+			vitals.ApplyHealthDelta(-100000);
+
+			Assert.Equal(0u, vitals.ToCurrentsBlock(T0).Records.Single(r => r.StatId == CharacterStatId.HealthCurrent).RawValue);
 		}
 
 		[Fact]
