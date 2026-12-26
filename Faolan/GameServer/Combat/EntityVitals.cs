@@ -168,10 +168,13 @@ namespace Faolan.GameServer.Combat
 				_pushedHealth -= Math.Min(_pushedHealth, lost);
 		}
 
-		// The health to state to the client now: the hits still in flight are left in, because the client will take them
-		// off itself.
+		// The health to state to a client now: the hits still in flight are left in, because every client that was sent the
+		// attack record will take them off itself. Dead is zero whatever is in flight.
 		private uint HealthOnClient(DateTimeOffset now)
 		{
+			if (IsDead)
+				return 0;
+
 			while (_swingsInFlight.TryPeek(out var landed) && landed.LandsAt <= now)
 				_swingsInFlight.Dequeue();
 
@@ -346,10 +349,10 @@ namespace Faolan.GameServer.Combat
 		///         for a player.
 		///     </para>
 		/// </summary>
-		public CharacterStatBlock ToCurrentsBlock()
+		public CharacterStatBlock ToCurrentsBlock(DateTimeOffset? now = null)
 		{
 			return new CharacterStatBlock()
-				.Set(CharacterStatId.HealthCurrent, Health)
+				.Set(CharacterStatId.HealthCurrent, HealthOnClient(now ?? DateTimeOffset.UtcNow))
 				.Set(CharacterStatId.StaminaCurrent, Stamina)
 				.Set(CharacterStatId.ManaCurrent, Mana);
 		}

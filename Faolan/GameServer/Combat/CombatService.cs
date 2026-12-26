@@ -994,7 +994,7 @@ namespace Faolan.GameServer.Combat
 				await SendShotRecord(client, BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedCompleteSeq,
 					targetHandle, damage * VitalsWireScale, direction, isCombo, isCombo ? (uint)Random.Shared.Next() : null));
 				await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Piercing);
-				await ApplyDamage(client, targetHandle, (int)damage, $"shot from 0x{instance:X8}", fatality: false);
+				await ApplyDamage(client, targetHandle, (int)damage, $"shot from 0x{instance:X8}", fatality: false, hitInAck: true);
 				if (onLanded != null)
 					await onLanded(targetHandle);
 			});
@@ -1502,7 +1502,7 @@ namespace Faolan.GameServer.Combat
 				return;
 			}
 
-			await ApplyPlayerDamage(client, victim, damage, cause, onDamaged);
+			await ApplyPlayerDamage(client, victim, damage, cause, onDamaged, hitInAck);
 		}
 
 		// The target as a live player in the attacker's own zone, or null when it is not one. Resolved through
@@ -1517,15 +1517,15 @@ namespace Faolan.GameServer.Combat
 		}
 
 		// Player-versus-player damage. The shape mirrors the NPC-hits-player path rather than the NPC-damage one,
-		// because the victim is a live session with a health bar of its own: they get the incoming floating number and
-		// their own vitals push, while the attacker gets the target's bar move (its outgoing number was already sent
-		// by the caller, like every other hit).
+		// because the victim is a live session with a health bar of its own: they get the incoming floating number, and
+		// after a hit no attack record carried, their own vitals push, while the attacker gets the target's bar move (its
+		// outgoing number was already sent by the caller, like every other hit).
 		//
 		// The death is not finished here on purpose. A dead player's release screen, buff strip and death penalty are
 		// the world tick's (TickPlayerDeaths), which fires off `vitals.IsDead` whatever emptied the bar - so a PvP kill
 		// takes exactly the same route as a mob kill, a fall or lava, and there is no second death sequence to keep in
 		// step. What is this path's own is the scoreboard: the career counters and the match's kill credit.
-		private async Task ApplyPlayerDamage(INetworkClient attackerClient, WorldEntity victim, int damage, string cause, Func<Task>? onDamaged)
+		internal async Task ApplyPlayerDamage(INetworkClient attackerClient, WorldEntity victim, int damage, string cause, Func<Task>? onDamaged, bool hitInAck)
 		{
 			var victimClient = victim.Client;
 			var victimCharacter = victimClient?.Session.Character;
@@ -1546,22 +1546,37 @@ namespace Faolan.GameServer.Combat
 			// wave-respawn mode iff the killer resolves to the local player, and a PvP death must release instantly
 			// like every other.
 			victim.LastAttackerHandle = attacker?.Handle ?? victim.LastAttackerHandle;
-			victim.LastCombatAt = DateTimeOffset.UtcNow;
+
+			// Both are in combat, whatever dealt the damage: an area effect or a pet reaches here with no swing or cast of
+			// the attacker's to say so.
+			var now = DateTimeOffset.UtcNow;
+			victim.LastCombatAt = now;
+			attacker?.LastCombatAt = now;
 			PvpKillService.NoteHit(victim, attackerClient.Session.Character.Id);
-			vitals.ApplyHealthDelta(-damage);
+
+			// An attack record reaches both players, and each client takes its damage off the victim's bar itself at the hit
+			// frame, which is when this runs. An absolute health beside it is lowered by the same hit again and the next one
+			// raises the bar back, which reads as the victim regenerating mid-fight (see EntityVitals.ApplySwingHit).
+			if (hitInAck)
+				vitals.ApplySwingHit(damage, now, TimeSpan.Zero);
+			else
+				vitals.ApplyHealthDelta(-damage);
 
 			if (onDamaged != null)
 				await onDamaged();
 
-			// The victim's screen: the incoming number floating on them, then their own health bar. The second is
+			// The victim's screen: the incoming number floating on them, then their own health bar when it is owed. That is
 			// exactly what IWorldOutbound.PushVitals does (a currents-only block addressed at their own handle) - it
 			// is spelled out here rather than reached through the listener because this service frames its own combat
 			// packets and does not hold that port.
 			await SendDamageNumber(victimClient, victim.Handle, attacker?.Handle ?? 0, (uint)Math.Max(0, damage), DamageSchool.Crushing);
-			await SendStatUpdate(victimClient, vitals.ToCurrentsBlock(), victim.Handle);
+			if (PinsHealthAfterHit(hitInAck) || vitals.IsDead)
+			{
+				await SendStatUpdate(victimClient, vitals.ToCurrentsBlock(now), victim.Handle);
 
-			// And the attacker's: the target's bar moving, the same push a hit on an NPC sends them.
-			await SendStatUpdate(attackerClient, vitals.ToCurrentsBlock(), victim.Handle);
+				// And the attacker's: the target's bar moving, the same push a hit on an NPC sends them.
+				await SendStatUpdate(attackerClient, vitals.ToCurrentsBlock(now), victim.Handle);
+			}
 
 			if (!vitals.IsDead)
 				return;
@@ -1666,7 +1681,7 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Whether a hit on an NPC is followed by a <c>StatUpdateIIR</c> pinning its health for the attacker. Not when
+		///     Whether a hit is followed by a <c>StatUpdateIIR</c> pinning the target's health. Not when
 		///     the swing ack already carried the hit, which the client applies itself, a killing one included - see
 		///     <c>hitInAck</c> on <see cref="ApplyNpcDamage" />.
 		/// </summary>
