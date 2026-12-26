@@ -257,6 +257,11 @@ absolute health beside it counts the hit twice and the next one raises the bar a
 about 1% of the hits in most of the level 1-35 barbarian captures. `EntityVitals.ApplySwingHit` keeps the hits still in
 flight, so any other push in the fight states the health the client should hold.
 
+A player's melee swing, unarmed hit or shot on another player follows the same rule: its attack record reaches both
+clients, so neither is sent an absolute health beside it unless it kills (`CombatService.ApplyPlayerDamage`). A spell, an
+area effect or a pet's hit has no such record and is still followed by one. Any of them, and each tick of another
+character's damage over time, starts the 5.0 s again for both players.
+
 ## The out-of-combat regen rates — attribute-driven, and confirmed against the captured deltas
 
 A `RegenIIR` delta is the per-second rate ×100, so the corpus states retail's rate for a known character to two
