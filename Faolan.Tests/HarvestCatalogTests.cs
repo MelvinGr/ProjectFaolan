@@ -117,6 +117,9 @@ namespace Faolan.Tests
 		// The discriminator here is structural instead: a destructible whose max-health trailer word is exactly
 		// NodeMaxHealth, in the node display category. That is the client's own definition of a harvest node, so a
 		// re-import that adds a node type fails here rather than shipping something inert.
+		//
+		// One breakable shares both by coincidence and is excluded by its display id: the Volatile Barrel (3114620) of
+		// map 1080, a prop with 1000 health and no resource.
 		[Fact]
 		public async Task EveryShippedResourceNode_IsInTheCatalog()
 		{
@@ -130,7 +133,8 @@ namespace Faolan.Tests
 
 			Assert.NotEmpty(shipped); // the gate must not go vacuous if the class word or the trailer layout moves
 
-			var uncovered = shipped.Where(id => !HarvestCatalog.Nodes.ContainsKey(id!.Value)).OrderBy(id => id).ToList();
+			const uint volatileBarrel = 3114620;
+			var uncovered = shipped.Where(id => id != volatileBarrel && !HarvestCatalog.Nodes.ContainsKey(id!.Value)).OrderBy(id => id).ToList();
 			Assert.True(uncovered.Count == 0,
 				"Shipped harvest nodes with no catalog entry (they would be inert): " + string.Join(", ", uncovered));
 		}
@@ -193,10 +197,10 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task TheKnownResourceIds_StillHaveNoItemRow()
 		{
-			// The contiguous LDB block, with the three we hold left out. Ordered by id so the run is visible.
+			// The contiguous LDB block, with the four we hold left out. Ordered by id so the run is visible.
 			var pinned = new (uint ItemId, string Resource)[]
 			{
-				(3927907, "Slate"), (3927908, "Marble"), (3927909, "Greenstone"), (3927911, "Elm"),
+				(3927907, "Slate"), (3927908, "Marble"), (3927909, "Greenstone"),
 				(3927912, "Ironwood"), (3927914, "Nickel"), (3927915, "Chromium"), (3927920, "Mithrite"),
 				(3927927, "Bismuth")
 			};
@@ -214,9 +218,9 @@ namespace Faolan.Tests
 			Assert.True(arrived.Count == 0,
 				"These resources now have an Items row - wire them into HarvestCatalog.Nodes instead of null: " + string.Join(", ", arrived));
 
-			// ...and the three that are wired must stay, so this pair of gates cannot both pass vacuously.
-			foreach (var itemId in new uint[] { 3927910, 3927913, 3927918 })
-				Assert.True(await db.Items.AnyAsync(i => i.Id == itemId, ct), $"resource item {itemId} (Birch / Lead / Pyrite) has gone from the DB");
+			// ...and the four that are wired must stay, so this pair of gates cannot both pass vacuously.
+			foreach (var itemId in new uint[] { 3927910, 3927911, 3927913, 3927918 })
+				Assert.True(await db.Items.AnyAsync(i => i.Id == itemId, ct), $"resource item {itemId} (Birch / Elm / Lead / Pyrite) has gone from the DB");
 		}
 	}
 }

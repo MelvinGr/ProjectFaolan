@@ -60,7 +60,9 @@ namespace Faolan.Tests
 		// `HarvestCatalog.NodeMaxHealth` a discriminator rather than a coincidence, and it is the claim that would fail
 		// first if word 1 were something per-instance.
 		//
-		// One name breaks it - two `Wagon`s in Tarantia Common District at 58,000 and 62,000 - and it is not an
+		// A name is constant within a map; the `Scorpion Nest` differs between maps 3035 and 3055, by the dungeon.
+		//
+		// One name breaks it within a map - two `Wagon`s in Tarantia Common District at 58,000 and 62,000 - and it is not an
 		// unexplained exception: their `DisplayId`s are 278481 and 278482, two different entries of LDB category
 		// 55000, and both read `Wagon` in every one of the seven shipped languages (German `Wagen`, French
 		// `Chariot`, Spanish `Carromato`, Russian `Повозка`, Polish `Wóz`, Korean `짐마차`).
@@ -87,12 +89,21 @@ namespace Faolan.Tests
 				.Where(x => x.Maxima.Count > 1)
 				.ToList();
 
-			Assert.Equal(["Wagon"], split.Select(x => x.Name));
-			Assert.Equal([58_000u, 62_000u], split[0].Maxima);
+			Assert.Equal(["Scorpion Nest", "Wagon"], split.Select(x => x.Name).Order(System.StringComparer.Ordinal));
+
+			// The Scorpion Nest is one identity placed in two dungeons at two strengths: one max per map.
+			var nests = split.Single(x => x.Name == "Scorpion Nest");
+			Assert.Equal([5_000_000u, 10_000_000u], nests.Maxima);
+			Assert.Single(nests.Rows.Select(r => r.DisplayId).Distinct());
+			Assert.All(nests.Rows.GroupBy(r => r.MapId),
+				g => Assert.Single(g.Select(r => Trailer(r)[WorldObjectGeometryColumns.HealthMaxWord]).Distinct()));
+
+			var wagons = split.Single(x => x.Name == "Wagon");
+			Assert.Equal([58_000u, 62_000u], wagons.Maxima);
 
 			// The explanation: as many distinct name ids as there are maxima, so the max is still one per identity.
-			Assert.Equal([278481u, 278482u], split[0].Rows.Select(r => r.DisplayId).Distinct().Order().ToList());
-			Assert.All(split[0].Rows.GroupBy(r => r.DisplayId),
+			Assert.Equal([278481u, 278482u], wagons.Rows.Select(r => r.DisplayId).Distinct().Order().ToList());
+			Assert.All(wagons.Rows.GroupBy(r => r.DisplayId),
 				g => Assert.Single(g.Select(r => Trailer(r)[WorldObjectGeometryColumns.HealthMaxWord]).Distinct()));
 		}
 

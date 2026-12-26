@@ -90,14 +90,14 @@ namespace Faolan.Core.Progression
 		///         Each null nevertheless names its item id, and that is not a guess: the client's own item-name LDB
 		///         (category 50200, plaintext) puts the whole family in one contiguous block - Slate 3927907, Marble
 		///         3927908, Greenstone 3927909, Birch 3927910, Elm 3927911, Ironwood 3927912, Lead 3927913, Nickel
-		///         3927914, Chromium 3927915, Pyrite 3927918, Mithrite 3927920, Bismuth 3927927. The three we already
+		///         3927914, Chromium 3927915, Pyrite 3927918, Mithrite 3927920, Bismuth 3927927. The four we already
 		///         hold sit inside that run, which is what corroborates it. Reproduce with
 		///         <c>--report ldb-search --report-arg 50200:Ironwood</c>.
 		///     </para>
 		///     <para>
 		///         The gap is not "the client does not ship them". Every id above is stated by the client's own LDB
 		///         (verified one by one with <c>--report ldb-search --report-arg 50200:&lt;name&gt;</c>), and every
-		///         one of the nine has an RDB item template at that id (type 1000020, ~140 B, local). It is
+		///         one of the eight still null has an RDB item template at that id (type 1000020, ~140 B, local). It is
 		///         encrypted, and the TEA key is the item's own <c>ProtoDecryptionKey</c>, which only ever arrives on
 		///         the wire. No capture holds these resources, so there is no key and the template stays opaque.
 		///     </para>
@@ -113,9 +113,9 @@ namespace Faolan.Core.Progression
 		///         key.
 		///     </para>
 		///     <para>
-		///         Sources checked and exhausted for these nine: the capture corpus (they are in none of it, which is
+		///         Sources checked and exhausted for these eight: the capture corpus (they are in none of it, which is
 		///         why the item importer's seven harvest sources produce nothing), and the <c>Archive/</c> p_items
-		///         dumps from the original Faolan project (not one of the nine appears in any of the three). The one
+		///         dumps from the original Faolan project (not one of the eight appears in any of the three). The one
 		///         live route left is <c>itemref://</c> chat links, which carry a key quad for items the capturing
 		///         character never held.
 		///     </para>
@@ -132,7 +132,7 @@ namespace Faolan.Core.Progression
 			// different capture. Included because it is structurally the same kind of row (Value 0, no description,
 			// hashed, name matches the node exactly), but it is the one entry whose id space does not corroborate it.
 			new(3935376, "Birch Tree", 3927910), // Birch   - wood_tier1
-			new(3935377, "Elm Tree", null), // Elm is item 3927911 - no row, see the id block below (wood_tier2)
+			new(3935377, "Elm Tree", 3927911), // Elm   - wood_tier2, same off-band id space as Birch
 			new(3935378, "Ironwood", null), // Ironwood is item 3927912 (wood_tier3)
 			// --- Stone (Stonecutting) -----------------------------------------------------------------------------
 			new(3237641, "Sandstone", 161207), // Sandstone - stone_tier1
