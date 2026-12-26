@@ -734,3 +734,9 @@ captured cost record starts from 72 % of the pool or more, so no capture shows a
 above; whether retail instead answers with a message, a partial answer or something else needs a capture of a press
 made with the pool at 33 % or less. The four unexplained presses are not this gate: the last stamina seen before
 each is well above 33 %.
+
+## What ends the Acheronian Warlord's Shatterfield
+
+[V0: what breaks a Shatterfield channel] The Warlord's channel (4819656) never runs its full time: of the 23 captured,
+seven broke after 3 s, ten after 6 s, three after 9 s and three after 12.5 s, and no record beside the abort says why. The
+server breaks each after one of those lengths at random ([`../subsystems/raids.md`](../subsystems/raids.md)).

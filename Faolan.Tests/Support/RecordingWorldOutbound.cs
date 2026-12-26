@@ -153,6 +153,14 @@ namespace Faolan.Tests.Support
 		/// <summary>The NPCs whose death a creature's spell caused, in order.</summary>
 		public List<uint> NpcDeaths { get; } = [];
 
+		public List<(uint Npc, uint Killer)> CreditedDeaths { get; } = [];
+
+		public Task CreditCreatureDeath(INetworkClient killer, WorldEntity npc, string cause)
+		{
+			CreditedDeaths.Add((npc.Handle, killer.Session.Character?.Id ?? 0));
+			return Task.CompletedTask;
+		}
+
 		public Task BroadcastNpcDeath(WorldEntity npc)
 		{
 			NpcDeaths.Add(npc.Handle);

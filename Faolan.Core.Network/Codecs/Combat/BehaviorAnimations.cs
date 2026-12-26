@@ -35,6 +35,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// <summary>An action called off before it completed: the cast bar closes without the effect landing.</summary>
 		public const ushort SeqAbort = 0x0007;
 
+		// The args flags word of a cast closed after it landed (NpcCastPhase.Closed).
+		private const uint ClosedCastFlags = 28;
+
 		/// <summary>The seq the trailing hold-assert uses (F2801); the leading hold-echo uses SeqBegin (F2793).</summary>
 		public const ushort SeqObjectHold = 0x000F;
 
@@ -841,12 +844,12 @@ namespace Faolan.Core.Network.Codecs.Combat
 		public static BehaviorControlCenterIIR NpcMagicAttack(uint caster, uint targetHandle, uint actionId, uint counter, uint spellBaseId, ushort activationCentiseconds, uint lead,
 			NpcCastPhase phase)
 		{
-			var complete = phase == NpcCastPhase.Complete;
+			var complete = phase is NpcCastPhase.Complete or NpcCastPhase.Closed;
 			var message = new CommandMessage
 			{
 				BccActionId = actionId,
 				CommandqueueServerId = counter,
-				Flags = actionId == SecondTrackCastAction ? 8u : 24u,
+				Flags = phase == NpcCastPhase.Closed ? ClosedCastFlags : actionId == SecondTrackCastAction ? 8u : 24u,
 				ExecutionStatus = 0,
 				Target = Target(EntityClass.Character, targetHandle)
 			};
@@ -859,7 +862,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 			var sequence = phase switch
 			{
 				NpcCastPhase.Complete => SeqComplete,
-				NpcCastPhase.Abort => SeqAbort,
+				NpcCastPhase.Abort or NpcCastPhase.Closed => SeqAbort,
 				_ => SeqBegin
 			};
 			return new BehaviorControlCenterIIR(caster, sequence, (uint)BehaviorId.MagicAttack, message.ToProtobuf(), tail.ToArray());
@@ -932,6 +935,12 @@ namespace Faolan.Core.Network.Codecs.Combat
 	{
 		Begin,
 		Complete,
-		Abort
+		Abort,
+
+		/// <summary>
+		///     The abort sequence on a cast that has already landed: the flags are 28 and the phase byte stays the
+		///     complete's. All four captured ends of a Hideout boss's own rite close this way.
+		/// </summary>
+		Closed
 	}
 }

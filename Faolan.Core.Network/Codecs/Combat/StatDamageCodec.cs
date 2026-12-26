@@ -246,6 +246,8 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// </summary>
 		private const uint KilledByCreature = 5;
 
+		private const uint KilledByItself = 10;
+
 		private const uint SpellweaveGaugeMagnitude = 80;
 
 		/// <summary>
@@ -299,6 +301,20 @@ namespace Faolan.Core.Network.Codecs.Combat
 		public static StatDamageIIR CreatureSpell(uint target, uint statValue, int delta, DamageSchool school, uint caster, uint spellBaseId, uint casterLevel)
 		{
 			return Combat(target, statValue, delta, school, caster, 1, spellBaseId) with { Magnitude = casterLevel, DeathReason = statValue == 0 ? KilledByCreature : 0 };
+		}
+
+		/// <summary>
+		///     A creature's own spell killing it: itself the caster, no health left, twice its maximum health taken as the
+		///     nearest 32-bit float, and 10 for the death reason.
+		/// </summary>
+		/// <param name="creature">The creature, target and caster both.</param>
+		/// <param name="maxHealth">Its maximum health in wire units.</param>
+		/// <param name="spellBaseId">The spell that kills it.</param>
+		/// <param name="level">Its level.</param>
+		/// <remarks>[V3: EpicDungeonTests.TheRitesDeath_GoesOutAsRetailSentIt]</remarks>
+		public static StatDamageIIR CreatureOwnDeath(uint creature, long maxHealth, uint spellBaseId, uint level)
+		{
+			return CreatureSpell(creature, 0, -(int)Math.Min((float)(maxHealth * 2), int.MaxValue - 127f), DamageSchool.Generic, creature, spellBaseId, level) with { DeathReason = KilledByItself };
 		}
 
 		/// <summary>

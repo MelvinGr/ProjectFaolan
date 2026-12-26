@@ -815,7 +815,7 @@ namespace Faolan.GameServer.World
 					fight.Advance(script, deltaSeconds, entity.BossSteps);
 					fight.AdvanceHealth(script, HealthPercent(entity), deltaSeconds, entity.BossSteps);
 
-					if (script.NextForm is { } form && !fight.FormChanged && HealthPercent(entity) <= form.BelowHealthPercent)
+					if (script.NextForm is { AfterSpellBaseId: null } form && !fight.FormChanged && HealthPercent(entity) <= form.BelowHealthPercent)
 					{
 						fight.FormChanged = true;
 						entity.BossSteps.Enqueue(new BossStep.NextForm());
@@ -1511,7 +1511,22 @@ namespace Faolan.GameServer.World
 						var reached = Math.Min(inFlight.Cast.CastSeconds - inFlight.SecondsToLand, inFlight.Cast.CastSeconds);
 						for (var drops = (int)(reached / channel.EverySeconds) - (int)(channelled / channel.EverySeconds); drops > 0; drops--)
 							foreach (var spot in SummonSpots(z, e, aimedAt, inFlight.Cast, channel))
-								QueueBossStep(e, new BossStep.Summon(channel, spot));
+								QueueBossStep(e, new BossStep.Summon(channel, spot, channel.FromBegin ? reached : 0));
+					}
+
+					// Every tick the channel passes a whole interval lands one pulse on the players round the caster; an interval that ends
+					// with the cast lands none [V2: Blood Draw drains at 2.5 and 5.0 s of its 7.5].
+					if (inFlight.Cast.ChannelPulse is { IntervalSeconds: > 0 and var every })
+					{
+						var reached = Math.Min(inFlight.Cast.CastSeconds - inFlight.SecondsToLand, inFlight.Cast.CastSeconds - 0.001);
+						for (var pulses = (int)(reached / every) - (int)(channelled / every); pulses > 0; pulses--)
+							effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcChannelPulse));
+					}
+
+					if (inFlight.SecondsToLand > 0 && inFlight.BreaksAfter <= inFlight.Cast.CastSeconds - inFlight.SecondsToLand)
+					{
+						AbortCast(z, e);
+						return true;
 					}
 
 					if (inFlight.SecondsToLand > 0)
@@ -1526,9 +1541,16 @@ namespace Faolan.GameServer.World
 						e.Execution = new PendingExecution(aimedAt.Handle, finisher);
 					if (kit.SpentAfterCasts && kit.Casts.All(c => c.MaxCasts <= e.CastsMade.GetValueOrDefault(c)))
 						e.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(SpentDespawnSeconds);
-					if (inFlight.Cast.Summon is { EverySeconds: <= 0 } summon)
-						foreach (var spot in SummonSpots(z, e, aimedAt, inFlight.Cast, summon))
-							QueueBossStep(e, new BossStep.Summon(summon, spot));
+					foreach (var summon in new[] { inFlight.Cast.Summon, inFlight.Cast.AlsoSummon })
+						if (summon is { EverySeconds: <= 0, FromBegin: false })
+							foreach (var spot in SummonSpots(z, e, aimedAt, inFlight.Cast, summon))
+								QueueBossStep(e, new BossStep.Summon(summon, spot));
+					if (kit.Script?.NextForm is { AfterSpellBaseId: { } last } && last == inFlight.Cast.SpellBaseId && e.BossFight is { FormChanged: false } changing)
+					{
+						changing.FormChanged = true;
+						QueueBossStep(e, new BossStep.NextForm());
+					}
+
 					return true;
 				}
 
@@ -1548,7 +1570,9 @@ namespace Faolan.GameServer.World
 				foreach (var cast in kit.CastsIn(e.KitPhase))
 				{
 					var cooldown = e.CastCooldowns.GetValueOrDefault(cast);
-					if (cooldown > 0 || targetDistance > CastReach(cast) || cooldown >= overdue || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast)
+					var waits = kit.KeepsClock && next is { IsFiller: false } && cast.IsFiller;
+					var jumps = kit.KeepsClock && next is { IsFiller: true } && !cast.IsFiller;
+					if (cooldown > 0 || targetDistance > CastReach(cast) || waits || (cooldown >= overdue && !jumps) || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast)
 					    || cast.HealthGate(e.CastsMade.GetValueOrDefault(cast)) < HealthPercent(e))
 						continue;
 
@@ -1563,10 +1587,10 @@ namespace Faolan.GameServer.World
 				var made = e.CastsMade.GetValueOrDefault(next);
 				var action = next.ActionFor(made, made == 0 ? 0 : next.CooldownAfter(made) - overdue);
 				e.CastsMade[next] = made + 1;
-				e.CastCooldowns[next] = next.CooldownAfter(e.CastsMade[next]);
+				e.CastCooldowns[next] = next.CooldownAfter(e.CastsMade[next]) + (kit.KeepsClock && next.IntervalSeconds != null ? Math.Max(overdue, -kit.LongestFillerSeconds) : 0);
 				e.CastGapRemaining = kit.CastGapSeconds;
 				foreach (var follower in kit.CastsIn(e.KitPhase))
-					if (follower.After.FirstOrDefault(a => a.SpellBaseId == next.SpellBaseId && e.CastsMade[next] % a.Every == 0) is { } after)
+					if (follower.After.FirstOrDefault(a => a.SpellBaseId == next.SpellBaseId && e.CastsMade[next] >= a.From && e.CastsMade[next] % a.Every == 0) is { } after)
 						e.CastCooldowns[follower] = after.Seconds;
 
 				if (next.EachPlayer)
@@ -1581,8 +1605,14 @@ namespace Faolan.GameServer.World
 				}
 
 				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, action == next.ActionId ? next : next with { ActionId = action })
-					{ SecondsToLand = next.CastSeconds };
+				{
+					SecondsToLand = next.CastSeconds,
+					BreaksAfter = next.BreaksAfterSeconds.Count > 0 ? next.BreaksAfterSeconds[Random.Shared.Next(next.BreaksAfterSeconds.Count)] : null
+				};
 				effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcCastAttackBegin, target));
+				if (next.Summon is { FromBegin: true } opening)
+					foreach (var spot in SummonSpots(z, e, target, next, opening))
+						QueueBossStep(e, new BossStep.Summon(opening, spot));
 				return true;
 			}
 
@@ -1645,6 +1675,8 @@ namespace Faolan.GameServer.World
 					case CastSummonPlace.Spots when summon.Spots.Count > 0:
 						var first = (caster.CastsMade.GetValueOrDefault(cast) - 1) * summon.Count;
 						return Enumerable.Range(first, summon.Count).Select(i => summon.Spots[i % summon.Spots.Count]).ToList();
+					case CastSummonPlace.NearestSpots:
+						return summon.Spots.OrderBy(s => HorizontalDistance(s, caster.Position)).Take(summon.Count).ToList();
 					default:
 						return [caster.Position];
 				}

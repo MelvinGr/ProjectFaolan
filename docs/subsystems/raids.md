@@ -310,10 +310,10 @@ Abomination's Ground Slam and Pulverize V, which lead with 0. None of these boss
 | Custodian of Yoth (21088) | Censure Outsider |
 | Supernal Custodian of Yoth (21167) | Censure Outsider, Conjure Yoth-Gate, Assemble Support, Reunion |
 | Forsaken and Forlorn Children of Yig (21090, 21091) | Chide |
-| Medjian the Unholy (12127) | Abyssal Frost Bolt back to back, Frost Void (on its target), Forgotten Soul, Soul Binder |
+| Medjian the Unholy (12127) | Abyssal Frost Bolt back to back, Frost Void (on its target), Forgotten Soul, Soul Binder, his rite |
 | Vral the Wrathful (12126) | Ritualist's Shield, Bleeding Wounds, Invocation, Reign in Blood, Bloody Tongue |
-| Jathred the Life-Drinker (12128) | Drain the Blood, Essence of the Life-Drinker, Mark of the Life-Drinker |
-| Sethik Bloodblade (10230) | Incapacitate Foe, Capture, Blood Ward, Blood for the Blood God |
+| Jathred the Life-Drinker (12128) | Drain the Blood, Essence of the Life-Drinker, Mark of the Life-Drinker, his rite |
+| Sethik Bloodblade (10230) | Incapacitate Foe, Capture, Blood Ward, his rite |
 
 **A channelled summon.** Jarl-Kosh's 15.5 s Corruptive Blitz raises a lotus copy of him (21284) where each of six
 players stands every 2.5 s of its channel, six sets in all, and none when it lands. `CastSummon.EverySeconds` carries
@@ -330,11 +330,58 @@ Not scripted:
 - The Serpent Pillars.
 - Medjian's Forgotten Soul creature.
 - Vral's Blood pools and Ritual Flames, which name no health record.
-- Jathred's Sanguinary Revival and Blood for the Blood God, and Medjian's, which came at different times in the two
-  fights.
+- Jathred's Sanguinary Revival, which came at different times in the two fights captured, and a rite for Vral, whom no
+  normal-mode capture shows beginning one.
 - The Powder Kegs the Hell Walker Saboteurs set.
 
-Every captured Blood for the Blood God was interrupted, so what it does on landing is not on the wire.
+**The rite.** Each Hideout boss begins his own Blood for the Blood God (4826764, 4928082, 4832563, 4932903) at a tenth
+of his health: a 20 s channel that pulses 4826767 on everyone within 30 every 3 s. The five captured in normal mode
+were cut short by the kill; the four in the epic Hideout ran whole, and landing kills the caster with 4928943, whose
+health record names him as his own killer with death reason 10. [V3: EpicDungeonTests.TheRitesDeath_GoesOutAsRetailSentIt]
+
+## Dungeon bosses: the epic Hideout, the epic Scorpion Cave and the Halls of Eternal Frost
+
+`EpicDungeonKits` scripts the epic Caravan Raider's Hideout (3043), the epic Scorpion Cave (3055) and the Halls of
+Eternal Frost (1081) the same way, and `NamedBossKits` the named bosses of open zones and small dungeons. Each cast's
+begin and complete is held to retail's bytes. [V3: RaidEncounterCaptureTests.EveryCast_GoesOutAsRetailSentIt]
+
+| boss | casts kept |
+| --- | --- |
+| Sethik Bloodblade (21285) | Incapacitate Foe, Capture, Blood Ward, 4994522, his rite |
+| Medjian the Unholy (21286) | Frost Void, Forgotten Soul, two Soul Binders (each brings a Forgotten Soul, 21298), Abyssal Frost Bolt back to back, his rite |
+| Jathred the Life-Drinker (21287) | Drain the Blood; from 33.9% health the Essence, Mark and Purge in its place, Hell Walkers four times, his rite |
+| Vral the Wrathful (21288) | Ritualist's Shield, Bleeding Wounds, Invocation, Reign in Blood at 74.5, 49.6 and 24.8%, his rite |
+| the Demigod of Acheron (20524) | Withering, Rain, both Wails, Tail Lash, Hell Barbs back to back; from 50% another Tail Lash, Seasons of the Abyss and three waves of six Bloodletters (21539) |
+| the Scorpion Archer Prince (21532) | Flailing Slash, Rancid Volley, Berserker Toxin, Bow Shot back to back |
+| the Scorpion Zealot (21533) | Abominable Evolution, Brood Call, Sting of Set back to back; at 49.2% the Evolution whose landing makes him the Abomination |
+| the Scorpion Abomination (21534) | Brood Call, Scorpion's Sting, Dread Claw |
+| Constantius (21535) | Deathly Resilience, Touch of the Grave twice, 4843972, 566504, 566500, 4843998 |
+| The Shah (21523), the Tyrant (21526) | Relentless Venom, Giant Claw Crush, Fend, Fade back to back; Giant Claw Crush |
+| the Soul and Spirits of Un Nefer (21152 to 21154) | Raiseth the Dead, Soul Bind; Awakening, Raiseth the Dead, Unholy Lightning back to back |
+| the Acheronian Warlord (21157) | Gift of Acheron once, Shatterfield and its channel, 4819661, 4819646 |
+
+**What these needed of the engine.** A channel can pulse (`ChannelPulse`; a pulse due as the cast lands is not sent),
+break off part way (`BreaksAfterSeconds`), kill its caster (`EndsWith`) or bring its creatures in from its begin
+(`CastSummon.FromBegin`). A form can change as a named cast lands (`BossNextForm.AfterSpellBaseId`). A caster with a
+filler keeps its rounds to the clock (`CreatureKit.KeepsClock`): the captures show one whole filler before each timed
+cast and no slip from round to round.
+
+**Named bosses** (`NamedBossKits`): Nadjen the Defiler, Sofie Many Encounters, Gvael the Trespasser, the Vanir Shaman
+(587), Audun Nightstalker, 9660, 9658, 12336, Saddur (9500), the Bat Demon, the Red Hand High Priest, the Prime
+Apostle of Set and Hong Gildong.
+
+Not scripted, because the captures do not settle it:
+
+- **casts always broken off**: Jathred's Sanguinary Revival, the Archer Prince's Will of Selket, Constantius's
+  Constantine Renewal, the Demigod's Abyssal Revival;
+- **casts at no steady time**: Vral's Bloody Tongue and Mark of Pain, the High Priest's Righteousness, the Vessels'
+  Evolve, and the health Vral wins back during Reign in Blood;
+- **casts seen once or twice**: Sethik's 4994523, the Tyrant's Fend;
+- **damage** of area casts that hit in too few of their captures: Seasons of the Abyss, 566500 and 4819661 deal none
+  here, and nor do the copies Nadjen's Skeletal Shards bring (22371), of which 4 in 80 were seen to hurt anyone. The
+  Vanir Shaman's bolts and 9660's Shockblast were all absorbed, so they deal what their level gives;
+- **what breaks a Shatterfield channel** [V0: what breaks a Shatterfield channel]: the 23 captured ran 3 to 12.5 s, and each
+  breaks here after one of those lengths, drawn at random.
 
 ## Raid bosses: the remaining raids
 
@@ -688,7 +735,8 @@ item rows are stubs with no name or quality, and the relic has none, so the boxe
 ## Gates
 
 `RaidBossTests` pins the bosses' line record, waves, openers, wipe, death spawn and area targeting.
-`RaidEncounterCaptureTests` holds the remaining raids to their captured records.
+`RaidEncounterCaptureTests` holds the remaining raids, the epic dungeons and the named bosses to their captured records,
+and `EpicDungeonTests` what their channels, summons and changes of form do.
 `RaidCodecTests` pins each raid body against the captured team bytes it is made of, plus round-trips for `cMatch`
 and the three c2s shapes with no team twin. `RaidServiceTests` pins the state machine — including that a real
 raid's `cMatch` round-trips through its own codec, which is what would catch a list frame or a field width going

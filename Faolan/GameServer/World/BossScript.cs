@@ -108,7 +108,11 @@ namespace Faolan.GameServer.World
 	/// <param name="Position">Where it appears.</param>
 	/// <param name="Rotation">How it stands.</param>
 	/// <param name="BelowHealthPercent">The highest health the captured fights show the first form leaving at.</param>
-	public sealed record BossNextForm(uint TemplateId, Vector3 Position, Quaternion Rotation, double BelowHealthPercent);
+	public sealed record BossNextForm(uint TemplateId, Vector3 Position, Quaternion Rotation, double BelowHealthPercent)
+	{
+		/// <summary>The cast of the first form whose landing is the change, or null for one that comes with the health alone.</summary>
+		public uint? AfterSpellBaseId { get; init; }
+	}
 
 	/// <summary>
 	///     A zone's death spawns that are still waiting out their delay (<see cref="BossDeathSpawn.DelaySeconds" />).
@@ -259,7 +263,7 @@ namespace Faolan.GameServer.World
 		public sealed record Reset : BossStep;
 
 		/// <summary>A landed cast leaves a creature (<see cref="CreatureCastAttack.Summon" />) at <paramref name="Position" />.</summary>
-		public sealed record Summon(CastSummon What, Vector3 Position) : BossStep;
+		public sealed record Summon(CastSummon What, Vector3 Position, double SinceBegin = 0) : BossStep;
 
 		/// <summary>The boss is low enough for its next form (<see cref="BossScript.NextForm" />) to take over.</summary>
 		public sealed record NextForm : BossStep;

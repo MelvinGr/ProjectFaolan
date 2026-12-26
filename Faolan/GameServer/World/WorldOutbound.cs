@@ -535,6 +535,11 @@ namespace Faolan.GameServer.World
 			return _broadcaster.SpawnDueDeathSpawn(zone, spawn, boss);
 		}
 
+		public Task CreditCreatureDeath(INetworkClient killer, WorldEntity npc, string cause)
+		{
+			return _combat.CreditCreatureDeath(killer, npc, cause);
+		}
+
 		public Task BroadcastNpcDeath(WorldEntity npc)
 		{
 			return _npcs.BroadcastNpcDeath(npc);

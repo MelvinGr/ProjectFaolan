@@ -1514,6 +1514,9 @@ namespace Faolan.GameServer.World
 	{
 		/// <summary>World-tick seconds until the complete goes out and the damage lands.</summary>
 		public double SecondsToLand { get; set; }
+
+		/// <summary>How far into the cast it breaks off (<see cref="CreatureCastAttack.BreaksAfterSeconds" />), or null for one that runs to its end.</summary>
+		public double? BreaksAfter { get; init; }
 	}
 
 	/// <summary>
