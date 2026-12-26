@@ -105,6 +105,12 @@ namespace Faolan.GameServer.World
 		Task BroadcastNpcDeath(WorldEntity npc);
 
 		/// <summary>
+		///     A creature already at no health, that its own spell killed, dies as <paramref name="killer" />'s kill: the
+		///     death records, the experience, the kill goals and the loot.
+		/// </summary>
+		Task CreditCreatureDeath(INetworkClient killer, WorldEntity npc, string cause);
+
+		/// <summary>
 		///     Broadcast an NPC's tick step - its MoveTask transform - to the players who can see it, whether it is
 		///     chasing a target or returning home.
 		/// </summary>

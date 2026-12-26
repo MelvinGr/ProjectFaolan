@@ -328,6 +328,30 @@ namespace Faolan.GameServer.World
 
 			foreach (var victim in Victims(npc, target, nearby, cast).ToList())
 				await LandCastHit(npc, victim, cast, nearby);
+
+			if (cast.EndsWith is { } end)
+				await EndByOwnCast(npc, target, end, nearby);
+		}
+
+		// The cast a rite's landing kills its caster with, in retail's order: its begin and complete, the health record
+		// that empties the caster, its abort, then the death. The kill is credited to the player the creature was
+		// fighting, or to the nearest one when it was fighting a pet; with no player there nobody is credited.
+		private async Task EndByOwnCast(WorldEntity npc, WorldEntity target, CreatureCastAttack end, IReadOnlyList<WorldEntity> nearby)
+		{
+			var cast = new PendingCast(npc.Handle, ++npc.AttackSwingCounter, end);
+			await SendCastPhase(npc, target, nearby, cast, NpcCastPhase.Begin);
+			await SendCastPhase(npc, target, nearby, cast, NpcCastPhase.Complete);
+
+			var record = StatDamageCodec.Build(StatDamages.CreatureOwnDeath(npc.Handle, npc.Vitals?.MaxHealth * 100L ?? 0, end.SpellBaseId, npc.Level));
+			await SendToViewers(npc, nearby, record);
+			await SendCastPhase(npc, target, nearby, cast, NpcCastPhase.Closed);
+
+			npc.Vitals?.ApplyHealthDelta(-(int)npc.Vitals.Health);
+			var credited = target.Client ?? nearby.Where(p => p.Client != null).MinBy(p => WorldState.HorizontalDistance(p.Position, npc.Position))?.Client;
+			if (credited != null)
+				await _output.CreditCreatureDeath(credited, npc, "its own rite");
+			else
+				await KillCreature(npc, npc, nearby);
 		}
 
 		/// <summary>
@@ -526,7 +550,25 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public async Task PulseAura(WorldEntity npc, IReadOnlyList<WorldEntity> nearby)
 		{
-			if (npc.Kit?.Aura is not { } aura || npc.IsDead)
+			if (npc.Kit?.Aura is { } aura)
+				await Pulse(npc, aura, nearby);
+		}
+
+		/// <summary>One pulse of the cast a creature is channelling (<see cref="CreatureCastAttack.ChannelPulse" />).</summary>
+		public async Task PulseChannel(WorldEntity npc, IReadOnlyList<WorldEntity> nearby)
+		{
+			if ((npc.CastInFlight ?? npc.CastResolved) is not { Cast.ChannelPulse: { } pulse } channel || npc.IsDead)
+				return;
+
+			if (pulse.Area > 0)
+				await Pulse(npc, pulse, nearby);
+			else if (nearby.FirstOrDefault(p => p.Handle == channel.TargetHandle) is { Vitals: not { IsDead: true } } target)
+				await LandCastHit(npc, target, pulse, nearby);
+		}
+
+		private async Task Pulse(WorldEntity npc, CreatureCastAttack aura, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.IsDead)
 				return;
 
 			var victims = nearby.Where(p => p.IsPlayer && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, npc.Position) <= aura.Area)

@@ -1737,6 +1737,12 @@ namespace Faolan.GameServer.Combat
 			return [killer, .. nearby.Where(p => p.Client != null && p.Client != killer && team.Contains(p.Handle)).Select(p => p.Client!)];
 		}
 
+		/// <summary>A creature its own spell killed, as <paramref name="killer" />'s kill; see <see cref="IWorldOutbound.CreditCreatureDeath" />.</summary>
+		public Task CreditCreatureDeath(INetworkClient killer, WorldEntity npc, string cause)
+		{
+			return OnNpcKilled(killer, npc.Handle, npc, cause);
+		}
+
 		// An NPC was killed by `killer`: a model NPC is marked dead (starting its respawn timer), despawned for nearby
 		// players (the tick respawns it), and awards the killer XP. A non-model NPC (no world entity) is just dropped
 		// from the session store.

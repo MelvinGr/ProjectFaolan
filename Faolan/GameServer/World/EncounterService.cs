@@ -432,7 +432,7 @@ namespace Faolan.GameServer.World
 			// A cast's summon needs no script: any creature whose kit has the cast leaves it.
 			if (step is BossStep.Summon summon)
 			{
-				await SpawnCastSummon(boss, summon.What, summon.Position);
+				await SpawnCastSummon(boss, summon.What, summon.Position, summon.SinceBegin);
 				return;
 			}
 
@@ -585,7 +585,7 @@ namespace Faolan.GameServer.World
 		///     the way its caster faces, and gone when its lifetime is up. It counts among the caster's adds, so a wipe
 		///     takes it away too.
 		/// </summary>
-		private async Task SpawnCastSummon(WorldEntity caster, CastSummon summon, Vector3 spot)
+		private async Task SpawnCastSummon(WorldEntity caster, CastSummon summon, Vector3 spot, double sinceBegin)
 		{
 			if (caster.IsDead)
 				return;
@@ -601,7 +601,7 @@ namespace Faolan.GameServer.World
 			var y = _sim.Terrain?.StandingHeight(zone.MapId, spot.X, spot.Z, spot.Y, MinionGroundTolerance) ?? spot.Y;
 			var helper = await BuildHostileFromType(zone, type, health, level, spot with { Y = y }, caster.Rotation);
 			helper.WaveOf = caster.Handle;
-			helper.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(summon.LifetimeSeconds);
+			helper.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(summon.LifetimeSeconds - sinceBegin);
 			if (summon.Kit is { } kit)
 				helper.Kit = kit;
 			helper.AuraCooldown = helper.Kit?.Aura?.FirstSeconds ?? 0;

@@ -128,6 +128,9 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public bool EachPlayer { get; init; }
 
+		/// <summary>A cast with no interval, trigger, limit or health of its own: the one a caster fills its gaps with.</summary>
+		public bool IsFiller => this is { IntervalSeconds: null, After.Count: 0, MaxCasts: null, BelowHealthPercent: null, HealthSteps.Count: 0 };
+
 		/// <summary>The cooldown the cast starts a fight, or a later cast set, on.</summary>
 		public double OpeningCooldown => After.Count > 0 && FirstSeconds <= 0 ? double.PositiveInfinity : FirstSeconds;
 
@@ -159,8 +162,30 @@ namespace Faolan.GameServer.World
 		/// <summary>The creature the cast leaves behind when it lands, or null.</summary>
 		public CastSummon? Summon { get; init; }
 
+		/// <summary>What the cast leaves as it lands besides <see cref="Summon" />, for one that calls two types at once.</summary>
+		public CastSummon? AlsoSummon { get; init; }
+
 		/// <summary>The melee finisher the cast marks its target for, or null for a cast that is its own hit.</summary>
 		public CastExecution? Execution { get; init; }
+
+		/// <summary>
+		///     What lands on every living player round the caster while this cast is channelled, with no cast of its own: the
+		///     health record of <see cref="HitSpellId" /> each <see cref="IntervalSeconds" />, within <see cref="Area" />,
+		///     counted from the begin; with no area it lands on the cast's target alone. Null for a cast that does nothing until it lands.
+		/// </summary>
+		public CreatureCastAttack? ChannelPulse { get; init; }
+
+		/// <summary>
+		///     The instant cast on itself a landed cast ends its caster's life with, or null: the rite the Caravan
+		///     Raider's Hideout bosses give themselves up to. The kill is the player's it was fighting.
+		/// </summary>
+		public CreatureCastAttack? EndsWith { get; init; }
+
+		/// <summary>
+		///     How long the captured channels ran before they broke, for a channel that seldom runs its whole length: each
+		///     cast is called off after one of these, drawn at random. Empty for a cast that runs to its end.
+		/// </summary>
+		public IReadOnlyList<double> BreaksAfterSeconds { get; init; } = [];
 
 		/// <summary>The cooldown the cast goes on after its <paramref name="made" />-th begin.</summary>
 		public double CooldownAfter(int made)
@@ -179,7 +204,11 @@ namespace Faolan.GameServer.World
 	/// <param name="SpellBaseId">The spell whose begin sets it going.</param>
 	/// <param name="Seconds">From that begin to this cast's.</param>
 	/// <param name="Every">Only every this many begins of it do: 1 for each one.</param>
-	public sealed record CastAfter(uint SpellBaseId, double Seconds, int Every = 1);
+	public sealed record CastAfter(uint SpellBaseId, double Seconds, int Every = 1)
+	{
+		/// <summary>The begin of the spell that is the first to count: 2 for a cast an opener does not bring on.</summary>
+		public int From { get; init; } = 1;
+	}
 
 	/// <summary>
 	///     The minions a creature calls up the first time it engages a player.
@@ -210,6 +239,18 @@ namespace Faolan.GameServer.World
 		///     longest cast's range: one that walks up to its target to cast. Null for one that keeps its distance.
 		/// </summary>
 		public float? HoldRange { get; init; }
+
+		/// <summary>
+		///     A timed cast that waited for a filler to land is due again a whole interval after it was due, not after it
+		///     began, so its rounds do not slip, and it goes before a filler whenever both are ready. [V2: the Demigod of Acheron's rounds hold 31.5 s with a Hell Barbs before
+		///     every timed cast.]
+		/// </summary>
+		public bool KeepsClock { get; init; }
+
+		/// <summary>The cast time of its longest <see cref="CreatureCastAttack.IsFiller">filler</see>.</summary>
+		public double LongestFillerSeconds => Casts.Concat(Phases.SelectMany(p => p.Casts))
+			.Where(c => c.IsFiller)
+			.Select(c => c.CastSeconds).DefaultIfEmpty(0).Max();
 
 		/// <summary>What it does while it waits for a fight, or null for a creature that only stands or wanders.</summary>
 		public IdleRoutine? Idle { get; init; }
@@ -270,7 +311,10 @@ namespace Faolan.GameServer.World
 		Players,
 
 		/// <summary>At the summon's spots in turn, one cast to the next.</summary>
-		Spots
+		Spots,
+
+		/// <summary>At the <see cref="CastSummon.Count" /> of the summon's spots nearest the caster.</summary>
+		NearestSpots
 	}
 
 	/// <summary>
@@ -328,6 +372,12 @@ namespace Faolan.GameServer.World
 		///     rather than one set when it lands; 0 for a cast that leaves its set on landing.
 		/// </summary>
 		public double EverySeconds { get; init; }
+
+		/// <summary>
+		///     The first set comes with the cast's begin rather than an interval into it or on its landing, and every set
+		///     of one cast leaves together, the lifetime after that begin.
+		/// </summary>
+		public bool FromBegin { get; init; }
 	}
 
 	/// <summary>
@@ -1562,11 +1612,18 @@ namespace Faolan.GameServer.World
 			{ OnSelf = true, Damage = 0, FirstSeconds = 15.5, MaxCasts = 1 };
 
 		/// <summary>
-		///     Sethik's Blood for the Blood God (4826764: cast 20 s, AreaRadius 30), on himself, once, 34.6 s in. Both
-		///     captured casts were interrupted, so what it does on landing is not on the wire.
+		///     Sethik's Blood for the Blood God (4826764: cast 20 s, AreaRadius 30), on himself, once he is down to 10% of
+		///     his health. All five rites captured in normal mode began at 1.2 to 8.7% and were cut short by the kill; the
+		///     four epic ones, the same spells, began at 8.1 to 9.8% and ran whole. It pulses a median 489 unholy, and its
+		///     landing kills him (<see cref="EpicDungeonKits.RitesDeath" />).
 		/// </summary>
-		public static readonly CreatureCastAttack BloodForTheBloodGod = new(HumanoidCastAction, 4826764, 0f, 2000, 0)
-			{ OnSelf = true, Damage = 0, FirstSeconds = 34.6, MaxCasts = 1 };
+		public static readonly CreatureCastAttack BloodForTheBloodGod = EpicDungeonKits.EpicSethikRite with { ChannelPulse = EpicDungeonKits.RitePulse(489) };
+
+		/// <summary>Medjian's own Blood for the Blood God (4928082), the same rite.</summary>
+		public static readonly CreatureCastAttack MedjiansRite = EpicDungeonKits.EpicMedjianRite with { ChannelPulse = EpicDungeonKits.RitePulse(489) };
+
+		/// <summary>Jathred's own Blood for the Blood God (4832563), the same rite.</summary>
+		public static readonly CreatureCastAttack JathredsRite = EpicDungeonKits.EpicJathredRite with { ChannelPulse = EpicDungeonKits.RitePulse(489) };
 
 		/// <summary>
 		///     Jarl-Kosh the Lotus-Haunted (21086), a caster that never swings. Catalyze is left out: see
@@ -1607,16 +1664,16 @@ namespace Faolan.GameServer.World
 		};
 
 		/// <summary>Medjian the Unholy (12127): Frost Bolts back to back, between which he seldom swings.</summary>
-		private static readonly CreatureKit Medjian = new(false, false, 0, [FrostVoid, ForgottenSoul, SoulBinder, AbyssalFrostBolt]);
+		private static readonly CreatureKit Medjian = new(false, false, 0, [FrostVoid, ForgottenSoul, SoulBinder, MedjiansRite, AbyssalFrostBolt]);
 
 		/// <summary>Vral the Wrathful (12126): melee and five casts.</summary>
 		private static readonly CreatureKit Vral = new(false, false, 0, [RitualistsShield, VralBleedingWounds, Invocation, ReignInBlood, BloodyTongue]);
 
 		/// <summary>
-		///     Jathred the Life-Drinker (12128): melee and three casts. His Sanguinary Revival and Blood for the Blood God
-		///     came at different times in the two fights captured, so they are left out.
+		///     Jathred the Life-Drinker (12128): melee, three casts and his rite. His Sanguinary Revival came at a different
+		///     time in each of the two fights captured, so it is left out.
 		/// </summary>
-		private static readonly CreatureKit Jathred = new(false, false, 0, [DrainTheBlood, EssenceOfTheLifeDrinker, MarkOfTheLifeDrinker]);
+		private static readonly CreatureKit Jathred = new(false, false, 0, [DrainTheBlood, EssenceOfTheLifeDrinker, MarkOfTheLifeDrinker, JathredsRite]);
 
 		/// <summary>Sethik Bloodblade (10230): melee and four casts.</summary>
 		private static readonly CreatureKit Sethik = new(false, false, 0, [IncapacitateFoe, Capture, BloodWard, BloodForTheBloodGod]);
@@ -1632,7 +1689,7 @@ namespace Faolan.GameServer.World
 			PoisonousHelicoid, PoisonousBarrageOpener, PoisonousBarrage, CorruptiveBlitz, ConsumeLotusPowder, GroundSlam, CaveIn, ViolentSwipe, SeeingRed,
 			PulverizeV, CensureOutsider, SupernalCensureOutsider, ConjureYothGate, AssembleSupport, Reunion, Chide, ForlornChide, AbyssalFrostBolt, FrostVoid,
 			ForgottenSoul, SoulBinder, RitualistsShield, VralBleedingWounds, Invocation, ReignInBlood, BloodyTongue, DrainTheBlood, MarkOfTheLifeDrinker,
-			EssenceOfTheLifeDrinker, IncapacitateFoe, Capture, BloodWard, BloodForTheBloodGod,
+			EssenceOfTheLifeDrinker, IncapacitateFoe, Capture, BloodWard, BloodForTheBloodGod, MedjiansRite, JathredsRite,
 			AvatarAttack, AvatarSmite, AbjectDarkness, Eradicate, Primacy, Undertow, SpinesOfSet, ResplendentBeam, AvatarLaterAttack,
 			LaterUndertow, LaterPrimacy, LaterSpinesOfSet, AvatarFinalAttack,
 			AvatarFinalSmite, FinalPrimacy, FinalSpinesOfSet, Rapture, AbjectDarknessBurst, BaptismByFire, HorrorOfYig, Castigate, Censure,
@@ -1643,11 +1700,11 @@ namespace Faolan.GameServer.World
 			ConsumingMadness, ConsumingChaos, ShadowStrikes, AcidOrbBurst, FlameOrbBurst, ChaosOrbBurst,
 			ExecutionersMark, ExecutionersMask, ExecutionerLightningStorm, StormIndestructible, StormLightning,
 			.. CryptAndLairKits.Casts, .. BlackRingCitadelKits.Casts, .. StrongholdKits.Casts, .. JadeCitadelKits.Casts,
-			.. FirstSealKits.Casts, .. IronTowerAndOutdoorKits.Casts
+			.. FirstSealKits.Casts, .. IronTowerAndOutdoorKits.Casts, .. EpicDungeonKits.Casts, .. NamedBossKits.Casts
 		];
 
 		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new(new[]
-			{ CryptAndLairKits.Kits, BlackRingCitadelKits.Kits, StrongholdKits.Kits, JadeCitadelKits.Kits, FirstSealKits.Kits, IronTowerAndOutdoorKits.Kits }.SelectMany(k => k))
+			{ CryptAndLairKits.Kits, BlackRingCitadelKits.Kits, StrongholdKits.Kits, JadeCitadelKits.Kits, FirstSealKits.Kits, IronTowerAndOutdoorKits.Kits, EpicDungeonKits.Kits, NamedBossKits.Kits }.SelectMany(k => k))
 		{
 			[9503] = Flesheater,
 			[14688] = Flesheater,

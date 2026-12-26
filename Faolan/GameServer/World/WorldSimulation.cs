@@ -839,6 +839,13 @@ namespace Faolan.GameServer.World
 							break;
 						}
 
+						case WorldTickEffectType.NpcChannelPulse:
+						{
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.PulseChannel(effect.Entity, CastVictimsInReach(effect.Entity));
+							break;
+						}
+
 						case WorldTickEffectType.NpcCastAttackAbort:
 						{
 							// Not gated on NpcAutoAttackEnabled: a begin already went out, and only the abort closes it.
