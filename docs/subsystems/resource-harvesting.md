@@ -234,7 +234,7 @@ The bounds the corpus does give:
 - **The rare cross-drop.** A copper node paid out tin — a resource from a different node type — into its own
   resource slot at 18:39:57, beside the copper stack it was filling. So the yield is a roll against a table, not
   a fixed node→resource mapping, and `HarvestNode.ResourceItemId` models only the fixed part.
-- **Nine node types have no resource item in `faolan.db`** — `Elm Tree`, `Ironwood`, `Greenstone Formation`,
+- **Eight node types have no resource item in `faolan.db`** — `Ironwood`, `Greenstone Formation`,
   `Marble`, `Slate Rock`, `Nickel Deposit`, `Chromium Deposit`, `Bismuth Lode`, `Mithrite Lode`.
   They are listed in `HarvestCatalog.Nodes` with a null resource rather than omitted, so they render, deplete
   and name themselves correctly but pay out nothing (and say so on a click);
@@ -242,7 +242,7 @@ The bounds the corpus does give:
   the gap cannot quietly become permanent.
 
   **The gap is not "the client does not ship them", and each one's item id is pinned.** The client's own
-  item-name LDB (category 50200, plaintext) puts the whole family in one contiguous block, with the three we
+  item-name LDB (category 50200, plaintext) puts the whole family in one contiguous block, with the four we
   hold inside the run — which is what corroborates it:
 
   | id | resource | | id | resource |
@@ -251,10 +251,10 @@ The bounds the corpus does give:
   | 3927908 | Marble | | 3927914 | Nickel |
   | 3927909 | Greenstone | | 3927915 | Chromium |
   | 3927910 | **Birch** ✓ | | 3927918 | **Pyrite** ✓ |
-  | 3927911 | Elm | | 3927920 | Mithrite |
+  | 3927911 | **Elm** ✓ | | 3927920 | Mithrite |
   | 3927912 | Ironwood | | 3927927 | Bismuth |
 
-  Reproduce with `--report ldb-search --report-arg 50200:Ironwood`. Every one of the nine also HAS an RDB item
+  Reproduce with `--report ldb-search --report-arg 50200:Ironwood`. Every one of the eight still missing also HAS an RDB item
   template at its id (type 1000020, ~140 B, local) — it is encrypted, and the TEA key is the item's own
   `ProtoDecryptionKey`, which only ever arrives on the wire. No capture holds these resources, so there is no key. What a row is missing is exactly what only the template states: `Level`, which is per-TIER and
   reaches the wire in the loot-chat message (Copper 20, Iron 40, Gold 60), and the ACG `Hash`. Wiring one is a

@@ -111,8 +111,8 @@ namespace Faolan.Tests
 		{
 			uint[] linkOnly =
 			[
-				// 3769384, 4257867 and 4325762 left this list once a capture saw them in an inventory, hash and all.
-				3875215, 4503110, 5064223, 5064267, 5073855, 5077493, 5077828, 5077852
+				// 3769384, 4257867, 4325762 and 5077493 left this list once a capture saw them in an inventory, hash and all.
+				3875215, 4503110, 5064223, 5064267, 5073855, 5077828, 5077852
 			];
 
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));

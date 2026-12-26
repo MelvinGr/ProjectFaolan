@@ -62,7 +62,7 @@ namespace Faolan.Tests
 		[InlineData(NpcProfession.Auctioneer, "Trader|Kao-kan|She|Wan")]
 		[InlineData(NpcProfession.Merchant, "")] // 112 templates, named by their own ProfessionName rather than a shared display name
 		[InlineData(NpcProfession.Traveller, "")] // wagoneers + smugglers; the display names differ
-		[InlineData(NpcProfession.BlackMarketeer, "Black Marketeer|Smuggler")] // Khitai's is a "Smuggler" (Gateway to Khitai)
+		[InlineData(NpcProfession.BlackMarketeer, "Black Marketeer|Smuggler|Court Manipulator")] // Khitai's is a "Smuggler" (Gateway to Khitai)
 		[InlineData(NpcProfession.Guard, "")] // Guard / Guardsman / Sentinel / City Guard
 		[InlineData(NpcProfession.WayfarerOfAsura, "")] // Blaine, Tanor, Malia, Nidd, Finian - named from LDB[253], not from them
 		public async Task EveryNamedProfession_StillMatchesTemplates(NpcProfession profession, string expectedName)
@@ -81,7 +81,7 @@ namespace Faolan.Tests
 		}
 
 		/// <summary>The type 9 templates retail spawns without a profession name.</summary>
-		private static readonly uint[] UnlabelledGuards = [22326, 22341, 22356, 22363];
+		private static readonly uint[] UnlabelledGuards = [12171, 22326, 22341, 22356, 22363];
 
 		// Every template of a named profession must carry a `ProfessionName`. This is the precondition that makes
 		// naming a member from the client's string honest, and it is not a formality - it has caught a real over-claim.
@@ -96,11 +96,12 @@ namespace Faolan.Tests
 		// ids are therefore not evidence of distinct professions, and the strings themselves cannot be checked here
 		// (the suite runs without the RDB, by design). `--report professions` is where the strings are read.
 		//
-		// `Guard` is claimed for all but four of its templates. Retail sends the Tarantia night districts' Black Dragon
+		// `Guard` is claimed for all but five of its templates. Retail sends the Tarantia night districts' Black Dragon
 		// guards (`UnlabelledGuards`) as type 9 with no `profession_name`: npc_stats field 11 is absent from every
 		// captured SimpleCharFullUpdate of theirs (16, 1, 25 and 1 sightings), while their captain, 22327, carries 28 on
-		// all 8 sightings. The name rests on the labelled ones, which all say "Guard". The four must stay null, because the
-		// client copies the field into a stat, and any other unlabelled guard still fails here.
+		// all 8 sightings. The Hunting Lodge Ward (12171) is sent the same way. The name rests on the labelled ones, which
+		// all say "Guard". The five must stay null, because the client copies the field into a stat, and any other
+		// unlabelled guard still fails here.
 		[Theory]
 		[InlineData(NpcProfession.Auctioneer)]
 		[InlineData(NpcProfession.WayfarerOfAsura)]
