@@ -21,6 +21,8 @@ namespace Faolan.Tests
 		// `attractor` slot, where 0 means "free-standing at the given position".
 		private static readonly uint[] Attractors = [34, 35];
 
+		private const uint OneCentimetre = 0x3F800000; // 1.0f
+
 		[Fact]
 		public async Task ANodeIsSixWords()
 		{
@@ -50,9 +52,9 @@ namespace Faolan.Tests
 			Assert.All(effects, e => Assert.True(e >= 100_000, $"effect id {e} is too small to be an RDB resource id"));
 		}
 
-		// Ordinals 1-3 are the free-standing position in world centimetres, used exactly when the attractor is 0: an attached
-		// node leaves them zero, and the shipped free-standing one (the map 3020 "Bounty Hunter Contract") names a point a
-		// few metres from its object.
+		// Ordinals 1-3 are a position in centimetres. With attractor 0 it is a point in the world; the shipped free-standing
+		// one (the map 3020 "Bounty Hunter Contract") names a point a few metres from its object. An attached node leaves it
+		// zero, except the AnimateArtifact objects on Thoth-Amon's upper floor, which carry an offset of (0, 1, 0).
 		[Fact]
 		public async Task ANode_HangsOnABone_OrStandsNearItsObject()
 		{
@@ -69,7 +71,7 @@ namespace Faolan.Tests
 			Assert.All(nodes.Except(free), n =>
 			{
 				Assert.Contains(n.Words[5], Attractors);
-				Assert.Equal([0u, 0u, 0u], n.Words[1..4]);
+				Assert.Contains(n.Words[1..4], new uint[][] { [0, 0, 0], [0, OneCentimetre, 0] });
 			});
 
 			foreach (var (id, words) in free)

@@ -59,7 +59,7 @@ namespace Faolan.Tests
 		// an unknown value appearing (that is expected) but a named one quietly going empty or picking up an unrelated
 		// population after a re-harvest. The expected substring is the evidence the member was named from.
 		[Theory]
-		[InlineData(NpcProfession.Auctioneer, "Trader|Kao-kan|She|Wan")]
+		[InlineData(NpcProfession.Auctioneer, "Trader|Kao-kan|She|Wan|Traveling Trader")]
 		[InlineData(NpcProfession.Merchant, "")] // 112 templates, named by their own ProfessionName rather than a shared display name
 		[InlineData(NpcProfession.Traveller, "")] // wagoneers + smugglers; the display names differ
 		[InlineData(NpcProfession.BlackMarketeer, "Black Marketeer|Smuggler|Court Manipulator")] // Khitai's is a "Smuggler" (Gateway to Khitai)
@@ -155,7 +155,7 @@ namespace Faolan.Tests
 		///     The display names auctioneers carry: "Trader" in Hyboria, and in Khitai the auctioneers have their own names
 		///     (Kao-kan in Gateway to Khitai, She and Wan in Kara Korum), tagged Auctioneer on the wire all the same.
 		/// </summary>
-		private static readonly string[] AuctioneerNames = [AuctioneerName, "Kao-kan", "She", "Wan"];
+		private static readonly string[] AuctioneerNames = [AuctioneerName, "Kao-kan", "She", "Wan", "Traveling Trader"];
 
 	}
 }
