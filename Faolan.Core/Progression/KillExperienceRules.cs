@@ -160,7 +160,18 @@ namespace Faolan.Core.Progression
 		/// <param name="creatureLevel">the killed creature's level, off the instance that died.</param>
 		/// <param name="chainCount">the kill-chain count this kill brought the chain to (1 for an unchained kill).</param>
 		/// <param name="npcType">the template's <c>NpcType</c>.</param>
-		public static uint KillXp(uint playerLevel, uint creatureLevel, uint chainCount, uint? npcType)
+		/// <param name="bonusPercent">the killer's <c>XpModifier</c> stat (319), a plain percentage: 50 pays x1.5.</param>
+		/// <remarks>
+		///     The bonus is one more truncating step after all the others, on minions too: under the +50% PvE XP buff
+		///     51 captured kills pay exactly x1.5, and a level-33 player's minions 55 instead of 37.
+		/// </remarks>
+		public static uint KillXp(uint playerLevel, uint creatureLevel, uint chainCount, uint? npcType, int bonusPercent = 0)
+		{
+			var xp = UnbuffedKillXp(playerLevel, creatureLevel, chainCount, npcType);
+			return bonusPercent == 0 ? xp : Truncate(xp, (100 + bonusPercent) / 100f);
+		}
+
+		private static uint UnbuffedKillXp(uint playerLevel, uint creatureLevel, uint chainCount, uint? npcType)
 		{
 			// Grey first: a level-7 scout pays a level-17 player 1, not the minion tenth.
 			if (creatureLevel + GreyLevelGap <= playerLevel)

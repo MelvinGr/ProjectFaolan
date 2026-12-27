@@ -1693,7 +1693,7 @@ namespace Faolan.GameServer.Combat
 		// A kill's share of the killer's advancement: the XP the creature is worth, handed to the progression service
 		// (which owns the level curve, the ding burst and the persistence), plus the PvE kill counter, which is this
 		// path's alone. What a kill decides is the amount - `KillExperienceRules.KillXp`, off the killer's level, the
-		// creature's level and tier, and the chain count this kill reached; what that amount then does to the
+		// creature's level and tier, the chain count this kill reached and the killer's XP buffs; what that amount then does to the
 		// character is not combat's business.
 		private async Task AwardKillXp(INetworkClient killer, WorldEntity npc, uint chainCount)
 		{
@@ -1708,7 +1708,9 @@ namespace Faolan.GameServer.Combat
 			await _characters.SetCharacterNpcKillCounts(character.Id, character.NpcKills, character.NpcDeaths);
 
 			// Retail pushes the Fresh Kill count first, then the day's kill counter, then the kill's experience.
-			var xp = KillExperienceRules.KillXp(character.Level, npc.Level, chainCount, npc.NpcType);
+			var xp = KillExperienceRules.KillXp(character.Level, npc.Level, chainCount, npc.NpcType,
+				await _buffStats.KillXpBonus(_sim.PlayerWorldEntity(killer)));
+			// The Fresh Kill quarter is taken on the buffed amount; no capture spends one under an XP buff, so that order is an assumption.
 			if (_freshKills != null && await _freshKills.TrySpend(killer, npc.Level, npc.NpcType, DateTimeOffset.UtcNow))
 				xp = FreshKillRules.WithBonus(xp);
 

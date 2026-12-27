@@ -146,6 +146,21 @@ namespace Faolan.Tests
 			Assert.Equal(expected, KillExperienceRules.KillXp(player, creature, 1, 3));
 		}
 
+		// Kills made under the +50% PvE XP buff: the bonus is one more truncating step after gap, chain and tier.
+		[Theory]
+		[InlineData(31u, 31u, 1u, 4u, 508u)]
+		[InlineData(31u, 31u, 1u, 3u, 813u)] // named
+		[InlineData(31u, 31u, 2u, 4u, 583u)]
+		[InlineData(31u, 31u, 3u, 4u, 634u)]
+		[InlineData(33u, 35u, 1u, 4u, 679u)]
+		[InlineData(33u, 35u, 2u, 4u, 780u)]
+		[InlineData(33u, 35u, 3u, 4u, 849u)]
+		[InlineData(33u, 35u, 1u, 1u, 55u)] // minion
+		public void AnXpBuff_ScalesTheFinishedAmount(uint player, uint creature, uint chain, uint npcType, uint expected)
+		{
+			Assert.Equal(expected, KillExperienceRules.KillXp(player, creature, chain, npcType, 50));
+		}
+
 		// NpcType 1, the minion tier, pays a tenth of the player's own base whatever the creature's level.
 		[Theory]
 		[InlineData(16u, 16u, 16u)] // Lesser Feeder
