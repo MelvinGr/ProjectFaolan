@@ -78,6 +78,7 @@ namespace Faolan.GameServer
 			});
 			services.AddSingleton<PlayerRegistry>();
 			services.AddSingleton<PvpKillService>();
+			services.AddSingleton<CrimeService>();
 			services.AddSingleton<PlayerDeathService>();
 			services.AddSingleton<SpellThreatService>();
 			services.AddSingleton<BuffTickService>();
@@ -197,7 +198,7 @@ namespace Faolan.GameServer
 					sp.GetRequiredService<ICsPlayerAgentDispatcher>(), sp.GetRequiredService<SpellPoolEffects>(), sp.GetRequiredService<BuffTickService>(),
 					sp.GetRequiredService<DestructibleService>(), sp.GetRequiredService<BuffStatEffects>(), sp.GetRequiredService<IConfiguration>().ContentKillStreaks,
 					sp.GetRequiredService<PvpZoneRules>(), sp.GetRequiredService<ProcService>(), sp.GetRequiredService<DailyChallengeService>(),
-					sp.GetRequiredService<PvpKillService>(), sp.GetRequiredService<FreshKillService>());
+					sp.GetRequiredService<PvpKillService>(), sp.GetRequiredService<FreshKillService>(), sp.GetRequiredService<CrimeService>());
 				sp.GetRequiredService<LevelUpOutbound>().BindReseed(combat.ReseedFromMaxStats);
 				return combat;
 			});

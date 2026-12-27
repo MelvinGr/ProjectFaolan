@@ -991,8 +991,8 @@ namespace Faolan.GameServer.Gm
 		///     capture.
 		/// </summary>
 		/// <remarks>
-		///     The standard test bootstrap: the retail trigger is killing another player, and player-versus-player combat
-		///     is not modelled, so without this the criminal branches in ShopService are unreachable.
+		///     The bootstrap for testing the refusals alone; the retail trigger is attacking another player
+		///     (<see cref="CrimeService" />).
 		/// </remarks>
 		private async Task CriminalCommand(INetworkClient client, string arguments)
 		{
@@ -1011,6 +1011,8 @@ namespace Faolan.GameServer.Gm
 				character.MurderPoints = 0;
 				await _database.SetCharacterCriminalState(character.Id, null, 0);
 				await _buffs.SendBuffRemoval(client, character.Id, character.Id, CriminalStatus.CriminalSpellId << 8);
+				await _buffs.SendBuffRemoval(client, character.Id, character.Id, CriminalStatus.BriefCriminalSpellId << 8);
+				await WorldIir.Send(client, CrimeCodec.Build(character.Id, CrimeState.Innocent));
 				await GameWire.SendStatUpdate(client, new CharacterStatBlock().Set(CharacterStatId.MurderPoints, 0), character.Id);
 				await _agentServerDispatcher.SendSystemMessage(character.Id, "Criminal status cleared.");
 				return;
@@ -1024,6 +1026,7 @@ namespace Faolan.GameServer.Gm
 			var spell = await _database.GetSpell(CriminalStatus.CriminalSpellId);
 			await _buffs.SendMagicBuffIir(client, character.Id, character.Id, CriminalStatus.CriminalSpellId << 8,
 				MagicBuffDatas.ApplyNow(CriminalStatus.CriminalSpellId, (uint)(seconds * 100), BuffService.CasterLevel(client), casterIsPlayer: true));
+			await WorldIir.Send(client, CrimeCodec.Build(character.Id, CrimeState.Criminal));
 			await GameWire.SendStatUpdate(client, new CharacterStatBlock().Set(CharacterStatId.MurderPoints, character.MurderPoints), character.Id);
 
 			await _agentServerDispatcher.SendSystemMessage(character.Id,

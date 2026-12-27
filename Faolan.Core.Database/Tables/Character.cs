@@ -314,9 +314,8 @@ namespace Faolan.Core.Database.Tables
 		public uint AaPvPXp { get; set; }
 
 		/// <summary>
-		///     The PvP career pair the snapshot's 0x290/0x292 carry. Nothing increments them - the server has no PvP
-		///     kill path - and 0 is what retail sends for a character with no PvP record, so they are correct at rest
-		///     rather than merely unimplemented.
+		///     The PvP career pair the snapshot's 0x290/0x292 carry, raised by <c>PvpKillService</c> when a killing blow
+		///     lands. 0 is what retail sends for a character with no PvP record.
 		/// </summary>
 		public uint PvpKills { get; set; }
 		public uint PvpDeaths { get; set; }

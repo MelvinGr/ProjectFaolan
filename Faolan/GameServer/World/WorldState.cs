@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Progression;
 using Microsoft.Extensions.Logging;
 
 namespace Faolan.GameServer.World
@@ -2385,6 +2386,44 @@ namespace Faolan.GameServer.World
 				ally.LastCombatAt = now;
 				ally.CalledToHelpAt = now;
 			}
+		}
+
+		/// <summary>
+		///     Whether <paramref name="npc" /> is a city guard, who turns on a player attacking another. The disposition leaves
+		///     out the few hostile types that share the guards' community.
+		/// </summary>
+		internal static bool IsCityGuard(WorldEntity npc)
+		{
+			return npc is { IsPlayer: false, OwnerHandle: null, Community: CriminalStatus.CityGuardCommunity, Disposition: WorldEntity.DispositionNeutral };
+		}
+
+		/// <summary>Whether the playfield has city guards at all, dead ones waiting to respawn included.</summary>
+		internal static bool HasCityGuards(Zone zone)
+		{
+			return zone.Entities.Any(IsCityGuard);
+		}
+
+		/// <summary>The furthest a city guard is looked for: the widest <c>SightSkill</c> of any of them.</summary>
+		private const float GuardScanRange = 35f;
+
+		/// <summary>
+		///     The living city guards who see <paramref name="attacker" /> hurt <paramref name="victim" />: those with the
+		///     victim inside their own <see cref="WorldEntity.SightRange" /> and in view (<c>CrimeService</c> has the distances).
+		/// </summary>
+		internal IReadOnlyList<WorldEntity> CityGuardsSeeing(Zone zone, WorldEntity attacker, WorldEntity victim)
+		{
+			return zone.EntitiesInRange(victim.Position, GuardScanRange)
+				.Where(g => IsCityGuard(g) && !g.IsDead && !g.Route.Returning && g.IsVisibleTo(attacker)
+					&& HorizontalDistance(g.Position, victim.Position) <= g.SightRange && MathF.Abs(g.Position.Y - victim.Position.Y) <= NpcAggroVerticalRange
+					&& HasLineOfSight(zone, g.Position, victim.Position))
+				.ToArray();
+		}
+
+		/// <summary>Puts <paramref name="npc" /> on <paramref name="player" /> as if hit by them; its own tick then engages.</summary>
+		internal static void SetUpon(WorldEntity npc, WorldEntity player)
+		{
+			npc.LastAttackerHandle = player.Handle;
+			npc.LastCombatAt = DateTimeOffset.UtcNow;
 		}
 
 		/// <summary>

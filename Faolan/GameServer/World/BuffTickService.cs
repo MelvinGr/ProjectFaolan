@@ -8,7 +8,9 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
+using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.Text;
+using Faolan.Core.Progression;
 using Faolan.Core.Rdb;
 using Faolan.GameServer.Combat;
 using Microsoft.Extensions.Logging;
@@ -193,6 +195,10 @@ namespace Faolan.GameServer.World
 					// Mirror the apply: applyTo is the affected player and applyFrom the caster - the player for a
 					// self-buff, the NPC for an NPC-cast debuff, which is what CasterHandle carries.
 					await _output.SendBuffRemoval(pair.Key, pair.Value.Handle, buff.Value.CasterHandle, buff.Key);
+
+					// A crime served: retail follows the Criminal debuff's end twin with the innocent state.
+					if (CriminalStatus.IsCriminalSpell(buff.Key >> 8) && !pair.Value.ActiveBuffs.Keys.Any(id => CriminalStatus.IsCriminalSpell(id >> 8)))
+						await WorldIir.Send(pair.Key, CrimeCodec.Build(pair.Value.Handle, CrimeState.Innocent));
 				}
 
 				// The buffs' stat deltas come off with them. One sync after the batch: it recomputes gear plus all
