@@ -706,8 +706,10 @@ the raw five-way counts is the *height* axis the rose does not model: within the
 height. Why retail leans upper is unexplained — and it is not a per-mob repertoire, since 55 of the 56 templates
 with ≥ 8 captured swings use all five zones.
 
-The spawn scaffold's shield word (`SpawnPreIir.WordStatIds[13]` → stat `0xA5`) is deliberately left at 0: 310 of
-the 317 captured player frames carry 0 there, so retail does not seed a viewer's rose from the spawn either.
+The spawn scaffold carries the shield split (word 17 → stat `0xA5`), one decimal digit per arc. All 317 captured
+player frames carry the even split, 111; about half of the captured NPC spawns carry another one (300, 201, 120 or 3).
+[V3: SpawnPreIirCorpusTests.EveryCapturedPreFrame_CarriesTheClientsFieldGrid] Our spawns always carry 111. Whether the
+client draws an arriving viewer's rose from it is not established. [V0: the spawn shield split's effect on the rose]
 
 **And it does not catch up afterwards, so neither do we.** A viewer that arrives after a defender's rose
 was set draws nothing over it until the next change — the obvious fix is to re-send the rose when the viewer

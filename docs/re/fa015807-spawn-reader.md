@@ -77,29 +77,42 @@ touching **≥5 distinct** ones — a shape no unrelated class shares. The reade
 which is the control; `FUN_011215e0` sits beside it in the same translation unit and starts with a `dynamic_cast`
 of its argument to `SimpleChar_t`.
 
-`SpawnPreIir.WordStatIds` and `SpawnPreIir.FlagStatIds` carry the mapping. What it says the block holds is the
-character's **PvP / minigame career**:
+**The reader and the apply use bases `0x1c` apart.** The reader stores word 7 at `+0x1a8` and the apply loads the
+same word from `+0x18c`, so an apply offset needs `0x1c` added before it is matched to a reader offset. The offsets of
+the two functions overlap, so matching them directly gives a full, plausible and wrong table.
+
+`SpawnPreIir.WordStatIds` and `SpawnPreIir.FlagStatIds` carry the mapping. Most of the block is the character's
+**PvP / minigame career**. Offsets here are the apply's:
 
 | slot | struct | stat | LDB name |
 |---|---|---|---|
 | flag 1 | `+0x1dc` | `0x01F` | Archetype |
 | flag 2 | `+0x1dd` | `0x043` | **Class** |
 | flag 3 | `+0x1de` | `0x12E` | Prestige Class |
-| word 0 | `+0x184` | `0x564` | Fatalities |
-| word 2 / 4 | `+0x18c` / `+0x194` | `0x29A` / `0x29B` | Annihilation Wins / Losses |
-| word 27 / 28 | `+0x1a4` / `+0x1ac` | `0x29C` / `0x29D` | Capture the Skull Wins / Losses |
-| word 31 / 32 | `+0x1cc` / `+0x1d4` | `0x29E` / `0x29F` | Siege Wins / Losses |
-| word 6 | `+0x19c` | `0x560` | Minigames Abandoned |
-| word 13 | `+0x1e0` | `0x0A5` | Shield Allocation |
-| word 34 | `+0x1e4` | `0x090` | Soul Fragments |
+| word 7 / 8 | `+0x18c` / `+0x194` | `0x29A` / `0x29B` | Annihilation Wins / Losses |
+| word 9 / 10 | `+0x1a4` / `+0x1ac` | `0x29C` / `0x29D` | Capture the Skull Wins / Losses |
+| word 11 / 12 | `+0x1b4` / `+0x1bc` | `0xF425A` / `0xF425B` | Conquest Wins / Losses |
+| word 13 | `+0x1c4` | `0xF4259` | Tournament Wins |
+| word 14 / 15 | `+0x1cc` / `+0x1d4` | `0x29E` / `0x29F` | Siege Wins / Losses |
+| word 16 | `+0x19c` | `0x560` | Minigames Abandoned |
+| word 17 | `+0x1e0` | `0x0A5` | Shield Allocation |
+| word 18 | `+0x1e4` | `0x090` | Soul Fragments |
+| word 19 / 20 | `+0x1e8` / `+0x1ec` | `0x546` / `0x545` | Resurrection Time PvP / PvE (floats) |
+| word 21 | `+0x1f4` | `0xF425C` | Energy |
+| word 26 | `+0x184` | `0x564` | Fatalities |
+| words 27 to 37 | | | the seasonal twins of the career |
+| word 38 | `+0x208` | `0x57F` | Difficulty Override |
+| words 40 to 52 | | | Onslaught counters |
 
-47 of the 53 words and 5 of the 6 flags get a stat id; the six trailing words (`+0x24c`..`+0x264`) are the
-sublist's own state, not stats. The ids sit next to `PvPTotalKills` (`0x290`) and `PvPTotalDeaths` (`0x292`), and
+All 53 words and 5 of the 6 flags get a stat id. The ids sit next to `PvPTotalKills` (`0x290`) and `PvPTotalDeaths` (`0x292`), and
 most of the `0x545..0x593` run is one long block of the same family (named in
 [aoc-client-stat-names.md](aoc-client-stat-names.md)).
 
-**Two independent corroborations:** the class byte lands on stat `0x043`, the id recovered from the in-client
-character sheet, and `+0x1e0` lands on `0x0A5` = `CharacterStatId.ShieldAllocation`. `SpawnPreIirTests` gates both.
+**Three independent corroborations:** the class byte lands on stat `0x043`, the id recovered from the in-client
+character sheet; the word that is `15.0f` in every player frame lands on one of the only two stats the apply sends
+through its float setter; and the three words retail writes on an NPC spawn (17, 18 and 38, below) are exactly the
+three the apply sets outside its guard. `SpawnPreIirTests` gates all three. In the captures, a character's own login
+snapshot agrees with its own spawn on Annihilation, Capture the Skull, Abandoned and Fatalities every time.
 
 An NPC has no PvP career and a fresh character has no career yet, which is why the block is zero on a fresh spawn.
 
@@ -144,10 +157,11 @@ consecutive pointer-like values (`0x82a367d0`/`0x82a365b0`/`0x82a36800`).
 text, ask per word whether it is ever *string interior* (all four bytes printable — a zero-padded small integer
 like `111` is `'o'` plus nulls and must not count). Every slot lands at 70–90% **except `w17`, `w18` and `w38`,
 which land at 0.0%**: the leak never reaches them because the server fills them. Gated by
-`SpawnPreIirCorpusTests.OnlyThreeScaffoldSlots_AreWrittenOnAnNpcSpawn`. `w17` (struct `0x1fc`) is a 5-state enum
-`{3,0x6f,0x78,0xc9,0x12c}`, modal `0x6f`, not identity-bound.
+`SpawnPreIirCorpusTests.OnlyThreeScaffoldSlots_AreWrittenOnAnNpcSpawn`. `w17` is the shield split:
+its five captured values `{3,0x6f,0x78,0xc9,0x12c}` are 003, 111, 120, 201 and 300 in decimal, three pips over
+three arcs, modal 111, not identity-bound.
 
-That is the shape `SpawnPreIirs.Minimal()` emits — zeros everywhere but the category word `w17` — and it is
+That is the shape `SpawnPreIirs.Minimal()` emits — zeros everywhere but the shield split `w17` — and it is
 byte-exact to a real captured minimal NPC. Reproducing a captured NPC's block would be reproducing retail's leak.
 
 Not established: the allocation mechanism. "Uninitialised heap" and "a shared server-side scratch buffer that is
@@ -292,7 +306,7 @@ City Guards in Tortage, map 4020).
 A fresh NPC spawn is built from the DB:
 
 1. **pre-IIR** — `SpawnPreIirs.Minimal(category = 0x6f)`: version `0x05`, all 6 flags 0, all 53 words 0 except
-   `w17` = the category enum.
+   `w17` = the shield split.
 2. **post-IIR** — `SpawnPostIirs.Npc(movementMode, morphs)`: the minimal form for an animal, the appearance/morph
    table for a humanoid.
 3. **message** — `NpcSpawnBuilder.BuildMessageFromColumns` from the type-level stat core (`NpcStatCore`, a 1:1

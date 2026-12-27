@@ -20,26 +20,32 @@ Two sources, kept apart on purpose:
 
 ## What the captures contain
 
-Swept over all 137 dumps, both directions, for every opcode in the two systems' ranges:
+Swept over all 540 dumps (2025-02-02 to 2026-12-26), both directions, for every opcode in the two systems' ranges:
 
 | dir | class | method | n | body |
 |---|---|---|---|---|
-| c2s | CSPlayerAgent `0x52` | `PvPMatchMakingPutIntoMatchMaking` | 8 | `[u32 map][u32 type][u8 bringTeam][u32 queueType]` |
-| c2s | CSPlayerAgent `0x53` | `PvPMatchMakingRemoveFromMatchMaking` | 4 | empty |
-| c2s | CSPlayerAgent `0x54` | `PvPMatchMakingRequestInfo` | 59 | `[u32 queueType]`, always 0 |
-| c2s | CSPlayerAgent `0x55` | `PvPMatchMakingIsInMatchMaking` | 7 | empty |
-| c2s | CSPlayerAgent `0x77` | `MassivePvpInfoRequest` | 150 | empty |
-| c2s | GameCharAgent `0x8D` | `RequestMassivePvPScoreData` | 6 | empty |
-| s2c | CSPlayerInterface `0x80` | `DispatchPvPMatchMakingYouAreInMatchMaking` | 8 | the signup echoed + two flags |
-| s2c | CSPlayerInterface `0x81` | (no client-recovered name) | 4 | empty — the removal's ack |
-| s2c | CSPlayerInterface `0x92` | `DispatchPvPMatchMakingInfoRequestReturn` | 59 | **the queue board, below** |
-| s2c | CSPlayerInterface `0xA5` | `DispatchMassivePvpInfoRequestReturn` | 147 | the guild board, below |
+| c2s | CSPlayerAgent `0x52` | `PvPMatchMakingPutIntoMatchMaking` | 20 | `[u32 map][u32 type][u8 bringTeam][u32 queueType]` |
+| c2s | CSPlayerAgent `0x53` | `PvPMatchMakingRemoveFromMatchMaking` | 5 | empty |
+| c2s | CSPlayerAgent `0x54` | `PvPMatchMakingRequestInfo` | 298 | `[u32 queueType]`, 0 in all but one, which asks for 1 |
+| c2s | CSPlayerAgent `0x55` | `PvPMatchMakingIsInMatchMaking` | 27 | empty |
+| c2s | CSPlayerAgent `0x77` | `MassivePvpInfoRequest` | 2437 | empty |
+| c2s | GameCharAgent `0x8D` | `RequestMassivePvPScoreData` | 27 | empty |
+| s2c | CSPlayerInterface `0x80` | `DispatchPvPMatchMakingYouAreInMatchMaking` | 23 | the signup echoed + two flags |
+| s2c | CSPlayerInterface `0x81` | (no client-recovered name) | 5 | empty — the removal's ack |
+| s2c | CSPlayerInterface `0x92` | `DispatchPvPMatchMakingInfoRequestReturn` | 298 | **the queue board, below** |
+| s2c | CSPlayerInterface `0xA5` | `DispatchMassivePvpInfoRequestReturn` | 2384 | the guild board, below |
 
 **Nothing beyond the queue appears anywhere in the corpus** — no match creation, no side picking, no capture zone,
-no score update. Queueing is captured; a match forming out of the queue is not. Note also that retail answers
-`PvPMatchMakingIsInMatchMaking` and `RequestMassivePvPScoreData` with **no packet at all** when there is nothing
-to report — and it answers the former with silence *even in the capture where the player was queued*, which is
-what says the silence is the answer rather than a gap.
+no score update, and none of the world entries is into a minigame map. Queueing is captured; a match forming out of
+the queue is not. All 27 `RequestMassivePvPScoreData` go unanswered.
+
+**`PvPMatchMakingIsInMatchMaking` is answered only while the character is queued.** The client asks it when its
+minigame window opens. The 3 questions asked while holding a signup get `DispatchPvPMatchMakingYouAreInMatchMaking`
+back within 0.25 s, the signup's own values with `i_ShowFifo` 0; the 24 asked without one get no packet at all.
+[V3: PvpMatchMakingTests.IsInMatchMaking_AnswersAQueuedCharacterWithItsSignupAndNoFifoLine]
+
+**A signup outlives the window and ordinary play:** one made at 17:17:58 is still held at 20:07:54 on the same
+connection.
 
 ## The minigame queue
 
@@ -87,9 +93,15 @@ the **LDB 802 objective id**: the player annotated *"signed up for conquest pvp"
 `Capture The Skull`. Same corroboration pattern as the Massive-PvP board's `areaId`.
 
 `0x7E2` here is the one-element list frame, not a constant: the innermost frame is `0x7E2` in all 43 bodies
-because every captured signup carries `i_QueueType` 0, so each map has exactly one queue. The innermost key is 0
-throughout for the same reason, so reading it as `queueType` is inference from the two messages that carry that
-field rather than measurement. `[V0: the innermost map key of the matchmaking board]`
+because every captured signup carries `i_QueueType` 0, so each map has exactly one queue. The innermost key does take
+another value elsewhere: one captured board lists Hallowed Vaults under key 1, and one `RequestInfo` asks for queue
+type 1. No capture signs up under it, so reading the key as `queueType` is inference from the two messages that carry
+that field. `[V0: the innermost map key of the matchmaking board]`
+
+**The board differs between characters.** Captured level 80 characters see queues for all five maps, while characters
+between level 1 and 34 see one to three of them. The client's text speaks of level tiers, so retail most likely keeps
+one queue set per tier; no capture shows two characters polling at the same moment.
+`[V0: whether the matchmaking board is kept per level tier]`
 
 `i_bBringTeam` is 0 and `i_AsTeamMember` is 0 in every captured frame — the session was solo, so the corpus
 shows only one side of each. `[V0: i_AsTeamMember with a team]`
@@ -489,8 +501,9 @@ Stat ids `0x290..0x29F` are one contiguous PvP/minigame career, and the client n
 | `0x295` | `PvPMatchesPlayed` | | `0x29E`/`0x29F` | `PvPSiegeMatchesWon` / `…Lost` |
 | `0x296`/`0x297` | `PvPFlagsCaptured` / `PvPFlagsReturned` | | | |
 
-Every one of the win/loss pairs is **in the player spawn scaffold's word list** (`SpawnPreIir.WordStatIds`), so the
-career counters ride the wire on every player spawn. The two immediately after the block, `0x2A0 GuildWarID` and
+The Annihilation, Capture the Skull and Siege pairs are **in the player spawn scaffold's word list**
+(`SpawnPreIir.WordStatIds`), beside Conquest (`0xF425A`/`0xF425B`), Tournament and Minigames Abandoned (`0x560`), so
+those counters ride the wire on every player spawn. The two immediately after the block, `0x2A0 GuildWarID` and
 `0x2A1 DefendingGuildWarID`, are the siege side's pairing.
 
 `NPCKills`/`NPCDeaths` are the only two ids of the run that retail does **not** populate, and they are

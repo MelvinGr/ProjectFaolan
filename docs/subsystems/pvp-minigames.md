@@ -39,6 +39,10 @@ s DispatchMinigameMatchEnded(winningSide, yourResult)  per member - the results 
   the client stores the number is not recovered, so the table records what its window displays.
 * **Two "join first available" signups** resolve to Conquest on The Call of Jhebbal Sag — the pair the
   captured signups used most. A concrete signup names the minigame for everyone compatible with it.
+* **"Am I queued?" is answered only while queued.** The client asks when its minigame window opens
+  (`PvPMatchMakingIsInMatchMaking`); a queued character gets its signup back with `i_ShowFifo` 0, and one that is not
+  queued gets nothing, as retail does.
+* **One board for everyone.** Retail most likely keeps a board per level tier (see the wire page); ours does not.
 * **The countdown move is server-initiated**: the client's own fifo says *"Entering minigame in
   about 10 seconds"*, passive, and it sends nothing when the countdown lapses. The c2s
   `PvPMatchMakingTeleportToMinigame` is the manual rejoin path, kept as such. The 10 s is ours (nothing

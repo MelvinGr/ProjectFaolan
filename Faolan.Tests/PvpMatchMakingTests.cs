@@ -1,7 +1,12 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
+using Faolan.CSPlayerAgent;
 using Faolan.Core.Enums;
+using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Pvp;
+using Faolan.Tests.Support;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Faolan.Tests
@@ -81,8 +86,8 @@ namespace Faolan.Tests
 			Assert.Equal(capturedAck, PvpMatchMakingStatusCodec.Build(signup, false));
 
 			var parsed = PvpMatchMakingStatusCodec.Parse(capturedAck);
-			Assert.True(parsed.ShowFifo); // 1 in all eight captured acks
-			Assert.False(parsed.AsTeamMember); // 0 in all eight - the capture was solo throughout
+			Assert.True(parsed.ShowFifo); // 1 in all 20 captured signup acks
+			Assert.False(parsed.AsTeamMember); // 0 in all 20 - every captured signup is solo
 			Assert.Equal(signup.MapId, parsed.MapId);
 			Assert.Equal(signup.MinigameType, parsed.MinigameType);
 			Assert.Equal(signup.QueueType, parsed.QueueType);
@@ -109,8 +114,8 @@ namespace Faolan.Tests
 		}
 
 		// `0x7E2` is the one-element list frame, not a constant. Every innermost frame in the corpus is `0x7E2`
-		// because every captured signup carries queueType 0, so reading it as a constant would have looked right on
-		// all 43 bodies and hard-coded the single-queue case. This asserts the codec writes the frame from the count.
+		// because no captured map has two queues, so reading it as a constant would have looked right on
+		// every body and hard-coded the single-queue case. This asserts the codec writes the frame from the count.
 		[Fact]
 		public void Board_FramesEveryLevelFromItsOwnCount()
 		{
@@ -121,6 +126,19 @@ namespace Faolan.Tests
 
 			Assert.Equal(2, round.Types[0].Maps[0].Queues.Count);
 			Assert.Equal([3u, 4u], round.Types[0].Maps[0].Queues.Select(q => q.Signups));
+		}
+
+		// The one captured board whose innermost key is not 0: Hallowed Vaults under queue type 1.
+		[Fact]
+		public void Board_CarriesANonZeroQueueType()
+		{
+			var captured = Convert.FromHexString(
+				"000007E20000000500000FC40000138D000007E2000000010000000000001394000007E2000000000000000000001451000007E2000000000000000000000000");
+
+			var parsed = PvpMatchMakingInfoCodec.Parse(captured);
+
+			Assert.Equal([1u, 0u, 0u], parsed.Types[0].Maps.Select(m => Assert.Single(m.Queues).QueueType));
+			Assert.Equal(captured, PvpMatchMakingInfoCodec.Build(parsed));
 		}
 
 		// The board constructed from a live registry plus live signups is retail's, byte for byte. This is the one
@@ -164,6 +182,50 @@ namespace Faolan.Tests
 		{
 			Assert.True(PvpMatchMakingSignupCodec.Parse(Convert.FromHexString("00000000000000000000000000")).IsAnyAvailable);
 			Assert.False(PvpMatchMakingSignupCodec.Parse(Convert.FromHexString("00001451000000050000000000")).IsAnyAvailable);
+		}
+
+		// The answer to a queued character's PvPMatchMakingIsInMatchMaking: the two distinct bodies of the three
+		// captured, a Hallowed Vaults signup and a "join first available" one. ShowFifo is 0, unlike the signup's ack.
+		[Theory]
+		[InlineData("0000138D000000050000000000", "0000138D00000005000000000000")]
+		[InlineData("00000000000000000000000000", "0000000000000000000000000000")]
+		public async Task IsInMatchMaking_AnswersAQueuedCharacterWithItsSignupAndNoFifoLine(string signupHex, string answerHex)
+		{
+			var (service, client) = Queue();
+			await service.HandlePutIntoMatchMaking(client, PvpMatchMakingSignupCodec.Parse(Convert.FromHexString(signupHex)));
+			client.Sent.Clear();
+
+			await service.HandleIsInMatchMaking(client);
+
+			var sent = Assert.Single(client.Sent);
+			Assert.EndsWith(answerHex, Convert.ToHexString(sent), StringComparison.Ordinal);
+		}
+
+		// All 24 captured questions from a character without a signup get no packet at all, and a withdrawn signup is no
+		// signup.
+		[Fact]
+		public async Task IsInMatchMaking_SendsNothingToACharacterThatIsNotQueued()
+		{
+			var (service, client) = Queue();
+
+			await service.HandleIsInMatchMaking(client);
+			Assert.Empty(client.Sent);
+
+			await service.HandlePutIntoMatchMaking(client, new PvpMatchMakingSignup(5005, 5, false, 0));
+			await service.HandleRemoveFromMatchMaking(client);
+			client.Sent.Clear();
+
+			await service.HandleIsInMatchMaking(client);
+			Assert.Empty(client.Sent);
+		}
+
+		private static (PvpMatchMakingService Service, RecordingNetworkClient Client) Queue()
+		{
+			var client = new RecordingNetworkClient(1);
+			var connections = new ConnectionRegistry();
+			connections.Add(client);
+			var teams = new TeamService(NullLogger<CsPlayerAgentListener>.Instance, new RecordingGameServerDispatcher(), new RecordingChatServerDispatcher(), connections);
+			return (new PvpMatchMakingService(NullLogger<CsPlayerAgentListener>.Instance, teams, connections), client);
 		}
 
 		// The four captured removals are each answered by an empty 0x2081 ~0.3 s later, 1:1 with no exceptions -

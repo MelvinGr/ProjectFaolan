@@ -202,16 +202,29 @@ minigame with kills in it, or by finding a consumer for those offsets on `PvPMat
 
 ### The matchmaking board's innermost map key
 `DispatchPvPMatchMakingInfoRequestReturn` (0x2092) is a three-level count-framed map that round-trips all 43
-captured bodies (`PvpMatchMakingInfoCodec`), but its innermost key is **0 in every one of them**. It is read as
-`queueType` because that is the one field both `PvPMatchMakingRequestInfo` and `PvPMatchMakingPutIntoMatchMaking`
-carry and both hold at 0 throughout — inference from the neighbouring messages, not measurement. Close it with a
-capture where a client asks about, or signs up under, a non-zero queue type.
+bodies of its annotated capture (`PvpMatchMakingInfoCodec`), where its innermost key is always 0. It is read as
+`queueType` because both `PvPMatchMakingRequestInfo` and `PvPMatchMakingPutIntoMatchMaking` carry that field. One
+other captured board lists Hallowed Vaults under key 1, and one request asks for queue type 1, but no captured signup
+uses it, so this stays an inference. Close it with a capture where a client signs up under a non-zero queue type.
 `[V0: the innermost map key of the matchmaking board]`
 
+### Whether the matchmaking board is kept per level tier
+Captured level 80 characters see queues for all five minigame maps in `DispatchPvPMatchMakingInfoRequestReturn`
+(0x2092); characters between level 1 and 34 see one to three. The client's text speaks of level tiers, which fits one
+queue set per tier, but the boards were polled at different times, so a registry reset would look the same. Our server
+keeps one board. Close it by polling the board on a low-level and a level 80 character at the same moment.
+`[V0: whether the matchmaking board is kept per level tier]`
+
+### The spawn shield split's effect on the rose
+Word 17 of the spawn scaffold is stat `0xA5`, the shield split, and about half of the captured NPC spawns carry a split
+other than 111. Whether the client draws an arriving viewer's shield rose from it is not established. Our spawns always
+carry 111. Close it in-client: spawn an NPC with 300 there and look at its rose before it first shifts.
+`[V0: the spawn shield split's effect on the rose]`
+
 ### `i_AsTeamMember` on a matchmaking signup
-`DispatchPvPMatchMakingYouAreInMatchMaking` (0x2080) carries `[u8 i_ShowFifo][u8 i_AsTeamMember]`, and the eight
-captured acks are `1, 0` without exception — the capture was solo, and `i_bBringTeam` is 0 in all eight signups
-that caused them. So the corpus shows only one side of both flags. The server sets `i_AsTeamMember` on the
+`DispatchPvPMatchMakingYouAreInMatchMaking` (0x2080) carries `[u8 i_ShowFifo][u8 i_AsTeamMember]`, and all
+20 captured signup acks are `1, 0`, while the 3 answers to `PvPMatchMakingIsInMatchMaking` are `0, 0`. Every captured
+signup is solo (`i_bBringTeam` 0), so the corpus shows only one side of `i_AsTeamMember`. The server sets `i_AsTeamMember` on the
 members a `bringTeam` signup drags along, which is the field's evident purpose but is not something a capture has
 confirmed. Close it by queueing as a team.
 `[V0: i_AsTeamMember with a team]`

@@ -43,7 +43,7 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		public const int FixedLength = 1 + FlagCount + WordCount * 4 + 4;
 
 		/// <summary>
-		///     The wire index of the one word the retail server reliably writes on an NPC spawn: one of the three (w17, w18,
+		///     The wire index of the shield split (stat 0xA5, ShieldAllocation): one of the three words (w17, w18,
 		///     w38) the leaked-text sweep found it never leaves alone, and the only one of the three that is non-zero. The
 		///     most minimal captured scaffolds carry exactly one non-zero word, here, at struct offset 0x1fc, and a captured
 		///     player frame carries the same modal value in the same slot.
@@ -51,8 +51,9 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		public const int CategoryWordIndex = 17;
 
 		/// <summary>
-		///     The modal value of the category word across the corpus - 111, about 49% of all NPCs. It is a five-state
-		///     per-instance enum {3, 0x6f, 0x78, 0xc9, 0x12c} rather than something bound to identity. The from-scratch
+		///     The modal value of that word across the corpus - 111, about 49% of all NPCs. The five captured values {3,
+		///     0x6f, 0x78, 0xc9, 0x12c} are 003, 111, 120, 201 and 300 in decimal: three shield pips split over three
+		///     arcs, one digit each, so 111 is the even split. The from-scratch
 		///     minimal scaffold defaults to it, which is byte-identical to the most minimal captured NPCs.
 		/// </summary>
 		public const uint DefaultCategory = 0x6f;
@@ -84,66 +85,63 @@ namespace Faolan.Core.Network.Codecs.Spawn
 		public static readonly uint[] FlagStatIds = [0, 0x01F, 0x043, 0x12E, 0xF4261, 0xF4260];
 
 		/// <summary>
-		///     The dynel STAT ID each of the 53 u32 is applied to, in WIRE order - parallel to
-		///     <see cref="WordStructOffsets" />. 0 where the slot is not applied as a stat (the six trailing words,
-		///     which carry the sublist's own state, and the two byte-packed words whose individual bytes go to
-		///     <see cref="FlagStatIds" /> instead).
-		///     <para>
-		///         Recovered from <c>SimpleCharFullUpdateIIR_t::Apply</c> (<c>FUN_011215e0</c>, found by
-		///         <c>tools/ghidra/DumpScaffoldConsumers.java</c>), which walks the struct region the reader filled and
-		///         pushes every slot into the dynel as <c>SetStat(statId, value)</c> - an explicit id per slot, not a
-		///         positional copy. So the scaffold is a stat block rather than opaque per-instance state, and this is
-		///         its key.
-		///     </para>
-		///     <para>
-		///         What the ids say it holds is the character's PvP and minigame career: the LDB stat table names
-		///         Fatalities (0x564), Minigames Abandoned (0x560) and the Annihilation, Capture the Skull and Siege
-		///         win-loss pairs (0x29A..0x29F), beside Kills (0x290) and Deaths (0x292). A fresh character has no
-		///         career yet, which is why a fresh player's block is near-empty.
-		///     </para>
-		///     <para>
-		///         An NPC has no career either, but its block is not zero and must not be read as one: the retail
-		///         server writes only w17, w18 and w38 on an NPC spawn and sends the other 50 words carrying data it
-		///         never wrote for that NPC - script-engine diagnostics, LDB fragments, binary - so 591 captured
-		///         Pillagers carry 551 distinct blocks. We send zeros (<see cref="SpawnPreIirs.Minimal" />), which is
-		///         the shape retail's three written slots describe.
-		///     </para>
-		///     <para>
-		///         Two slots are floats: words 14 (0x546) and 35 (0x545) go out through a different setter on the
-		///         stat vtable (+0x1c rather than +0xc), which is the one place the apply distinguishes a type. That
-		///         is also what <see cref="ConstantWordIndex" /> is about - a word reading 0x41700000 is 15.0f, and a
-		///         float slot is where a float belongs.
-		///     </para>
-		///     <para>
-		///         Most of the 0x545..0x593 run is not named by the LDB table - five of about eighty ids are - so a
-		///         slot here carries a stat id that can be addressed but not yet named. Naming them is LDB and
-		///         in-client work rather than more reverse engineering.
-		///     </para>
+		///     The dynel stat id each of the 53 u32 is applied to, in wire order - parallel to
+		///     <see cref="WordStructOffsets" />. Every word is a stat.
 		/// </summary>
+		/// <remarks>
+		///     Recovered from <c>SimpleCharFullUpdateIIR_t::Apply</c> (<c>FUN_011215e0</c>, found by
+		///     <c>tools/ghidra/DumpScaffoldConsumers.java</c>), which pushes every slot into the dynel as
+		///     <c>SetStat(statId, value)</c> - an explicit id per slot, not a positional copy.
+		///     <para>
+		///         The reader and the apply address the same object from bases 0x1C apart: a word the reader
+		///         (<c>FUN_01121c00</c>) stores at <c>+0x1a8</c> is the one the apply loads from <c>+0x18c</c>. So an apply
+		///         offset must have 0x1C added before it is looked up in <see cref="WordStructOffsets" />; matching the two
+		///         directly names every slot wrongly while still looking plausible.
+		///     </para>
+		///     <para>
+		///         Captured logins confirm it: a character's Annihilation, Capture the Skull, Abandoned and Fatalities
+		///         stats from its own snapshot equal words 7 to 10, 16 and 26 of its own spawn every time. The two float
+		///         words (19 and 20) are the two the apply sends through the float setter, and the three words retail writes
+		///         on an NPC (17, 18 and 38) are the three the apply sets for every character.
+		///     </para>
+		///     <para>
+		///         It holds the alternate-advancement state (0 to 6), the lifetime PvP and minigame career (7 to 16), its
+		///         seasonal twins (26 to 37) and the Onslaught counters (40 to 52). 0x52F and 0x530 are in no name table.
+		///     </para>
+		///     <para>
+		///         An NPC has no career, but its block is not zero and must not be read as one: apart from words 17, 18 and
+		///         38 the retail server sends data it never wrote for that NPC - script-engine diagnostics, LDB fragments,
+		///         binary - so 591 captured Pillagers carry 551 distinct blocks. We send zeros
+		///         (<see cref="SpawnPreIirs.Minimal" />).
+		///     </para>
+		/// </remarks>
 		public static readonly uint[] WordStatIds =
 		[
-			0x564, 0x569, 0x29A, 0x56A, 0x29B, 0x570, 0x560, 0x56B, 0x571, 0x572, 0x56D, 0x56E, 0x573, 0x0A5, 0x546, 0, 0x56C, 0xF428F, 0x1E86AE, 0x579, 0x57F, 0x58C, 0x589, 0x584, 0x585, 0x586,
-			0x575, 0x29C, 0x29D, 0xF425A, 0xF4259, 0x29E, 0x29F, 0, 0x090, 0x545, 0xF425C, 0xF425B, 0x587, 0x58D, 0x588, 0x58E, 0x58F, 0x590, 0x591, 0x592, 0x593, 0, 0, 0, 0, 0,
-			0
+			0xF4243, 0xF4254, 0xF4246, 0xF4247, 0xF4257, 0x52F, 0x530, // 0..6
+			0x29A, 0x29B, 0x29C, 0x29D, 0xF425A, 0xF425B, 0xF4259, 0x29E, 0x29F, 0x560, // 7..16
+			0x0A5, 0x090, 0x546, 0x545, // 17..20
+			0xF425C, 0xF4266, 0xF428F, 0x1E86AE, 0x579, // 21..25
+			0x564, 0x569, 0x56A, 0x570, 0x56B, 0x571, 0x56C, 0x572, 0x56D, 0x56E, 0x573, 0x575, // 26..37
+			0x57F, 0x589, // 38..39
+			0x583, 0x584, 0x585, 0x586, 0x587, 0x588, 0x58A, // 40..46
+			0x58D, 0x58F, 0x590, 0x591, 0x592, 0x593 // 47..52
 		];
 
 		/// <summary>
-		///     Word index of a word that is 0x41700000 - the float 15.0 - in every captured player frame and 0 on NPCs. A
-		///     constant that can be reproduced but not yet attributed.
+		///     Word index of ResurrectionTimePvP (stat 0x546), a float: 15.0 seconds in every captured player frame, 0 on
+		///     NPCs.
 		/// </summary>
 		public const int ConstantWordIndex = 19;
 
 		/// <summary>
-		///     That value. It is the IEEE 754 encoding of 15.0f, so the word is very likely a float, but nothing has been
-		///     found that varies it, so it is reproduced rather than derived.
+		///     That value, the IEEE 754 encoding of 15.0f. No captured frame varies it.
 		/// </summary>
 		public const uint ConstantWordValue = 0x41700000;
 
 		/// <summary>
-		///     Word index of a per-session value: it differs between characters and between sessions of the same character,
-		///     most captured frames carrying 6 to 44 with round outliers (1005, 1586, 9000, 11185, 14000). Nothing has been
-		///     found that predicts it, so the generated frame reproduces the value a captured fresh character carried, which
-		///     the client accepts.
+		///     Word index of the character's current Energy (stat 0xF425C), which is why it differs between characters and
+		///     between sessions of the same character. The generated frame reproduces the value a captured fresh character
+		///     carried.
 		/// </summary>
 		public const int SessionWordIndex = 21;
 
@@ -152,8 +150,8 @@ namespace Faolan.Core.Network.Codecs.Spawn
 
 		/// <summary>
 		///     Word index of the vanity shown-slots bitmask: four bytes big-endian, each bit a base equip slot id, set
-		///     meaning that slot's vanity piece is shown. Its frame offset was found independently of this grid, which
-		///     corroborates that the grid is the client's.
+		///     meaning that slot's vanity piece is shown. Its stat is 0xF4257, VanityArmorFilter. Its frame offset was found
+		///     independently of this grid, which corroborates that the grid is the client's.
 		/// </summary>
 		public const int VanityShownMaskWordIndex = 4;
 
