@@ -29,7 +29,6 @@ namespace Faolan.Tests
 		{
 			["SpellBookCodec"] = "the spell book rides the login snapshot instead, so the standalone message has no caller",
 			["AreaFormulaCodec"] = "area/cone target selection - unblocked by Spell.AreaRadius but the selection itself is not implemented",
-			["CrimeCodec"] = "blocked on the criminal system itself",
 			["ClientAddGuildRenownCodec"] = "guild renown is never awarded, so nothing calls it",
 
 			// Methods the corpus carries that nothing here ever sends. Decoded and byte-exact-pinned

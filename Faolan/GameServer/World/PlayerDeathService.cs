@@ -607,9 +607,22 @@ namespace Faolan.GameServer.World
 					// The death puts the weapon away with no sheathe sent, whatever killed the player.
 					StanceService.WeaponLostToDeath(pair.Value);
 
-					foreach (var buff in pair.Value.ActiveBuffs)
+					// The Criminal debuff is no buff a death ends: a captured offender killed by the guards 4.5 s into it
+					// kept it for its whole 300 s.
+					foreach (var buff in pair.Value.ActiveBuffs.Where(b => !CriminalStatus.IsCriminalSpell(b.Key >> 8)).ToArray())
+					{
 						await _output.SendBuffRemoval(client, pair.Value.Handle, buff.Value.CasterHandle, buff.Key);
-					pair.Value.ActiveBuffs.Clear();
+						pair.Value.ActiveBuffs.TryRemove(buff.Key, out _);
+					}
+
+					// Death does clear the murder points (CriminalStatus.PointsPerPlayerKill).
+					if (character.MurderPoints != 0)
+					{
+						character.MurderPoints = 0;
+						await _characters.SetCharacterCriminalState(character.Id, character.CriminalUntil, 0);
+						await CrimeService.SendMurderPoints(client, character);
+					}
+
 					await _output.SyncBuffStats(client); // death strips the buffs, so it strips their stats too
 
 					// After the strip, never before. Retail sends the new penalty's apply in the same batch as the

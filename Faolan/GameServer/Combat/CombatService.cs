@@ -101,6 +101,9 @@ namespace Faolan.GameServer.Combat
 		private readonly DailyChallengeService? _dailies;
 		private readonly PvpKillService? _pvpKills;
 
+		// The law an attack on a player breaks. Null where a host does not supply it: then none does.
+		private readonly CrimeService? _crime;
+
 		// Attack procs rolled on a landed melee hit. Null where a host does not supply it: then nothing procs.
 		private readonly ProcService? _procs;
 
@@ -124,8 +127,10 @@ namespace Faolan.GameServer.Combat
 			ProcService? procs = null,
 			DailyChallengeService? dailies = null,
 			PvpKillService? pvpKills = null,
-			FreshKillService? freshKills = null)
+			FreshKillService? freshKills = null,
+			CrimeService? crime = null)
 		{
+			_crime = crime;
 			_freshKills = freshKills;
 			_dailies = dailies;
 			_pvpKills = pvpKills;
@@ -1578,6 +1583,10 @@ namespace Faolan.GameServer.Combat
 				await SendStatUpdate(attackerClient, vitals.ToCurrentsBlock(now), victim.Handle);
 			}
 
+			// The hit is the crime, whether or not it kills. A minigame opponent is fair game.
+			var offence = _crime != null && attacker != null && !_csPlayerAgent.ArePvpMatchOpponents(attackerCharacter.Id, victimCharacter.Id)
+				&& await _crime.OnPlayerHit(attackerClient, attacker, victim);
+
 			if (!vitals.IsDead)
 				return;
 
@@ -1585,6 +1594,9 @@ namespace Faolan.GameServer.Combat
 
 			if (_pvpKills != null)
 				await _pvpKills.Credit(victimClient, victim, killingBlow: true);
+
+			if (offence)
+				await _crime!.OnPlayerKilled(attackerClient);
 
 			// And the match's own scoreboard, which may end it on the score limit.
 			await _csPlayerAgent.CreditPvpMatchKill(attackerCharacter.Id, victimCharacter.Id);

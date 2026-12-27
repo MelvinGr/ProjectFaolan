@@ -25,7 +25,7 @@ namespace Faolan.Core.Progression
 	///     </para>
 	///     <para>
 	///         What is not decoded is the ladder: how many murder points promote Criminal to Murderer, and how the
-	///         pool decays. The corpus has exactly one player kill, so there is one point on that curve. The shipped
+	///         pool decays. The corpus has one player kill that scored any, so there is one point on that curve. The shipped
 	///         spell set implies the shape - Criminal at 20 s / 300 s / 1 h and Murderer at 24 h, plus "Increase
 	///         Murderpoints" (4038603) and "Reduce Murderpoints" (4038602) as the mechanism - but which threshold
 	///         selects which is unmeasured, so nothing here picks one.
@@ -34,10 +34,14 @@ namespace Faolan.Core.Progression
 	public static class CriminalStatus
 	{
 		/// <summary>
-		///     The "Criminal" debuff retail applied for a single player kill - spell 3827287, 300 s. There are four
-		///     spells named "Criminal" (20 s, 300 s and two at 1 h); this is the one the capture actually shows.
+		///     The "Criminal" debuff of an attack on a player that a city guard sees - spell 3827287, 300 s. There are four
+		///     spells named "Criminal" (20 s, 300 s and two at 1 h); the captures show this one and
+		///     <see cref="BriefCriminalSpellId" />.
 		/// </summary>
 		public const uint CriminalSpellId = 3827287;
+
+		/// <summary>The "Criminal" debuff of an attack on a player that no city guard sees - spell 3842479, 20 s.</summary>
+		public const uint BriefCriminalSpellId = 3842479;
 
 		/// <summary>
 		///     The "Murderer" tier - spell 3827285, 24 h. Everything Criminal does, plus city guards turning hostile.
@@ -51,14 +55,26 @@ namespace Faolan.Core.Progression
 		///     rest of the stat sheet, where the displayed number and the wire number differ by a per-stat scale.
 		/// </summary>
 		/// <remarks>
-		///     The capture then puts the stat back to 0 three seconds later, and why is not established. The natural
-		///     reading is that the pool scores a threshold, converts to the criminal debuff and resets - but that is
-		///     one observation of one kill, so it is written down rather than modelled.
+		///     The capture puts the stat back to 0 two seconds later, 1.2 s after a guard kills the killer, so a death is
+		///     taken to clear the pool. That is one observation. The criminal debuff is not cleared: it runs its time out.
 		/// </remarks>
 		public const uint PointsPerPlayerKill = 3500;
 
 		/// <summary>How long the criminal debuff runs, matching spell 3827287's own <c>DurationMs</c>.</summary>
 		public const int CriminalSeconds = 300;
+
+		/// <summary>How long the unseen offence's debuff runs, matching spell 3842479's own <c>DurationMs</c>.</summary>
+		public const int BriefCriminalSeconds = 20;
+
+		/// <summary>
+		///     The community of the city guards: every type in it is one (<c>Suffi Oasis Guard</c>, <c>Gaud Guardsman</c>,
+		///     <c>Tarantia City Guard</c>, <c>Red Hand City Guard</c>, ...), the two that punished the captured offenders among
+		///     them, while the hostile and scripted NPCs named "Guard" are in others.
+		/// </summary>
+		public const uint CityGuardCommunity = 408;
+
+		/// <summary>Whether a base spell id is one of the two Criminal debuffs an offence gives.</summary>
+		public static bool IsCriminalSpell(uint spellBase) => spellBase is CriminalSpellId or BriefCriminalSpellId;
 
 		/// <summary>
 		///     Whether this vendor still trades with a criminal. The client's description names the exception -

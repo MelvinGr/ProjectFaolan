@@ -91,10 +91,15 @@ namespace Faolan.GameServer.Session
 		// What the trained feats resolve to in combat, loaded onto the fresh entity (FeatLoadout).
 		private readonly TrainedFeatState _feats;
 
+		// A criminal is told so again on every entry.
+		private readonly CrimeService _crime;
+
 		public WorldEntryService(ILogger logger, IDatabaseRepository database, WorldSimulation simulation, WorldBroadcaster broadcaster, QuestBroadcaster questBroadcaster,
 			NpcBroadcaster npcs, ICsPlayerAgentDispatcher csPlayerAgentDispatcher, IChatServerDispatcher agentServerDispatcher, TeleportService teleport, BuffService buffs,
-			MountService mounts, FactionService factions, EconomyOutbound economyOutbound, RealmClock clock, PetService pets, TrainedFeatState feats)
+			MountService mounts, FactionService factions, EconomyOutbound economyOutbound, RealmClock clock, PetService pets, TrainedFeatState feats,
+			CrimeService crime)
 		{
+			_crime = crime;
 			_pets = pets;
 			_feats = feats;
 			_logger = logger;
@@ -568,6 +573,7 @@ namespace Faolan.GameServer.Session
 		{
 			await RestoreMount(client);
 			await _buffs.RestoreBuffs(client);
+			await _crime.RestoreOnWorldEntry(client);
 
 			// Not on the character's very first entry. Shield of the Risen is newbie protection for someone arriving in
 			// the world, and the create-world entry is the intro cutscene, where the player has no control - the buff

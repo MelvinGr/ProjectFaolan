@@ -6,8 +6,9 @@ using Faolan.Core.Network.Constants;
 namespace Faolan.Core.Network.Codecs.Combat
 {
 	/// <summary>
-	///     CrimeIIR. The client reader (FUN_0148c9f0) reads a gate byte and, when it is set, a u32; the body is observed as
-	///     [u8 flag=1][u32 value]. Grammar from that reader; see docs/re/v1-iir-readers.md.
+	///     CrimeIIR: a character's <see cref="CrimeState" />. The client reader (FUN_0148c9f0) reads a gate byte and, when it
+	///     is set, a u32; the body is observed as [u8 flag=1][u32 state]. Grammar from that reader; see
+	///     docs/re/v1-iir-readers.md.
 	/// </summary>
 	/// <remarks>The u32 carrier length belongs to the framing sender, not to this body.</remarks>
 	public static class CrimeCodec
@@ -26,6 +27,12 @@ namespace Faolan.Core.Network.Codecs.Combat
 		public static byte[] Build(uint handle, byte flag, uint value, byte env = 0x00)
 		{
 			return Build(new CrimeIIR(handle, env, flag, value));
+		}
+
+		/// <summary>The record retail sends when <paramref name="handle" />'s standing changes.</summary>
+		public static byte[] Build(uint handle, CrimeState state)
+		{
+			return Build(handle, 1, (uint)state);
 		}
 
 		public static CrimeIIR Parse(in ReadOnlySpan<byte> data)
