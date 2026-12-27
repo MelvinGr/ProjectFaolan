@@ -165,6 +165,37 @@ namespace Faolan.Tests
 			Assert.Equal(973.6f, Assert.Single(spawns).X, 0.01f);
 		}
 
+		// A chase rarely ends on one bit-exact position twice, so a type engaged there with two different targets, here
+		// in two captures, is standing on its own spot and keeps it.
+		[Fact]
+		public void BurstTruthSpawns_KeepsASpotHeldAgainstTwoTargets()
+		{
+			var home = Spawn(0x000044DF, 640f, 72f, 790f, "Wharf Rat Guttersnipe", 15619);
+			var first = new NamedCapture("first", [MapChange(2020), home, Spawn(0x000044DE, 610.753f, 72.88891f, 804.55615f, "Wharf Rat Guttersnipe", 15619, target: 0x01301265)]);
+			var second = new NamedCapture("second", [MapChange(2020), home, Spawn(0x000044DE, 610.753f, 72.88891f, 804.55615f, "Wharf Rat Guttersnipe", 15619, target: 0x0112E7A1)]);
+
+			Assert.Contains(Harvest(first, second), s => s.X == 610.753f);
+			Assert.DoesNotContain(Harvest(first), s => s.X == 610.753f);
+		}
+
+		// The same creature on the same spot against the same target counts only when it is still there minutes later: a
+		// re-stream within seconds is one fight.
+		[Theory]
+		[InlineData(20, false)]
+		[InlineData(180, true)]
+		public void BurstTruthSpawns_KeepsASpotOneCreatureHoldsForMinutes(int seconds, bool kept)
+		{
+			var engaged = Spawn(0x0006337F, 1373.3f, 87.5f, 876.6f, "Corrupted Warrior", 18721, target: 0x01301265);
+			var capture = new NamedCapture("held", [MapChange(6200), Spawn(0x00063380, 1340f, 76f, 811f, "Corrupted Warrior", 18721), engaged, engaged with { Ticks = TimeSpan.FromSeconds(seconds).Ticks }]);
+
+			Assert.Equal(kept, Harvest(capture).Any(s => s.X == 1373.3f));
+		}
+
+		private static List<NpcSpawnEntry> Harvest(params NamedCapture[] captures)
+		{
+			return NpcImportOps.BuildBurstTruthSpawns(captures, new HashSet<string>(), new HashSet<uint>(), (_, _, _, _) => false).Spawns;
+		}
+
 		// A type no capture saw at peace keeps its chase sighting as its placement rather than losing the NPC.
 		[Fact]
 		public void BurstTruthSpawns_PlacesATypeOnlyEverSeenChasing()

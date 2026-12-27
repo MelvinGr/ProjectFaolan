@@ -14,8 +14,8 @@ namespace Faolan.Importer.Cli
 	///     mid-chase.
 	/// </summary>
 	/// <remarks>
-	///     A creature that streams in engaged with a player (<see cref="NpcSpawnEntry.IsChasing" />) is wherever the fight
-	///     took it. The harvest skips such a sighting, but an import never deletes, so a stored row can still stand on
+	///     A creature that streams in displaced by a fight with a player (<see cref="ChaseFilter" />) is wherever the
+	///     fight took it. The harvest skips such a sighting, but an import never deletes, so a stored row can still stand on
 	///     one. A row is listed when a chasing sighting of its own template stood within
 	///     <see cref="ChaseMatchRadius" /> of it and no at-peace sighting did, unless its type was never seen at
 	///     peace on that map (those keep their chase sightings, as the harvest does). Each line gives the distance to the
@@ -30,13 +30,14 @@ namespace Faolan.Importer.Cli
 		{
 			var chasing = new List<(NpcSpawnEntry Spawn, string Capture)>();
 			var atPeace = new Dictionary<(uint Map, uint Template), List<Vector3>>();
-			foreach (var c in captures)
+			var harvested = captures.Select(c => (Capture: c, Spawns: NpcSpawnExtractor.Extract(c.Packets))).ToList();
+			var chase = ChaseFilter.Build(harvested.Select(h => (h.Capture, (IReadOnlyList<NpcSpawnEntry>)h.Spawns)));
+			foreach (var (c, spawns) in harvested)
 			{
-				var spawns = NpcSpawnExtractor.Extract(c.Packets);
 				var npcHandles = spawns.Select(e => e.Handle).ToHashSet();
 				foreach (var e in spawns.Where(e => e.TemplateId != 0 && e.PetOwner == 0))
 				{
-					if (e.IsChasing(npcHandles))
+					if (chase.IsDisplaced(e, npcHandles))
 						chasing.Add((e, c.Name));
 					else
 					{

@@ -95,23 +95,25 @@ namespace Faolan.Importer.Captures
 			// receives, and the spawn's own pet_owner_instance, which every viewer receives - so only the second
 			// catches another player's pet standing beside the capturing player.
 			//
-			// A creature that streamed in mid-chase (NpcSpawnEntry.IsChasing) is likewise kept out of the placement
-			// election, but only there: it was seen, so its type, morphs and kit still count (`Chasers` feeds them).
-			var perCap = captures
-				.Select(c =>
+			// A creature a chase had displaced (ChaseFilter) is likewise kept out of the placement election, but only
+			// there: it was seen, so its type, morphs and kit still count (`Chasers` feeds them).
+			var harvested = captures.Select(c => (Capture: c, Spawns: NpcSpawnExtractor.Extract(c.Packets))).ToList();
+			var chase = ChaseFilter.Build(harvested.Select(h => (h.Capture, (IReadOnlyList<NpcSpawnEntry>)h.Spawns)));
+			var perCap = harvested
+				.Select(h =>
 				{
+					var (c, extracted) = h;
 					var summoned = SummonedHandles(c.Packets);
 					var playedClass = classSpecificMaps.Count > 0
 						? CaptureCharacterImporter.DetectPlayedClass(c.Packets)
 						: null;
-					var extracted = NpcSpawnExtractor.Extract(c.Packets);
 					var npcHandles = extracted.Select(e => e.Handle).ToHashSet();
 					var free = extracted.Where(e => !summoned.Contains(e.Handle) && e.PetOwner == 0).ToList();
 					// Split before DistinctByHandle, which keeps a handle's first sighting: a creature first seen
 					// mid-chase and re-streamed at home later must keep the home sighting.
-					return (All: DistinctByHandle(StampClass(free.Where(e => !e.IsChasing(npcHandles)), playedClass, c.Name)),
-						Burst: DistinctByHandle(StampClass(NpcSpawnExtractor.ExtractLoginBurst(c.Packets).Where(e => !summoned.Contains(e.Handle) && e.PetOwner == 0 && !e.IsChasing(npcHandles)), playedClass, c.Name)),
-						Chasers: DistinctByHandle(StampClass(free.Where(e => e.IsChasing(npcHandles)), playedClass, c.Name)),
+					return (All: DistinctByHandle(StampClass(free.Where(e => !chase.IsDisplaced(e, npcHandles)), playedClass, c.Name)),
+						Burst: DistinctByHandle(StampClass(NpcSpawnExtractor.ExtractLoginBurst(c.Packets).Where(e => !summoned.Contains(e.Handle) && e.PetOwner == 0 && !chase.IsDisplaced(e, npcHandles)), playedClass, c.Name)),
+						Chasers: DistinctByHandle(StampClass(free.Where(e => chase.IsDisplaced(e, npcHandles)), playedClass, c.Name)),
 						Routes: PatrolPathExtractor.ExtractByHandle(c.Packets));
 				})
 				.ToList();

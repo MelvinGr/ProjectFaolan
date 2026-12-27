@@ -842,13 +842,16 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   ever seen player-owned.
 - **`chase-placements`** — which stored `NpcSpawns` rows stand where a creature was only ever seen mid-chase. A
   creature that streams in with CoreCharacter `offensive_target` (f12) or `locked_to` (f19) naming something other
-  than an NPC of the same capture is fighting a player, and stands wherever the chase took it: three Violent Pirates a
+  than an NPC of the same capture is fighting a player, and may stand wherever the chase took it: three Violent Pirates a
   passer-by dragged to a Red Hand City Guard arrived on the Tortage road beside the guard with both fields naming that
-  player. So the `npcs` harvest and `npc-fill` skip such a sighting as a placement (`NpcSpawnEntry.IsChasing`) while
+  player. It may also be fighting on its own spot. A chase rarely ends on one bit-exact position twice, so `ChaseFilter`
+  takes an engaged creature as at home when its type was seen on that exact position engaged with a different target, in
+  any capture of the run, or when the same creature holds it against the same target for two minutes. The `npcs` harvest
+  and `npc-fill` skip every other engaged sighting as a placement while
   it still counts for the type, its morphs and kit; a type never seen at peace on a map keeps its chase sightings, so
   it is not left with no placement. A target that is an NPC is a scripted fight on the spot (the event dummies,
-  sparring guards) and keeps its placement. Over 241 captures 2,875 sightings were chasing. The report lists each row
-  within 1u of a chasing sighting of its type and of no at-peace one, with the distance to the nearest at-peace
+  sparring guards) and keeps its placement. The report lists each row
+  within 1u of a displaced sighting of its type and of no at-peace one, with the distance to the nearest at-peace
   sighting: a few units is a camp fought in place, tens of units a creature dragged off its spot.
 - **`follow-pairs`** — every NPC-follows-NPC binding the corpus carries (the mode-07 formation MoveTasks), both ends
   resolved to creature NAMES with the offsets each follower held. Grouped by creature PAIR, because the formation is

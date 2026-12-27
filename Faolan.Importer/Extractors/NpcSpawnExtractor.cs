@@ -62,8 +62,8 @@ namespace Faolan.Importer.Extractors
 		///     else f19 <c>locked_to</c>; 0 for a creature at peace.
 		/// </summary>
 		/// <remarks>
-		///     A creature engaged with a player is not standing on its placement: it is wherever the chase had taken it.
-		///     Three Tortage Violent Pirates a player dragged to a Red Hand City Guard streamed in on the road beside him
+		///     A creature engaged with a player may be off its placement, wherever the chase had taken it, or fighting
+		///     where it stands; <see cref="ChaseFilter" /> tells the two apart. Three Tortage Violent Pirates a player dragged to a Red Hand City Guard streamed in on the road beside him
 		///     with both fields naming that player, and stood there as placements. A target that is itself an NPC is a
 		///     scripted fight on the spot (the event dummies, sparring guards), so <see cref="IsChasing" /> asks which.
 		/// </remarks>
@@ -71,7 +71,7 @@ namespace Faolan.Importer.Extractors
 
 		/// <summary>
 		///     True when this creature is engaged with something that is not an NPC of the same capture (a player, or
-		///     the capturing character), so its position is a chase snapshot rather than a placement.
+		///     the capturing character), so its position may be a chase snapshot (<see cref="ChaseFilter" /> decides).
 		/// </summary>
 		/// <param name="npcHandles">Every NPC handle the capture spawned (<see cref="NpcSpawnExtractor.Extract" />).</param>
 		public bool IsChasing(IReadOnlySet<uint> npcHandles)
