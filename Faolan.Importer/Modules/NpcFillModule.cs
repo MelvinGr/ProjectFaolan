@@ -99,10 +99,15 @@ namespace Faolan.Importer.Modules
 			// Every capture's snapshots, per (map, type): the type's live NPCs at each instant one of them streamed in.
 			var snapshots = new Dictionary<(uint Map, string Name), List<Snapshot>>();
 			var moments = 0;
-			foreach (var capture in ctx.Captures)
+			var harvested = ctx.Captures.Select(c => (Capture: c, Spawns: NpcSpawnExtractor.Extract(c.Packets))).ToList();
+			var chase = ChaseFilter.Build(harvested.Select(h => (h.Capture, (IReadOnlyList<NpcSpawnEntry>)h.Spawns)));
+			foreach (var (capture, extracted) in harvested)
 			{
 				// An owned creature (a summon) is no evidence of how many of its type the world places.
-				var spawns = NpcSpawnExtractor.Extract(capture.Packets).Where(e => e.PetOwner == 0).ToLookup(e => e.SourceIndex);
+				// Nor is one a chase had displaced (ChaseFilter): it stands wherever the fight took it, so it would add
+				// a spot nobody is placed on.
+				var npcHandles = extracted.Select(e => e.Handle).ToHashSet();
+				var spawns = extracted.Where(e => e.PetOwner == 0 && !chase.IsDisplaced(e, npcHandles)).ToLookup(e => e.SourceIndex);
 				var live = new Dictionary<uint, NpcSpawnEntry>();
 				for (var i = 0; i < capture.Packets.Count; i++)
 				{

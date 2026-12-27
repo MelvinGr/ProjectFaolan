@@ -56,6 +56,28 @@ namespace Faolan.Importer.Extractors
 		///     the spawn itself, while the PetIIR owner binding goes only to the owner's own client.
 		/// </summary>
 		public uint PetOwner { get; init; }
+
+		/// <summary>
+		///     The instance this creature was fighting when it streamed in: CoreCharacter f12 <c>offensive_target</c>,
+		///     else f19 <c>locked_to</c>; 0 for a creature at peace.
+		/// </summary>
+		/// <remarks>
+		///     A creature engaged with a player may be off its placement, wherever the chase had taken it, or fighting
+		///     where it stands; <see cref="ChaseFilter" /> tells the two apart. Three Tortage Violent Pirates a player dragged to a Red Hand City Guard streamed in on the road beside him
+		///     with both fields naming that player, and stood there as placements. A target that is itself an NPC is a
+		///     scripted fight on the spot (the event dummies, sparring guards), so <see cref="IsChasing" /> asks which.
+		/// </remarks>
+		public uint EngagedWith { get; init; }
+
+		/// <summary>
+		///     True when this creature is engaged with something that is not an NPC of the same capture (a player, or
+		///     the capturing character), so its position may be a chase snapshot (<see cref="ChaseFilter" /> decides).
+		/// </summary>
+		/// <param name="npcHandles">Every NPC handle the capture spawned (<see cref="NpcSpawnExtractor.Extract" />).</param>
+		public bool IsChasing(IReadOnlySet<uint> npcHandles)
+		{
+			return EngagedWith != 0 && !npcHandles.Contains(EngagedWith);
+		}
 	}
 
 	// Extracts NPC entity spawns (FA015807) per map from a capture: tracks the current map (MapChange 5D85BFC7),
@@ -228,7 +250,10 @@ namespace Faolan.Importer.Extractors
 					: 0,
 				// ×100 scale; ignore absent/implausible
 				Community = msg.npc_stats?.Community ?? 0,
-				PetOwner = msg.PetOwnerInstance
+				PetOwner = msg.PetOwnerInstance,
+				EngagedWith = msg.OffensiveTarget?.Instance is { } offensive and not 0
+					? offensive
+					: msg.LockedTo?.Instance ?? 0
 			};
 		}
 

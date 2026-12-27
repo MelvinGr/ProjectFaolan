@@ -677,6 +677,11 @@ namespace Faolan.Importer.Cli
 				await PetPlacements(ctx.Captures);
 				return 0;
 			}),
+			new("chase-placements", "Which stored NpcSpawns stand where a creature was only ever seen mid-chase (engaged with a player), with each row's distance to the nearest at-peace sighting of its type.", Needs.Captures, async ctx =>
+			{
+				await ChasePlacements(ctx.Captures);
+				return 0;
+			}),
 			new("quest-offer-levels", "Every quest offer retail put on screen, by the player's level minus the quest's, and every one the dialogue's level gate would hide - the evidence for QuestOfferBand.", Needs.Captures, async ctx =>
 			{
 				await QuestOfferLevels(ctx.Captures);
