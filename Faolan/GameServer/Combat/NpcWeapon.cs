@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using Faolan.Core.Database.Interfaces;
+using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 
 namespace Faolan.GameServer.Combat
@@ -59,6 +60,28 @@ namespace Faolan.GameServer.Combat
 		// carrying one is not being armed, and no NPC in the shipped data holds only a shield.
 		private static readonly FrozenSet<uint> WeaponCategories =
 			new[] { OneHandEdge, TwoHandEdge, OneHandBlunt, TwoHandBlunt, Dagger, Polearm, Bow, Crossbow, Thrown }.ToFrozenSet();
+
+		/// <summary>
+		///     The equipment an NPC fights with: what it wears when its body can swing a weapon, and nothing when its
+		///     stat core states a creature or quadruped body. Every rule here about how an NPC attacks takes this;
+		///     what it looks like still takes the equipment itself.
+		/// </summary>
+		/// <remarks>
+		///     Wearing a weapon is not wielding it. Retail dresses every Rock Adder (9023), a snake, in Vanir armour with
+		///     an axe or sword and often a shield - all 943 captured spawns carry gear - and all 65 of its captured swings
+		///     are <c>Combat:Unarmed</c> in the creature rig's family, as are all 2,644 non-humanoid swings over 24 captures
+		///     (<c>--report npc-swing-actions</c>). Read off its axe, the snake is sent a humanoid swing its skeleton does
+		///     not have and stands still while the hit lands.
+		///     <para>
+		///         Only a stated body disarms. A type whose <c>Bcc</c> is missing or unknown keeps its weapon, because
+		///         <see cref="NpcBodies.Of(NpcStatCore?, bool)" /> only guesses there and a wrong guess would cost an armed
+		///         humanoid its swing.
+		///     </para>
+		/// </remarks>
+		public static IEnumerable<INpcEquipment>? WieldedBy(NpcStatCore? core, IEnumerable<INpcEquipment>? equipment)
+		{
+			return core?.Bcc is NpcBodies.CreatureBcc or NpcBodies.QuadrupedBcc ? null : equipment;
+		}
 
 		/// <summary>
 		///     Whether this NPC attacks at range - that is, whether its main hand holds a bow, crossbow or thrown

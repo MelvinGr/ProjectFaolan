@@ -97,7 +97,7 @@ namespace Faolan.GameServer.World
 				var comboSets = new ComboSet[Math.Max(1, outfits.Length)];
 				for (var o = 0; o < comboSets.Length; o++)
 				{
-					var kit = outfits.Length > 0 ? outfits[o].Equipment : null;
+					var kit = NpcWeapon.WieldedBy(type.StatCore, outfits.Length > 0 ? outfits[o].Equipment : null);
 					comboSets[o] = new ComboSet(await _combos.NpcMeleeComboId(kit), await _combos.NpcClassComboIds(kit, level, type.StatCore?.ComboClass));
 				}
 
@@ -183,15 +183,16 @@ namespace Faolan.GameServer.World
 			entity.LootContainer = pool.Type.LootContainerTemplateId; // drop this type's container on death
 			// What the member shoots with and how far, both taken from the outfit it was dressed in, which is a real
 			// harvested placement's kit.
-			entity.RangedAttacker = NpcWeapon.IsRanged(wearing?.Equipment);
+			var wielded = NpcWeapon.WieldedBy(pool.Type.StatCore, wearing?.Equipment);
+			entity.RangedAttacker = NpcWeapon.IsRanged(wielded);
 			// The body is the pool type's, the morphs the outfit's: the outfit is a real placement of a type that looks
 			// like it, which is what says whether the member is humanoid when the stat core does not.
 			var npcBody = NpcBodies.Of(pool.Type.StatCore, wearing is { Morphs.Count: > 0 });
-			entity.Swing = NpcWeapon.Swing(wearing?.Equipment, npcBody);
+			entity.Swing = NpcWeapon.Swing(wielded, npcBody);
 			entity.Body = npcBody;
 			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(pool.Type.DeathBehaviorId, npcBody);
 			entity.DeathActivationTime = pool.Type.DeathActivationTime;
-			entity.AttackRange = NpcWeapon.AttackRange(wearing?.Equipment, WorldState.NpcMeleeRange);
+			entity.AttackRange = NpcWeapon.AttackRange(wielded, WorldState.NpcMeleeRange);
 			// And which combos it swings, from the same outfit index.
 			var combos = pool.Combos[Math.Min(slot, pool.Combos.Length - 1)];
 			entity.MeleeComboId = combos.MeleeId;

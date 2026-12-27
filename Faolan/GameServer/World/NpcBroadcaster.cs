@@ -1012,15 +1012,16 @@ namespace Faolan.GameServer.World
 			var entity = WorldEntity.ForNpc(handle, player.MapId, player.Position, player.Rotation, npc.NpcTemplate.Name ?? npcName, vitals, npc.NpcTemplateId);
 			entity.InstanceId = player.InstanceId; // spawn into the summoner's map instance - see SpawnPetForPlayer
 			entity.Level = npc.Level;
-			entity.RangedAttacker = NpcWeapon.IsRanged(npc.Equipment); // the combat kit, as in the zone-load path
+			var wielded = NpcWeapon.WieldedBy(npc.NpcTemplate.StatCore, npc.Equipment);
+			entity.RangedAttacker = NpcWeapon.IsRanged(wielded); // the combat kit, as in the zone-load path
 			var npcBody = NpcBodies.Of(npc.NpcTemplate.StatCore, npc.Morphs.Count > 0);
-			entity.Swing = NpcWeapon.Swing(npc.Equipment, npcBody);
+			entity.Swing = NpcWeapon.Swing(wielded, npcBody);
 			entity.Body = npcBody;
 			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(npc.NpcTemplate.DeathBehaviorId, npcBody); // its own death, as in the zone-load path
 			entity.DeathActivationTime = npc.NpcTemplate.DeathActivationTime;
-			entity.AttackRange = NpcWeapon.AttackRange(npc.Equipment, WorldState.NpcMeleeRange);
-			entity.MeleeComboId = await _combos.NpcMeleeComboId(npc.Equipment);
-			entity.ClassComboIds = await _combos.NpcClassComboIds(npc.Equipment, entity.Level, npc.NpcTemplate.StatCore?.ComboClass);
+			entity.AttackRange = NpcWeapon.AttackRange(wielded, WorldState.NpcMeleeRange);
+			entity.MeleeComboId = await _combos.NpcMeleeComboId(wielded);
+			entity.ClassComboIds = await _combos.NpcClassComboIds(wielded, entity.Level, npc.NpcTemplate.StatCore?.ComboClass);
 			entity.Disposition = npc.NpcTemplate.StatCore?.Disposition ?? WorldEntity.DispositionFriendly;
 			entity.Hostile = killable && entity.Disposition == WorldEntity.DispositionHostile;
 			entity.LootContainer = npc.NpcTemplate.LootContainerTemplateId; // drop this type's container on death
@@ -1075,15 +1076,16 @@ namespace Faolan.GameServer.World
 			var level = npcType.StatCore?.Level ?? 0;
 			var vitals = EntityVitals.ForNpcType(EntityVitals.TypeMaxHealth(npcType.StatCore), npcType.StatCore);
 			var entity = WorldEntity.ForNpc(handle, player.MapId, player.Position, player.Rotation, npcType.Name, vitals, npcType.TemplateId);
-			entity.RangedAttacker = NpcWeapon.IsRanged(npcType.Equipment); // the combat kit comes from the type: a pet has no placement row
+			var wielded = NpcWeapon.WieldedBy(npcType.StatCore, npcType.Equipment);
+			entity.RangedAttacker = NpcWeapon.IsRanged(wielded); // the combat kit comes from the type: a pet has no placement row
 			var petBody = NpcBodies.Of(npcType);
-			entity.Swing = NpcWeapon.Swing(npcType.Equipment, petBody); // a Mutilator swings the creature rig's family
+			entity.Swing = NpcWeapon.Swing(wielded, petBody); // a Mutilator swings the creature rig's family
 			entity.Body = petBody;
 			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(npcType.DeathBehaviorId, petBody);
 			entity.DeathActivationTime = npcType.DeathActivationTime;
-			entity.AttackRange = NpcWeapon.AttackRange(npcType.Equipment, WorldState.NpcMeleeRange);
-			entity.MeleeComboId = await _combos.NpcMeleeComboId(npcType.Equipment);
-			entity.ClassComboIds = await _combos.NpcClassComboIds(npcType.Equipment, level, npcType.StatCore?.ComboClass);
+			entity.AttackRange = NpcWeapon.AttackRange(wielded, WorldState.NpcMeleeRange);
+			entity.MeleeComboId = await _combos.NpcMeleeComboId(wielded);
+			entity.ClassComboIds = await _combos.NpcClassComboIds(wielded, level, npcType.StatCore?.ComboClass);
 			// The pet belongs to the summoner's map instance rather than the default one. Without this the pet's zone
 			// lookup resolves a different zone and token from the player's, so the send re-stamps the wrong playfield
 			// token and the client silently drops the spawn: no pet bar and no model.

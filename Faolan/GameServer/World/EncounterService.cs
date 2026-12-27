@@ -225,16 +225,16 @@ namespace Faolan.GameServer.World
 		/// </remarks>
 		private async Task StampCombatKit(WorldEntity entity, NpcTemplate type)
 		{
-			var equipment = type.Equipment;
-			entity.RangedAttacker = NpcWeapon.IsRanged(equipment);
+			var wielded = NpcWeapon.WieldedBy(type.StatCore, type.Equipment);
+			entity.RangedAttacker = NpcWeapon.IsRanged(wielded);
 			var body = NpcBodies.Of(type);
-			entity.Swing = NpcWeapon.Swing(equipment, body);
+			entity.Swing = NpcWeapon.Swing(wielded, body);
 			entity.Body = body;
 			entity.DeathBehaviorId = NpcBodies.DeathBehaviorId(type.DeathBehaviorId, body);
 			entity.DeathActivationTime = type.DeathActivationTime;
-			entity.AttackRange = NpcWeapon.AttackRange(equipment, WorldState.NpcMeleeRange);
-			entity.MeleeComboId = await _combos.NpcMeleeComboId(equipment);
-			entity.ClassComboIds = await _combos.NpcClassComboIds(equipment, entity.Level, type.StatCore?.ComboClass);
+			entity.AttackRange = NpcWeapon.AttackRange(wielded, WorldState.NpcMeleeRange);
+			entity.MeleeComboId = await _combos.NpcMeleeComboId(wielded);
+			entity.ClassComboIds = await _combos.NpcClassComboIds(wielded, entity.Level, type.StatCore?.ComboClass);
 		}
 
 		/// <summary>

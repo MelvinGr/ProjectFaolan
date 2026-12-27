@@ -53,6 +53,9 @@ namespace Faolan.Tests
 				var missing = new[] { "RangedAttacker", "AttackRange", "MeleeComboId", "ClassComboIds" }
 					.Where(p => !text.Contains($".{p} =", System.StringComparison.Ordinal))
 					.ToList();
+				// Off what its body wields rather than what it wears: a Rock Adder wears an axe it cannot swing.
+				if (!text.Contains("NpcWeapon.WieldedBy(", System.StringComparison.Ordinal))
+					missing.Add("NpcWeapon.WieldedBy");
 				if (missing.Count > 0)
 					offenders.Add($"{name} (no {string.Join(", ", missing)})");
 			}

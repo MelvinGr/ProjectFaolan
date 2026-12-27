@@ -2744,7 +2744,8 @@ trailing byte.
 can perform. An unarmed ape sent a humanoid's two-handed overhead stands still while the hit lands. Every family is
 five ids, one for each direction the hit result states (`0xC9` upper left .. `0xCD` lower right), with no
 exceptions. The family is the weapon's on an armed NPC. With no weapon it is the body's, and the behaviour becomes
-`Combat:Unarmed` (0x11):
+`Combat:Unarmed` (0x11). Only a humanoid wields what it wears: retail dresses the Rock Adder, a snake, in an axe and a
+shield, and all 65 of its captured swings are the creature body's (`NpcWeapon.WieldedBy`):
 
 | fights with | behaviour | UL | UR | overhead | LL | LR |
 |---|---|---|---|---|---|---|
