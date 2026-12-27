@@ -231,16 +231,17 @@ namespace Faolan.GameServer.World
 				entity.InstanceId = instanceId; // this NPC belongs to this copy of the map
 				// Whether the mob shoots rather than swings, which is worth about a fifth of the damage. Decided here,
 				// off the equipment rows this query already includes, so the combat tick reads a flag rather than a join.
-				entity.RangedAttacker = NpcWeapon.IsRanged(npc.Equipment);
+				var wielded = NpcWeapon.WieldedBy(npc.NpcTemplate.StatCore, npc.Equipment);
+				entity.RangedAttacker = NpcWeapon.IsRanged(wielded);
 				var npcBody = NpcBodies.Of(npc.NpcTemplate.StatCore, npc.Morphs.Count > 0);
-				entity.Swing = NpcWeapon.Swing(npc.Equipment, npcBody);
+				entity.Swing = NpcWeapon.Swing(wielded, npcBody);
 				entity.Body = npcBody;
-				entity.AttackRange = NpcWeapon.AttackRange(npc.Equipment, WorldState.NpcMeleeRange); // hold a bow's distance
+				entity.AttackRange = NpcWeapon.AttackRange(wielded, WorldState.NpcMeleeRange); // hold a bow's distance
 				// And which generic weapon combo its swings perform, off the same rows.
-				entity.MeleeComboId = await _combos.NpcMeleeComboId(npc.Equipment);
+				entity.MeleeComboId = await _combos.NpcMeleeComboId(wielded);
 				entity.Level = npc.Level;
 				// And the class-family rows it may swing instead, gated on the level just stamped.
-				entity.ClassComboIds = await _combos.NpcClassComboIds(npc.Equipment, entity.Level, npc.NpcTemplate.StatCore?.ComboClass);
+				entity.ClassComboIds = await _combos.NpcClassComboIds(wielded, entity.Level, npc.NpcTemplate.StatCore?.ComboClass);
 				// An escortee NPC vanishes once its escort quest is completed - Casilda after the beach escort - keyed
 				// by template id. This is the complement of the show-while-active gate below, which stamps the quest
 				// ids that reveal a gated NPC so interest streams it only to players holding one of them.

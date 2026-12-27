@@ -1,9 +1,15 @@
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Faolan.Core.Database.Interfaces;
+using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Network.Codecs.Combat;
 using Faolan.GameServer.Combat;
+using Faolan.GameServer.World;
+using Faolan.Tests.Support;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Faolan.Tests
@@ -118,6 +124,50 @@ namespace Faolan.Tests
 		public void AOneHanderAndShield_KeepsTheFallbackFamily()
 		{
 			Assert.Same(NpcSwing.ArmedFallback, NpcWeapon.Swing(Equip(NpcWeapon.OneHandEdge, NpcWeapon.Shield), NpcBody.Humanoid));
+		}
+
+		// Retail dresses the Rock Adder (9023) in an axe and a shield and it still swings the creature rig's unarmed family,
+		// on all 65 captured swings. The body it states decides what it wields.
+		[Theory]
+		[InlineData(NpcBodies.CreatureBcc)]
+		[InlineData(NpcBodies.QuadrupedBcc)]
+		public void ANonHumanoid_WieldsNothing_WhateverItWears(uint bcc)
+		{
+			Assert.Null(NpcWeapon.WieldedBy(new NpcStatCore { Bcc = bcc }, Equip(NpcWeapon.OneHandEdge, NpcWeapon.Shield)));
+		}
+
+		// Only a stated body disarms: with no stat core, or a Bcc nobody has mapped, the body is a guess.
+		[Fact]
+		public void AHumanoidOrUnstatedBody_WieldsWhatItWears()
+		{
+			var worn = Equip(NpcWeapon.OneHandEdge, NpcWeapon.Shield);
+
+			Assert.Same(worn, NpcWeapon.WieldedBy(new NpcStatCore { Bcc = NpcBodies.HumanoidBcc }, worn));
+			Assert.Same(worn, NpcWeapon.WieldedBy(new NpcStatCore { Bcc = 1 }, worn));
+			Assert.Same(worn, NpcWeapon.WieldedBy(null, worn));
+		}
+
+		// The shipped placements through the real zone load: the snakes come out unarmed, the Picts around them still armed.
+		[Fact]
+		public async Task TheAcheronianRuinsRockAdders_LoadWithTheCreatureSwingAndNoCombo()
+		{
+			var repo = new DatabaseRepository(new TestDb.ContextFactory(TestDb.ReadOnly(TestDb.GameDatabase)));
+			var sim = TestWorld.Build(repo).Sim;
+			var combos = new ComboService(repo, NullLogger.Instance);
+			var ambient = new AmbientPoolService(sim, repo, new RuntimeHandleAllocator(), combos, NullLogger.Instance);
+			await new ZonePopulationLoader(sim, repo, repo, combos, ambient, NullLogger.Instance).EnsureZoneNpcs(4025, 1, ConanClass.Barbarian);
+
+			var npcs = sim.World.ZoneFor(4025, 1).Entities.Where(e => !e.IsPlayer).ToList();
+			var adders = npcs.Where(e => e.Name == "Rock Adder").ToList();
+
+			Assert.NotEmpty(adders);
+			Assert.All(adders, adder =>
+			{
+				Assert.Same(NpcSwing.UnarmedCreature, adder.Swing);
+				Assert.Equal(0u, adder.MeleeComboId);
+				Assert.Empty(adder.ClassComboIds);
+			});
+			Assert.Contains(npcs, e => e.Name == "Pict Fighter" && e.Swing.Behavior == BehaviorId.CombatMelee && e.MeleeComboId != 0);
 		}
 
 		// An armed NPC swings its weapon whatever its body says, so a mis-read body cannot cost an armed mob its swing.
