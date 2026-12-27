@@ -815,10 +815,8 @@ namespace Faolan.CSPlayerAgent
 
 				case CSPlayerAgentMethods.PvPMatchMakingIsInMatchMaking:
 				{
-					// "Am I queued for PvP matchmaking?" (0x2055). Retail sends no response - not even in the capture
-					// where the player was queued, which is what makes the silence the answer rather than a gap. The
-					// client learns its own state from the 0x2092 board it polls anyway. Consumed so it is not logged
-					// as unhandled.
+					// "Am I queued for PvP matchmaking?" (0x2055): answered only while the character holds a signup.
+					await _pvpMatchMaking.HandleIsInMatchMaking(client);
 					break;
 				}
 

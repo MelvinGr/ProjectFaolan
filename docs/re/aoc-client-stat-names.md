@@ -47,9 +47,9 @@ table, and they are exactly the PvP / minigame career that scaffold's decode pre
 `PvPMachesAbandoned` (`0x560`), the `Annihilation`/`CTF`/`Conquest`/`Siege`/`Tournament` won-lost pairs, and the
 `Onslaught*` wave counters. Two independent corroborations fall out:
 
-- the scaffold's two float slots are `0x545` **`ResurrectionTime`** and `0x546` **`ResurrectionTimePvP`** — timers,
+- the scaffold's two float slots (words 20 and 19) are `0x545` **`ResurrectionTime`** and `0x546` **`ResurrectionTimePvP`** — timers,
   which is what a float belongs to;
-- `0x1E86AE` (word 18) is **`SelectedTag`**, and the flag bytes `0xF4261`/`0xF4260` are **`NumFeatSpecs`** and
+- `0x1E86AE` (word 24) is **`SelectedTag`**, and the flag bytes `0xF4261`/`0xF4260` are **`NumFeatSpecs`** and
   **`ActiveFeatSpec`** — matching the feat-spec sublist that sits in the same scaffold.
 
 **The energy pool** — `1000028` `Energy`, `1000029` `MaxEnergy`, `1000031` `EnergySprintDrain` — which is the model

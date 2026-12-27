@@ -18,7 +18,8 @@ namespace Faolan.CSPlayerAgent
 	//                                     -> s DispatchPvPMatchMakingYouAreInMatchMaking(the request + two flags)
 	//   c PvPMatchMakingRemoveFromMatchMaking()   -> s the empty 0x2081 ack
 	//   c PvPMatchMakingRequestInfo(queueType)    -> s DispatchPvPMatchMakingInfoRequestReturn(the live board)
-	//   c PvPMatchMakingIsInMatchMaking()         -> retail answers with no packet at all
+	//   c PvPMatchMakingIsInMatchMaking()         -> queued: s DispatchPvPMatchMakingYouAreInMatchMaking, ShowFifo 0;
+	//                                                not queued: no packet at all
 	//
 	// A character holds exactly one signup, which the capture shows rather than assumes: every `PutIntoMatchMaking`
 	// raises its own map's count by one and drops the previously chosen map's count by one in the same board, and
@@ -36,7 +37,7 @@ namespace Faolan.CSPlayerAgent
 		// logged-off queuer stops being counted (retail's board is live state, and a stale row is a visible lie).
 		// The sequence makes Queued() FIFO: a ConcurrentDictionary enumerates in arbitrary order, and the match
 		// formation's anchor (and so the formed match's leader) is meant to be the longest-queued signup.
-		private readonly ConcurrentDictionary<uint, (long Seq, PvpMatchMakingSignup Signup)> _signups = [];
+		private readonly ConcurrentDictionary<uint, (long Seq, PvpMatchMakingSignup Signup, bool AsTeamMember)> _signups = [];
 
 		private long _nextSeq;
 
@@ -50,7 +51,7 @@ namespace Faolan.CSPlayerAgent
 		{
 			var characterId = client.Session.Character.Id;
 
-			Record(characterId, signup);
+			Record(characterId, signup, false);
 			await Send(client, PvpMatchMakingStatusCodec.Method, PvpMatchMakingStatusCodec.Build(signup, false));
 
 			if (signup.IsAnyAvailable)
@@ -79,7 +80,7 @@ namespace Faolan.CSPlayerAgent
 
 			foreach (var member in members)
 			{
-				Record(member, signup);
+				Record(member, signup, true);
 				if (connections.ForCharacter(member) is { } memberClient)
 					await Send(memberClient, PvpMatchMakingStatusCodec.Method, PvpMatchMakingStatusCodec.Build(signup, true));
 			}
@@ -102,12 +103,30 @@ namespace Faolan.CSPlayerAgent
 			await Send(client, (uint)CSPlayerInterfaceMethods.DispatchPvPMatchMakingRemovedFromMatchMaking, []);
 		}
 
+		/// <summary>
+		///     c2s 0x2055: "am I queued?", which the client asks when its minigame window opens. A queued character gets
+		///     its signup back; one that is not queued gets no packet at all.
+		/// </summary>
+		/// <remarks>
+		///     The reply is the signup's own acknowledgement with <c>i_ShowFifo</c> 0, so the client restores its window
+		///     without repeating the "you are now queued" line. All 27 captured questions follow the rule: the 3 asked
+		///     while queued are answered, the 24 asked while not queued are not.
+		/// </remarks>
+		public async Task HandleIsInMatchMaking(INetworkClient client)
+		{
+			if (!_signups.TryGetValue(client.Session.Character.Id, out var held))
+				return;
+
+			var signup = held.Signup;
+			await Send(client, PvpMatchMakingStatusCodec.Method,
+				PvpMatchMakingStatusCodec.Build(new PvpMatchMakingStatus(signup.MapId, signup.MinigameType, false, held.AsTeamMember, signup.QueueType)));
+		}
+
 		/// <summary>c2s 0x2054: the board poll. The reply is the same for every queueType the client asks about.</summary>
 		public async Task HandleRequestInfo(INetworkClient client, uint queueType)
 		{
-			// Every captured request carries queueType 0 and every reply carries both the type-4 and the type-5
-			// groups, so the board is not filtered by the argument - it is the whole board. Logged rather than
-			// applied, so a request for another queue type shows up if one ever appears.
+			// 297 of the 298 captured requests carry queueType 0 and one carries 1; the reply's board is the whole
+			// board either way, so the argument is logged rather than applied.
 			if (queueType != 0)
 				logger.LogDebug("PvPMatchMakingRequestInfo asked about queue type {QueueType}; retail's reply is the whole board regardless.", queueType);
 
@@ -144,9 +163,9 @@ namespace Faolan.CSPlayerAgent
 				logger.LogDebug("PvP matchmaking: dropped {CharacterId:X8}'s signup (disconnect or match formation).", characterId);
 		}
 
-		private void Record(uint characterId, PvpMatchMakingSignup signup)
+		private void Record(uint characterId, PvpMatchMakingSignup signup, bool asTeamMember)
 		{
-			_signups[characterId] = (System.Threading.Interlocked.Increment(ref _nextSeq), signup);
+			_signups[characterId] = (System.Threading.Interlocked.Increment(ref _nextSeq), signup, asTeamMember);
 
 			// A "join first available" signup is counted in the board's NumberOfAnyApplies, not listed as a queue -
 			// the capture never grows a type-0 group when the player checks that box.

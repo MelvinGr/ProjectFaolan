@@ -32,7 +32,7 @@ namespace Faolan.Tests
 
 		// The slots the key can be checked against a second, independent source. The LDB stat-name table
 		// (docs/re/ldb-stat-names.md, recovered from the client's own strings rather than from this apply function)
-		// names 0x01F Archetype, 0x043 Class, 0x12E Prestige Class and 0x0A5 Shield Allocation - and the flag whose
+		// names 0x01F Archetype, 0x043 Class and 0x12E Prestige Class - and the flag whose
 		// index was identified as the class byte from the in-client character sheet lands on exactly 0x043. If the
 		// transcribed mapping were off by a row, these are what break first.
 		[Fact]
@@ -41,7 +41,37 @@ namespace Faolan.Tests
 			Assert.Equal(0x01Fu, SpawnPreIir.FlagStatIds[SpawnPreIir.ArchetypeFlagIndex]);
 			Assert.Equal(0x043u, SpawnPreIir.FlagStatIds[SpawnPreIir.ClassFlagIndex]);
 			Assert.Equal(0x12Eu, SpawnPreIir.FlagStatIds[SpawnPreIir.PrestigeClassFlagIndex]);
-			Assert.Equal((uint)CharacterStatId.ShieldAllocation, SpawnPreIir.WordStatIds[13]);
+		}
+
+		// The apply addresses the object 0x1C below the reader, so a word is matched to its stat through that shift.
+		// These are the slots the captures pin without it. Words 17, 18 and 38 are the only ones retail writes on an NPC
+		// spawn, and the apply sets exactly three stats outside its character guard. Word 19 is 15.0f in every captured
+		// player frame, and only 0x546 and 0x545 go through the float setter. The career words equal the same
+		// character's own login snapshot in every captured session that carries both.
+		[Theory]
+		[InlineData(17, CharacterStatId.ShieldAllocation)]
+		[InlineData(18, CharacterStatId.SoulFragments)]
+		[InlineData(38, CharacterStatId.DifficultyOverride)]
+		[InlineData(SpawnPreIir.ConstantWordIndex, CharacterStatId.ResurrectionTimePvP)]
+		[InlineData(20, CharacterStatId.ResurrectionTime)]
+		[InlineData(SpawnPreIir.VanityShownMaskWordIndex, CharacterStatId.VanityArmorFilter)]
+		[InlineData(7, CharacterStatId.AnnihilationWins)]
+		[InlineData(8, CharacterStatId.AnnihilationLosses)]
+		[InlineData(9, CharacterStatId.CaptureSkullWins)]
+		[InlineData(10, CharacterStatId.CaptureSkullLosses)]
+		[InlineData(16, CharacterStatId.MinigamesAbandoned)]
+		[InlineData(26, CharacterStatId.Fatalities)]
+		[InlineData(27, CharacterStatId.PvPFatalitiesSeasonal)]
+		public void TheCapturePinnedWordsNameTheirStats(int word, CharacterStatId stat)
+		{
+			Assert.Equal((uint)stat, SpawnPreIir.WordStatIds[word]);
+		}
+
+		// Every word is applied as a stat; a zero would be a slot the shift failed to resolve.
+		[Fact]
+		public void EveryWordIsAStat()
+		{
+			Assert.DoesNotContain(0u, SpawnPreIir.WordStatIds);
 		}
 
 		// The from-scratch fresh-spawn scaffold, built from nothing (no captured Data, no DB columns, no session
