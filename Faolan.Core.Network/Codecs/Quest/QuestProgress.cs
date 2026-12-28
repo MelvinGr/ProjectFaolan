@@ -193,11 +193,18 @@ namespace Faolan.Core.Network.Codecs.Quest
 		///         another to Devlon, and retail adds two to the quest bag as the quest starts, slots 7 and 8, and takes one
 		///         at each hand-in: a level 24-26 barbarian capture, packets 4575-4577, 5082 and 8679.
 		///     </para>
+		///     <para>
+		///         A captured collect goal with no name that the catalog omits (Phase 0) is a hand-over too: the item is the giver's
+		///         gift, not an errand. "Capturing the Elements" (15136) has one, 13855, for the Essence Trap (3849050).
+		///         Ziyad gives the trap as the quest starts, and retail answers the DispatchAddItem with the goal's
+		///         Satisfied and Advanced (a level 36-37 barbarian capture, packets 94619-94624 and 94934).
+		///     </para>
 		/// </remarks>
 		public static IReadOnlyList<(uint ItemId, uint Count)> HandedOverItems(IEnumerable<QuestGoalDefinition> goals)
 		{
 			var all = goals.ToList();
-			var acquired = all.Where(g => !IsDelivery(g))
+			var given = all.Where(IsGiversGift).ToList();
+			var acquired = all.Where(g => !IsDelivery(g) && !IsGiversGift(g))
 				.SelectMany(g => g.GoalType switch
 				{
 					QuestGoalType.CollectItem => new[] { g.TrailingRefId },
@@ -209,10 +216,20 @@ namespace Faolan.Core.Network.Codecs.Quest
 
 			return all.Where(IsDelivery)
 				.Select(g => (ItemId: DeliveryItemId(g), Count: Math.Max(1u, g.RequiredCount)))
+				.Concat(given.Select(g => (ItemId: g.TrailingRefId, Count: Math.Max(1u, g.RequiredCount))))
 				.Where(d => d.ItemId != 0 && !acquired.Contains(d.ItemId))
 				.GroupBy(d => d.ItemId)
 				.Select(grp => (grp.Key, (uint)grp.Sum(d => d.Count)))
 				.ToList();
+		}
+
+		/// <summary>
+		///     Whether the goal is met by what the giver hands over as the quest starts: an unnamed collect goal the catalog
+		///     omits, so it has no place in the quest's order (<see cref="HandedOverItems" />).
+		/// </summary>
+		private static bool IsGiversGift(QuestGoalDefinition goal)
+		{
+			return goal is { GoalType: QuestGoalType.CollectItem, Separator: (uint)QuestGoalKind.Collect, Phase: 0, TrailingRefId: not 0 } && string.IsNullOrEmpty(goal.Name);
 		}
 
 		/// <summary>

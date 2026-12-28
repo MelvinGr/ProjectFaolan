@@ -322,7 +322,11 @@ namespace Faolan.Importer.Audit
 				case QuestGoalType.UseWorldObject:
 					if (goal.TargetWorldObjectId is not { } worldObject)
 						return "the goal names no world object";
-					return await Repeat(() => _service.AdvanceUseObjectGoals(client, worldObject, false))
+					// Each object counts once, so a goal wanting several needs that many of the named one's kind on its map.
+					var objects = goal.RequiredCount > 1 && goal.MapId is { } onMap ? await _database.GetWorldObjects(onMap) : [];
+					var kind = objects.FirstOrDefault(o => o.Id == worldObject)?.DisplayId;
+					var uses = new Queue<uint>(objects.Where(o => kind is > 0 && o.DisplayId == kind).Select(o => o.Id).DefaultIfEmpty(worldObject));
+					return await Repeat(() => uses.TryDequeue(out var use) ? _service.AdvanceUseObjectGoals(client, use, false) : Task.CompletedTask)
 					       ?? (QuestProgress.RequiredHeldItemId(goal) is var key and > 0 && !await Holds(key) ? $"the key, item {key}, is not in the bag" : null);
 
 				case QuestGoalType.DestroyObject:

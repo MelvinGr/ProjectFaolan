@@ -1589,6 +1589,10 @@ Letter* to the quest container in the same burst as the quest's full update (a l
 barbarian capture, frame 31396). A delivery of something the quest itself fetches (the Quarry's bricks,
 a looted head) is earned and left out, and a count the player already holds is not granted again.
 
+An unnamed collect goal the catalog omits (Phase 0) is met the same way: its item is the giver's gift. *"Capturing the
+Elements"* (15136) has one, 13855, for the Essence Trap (3849050) Ziyad hands over, and retail answers the added item
+with the goal's `Satisfied` and `Advanced` (a level 36-37 barbarian capture, packets 94619-94624 and 94934).
+
 **A quest can send the player to the same NPC twice.** *"The Barmaid"* hands Tina the letter (400), then asks her
 about Nadini (7363). The talk trigger takes the first goal on that NPC that is still open
 (`QuestProgress.MatchingGoals`), so the second visit reaches the second goal rather than re-matching the finished

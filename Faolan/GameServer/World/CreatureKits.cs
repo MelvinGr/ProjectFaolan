@@ -1206,6 +1206,16 @@ namespace Faolan.GameServer.World
 		private static readonly CreatureKit TreasureChest = new(true, true, 0, []);
 
 		/// <summary>
+		///     The Oracle of Derketo on her throne in the Pyramid of the Ancients (14680): Lord Atum-Keket (12512), the demon
+		///     of "The Oracle and the Demon", appears where she stood a second after she dies. [V2: a level 37-39 barbarian
+		///     capture, map 3024, frames 120184 and 120197.]
+		/// </summary>
+		private static readonly CreatureKit PyramidOracle = new(false, false, 0, [])
+		{
+			Script = new BossScript(null, [], DeathSpawns: [new BossDeathSpawn(12512, new Vector3(74.93f, 18.53f, 404.53f), Quaternion.Identity, 1)])
+		};
+
+		/// <summary>
 		///     The Emerald Lotus at (251.6, 52.4, 399.6) (22270), which the raid kills once the courtyard's three are
 		///     beaten: it holds their loot, and Cetriss (22216) comes after it, at (334.4, 95.4, 206.5) - 97 s after its
 		///     death in the capture, once the Aquilonian Envoy has spoken.
@@ -1798,7 +1808,8 @@ namespace Faolan.GameServer.World
 			[12127] = Medjian,
 			[12126] = Vral,
 			[12128] = Jathred,
-			[10230] = Sethik
+			[10230] = Sethik,
+			[14680] = PyramidOracle // the Pyramid of the Ancients (map 3024)
 		};
 
 		/// <summary>

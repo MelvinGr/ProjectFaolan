@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Repositories;
@@ -90,7 +91,38 @@ namespace Faolan.Tests
 			Assert.False(await service.IsLockedByQuest(CharacterId, OtherObjectId));
 		}
 
-		private async Task<(QuestProgressionService Service, INetworkClient Client, RecordingQuestOutbound Outbound)> Harness(bool holdsKey)
+		// "Free Stygian Soldiers" (12827, goal 4399) counts three cages of one kind: each counts once, in any order, and a
+		// use before its turn does not spend the object (a level 40-41 barbarian capture, frames of 3536-3548 s).
+		[Fact]
+		public async Task AGoalCountingSeveralObjects_TakesEachOfThatKindOnce()
+		{
+			const uint cageKind = 3504358;
+			var cages = new[] { 386f, 356f, 388f }.Select(x => new WorldObject { MapId = Map.TortageBeachId, PositionX = x, Name = "Slave Cage", DisplayId = cageKind, DisplayKind = (InnerElementKind)2 }).ToArray();
+			foreach (var cage in cages)
+				cage.Id = cage.ComputeId();
+			var other = new WorldObject { MapId = Map.TortageBeachId, PositionX = 420f, Name = "Crate", DisplayId = 77, DisplayKind = (InnerElementKind)2 };
+			var (service, client, outbound) = await Harness(holdsKey: true, (ctx, goal) =>
+			{
+				ctx.WorldObjects.AddRange(cages);
+				other.Id = other.ComputeId();
+				ctx.WorldObjects.Add(other);
+				goal.MapId = Map.TortageBeachId;
+				goal.RequiredCount = 3;
+				goal.TargetWorldObjectId = cages[0].ComputeId();
+			});
+
+			await service.AdvanceUseObjectGoals(client, cages[2].ComputeId());
+			await service.AdvanceUseObjectGoals(client, cages[2].ComputeId());
+			await service.AdvanceUseObjectGoals(client, other.ComputeId());
+			await service.AdvanceUseObjectGoals(client, cages[0].ComputeId());
+			Assert.DoesNotContain($"goal {UnlockGoal} Satisfied", outbound.Calls);
+
+			await service.AdvanceUseObjectGoals(client, cages[1].ComputeId());
+			Assert.Contains($"goal {UnlockGoal} Satisfied", outbound.Calls);
+		}
+
+		private async Task<(QuestProgressionService Service, INetworkClient Client, RecordingQuestOutbound Outbound)> Harness(bool holdsKey,
+			Action<DatabaseContext, QuestGoalDefinition>? shape = null)
 		{
 			var (options, path) = TestDb.NewSeededDatabase(CharacterId);
 			_databases.Add(path);
@@ -106,11 +138,13 @@ namespace Faolan.Tests
 					GoalId = FindKeyGoal, QuestDefinitionId = QuestId, Sequence = 1, GoalType = QuestGoalType.LootFromNpc,
 					RequiredCount = 1, TargetName = "Saddur", QuestItemId = KeyItemId
 				});
-				ctx.QuestGoalDefinitions.Add(new QuestGoalDefinition
+				var unlock = new QuestGoalDefinition
 				{
 					GoalId = UnlockGoal, QuestDefinitionId = QuestId, Sequence = 2, GoalType = QuestGoalType.UseWorldObject,
 					RequiredCount = 1, QuestItemId = KeyItemId, TargetWorldObjectId = GateId
-				});
+				};
+				shape?.Invoke(ctx, unlock);
+				ctx.QuestGoalDefinitions.Add(unlock);
 				if (holdsKey)
 					ctx.ItemInstances.Add(new ItemInstance { OwnerCharacterId = CharacterId, Container = ContainerKind.Quest, Slot = 0, TemplateId = KeyItemId });
 				await ctx.SaveChangesAsync(TestContext.Current.CancellationToken);

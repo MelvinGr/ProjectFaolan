@@ -700,6 +700,18 @@ namespace Faolan.GameServer.World
 			}
 		}
 
+		/// <summary>
+		///     Whether an effect is still carried out once its creature is dead: the corpse's own life cycle (loot, fade,
+		///     respawn), and what the death itself sets off and animates nothing on the corpse - the aggro release, a
+		///     boss's death steps (its doors, the boss it brings in) and an encounter putting its lure back.
+		/// </summary>
+		internal static bool OutlivesItsCreature(WorldTickEffectType type)
+		{
+			return type is WorldTickEffectType.NpcCorpseLootDropped or WorldTickEffectType.NpcCorpseFaded or WorldTickEffectType.NpcCorpseQuit
+				or WorldTickEffectType.NpcCorpseRemoved or WorldTickEffectType.NpcRespawned or WorldTickEffectType.LootExpired
+				or WorldTickEffectType.NpcAggroReleased or WorldTickEffectType.BossScriptSteps or WorldTickEffectType.EncounterReset;
+		}
+
 		// One zone's tick, on that zone's loop.
 		private async Task TickZone(Zone zone)
 		{
@@ -722,10 +734,8 @@ namespace Faolan.GameServer.World
 					// combat mode. A move effect generated the tick it died, or processed across an await after the
 					// player's kill ran OnNpcKilled and sent the death pose, would override that pose and walk or
 					// re-animate the corpse, so a patrolling NPC appears to walk off and vanish instead of dying in
-					// place. Only the corpse-lifecycle effects - linger to loot, respawn, fade - apply once dead, and the
-					// aggro release, which is the death's own consequence and animates nothing.
-					if (effect.Entity.IsDead && effect.Type is not (WorldTickEffectType.NpcCorpseLootDropped or WorldTickEffectType.NpcCorpseFaded or WorldTickEffectType.NpcCorpseQuit
-						    or WorldTickEffectType.NpcCorpseRemoved or WorldTickEffectType.NpcRespawned or WorldTickEffectType.LootExpired or WorldTickEffectType.NpcAggroReleased))
+					// place.
+					if (effect.Entity.IsDead && !OutlivesItsCreature(effect.Type))
 						continue;
 
 					switch (effect.Type)

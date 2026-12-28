@@ -244,6 +244,24 @@ namespace Faolan.Tests
 			});
 		}
 
+		// One capture can reach a screen twice and leave it by two different answers' screens, as a quest abandoned and
+		// taken again does. The database holds nothing of that screen, so there is no numbering to disagree with, and
+		// leaving it out would lose the screen and the branches off it.
+		[Fact]
+		public async Task AnAppendTakesANewScreenHarvestedInTwoVariants()
+		{
+			await WithDatabase(async db =>
+			{
+				var second = new ConversationWalk(TypeId, "1>0", 0x4DEE9, [Packet(KnubotCodecTestData.AppendTextBody)], "Casilda", NpcTemplate);
+				var result = await ConversationImportOps.AppendConversations(db, [Walk(""), Walk("0"), Walk("1") with { Packets = Walk("").Packets }, second]);
+
+				var nodes = await db.ConversationNodes.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
+				Assert.Contains(nodes, n => n.Discriminator == 1); // the two variants are there
+				Assert.Equal(4, result.Nodes);
+				Assert.DoesNotContain(result.Report, l => l.Contains("more than one variant"));
+			});
+		}
+
 		// A branch gated on the player's archetype was authored: the harvest never states the gate, so the same branch
 		// comes back under its ungated id. Adding it would open the archetype's answer to everyone.
 		[Fact]

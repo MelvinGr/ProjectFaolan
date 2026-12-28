@@ -74,6 +74,7 @@ namespace Faolan.Tests
 		[InlineData(TheWhisperer, DesertRaiderSagaris, 0.0)]
 		[InlineData(CourtyardLotus, Cetriss, 97.0)]
 		[InlineData(Cetriss, EthramFal, 0.0)]
+		[InlineData(14680u, 12512u, 1.0)] // the Pyramid of the Ancients: the Oracle of Derketo, then Lord Atum-Keket
 		public void EachDeath_BringsInWhatComesNext_AfterItsDelay(uint dies, uint comes, double delaySeconds)
 		{
 			var spawn = Assert.Single(CreatureKits.For(dies)!.Script!.DeathSpawns!, d => d.TemplateId == comes);

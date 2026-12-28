@@ -398,10 +398,63 @@ namespace Faolan.GameServer.Quest
 		/// </param>
 		public async Task AdvanceUseObjectGoals(INetworkClient client, uint worldObjectId, bool announceLock = true)
 		{
-			if (!announceLock && await IsLockedByQuest(client.Session.Character.Id, worldObjectId))
+			var characterId = client.Session.Character.Id;
+			if (!announceLock && await IsLockedByQuest(characterId, worldObjectId))
 				return;
 
-			await Advance(client, QuestGoalType.UseWorldObject, null!, worldObjectId);
+			var named = await UseGoalObject(characterId, worldObjectId);
+			if (await CountedUseGoal(characterId, named) is not { } counted)
+			{
+				await Advance(client, QuestGoalType.UseWorldObject, null!, named);
+				return;
+			}
+
+			// A goal that counts several objects takes each of them once. A use that cannot count yet does not spend it.
+			var (quest, def, goal) = counted;
+			if (await PhaseOpen(characterId, quest, def, goal) && await HoldsRequiredItem(characterId, goal) &&
+			    !_objectsUsed.TryAdd((characterId, goal.GoalId, worldObjectId), 0))
+				return;
+
+			await Advance(client, QuestGoalType.UseWorldObject, null!, named);
+		}
+
+		// The objects each character has used for a goal that counts several of them, by (character, goal, object).
+		private readonly System.Collections.Concurrent.ConcurrentDictionary<(uint, uint, uint), byte> _objectsUsed = new();
+
+		/// <summary>
+		///     The object a use goal names for the one the player used: the object itself, or, where an open goal counts
+		///     several uses, the named object of the same kind (<c>WorldObject.DisplayId</c>) on the same map.
+		/// </summary>
+		/// <remarks>
+		///     "Free Stygian Soldiers" (12827, goal 4399) counts three Slave Cages and "Cut down Dead Bodies from Poles"
+		///     (4443) three Impaled Soldiers, each a separate object; retail ticks once per object, and a second use of the
+		///     same cage adds nothing (a level 40-41 barbarian capture).
+		/// </remarks>
+		private async Task<uint> UseGoalObject(uint characterId, uint worldObjectId)
+		{
+			foreach (var (_, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+				foreach (var goal in def.Goals.Where(g => g is { GoalType: QuestGoalType.UseWorldObject, RequiredCount: > 1, TargetWorldObjectId: not null, MapId: not null }))
+				{
+					if (goal.TargetWorldObjectId == worldObjectId)
+						return worldObjectId;
+
+					var objects = await _database.GetWorldObjects(goal.MapId!.Value);
+					var used = objects.FirstOrDefault(o => o.Id == worldObjectId);
+					var named = objects.FirstOrDefault(o => o.Id == goal.TargetWorldObjectId);
+					if (used != null && named != null && used.DisplayId is > 0 && used.DisplayId == named.DisplayId)
+						return named.Id;
+				}
+
+			return worldObjectId;
+		}
+
+		private async Task<(CharacterQuest Quest, QuestDefinition Def, QuestGoalDefinition Goal)?> CountedUseGoal(uint characterId, uint worldObjectId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+				if (QuestProgress.MatchingUseObjectGoal(def.Goals, worldObjectId) is { RequiredCount: > 1 } goal)
+					return (quest, def, goal);
+
+			return null;
 		}
 
 		/// <summary>
@@ -536,6 +589,7 @@ namespace Faolan.GameServer.Quest
 		/// </remarks>
 		public async Task<bool> IsLockedByQuest(uint characterId, uint worldObjectId)
 		{
+			worldObjectId = await UseGoalObject(characterId, worldObjectId);
 			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
 			{
 				var goal = QuestProgress.MatchingUseObjectGoal(def.Goals, worldObjectId);
@@ -1071,8 +1125,11 @@ namespace Faolan.GameServer.Quest
 						// The key an "unlock X" goal demanded is spent by the unlocking, and it goes after the completion
 						// because that is where retail puts it: fr12205 QuestIIR completed, fr12206 DispatchRemoveItem 0x71
 						// slot 0. The delivery consume above lands before its completion for the same reason (fr5765
-						// remove, fr5769 completed), so both orderings are retail's.
-						await ConsumeRequiredItem(client!, character.Id, goal);
+						// remove, fr5769 completed), so both orderings are retail's. A key an earlier objective demanded goes
+						// here too: both chest keys of 14668 and the cage key of 12827 leave the container in
+						// the frames after the quest completes, not when their own objective is met.
+						foreach (var spender in def.Goals.Where(g => g.GoalId == goal.GoalId || QuestProgress.RequiredHeldItemId(g) != 0).DistinctBy(QuestProgress.RequiredHeldItemId))
+							await ConsumeRequiredItem(client!, character.Id, spender);
 						break; // the quest is done, and every other goal was already complete
 					}
 

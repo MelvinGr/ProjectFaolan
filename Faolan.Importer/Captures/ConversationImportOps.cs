@@ -198,12 +198,15 @@ namespace Faolan.Importer.Captures
 			var storedById = stored.ToDictionary(n => n.Id);
 
 			// A group several variants share is numbered against the walks that built it, which this harvest may not
-			// hold - so neither side's ids can be trusted to line up, and the group is left for a full rebuild.
+			// hold - so neither side's ids can be trusted to line up, and the group is left for a full rebuild. A group the
+			// database holds nothing of has no numbering to line up with, so the harvest's own stands: skipping it would lose
+			// the screen altogether, and with it a quest accepted twice in one capture, whose two goodbyes make two variants.
+			var held = stored.Select(n => (n.NpcTemplateId, n.ContentKey)).ToHashSet();
 			var ambiguous = stored.GroupBy(n => (n.NpcTemplateId, n.ContentKey))
 				.Where(g => g.Count() > 1 || g.Any(n => n.Discriminator > 0))
 				.Select(g => g.Key)
 				.Concat(graph.Nodes.GroupBy(n => (n.NpcTemplateId, n.ContentKey))
-					.Where(g => g.Count() > 1 || g.Any(n => n.Discriminator > 0))
+					.Where(g => held.Contains(g.Key) && (g.Count() > 1 || g.Any(n => n.Discriminator > 0)))
 					.Select(g => g.Key))
 				.ToHashSet();
 

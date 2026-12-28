@@ -505,6 +505,14 @@ namespace Faolan.Tests
 			// Carrying the Cure (12056): a Herbal Remedy for Arden and another for Devlon, two in the bag at the start.
 			var cure = new[] { Deliver(2947, 147218), Deliver(2948, 147218) };
 			Assert.Equal([(147218u, 2u)], QuestProgress.HandedOverItems(cure));
+
+			// Capturing the Elements: the Essence Trap goal has no name and is not in the catalog, so Ziyad hands the trap
+			// over. The same goal with a place in the catalog's order is an errand.
+			var trap = new QuestGoalDefinition { GoalId = 13855, GoalType = QuestGoalType.CollectItem, Separator = (uint)QuestGoalKind.Collect, TrailingRefId = 3849050, RequiredCount = 1 };
+			var essence = new QuestGoalDefinition { GoalId = 8392, GoalType = QuestGoalType.Kill, Phase = 1, Name = "Capture the Essence of Summer" };
+			Assert.Equal([(3849050u, 1u)], QuestProgress.HandedOverItems([trap, essence]));
+			trap.Phase = 1;
+			Assert.Empty(QuestProgress.HandedOverItems([trap, essence]));
 		}
 
 		// A quest that sends the player to the same NPC twice must let the second visit reach the second goal: every
