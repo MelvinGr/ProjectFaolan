@@ -68,6 +68,9 @@ namespace Faolan.Core.Network.Codecs.World
 			if (nodes.Length % 6 != 0)
 				throw new InvalidOperationException($"WorldObject {row.Id} has {nodes.Length} geometry-node word(s), which is not a whole number of 6-word nodes.");
 
+			if (look?.Effect is { } effect)
+				nodes = effect == 0 ? [] : [effect, 0, 0, 0, 0, look.EffectAttractor];
+
 			using var stream = new FaolanStream();
 			stream.WriteUInt32(look?.GeometryAssetId ?? row.GeometryAssetId)
 				.WriteUInt32(look?.GeometryAssetType ?? row.GeometryAssetType)

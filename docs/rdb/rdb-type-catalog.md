@@ -17,7 +17,7 @@ fields (compressed on-disk bytes).
 | 1000015 | Binary point/transform data | 618 | 240 | 378 | 8.9 MB |
 | 1000016 | KDv3 collision kd-tree | 610 | 240 | 370 | 898.4 MB |
 | 1000020 | * Feat/ability + item-template catalog (RDBH TEA-encrypted) | 98,048 | 98,048 | 0 | 23.5 MB |
-| 1000028 | * CollisionMesh2 (KDv2 kd-tree) | 9,382 | 6,257 | 3,125 | 116.7 MB |
+| 1000028 | * CollisionMesh2 (KDv2 kd-tree) - DECODED: `"KDv2"[u32 nodes]`, 16 bytes per node, then triangles of three f32 LE corners and a u32 surface, in the object's own frame (`PropCollision`) | 9,382 | 6,257 | 3,125 | 116.7 MB |
 | 1000042 | AI/spawn data (near STATICAIPOINTS)? | 1 | 1 | 0 | 53.0 KB |
 | 1000043 | AI/spawn data (near STATICAIPOINTS)? | 1 | 1 | 0 | 62.2 KB |
 | 1000044 | AI/spawn data (near STATICAIPOINTS)? | 1 | 1 | 0 | 868 B |

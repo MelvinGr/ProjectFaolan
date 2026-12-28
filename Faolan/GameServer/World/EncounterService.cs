@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
+using Faolan.Core;
 using Faolan.Core.Database.Repositories;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
@@ -51,6 +52,43 @@ namespace Faolan.GameServer.World
 		// Which combos a type-built encounter NPC swings; see StampCombatKit.
 		private readonly ComboService _combos;
 
+		/// <summary>Kun Whu's Sacrificial Dagger and the way back from under his room.</summary>
+		public KunWhuSacrifice Sacrifice { get; }
+
+		private readonly OracleManifestations _manifestations;
+
+		internal BasiliskBallistas Ballistas { get; }
+
+		private readonly ImpGarden _garden;
+		private readonly ZodiacSeasons _zodiac;
+		private readonly YahChiengMirages _mirages;
+		private readonly RemusesMantises _mantises;
+		private readonly EyesOfSet _eyes;
+		private readonly FireTraps _fireTraps;
+
+		internal ConarchNight Night { get; }
+
+		internal PirateAmbush Pirates { get; }
+
+		internal WorldSimulation Sim => _sim;
+
+		/// <summary>The rooms that run on a clock of their own: Kun Whu's and the Oracle's pyramid.</summary>
+		public async Task Tick(Zone zone, double deltaSeconds)
+		{
+			await Sacrifice.Tick(zone, deltaSeconds);
+			await _manifestations.Tick(zone, deltaSeconds);
+			await Ballistas.Tick(zone, deltaSeconds);
+			await _garden.Tick(zone, deltaSeconds);
+			await _zodiac.Tick(zone, deltaSeconds);
+			await _mirages.Tick(zone, deltaSeconds);
+			await _mantises.Tick(zone, deltaSeconds);
+			await _eyes.Tick(zone, deltaSeconds);
+			await _fireTraps.Tick(zone);
+			await Night.Tick(zone, deltaSeconds);
+			await Pirates.Tick(zone, deltaSeconds);
+			await EndEffects(zone, deltaSeconds);
+		}
+
 		public EncounterService(WorldSimulation sim, INpcRepository database, RuntimeHandleAllocator handles, ComboService combos, Func<WorldEntity, Task> broadcastDespawn,
 			ILogger logger)
 		{
@@ -60,6 +98,17 @@ namespace Faolan.GameServer.World
 			_combos = combos;
 			_broadcastDespawn = broadcastDespawn;
 			_logger = logger;
+			Sacrifice = new KunWhuSacrifice(sim, RunBossStep, broadcastDespawn, logger);
+			_manifestations = new OracleManifestations(sim, SpawnDeathSpawn);
+			Ballistas = new BasiliskBallistas(this);
+			_garden = new ImpGarden(this);
+			_zodiac = new ZodiacSeasons(this);
+			_mirages = new YahChiengMirages(this);
+			_mantises = new RemusesMantises(this);
+			_eyes = new EyesOfSet(this);
+			_fireTraps = new FireTraps(logger);
+			Night = new ConarchNight(this);
+			Pirates = new PirateAmbush(this);
 		}
 
 		/// <summary>Replace a lure with its boss, on the lure's exact spot.</summary>
@@ -436,6 +485,12 @@ namespace Faolan.GameServer.World
 				return;
 			}
 
+			if (step is BossStep.HealBoss heal)
+			{
+				await HealBoss(boss, heal);
+				return;
+			}
+
 			if (boss.Kit?.Script is not { } script)
 				return;
 
@@ -461,6 +516,7 @@ namespace Faolan.GameServer.World
 					break;
 				case BossStep.Reset:
 					await ClearBossAdds(boss);
+					await Sacrifice.End(boss);
 					await RestoreFirstForm(boss);
 					await MoveDoors(boss, script.Doors?.OpenOnWipe, true);
 					break;
@@ -468,6 +524,7 @@ namespace Faolan.GameServer.World
 					await ChangeForm(boss, form);
 					break;
 				case BossStep.Died:
+					await Sacrifice.End(boss);
 					await MoveDoors(boss, script.Doors?.OpenOnDeath, true);
 					var zone = _sim.World.ZoneForEntity(boss);
 					foreach (var spawn in script.DeathSpawns ?? [])
@@ -491,7 +548,7 @@ namespace Faolan.GameServer.World
 		///     one burst), each framed to that player's handle; the client plays the phrase once and asks for its text
 		///     (<c>PlayStockphraseAsSubtitle</c>). [V2: a level 80 conqueror raid capture, map 6427, frames 3084-3126.]
 		/// </remarks>
-		private async Task SpeakBossLine(WorldEntity boss, BossVoice voice, byte stockphrase)
+		internal async Task SpeakBossLine(WorldEntity boss, BossVoice voice, byte stockphrase)
 		{
 			var zone = _sim.World.ZoneForEntity(boss);
 			var players = zone.PlayersInRange(boss.Position, float.MaxValue).Where(p => p.Client != null).ToList();
@@ -605,7 +662,7 @@ namespace Faolan.GameServer.World
 			if (summon.Kit is { } kit)
 				helper.Kit = kit;
 			helper.AuraCooldown = helper.Kit?.Aura?.FirstSeconds ?? 0;
-			if (caster.AggroTarget is { } target)
+			if (!summon.Waits && caster.AggroTarget is { } target)
 			{
 				helper.LastAttackerHandle = target.Handle;
 				helper.LastCombatAt = DateTimeOffset.UtcNow;
@@ -631,7 +688,7 @@ namespace Faolan.GameServer.World
 			}
 
 			var zone = _sim.World.ZoneForEntity(boss);
-			var arrival = await BuildFromType(zone, type, health, level, spawn.Position, spawn.Rotation, type.StatCore.Disposition == WorldEntity.DispositionHostile);
+			var arrival = await BuildFromType(zone, type, health, level, spawn.Position, spawn.Rotation, spawn.Fights || type.StatCore.Disposition == WorldEntity.DispositionHostile);
 			arrival.WaveOf = boss.Handle;
 			if (arrival.Hostile && boss.AggroTarget is { } target)
 			{
@@ -716,10 +773,113 @@ namespace Faolan.GameServer.World
 			var zone = _sim.World.ZoneForEntity(boss);
 			foreach (var name in names ?? [])
 			{
-				if (zone.WorldObjects.FirstOrDefault(o => o.Row.Name == name) is not { } door)
+				if (!await MoveDoor(zone, name, open))
 					_logger.LogWarning("Boss: {Name}'s door '{Door}' is not on map {Map}.", boss.Name, name, zone.MapId);
-				else
-					await WorldObjectService.MoveDoor(zone, door, open);
+			}
+		}
+
+		/// <summary>Opens or shuts every door of that name on the map; false when it has none.</summary>
+		internal static async Task<bool> MoveDoor(Zone zone, string name, bool open)
+		{
+			var doors = zone.WorldObjects.Where(o => o.Row.Name == name).ToList();
+			foreach (var door in doors)
+				await WorldObjectService.MoveDoor(zone, door, open);
+			return doors.Count > 0;
+		}
+
+		/// <summary>
+		///     Brings in a creature for an encounter, after whoever <paramref name="boss" /> is fighting. It goes with that
+		///     boss's adds, and after <paramref name="lifetimeSeconds" /> if it has one.
+		/// </summary>
+		internal async Task<WorldEntity?> Bring(Zone zone, uint templateId, Vector3 spot, WorldEntity? boss, double? lifetimeSeconds, bool hostile = true,
+			Quaternion? rotation = null)
+		{
+			var type = await _database.GetNpcByTemplateId(templateId);
+			if (type?.StatCore?.Health is not { } health || type.StatCore.Level is not { } level)
+			{
+				_logger.LogWarning("Boss: {Name}'s fight calls type {Type}, which has no usable stat core - not spawned.", boss?.Name, templateId);
+				return null;
+			}
+
+			var arrival = await BuildFromType(zone, type, health, level, spot, rotation ?? Quaternion.Identity, hostile);
+			arrival.WaveOf = boss?.Handle;
+			if (lifetimeSeconds is { } lifetime)
+			{
+				arrival.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(lifetime);
+				arrival.AuraCooldown = arrival.Kit?.Aura?.FirstSeconds ?? 0;
+			}
+
+			if (hostile && boss?.AggroTarget is { } target)
+			{
+				arrival.LastAttackerHandle = target.Handle;
+				arrival.LastCombatAt = DateTimeOffset.UtcNow;
+			}
+
+			zone.Add(arrival);
+			return arrival;
+		}
+
+		/// <summary>Takes a creature out of the world, with no death.</summary>
+		internal async Task Dismiss(WorldEntity entity)
+		{
+			await _broadcastDespawn(entity);
+			_sim.World.Remove(entity);
+		}
+
+		/// <summary>Sets a creature down somewhere else in its room at once.</summary>
+		internal static async Task Place(Zone zone, WorldEntity entity, Vector3 spot)
+		{
+			entity.Position = spot;
+			entity.MoveFrom = spot;
+			entity.ResetMoveStream();
+			entity.FacingTargetHandle = null;
+			await ToViewers(zone, entity, SetPosCodec.Build(entity.Handle, spot, default, 0x01));
+		}
+
+		/// <summary>An encounter's timed effect on a player or a creature: shown to everyone who sees them, and ended when its time is up.</summary>
+		internal static async Task PutEffect(Zone zone, WorldEntity on, uint caster, uint spell, uint centiseconds)
+		{
+			await ToViewers(zone, on, KunWhuSacrifice.EffectRecord(on.Handle, caster, on.Level, spell, centiseconds, ServerUptimeClock.ExpiryFromNow(centiseconds * 10UL)));
+			zone.EncounterEffects.RemoveAll(e => e.On == on.Handle && e.Spell == spell);
+			zone.EncounterEffects.Add(new EncounterEffect(on.Handle, caster, spell) { Seconds = centiseconds / 100.0 });
+		}
+
+		private static async Task EndEffects(Zone zone, double deltaSeconds)
+		{
+			foreach (var effect in zone.EncounterEffects.ToList())
+			{
+				effect.Seconds -= deltaSeconds;
+				if (effect.Seconds > 0)
+					continue;
+
+				zone.EncounterEffects.Remove(effect);
+				if (zone.TryGet(effect.On, out var on))
+					await ToViewers(zone, on, NpcCombatService.BuffEndRecord(on.Handle, effect.Caster, effect.Spell));
+			}
+		}
+
+		/// <summary>
+		///     An add's cast healing the boss it came in for. The record names the boss as its own healer, as retail's does.
+		///     [V2: the level 80 necromancer capture, map 6312, frame 88090.]
+		/// </summary>
+		private async Task HealBoss(WorldEntity add, BossStep.HealBoss heal)
+		{
+			var zone = _sim.World.ZoneForEntity(add);
+			if (add.WaveOf is not { } handle || !zone.TryGet(handle, out var boss) || boss is not { IsDead: false, Vitals: { } vitals })
+				return;
+
+			var health = (int)(vitals.MaxHealth * heal.Percent / 100);
+			vitals.ApplyHealthDelta(health);
+			await ToViewers(zone, boss, CombatService.CreatureSpellRecord(handle, vitals.Health, health, (uint)DamageSchool.Generic, handle, heal.SpellBaseId, boss.Level));
+		}
+
+		/// <summary>One record about <paramref name="subject" /> to every player who has it streamed.</summary>
+		internal static async Task ToViewers(Zone zone, WorldEntity subject, byte[] record)
+		{
+			foreach (var viewer in zone.Entities.Where(e => e is { IsPlayer: true, Client.Session.WorldEntered: true }).ToList())
+			{
+				if (ReferenceEquals(viewer, subject) || viewer.Knowledge.Known.Contains(subject.Handle))
+					await WorldIir.Send(viewer.Client!, record);
 			}
 		}
 
@@ -797,6 +957,8 @@ namespace Faolan.GameServer.World
 				normalsetOverride: zone.IsEpic ? EpicDecorations.NormalsetFor(type.StatCore) : null);
 			await StampCombatKit(entity, type);
 			entity.Route.NoRespawn = true; // the corpse fades: a one-off, not a placement that comes back
+			if (entity.Kit?.Wears is { } worn)
+				entity.SelfBuff = new SelfBuff(worn.SpellBaseId, worn.DurationCentiseconds, ServerUptimeClock.Milliseconds) { Shields = worn.Shields };
 			foreach (var sp in type.Spells)
 				entity.Spells.Add(new NpcSpellCast(sp.SpellId, NpcSpellEffectColumns.ToBuffData(sp.SpellId, sp.Duration, sp.DescriptorSlot3, sp.CastingLevel, sp.FlagA, sp.DescriptorSlot0, sp.DescriptorSlot8)));
 

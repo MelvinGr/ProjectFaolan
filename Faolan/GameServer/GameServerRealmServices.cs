@@ -159,6 +159,7 @@ namespace Faolan.GameServer
 					sp.GetRequiredService<QuestRewardService>(), sp.GetRequiredService<DailyChallengeService>(), sp.GetRequiredService<QuestCutsceneService>(),
 					sp.GetRequiredService<ILogger>(), sp.GetRequiredService<QuestGoalSceneService>());
 				sp.GetRequiredService<EconomyOutbound>().BindCollectGoals(progression.AdvanceCollectGoals);
+				sp.GetRequiredService<WorldBroadcaster>().BindNightQuests(progression);
 				return progression;
 			});
 			// Who in a group gets what from a bag one of them earned; the drop asks it before the bag streams.

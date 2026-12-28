@@ -376,6 +376,27 @@ namespace Faolan.GameServer.Scripting
 					break;
 				}
 
+				case SceneStartGroup group:
+				{
+					await ToPlayer(client, BuildScriptGroupStart(client.Session.Character.Id, group.ScriptGroupId));
+					break;
+				}
+
+				case SceneEffect effect:
+				{
+					var npc = Actor(effect.Actor);
+					await ToViewers(zone, npc, RemusesMantises.EffectRecord(npc.Handle, GameActionInstanceId.Next(), effect.Effect, false));
+					break;
+				}
+
+				case SceneCast cast:
+				{
+					var npc = Actor(cast.Actor);
+					var phase = cast.Lands ? npc.CurrentBehaviorPhase : npc.NextBehaviorPhase();
+					await ToViewers(zone, npc, BuildCast(npc.Handle, client.Session.Character.Id, cast, phase));
+					break;
+				}
+
 				case SceneEnd:
 				{
 					await End(client, run, "finished");
@@ -667,6 +688,13 @@ namespace Faolan.GameServer.Scripting
 		internal static byte[] BuildDismount(uint player)
 		{
 			return StatUpdateCodec.Build(player, new CharacterStatBlock { [CharacterStatId.Mount] = 0 });
+		}
+
+		/// <summary>An actor's cast at the player, beginning or landing.</summary>
+		internal static byte[] BuildCast(uint handle, uint player, SceneCast cast, uint phase)
+		{
+			return BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcMagicAttack(handle, player, cast.ActionId, phase, cast.SpellId, cast.Centiseconds, cast.Lead,
+				cast.Lands ? NpcCastPhase.Complete : NpcCastPhase.Begin));
 		}
 
 		/// <summary>The player turned where they stand: a MoveTask rotate on their own handle.</summary>

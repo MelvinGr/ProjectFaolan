@@ -81,13 +81,16 @@ namespace Faolan.Importer.Modules
 			//
 			// BOOTSTRAP-only, like `Chain` in QuestGoalWiring: only an event still sitting at `None` is stamped, so a
 			// hand edit (or a re-run after someone mapped one) is never clobbered. An event that is not listed stays
-			// `None` and LOGS when it fires - which is the honest state for `SpawnSheep`, `AriasMageLeave`,
+			// `None` and LOGS when it fires - which is the honest state for `AriasMageLeave`,
 			// `ProtectiveSpell` and `knubotconarchdrunk`, none of which we can act on yet.
 			var actions = new Dictionary<string, NpcScriptAction>(System.StringComparer.OrdinalIgnoreCase)
 			{
 				["Fight"] = NpcScriptAction.TurnHostile,          // Saddur turns on the player
 				["RunToTortage"] = NpcScriptAction.LeaveWorld,    // Casilda's escort is over - she heads for the gate
-				["SpawnScavenger"] = NpcScriptAction.RevealQuestTargets // ...and Scavenger Tuut enters the world
+				["SpawnScavenger"] = NpcScriptAction.RevealQuestTargets, // ...and Scavenger Tuut enters the world
+				["GoToCombat"] = NpcScriptAction.TurnHostile,     // the werewolf and Bisclavret, Conarch Village by night
+				["SpawnSheep"] = NpcScriptAction.BringSheep,      // Ulfheoinn's flock follows the player
+				["PlayerKnockout"] = NpcScriptAction.KnockOut     // Bisclavret sends them into that night
 			};
 
 			var mapped = 0;

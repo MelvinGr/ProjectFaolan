@@ -13,6 +13,7 @@ using Faolan.Core.Network.Codecs.World;
 using Faolan.Core.Network.Constants;
 using Faolan.Core.Network.Protocol;
 using Faolan.Core.Network.Server.ChatServer;
+using Faolan.Core.Progression;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.Economy;
 using Faolan.GameServer.Wire;
@@ -102,6 +103,17 @@ namespace Faolan.GameServer.World
 				MagicBuffDataCodec.Build(TravelCatalog.RacerPayload(BuffService.CasterLevel(client)))));
 
 			await SendWorldRecord(client, racer);
+		}
+
+		public Task SendVoyageDeparture(INetworkClient client)
+		{
+			return SendWorldRecord(client, BuildVoyageDeparture(client.Session.Character.Id, GameActionInstanceId.Next()));
+		}
+
+		internal static byte[] BuildVoyageDeparture(uint player, uint instance)
+		{
+			var script = new ServerScriptAction(UnchartedIslandCatalog.CrossingScript, UnchartedIslandCatalog.CrossingParameters);
+			return GameActionListCodec.Build(new GameActionListIIR(player, ServerScriptActionCodec.TypeId, instance, ServerScriptActionCodec.Build(script)));
 		}
 
 		// A `{teleportplayer}` directive may state only X and Z, so the arrival height comes off the baked terrain.

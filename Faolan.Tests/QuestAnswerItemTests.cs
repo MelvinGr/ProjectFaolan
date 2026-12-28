@@ -178,7 +178,7 @@ namespace Faolan.Tests
 			public List<string> Calls { get; } = [];
 			public Func<Task<int>> QuestBagCount { get; set; } = () => Task.FromResult(0);
 
-			public override Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update)
+			public override Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update, uint openedStep = 2)
 			{
 				Calls.Add($"goal {goalId} {update}");
 				return Task.CompletedTask;

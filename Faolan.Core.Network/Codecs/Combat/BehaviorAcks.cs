@@ -327,13 +327,14 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     Middle word 5, the direction ability the request named, echoed; zero leaves it unnamed. A fatal ack names
 		///     its swing's direction ability whatever is passed here (<see cref="DirectionAbility" />).
 		/// </param>
+		/// <param name="absorbed">What the victim's shield took, on the wire scale (<see cref="HitResult.Trailer0" />).</param>
 		/// <param name="finisher">
 		///     The swing is a combo's finisher: every result - the selected victim's and each cleave secondary's - carries
 		///     <see cref="FinisherOutcome" />, as both of retail's Sweep finisher results do (1-10 barbarian fr5193).
 		/// </param>
 		public static BehaviorControlCenterIIR HitResultAck(byte[] rawPayload, uint instance, uint phase, uint victimHandle, uint damage, SwingDirection direction,
 			bool comboStep = false, bool destructible = false, IReadOnlyList<SplashHit>? splash = null, FatalityMark? fatality = null,
-			BehaviorId behavior = BehaviorId.CombatMelee, uint directionAbility = 0, bool finisher = false, uint? school = null)
+			BehaviorId behavior = BehaviorId.CombatMelee, uint directionAbility = 0, bool finisher = false, uint? school = null, uint absorbed = 0)
 		{
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
@@ -351,10 +352,11 @@ namespace Faolan.Core.Network.Codecs.Combat
 						: new HitResult(victimHandle, damage, SwingDirectionCode(direction), Outcome: finisher ? FinisherOutcome : 0);
 			if (school is { } k2 && !destructible)
 				primary = primary with { K2 = k2 };
+			primary = primary with { Trailer0 = absorbed };
 			splash ??= [];
 			List<HitResult> results =
 			[
-				primary, .. splash.Select(s => new HitResult(s.VictimHandle, s.Damage, SwingDirectionCode(direction), Outcome: finisher ? FinisherOutcome : 0) is var h
+				primary, .. splash.Select(s => new HitResult(s.VictimHandle, s.Damage, SwingDirectionCode(direction), Outcome: finisher ? FinisherOutcome : 0, Trailer0: s.Absorbed) is var h
 				                               && school is { } sk ? h with { K2 = sk } : h)
 			];
 
@@ -393,8 +395,10 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     A combo shot's complete carries anim_random (field 4): all three captured player combo completes do
 		///     (fr18670, fr18971, fr19181) and no plain one. Null leaves it out.
 		/// </param>
+		/// <param name="destructible">The victim is a breakable world object, whose result has its own class and states the shot's school.</param>
+		/// <param name="absorbed">What the victim's shield took, on the wire scale (<see cref="HitResult.Trailer0" />).</param>
 		public static BehaviorControlCenterIIR RangedHitAck(byte[] rawPayload, uint instance, uint phase, ushort seq, uint victimHandle, uint damage, SwingDirection direction,
-			bool combo, uint? animRandom = null)
+			bool combo, uint? animRandom = null, bool destructible = false, uint absorbed = 0)
 		{
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
@@ -411,7 +415,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 			HitResult[] results = victimHandle == 0
 				? []
-				: [new HitResult(victimHandle, damage, SwingDirectionCode(direction), DirectionK1(direction), Outcome: combo ? FinisherOutcome : 0)];
+				: [destructible
+					? DestructibleResult(victimHandle, damage, direction) with { K2 = (uint)DamageSchool.Piercing }
+					: new HitResult(victimHandle, damage, SwingDirectionCode(direction), DirectionK1(direction), Outcome: combo ? FinisherOutcome : 0, Trailer0: absorbed)];
 			var block = AttackResultBlockCodec.Build(new AttackResultBlock([], middle, results, true));
 			return new BehaviorControlCenterIIR(instance, seq, (uint)BehaviorId.CombatRanged, args.ToProtobuf(), block);
 		}
@@ -499,7 +505,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     carry a target list; the selected target is never in it). A secondary's result states the swing's own
 		///     direction code (1-10 barbarian fr48666: three results, all 0xCA).
 		/// </remarks>
-		public readonly record struct SplashHit(uint VictimHandle, uint Damage);
+		public readonly record struct SplashHit(uint VictimHandle, uint Damage, uint Absorbed = 0);
 
 		/// <summary>
 		///     The two words that turn a killing swing's ack into a fatality: middle word 6 is the record id of the
@@ -700,7 +706,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// </param>
 		/// <param name="Trailer0">
 		///     The first of the result's two closing words: zero on most results, a small value on some (0x258 is the
-		///     common one, on melee, ranged and unarmed alike). Undecoded; every result we build sends zero.
+		///     common one, on melee, ranged and unarmed alike). On a swing at one of Yah Chieng's mirages it is what the
+		///     mirage's shield took, in wire units, with zero for the damage [V2: a level 80 raid capture, map 6421]. The other
+		///     shielded bosses' results state zero in both. Every other result we build sends zero.
 		/// </param>
 		/// <param name="Trailer1">The second closing word. Undecoded; every result we build sends zero.</param>
 		public readonly record struct HitResult(uint VictimHandle, uint Damage, uint ResultType = 0xCB, uint K1 = 1, uint K2 = 2, uint Lead = 0, uint Outcome = 0,

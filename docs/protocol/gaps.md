@@ -753,3 +753,75 @@ each is well above 33 %.
 [V0: what breaks a Shatterfield channel] The Warlord's channel (4819656) never runs its full time: of the 23 captured,
 seven broke after 3 s, ten after 6 s, three after 9 s and three after 12.5 s, and no record beside the abort says why. The
 server breaks each after one of those lengths at random ([`../subsystems/raids.md`](../subsystems/raids.md)).
+
+## The way through Kun Whu's Shield
+
+[V0: the reach of the returned player's aura] A player back from under Kun Whu's room ends his Shield by coming near him:
+in the captured trips it went 4 to 6 s after the return, and no record states the aura's radius. The server uses 10
+([`../subsystems/raids.md`](../subsystems/raids.md)).
+
+[V0: a trip when the fight ends] No capture shows Kun Whu's fight ending with a player under the room, nor a player alone
+in the fight going down. The server holds the fight while its last living player is below, and brings a player left there
+back up.
+
+## What brings the Oracle's third Manifestation
+
+[V0: what holds the third Manifestation back] In the one capture the Pyramid's third Manifestation (14678) did not come when the
+player crossed its spot twice after the second's death, and came on a later crossing. Several quests had moved on in between, and
+one session does not say which mattered. The server brings it as soon as the second is dead
+([`../subsystems/raids.md`](../subsystems/raids.md)).
+
+## Conarch Village by night
+
+[V0: the reaches in Conarch Village by night] How near a player comes before an ambush or a stand begins: the one capture has
+a position only every few seconds. A second run, walked slowly past each marker, settles it.
+
+[V0: the way back into Conarch Village by night] What lets a player who left before the end return. The captured player never
+left.
+
+## The voyage to the Uncharted Island
+
+[V0: the other shores of the uncharted voyage] The crossing's script names nine places in its `HashList` and ran with
+`Style=105`. One voyage was captured, so which of the nine it reached, how one is picked, and what waits at the others are
+unknown. More voyages settle it ([`../subsystems/quests.md`](../subsystems/quests.md)).
+
+[V0: dying to the pirates] The captured player never died on the ship, so whether the waves wait for them, and where they rise,
+is unknown. The server holds the waves back and raises them on the ship.
+
+## The Black Castle
+
+[V0: what follows Remuses' death] He was fought three times in the captures and never killed, so what becomes of the caged
+mantises, and whether anything opens, is unknown. The server leaves the cages as they are. A capture of his death settles it.
+
+[V0: what the Black Castle's fire traps do] Nobody was caught in the fire in the captures, so its damage, its reach and why it
+stays out through a fight in the hall are unknown. The server lights the jets and they hurt nobody. Standing in the fire once
+settles the first two.
+
+[V0: the legs and the head of A Fiendish Creation] Steps 3 to 5 of quest 15017 each take a body part from the bag, as the two arms
+do. No capture holds the other three. By the size of their client records they are 3819935 (left leg), 3819934 (right leg) and
+3819941 (head); their keys, and which Preserver drops which part, are unknown. The server asks for no item at those steps.
+Looting the parts settles it.
+
+[V0: the reaches in the Black Castle] The radii of Ghostly Rain, Malefic Leech, Blasphemous Ruin, Unimaginable Terror,
+Shockblast and Inferno: the records name who was hit, not how far off anyone was missed.
+
+[V0: the edges of the Eyes of Set's beams] Three crossings bracket the eastern beam to about 3 units across the passage; the
+western one was tripped once, from a side passage. The server gives the western Eye that passage and a strip right under it
+like the eastern one's. Walking each edge of both beams settles it.
+
+## The Jade Citadel's one kill
+
+[V0: the size of a mirage's shield] In ten captured rounds the shield that broke had taken 171,000 to 196,000, spells and swings
+together. The hit that breaks it is split between the shield and the health, so the size is fixed and some of the hits counted
+are not what they state. The server uses the average, 183,000 ([`../subsystems/raids.md`](../subsystems/raids.md)).
+
+[V0: which ballista strikes where] The two ballistas of the Obsidian Basilisk's courtyard strike two spots, and no record ties a
+use to a spot. The server gives each the spot on its own side.
+
+[V0: a Zodiac storm that is not broken] Every captured storm of the four seasons was broken off, so what one does that runs its
+course is unknown. The server's does nothing.
+
+[V0: the reaches in the Jade Citadel] The radii of the blood pools, Blade Dance, Devouring Pact and the Symbols, how near a
+player pulls the Zodiac how near the boss must stand to a
+ballista's spot and how far from its spawn a boss follows are not stated by any record. The server's
+values lie between the nearest captured miss and the furthest captured hit where the capture holds both.

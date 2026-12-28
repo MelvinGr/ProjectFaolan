@@ -456,6 +456,68 @@ alternative is fitting a formula to two lower bounds and shipping it into five t
 is the answer that can be corrected by evidence; a guessed curve is the answer that hides the absence of it.
 `QuestRewardServiceTests.CompletingAQuestThatStatesNoReward_PaysNothing` holds that line.
 
+## Conarch Village by night
+
+Map 1011 is the 2013 Halloween event, quests 19275 to 19298: a solo copy of Conarch Village, new each time a player comes.
+`ConarchNightCatalog` holds what comes where, and `ConarchNight` runs it off the player's own quests, which it reads twice a
+second. Everything is one level 41 player's single run through it. [V3: ConarchNightTests.EveryCast_GoesOutAsRetailSentIt]
+
+- **The way in.** Bisclavret's last line in the day village fires `PlayerKnockout`. A client script plays 2.1 s after her
+  window closes, and the player wakes on map 1011 at 3.6 s. 16.4 s later they carry an effect with no caster (4995351) and are
+  on the first quest.
+- **A stand** is a goal met by holding out rather than by arriving: 13895, 13896, 13898 and 13899. Packs of werewolves come one
+  after another, each once the last of the one before is dead, and the goal is solved a moment after the last death.
+  `QuestProgressionService.LoadReachGoals` leaves these goals out.
+- **What opens.** The outpost's door opens with 13896 and the palisade breaks with 13898, with more werewolves behind each. The
+  square's barrier opens with 19286 and is shut only while Ulfheoinn fights, so a player he kills can return.
+- **An ambush** is a marker on the road that howls or screams as the player comes near and brings its werewolves once.
+- **Ulfheoinn** (`ConarchNightKits`) casts Rending Strike, Slaughter and By the Light of the Moon. That last one leaves a pool
+  of moonlight where the player stands. Each half second it takes 83 health from a player in it, heals Ulfheoinn by a hundredth
+  if he is within 2 units, and loses a tenth of itself while a player stands in it.
+- **The way home.** Quest 19289 follows his death by 1 s. Ryarm appears and casts his poison, and the player is back in the day
+  village 34.7 s after the death.
+
+The records are held to retail's bytes, and the stands, the fight's start, the moonlight and the way home are played in
+`ConarchNightTests`.
+
+Stand-ins and gaps:
+
+- **The reach** of an ambush is 27 units [V0: the reaches in Conarch Village by night].
+- **Bisclavret's wine.** Only refusing it twice was captured; every other answer leads to the same blow here.
+- **Coming back.** A player who left before the end is knocked out again by talking to her
+  [V0: the way back into Conarch Village by night].
+- **The second scene** plays without its Play or Skip question, since the player is moved home either way.
+- **Brutus** (19294) is in no capture, so that quest cannot be finished; neither can 19290, whose Jocund was never met.
+- **The ground.** The client ships no heightmap or collision for 1011, so its bake is the day village's (1000).
+
+## The voyage to the Uncharted Island
+
+First Mate Jabari sails from Khemi to map 6823, where pirates board the ship on arrival. `UnchartedIslandCatalog` holds the
+crossing and the pirates, and `PirateAmbush` runs them off the player's own quests. Everything is one level 40 player's single
+voyage, frames 110079 to 116101.
+
+- **The crossing.** "Man the sails!" ends the talk. A second later the server announces the script it ran (4620460) with a
+  `ServerScriptActionCodec` action, and the player is moved. Unlike a wagoner's trip it brings no Racer buff.
+  [V3: PirateAmbushTests.TheDeparture_GoesOutAsRetailSentIt]
+- **The arrival** meets 12099, which puts the player on Dangerous Waters (17891). Its goal, 12100, is met by holding the ship.
+- **Three waves of eight pirates** (19313) stand up on the ships to either side, 3.3 s after the player can be attacked and then
+  15.4 and 15.6 s apart, whether or not the ones before are dead. Each turns on the player 3 s after it appears. They only
+  swing, at a quarter of what a creature of their level hits for (`CreatureKit.SwingPercent`).
+- **The ship is held** 0.5 s after the last of the 24 dies, and Dead Sea Dogs (17915) follows at once.
+  [V3: PirateAmbushTests.TheShipIsHeld_OnlyOnceEveryPirateIsDead]
+- **The decks.** The pirate ships and their gangplanks are placed objects, which the map's own collision leaves out.
+  `--report terrain-export` adds their collision (`PropCollision`) to this one map's file, so the pirates cross on the planks.
+
+Stand-ins and gaps:
+
+- **One shore of nine.** The crossing's script names nine and the capture went to one, so every voyage leads there
+  [V0: the other shores of the uncharted voyage].
+- **The map is solo** here, which no capture confirms: a player who comes back before the ship is held is boarded again.
+- **Dying.** The clock stands still while the player lies dead, and the pirates left turn on them again once they are up. The
+  place they rise is the ship [V0: dying to the pirates].
+- **Coming back.** Jabari offers the crossing again, on the screen he first offered it on, to anyone who has taken 17890.
+- **Tahira's price.** Only her refusal of a player with too little money was captured, so 17907 cannot be finished.
+
 ## Collect goals do not care how the item arrives
 
 A gather objective is satisfied by holding the item. The client's data says which item and how many, and
@@ -1288,6 +1350,12 @@ teleports out, which matches retail for a player who walks down at that capture'
 script that is not running, are not sent either. The volumes' extent is not in any
 capture, only the points where one player crossed them.
 
+"[Halloween 2013] By the Light of the Moon" (19287, goal 13908) is another, frames 102248-102553 of a level 41
+barbarian capture; its token is `playorskip(27)|bossevent(13)|HalloweenConarchVillageEventController`. It starts a client
+script group instead of a scry script, names Ulfheoinn to it in the `ScriptMessage`s "StartCutscene" and "EndCutscene", and
+has him cast on the player as they take the wolf's shape. What follows is in
+[Conarch Village by night](#conarch-village-by-night).
+
 ### A dialogue answer can play a scene
 
 Kira's Crypt (10223) has a scene with no question. Goal 317, "Investigate the crypt", is typed ReachArea, but retail
@@ -1589,6 +1657,10 @@ Letter* to the quest container in the same burst as the quest's full update (a l
 barbarian capture, frame 31396). A delivery of something the quest itself fetches (the Quarry's bricks,
 a looted head) is earned and left out, and a count the player already holds is not granted again.
 
+An unnamed collect goal the catalog omits (Phase 0) is met the same way: its item is the giver's gift. *"Capturing the
+Elements"* (15136) has one, 13855, for the Essence Trap (3849050) Ziyad hands over, and retail answers the added item
+with the goal's `Satisfied` and `Advanced` (a level 36-37 barbarian capture, packets 94619-94624 and 94934).
+
 **A quest can send the player to the same NPC twice.** *"The Barmaid"* hands Tina the letter (400), then asks her
 about Nadini (7363). The talk trigger takes the first goal on that NPC that is still open
 (`QuestProgress.MatchingGoals`), so the second visit reaches the second goal rather than re-matching the finished
@@ -1670,18 +1742,20 @@ for — `000E "SpawnScavenger"`, addressed to the NPC firing it, not to the play
 
 | action | what it does | shipped on |
 |---|---|---|
-| `None` | harvested, stored, logged when it fires — nothing happens | `SpawnSheep`, `AriasMageLeave`, `ProtectiveSpell`, `knubotconarchdrunk` |
-| `TurnHostile` | the NPC turns on the player | Saddur `Fight` |
+| `None` | harvested, stored, logged when it fires — nothing happens | `AriasMageLeave`, `ProtectiveSpell`, `knubotconarchdrunk` |
+| `TurnHostile` | the NPC turns on the player | Saddur `Fight`, the Werewolf's and Bisclavret's `GoToCombat` |
 | `LeaveWorld` | walks to the object that opened the window; on arrival the object opens, the NPC leaves the world, and the player goes through the object after it | Casilda `RunToTortage` |
 | `RevealQuestTargets` | the creatures this player's quests are waiting on enter the world | Casilda `SpawnScavenger` |
+| `BringSheep` | five sheep come to follow the player | Ulfheoinn `SpawnSheep` |
+| `KnockOut` | the player is knocked out and wakes in Conarch Village by night | Bisclavret `PlayerKnockout` |
 
 **The runtime dispatches on the action, never on the string** — which is what makes a future quest's script a
 seed line rather than a code change. `RunToTortage` names one quest's fiction and fits nobody else; a
 `RunToKhemi` gets the same behaviour by stamping the same action. `None` is load-bearing for the same reason
 `QuestGoalType.None` is: an unmapped event is visibly unmapped instead of being bent into the nearest
 behaviour. `SpawnSheep` is the case that proves it — it looks like `SpawnScavenger` and is not, because
-Ulfheoinn grants no quest we hold and no goal gates a Sheep, so a reveal there would reveal nothing and read as
-wired. Gated by `NpcScriptEventTests`.
+no goal gates a Sheep, so a reveal there would reveal nothing and read as wired: it has an action of its own. Gated by
+`NpcScriptEventTests`.
 
 ### `SpawnScavenger` — and why the quest gate stays
 

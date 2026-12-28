@@ -11,6 +11,9 @@ namespace Faolan.GameServer.World
 	/// <param name="AppliedMs">When it went on, on the server's uptime clock (<see cref="ServerUptimeClock.Milliseconds" />).</param>
 	public sealed record SelfBuff(uint SpellBaseId, uint DurationCentiseconds, ulong AppliedMs)
 	{
+		/// <summary>It takes every hit on its holder (<see cref="CreatureCastAttack.Shields" />).</summary>
+		public bool Shields { get; init; }
+
 		/// <summary>The apply record: the creature its own caster, at its own level.</summary>
 		public byte[] ApplyRecord(uint self, uint level)
 		{

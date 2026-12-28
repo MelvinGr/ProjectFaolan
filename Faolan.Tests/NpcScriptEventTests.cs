@@ -36,9 +36,8 @@ namespace Faolan.Tests
 		//
 		// `None` is load-bearing exactly as `QuestGoalType.None` is - it means "harvested, stored, and logged when it
 		// fires", not "do the nearest thing". `SpawnSheep` is the case that makes it concrete: it looks like
-		// `SpawnScavenger` and is not, because RevealQuestTargets reveals what a quest asks for and Ulfheoinn grants
-		// no quest we hold and no goal gates a Sheep. Mapping it by name-similarity would fire a reveal that reveals
-		// nothing and read as wired.
+		// `SpawnScavenger` and is not, because no goal gates a Sheep: a reveal would reveal nothing and read as wired. It
+		// has an action of its own.
 		[Fact]
 		public async Task AnUnmappedScriptEvent_StaysNone_RatherThanGuessingAnAction()
 		{
@@ -46,13 +45,13 @@ namespace Faolan.Tests
 			var ct = TestContext.Current.CancellationToken;
 
 			var unmapped = await db.NpcScriptEvents.AsNoTracking().Where(e => e.Action == NpcScriptAction.None).Select(e => e.Event).ToListAsync(ct);
-			Assert.Contains("SpawnSheep", unmapped);
+			Assert.Contains("AriasMageLeave", unmapped);
 
 			// Every mapped row must be one we can actually carry out - an action pointing at behaviour the runtime does
 			// not implement is worse than None, because it reads as wired.
 			var mapped = await db.NpcScriptEvents.AsNoTracking().Where(e => e.Action != NpcScriptAction.None).ToListAsync(ct);
 			Assert.All(mapped, e => Assert.Contains(e.Action,
-				new[] { NpcScriptAction.TurnHostile, NpcScriptAction.LeaveWorld, NpcScriptAction.RevealQuestTargets }));
+				new[] { NpcScriptAction.TurnHostile, NpcScriptAction.LeaveWorld, NpcScriptAction.RevealQuestTargets, NpcScriptAction.BringSheep, NpcScriptAction.KnockOut }));
 		}
 
 		// `RevealQuestTargets` says when, and the quest says who - so an NPC that fires it must have a quest with a

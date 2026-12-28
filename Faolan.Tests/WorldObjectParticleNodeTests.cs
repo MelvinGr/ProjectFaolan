@@ -22,6 +22,7 @@ namespace Faolan.Tests
 		private static readonly uint[] Attractors = [34, 35];
 
 		private const uint OneCentimetre = 0x3F800000; // 1.0f
+		private const uint HeroPlateau = 0x42F00000; // 120.0f
 
 		[Fact]
 		public async Task ANodeIsSixWords()
@@ -54,7 +55,8 @@ namespace Faolan.Tests
 
 		// Ordinals 1-3 are a position in centimetres. With attractor 0 it is a point in the world; the shipped free-standing
 		// one (the map 3020 "Bounty Hunter Contract") names a point a few metres from its object. An attached node leaves it
-		// zero, except the AnimateArtifact objects on Thoth-Amon's upper floor, which carry an offset of (0, 1, 0).
+		// zero, except the AnimateArtifact objects on Thoth-Amon's upper floor, which carry an offset of (0, 1, 0), and map
+		// 1070's "Hero Plateau", which carries (0, 0, 120).
 		[Fact]
 		public async Task ANode_HangsOnABone_OrStandsNearItsObject()
 		{
@@ -71,7 +73,7 @@ namespace Faolan.Tests
 			Assert.All(nodes.Except(free), n =>
 			{
 				Assert.Contains(n.Words[5], Attractors);
-				Assert.Contains(n.Words[1..4], new uint[][] { [0, 0, 0], [0, OneCentimetre, 0] });
+				Assert.Contains(n.Words[1..4], new uint[][] { [0, 0, 0], [0, OneCentimetre, 0], [0, 0, HeroPlateau] });
 			});
 
 			foreach (var (id, words) in free)

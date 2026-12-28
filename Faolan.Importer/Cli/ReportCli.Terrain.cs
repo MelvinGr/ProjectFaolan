@@ -21,13 +21,14 @@ namespace Faolan.Importer.Cli
 		// instead of shipping the ~28 GB client RDB. Output: <dir>/<mapId>.terrain (TerrainFile format), where <dir> is
 		// --terrain-out or else Content:TerrainDir, the folder the game server reads. Run:
 		//   dotnet run --project Faolan.Importer -- --report terrain-export [--Content:RdbDir <dir>] [--terrain-out <dir>]
-		private static async Task TerrainExport(string rdbDir, string outDir)
+		// --report-arg <mapId> bakes that one map and leaves every other file alone.
+		private static async Task TerrainExport(string rdbDir, string outDir, uint? onlyMap = null)
 		{
 			using var db = OpenDb();
 			using var rdb = OpenRdb(rdbDir);
 			Directory.CreateDirectory(outDir);
 
-			var mapIds = await db.Maps.Select(m => m.Id).OrderBy(id => id).ToListAsync();
+			var mapIds = await db.Maps.Select(m => m.Id).Where(id => onlyMap == null || id == onlyMap).OrderBy(id => id).ToListAsync();
 
 			// Which playfields share each tilemap. 1066611 is emitted per PLAYFIELD and carries that playfield's
 			// own props baked into the surface, so a single map's grid is not the bare terrain: Tortage Island 4010,
@@ -40,8 +41,12 @@ namespace Faolan.Importer.Cli
 			long totalBytes = 0;
 			foreach (var mapId in mapIds)
 			{
-				var heightmap = ReadResource(rdb, RdbHeightmap.ResourceType, mapId);
-				var collision = ReadResource(rdb, RdbCollisionMesh.ResourceType, mapId);
+				// Conarch Village by night (1011) ships no terrain of its own: it is the day village (1000), spot for spot.
+				var groundOf = mapId == 1011 ? 1000 : mapId;
+				var heightmap = ReadResource(rdb, RdbHeightmap.ResourceType, groundOf);
+				var collision = ReadResource(rdb, RdbCollisionMesh.ResourceType, groundOf);
+				if (FloorsOnObjects.Contains(mapId))
+					collision = await WithObjects(db, rdb, mapId, collision);
 				byte[] surface = [];
 
 				// A playfield with no 1066611 (Acheronian Ruins) still ships the bare ground as its tilemap's GHM1 grid;
@@ -73,12 +78,12 @@ namespace Faolan.Importer.Cli
 
 				// The terrain under all of them: props only add height, so the lowest reading across the group is the
 				// ground. See RdbHeightmap.TryLowerEnvelope for the measurement that settles this.
-				if (heightmap.Length > 0 && siblings.TryGetValue(mapId, out var group) && group.Count > 1)
+				if (heightmap.Length > 0 && siblings.TryGetValue(groundOf, out var group) && group.Count > 1)
 				{
 					// This map's own grid goes first: it fixes the shape the envelope is written in, so a sibling
 					// sampled at another resolution is skipped instead of deciding the output.
 					var bodies = new List<byte[]> { heightmap };
-					bodies.AddRange(group.Where(id => id != mapId).Select(id => ReadResource(rdb, RdbHeightmap.ResourceType, id)).Where(b => b.Length > 0));
+					bodies.AddRange(group.Where(id => id != groundOf).Select(id => ReadResource(rdb, RdbHeightmap.ResourceType, id)).Where(b => b.Length > 0));
 
 					if (bodies.Count > 1 && RdbHeightmap.TryLowerEnvelope(bodies, out var envelope))
 					{
@@ -95,7 +100,7 @@ namespace Faolan.Importer.Cli
 					}
 				}
 
-				var extent = TilemapExtent(rdb, mapId);
+				var extent = TilemapExtent(rdb, groundOf);
 				var path = Path.Combine(outDir, $"{mapId}{TerrainFile.Extension}");
 				await using (var fs = File.Create(path))
 					TerrainFile.Write(fs, extent, heightmap, collision, surface);
@@ -112,7 +117,7 @@ namespace Faolan.Importer.Cli
 			// ground-snap and line-of-sight off a stale bake with nothing to indicate it. Only *.terrain in the output
 			// directory is ever touched.
 			var stale = 0;
-			foreach (var path in Directory.EnumerateFiles(outDir, $"*{TerrainFile.Extension}"))
+			foreach (var path in onlyMap != null ? [] : Directory.EnumerateFiles(outDir, $"*{TerrainFile.Extension}"))
 			{
 				if (baked.Contains(Path.GetFileName(path)))
 					continue;
@@ -124,6 +129,31 @@ namespace Faolan.Importer.Cli
 
 			Console.WriteLine(
 				$"terrain-export: {written} maps written ({totalBytes / 1024 / 1024} MB total), {merged} merged with their tilemap siblings, {skipped} maps with no terrain, {stale} stale file(s) removed, into {outDir}.");
+		}
+
+		// Maps where creatures stand and walk on placed objects: the pirate ships and gangplanks at the Uncharted Island.
+		// The map's own collision stream holds none of them, so without this a pirate reads the sea floor under the deck.
+		// Named one by one because an object can be a door or a gate, which opens; these four never move.
+		private static readonly HashSet<uint> FloorsOnObjects = [6823];
+
+		private static async Task<byte[]> WithObjects(Faolan.Core.Database.DatabaseContext db, RdbReader rdb, uint mapId, byte[] collision)
+		{
+			foreach (var o in await db.WorldObjects.AsNoTracking().Where(o => o.MapId == mapId && o.Kdtree != 0).OrderBy(o => o.Id).ToListAsync())
+			{
+				if (!PropCollision.TryParse(ReadResource(rdb, PropCollision.ResourceType, o.Kdtree), out var corners))
+				{
+					Console.WriteLine($"  map {mapId}: object {o.Id} \"{o.Name}\" has no readable collision {o.Kdtree}.");
+					continue;
+				}
+
+				// GeometryWord0 is the object's scale.
+				var placed = PropCollision.Place(corners, BitConverter.UInt32BitsToSingle(o.GeometryWord0), new Quaternion(o.RotationX, o.RotationY, o.RotationZ, o.RotationW),
+					new Vector3(o.PositionX, o.PositionY, o.PositionZ));
+				collision = PropCollision.Append(collision, $"object{o.Id}", placed);
+				Console.WriteLine($"  map {mapId}: object {o.Id} \"{o.Name}\" adds {placed.Length / 3} triangles.");
+			}
+
+			return collision;
 		}
 
 		// playfieldId -> every playfield sharing its `<tilemap ID>`, itself included. Read from the 1070003 playfield

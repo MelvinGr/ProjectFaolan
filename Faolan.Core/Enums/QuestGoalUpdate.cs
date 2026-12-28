@@ -35,7 +35,7 @@ namespace Faolan.Core.Enums
 		Progress,
 
 		/// <summary>
-		///     (3,2,0) - the goal is closed and the quest moves on to its next goal. Always immediately follows this
+		///     (3,n,0) - the goal is closed and the quest moves on to step n, counted from 1. Always immediately follows this
 		///     same goal's Satisfied, and is always followed by the next goal's Satisfied.
 		/// </summary>
 		Advanced

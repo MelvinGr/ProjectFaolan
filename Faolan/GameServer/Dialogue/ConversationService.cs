@@ -10,6 +10,7 @@ using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Network;
+using Faolan.Core.Progression;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Core.Network.Codecs.Quest;
 using Faolan.Core.Network.Codecs.Text;
@@ -1848,6 +1849,19 @@ namespace Faolan.GameServer.Dialogue
 					// its event.
 					await _broadcaster.RefreshQuestVisibility(client);
 					_logger.LogInformation("Script: {Name} fired \"{Event}\" - its quests' creatures are now in the world.", node.NpcName, name);
+					continue;
+				}
+
+				if (script.Action == NpcScriptAction.BringSheep)
+				{
+					if (await _questProgression.IsActive(client, ConarchNightCatalog.Sheep))
+						await _broadcaster.BringSheep(client);
+					continue;
+				}
+
+				if (script.Action == NpcScriptAction.KnockOut)
+				{
+					await _questProgression.KnockOut(client);
 					continue;
 				}
 

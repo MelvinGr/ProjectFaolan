@@ -179,6 +179,26 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void BuildQuestGoal_NamesTheOpenedStep()
+		{
+			// Quest 15017's five steps close one after another in a level 41 barbarian capture, frames 91527-91944.
+			(uint Goal, uint Step, string Body)[] captured =
+			[
+				(8203, 2, "0774c8c10000c3500131b54f0100003aa90000200b000000030000000200000000"), (8207, 3, "0774c8c10000c3500131b54f0100003aa90000200f000000030000000300000000"),
+				(8208, 4, "0774c8c10000c3500131b54f0100003aa900002010000000030000000400000000"), (8209, 5, "0774c8c10000c3500131b54f0100003aa900002011000000030000000500000000")
+			];
+			var goals = new uint[] { 8203, 8207, 8208, 8209, 8210 }.Select((id, i) => new QuestGoalDefinition { GoalId = id, Phase = (byte)(i + 1) }).ToArray();
+
+			foreach (var (goal, step, body) in captured)
+			{
+				Assert.Equal(step, QuestProgress.OpenedStep(goals, goals.Single(g => g.GoalId == goal)));
+				var built = QuestGoalCodec.Build(0x0131B54F, 15017, goal, QuestGoalUpdate.Advanced, step);
+				Assert.Equal(body, Convert.ToHexString(built).ToLowerInvariant());
+				Assert.Equal(step, QuestGoalCodec.Parse(built).OpenedStep);
+			}
+		}
+
+		[Fact]
 		public void BuildQuestIir_MatchesCapture()
 		{
 			var body = QuestCodec.Build(0x01316E71, 0x34A7, QuestCodec.StateActive);
@@ -505,6 +525,14 @@ namespace Faolan.Tests
 			// Carrying the Cure (12056): a Herbal Remedy for Arden and another for Devlon, two in the bag at the start.
 			var cure = new[] { Deliver(2947, 147218), Deliver(2948, 147218) };
 			Assert.Equal([(147218u, 2u)], QuestProgress.HandedOverItems(cure));
+
+			// Capturing the Elements: the Essence Trap goal has no name and is not in the catalog, so Ziyad hands the trap
+			// over. The same goal with a place in the catalog's order is an errand.
+			var trap = new QuestGoalDefinition { GoalId = 13855, GoalType = QuestGoalType.CollectItem, Separator = (uint)QuestGoalKind.Collect, TrailingRefId = 3849050, RequiredCount = 1 };
+			var essence = new QuestGoalDefinition { GoalId = 8392, GoalType = QuestGoalType.Kill, Phase = 1, Name = "Capture the Essence of Summer" };
+			Assert.Equal([(3849050u, 1u)], QuestProgress.HandedOverItems([trap, essence]));
+			trap.Phase = 1;
+			Assert.Empty(QuestProgress.HandedOverItems([trap, essence]));
 		}
 
 		// A quest that sends the player to the same NPC twice must let the second visit reach the second goal: every

@@ -152,6 +152,12 @@ namespace Faolan.Core.Network.Codecs.World
 	/// </remarks>
 	public sealed record WorldObjectLook(uint GeometryAssetId, uint GeometryAssetType, string? BaseAnim, uint Kdtree)
 	{
+		/// <summary>The particle effect playing on it, which a late viewer's spawn states as its geometry node: null for the row's own, 0 for none.</summary>
+		public uint? Effect { get; init; }
+
+		/// <summary>Where on the object that effect plays.</summary>
+		public uint EffectAttractor { get; init; }
+
 		/// <summary>The look the row was captured with.</summary>
 		public static WorldObjectLook Of(WorldObject row)
 		{

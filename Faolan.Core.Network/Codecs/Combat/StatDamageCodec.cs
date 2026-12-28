@@ -303,6 +303,13 @@ namespace Faolan.Core.Network.Codecs.Combat
 			return Combat(target, statValue, delta, school, caster, 1, spellBaseId) with { Magnitude = casterLevel, DeathReason = statValue == 0 ? KilledByCreature : 0 };
 		}
 
+		/// <summary>A creature's cast taking mana or stamina: a <see cref="CreatureSpell" /> of no school naming that pool.</summary>
+		/// <remarks>[V3: BlackCastleTests.TheLeechsDrain_GoesOutAsRetailSentIt]</remarks>
+		public static StatDamageIIR CreatureDrain(uint target, uint statId, uint statValue, int delta, uint caster, uint spellBaseId, uint casterLevel)
+		{
+			return CreatureSpell(target, statValue, delta, DamageSchool.Generic, caster, spellBaseId, casterLevel) with { StatId = statId, DeathReason = 0 };
+		}
+
 		/// <summary>
 		///     A creature's own spell killing it: itself the caster, no health left, twice its maximum health taken as the
 		///     nearest 32-bit float, and 10 for the death reason.
@@ -315,6 +322,23 @@ namespace Faolan.Core.Network.Codecs.Combat
 		public static StatDamageIIR CreatureOwnDeath(uint creature, long maxHealth, uint spellBaseId, uint level)
 		{
 			return CreatureSpell(creature, 0, -(int)Math.Min((float)(maxHealth * 2), int.MaxValue - 127f), DamageSchool.Generic, creature, spellBaseId, level) with { DeathReason = KilledByItself };
+		}
+
+		/// <summary>
+		///     A player's spell on a creature whose shield takes the hit: a hundredth of a point of health, and what the shield
+		///     took in <c>Word1</c>.
+		/// </summary>
+		/// <remarks>[V3: JadeCitadelInnerTests.ASpellAMirageAbsorbs_GoesOutAsRetailSentIt]</remarks>
+		public static StatDamageIIR Absorbed(uint target, uint statValue, uint absorbed, DamageSchool school, uint caster, uint spellBaseId, uint casterLevel)
+		{
+			return Combat(target, statValue, -1, school, caster, 1, spellBaseId, casterLevel) with { Word1 = absorbed };
+		}
+
+		/// <summary>A spell's hit on a breakable object: what it takes, counted up, with no stat, spell or resulting health.</summary>
+		/// <remarks>[V3: EyesOfSetTests.ABrokenEyesRecords_GoOutAsRetailSentThem]</remarks>
+		public static StatDamageIIR OnObject(uint target, uint amount, DamageSchool school, uint caster)
+		{
+			return new StatDamageIIR(target, 0x00, 0, 0, 0, (int)amount, school, EntityClass.Character, caster, 0, 0, 0) { EntityClass = EntityClass.Destructible };
 		}
 
 		/// <summary>

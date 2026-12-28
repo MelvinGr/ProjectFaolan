@@ -357,9 +357,10 @@ namespace Faolan.GameServer.Combat
 			var caster = _sim.PlayerWorldEntity(client);
 			caster?.LastCombatAt = DateTimeOffset.UtcNow; // casting at a target -> in combat
 			var damage = await RollOffensiveSpellDamage(client, spellId, extraPercentHundredths, modifiers);
+			if (caster != null && _sim.World.ZoneForEntity(caster).TryGet(targetHandle, out var struck) && struck.Kit is { MostPerHit: { } most })
+				damage = (int)Math.Min(damage, most);
 
-			await ApplyDamage(client, targetHandle, damage, $"spell {spellId} from 0x{casterHandle:X8}",
-				() => SendSpellDamageNumber(client, targetHandle, casterHandle, damage, spellId));
+			await ApplySpellDamage(client, targetHandle, casterHandle, damage, spellId, $"spell {spellId} from 0x{casterHandle:X8}");
 		}
 
 		/// <summary>
@@ -447,9 +448,13 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		private async Task SendHitNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint displayDamage, DamageSchool school)
 		{
-			await SendDamageNumber(client, targetHandle, attackerHandle, displayDamage, school);
 			var attacker = _sim.PlayerWorldEntity(client);
-			if (attacker != null && _sim.World.ZoneForEntity(attacker).TryGet(targetHandle, out var target))
+			WorldEntity? target = null;
+			if (attacker != null && _sim.World.ZoneForEntity(attacker).TryGet(targetHandle, out target) && target.Shielded)
+				return;
+
+			await SendDamageNumber(client, targetHandle, attackerHandle, displayDamage, school);
+			if (attacker != null && target != null)
 				await _outbound.BroadcastHitToOtherViewers(target, attacker, DamageResultCodec.Build(targetHandle, attackerHandle, displayDamage * VitalsWireScale, school));
 		}
 
@@ -641,7 +646,7 @@ namespace Faolan.GameServer.Combat
 			var requestTail = BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail;
 			var swingDirection = CombatShieldRose.SwingDirectionOf(BehaviorTailScan.AbilityId(requestTail), combo);
 			var swingArc = CombatShieldRose.ArcOf(swingDirection);
-			damage = LandedMeleeDamage(damage, finisherDamage, defenderEntity?.ShieldDistribution ?? 0, swingArc, defenderEntity?.IsPlayer == true);
+			damage = Taken(defenderEntity, LandedMeleeDamage(damage, finisherDamage, defenderEntity?.ShieldDistribution ?? 0, swingArc, defenderEntity?.IsPlayer == true), out var absorbed);
 			var splash = ResolveSplash(client, targetHandle, swingDamage, swingArc, criticalRating, attackerEntity?.CriticalDamageRating ?? 0,
 				BehaviorTailScan.SwingTargets(requestTail));
 			const DamageSchool school = DamageSchool.Crushing; // the player's physical-melee damage school (capture-derived)
@@ -654,9 +659,9 @@ namespace Faolan.GameServer.Combat
 			// naming the victim and then each cleave secondary) is BehaviorAcks.HitResultAck's. Its damage is on the wire
 			// scale, like the DamageResult's: retail's captured acks state the hit x100 (0x16B0, BehaviorAcksTests).
 			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, swingDirection,
-				comboStep: combo is { StepCount: > 1 }, splash: [.. splash.Select(s => new BehaviorAcks.SplashHit(s.Victim.Handle, s.Damage * VitalsWireScale))],
+				comboStep: combo is { StepCount: > 1 }, splash: [.. splash.Select(s => new BehaviorAcks.SplashHit(s.Victim.Handle, s.Damage * VitalsWireScale, s.Absorbed * VitalsWireScale))],
 				fatality: execution is { } fatal ? new BehaviorAcks.FatalityMark(fatal.Pick.GroupId, fatal.Pick.Index) : null,
-				finisher: combo is { IsFinisher: true }, school: combo != null ? (uint)school : null));
+				finisher: combo is { IsFinisher: true }, school: combo != null ? (uint)school : null, absorbed: absorbed * VitalsWireScale));
 
 			if (execution is { } started)
 			{
@@ -914,11 +919,11 @@ namespace Faolan.GameServer.Combat
 			if (attackerEntity != null && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
 				defenderEntity = defender;
 
-			var damage = CombatShieldRose.ApplyArcMitigation((uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level),
-				defenderEntity?.ShieldDistribution ?? 0, CombatShieldRose.ArcOf(direction), defenderEntity?.IsPlayer == true);
+			var damage = Taken(defenderEntity, CombatShieldRose.ApplyArcMitigation((uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level),
+				defenderEntity?.ShieldDistribution ?? 0, CombatShieldRose.ArcOf(direction), defenderEntity?.IsPlayer == true), out var absorbed);
 
 			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, direction,
-				behavior: BehaviorId.CombatUnarmed, directionAbility: abilityId));
+				behavior: BehaviorId.CombatUnarmed, directionAbility: abilityId, absorbed: absorbed * VitalsWireScale));
 
 			LandAtImpact(client, mode, rawPayload, async () =>
 			{
@@ -973,6 +978,12 @@ namespace Faolan.GameServer.Combat
 			if (attackerEntity != null && targetHandle != 0 && targetHandle != instance && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
 				defenderEntity = defender;
 
+			if (_destructibles?.Resolve(client, targetHandle) is { } breakable && _destructibles.CanHit(client, breakable, RangedReach))
+			{
+				await ShootObject(client, rawPayload, breakable, phase, commandId, requestTimestamp, activation, direction, isCombo, finisherDamage);
+				return false; // nothing of a combo's lasts on an object
+			}
+
 			if (attackerEntity == null || defenderEntity is not { IsDead: false } || Vector3.Distance(attackerEntity.Position, defenderEntity.Position) > RangedReach)
 			{
 				_logger.LogInformation("Combat: {Player}'s shot at 0x{Target:X8} does not land ({Reason}).", client.Session.Character.Name, targetHandle,
@@ -990,19 +1001,65 @@ namespace Faolan.GameServer.Combat
 			var critBonus = CombatResolver.IsRangedCriticalHit(attackerEntity.CriticalRating, Random.Shared.Next(10_000))
 				? CombatResolver.RangedCritBonus(attackerEntity.CriticalDamageRating)
 				: 0;
-			var damage = CombatResolver.LandedRangedDamage(neutral, critBonus, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction),
-				defenderEntity.IsPlayer);
+			var damage = Taken(defenderEntity, CombatResolver.LandedRangedDamage(neutral, critBonus, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction),
+				defenderEntity.IsPlayer), out var absorbed);
 
 			await BeginShot(client, commandId, phase, requestTimestamp, activation,
-				BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, targetHandle, damage * VitalsWireScale, direction, isCombo), async () =>
+				BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, targetHandle, damage * VitalsWireScale, direction, isCombo,
+					absorbed: absorbed * VitalsWireScale), async () =>
 			{
 				await SendShotRecord(client, BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedCompleteSeq,
-					targetHandle, damage * VitalsWireScale, direction, isCombo, isCombo ? (uint)Random.Shared.Next() : null));
-				await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Piercing);
+					targetHandle, damage * VitalsWireScale, direction, isCombo, isCombo ? (uint)Random.Shared.Next() : null, absorbed: absorbed * VitalsWireScale));
+				if (!defenderEntity.Shielded)
+					await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Piercing);
 				await ApplyDamage(client, targetHandle, (int)damage, $"shot from 0x{instance:X8}", fatality: false, hitInAck: true);
 				if (onLanded != null)
 					await onLanded(targetHandle);
 			});
+			return true;
+		}
+
+		/// <summary>A shot at a breakable object: the pair of records naming it, then the hit on it as the second goes out.</summary>
+		private async Task ShootObject(INetworkClient client, byte[] rawPayload, LiveWorldObject obj, uint phase, uint commandId, long requestTimestamp, uint activation,
+			SwingDirection direction, bool isCombo, int finisherDamage)
+		{
+			var instance = client.Session.Character.Id;
+			var attacker = _sim.PlayerWorldEntity(client)!;
+			attacker.LastCombatAt = DateTimeOffset.UtcNow;
+			var weapon = await _stats.GetEquippedWeaponDamage(instance);
+			var level = client.Session.Character.Level;
+			var damage = DestructibleService.WireDamage((uint)Math.Max(0, finisherDamage + (int)CombatResolver.ResolveRangedDamage(weapon?.Min, weapon?.Max, level, Random.Shared.Next(101),
+				attacker.AttributeScore(CharacterStatId.Dexterity), attacker.CombatRating, 0)));
+
+			await BeginShot(client, commandId, phase, requestTimestamp, activation, Record(BehaviorAnimations.RangedBeginSeq), async () =>
+			{
+				await SendShotRecord(client, Record(BehaviorAnimations.RangedCompleteSeq, isCombo ? (uint)Random.Shared.Next() : null));
+				if (!obj.IsBroken)
+					await _destructibles.Hit(client, obj, damage);
+			});
+
+			BehaviorControlCenterIIR Record(ushort seq, uint? animRandom = null)
+			{
+				return BehaviorAcks.RangedHitAck(rawPayload, instance, phase, seq, obj.Handle, damage, direction, isCombo, animRandom, destructible: true);
+			}
+		}
+
+		/// <summary>
+		///     A spell landing on a breakable object: its hit and nothing else, as no effect is put on one.
+		/// </summary>
+		/// <returns>Whether the target is one, in reach or not.</returns>
+		public async Task<bool> StrikeObject(INetworkClient client, uint casterHandle, uint targetHandle, uint spellId, SpellModifiers? modifiers = null)
+		{
+			if (_destructibles?.Resolve(client, targetHandle) is not { } obj)
+				return false;
+
+			var spell = await _catalog.GetSpell(spellId);
+			if (!_destructibles.CanHit(client, obj, Math.Max(RangedReach, spell?.Range ?? 0)))
+				return true;
+
+			var damage = DestructibleService.WireDamage((uint)await RollOffensiveSpellDamage(client, spellId, 0, modifiers));
+			if (damage > 0)
+				await _destructibles.Hit(client, obj, damage, StatDamageCodec.Build(StatDamages.OnObject(targetHandle, damage, (DamageSchool)SpellDamageStatId, casterHandle)));
 			return true;
 		}
 
@@ -1200,8 +1257,7 @@ namespace Faolan.GameServer.Combat
 			// radiates from an infected mob: the player is who the kill is credited to, and a StatDamage naming another
 			// NPC as the source is a mob-on-mob hit as far as the client is concerned.
 			foreach (var handle in victims)
-				await ApplyDamage(client, handle, damage, $"area effect {effectSpellId} from 0x{sourceHandle:X8}",
-					() => SendSpellDamageNumber(client, handle, player.Handle, damage, effectSpellId));
+				await ApplySpellDamage(client, handle, player.Handle, damage, effectSpellId, $"area effect {effectSpellId} from 0x{sourceHandle:X8}");
 
 			return victims;
 		}
@@ -1250,8 +1306,7 @@ namespace Faolan.GameServer.Combat
 			if (delta >= 0)
 				return;
 
-			await ApplyDamage(client, npcHandle, -delta, $"DoT from spell {spellId} (0x{casterHandle:X8})",
-				() => SendSpellDamageNumber(client, npcHandle, casterHandle, -delta, spellId));
+			await ApplySpellDamage(client, npcHandle, casterHandle, -delta, spellId, $"DoT from spell {spellId} (0x{casterHandle:X8})");
 		}
 
 		private async Task<int> ApplyAoeTick(INetworkClient client, uint casterHandle, Vector3 target, uint spellId, int tickDamage)
@@ -1283,8 +1338,7 @@ namespace Faolan.GameServer.Combat
 
 			// The number goes through onDamaged so it precedes the death records (see ApplySpellArea).
 			foreach (var handle in victims)
-				await ApplyDamage(client, handle, tickDamage, $"AoE spell {spellId} from 0x{casterHandle:X8} at {target}",
-					() => SendSpellDamageNumber(client, handle, casterHandle, tickDamage, spellId));
+				await ApplySpellDamage(client, handle, casterHandle, tickDamage, spellId, $"AoE spell {spellId} from 0x{casterHandle:X8} at {target}");
 
 			return victims.Count;
 		}
@@ -1429,7 +1483,7 @@ namespace Faolan.GameServer.Combat
 		///     The secondaries the client's request names; only those are cleaved (<see cref="CombatTargeting.CleaveTargets" />).
 		///     Null for a caller with no request to read.
 		/// </param>
-		private IReadOnlyList<(WorldEntity Victim, uint Damage)> ResolveSplash(INetworkClient client, uint primaryHandle, uint swingDamage, ShieldArc arc,
+		private IReadOnlyList<(WorldEntity Victim, uint Damage, uint Absorbed)> ResolveSplash(INetworkClient client, uint primaryHandle, uint swingDamage, ShieldArc arc,
 			uint? criticalRating, uint criticalDamageRating, IReadOnlyCollection<uint>? named = null)
 		{
 			// ZoneForEntity, not TryGetZone(MapId): the latter resolves the default instance only and cleave would do
@@ -1443,17 +1497,33 @@ namespace Faolan.GameServer.Combat
 			var victims = CombatTargeting.CleaveTargets(zone, player, primary, CombatTargeting.DefaultCleaveReach,
 				CombatTargeting.DefaultCleaveHalfAngleDegrees, CombatTargeting.DefaultMaxCleaveTargets, named);
 
-			var hits = new List<(WorldEntity, uint)>(victims.Count);
+			var hits = new List<(WorldEntity, uint, uint)>(victims.Count);
 			foreach (var victim in victims)
 			{
 				var share = CombatResolver.ApplySplash((int)swingDamage, victims.Count);
 				if (criticalRating is { } rating && CombatResolver.IsCriticalHit(rating, Random.Shared.Next(100)))
 					share = CombatResolver.ApplyCritDamage(share, criticalDamageRating);
 
-				hits.Add((victim, CombatShieldRose.ApplyArcMitigation((uint)share, victim.ShieldDistribution, arc)));
+				var damage = Taken(victim, CombatShieldRose.ApplyArcMitigation((uint)share, victim.ShieldDistribution, arc), out var absorbed);
+				hits.Add((victim, damage, absorbed));
 			}
 
 			return hits;
+		}
+
+		/// <summary>
+		///     What a hit takes from its target: nothing from one behind a shield (<see cref="WorldEntity.Shielded" />), whose <see cref="WorldEntity.Absorbed" /> it goes to. The
+		///     client applies the damage a swing's ack states by itself, so the ack has to say so too.
+		/// </summary>
+		/// <param name="absorbed">What the ack states the shield took: zero unless the target's kit <see cref="CreatureKit.StatesAbsorbed" />.</param>
+		internal static uint Taken(WorldEntity? target, uint damage, out uint absorbed)
+		{
+			absorbed = target is { Shielded: true, Kit.StatesAbsorbed: true } ? damage : 0;
+			if (target is not { Shielded: true })
+				return Math.Min(damage, target?.Kit?.MostPerHit ?? damage);
+
+			target.Absorbed += damage;
+			return 0;
 		}
 
 		/// <summary>
@@ -1461,13 +1531,13 @@ namespace Faolan.GameServer.Combat
 		///     floating number (retail sends one per secondary, as well as listing it in the ack) and runs the full
 		///     damage/kill lifecycle.
 		/// </summary>
-		private async Task ApplySplash(INetworkClient client, uint instance, IReadOnlyList<(WorldEntity Victim, uint Damage)> splash)
+		private async Task ApplySplash(INetworkClient client, uint instance, IReadOnlyList<(WorldEntity Victim, uint Damage, uint Absorbed)> splash)
 		{
-			foreach (var (victim, damage) in splash)
+			foreach (var (victim, damage, _) in splash)
 			{
 				if (StillHittable(client, victim))
 					await ApplyNpcDamage(client, victim.Handle, (int)damage, $"melee cleave from 0x{instance:X8}",
-						() => SendDamageNumber(client, victim.Handle, instance, damage, DamageSchool.Crushing), fatality: false, hitInAck: true);
+						() => victim.Shielded ? Task.CompletedTask : SendDamageNumber(client, victim.Handle, instance, damage, DamageSchool.Crushing), fatality: false, hitInAck: true);
 			}
 		}
 
@@ -1490,12 +1560,13 @@ namespace Faolan.GameServer.Combat
 		/// <param name="fatality">Passed through to <see cref="ApplyNpcDamage" />.</param>
 		/// <param name="hitInAck">Passed through to <see cref="ApplyNpcDamage" />.</param>
 		/// <param name="petHandle">Passed through to <see cref="ApplyNpcDamage" />.</param>
+		/// <param name="onAbsorbed">Passed through to <see cref="ApplyNpcDamage" />.</param>
 		private async Task ApplyDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
-			bool hitInAck = false, uint? petHandle = null)
+			bool hitInAck = false, uint? petHandle = null, Func<Task>? onAbsorbed = null)
 		{
 			if (PlayerTarget(client, targetHandle) is not { } victim)
 			{
-				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality, hitInAck, petHandle);
+				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality, hitInAck, petHandle, onAbsorbed);
 				return;
 			}
 
@@ -1618,8 +1689,9 @@ namespace Faolan.GameServer.Combat
 		///     398 captured killing hits put no health update on the victim. Its number follows the death records.
 		/// </param>
 		/// <param name="petHandle">The pet that dealt it, whose threat it then is; null when the player did.</param>
+		/// <param name="onAbsorbed">The caller's record of a hit a shield took, sent for a creature whose kit <see cref="CreatureKit.StatesAbsorbed" />.</param>
 		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
-			bool hitInAck = false, uint? petHandle = null)
+			bool hitInAck = false, uint? petHandle = null, Func<Task>? onAbsorbed = null)
 		{
 			var target = ResolveNpcVitals(client, targetHandle, out var npcEntity);
 			if (target == null)
@@ -1636,8 +1708,22 @@ namespace Faolan.GameServer.Combat
 				var attacker = _sim.PlayerWorldEntity(client);
 				npcEntity.LastAttackerHandle = attacker?.Handle ?? npcEntity.LastAttackerHandle;
 				npcEntity.LastCombatAt = DateTimeOffset.UtcNow;
+				if (npcEntity.Kit is { MostPerHit: { } most })
+					damage = (int)Math.Min(damage, most);
+				if (npcEntity.Kit is { NotesStrikers: true } && attacker != null && petHandle == null)
+					npcEntity.Strikers.Add(attacker.Handle);
 				if (npcEntity.FightsBack && (petHandle ?? attacker?.Handle) is { } source)
 					npcEntity.Threat.AddDamage(source, damage, byPet: petHandle != null, petHandle == null ? attacker!.HateModifier : 0);
+			}
+
+			// A shield takes the whole hit. No health update follows: retail sent none for 1,246 hits on three shielded
+			// bosses [V2: the Jade Citadel and Kun Whu raid captures].
+			if (npcEntity is { Shielded: true })
+			{
+				npcEntity.Absorbed += damage;
+				if (npcEntity.Kit is { StatesAbsorbed: true } && onAbsorbed != null)
+					await onAbsorbed();
+				return;
 			}
 
 			// A victim mid-execution dies to the execution's own blow and nothing else: a finisher's combo spell, a DoT
@@ -1908,6 +1994,27 @@ namespace Faolan.GameServer.Combat
 				await _outbound.BroadcastHitToOtherViewers(target, attacker, record);
 		}
 
+		/// <summary>A spell's hit through the damage funnel, with the record that states it: what it took, or what a shield took of it.</summary>
+		private Task ApplySpellDamage(INetworkClient client, uint targetHandle, uint casterHandle, int damage, uint spellId, string cause)
+		{
+			return ApplyDamage(client, targetHandle, damage, cause, () => SendSpellDamageNumber(client, targetHandle, casterHandle, damage, spellId),
+				onAbsorbed: () => SendAbsorbedSpell(client, targetHandle, casterHandle, damage, spellId));
+		}
+
+		private async Task SendAbsorbedSpell(INetworkClient client, uint targetHandle, uint casterHandle, int damage, uint spellId)
+		{
+			var attacker = _sim.PlayerWorldEntity(client);
+			if (attacker == null || !_sim.World.ZoneForEntity(attacker).TryGet(targetHandle, out var target) || target.Vitals is not { } vitals)
+				return;
+
+			// Each one takes its hundredth of a point, so the value stated falls by one a spell.
+			target.AbsorbedSpells++;
+			var record = StatDamageCodec.Build(StatDamages.Absorbed(targetHandle, vitals.Health * VitalsWireScale - target.AbsorbedSpells, (uint)damage * VitalsWireScale, (DamageSchool)SpellDamageStatId,
+				casterHandle, spellId, client.Session.Character.Level));
+			await SendWorldPacket(client, record);
+			await _outbound.BroadcastHitToOtherViewers(target, attacker, record);
+		}
+
 		// The hit side of a punch: DamageResultIIR + the target's live-vitals application (the retail post-ack pair of
 		// the armed swing path). No cleave: a retail punch hits its target alone.
 		private async Task SendSwingDamage(INetworkClient client, uint instance, uint targetHandle, uint damage)
@@ -2120,6 +2227,10 @@ namespace Faolan.GameServer.Combat
 		/// <summary>The record of one phase of a creature's cast attack; see <see cref="SendNpcCastAttack" />.</summary>
 		public static byte[] NpcCastAttackRecord(uint npcHandle, uint targetHandle, CreatureCastAttack cast, uint counter, NpcCastPhase phase)
 		{
+			if (cast.AtSpot is { } spot)
+				return BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcGroundCast(npcHandle, cast.ActionId, counter, cast.SpellBaseId,
+					cast.ActivationCentiseconds, cast.Lead, spot, phase == NpcCastPhase.Abort));
+
 			return BehaviorControlCenterCodec.Build(BehaviorAnimations.NpcMagicAttack(npcHandle, targetHandle, cast.ActionId, counter, cast.SpellBaseId,
 				cast.ActivationCentiseconds, cast.Lead, phase));
 		}

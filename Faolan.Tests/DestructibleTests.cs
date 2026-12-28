@@ -193,7 +193,7 @@ namespace Faolan.Tests
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 			var kinds = await db.DestructibleTypes.Include(t => t.Steps).ToListAsync(TestContext.Current.CancellationToken);
 
-			Assert.Equal(11, kinds.Count);
+			Assert.Equal(14, kinds.Count);
 			Assert.All(kinds, k =>
 			{
 				Assert.Contains(k.Steps, s => s.Phase == DestructiblePhase.Break);

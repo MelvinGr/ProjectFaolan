@@ -1103,7 +1103,19 @@ namespace Faolan.Importer.Cli
 			}),
 			new("terrain-export", "", Needs.Captures, async ctx =>
 			{
-				await TerrainExport(RdbDir(), TerrainDir());
+				uint? onlyMap = null;
+				if (!string.IsNullOrWhiteSpace(ctx.Arg))
+				{
+					if (!uint.TryParse(ctx.Arg, out var map))
+					{
+						Console.Error.WriteLine($"terrain-export needs a map id as its --report-arg, or none for every map; got '{ctx.Arg}'");
+						return 1;
+					}
+
+					onlyMap = map;
+				}
+
+				await TerrainExport(RdbDir(), TerrainDir(), onlyMap);
 				return 0;
 			}),
 			new("resolve-spawn-areas", "", Needs.Captures, async ctx =>

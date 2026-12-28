@@ -42,7 +42,7 @@ namespace Faolan.GameServer.Quest
 	///         12407 (escort) -&gt; end.
 	///     </para>
 	/// </remarks>
-	public sealed class QuestProgressionService
+	public sealed class QuestProgressionService : INightQuests
 	{
 		// How close, in horizontal world units, the player must get to a ReachArea goal's marker to solve it. The markers
 		// are approximate - Shipwrecked's "Enter the jungle" is at 416/701, about 28 u off the spawn-to-Saddur path - so
@@ -398,10 +398,81 @@ namespace Faolan.GameServer.Quest
 		/// </param>
 		public async Task AdvanceUseObjectGoals(INetworkClient client, uint worldObjectId, bool announceLock = true)
 		{
-			if (!announceLock && await IsLockedByQuest(client.Session.Character.Id, worldObjectId))
+			var characterId = client.Session.Character.Id;
+			if (!announceLock && await IsLockedByQuest(characterId, worldObjectId))
 				return;
 
-			await Advance(client, QuestGoalType.UseWorldObject, null!, worldObjectId);
+			var named = await UseGoalObject(characterId, worldObjectId);
+			if (await CountedUseGoal(characterId, named) is not { } counted)
+			{
+				await Advance(client, QuestGoalType.UseWorldObject, null!, named);
+				return;
+			}
+
+			// A goal that counts several objects takes each of them once. A use that cannot count yet does not spend it.
+			var (quest, def, goal) = counted;
+			if (await PhaseOpen(characterId, quest, def, goal) && await HoldsRequiredItem(characterId, goal) &&
+			    !_objectsUsed.TryAdd((characterId, goal.GoalId, worldObjectId), 0))
+				return;
+
+			await Advance(client, QuestGoalType.UseWorldObject, null!, named);
+		}
+
+		// The objects each character has used for a goal that counts several of them, by (character, goal, object).
+		private readonly System.Collections.Concurrent.ConcurrentDictionary<(uint, uint, uint), byte> _objectsUsed = new();
+
+		/// <summary>
+		///     The object a use goal names for the one the player used: the object itself, or, where an open goal counts
+		///     several uses, the named object of the same kind (<c>WorldObject.DisplayId</c>) on the same map.
+		/// </summary>
+		/// <remarks>
+		///     "Free Stygian Soldiers" (12827, goal 4399) counts three Slave Cages and "Cut down Dead Bodies from Poles"
+		///     (4443) three Impaled Soldiers, each a separate object; retail ticks once per object, and a second use of the
+		///     same cage adds nothing (a level 40-41 barbarian capture).
+		/// </remarks>
+		private async Task<uint> UseGoalObject(uint characterId, uint worldObjectId)
+		{
+			foreach (var (_, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+				foreach (var goal in def.Goals.Where(g => g is { GoalType: QuestGoalType.UseWorldObject, RequiredCount: > 1, TargetWorldObjectId: not null, MapId: not null }))
+				{
+					if (goal.TargetWorldObjectId == worldObjectId)
+						return worldObjectId;
+
+					var objects = await _database.GetWorldObjects(goal.MapId!.Value);
+					var used = objects.FirstOrDefault(o => o.Id == worldObjectId);
+					var named = objects.FirstOrDefault(o => o.Id == goal.TargetWorldObjectId);
+					if (used != null && named != null && used.DisplayId is > 0 && used.DisplayId == named.DisplayId)
+						return named.Id;
+				}
+
+			return worldObjectId;
+		}
+
+		/// <summary>The goal a use of <paramref name="worldObjectId" /> is for: the first unfinished one on it, else the first.</summary>
+		/// <remarks>
+		///     One object can carry several goals in turn: the five parts of "A Fiendish Creation" (15017) all go on the Altar
+		///     of Havoc, each use closing the next step (a level 41 barbarian capture, frames 91527-91955).
+		/// </remarks>
+		private async Task<QuestGoalDefinition?> UseObjectGoal(uint characterId, CharacterQuest quest, QuestDefinition def, uint worldObjectId)
+		{
+			var open = def.Goals.ToList();
+			while (QuestProgress.MatchingUseObjectGoal(open, worldObjectId) is { } goal)
+			{
+				if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal))
+					return goal;
+				open.Remove(goal);
+			}
+
+			return QuestProgress.MatchingUseObjectGoal(def.Goals, worldObjectId);
+		}
+
+		private async Task<(CharacterQuest Quest, QuestDefinition Def, QuestGoalDefinition Goal)?> CountedUseGoal(uint characterId, uint worldObjectId)
+		{
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+				if (await UseObjectGoal(characterId, quest, def, worldObjectId) is { RequiredCount: > 1 } goal)
+					return (quest, def, goal);
+
+			return null;
 		}
 
 		/// <summary>
@@ -500,11 +571,16 @@ namespace Faolan.GameServer.Quest
 		/// <summary>
 		///     Whether the player still needs <paramref name="itemTemplateId" /> for a quest: an active quest has an unfinished
 		///     goal that is satisfied by receiving it - a LootFromNpc goal naming it as its QuestItemId, or a CollectItem goal
-		///     naming it in its TrailingRefId.
+		///     naming it in its TrailingRefId. The item a UseWorldObject goal wants in hand counts while the player holds none.
 		/// </summary>
 		/// <remarks>
 		///     The loot window asks this when it opens: a quest item the looter no longer needs is taken out of the bag
 		///     first (<c>LootService.OpenLootBag</c>). A query with no side effects.
+		///     <para>
+		///         The arms and the Mystical Source "A Fiendish Creation" (15017) and "The Spark of Life" (15018) put on the
+		///         Altar of Havoc come from the Preservers and Fenyang with no collect goal of their own (a level 41
+		///         barbarian capture).
+		///     </para>
 		/// </remarks>
 		public async Task<bool> NeedsQuestItem(uint characterId, uint itemTemplateId)
 		{
@@ -517,6 +593,12 @@ namespace Faolan.GameServer.Quest
 				                                          || g.GoalType == QuestGoalType.CollectItem && g.TrailingRefId == itemTemplateId))
 				{
 					if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal))
+						return true;
+				}
+
+				foreach (var goal in def.Goals.Where(g => QuestProgress.RequiredHeldItemId(g) == itemTemplateId))
+				{
+					if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal) && !await HoldsRequiredItem(characterId, goal))
 						return true;
 				}
 			}
@@ -536,9 +618,10 @@ namespace Faolan.GameServer.Quest
 		/// </remarks>
 		public async Task<bool> IsLockedByQuest(uint characterId, uint worldObjectId)
 		{
+			worldObjectId = await UseGoalObject(characterId, worldObjectId);
 			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
 			{
-				var goal = QuestProgress.MatchingUseObjectGoal(def.Goals, worldObjectId);
+				var goal = await UseObjectGoal(characterId, quest, def, worldObjectId);
 				if (goal == null || await HoldsRequiredItem(characterId, goal))
 					continue;
 
@@ -610,6 +693,10 @@ namespace Faolan.GameServer.Quest
 			{
 				foreach (var goal in def.Goals.Where(g => g.GoalType == QuestGoalType.ReachArea || QuestReachSpots.ForGoal(g.GoalId) != null))
 				{
+					// A goal met by holding out there, not by arriving (ConarchNight).
+					if (ConarchNightCatalog.IsStand(goal.GoalId))
+						continue;
+
 					// A goal a camera path owns is solved when its path has run, never by walking near its marker.
 					if (QuestCameraPathCatalog.ForGoal(goal.GoalId) != null)
 						continue;
@@ -779,7 +866,7 @@ namespace Faolan.GameServer.Quest
 				if (await AllGoalsComplete(character.Id, quest, def, goal, required))
 					await CompleteObjective(client!, character, quest, def!, goal, required);
 				else
-					await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, true, await PhaseComplete(character.Id, quest, def, goal, required));
+					await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, true, await PhaseComplete(character.Id, quest, def, goal, required), QuestProgress.OpenedStep(def.Goals, goal));
 
 				_logger.LogInformation("Quest {Quest} goal {Goal} solved (reach) for {Char}.", quest.QuestId, goalId, character.Name);
 				await CreditHeldItems(client!, quest.QuestId);
@@ -971,7 +1058,7 @@ namespace Faolan.GameServer.Quest
 					QuestGoalType.UseItem     => QuestProgress.MatchingUseGoal(def.Goals, targetTemplateId ?? 0),
 					QuestGoalType.LootFromNpc => QuestProgress.MatchingLootGoal(def.Goals, targetName, targetTemplateId ?? 0, npcTemplateId),
 					QuestGoalType.Escort      => QuestProgress.MatchingEscortGoal(def.Goals, targetTemplateId ?? 0),
-					QuestGoalType.UseWorldObject => QuestProgress.MatchingUseObjectGoal(def.Goals, targetTemplateId ?? 0),
+					QuestGoalType.UseWorldObject => await UseObjectGoal(character.Id, quest, def, targetTemplateId ?? 0),
 					QuestGoalType.DestroyObject => QuestProgress.MatchingDestroyGoal(def.Goals, targetTemplateId ?? 0),
 					_                         => await FirstOpenGoal(character.Id, quest, def, talks)
 				};
@@ -1071,8 +1158,11 @@ namespace Faolan.GameServer.Quest
 						// The key an "unlock X" goal demanded is spent by the unlocking, and it goes after the completion
 						// because that is where retail puts it: fr12205 QuestIIR completed, fr12206 DispatchRemoveItem 0x71
 						// slot 0. The delivery consume above lands before its completion for the same reason (fr5765
-						// remove, fr5769 completed), so both orderings are retail's.
-						await ConsumeRequiredItem(client!, character.Id, goal);
+						// remove, fr5769 completed), so both orderings are retail's. A key an earlier objective demanded goes
+						// here too: both chest keys of 14668 and the cage key of 12827 leave the container in
+						// the frames after the quest completes, not when their own objective is met.
+						foreach (var spender in def.Goals.Where(g => g.GoalId == goal.GoalId || QuestProgress.RequiredHeldItemId(g) != 0).DistinctBy(QuestProgress.RequiredHeldItemId))
+							await ConsumeRequiredItem(client!, character.Id, spender);
 						break; // the quest is done, and every other goal was already complete
 					}
 
@@ -1080,7 +1170,7 @@ namespace Faolan.GameServer.Quest
 					// Active. A tick that reaches the required count says Satisfied even though the quest as a whole is not
 					// done, which is what retail sends on the third of three stone bricks, and it closes with Advanced.
 					await SendGoalUpdate(client!, quest.QuestId, goal.GoalId, progress >= required,
-						progress >= required && await PhaseComplete(character.Id, quest, def, goal, progress));
+						progress >= required && await PhaseComplete(character.Id, quest, def, goal, progress), QuestProgress.OpenedStep(def.Goals, goal));
 					// A spent item goes when its goal is satisfied, completion or not. An unlock's key keeps retail's place
 					// after the completion, above.
 					if (progress >= required && goal.SpentItemId != null && QuestProgress.RequiredHeldItemId(goal) == 0)
@@ -1314,6 +1404,54 @@ namespace Faolan.GameServer.Quest
 		private async Task<uint> HeldCount(uint characterId, uint itemId)
 		{
 			return (await _database.GetCharacterItems(characterId)).Where(i => i.TemplateId == itemId).Aggregate(0u, (sum, i) => sum + Math.Max(1u, i.Count));
+		}
+
+		/// <summary>Whether the player is on <paramref name="questId" />.</summary>
+		public async Task<bool> IsActive(INetworkClient client, uint questId)
+		{
+			return (await _database.GetCharacterQuests(client.Session.Character.Id, QuestState.Active)).Any(q => q.QuestId == questId);
+		}
+
+		/// <summary>
+		///     Bisclavret knocks the player out, once they have pressed him to it. One who left the night before its end is
+		///     knocked out again by talking to him: how retail lets them back in was not captured.
+		/// </summary>
+		public async Task KnockOut(INetworkClient client)
+		{
+			var done = (await _database.GetCharacterQuests(client.Session.Character.Id, QuestState.Completed)).Select(q => q.QuestId).ToHashSet();
+			if (done.Contains(ConarchNightCatalog.Knockout) && !done.Contains(ConarchNightCatalog.Pack))
+				_goalScenes?.KnockOut(client);
+		}
+
+		async Task<NightProgress> INightQuests.ProgressOf(uint characterId)
+		{
+			var open = new HashSet<uint>();
+			var active = new HashSet<uint>();
+			foreach (var (quest, def) in await _database.GetCharacterQuestsWithDefinitions(characterId, QuestState.Active))
+			{
+				active.Add(quest.QuestId);
+				foreach (var goal in def.Goals)
+				{
+					if (await GoalProgressOf(characterId, quest, def, goal) < GoalRequired(quest, def, goal) && await PhaseOpen(characterId, quest, def, goal))
+						open.Add(goal.GoalId);
+				}
+			}
+
+			return new NightProgress(open, active, (await _database.GetCharacterQuests(characterId, QuestState.Completed)).Select(q => q.QuestId).ToHashSet());
+		}
+
+		async Task INightQuests.Give(INetworkClient client, uint questId)
+		{
+			if (await Grant(client, questId, "the night in Conarch Village") is not { } def)
+				return;
+
+			await SendGrantPackets(client, def, announce: true);
+			await _outbound.RefreshQuestVisibility(client);
+		}
+
+		Task INightQuests.Travel(INetworkClient client, uint mapId, Vector3 spot)
+		{
+			return _goalScenes?.Travel(client, mapId, spot) ?? Task.CompletedTask;
 		}
 
 		/// <summary>
@@ -1566,14 +1704,14 @@ namespace Faolan.GameServer.Quest
 		///         Satisfied then QuestIIR 2/4 and no Advanced. No QuestIIR appears in any Progress or Advanced frame.]
 		///     </para>
 		/// </remarks>
-		private async Task SendGoalUpdate(INetworkClient client, uint questId, uint goalId, bool satisfied, bool closesPhase)
+		private async Task SendGoalUpdate(INetworkClient client, uint questId, uint goalId, bool satisfied, bool closesPhase, uint openedStep)
 		{
 			await _outbound.SendQuestGoal(client, questId, goalId, satisfied
 				? QuestGoalUpdate.Satisfied
 				: QuestGoalUpdate.Progress);
 
 			if (satisfied && closesPhase)
-				await _outbound.SendQuestGoal(client, questId, goalId, QuestGoalUpdate.Advanced);
+				await _outbound.SendQuestGoal(client, questId, goalId, QuestGoalUpdate.Advanced, openedStep);
 			if (satisfied)
 				_goalScenes?.Queue(client, questId, goalId);
 		}

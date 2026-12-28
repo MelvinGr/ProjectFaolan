@@ -81,7 +81,7 @@ encoding rules for the fields inside are in [`04-encoding.md`](../04-encoding.md
 | V3 | `SimpleDynelFullUpdateIIR` | `0x66AEDD50` | `WorldObjectCodec` | [V3: WorldObjectCodecTests.DynelFullUpdate_RoundTripsByteExact] |
 | V3 | `SimpleDynelVisualChangeIIR` | `0xE7F4F8F8` | `SimpleDynelVisualChangeCodec` | [V3: SimpleDynelVisualChangeCodecTests.TheHarvestParticleEffect_MatchesTheCapturedRecord] |
 | V3 | `SkillIIR` | `0xD558FF16` | `SkillCodec` | [V3: SkillPointTests.CapturedSpendBodies_AreAListFrameNotTwoConstants] |
-| V3 | `StatDamageIIR` | `0xE9F24184` | `StatDamageCodec` | [V3: CombatDamageCodecTests.EnvironmentalDamage_IsByteIdentical] |
+| V3 | `StatDamageIIR` | `0xE9F24184` | `StatDamageCodec` | [V3: BlackCastleTests.EveryHit_GoesOutAsRetailSentIt] |
 | V3 | `StatIIR` | `0xF98E10B3` | `StatCodec` | [V3: CreateEditorRecordTests.StatIir_FlagOne_MatchesCapturedBytes] |
 | V3 | `StatUpdateIIR` | `0x96B8DC59` | `StatUpdateCodec` | [V3: BehaviorAnimationsTests.CasildasRescueBccState_MatchesCapture] |
 | V3 | `StopIIR` | `0xD751EBB4` | `StopCodec` | [V3: DeadReckoningCodecTests.Stop_RoundTripsByteExact] |

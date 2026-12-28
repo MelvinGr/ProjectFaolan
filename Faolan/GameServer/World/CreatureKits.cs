@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Faolan.Core.Enums;
+using Faolan.Core.Progression;
 
 namespace Faolan.GameServer.World
 {
@@ -77,6 +78,15 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public bool LandsOnTarget { get; init; }
 
+		/// <summary>
+		///     The spot on the ground the cast names in place of anyone. Set together with <see cref="OnSelf" />, since it
+		///     needs no reach to a target; retail sends no complete for one.
+		/// </summary>
+		public Vector3? AtSpot { get; init; }
+
+		/// <summary>An area round the caster that only reaches who stands behind it, away from the player it fights: a tail swipe.</summary>
+		public bool Behind { get; init; }
+
 		/// <summary>The spell the health record names, when the hit is the cast's effect spell rather than the cast itself.</summary>
 		public uint? HitSpellId { get; init; }
 
@@ -88,6 +98,16 @@ namespace Faolan.GameServer.World
 
 		/// <summary>How long the buff it puts on its caster runs, for a cast that is one (<see cref="SelfBuff" />); 0 for any other.</summary>
 		public uint BuffCentiseconds { get; init; }
+
+		/// <summary>
+		///     What that buff does to every living player round its holder while it runs, with no cast of its own: a hit each
+		///     <see cref="IntervalSeconds" /> within <see cref="Area" />, counted from the landing. Null for a buff that does nothing.
+		/// </summary>
+		public CreatureCastAttack? BuffPulse { get; init; }
+
+		/// <summary>The share of their full mana and stamina it takes from each player it lands on, in percent.</summary>
+		/// <remarks>[V2: Malefic Leech, 105 hits on 6 players, each a tenth of that player's full pool.]</remarks>
+		public int DrainPercent { get; init; }
 
 		/// <summary>The school the health record states.</summary>
 		public DamageSchool School { get; init; } = DamageSchool.Generic;
@@ -187,6 +207,33 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public IReadOnlyList<double> BreaksAfterSeconds { get; init; } = [];
 
+		/// <summary>The effect a landed cast leaves on each player it reaches, or null.</summary>
+		public CastDebuff? Debuff { get; init; }
+
+		/// <summary>Aimed at the boss this creature came in for, whoever it is fighting itself.</summary>
+		public bool AtBoss { get; init; }
+
+		/// <summary>It is aimed at a random living player within its range rather than at the one the caster is fighting.</summary>
+		public bool AtRandomPlayer { get; init; }
+
+		/// <summary>
+		///     The spells one of which each cast is, drawn at random and none twice in a fight. Empty for a cast that is
+		///     always its own spell.
+		/// </summary>
+		public IReadOnlyList<uint> Variants { get; init; } = [];
+
+		/// <summary>
+		///     The buff it puts on its caster takes every hit: until something ends it the caster loses no health, does not
+		///     swing, and makes only the casts that are <see cref="WhileShielded" />.
+		/// </summary>
+		public bool Shields { get; init; }
+
+		/// <summary>It is cast only while the caster's shield is up.</summary>
+		public bool WhileShielded { get; init; }
+
+		/// <summary>The share of its health a landed cast gives back to the boss the caster came in for, in percent.</summary>
+		public double HealsBossPercent { get; init; }
+
 		/// <summary>The cooldown the cast goes on after its <paramref name="made" />-th begin.</summary>
 		public double CooldownAfter(int made)
 		{
@@ -240,6 +287,17 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public float? HoldRange { get; init; }
 
+		/// <summary>Whether one of its casts, in any phase, leaves an effect of its own (<see cref="CreatureCastAttack.Debuff" />).</summary>
+		public bool LeavesEffects => AllCasts.Any(c => c.Debuff != null);
+
+		/// <summary>Whether one of its casts leaves <paramref name="spell" />.</summary>
+		public bool Leaves(uint spell)
+		{
+			return AllCasts.Any(c => c.Debuff is { } debuff && (debuff.Stages.Contains(spell) || debuff.With.Contains(spell)));
+		}
+
+		private IEnumerable<CreatureCastAttack> AllCasts => Phases.Aggregate(Casts.AsEnumerable(), (all, phase) => all.Concat(phase.Casts));
+
 		/// <summary>
 		///     A timed cast that waited for a filler to land is due again a whole interval after it was due, not after it
 		///     began, so its rounds do not slip, and it goes before a filler whenever both are ready. [V2: the Demigod of Acheron's rounds hold 31.5 s with a Hell Barbs before
@@ -266,6 +324,36 @@ namespace Faolan.GameServer.World
 		///     <see cref="CreatureCastAttack.MaxCasts" />: a creature that exists to make one hit, as The Whisperer's orbs.
 		/// </summary>
 		public bool SpentAfterCasts { get; init; }
+
+		/// <summary>Nothing hurts it: it stands as behind a shield of its own (<see cref="WorldEntity.Shielded" />) with no buff to say so.</summary>
+		public bool Untouchable { get; init; }
+
+		/// <summary>Each hit its shield takes is stated with what the shield took of it. No other shielded creature states anything.</summary>
+		public bool StatesAbsorbed { get; init; }
+
+		/// <summary>The most any one hit takes from it, in display units, however hard it is struck; null for every other creature.</summary>
+		public uint? MostPerHit { get; init; }
+
+		/// <summary>The health one of its swings takes, in display units and after armour, when its level does not say it. Null for the level's own.</summary>
+		public int? SwingDamage { get; init; }
+
+		/// <summary>How hard it swings against another creature of its level, in percent and before armour: for one that comes in numbers.</summary>
+		public int SwingPercent { get; init; } = 100;
+
+		/// <summary>What its swings leave on the player they land on, or null.</summary>
+		public SwingEffect? SwingLeaves { get; init; }
+
+		/// <summary>Whoever strikes it is noted in <see cref="WorldEntity.Strikers" />, for the script that answers them.</summary>
+		public bool NotesStrikers { get; init; }
+
+		/// <summary>It follows its target from behind its shield, though it strikes no one, where any other creature stands still.</summary>
+		public bool MovesShielded { get; init; }
+
+		/// <summary>How far from its spawn it can be led when its fight takes it further than any other creature's <see cref="WorldState.NpcLeashRange" />.</summary>
+		public float? Leash { get; init; }
+
+		/// <summary>The buff it arrives with, stated by its spawn record.</summary>
+		public ArrivalBuff? Wears { get; init; }
 
 		/// <summary>
 		///     What the creature does to every living player round it, with no cast to see: each
@@ -295,6 +383,44 @@ namespace Faolan.GameServer.World
 		public int PhaseAt(double fightSeconds, double healthPercent)
 		{
 			return Phases.TakeWhile(p => p.AtSeconds <= fightSeconds && !(p.BelowHealthPercent < healthPercent)).Count();
+		}
+	}
+
+	/// <summary>
+	///     An effect a creature's swing leaves on a player, and the immunity that comes with it: while that runs, no swing
+	///     leaves the effect again.
+	/// </summary>
+	public sealed record SwingEffect(uint SpellBaseId, uint DurationCentiseconds, uint ImmunitySpellBaseId, uint ImmunityCentiseconds);
+
+	/// <summary>
+	///     What a landed cast leaves on a player: a timed debuff that may take health as it runs.
+	/// </summary>
+	/// <param name="Stages">
+	///     The debuff's spells, one for each time it lands on a player still carrying it: each replaces the one before, and
+	///     the last repeats. One spell for a debuff that does not build up.
+	/// </param>
+	/// <param name="DurationCentiseconds">How long each runs.</param>
+	public sealed record CastDebuff(IReadOnlyList<uint> Stages, uint DurationCentiseconds)
+	{
+		/// <summary>Other effects that land beside the first, for as long and taking nothing.</summary>
+		public IReadOnlyList<uint> With { get; init; } = [];
+
+		/// <summary>How often it takes health.</summary>
+		public double TickSeconds { get; init; }
+
+		/// <summary>The health a tick takes, in display units; 0 for one that takes none or takes a share.</summary>
+		public int TickDamage { get; init; }
+
+		/// <summary>The share of the player's full health a tick takes at each stage, in percent; empty for a flat one.</summary>
+		public IReadOnlyList<double> TickPercents { get; init; } = [];
+
+		/// <summary>The school a tick's health record states.</summary>
+		public DamageSchool School { get; init; } = DamageSchool.Generic;
+
+		/// <summary>The health one tick takes at <paramref name="stage" /> from a player with <paramref name="maxHealth" />.</summary>
+		public int TickOf(int stage, uint maxHealth)
+		{
+			return TickPercents.Count > 0 ? (int)(maxHealth * TickPercents[stage] / 100) : TickDamage;
 		}
 	}
 
@@ -358,6 +484,15 @@ namespace Faolan.GameServer.World
 		/// <summary>The spots it appears at in turn, for <see cref="CastSummonPlace.Spots" />.</summary>
 		public IReadOnlyList<Vector3> Spots { get; init; } = [];
 
+		/// <summary>It waits where it appears for a player to come near, rather than joining its caster's fight.</summary>
+		public bool Waits { get; init; }
+
+		/// <summary>
+		///     The types one of which each cast brings, drawn at random. They also stand in the room on their own, so none
+		///     counts as a type that exists only as a summon. Empty for a summon of one type.
+		/// </summary>
+		public IReadOnlyList<uint> OneOf { get; init; } = [];
+
 		/// <summary>How many one cast leaves: at that many players, or at that many spots in turn.</summary>
 		public int Count { get; init; } = 1;
 
@@ -378,6 +513,13 @@ namespace Faolan.GameServer.World
 		///     of one cast leaves together, the lifetime after that begin.
 		/// </summary>
 		public bool FromBegin { get; init; }
+	}
+
+	/// <summary>A buff a creature arrives with (<see cref="CreatureKit.Wears" />).</summary>
+	public sealed record ArrivalBuff(uint SpellBaseId, uint DurationCentiseconds)
+	{
+		/// <summary>It takes every hit on its holder (<see cref="CreatureCastAttack.Shields" />).</summary>
+		public bool Shields { get; init; }
 	}
 
 	/// <summary>
@@ -1700,11 +1842,12 @@ namespace Faolan.GameServer.World
 			ConsumingMadness, ConsumingChaos, ShadowStrikes, AcidOrbBurst, FlameOrbBurst, ChaosOrbBurst,
 			ExecutionersMark, ExecutionersMask, ExecutionerLightningStorm, StormIndestructible, StormLightning,
 			.. CryptAndLairKits.Casts, .. BlackRingCitadelKits.Casts, .. StrongholdKits.Casts, .. JadeCitadelKits.Casts,
-			.. FirstSealKits.Casts, .. IronTowerAndOutdoorKits.Casts, .. EpicDungeonKits.Casts, .. NamedBossKits.Casts
+			.. FirstSealKits.Casts, .. IronTowerAndOutdoorKits.Casts, .. EpicDungeonKits.Casts, .. NamedBossKits.Casts,
+			.. KhopshefKits.Casts, .. KunWhuKits.Casts, .. JadeCitadelInnerKits.Casts, .. BlackCastleKits.Casts, .. ConarchNightKits.Casts
 		];
 
 		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new(new[]
-			{ CryptAndLairKits.Kits, BlackRingCitadelKits.Kits, StrongholdKits.Kits, JadeCitadelKits.Kits, FirstSealKits.Kits, IronTowerAndOutdoorKits.Kits, EpicDungeonKits.Kits, NamedBossKits.Kits }.SelectMany(k => k))
+			{ CryptAndLairKits.Kits, BlackRingCitadelKits.Kits, StrongholdKits.Kits, JadeCitadelKits.Kits, FirstSealKits.Kits, IronTowerAndOutdoorKits.Kits, EpicDungeonKits.Kits, NamedBossKits.Kits, KhopshefKits.Kits, KunWhuKits.Kits, JadeCitadelInnerKits.Kits, BlackCastleKits.Kits, ConarchNightKits.Kits }.SelectMany(k => k))
 		{
 			[9503] = Flesheater,
 			[14688] = Flesheater,
@@ -1720,6 +1863,9 @@ namespace Faolan.GameServer.World
 			[14051] = new(false, false, MixedCastGapSeconds, [FrostSpike]),
 			// Head Poacher: 3 Electrocutes and 20 swings.
 			[4887] = new(false, false, MixedCastGapSeconds, [Electrocute]),
+			// The pirates of the Uncharted Island, eight at a time: 536 hits on a level 40 player took 14.9 to 28.4, 19.5 on
+			// average, through armour that took 6 to 7% off a swing. A level 41 creature's own hit there is 82.
+			[UnchartedIslandCatalog.Pirate] = new(false, false, 0, []) { SwingPercent = 25 },
 			[20930] = Saddur,
 			[20931] = Strom,
 			[20929] = Mithrelle,
@@ -1815,7 +1961,7 @@ namespace Faolan.GameServer.World
 				.Concat(k.Script?.HealthSpawns.Select(s => (uint?)s.TemplateId) ?? [])
 				.Concat(k.Script?.Wave?.TemplateIds.Select(t => (uint?)t) ?? [])
 				.Concat(k.Script?.Hazards.SelectMany(h => h.TemplateIds).Select(t => (uint?)t) ?? [])
-				.Concat(k.Casts.Concat(k.Phases.SelectMany(p => p.Casts)).Select(c => c.Summon?.TemplateId)))
+				.Concat(k.Casts.Concat(k.Phases.SelectMany(p => p.Casts)).Select(c => c.Summon is { OneOf.Count: 0 } summon ? summon.TemplateId : (uint?)null)))
 			.OfType<uint>()
 			.Distinct();
 

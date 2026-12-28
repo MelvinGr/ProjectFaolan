@@ -29,7 +29,17 @@ namespace Faolan.Core.Progression
 			// Gargoyle Torso (3034): a level 80 bear shaman capture, t122.
 			[3913625712] = 13748,
 			// Bottle, White Sands Isle (10800): a level 17-19 bear shaman capture, t1264.8.
-			[3939114609] = 14888
+			[3939114609] = 14888,
+			// Soiled Envelope, Pyramid of the Ancients (3024): a level 37-39 barbarian capture frames 54003-54019.
+			[3542325793] = 15138,
+			// Virilus's Letter, Khopshef Province (3020): a level 36-37 barbarian capture frames 30236-30260. The letter is
+			// the quest's delivery, so the grant hands it over.
+			[649911635] = 14621,
+			// Large Tome, Pyramid of the Ancients (3024): a level 37-39 barbarian capture frames 67040-67055. The tome is the quest's delivery, and
+			// Myrina in Old Tarantia takes it in a level 41 barbarian capture frames 41924-41973.
+			[59415482] = 14253,
+			// Bizarre Diagram, Black Castle (3001): a level 41 barbarian capture frames 91250-91287.
+			[3736469542] = 15017
 		}.ToFrozenDictionary();
 
 		/// <summary>The quest using world object <paramref name="worldObjectId" /> starts, or null.</summary>

@@ -69,6 +69,12 @@ namespace Faolan.Core.Database.Tables
 		///     who should be in the world, and this event only says when. Measured over 13 captures: 7 show the event
 		///     followed by the spawn within the same instant, 6 show the spawn at login with no event.
 		/// </remarks>
-		RevealQuestTargets = 3
+		RevealQuestTargets = 3,
+
+		/// <summary>The sheep the player has taken on come to follow them (Ulfheoinn's <c>SpawnSheep</c>).</summary>
+		BringSheep = 4,
+
+		/// <summary>The player is knocked out and wakes in Conarch Village by night (Bisclavret's <c>PlayerKnockout</c>).</summary>
+		KnockOut = 5
 	}
 }

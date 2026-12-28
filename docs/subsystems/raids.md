@@ -581,6 +581,126 @@ and Archer (18426, 18428, 18430) yet: they have a kit but no placement in the ga
 above have no row in `faolan.sql`, and a kit does nothing until its creature stands somewhere; `RaidSeed` skips the checks
 that need such a row until it is there.
 
+## Kun Whu and the houses of Khopshef
+
+`KunWhuKits` scripts Kun Whu (16305, the Abyss of Kun Whu, map 6312) from the six captured pulls, and `KhopshefKits` the
+bosses of the Pyramid of the Ancients (3024), the Treasury of the Ancients (3022) and Bubshur House (3025) with the
+champions of Khopshef Province (3020). Each cast's begin and complete, and each measured hit, is held to retail's bytes.
+[V3: KhopshefAndKunWhuTests.EveryCast_GoesOutAsRetailSentIt]
+
+| boss | casts kept |
+| --- | --- |
+| Kun Whu | Unholy Empowerment (five stages of Underworld Ruin), Enslaving Torment, Pit of the Underworld, Death of Qian; at 70, 50 and 25% a Shield, behind it Call Forth The Underworld |
+| his Tortured Souls (16306, 16417), from 53.5% | Commune Life; Commune with Kun Whu gives him 5% of his health; Spirit Shield |
+| his fiends (16302, 16405 to 16407) and Guard (16303) | the aura each appears with and its one attack; Banish, Flame Jet |
+| Lord Atum-Keket (12512) | Frost, Fire, Piety and Corruption back to back; two Regurgitated Souls every 48.6 s |
+| the Oracle of Derketo (14680) and her Manifestations (14676 to 14679) | Flamestrike, Flameburst; Damage Spike, a burst, a curse and one Essence back to back |
+| the Archaic Queen Statue (14704) and Statues (14703, 14698) | Vital Shock, Lightning Strike, Continous Life Force, Ghostly Rain, two Splinters of Hatred; the Statues' own two bolts |
+
+**The Shield.** One of four colours each time, none twice in a fight. Behind it he neither swings nor casts but to
+call, and no hit costs him health: the captures hold no damage record on him while one is up. A player ends it by the
+Sacrificial Dagger (`KunWhuSacrifice`): 3.5 s after the use a blade takes half their health and sends them under the room
+with an aura that kills after 120 s; one of three portals there is open; back above, their aura breaks the Shield within
+2 s of reaching him.
+
+**What these needed of the engine.** A cast can leave an effect on its target that ticks and stacks (`CastDebuff`), pick
+a random player (`AtRandomPlayer`), aim at the boss its caster came in for (`AtBoss`), draw its spell (`Variants`) or its
+creature (`CastSummon.OneOf`), and be kept for behind a shield (`WhileShielded`).
+
+**The Manifestations** (`OracleManifestations`) stand nowhere: each comes half a second after a player nears its spot, once
+the one before is dead. [V0: what holds the third Manifestation back] keeps the capture's third from coming sooner.
+
+Not scripted, because the captures do not settle it:
+
+- **Enslaving Torment's charm**: the debuff lands, but the player keeps control;
+- **the reach of the returned player's aura** [V0: the reach of the returned player's aura]: 10 here;
+- **a trip when the fight ends** [V0: a trip when the fight ends]: the player is brought back up, and the fight waits for
+  its last living player while they are below;
+- **the green Shield's own aura**, whose id was not captured, and the room's announcements;
+- **casts only seen broken off**: the Mantis Champion's Life Force, the Desert Bandit Chief's Repenting, a priest's 209418;
+- **damage** in Bubshur House and of the province's champions, which the captured player far outlevelled: their hits deal
+  what their level gives, and their Knockbacks, Roots and Snares move or hold nobody.
+
+## The Obsidian Basilisk and the inner Jade Citadel
+
+`JadeCitadelInnerKits` scripts the Obsidian Basilisk (18641, map 6420) and the bosses of The Jade Citadel (map 6421) from
+one captured kill of each, so every clock is that kill's. Each cast's begin and complete, and each measured hit, is held to
+retail's bytes. [V3: JadeCitadelInnerTests.EveryCast_GoesOutAsRetailSentIt]
+
+| boss | casts kept |
+| --- | --- |
+| Obsidian Basilisk (18641) | Final Blow, Petrifying Gaze, Tail Swipe on whoever is behind it; at 74, 50 and 24% Shimmering Armor Shield, with Stomp behind it; from 8% Acid Spit and Acid Bite; a pool of Tainted Blood every 25 s |
+| Imp (19565) | Seeding every 48.9 s, Botanic Growth after the third, fifth and seventh, Final Blow after each growth |
+| Harvest, Swelter, Arctic, Thaw (19638, 19635, 19637, 19636) | a meteor channel and a storm each; Yah Chieng (19633) channels twice a season from the dais |
+| Yah Chieng (19682) | a Hex back to back, and five auras in turn: Metal, Bone (with Blade Dance), Jade (Mortal Affliction), Blood (Devouring Pact), Fire; Vanish at 79, 64, 48 and 34%; two Bone Golems every 80 s |
+| Yah Chieng's Personal Guard (21028) | Darkened Soul, Rupture Armor, Glory of the God-Emperor |
+
+**The ballistas** (`BasiliskBallistas`). A used ballista strikes one spot 1.8 s later, and the Basilisk's shield ends 1.5 s
+after that if it stands there. The boss follows its target while shielded, so the raid leads it.
+
+**The garden** (`ImpGarden`). Nothing hurts the Imp while it seeds. It takes two Seedings in each half; three Flesheaters
+grow in the half it seeds and twenty Lotuses in the other. A dead Lotus leaves a White Lotus across. A pod carries a player
+to the other half during a Seeding.
+
+**The seasons** (`ZodiacSeasons`). Each boss's storm breaks off when it stands by the opposite season's Symbol. A season's
+death cuts the watcher's channel 1.5 s later; the fourth leaves the Cache of the Astrologer and opens the exit. The
+watcher's channels name a spot on the floor, not a target (`BehaviorAnimations.NpcGroundCast`).
+
+**The mirages** (`YahChiengMirages`). After each Vanish the raid breaks a round of mirages, then one fewer, down to a pair,
+and the last pair brings him back. The first Vanish has one round of two, the fourth four rounds from five. A round ends when
+one mirage's shield is used up. Each hit on a mirage is stated with what the shield took of it,
+a swing's in its result. [V3: JadeCitadelInnerTests.ASwingAMirageAbsorbs_StatesWhatItsShieldTook]
+
+What one kill does not settle:
+
+- **the exact size of a mirage's shield** [V0: the size of a mirage's shield]: 183,000 here, the average of ten rounds;
+- **the ballistas** [V0: which ballista strikes where]: each strikes the spot on its own side;
+- **a storm that runs its course** [V0: a Zodiac storm that is not broken]: it does nothing here;
+- **the reach** of the pools, blades and pact circles, of a Symbol, and of the Zodiac's pull [V0: the reaches in the Jade Citadel];
+- **the Zodiac's enrage** after 720 s, and the drain of mana and stamina, which are shown and take nothing.
+
+## The Black Castle
+
+`BlackCastleKits` scripts five bosses of the Black Castle (map 3001) from two captures of a level 41 group. Each cast's begin
+and complete, and each measured hit, is held to retail's bytes. [V3: BlackCastleTests.EveryCast_GoesOutAsRetailSentIt]
+
+| boss | casts kept |
+| --- | --- |
+| Ravenous Defiler (14674) | Cursed, Ghostly Rain |
+| Malefic Mutation (14673) | Malefic Leech, which takes a tenth of the mana and stamina of everyone round it each second; an aura that stuns |
+| Creature of Havoc (14746) | Blasphemous Ruin and Pestilential Blast in turn, Unimaginable Terror, Flesh to Worms, waves of five |
+| Grimask (14668) | Shockblast and Shockstrike in turn, Shock, Knockback, then a Lightning Strike 3.4 s behind it |
+| Remuses (9967) | Flamestrike, Inferno |
+
+**The mantises** (`RemusesMantises`). Eight Enthralled Mantises stand caged round Remuses' room. He fights for 33 s (12.2 s on
+the pull), then nothing hurts him for 34.3 s while two of them come for the group. A cage is filled again 10 s after it opens,
+and a wipe fills all eight.
+
+**The Eyes of Set** (`EyesOfSet`). Two Eyes hang 21.5 units over the floor and throw beams down on it. Whoever walks into a
+beam while its Eye stands calls the Protector of the Eye (14757), who comes after them. Under a broken Eye nothing comes.
+[V3: EyesOfSetTests.ABeam_CallsHim_AndBreakingTheEyeKillsHim]
+
+- He is not fought down: a hit takes 1 of his 15,982 health. Breaking his Eye kills him in the same instant, with no
+  experience and no loot.
+- He swings for about 356, whoever he hits. The first swing on a player leaves Snared for 18 s and Snare Immunity for 40 s.
+- Whoever strikes him loses a tenth of their stamina and mana, then a twentieth every 2 s for 8 s; each strike starts it
+  again. [V3: EyesOfSetTests.HisRecords_GoOutAsRetailSentThem]
+- An Eye is out of reach of a swing. One shot or one spell breaks it, and it stands again 15 minutes later.
+
+**The fire traps** (`FireTraps`). Six jets burn across a hall with a pair of pressure plates at each end. Both plates of one end
+held down put the fire out; one alone does nothing. It lights again as someone steps off and leaves neither end held, though not
+during a fight in the hall. A group crosses in halves. [V3: FireTrapsTests.OnePlate_LeavesTheFire_AndBothOfAnEndPutItOut]
+
+What the captures do not settle:
+
+- **the beams' edges** [V0: the edges of the Eyes of Set's beams], and when the Protector leaves once no one is left to fight:
+  here after 30 s;
+
+- **Remuses' death** [V0: what follows Remuses' death]: he was never killed; the caged mantises stay caged here;
+- **what the fire takes** [V0: what the Black Castle's fire traps do]: nothing here;
+- **the reach** of the areas [V0: the reaches in the Black Castle];
+- **the damage** is what players seven to nine levels above the creatures took.
+
 ## World boss: the Black Dragon
 
 The Black Dragon (type 21508, level 80, 20,125,000 health) is the world boss of the Tarantia Noble District (map 2010),

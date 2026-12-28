@@ -50,7 +50,8 @@ namespace Faolan.Importer.Audit
 	///         The triggers are the ones the world fires, called with what the world would pass: a kill of the goal's
 	///         target type and name, a greeting of the talk target (and, where the NPC's own dialogue grants the
 	///         successor, the answer that grants it), the item arriving in the bag for a loot, collect or use, the
-	///         player standing at a reach goal's loaded target, the use of a world object, a select, an escort, a
+	///         player standing at a reach goal's loaded target, the use of a world object (with its key, where a creature or the
+	///         map's loot drops one), a select, an escort, a
 	///         destroy. The engine's own gates decide the rest: the phase order, the delivery and key checks, the
 	///         preconditions. A reach goal with a scene is answered with Play, as the client's answer would.
 	///     </para>
@@ -76,15 +77,17 @@ namespace Faolan.Importer.Audit
 		private readonly IReadOnlyDictionary<uint, string> _npcNames;
 		private readonly ILookup<uint, uint> _dialogueGrants;
 		private readonly ILookup<uint, uint> _killCategories;
+		private readonly IReadOnlySet<uint> _worldDrops;
 		private readonly DatabaseRepository _database;
 
 		private QuestPlaythrough(DbContextOptions<DatabaseContext> options, IReadOnlyDictionary<uint, string> npcNames, ILookup<uint, uint> dialogueGrants,
-			ILookup<uint, uint> killCategories)
+			ILookup<uint, uint> killCategories, IReadOnlySet<uint> worldDrops)
 		{
 			_options = options;
 			_npcNames = npcNames;
 			_dialogueGrants = dialogueGrants;
 			_killCategories = killCategories;
+			_worldDrops = worldDrops;
 
 			var database = _database = new DatabaseRepository(new Factory(options));
 			var outbound = new SilentQuestOutbound();
@@ -120,12 +123,14 @@ namespace Faolan.Importer.Audit
 				List<QuestDefinition> quests;
 				Dictionary<uint, string> names;
 				ILookup<uint, uint> grants, killCategories;
+				HashSet<uint> worldDrops;
 				await using (var db = new DatabaseContext(options))
 				{
 					await SeedCharacter(db);
 					quests = await db.QuestDefinitions.AsNoTracking().Include(q => q.Goals).OrderBy(q => q.QuestId).ToListAsync();
 					names = await db.NpcTemplates.AsNoTracking().ToDictionaryAsync(t => t.TemplateId, t => t.Name);
 					killCategories = (await db.KillCategoryMembers.AsNoTracking().ToListAsync()).ToLookup(m => m.CategoryId, m => m.NpcTemplateId);
+					worldDrops = await db.NpcQuestDrops.AsNoTracking().Select(d => d.ItemTemplateId).Union(db.MapLootEntries.AsNoTracking().Select(l => l.ItemTemplateId)).ToHashSetAsync();
 					grants = (await (from e in db.ConversationEdges.AsNoTracking()
 							join n in db.ConversationNodes.AsNoTracking() on e.FromNodeId equals n.Id
 							where e.GrantQuestId != null
@@ -133,7 +138,7 @@ namespace Faolan.Importer.Audit
 						.ToLookup(g => g.NpcTemplateId, g => g.Quest);
 				}
 
-				var player = new QuestPlaythrough(options, names, grants, killCategories);
+				var player = new QuestPlaythrough(options, names, grants, killCategories, worldDrops);
 				var results = new List<PlaythroughResult>();
 				var todo = quests.Where(q => only == null || only.Contains(q.QuestId)).ToList();
 				for (var i = 0; i < todo.Count; i++)
@@ -175,7 +180,8 @@ namespace Faolan.Importer.Audit
 				// done, must neither land nor complete the quest. An objective aimed at the same target as an earlier one is
 				// left out: its trigger rightly lands the earlier one first, as The Barmaid's letter for Tina (phase 1) and
 				// the Nadini question for her (phase 2) are both settled in one conversation.
-				var firstPhase = order.Min(g => g.Phase);
+				// Phase 0 is outside the quest's order (QuestProgress.PhaseOpen), so it is not one of the phases ahead.
+				var firstPhase = order.Select(g => g.Phase).Where(p => p != 0).DefaultIfEmpty().Min();
 				var early = 0;
 				foreach (var goal in order.Where(g => g.Phase > firstPhase && !order.Any(e => e.Phase < g.Phase && SameTrigger(e, g))))
 				{
@@ -322,8 +328,21 @@ namespace Faolan.Importer.Audit
 				case QuestGoalType.UseWorldObject:
 					if (goal.TargetWorldObjectId is not { } worldObject)
 						return "the goal names no world object";
-					return await Repeat(() => _service.AdvanceUseObjectGoals(client, worldObject, false))
-					       ?? (QuestProgress.RequiredHeldItemId(goal) is var key and > 0 && !await Holds(key) ? $"the key, item {key}, is not in the bag" : null);
+					// Each object counts once, so a goal wanting several needs that many of the named one's kind on its map.
+					var objects = goal.RequiredCount > 1 && goal.MapId is { } onMap ? await _database.GetWorldObjects(onMap) : [];
+					var kind = objects.FirstOrDefault(o => o.Id == worldObject)?.DisplayId;
+					var uses = new Queue<uint>(objects.Where(o => kind is > 0 && o.DisplayId == kind).Select(o => o.Id).DefaultIfEmpty(worldObject));
+					var needed = QuestProgress.RequiredHeldItemId(goal);
+					return await Repeat(async () =>
+						{
+							if (!uses.TryDequeue(out var use))
+								return;
+							// The player brings a key the world drops; a use may have spent the last one.
+							if (needed != 0 && _worldDrops.Contains(needed) && !await Holds(needed))
+								await GiveItem(needed);
+							await _service.AdvanceUseObjectGoals(client, use, false);
+						})
+					       ?? (needed != 0 && !await Holds(needed) ? $"the key, item {needed}, is not in the bag" : null);
 
 				case QuestGoalType.DestroyObject:
 					if (goal.TrailingRefId == 0)
@@ -471,7 +490,7 @@ namespace Faolan.Importer.Audit
 			public Task SendQuestFullUpdate(INetworkClient client, QuestDefinition def, uint? level = null, bool announce = false) => Task.CompletedTask;
 			public Task SendQuestLogList(INetworkClient client, QuestDefinition trackedDef, IReadOnlyList<uint> activeQuestIds) => Task.CompletedTask;
 			public Task SendQuestLogRemove(INetworkClient client, uint questLineId) => Task.CompletedTask;
-			public Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update) => Task.CompletedTask;
+			public Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update, uint openedStep = 2) => Task.CompletedTask;
 			public Task SendQuestIir(INetworkClient client, uint questId, uint state) => Task.CompletedTask;
 
 			public Task SendQuestRewardOffer(INetworkClient client, uint questId, IReadOnlyList<QuestRewardEntry> granted, IReadOnlyList<QuestRewardEntry> options,

@@ -151,10 +151,10 @@ namespace Faolan.GameServer.Quest
 		}
 
 		// Sends a QuestGoal (objective progress) to the player.
-		public static Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update)
+		public static Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update, uint openedStep = 2)
 		{
 			return client.SendAsync(new Rpc(GameEndpoints.WorldSenderEndpoint, client.Endpoint(RpcInterfaces.GameInterfaceType), GameInterfaceMethods.DispatchPassBlob,
-				s => s.WriteArrayUInt32Length(QuestGoalCodec.Build(client.Session.Character.Id, questId, goalId, update))));
+				s => s.WriteArrayUInt32Length(QuestGoalCodec.Build(client.Session.Character.Id, questId, goalId, update, openedStep))));
 		}
 
 		// Sends a QuestIIR (add/update a quest in the player's journal) to the player.

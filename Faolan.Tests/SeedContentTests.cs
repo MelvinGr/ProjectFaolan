@@ -193,6 +193,18 @@ namespace Faolan.Tests
 			Assert.False(handIn.ClientScriptOnNpc);
 		}
 
+		// The Astromancer's offer names the archetype it is for: "[ACCEPT QUEST ROGUE]" (36490) grants "The Twelve Portents" as
+		// the Rogue's 19312 and is served to a Rogue; the other captured screen's 36488 grants 19314.
+		[Fact]
+		public async Task TheAstromancersOffer_IsTheRoguesOwn_ForARogue()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var offers = await db.ConversationEdges.Where(e => e.FromNodeId == 3168282040 && e.OptionId == 36487).ToListAsync(TestContext.Current.CancellationToken);
+
+			var rogues = Assert.Single(offers, e => e.ConditionArchetype == ConanArchetype.Rogue);
+			Assert.Equal(19312u, (await db.ConversationEdges.SingleAsync(e => e.FromNodeId == rogues.ToNodeId && e.OptionId == 36490, TestContext.Current.CancellationToken)).GrantQuestId);
+		}
+
 		// Nadini's destiny dialogue words "No, sage..." by race and then sends each class to its own trainer: "I need your
 		// help, Nadini." (2968) leads to the "[AQUILONIAN]No, sage..." screen for an Aquilonian only, and only a Mage is
 		// walked to the screen answering "[MAGE]Glyphs on old parchment...", the road to the Mage's Awakening I (10928).
@@ -635,8 +647,16 @@ namespace Faolan.Tests
 
 			var named = await db
 				.QuestGoalDefinitions.Where(g => g.Name != null && g.Name != "")
-				.Select(g => new { g.GoalId, g.RequiredCount, g.Separator, Name = g.Name! })
+				.Select(g => new
+				{
+					g.GoalId, g.RequiredCount, g.Separator, Name = g.Name!,
+					Item = db.Items.Where(i => g.TrailingCategory == 50200 && i.Id == g.TrailingRefId).Select(i => i.Name).FirstOrDefault()
+				})
 				.ToListAsync(ct);
+
+			// A number inside the item's own name counts nothing: "Deliver Seven Red Grains to Phocas" asks for one "Seven
+			// Red Grains", and the wire says 1.
+			named.RemoveAll(g => QuestObjectiveText.StatedCount("Deliver " + g.Item) is not null && g.Name.Contains(g.Item!, System.StringComparison.OrdinalIgnoreCase));
 
 			var missing = named
 				.Where(g => QuestObjectiveText.StatedCount(g.Name) is { } n and > 1 && g.RequiredCount < n)
@@ -1945,6 +1965,21 @@ namespace Faolan.Tests
 			Assert.Equal(12564u, casilda.ShowWhileQuestId);
 			Assert.Equal(3, casilda.Equipment.Count);
 			Assert.Equal(15, casilda.Morphs.Count);
+		}
+
+		// The two arms of "A Fiendish Creation" (15017) go on the Altar of Havoc as items a Preserver drops. The legs and the
+		// head are items too, but no capture holds them.
+		[Fact]
+		public async Task TheArmsOfTheFiendishCreation_NeedTheirItems_DroppedByAPreserver()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var steps = await db.QuestGoalDefinitions.Where(g => g.QuestDefinitionId == 15017).OrderBy(g => g.Phase).Select(g => g.QuestItemId).ToListAsync(ct);
+			Assert.Equal([3819936u, 3819937u, null, null, null], steps);
+
+			foreach (var part in steps.OfType<uint>())
+				Assert.True(await db.NpcQuestDrops.AnyAsync(d => d.ItemTemplateId == part && d.NpcTemplate.Name == "Preserver", ct), $"no Preserver drops {part}");
 		}
 
 		// A placement flagged as wearing equipment has rows for it: without them the client draws the bare body.

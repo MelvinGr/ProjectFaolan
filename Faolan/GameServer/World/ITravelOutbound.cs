@@ -28,6 +28,9 @@ namespace Faolan.GameServer.World
 		/// </param>
 		Task SendTripDeparture(INetworkClient client, uint destinationMapId, Vector3 arrival, bool sameMap);
 
+		/// <summary>What retail sends as the ship leaves for the Uncharted Island: the crossing's own script, and no Racer buff.</summary>
+		Task SendVoyageDeparture(INetworkClient client);
+
 		/// <summary>
 		///     A cross-map trip: the full changemap handoff, the same path the GM teleport and the recalls use.
 		/// </summary>

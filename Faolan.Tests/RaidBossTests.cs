@@ -140,6 +140,22 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void EveryEffectABossDeathQueues_IsCarriedOut_ThoughTheBossIsDead()
+		{
+			var (world, boss, _) = Fight(Mithrelle, playerDistance: 10f);
+			world.Tick(0.25);
+
+			boss.Vitals!.ApplyHealthDelta(-(int)boss.Vitals.Health);
+			var steps = world.Tick(0.25).Where(e => e.Entity == boss && e.Type == WorldTickEffectType.BossScriptSteps).ToList();
+
+			Assert.NotEmpty(steps);
+			Assert.All(steps, e => Assert.True(WorldSimulation.OutlivesItsCreature(e.Type)));
+			Assert.True(WorldSimulation.OutlivesItsCreature(WorldTickEffectType.EncounterReset));
+			Assert.False(WorldSimulation.OutlivesItsCreature(WorldTickEffectType.NpcAttack));
+			Assert.False(WorldSimulation.OutlivesItsCreature(WorldTickEffectType.NpcPatrol));
+		}
+
+		[Fact]
 		public void TheRaidsAddsAndLuZhi_StandNowhereUntilTheirFightPutsThemThere()
 		{
 			var summoned = CreatureKits.SummonedTemplateIds.ToHashSet();

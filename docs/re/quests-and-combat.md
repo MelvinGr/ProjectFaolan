@@ -162,9 +162,10 @@ Quest state is driven by four IIR records (decoded from `hoxxling-login-gameplay
   state `2` = active/added (the only confirmed code). 29 B.
 - **`0x0774C8C1` `QuestGoal`**: `[ack][playerHandle][0x01][u32 questId][u32 goalId][u32 w1][u32 w2][u32 w3]` —
   what just happened to the goal. 33 B. The three trailing words are one value, the update kind
-  (`QuestGoalUpdate`), and carry no running count — the journal holds that. Only three combinations exist in the
+  (`QuestGoalUpdate`), and carry no running count — the journal holds that. Only three kinds exist in the
   corpus: `(1,0,0)` **Satisfied** (the goal is met), `(2,0,1)` **Progress** (a multi-count goal moved but is not
-  met), `(3,2,0)` **Advanced** (the goal is closed and the quest moves to its next goal). Advanced always sits
+  met), `(3,n,0)` **Advanced** (the goal is closed and the quest moves to step n, counted from 1:
+  the five steps of quest 15017 send 2, 3, 4, 5 `[V3: QuestTests.BuildQuestGoal_NamesTheOpenedStep]`). Advanced always sits
   between this goal's Satisfied and the next goal's Satisfied, which is what identifies it as a hand-off marker.
   `[V2: xxx_mage-necromancer_login_play2_tortage_city_first-quests.tshark.json — with Hoxxling_mage-heraldofxotli,
   66 QuestGoalIIR packets over the whole corpus: 52 Satisfied / 4 Progress / 10 Advanced, no other combination]`

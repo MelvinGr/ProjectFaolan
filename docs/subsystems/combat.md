@@ -507,7 +507,13 @@ so aggro and call-for-help also test the eye-line against each intact breakable'
 `Bounds*` box at its position and rotation, `Zone.BreakableBlocksSight`), with the terrain check's three rays so a
 cocoon-sized object hides nobody. A broken one no longer blocks.
 
-The reach is `DestructibleService.Reach`, the swing reach plus 4 u for the object's footprint, since a hut's origin is
+**Shots and spells.** A bow or crossbow shot at an object gets its usual pair of records, the result naming class `0xC879`
+with words 0 and 2 round the damage, then the hit as a swing's. A spell's hit goes out as a `StatDamageIIR` on the object in
+place of the health stat, and nothing is applied to it. Then come the lock and the break. The reach is the weapon's 20 units
+or the spell's own range, over the ground: the Eyes of Set hang 21.5 units up and were broken from 12.7 to 16.2 units off.
+[V3: EyesOfSetTests.ABrokenEyesRecords_GoOutAsRetailSentThem] A spell's area does not reach objects.
+
+A swing's reach is `DestructibleService.Reach`, the swing reach plus 4 u for the object's footprint, since a hut's origin is
 its centre; it is provisional. Open work tracked in #59.
 
 ## The swing's own reach
