@@ -193,6 +193,18 @@ namespace Faolan.Tests
 			Assert.False(handIn.ClientScriptOnNpc);
 		}
 
+		// The Astromancer's offer names the archetype it is for: "[ACCEPT QUEST ROGUE]" (36490) grants "The Twelve Portents" as
+		// the Rogue's 19312 and is served to a Rogue; the other captured screen's 36488 grants 19314.
+		[Fact]
+		public async Task TheAstromancersOffer_IsTheRoguesOwn_ForARogue()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var offers = await db.ConversationEdges.Where(e => e.FromNodeId == 3168282040 && e.OptionId == 36487).ToListAsync(TestContext.Current.CancellationToken);
+
+			var rogues = Assert.Single(offers, e => e.ConditionArchetype == ConanArchetype.Rogue);
+			Assert.Equal(19312u, (await db.ConversationEdges.SingleAsync(e => e.FromNodeId == rogues.ToNodeId && e.OptionId == 36490, TestContext.Current.CancellationToken)).GrantQuestId);
+		}
+
 		// Nadini's destiny dialogue words "No, sage..." by race and then sends each class to its own trainer: "I need your
 		// help, Nadini." (2968) leads to the "[AQUILONIAN]No, sage..." screen for an Aquilonian only, and only a Mage is
 		// walked to the screen answering "[MAGE]Glyphs on old parchment...", the road to the Mage's Awakening I (10928).
