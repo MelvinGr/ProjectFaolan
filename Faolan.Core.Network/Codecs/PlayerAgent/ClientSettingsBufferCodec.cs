@@ -19,8 +19,8 @@ namespace Faolan.Core.Network.Codecs.PlayerAgent
 	///     </code>
 	///     <para>
 	///         <c>byteLength</c> counts everything after it, so a length of 0 is a legitimately empty buffer with no
-	///         marker following - which is what retail sends for a character that has never uploaded anything
-	///         (<c>SendCharacterSettings</c> is then 12 bytes: the ID32 plus a zero length, 118 times in the corpus).
+	///         marker following - which is what retail sends at every captured login
+	///         (<c>SendCharacterSettings</c> is then 12 bytes: the ID32 plus a zero length).
 	///         <c>IOz1</c> is the client's compressed-buffer marker and the size after it is the inflated length; both are
 	///         little-endian, because this is a client-side file format that happens to be shipped over a big-endian wire.
 	///     </para>

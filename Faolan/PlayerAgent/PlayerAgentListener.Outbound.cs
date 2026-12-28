@@ -251,16 +251,14 @@ namespace Faolan.PlayerAgent
 		// it: `Rpc` derives it from (receiver class, opcode) like every other interface's header tail. Only
 		// OverrideGameTweaks states its tail out loud, because that tail is not a method id.
 		//
-		// The archive itself is whatever the client last uploaded for this character, handed back verbatim so its chat
-		// tabs, dock bars and per-character preferences come back with it. A character that has never uploaded one gets
-		// the empty buffer, which is the 12-byte body retail sends in all 118 captured sightings.
-		private async Task SendCharacterSettings(INetworkClient client, ProtoEndpoint receiver)
+		// The buffer is always empty, also for a character whose archive is stored: that is what retail answers in every
+		// captured login. Empty tells the client to keep its own settings files; an archive makes it overwrite them. The
+		// client uploads only when it leaves for the character select, never when the game is quit from the world, so the
+		// stored archive can be older than the files it would replace.
+		private static async Task SendCharacterSettings(INetworkClient client, ProtoEndpoint receiver)
 		{
-			var characterId = client.Session.Character.Id;
-			var stored = (await Database.GetCharacterClientSettings(characterId))?.Settings;
-			var buffer = stored is { Length: > 0 } ? ClientSettingsBufferCodec.Parse(stored) : ClientSettingsBuffer.Empty;
-
-			await client.SendAsync(new Rpc(Sender, receiver, PlayerInterfaceMethods.SendCharacterSettings, SendCharacterSettingsCodec.Build(new CharacterSettings(characterId, buffer))));
+			await client.SendAsync(new Rpc(Sender, receiver, PlayerInterfaceMethods.SendCharacterSettings,
+				SendCharacterSettingsCodec.Build(new CharacterSettings(client.Session.Character.Id, ClientSettingsBuffer.Empty))));
 		}
 	}
 }

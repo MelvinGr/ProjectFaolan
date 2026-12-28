@@ -2,8 +2,9 @@
 
 The retail client stores its UI state server-side: hotkeys, chat-window layout, dock bars, per-character
 preferences and the posed `preview.bin` the character-select screen draws. It uploads them over a **second,
-short-lived PlayerAgent socket** it opens *while in world* — not after a disconnect — and gets them back at the
-next login.
+short-lived PlayerAgent socket** it opens *while in world* — not after a disconnect. The next login does **not**
+hand the archive back: retail answers `SendCharacterSettings` with the empty buffer, and the client keeps the files
+it has on disk.
 
 ## The socket
 
@@ -32,7 +33,7 @@ Every payload in the family is the client's `IOBuffer`:
 ```
 
 `byteLength` counts everything after it, so **0 is a legitimately empty buffer** and no marker follows — that is
-the 12-byte `SendCharacterSettings` retail sends x118 in the corpus for a character with nothing stored. Both
+the 12-byte `SendCharacterSettings` retail sends at every captured login, stored archive or not. Both
 inner lengths are little-endian: this is a client-side file format shipped over a big-endian wire, not a wire
 record.
 
@@ -67,7 +68,7 @@ value and decodes the archive as a view of it — `Build` writes the stored byte
 |---|---|---|
 | reply to `GetStartupData` | s2c | one `SendCharacterPreview` per character that **has** one (characters without are skipped, never sent an empty buffer), then one `SendCharacterSettingsCheckSumMap` |
 | the map | s2c | `[ListFrame count][ u32 characterId, string md5 ]*` — the md5 of that character's stored settings archive, **empty** for a character that has never uploaded any |
-| after `LoginCharacter` | s2c | `SendCharacterSettings` — that character's stored archive, or the empty buffer |
+| after `LoginCharacter` | s2c | `SendCharacterSettings` — always the empty buffer |
 | the client has applied them | c2s | `ReceivedCharacterSettings`, which is what drives the service handoff block |
 
 Retail's maps show both cases in one message: a fresh character with an empty md5 alongside four that carry one,
@@ -76,6 +77,11 @@ and those four md5s are **stable across a year of captures** — which is what a
 The map's string must be the md5 of what the server actually holds. Any other 32-hex-char value (the account's
 auth challenge has the right shape) advertises a checksum for settings the server does not hold, so no cached
 client copy can ever match it.
+
+The archive itself is never served at login. The client replaces its own files with a non-empty buffer and keeps them
+on an empty one, and it uploads only when it leaves for the character select, not when the game is quit from the
+world. The stored archive can therefore be older than the client's files, and serving it would roll the player's
+chat windows, dock bars and options back to that older state. `ClientSettingsLoginTests` holds the reply empty.
 
 ## Where it lives
 
@@ -87,7 +93,7 @@ client copy can ever match it.
 - Storage: `CharacterClientSettings` (one row per character, `Settings` and `Preview`, either half nullable
   because they arrive as separate messages) and `Account.SubscriptionSettings`.
 - Byte-exact gates: `ClientSettingsCodecTests` against the captured bodies, `ClientSettingsPersistenceTests`
-  against a real SQLite database.
+  against a real SQLite database, `ClientSettingsLoginTests` for the reply to `LoginCharacter`.
 
 ## Inside `preview.bin`
 
