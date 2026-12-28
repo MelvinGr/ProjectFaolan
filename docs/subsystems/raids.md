@@ -647,11 +647,13 @@ death cuts the watcher's channel 1.5 s later; the fourth leaves the Cache of the
 watcher's channels name a spot on the floor, not a target (`BehaviorAnimations.NpcGroundCast`).
 
 **The mirages** (`YahChiengMirages`). After each Vanish the raid breaks a round of mirages, then one fewer, down to a pair,
-and the last pair brings him back. The first Vanish has one round of two, the fourth four rounds from five.
+and the last pair brings him back. The first Vanish has one round of two, the fourth four rounds from five. A round ends when
+one mirage's shield is used up. Each spell on a mirage is stated with what the shield took of it.
+[V3: JadeCitadelInnerTests.ASpellAMirageAbsorbs_GoesOutAsRetailSentIt]
 
 What one kill does not settle:
 
-- **what breaks a mirage** [V0: what breaks a mirage of Yah Chieng]: a quarter of its health here;
+- **the exact size of a mirage's shield** [V0: the size of a mirage's shield]: 183,000 here, the average of ten rounds;
 - **the ballistas** [V0: which ballista strikes where]: each strikes the spot on its own side;
 - **a storm that runs its course** [V0: a Zodiac storm that is not broken]: it does nothing here;
 - **the reach** of the pools, blades and pact circles, of a Symbol, and of the Zodiac's pull [V0: the reaches in the Jade Citadel];

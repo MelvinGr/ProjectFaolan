@@ -282,7 +282,7 @@ namespace Faolan.GameServer.World
 				Script = new BossScript(15, [], new BossWave([BoneGolem, BoneGolem], [new(337.9f, 194.2f, 114.0f), new(336.6f, 194.2f, 98.5f)], false, 53.1, 80, 14) { LifetimeSeconds = 34.5 })
 					{ Doors = new BossDoors(MazeDoor, MazeDoor, MazeDoor) }
 			},
-			[Mirage] = new(true, true, 0, [MirageHex]) { Wears = new ArrivalBuff(4699228, 12000) { Shields = true } },
+			[Mirage] = new(true, true, 0, [MirageHex]) { Wears = new ArrivalBuff(4699228, 12000) { Shields = true }, StatesAbsorbed = true },
 			// Self Destruct: what is still standing 34.25 s after it came takes the room with it.
 			[BoneGolem] = new(false, false, 0, [CorruptedClaws, NowhereToRun])
 			{

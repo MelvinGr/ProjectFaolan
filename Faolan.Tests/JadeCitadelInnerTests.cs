@@ -254,6 +254,14 @@ namespace Faolan.Tests
 			Assert.Equal(500, mirage.Absorbed);
 		}
 
+		[Fact]
+		public void ASpellAMirageAbsorbs_GoesOutAsRetailSentIt()
+		{
+			Assert.Equal("e9f241840000c35000021ec80006ae1e38000096a000000000000000000000001b00000002ffffffff000000050000c3500f0168460000000100000000002ee9a800000050000000000000000000000000",
+				Convert.ToHexStringLower(StatDamageCodec.Build(StatDamages.Absorbed(0x21EC8, 112074296, 38560, (DamageSchool)5, 0xF016846, 3074472, 80))));
+			Assert.True(CreatureKits.For(JadeCitadelInnerKits.Mirage)!.StatesAbsorbed);
+		}
+
 		// The ballistas and the two halves of the garden lie further from where the bosses stand than a leash reaches.
 		[Fact]
 		public void TheBossesTheRaidLeads_FollowItAcrossTheirRooms()

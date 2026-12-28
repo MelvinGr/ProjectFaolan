@@ -703,7 +703,8 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// </param>
 		/// <param name="Trailer0">
 		///     The first of the result's two closing words: zero on most results, a small value on some (0x258 is the
-		///     common one, on melee, ranged and unarmed alike). Undecoded; every result we build sends zero.
+		///     common one, on melee, ranged and unarmed alike). On a swing at a shielded creature it is what the shield
+		///     took, in wire units, with zero for the damage [V2: a level 80 raid capture, map 6421]. Every result we build sends zero.
 		/// </param>
 		/// <param name="Trailer1">The second closing word. Undecoded; every result we build sends zero.</param>
 		public readonly record struct HitResult(uint VictimHandle, uint Damage, uint ResultType = 0xCB, uint K1 = 1, uint K2 = 2, uint Lead = 0, uint Outcome = 0,

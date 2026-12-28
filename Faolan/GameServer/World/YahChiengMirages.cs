@@ -23,8 +23,10 @@ namespace Faolan.GameServer.World
 	/// </summary>
 	/// <remarks>
 	///     The first vanish has one round of two, the fourth four rounds from five down. A mirage's own shield takes every
-	///     hit; in all ten captured rounds the one the raid struck most went after 140 to 280 hits and took the others with
-	///     it [V2: a level 80 raid capture, map 6421]. The damage that takes was not measured: a quarter of its health. [V0]
+	///     hit until it is used up, and the one the raid struck most takes the others with it. Over the ten captured rounds that
+	///     one's shield took 171,000 to 196,000, 183,000 on average: what the spells state (125,053 to 156,746) and what the
+	///     swings do. The hit that breaks it is split, the shield taking what it had left and the health the rest, so a
+	///     shield is a fixed amount. [V2: a level 80 raid capture, map 6421]
 	/// </remarks>
 	internal sealed class YahChiengMirages(EncounterService encounters)
 	{
@@ -32,7 +34,9 @@ namespace Faolan.GameServer.World
 		internal const double FirstRoundSeconds = 4.0;
 		private const double NextRoundSeconds = 2.6;
 		private const double ReturnSeconds = 1.0;
-		private const double BreaksAtHealthShare = 0.25;
+
+		/// <summary>What a mirage's shield takes before it breaks, in display units.</summary>
+		internal const long ShieldHolds = 183_000;
 
 		internal static readonly Vector3[] Spots =
 			[new(358.1f, 193.9f, 131.3f), new(320.1f, 193.8f, 132.1f), new(307.5f, 193.8f, 104.4f), new(321.3f, 194.1f, 80.7f), new(358.1f, 193.8f, 85.4f)];
@@ -53,7 +57,7 @@ namespace Faolan.GameServer.World
 			if (run.Standing.Count > 0)
 			{
 				var standing = run.Standing.Select(h => zone.TryGet(h, out var m) ? m : null).ToList();
-				if (standing.TrueForAll(m => m is { IsDead: false, Vitals: { } v } && m.Absorbed < v.MaxHealth * BreaksAtHealthShare))
+				if (standing.TrueForAll(m => m is { IsDead: false, Absorbed: < ShieldHolds }))
 					return;
 
 				foreach (var mirage in standing.OfType<WorldEntity>())

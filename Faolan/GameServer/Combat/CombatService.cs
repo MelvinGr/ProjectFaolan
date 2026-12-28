@@ -360,8 +360,7 @@ namespace Faolan.GameServer.Combat
 			if (caster != null && _sim.World.ZoneForEntity(caster).TryGet(targetHandle, out var struck) && struck.Kit is { MostPerHit: { } most })
 				damage = (int)Math.Min(damage, most);
 
-			await ApplyDamage(client, targetHandle, damage, $"spell {spellId} from 0x{casterHandle:X8}",
-				() => SendSpellDamageNumber(client, targetHandle, casterHandle, damage, spellId));
+			await ApplySpellDamage(client, targetHandle, casterHandle, damage, spellId, $"spell {spellId} from 0x{casterHandle:X8}");
 		}
 
 		/// <summary>
@@ -1033,14 +1032,14 @@ namespace Faolan.GameServer.Combat
 
 			await BeginShot(client, commandId, phase, requestTimestamp, activation, Record(BehaviorAnimations.RangedBeginSeq), async () =>
 			{
-				await SendShotRecord(client, Record(BehaviorAnimations.RangedCompleteSeq));
+				await SendShotRecord(client, Record(BehaviorAnimations.RangedCompleteSeq, isCombo ? (uint)Random.Shared.Next() : null));
 				if (!obj.IsBroken)
 					await _destructibles.Hit(client, obj, damage);
 			});
 
-			BehaviorControlCenterIIR Record(ushort seq)
+			BehaviorControlCenterIIR Record(ushort seq, uint? animRandom = null)
 			{
-				return BehaviorAcks.RangedHitAck(rawPayload, instance, phase, seq, obj.Handle, damage, direction, isCombo, destructible: true);
+				return BehaviorAcks.RangedHitAck(rawPayload, instance, phase, seq, obj.Handle, damage, direction, isCombo, animRandom, destructible: true);
 			}
 		}
 
@@ -1257,8 +1256,7 @@ namespace Faolan.GameServer.Combat
 			// radiates from an infected mob: the player is who the kill is credited to, and a StatDamage naming another
 			// NPC as the source is a mob-on-mob hit as far as the client is concerned.
 			foreach (var handle in victims)
-				await ApplyDamage(client, handle, damage, $"area effect {effectSpellId} from 0x{sourceHandle:X8}",
-					() => SendSpellDamageNumber(client, handle, player.Handle, damage, effectSpellId));
+				await ApplySpellDamage(client, handle, player.Handle, damage, effectSpellId, $"area effect {effectSpellId} from 0x{sourceHandle:X8}");
 
 			return victims;
 		}
@@ -1307,8 +1305,7 @@ namespace Faolan.GameServer.Combat
 			if (delta >= 0)
 				return;
 
-			await ApplyDamage(client, npcHandle, -delta, $"DoT from spell {spellId} (0x{casterHandle:X8})",
-				() => SendSpellDamageNumber(client, npcHandle, casterHandle, -delta, spellId));
+			await ApplySpellDamage(client, npcHandle, casterHandle, -delta, spellId, $"DoT from spell {spellId} (0x{casterHandle:X8})");
 		}
 
 		private async Task<int> ApplyAoeTick(INetworkClient client, uint casterHandle, Vector3 target, uint spellId, int tickDamage)
@@ -1340,8 +1337,7 @@ namespace Faolan.GameServer.Combat
 
 			// The number goes through onDamaged so it precedes the death records (see ApplySpellArea).
 			foreach (var handle in victims)
-				await ApplyDamage(client, handle, tickDamage, $"AoE spell {spellId} from 0x{casterHandle:X8} at {target}",
-					() => SendSpellDamageNumber(client, handle, casterHandle, tickDamage, spellId));
+				await ApplySpellDamage(client, handle, casterHandle, tickDamage, spellId, $"AoE spell {spellId} from 0x{casterHandle:X8} at {target}");
 
 			return victims.Count;
 		}
@@ -1560,12 +1556,13 @@ namespace Faolan.GameServer.Combat
 		/// <param name="fatality">Passed through to <see cref="ApplyNpcDamage" />.</param>
 		/// <param name="hitInAck">Passed through to <see cref="ApplyNpcDamage" />.</param>
 		/// <param name="petHandle">Passed through to <see cref="ApplyNpcDamage" />.</param>
+		/// <param name="onAbsorbed">Passed through to <see cref="ApplyNpcDamage" />.</param>
 		private async Task ApplyDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
-			bool hitInAck = false, uint? petHandle = null)
+			bool hitInAck = false, uint? petHandle = null, Func<Task>? onAbsorbed = null)
 		{
 			if (PlayerTarget(client, targetHandle) is not { } victim)
 			{
-				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality, hitInAck, petHandle);
+				await ApplyNpcDamage(client, targetHandle, damage, cause, onDamaged, fatality, hitInAck, petHandle, onAbsorbed);
 				return;
 			}
 
@@ -1688,8 +1685,9 @@ namespace Faolan.GameServer.Combat
 		///     398 captured killing hits put no health update on the victim. Its number follows the death records.
 		/// </param>
 		/// <param name="petHandle">The pet that dealt it, whose threat it then is; null when the player did.</param>
+		/// <param name="onAbsorbed">The caller's record of a hit a shield took, sent for a creature whose kit <see cref="CreatureKit.StatesAbsorbed" />.</param>
 		private async Task ApplyNpcDamage(INetworkClient client, uint targetHandle, int damage, string cause, Func<Task>? onDamaged = null, bool? fatality = null,
-			bool hitInAck = false, uint? petHandle = null)
+			bool hitInAck = false, uint? petHandle = null, Func<Task>? onAbsorbed = null)
 		{
 			var target = ResolveNpcVitals(client, targetHandle, out var npcEntity);
 			if (target == null)
@@ -1714,11 +1712,13 @@ namespace Faolan.GameServer.Combat
 					npcEntity.Threat.AddDamage(source, damage, byPet: petHandle != null, petHandle == null ? attacker!.HateModifier : 0);
 			}
 
-			// A shield takes the whole hit, and no damage is stated: only the health it left where it was.
+			// A shield takes the whole hit. No health update follows: retail sent none for 1,246 hits on three shielded
+			// bosses [V2: the Jade Citadel and Kun Whu raid captures].
 			if (npcEntity is { Shielded: true })
 			{
 				npcEntity.Absorbed += damage;
-				await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
+				if (npcEntity.Kit is { StatesAbsorbed: true } && onAbsorbed != null)
+					await onAbsorbed();
 				return;
 			}
 
@@ -1988,6 +1988,25 @@ namespace Faolan.GameServer.Combat
 			var attacker = _sim.PlayerWorldEntity(client);
 			if (attacker != null && _sim.World.ZoneForEntity(attacker).TryGet(npcHandle, out var target))
 				await _outbound.BroadcastHitToOtherViewers(target, attacker, record);
+		}
+
+		/// <summary>A spell's hit through the damage funnel, with the record that states it: what it took, or what a shield took of it.</summary>
+		private Task ApplySpellDamage(INetworkClient client, uint targetHandle, uint casterHandle, int damage, uint spellId, string cause)
+		{
+			return ApplyDamage(client, targetHandle, damage, cause, () => SendSpellDamageNumber(client, targetHandle, casterHandle, damage, spellId),
+				onAbsorbed: () => SendAbsorbedSpell(client, targetHandle, casterHandle, damage, spellId));
+		}
+
+		private async Task SendAbsorbedSpell(INetworkClient client, uint targetHandle, uint casterHandle, int damage, uint spellId)
+		{
+			var attacker = _sim.PlayerWorldEntity(client);
+			if (attacker == null || !_sim.World.ZoneForEntity(attacker).TryGet(targetHandle, out var target) || target.Vitals is not { } vitals)
+				return;
+
+			var record = StatDamageCodec.Build(StatDamages.Absorbed(targetHandle, vitals.Health * VitalsWireScale - 1, (uint)damage * VitalsWireScale, (DamageSchool)SpellDamageStatId,
+				casterHandle, spellId, client.Session.Character.Level));
+			await SendWorldPacket(client, record);
+			await _outbound.BroadcastHitToOtherViewers(target, attacker, record);
 		}
 
 		// The hit side of a punch: DamageResultIIR + the target's live-vitals application (the retail post-ack pair of

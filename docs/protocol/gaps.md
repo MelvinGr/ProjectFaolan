@@ -802,9 +802,9 @@ like the eastern one's. Walking each edge of both beams settles it.
 
 ## The Jade Citadel's one kill
 
-[V0: what breaks a mirage of Yah Chieng] In ten captured rounds the mirage the raid struck most went after 140 to 280 hits and
-took the others with it, and no record states what its shield takes. The server breaks a round once one mirage has absorbed a
-quarter of its health ([`../subsystems/raids.md`](../subsystems/raids.md)).
+[V0: the size of a mirage's shield] In ten captured rounds the shield that broke had taken 171,000 to 196,000, spells and swings
+together. The hit that breaks it is split between the shield and the health, so the size is fixed and some of the hits counted
+are not what they state. The server uses the average, 183,000 ([`../subsystems/raids.md`](../subsystems/raids.md)).
 
 [V0: which ballista strikes where] The two ballistas of the Obsidian Basilisk's courtyard strike two spots, and no record ties a
 use to a spot. The server gives each the spot on its own side.

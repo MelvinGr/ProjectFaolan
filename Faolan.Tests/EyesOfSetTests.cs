@@ -48,8 +48,8 @@ namespace Faolan.Tests
 		[Fact]
 		public void ABrokenEyesRecords_GoOutAsRetailSentThem()
 		{
-			Assert.Equal("e9f241840000c87900005ffc0000005aa6000000060000c35003b2640a00000000000000000000000000000000000000000000000000000000",
-				Hex(StatDamageCodec.Build(StatDamages.OnObject(0x5FFC, 23206, (DamageSchool)6, 0x3B2640A))));
+			Assert.Equal("e9f241840000c87900005ffc0000005aa6000000060000c3500fd2804300000000000000000000000000000000000000000000000000000000",
+				Hex(StatDamageCodec.Build(StatDamages.OnObject(0x5FFC, 23206, (DamageSchool)6, 0xFD28043))));
 			Assert.Equal("f98e10b30000c87900005ffc000000001b00000000", Hex(StatCodec.Build(StatIIRs(0))));
 
 			// A shot's result on it: no K1, and the shot's own school.

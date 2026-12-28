@@ -775,10 +775,6 @@ namespace Faolan.GameServer.World
 			}
 		}
 
-		/// <summary>
-		///     An add's cast healing the boss it came in for. The record names the boss as its own healer, as retail's does.
-		///     [V2: the level 80 necromancer capture, map 6312, frame 88090.]
-		/// </summary>
 		/// <summary>Opens or shuts every door of that name on the map; false when it has none.</summary>
 		internal static async Task<bool> MoveDoor(Zone zone, string name, bool open)
 		{
@@ -859,6 +855,10 @@ namespace Faolan.GameServer.World
 			}
 		}
 
+		/// <summary>
+		///     An add's cast healing the boss it came in for. The record names the boss as its own healer, as retail's does.
+		///     [V2: the level 80 necromancer capture, map 6312, frame 88090.]
+		/// </summary>
 		private async Task HealBoss(WorldEntity add, BossStep.HealBoss heal)
 		{
 			var zone = _sim.World.ZoneForEntity(add);

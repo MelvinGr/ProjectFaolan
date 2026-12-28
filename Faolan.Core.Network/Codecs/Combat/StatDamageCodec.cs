@@ -324,6 +324,16 @@ namespace Faolan.Core.Network.Codecs.Combat
 			return CreatureSpell(creature, 0, -(int)Math.Min((float)(maxHealth * 2), int.MaxValue - 127f), DamageSchool.Generic, creature, spellBaseId, level) with { DeathReason = KilledByItself };
 		}
 
+		/// <summary>
+		///     A player's spell on a creature whose shield takes the hit: a hundredth of a point of health, and what the shield
+		///     took in <c>Word1</c>.
+		/// </summary>
+		/// <remarks>[V3: JadeCitadelInnerTests.ASpellAMirageAbsorbs_GoesOutAsRetailSentIt]</remarks>
+		public static StatDamageIIR Absorbed(uint target, uint statValue, uint absorbed, DamageSchool school, uint caster, uint spellBaseId, uint casterLevel)
+		{
+			return Combat(target, statValue, -1, school, caster, 1, spellBaseId, casterLevel) with { Word1 = absorbed };
+		}
+
 		/// <summary>A spell's hit on a breakable object: what it takes, counted up, with no stat, spell or resulting health.</summary>
 		/// <remarks>[V3: EyesOfSetTests.ABrokenEyesRecords_GoOutAsRetailSentThem]</remarks>
 		public static StatDamageIIR OnObject(uint target, uint amount, DamageSchool school, uint caster)
