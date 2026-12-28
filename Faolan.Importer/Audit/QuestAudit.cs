@@ -585,12 +585,12 @@ namespace Faolan.Importer.Audit
 
 					foreach (var option in Displayed(node, quests).Append(0u).Distinct())
 					{
-						if (Pick(node, option, quests) is not { } e)
-							continue;
-
-						via?.TryAdd(e.ToNodeId, (node, option));
-						yield return (node, e);
-						queue.Enqueue(e.ToNodeId);
+						foreach (var e in Players(option).Select(p => Pick(node, option, quests, p)).OfType<ConversationEdge>().DistinctBy(e => e.Id))
+						{
+							via?.TryAdd(e.ToNodeId, (node, option));
+							yield return (node, e);
+							queue.Enqueue(e.ToNodeId);
+						}
 					}
 				}
 			}
@@ -730,6 +730,13 @@ namespace Faolan.Importer.Audit
 			public IReadOnlySet<uint> GrantsBelow(uint node, uint option)
 			{
 				return ConversationService.OfferGrants(node, option, Options.GetValueOrDefault(node) ?? [], Edges) ?? [];
+			}
+
+			// The players an option can lead to different screens for: nobody in particular, then each kind its branches are gated on.
+			private IEnumerable<PlayerFacts?> Players(uint option)
+			{
+				return AllEdges.Where(e => e.OptionId == option && e.PlayerGateCount > 0)
+					.Select(e => (PlayerFacts?)new PlayerFacts(e.ConditionArchetype, e.ConditionRace, e.ConditionSex, null)).Distinct().Prepend(null);
 			}
 
 			// PickConversationEdge: one branch is taken as is, several go to the latest-held gate, else the ungated one. An
