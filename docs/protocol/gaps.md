@@ -794,8 +794,13 @@ is unknown. The server holds the waves back and raises them on the ship.
 mantises, and whether anything opens, is unknown. The server leaves the cages as they are. A capture of his death settles it.
 
 [V0: what the Black Castle's fire traps do] Nobody was caught in the fire in the captures, so its damage, its reach and why it
-stays out through a fight in the hall are unknown. The server takes 5% of the maximum health each second between the two pairs of
-plates. Standing in the fire once settles the first two.
+stays out through a fight in the hall are unknown. The server lights the jets and they hurt nobody. Standing in the fire once
+settles the first two.
+
+[V0: the legs and the head of A Fiendish Creation] Steps 3 to 5 of quest 15017 each take a body part from the bag, as the two arms
+do. No capture holds the other three. By the size of their client records they are 3819935 (left leg), 3819934 (right leg) and
+3819941 (head); their keys, and which Preserver drops which part, are unknown. The server asks for no item at those steps.
+Looting the parts settles it.
 
 [V0: the reaches in the Black Castle] The radii of Ghostly Rain, Malefic Leech, Blasphemous Ruin, Unimaginable Terror,
 Shockblast and Inferno: the records name who was hit, not how far off anyone was missed.

@@ -3,11 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
-using Faolan.Core;
-using Faolan.Core.Network.Codecs.Combat;
 using Faolan.Core.Network.Codecs.World;
-using Faolan.Core.Progression;
-using Faolan.GameServer.Wire;
 using Microsoft.Extensions.Logging;
 
 namespace Faolan.GameServer.World
@@ -19,8 +15,6 @@ namespace Faolan.GameServer.World
 
 		/// <summary>The plates someone stands on, by DisplayId.</summary>
 		internal HashSet<uint> Down { get; } = [];
-
-		public double NextBurn { get; set; }
 	}
 
 	/// <summary>
@@ -31,8 +25,7 @@ namespace Faolan.GameServer.World
 	///     In the captures the jets go out as the second plate of an end goes down (four times) and one plate alone does
 	///     nothing. They light again as someone steps off and leaves neither end held, except during a fight with the hall's
 	///     mantises, when they stayed out until a plate was next left after it. [V2: a level 41 barbarian's group, map 3001]
-	///     Nobody was ever burned, so what the fire takes and exactly where it reaches are guesses. [V0: what the Black
-	///     Castle's fire traps do]
+	///     Nobody was ever burned, so the fire does nothing to a player in it. [V0: what the Black Castle's fire traps do]
 	/// </remarks>
 	internal sealed class FireTraps(ILogger logger)
 	{
@@ -46,13 +39,10 @@ namespace Faolan.GameServer.World
 		/// <summary>The jets, by DisplayId, in the order retail lights them.</summary>
 		internal static readonly uint[] Jets = [3825200, 3825203, 3825201, 3825204, 3825202, 3825205];
 
-		internal const double BurnSeconds = 1;
-		internal const int BurnPercent = 5;
-
 		// The plates' drawn half-width, and the height a character standing on one can be at.
 		private const float PlateReach = 1.6f, PlateHeight = 2f;
 
-		public async Task Tick(Zone zone, double deltaSeconds)
+		public async Task Tick(Zone zone)
 		{
 			ArgumentNullException.ThrowIfNull(zone);
 			if (zone.MapId != BlackCastle)
@@ -90,14 +80,11 @@ namespace Faolan.GameServer.World
 				await SetJets(zone, run, false);
 			else if (!run.Burning && released && !endHeld && !zone.Entities.Any(e => e is { IsPlayer: false, IsDead: false, Hostile: true, InCombat: true } && InHall(e.Position)))
 				await SetJets(zone, run, true);
-
-			await Burn(zone, run, deltaSeconds);
 		}
 
 		private async Task SetJets(Zone zone, FireRun run, bool on)
 		{
 			run.Burning = on;
-			run.NextBurn = BurnSeconds;
 			foreach (var id in Jets)
 			{
 				if (zone.WorldObjects.FirstOrDefault(o => o.Row.DisplayId == id) is not { } jet)
@@ -110,37 +97,9 @@ namespace Faolan.GameServer.World
 			logger.LogInformation("Fire traps: the hall's jets are {State} on map {Map}.", on ? "burning" : "out", zone.MapId);
 		}
 
-		private static async Task Burn(Zone zone, FireRun run, double deltaSeconds)
-		{
-			if (!run.Burning)
-				return;
-
-			run.NextBurn -= deltaSeconds;
-			if (run.NextBurn > 0)
-				return;
-
-			run.NextBurn += BurnSeconds;
-			foreach (var player in zone.Entities.Where(e => e is { IsPlayer: true, IsDead: false, GodMode: false, InScene: false } && InFire(e.Position)).ToList())
-			{
-				if (player is not { Client: { } client, Vitals: { } vitals })
-					continue;
-
-				var damage = Math.Max(1, (uint)(vitals.MaxHealth * BurnPercent / 100));
-				vitals.ApplyHealthDelta(-(int)damage);
-				await WorldIir.Send(client, StatDamageCodec.Build(StatDamages.Environmental(player.Handle, damage * 100, StatDamages.HealthStatId, FallDamage.EnvironmentalSchool)));
-				await GameWire.SendStatUpdate(client, vitals.ToCurrentsBlock(), player.Handle);
-			}
-		}
-
 		private static bool StandsOn(Vector3 plate, Vector3 at)
 		{
 			return Math.Abs(at.X - plate.X) <= PlateReach && Math.Abs(at.Z - plate.Z) <= PlateReach && Math.Abs(at.Y - plate.Y) <= PlateHeight;
-		}
-
-		/// <summary>Between the two ends, from the first pair of jets to the last, on the hall's own floor.</summary>
-		internal static bool InFire(Vector3 at)
-		{
-			return at.X is > 457f and < 491f && at.Z is > 202f and < 259f && at.Y is > 28f and < 40f;
 		}
 
 		// The hall and the mantises' posts behind its northern plates.

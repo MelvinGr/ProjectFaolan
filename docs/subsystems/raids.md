@@ -697,7 +697,7 @@ What the captures do not settle:
   here after 30 s;
 
 - **Remuses' death** [V0: what follows Remuses' death]: he was never killed; the caged mantises stay caged here;
-- **what the fire takes** [V0: what the Black Castle's fire traps do]: 5% of the maximum health a second here;
+- **what the fire takes** [V0: what the Black Castle's fire traps do]: nothing here;
 - **the reach** of the areas [V0: the reaches in the Black Castle];
 - **the damage** is what players seven to nine levels above the creatures took.
 

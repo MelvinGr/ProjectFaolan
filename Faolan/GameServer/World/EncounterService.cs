@@ -83,7 +83,7 @@ namespace Faolan.GameServer.World
 			await _mirages.Tick(zone, deltaSeconds);
 			await _mantises.Tick(zone, deltaSeconds);
 			await _eyes.Tick(zone, deltaSeconds);
-			await _fireTraps.Tick(zone, deltaSeconds);
+			await _fireTraps.Tick(zone);
 			await Night.Tick(zone, deltaSeconds);
 			await Pirates.Tick(zone, deltaSeconds);
 			await EndEffects(zone, deltaSeconds);

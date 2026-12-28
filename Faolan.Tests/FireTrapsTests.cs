@@ -99,25 +99,9 @@ namespace Faolan.Tests
 			Assert.True(zone.Fire.Burning);
 		}
 
-		[Fact]
-		public async Task TheFire_BurnsWhoeverIsBetweenThePlates()
-		{
-			var (zone, one, two) = Hall();
-			one.Position = Middle;
-			two.Position = SouthWest;
-			await Step(zone);
-			await _traps.Tick(zone, FireTraps.BurnSeconds);
-			Assert.Equal(950u, one.Vitals!.Health);
-			Assert.Equal(1000u, two.Vitals!.Health);
-
-			Player(zone, 4, SouthEast);
-			await _traps.Tick(zone, FireTraps.BurnSeconds);
-			Assert.Equal(950u, one.Vitals.Health);
-		}
-
 		private Task Step(Zone zone)
 		{
-			return _traps.Tick(zone, 0.1);
+			return _traps.Tick(zone);
 		}
 
 		private static string Hex(byte[] record)
