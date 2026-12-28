@@ -17,8 +17,8 @@ namespace Faolan.Core.Network.Codecs.PlayerAgent
 	///     <c>Prefs_2.xml</c> (404 named values in the capture - shortcut bars, auto-sheathe, block flags, camera
 	///     distance/pitch/yaw). 32 KB inflated, 4.6 KB on the wire.
 	///     <para>
-	///         The server's job is to hand it back at the next login (<c>SendCharacterSettings</c>) and to advertise its
-	///         md5 in <c>SendCharacterSettingsCheckSumMap</c>; it never needs to read the files.
+	///         The server's job is to store it and to advertise its md5 in <c>SendCharacterSettingsCheckSumMap</c>; it
+	///         never needs to read the files, and it does not hand them back at login (<c>SendCharacterSettings</c>).
 	///     </para>
 	/// </remarks>
 	public static class UpdateCharacterSettingsCodec

@@ -6,15 +6,15 @@ using Faolan.Core.Network.Constants;
 namespace Faolan.Core.Network.Codecs.PlayerAgent
 {
 	/// <summary>
-	///     <c>PlayerInterface.SendCharacterSettings</c> - the s2c half of <c>UpdateCharacterSettings</c>: the stored
-	///     per-character UI archive handed back once the player has picked a character. Retail sends it immediately after
-	///     LoginCharacter, and the client answers <c>ReceivedCharacterSettings</c> when it has applied them. The body is
+	///     <c>PlayerInterface.SendCharacterSettings</c> - the s2c half of <c>UpdateCharacterSettings</c>: a per-character
+	///     UI archive for the client to put over its own files once the player has picked a character. Retail sends it
+	///     immediately after LoginCharacter, and the client answers <c>ReceivedCharacterSettings</c>. The body is
 	///     <c>[u32 characterClass][u32 characterId][ClientSettingsBuffer]</c>.
 	/// </summary>
 	/// <remarks>
 	///     There is no md5: the client already learned that from <c>SendCharacterSettingsCheckSumMap</c> before it chose.
-	///     All 118 captured sightings are the 12-byte empty form, since every character logged in during the captures had
-	///     nothing stored, which is exactly what an empty buffer encodes.
+	///     Every captured sighting is the 12-byte empty form, also for characters whose checksum in that map shows a stored
+	///     archive: an empty buffer leaves the client's own files alone, an archive replaces them.
 	/// </remarks>
 	public static class SendCharacterSettingsCodec
 	{
@@ -44,6 +44,6 @@ namespace Faolan.Core.Network.Codecs.PlayerAgent
 		}
 	}
 
-	/// <summary>A character's stored settings archive, as served back to the client.</summary>
+	/// <summary>A settings archive for the client to put over its own files; empty leaves those files alone.</summary>
 	public sealed record CharacterSettings(uint CharacterId, ClientSettingsBuffer Buffer);
 }

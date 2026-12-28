@@ -4,9 +4,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Faolan.Core.Database.Tables
 {
 	// The two blobs the client authors for a character and uploads on its mid-session PlayerAgent socket
-	// (UpdateCharacterSettings / UpdateCharacterPreview). The server never reads inside them - its whole job
-	// is to hand each back verbatim: the settings at LoginCharacter (SendCharacterSettings) and the preview before the
-	// character list (SendCharacterPreview), so a player's UI layout and select-screen pose survive a relog.
+	// (UpdateCharacterSettings / UpdateCharacterPreview). The server never reads inside them. The preview goes back
+	// verbatim before the character list (SendCharacterPreview), so the select-screen pose survives a relog. The settings
+	// are never sent back: the server only advertises their checksum, and LoginCharacter is answered with an empty buffer,
+	// because the client's own files can be newer than the stored archive (docs/subsystems/client-settings.md).
 	//
 	// Stored compressed, exactly as received. The checksum the client compares against
 	// (SendCharacterSettingsCheckSumMap) is an MD5 over the compressed payload, and a deflate stream is not a function

@@ -130,7 +130,7 @@ namespace Faolan.Tests
 			Assert.Equal(CharacterPreviewSetCodec.Build(source), served.Buffer.Files[0].Data);
 		}
 
-		// Retail's empty forms, which are what a character with nothing stored gets: a 12-byte SendCharacterSettings
+		// Retail's empty forms, a 12-byte SendCharacterSettings (sent at every login, whatever is stored)
 		// (`0000C350 <id> 00000000`) and a one-entry checksum map with an empty md5 (`000007E2 <id> 0000`). Both are
 		// verbatim from the corpus - Barbarian-login frames 51 and 24 - and both are the case our server hits today.
 		[Fact]
