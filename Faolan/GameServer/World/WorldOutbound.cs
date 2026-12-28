@@ -464,6 +464,11 @@ namespace Faolan.GameServer.World
 			return _broadcaster.RunBossStep(boss, step);
 		}
 
+		public Task TickEncounters(Zone zone, double deltaSeconds)
+		{
+			return _broadcaster.TickEncounters(zone, deltaSeconds);
+		}
+
 		public async Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
 		{
 			switch (step)

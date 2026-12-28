@@ -188,6 +188,9 @@ namespace Faolan.GameServer.World
 	{
 		/// <summary>The line another creature of the room speaks as it arrives, or null.</summary>
 		public BossHerald? Herald { get; init; }
+
+		/// <summary>It takes part in the fight on arrival although its type is not hostile.</summary>
+		public bool Fights { get; init; }
 	}
 
 	/// <summary>A line <paramref name="Stockphrase" /> spoken by the living creature of type <paramref name="TemplateId" /> in the room, if there is one.</summary>
@@ -268,6 +271,9 @@ namespace Faolan.GameServer.World
 		/// <summary>The boss is low enough for its next form (<see cref="BossScript.NextForm" />) to take over.</summary>
 		public sealed record NextForm : BossStep;
 
+		/// <summary>An add's cast gives the boss it came in for back <paramref name="Percent" /> of its health.</summary>
+		public sealed record HealBoss(double Percent, uint SpellBaseId) : BossStep;
+
 		/// <summary>The fight has begun: shut the doors it shuts (<see cref="BossDoors.ShutOnPull" />).</summary>
 		public sealed record Pulled : BossStep;
 
@@ -299,6 +305,9 @@ namespace Faolan.GameServer.World
 
 		/// <summary>How many waves have come in.</summary>
 		public int WavesSent { get; set; }
+
+		/// <summary>The spells already drawn from a cast's <see cref="CreatureCastAttack.Variants" /> in this fight.</summary>
+		public HashSet<uint> VariantsDrawn { get; } = [];
 
 		/// <summary>How many waves of each of the script's hazards have come in, by its index.</summary>
 		public Dictionary<int, int> HazardsSent { get; } = [];

@@ -862,6 +862,14 @@ namespace Faolan.GameServer.World
 				if (executing && zone.TryGet(entity.Execution!.VictimHandle, out var marked))
 					target = marked;
 
+				// The last player standing is under the room: the fight waits for them where it is.
+				if (target == null && entity is { InCombat: true, BossFight: not null } && zone.Sacrifice is { Stage: SacrificeStage.Below })
+				{
+					AbortCast(zone, entity);
+					EndMove(entity, true);
+					continue;
+				}
+
 				// A rooted creature fights from its spawn and takes none of the movement below: no chase, no leash, no
 				// wander, no walk home.
 				if (entity.Rooted)
@@ -1091,6 +1099,13 @@ namespace Faolan.GameServer.World
 						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcFaceTarget, target));
 					}
 
+					continue;
+				}
+
+				// A shielded boss stands where it is and strikes no one until its shield is down.
+				if (entity.Shielded)
+				{
+					EndMove(entity, true);
 					continue;
 				}
 
@@ -1372,7 +1387,7 @@ namespace Faolan.GameServer.World
 
 				WorldEntity? Foe(uint handle)
 				{
-					return z.TryGet(handle, out var p) && p is { Invisible: false, Vitals.IsDead: false } && (p.IsPlayer || (p.IsCombatPet && e.InCombat)) ? p : null;
+					return z.TryGet(handle, out var p) && p is { Invisible: false, Vitals.IsDead: false } && !p.IsUnder(e) && (p.IsPlayer || (p.IsCombatPet && e.InCombat)) ? p : null;
 				}
 			}
 
@@ -1495,7 +1510,7 @@ namespace Faolan.GameServer.World
 					// Aimed at someone who has gone (logged out, zoned, died) or who has walked out of the spell's reach:
 					// the cast is called off rather than landed.
 					// A cast on the caster itself lands wherever its target has gone: it needs no reach to anyone.
-					if (!z.TryGet(inFlight.TargetHandle, out var aimedAt) || !(aimedAt.IsPlayer || aimedAt.IsCombatPet || aimedAt.RitualFor == e.Handle) || aimedAt.Vitals is { IsDead: true }
+					if (!z.TryGet(inFlight.TargetHandle, out var aimedAt) || !(aimedAt.IsPlayer || aimedAt.IsCombatPet || aimedAt.RitualFor == e.Handle || inFlight.Cast.AtBoss) || aimedAt.Vitals is { IsDead: true }
 					    || (!inFlight.Cast.OnSelf && HorizontalDistance(e.Position, aimedAt.Position) > inFlight.Cast.Range + RangeCheckSlack))
 					{
 						AbortCast(z, e);
@@ -1544,8 +1559,14 @@ namespace Faolan.GameServer.World
 						e.DespawnAt = DateTimeOffset.UtcNow.AddSeconds(SpentDespawnSeconds);
 					foreach (var summon in new[] { inFlight.Cast.Summon, inFlight.Cast.AlsoSummon })
 						if (summon is { EverySeconds: <= 0, FromBegin: false })
+						{
+							var drawn = summon.OneOf.Count > 0 ? summon with { TemplateId = summon.OneOf[Random.Shared.Next(summon.OneOf.Count)] } : summon;
 							foreach (var spot in SummonSpots(z, e, aimedAt, inFlight.Cast, summon))
-								QueueBossStep(e, new BossStep.Summon(summon, spot));
+								QueueBossStep(e, new BossStep.Summon(drawn, spot));
+						}
+
+					if (inFlight.Cast.HealsBossPercent > 0)
+						QueueBossStep(e, new BossStep.HealBoss(inFlight.Cast.HealsBossPercent, inFlight.Cast.HitSpellId ?? inFlight.Cast.SpellBaseId));
 					if (kit.Script?.NextForm is { AfterSpellBaseId: { } last } && last == inFlight.Cast.SpellBaseId && e.BossFight is { FormChanged: false } changing)
 					{
 						changing.FormChanged = true;
@@ -1573,8 +1594,8 @@ namespace Faolan.GameServer.World
 					var cooldown = e.CastCooldowns.GetValueOrDefault(cast);
 					var waits = kit.KeepsClock && next is { IsFiller: false } && cast.IsFiller;
 					var jumps = kit.KeepsClock && next is { IsFiller: true } && !cast.IsFiller;
-					if (cooldown > 0 || targetDistance > CastReach(cast) || waits || (cooldown >= overdue && !jumps) || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast)
-					    || cast.HealthGate(e.CastsMade.GetValueOrDefault(cast)) < HealthPercent(e))
+					if (cast.WhileShielded != e.Shielded || cooldown > 0 || targetDistance > CastReach(cast) || waits || (cooldown >= overdue && !jumps) || cast.MaxCasts <= e.CastsMade.GetValueOrDefault(cast)
+					    || cast.HealthGate(e.CastsMade.GetValueOrDefault(cast)) < HealthPercent(e) || (cast.AtBoss && BossOf(z, e) == null))
 						continue;
 
 					next = cast;
@@ -1605,7 +1626,26 @@ namespace Faolan.GameServer.World
 					return true;
 				}
 
-				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, action == next.ActionId ? next : next with { ActionId = action })
+				if (next.AtBoss && BossOf(z, e) is { } boss)
+					target = boss;
+				else if (next.AtRandomPlayer)
+				{
+					var near = z.PlayersInRange(e.Position, next.Range).Where(p => p is { Invisible: false, Vitals: not { IsDead: true } } && !p.IsUnder(e)).ToList();
+					if (near.Count > 0)
+						target = near[Random.Shared.Next(near.Count)];
+				}
+
+				var begun = action == next.ActionId ? next : next with { ActionId = action };
+				if (next.Variants.Count > 0)
+				{
+					var drawn = e.BossFight?.VariantsDrawn ?? [];
+					var left = next.Variants.Except(drawn).ToList();
+					var spell = left.Count > 0 ? left[Random.Shared.Next(left.Count)] : next.Variants[Random.Shared.Next(next.Variants.Count)];
+					drawn.Add(spell);
+					begun = begun with { SpellBaseId = spell };
+				}
+
+				e.CastInFlight = new PendingCast(target.Handle, ++e.AttackSwingCounter, begun)
 				{
 					SecondsToLand = next.CastSeconds,
 					BreaksAfter = next.BreaksAfterSeconds.Count > 0 ? next.BreaksAfterSeconds[Random.Shared.Next(next.BreaksAfterSeconds.Count)] : null
@@ -1615,6 +1655,12 @@ namespace Faolan.GameServer.World
 					foreach (var spot in SummonSpots(z, e, target, next, opening))
 						QueueBossStep(e, new BossStep.Summon(opening, spot));
 				return true;
+			}
+
+			// The living boss an add came in for.
+			static WorldEntity? BossOf(Zone z, WorldEntity add)
+			{
+				return add.WaveOf is { } handle && z.TryGet(handle, out var boss) && boss is { IsDead: false } ? boss : null;
 			}
 
 			// The finisher a landed mark is owed (CastExecution): it strikes once the creature is in melee reach of its
@@ -1668,7 +1714,7 @@ namespace Faolan.GameServer.World
 						return [target.Position];
 					case CastSummonPlace.Players:
 						return z.PlayersInRange(caster.Position, SummonPlayerReach, caster.Handle)
-							.Where(p => p.Vitals is not { IsDead: true })
+							.Where(p => p.Vitals is not { IsDead: true } && !p.IsUnder(caster))
 							.OrderBy(_ => Random.Shared.Next())
 							.Take(summon.Count)
 							.Select(p => p.Position)

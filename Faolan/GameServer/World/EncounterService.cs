@@ -51,6 +51,18 @@ namespace Faolan.GameServer.World
 		// Which combos a type-built encounter NPC swings; see StampCombatKit.
 		private readonly ComboService _combos;
 
+		/// <summary>Kun Whu's Sacrificial Dagger and the way back from under his room.</summary>
+		public KunWhuSacrifice Sacrifice { get; }
+
+		private readonly OracleManifestations _manifestations;
+
+		/// <summary>The rooms that run on a clock of their own: Kun Whu's and the Oracle's pyramid.</summary>
+		public async Task Tick(Zone zone, double deltaSeconds)
+		{
+			await Sacrifice.Tick(zone, deltaSeconds);
+			await _manifestations.Tick(zone, deltaSeconds);
+		}
+
 		public EncounterService(WorldSimulation sim, INpcRepository database, RuntimeHandleAllocator handles, ComboService combos, Func<WorldEntity, Task> broadcastDespawn,
 			ILogger logger)
 		{
@@ -60,6 +72,8 @@ namespace Faolan.GameServer.World
 			_combos = combos;
 			_broadcastDespawn = broadcastDespawn;
 			_logger = logger;
+			Sacrifice = new KunWhuSacrifice(sim, RunBossStep, broadcastDespawn, logger);
+			_manifestations = new OracleManifestations(sim, SpawnDeathSpawn);
 		}
 
 		/// <summary>Replace a lure with its boss, on the lure's exact spot.</summary>
@@ -436,6 +450,12 @@ namespace Faolan.GameServer.World
 				return;
 			}
 
+			if (step is BossStep.HealBoss heal)
+			{
+				await HealBoss(boss, heal);
+				return;
+			}
+
 			if (boss.Kit?.Script is not { } script)
 				return;
 
@@ -461,6 +481,7 @@ namespace Faolan.GameServer.World
 					break;
 				case BossStep.Reset:
 					await ClearBossAdds(boss);
+					await Sacrifice.End(boss);
 					await RestoreFirstForm(boss);
 					await MoveDoors(boss, script.Doors?.OpenOnWipe, true);
 					break;
@@ -468,6 +489,7 @@ namespace Faolan.GameServer.World
 					await ChangeForm(boss, form);
 					break;
 				case BossStep.Died:
+					await Sacrifice.End(boss);
 					await MoveDoors(boss, script.Doors?.OpenOnDeath, true);
 					var zone = _sim.World.ZoneForEntity(boss);
 					foreach (var spawn in script.DeathSpawns ?? [])
@@ -605,7 +627,7 @@ namespace Faolan.GameServer.World
 			if (summon.Kit is { } kit)
 				helper.Kit = kit;
 			helper.AuraCooldown = helper.Kit?.Aura?.FirstSeconds ?? 0;
-			if (caster.AggroTarget is { } target)
+			if (!summon.Waits && caster.AggroTarget is { } target)
 			{
 				helper.LastAttackerHandle = target.Handle;
 				helper.LastCombatAt = DateTimeOffset.UtcNow;
@@ -631,7 +653,7 @@ namespace Faolan.GameServer.World
 			}
 
 			var zone = _sim.World.ZoneForEntity(boss);
-			var arrival = await BuildFromType(zone, type, health, level, spawn.Position, spawn.Rotation, type.StatCore.Disposition == WorldEntity.DispositionHostile);
+			var arrival = await BuildFromType(zone, type, health, level, spawn.Position, spawn.Rotation, spawn.Fights || type.StatCore.Disposition == WorldEntity.DispositionHostile);
 			arrival.WaveOf = boss.Handle;
 			if (arrival.Hostile && boss.AggroTarget is { } target)
 			{
@@ -720,6 +742,31 @@ namespace Faolan.GameServer.World
 					_logger.LogWarning("Boss: {Name}'s door '{Door}' is not on map {Map}.", boss.Name, name, zone.MapId);
 				else
 					await WorldObjectService.MoveDoor(zone, door, open);
+			}
+		}
+
+		/// <summary>
+		///     An add's cast healing the boss it came in for. The record names the boss as its own healer, as retail's does.
+		///     [V2: the level 80 necromancer capture, map 6312, frame 88090.]
+		/// </summary>
+		private async Task HealBoss(WorldEntity add, BossStep.HealBoss heal)
+		{
+			var zone = _sim.World.ZoneForEntity(add);
+			if (add.WaveOf is not { } handle || !zone.TryGet(handle, out var boss) || boss is not { IsDead: false, Vitals: { } vitals })
+				return;
+
+			var health = (int)(vitals.MaxHealth * heal.Percent / 100);
+			vitals.ApplyHealthDelta(health);
+			await ToViewers(zone, boss, CombatService.CreatureSpellRecord(handle, vitals.Health, health, (uint)DamageSchool.Generic, handle, heal.SpellBaseId, boss.Level));
+		}
+
+		/// <summary>One record about <paramref name="subject" /> to every player who has it streamed.</summary>
+		internal static async Task ToViewers(Zone zone, WorldEntity subject, byte[] record)
+		{
+			foreach (var viewer in zone.Entities.Where(e => e is { IsPlayer: true, Client.Session.WorldEntered: true }).ToList())
+			{
+				if (ReferenceEquals(viewer, subject) || viewer.Knowledge.Known.Contains(subject.Handle))
+					await WorldIir.Send(viewer.Client!, record);
 			}
 		}
 

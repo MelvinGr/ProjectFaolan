@@ -187,6 +187,33 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		public IReadOnlyList<double> BreaksAfterSeconds { get; init; } = [];
 
+		/// <summary>The effect a landed cast leaves on each player it reaches, or null.</summary>
+		public CastDebuff? Debuff { get; init; }
+
+		/// <summary>Aimed at the boss this creature came in for, whoever it is fighting itself.</summary>
+		public bool AtBoss { get; init; }
+
+		/// <summary>It is aimed at a random living player within its range rather than at the one the caster is fighting.</summary>
+		public bool AtRandomPlayer { get; init; }
+
+		/// <summary>
+		///     The spells one of which each cast is, drawn at random and none twice in a fight. Empty for a cast that is
+		///     always its own spell.
+		/// </summary>
+		public IReadOnlyList<uint> Variants { get; init; } = [];
+
+		/// <summary>
+		///     The buff it puts on its caster takes every hit: until something ends it the caster loses no health, does not
+		///     swing, and makes only the casts that are <see cref="WhileShielded" />.
+		/// </summary>
+		public bool Shields { get; init; }
+
+		/// <summary>It is cast only while the caster's shield is up.</summary>
+		public bool WhileShielded { get; init; }
+
+		/// <summary>The share of its health a landed cast gives back to the boss the caster came in for, in percent.</summary>
+		public double HealsBossPercent { get; init; }
+
 		/// <summary>The cooldown the cast goes on after its <paramref name="made" />-th begin.</summary>
 		public double CooldownAfter(int made)
 		{
@@ -239,6 +266,17 @@ namespace Faolan.GameServer.World
 		///     longest cast's range: one that walks up to its target to cast. Null for one that keeps its distance.
 		/// </summary>
 		public float? HoldRange { get; init; }
+
+		/// <summary>Whether one of its casts, in any phase, leaves an effect of its own (<see cref="CreatureCastAttack.Debuff" />).</summary>
+		public bool LeavesEffects => AllCasts.Any(c => c.Debuff != null);
+
+		/// <summary>Whether one of its casts leaves <paramref name="spell" />.</summary>
+		public bool Leaves(uint spell)
+		{
+			return AllCasts.Any(c => c.Debuff is { } debuff && (debuff.Stages.Contains(spell) || debuff.With.Contains(spell)));
+		}
+
+		private IEnumerable<CreatureCastAttack> AllCasts => Phases.Aggregate(Casts.AsEnumerable(), (all, phase) => all.Concat(phase.Casts));
 
 		/// <summary>
 		///     A timed cast that waited for a filler to land is due again a whole interval after it was due, not after it
@@ -295,6 +333,38 @@ namespace Faolan.GameServer.World
 		public int PhaseAt(double fightSeconds, double healthPercent)
 		{
 			return Phases.TakeWhile(p => p.AtSeconds <= fightSeconds && !(p.BelowHealthPercent < healthPercent)).Count();
+		}
+	}
+
+	/// <summary>
+	///     What a landed cast leaves on a player: a timed debuff that may take health as it runs.
+	/// </summary>
+	/// <param name="Stages">
+	///     The debuff's spells, one for each time it lands on a player still carrying it: each replaces the one before, and
+	///     the last repeats. One spell for a debuff that does not build up.
+	/// </param>
+	/// <param name="DurationCentiseconds">How long each runs.</param>
+	public sealed record CastDebuff(IReadOnlyList<uint> Stages, uint DurationCentiseconds)
+	{
+		/// <summary>Other effects that land beside the first, for as long and taking nothing.</summary>
+		public IReadOnlyList<uint> With { get; init; } = [];
+
+		/// <summary>How often it takes health.</summary>
+		public double TickSeconds { get; init; }
+
+		/// <summary>The health a tick takes, in display units; 0 for one that takes none or takes a share.</summary>
+		public int TickDamage { get; init; }
+
+		/// <summary>The share of the player's full health a tick takes at each stage, in percent; empty for a flat one.</summary>
+		public IReadOnlyList<double> TickPercents { get; init; } = [];
+
+		/// <summary>The school a tick's health record states.</summary>
+		public DamageSchool School { get; init; } = DamageSchool.Generic;
+
+		/// <summary>The health one tick takes at <paramref name="stage" /> from a player with <paramref name="maxHealth" />.</summary>
+		public int TickOf(int stage, uint maxHealth)
+		{
+			return TickPercents.Count > 0 ? (int)(maxHealth * TickPercents[stage] / 100) : TickDamage;
 		}
 	}
 
@@ -357,6 +427,15 @@ namespace Faolan.GameServer.World
 	{
 		/// <summary>The spots it appears at in turn, for <see cref="CastSummonPlace.Spots" />.</summary>
 		public IReadOnlyList<Vector3> Spots { get; init; } = [];
+
+		/// <summary>It waits where it appears for a player to come near, rather than joining its caster's fight.</summary>
+		public bool Waits { get; init; }
+
+		/// <summary>
+		///     The types one of which each cast brings, drawn at random. They also stand in the room on their own, so none
+		///     counts as a type that exists only as a summon. Empty for a summon of one type.
+		/// </summary>
+		public IReadOnlyList<uint> OneOf { get; init; } = [];
 
 		/// <summary>How many one cast leaves: at that many players, or at that many spots in turn.</summary>
 		public int Count { get; init; } = 1;
@@ -1206,16 +1285,6 @@ namespace Faolan.GameServer.World
 		private static readonly CreatureKit TreasureChest = new(true, true, 0, []);
 
 		/// <summary>
-		///     The Oracle of Derketo on her throne in the Pyramid of the Ancients (14680): Lord Atum-Keket (12512), the demon
-		///     of "The Oracle and the Demon", appears where she stood a second after she dies. [V2: a level 37-39 barbarian
-		///     capture, map 3024, frames 120184 and 120197.]
-		/// </summary>
-		private static readonly CreatureKit PyramidOracle = new(false, false, 0, [])
-		{
-			Script = new BossScript(null, [], DeathSpawns: [new BossDeathSpawn(12512, new Vector3(74.93f, 18.53f, 404.53f), Quaternion.Identity, 1)])
-		};
-
-		/// <summary>
 		///     The Emerald Lotus at (251.6, 52.4, 399.6) (22270), which the raid kills once the courtyard's three are
 		///     beaten: it holds their loot, and Cetriss (22216) comes after it, at (334.4, 95.4, 206.5) - 97 s after its
 		///     death in the capture, once the Aquilonian Envoy has spoken.
@@ -1710,11 +1779,12 @@ namespace Faolan.GameServer.World
 			ConsumingMadness, ConsumingChaos, ShadowStrikes, AcidOrbBurst, FlameOrbBurst, ChaosOrbBurst,
 			ExecutionersMark, ExecutionersMask, ExecutionerLightningStorm, StormIndestructible, StormLightning,
 			.. CryptAndLairKits.Casts, .. BlackRingCitadelKits.Casts, .. StrongholdKits.Casts, .. JadeCitadelKits.Casts,
-			.. FirstSealKits.Casts, .. IronTowerAndOutdoorKits.Casts, .. EpicDungeonKits.Casts, .. NamedBossKits.Casts
+			.. FirstSealKits.Casts, .. IronTowerAndOutdoorKits.Casts, .. EpicDungeonKits.Casts, .. NamedBossKits.Casts,
+			.. KhopshefKits.Casts, .. KunWhuKits.Casts
 		];
 
 		private static readonly Dictionary<uint, CreatureKit> ByTemplate = new(new[]
-			{ CryptAndLairKits.Kits, BlackRingCitadelKits.Kits, StrongholdKits.Kits, JadeCitadelKits.Kits, FirstSealKits.Kits, IronTowerAndOutdoorKits.Kits, EpicDungeonKits.Kits, NamedBossKits.Kits }.SelectMany(k => k))
+			{ CryptAndLairKits.Kits, BlackRingCitadelKits.Kits, StrongholdKits.Kits, JadeCitadelKits.Kits, FirstSealKits.Kits, IronTowerAndOutdoorKits.Kits, EpicDungeonKits.Kits, NamedBossKits.Kits, KhopshefKits.Kits, KunWhuKits.Kits }.SelectMany(k => k))
 		{
 			[9503] = Flesheater,
 			[14688] = Flesheater,
@@ -1808,8 +1878,7 @@ namespace Faolan.GameServer.World
 			[12127] = Medjian,
 			[12126] = Vral,
 			[12128] = Jathred,
-			[10230] = Sethik,
-			[14680] = PyramidOracle // the Pyramid of the Ancients (map 3024)
+			[10230] = Sethik
 		};
 
 		/// <summary>
@@ -1826,7 +1895,7 @@ namespace Faolan.GameServer.World
 				.Concat(k.Script?.HealthSpawns.Select(s => (uint?)s.TemplateId) ?? [])
 				.Concat(k.Script?.Wave?.TemplateIds.Select(t => (uint?)t) ?? [])
 				.Concat(k.Script?.Hazards.SelectMany(h => h.TemplateIds).Select(t => (uint?)t) ?? [])
-				.Concat(k.Casts.Concat(k.Phases.SelectMany(p => p.Casts)).Select(c => c.Summon?.TemplateId)))
+				.Concat(k.Casts.Concat(k.Phases.SelectMany(p => p.Casts)).Select(c => c.Summon is { OneOf.Count: 0 } summon ? summon.TemplateId : (uint?)null)))
 			.OfType<uint>()
 			.Distinct();
 

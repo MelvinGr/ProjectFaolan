@@ -1090,6 +1090,8 @@ namespace Faolan.GameServer.World
 					while (worldBoss.Steps.TryDequeue(out var step))
 						await _output.RunWorldBossStep(zone, worldBoss, step);
 
+				await _output.TickEncounters(zone, dt);
+
 				foreach (var (spawn, boss) in zone.DeathSpawns.Advance(dt))
 					await _output.SpawnDueDeathSpawn(zone, spawn, boss);
 

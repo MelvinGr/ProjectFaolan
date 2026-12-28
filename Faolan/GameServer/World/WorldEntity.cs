@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Faolan.Core.Database.Tables;
 using Faolan.Core.Enums;
@@ -615,7 +616,13 @@ namespace Faolan.GameServer.World
 
 		public bool Invisible { get; set; }
 
-		public bool IsCaster => Spells.Count > 0;
+		public bool IsCaster => SwingSpells.Any();
+
+		/// <summary>
+		///     The spells its attack cadence casts: its own but for the effects one of its kit's casts leaves by itself
+		///     (<see cref="CreatureCastAttack.Debuff" />), which land with that cast and never with a swing.
+		/// </summary>
+		public IEnumerable<NpcSpellCast> SwingSpells => Kit is { LeavesEffects: true } kit ? Spells.Where(s => !kit.Leaves(s.SpellId >> 8)) : Spells;
 
 		/// <summary>
 		///     What this creature's type does in a fight beyond its stat core - rooted, a cast attack, summoned minions
@@ -697,6 +704,26 @@ namespace Faolan.GameServer.World
 
 		/// <summary>The buff its own cast put on it, until its death; null for a creature with none.</summary>
 		public SelfBuff? SelfBuff { get; set; }
+
+		/// <summary>Whether a shield of its own (<see cref="CreatureCastAttack.Shields" />) takes every hit on it.</summary>
+		public bool Shielded => SelfBuff is { Shields: true };
+
+		/// <summary>
+		///     This player is in the part of the room a boss's fight sends them down to (<see cref="KunWhuSacrifice" />): on
+		///     the boss's list, but out of its reach until they are back.
+		/// </summary>
+		public bool OutOfFight { get; set; }
+
+		/// <summary>
+		///     Whether this player is under <paramref name="creature" />'s room (<see cref="OutOfFight" />), where nothing it
+		///     does reaches: the chamber lies right below, so the flat distance alone would put them side by side.
+		/// </summary>
+		public bool IsUnder(WorldEntity creature)
+		{
+			return OutOfFight && MathF.Abs(Position.Y - creature.Position.Y) > UnderRoomHeight;
+		}
+
+		private const float UnderRoomHeight = 60f;
 
 		/// <summary>The idle steps the tick has queued to be sent, oldest first.</summary>
 		public Queue<IdleStep> IdleSteps { get; } = new();

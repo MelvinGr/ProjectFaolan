@@ -142,6 +142,11 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public Task TickEncounters(Zone zone, double deltaSeconds)
+		{
+			return Task.CompletedTask;
+		}
+
 		public List<BossDeathSpawn> DueDeathSpawns { get; } = [];
 
 		public Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss)

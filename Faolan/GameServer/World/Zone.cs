@@ -101,6 +101,12 @@ namespace Faolan.GameServer.World
 		/// <summary>The world boss this zone's map summons, set when its NPCs load; null on a map with none.</summary>
 		public WorldBossRun? WorldBoss { get; set; }
 
+		/// <summary>The player giving themselves up to Kun Whu's dagger here, or null (<see cref="KunWhuSacrifice" />).</summary>
+		public SacrificeTrip? Sacrifice { get; set; }
+
+		/// <summary>The Oracle Manifestations that have come here (<see cref="OracleManifestations" />).</summary>
+		public ManifestationRun Manifestations { get; set; } = new();
+
 		/// <summary>The bosses' death spawns here still waiting out their delay.</summary>
 		public PendingDeathSpawns DeathSpawns { get; } = new();
 

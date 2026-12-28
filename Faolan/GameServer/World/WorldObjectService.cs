@@ -762,7 +762,7 @@ namespace Faolan.GameServer.World
 		///     harvester's. Gated on world entry like the despawn path, because a still-loading client has no dynel to
 		///     change.
 		/// </summary>
-		private static async Task BroadcastToViewers(Zone zone, LiveWorldObject node, byte[] body)
+		internal static async Task BroadcastToViewers(Zone zone, LiveWorldObject node, byte[] body)
 		{
 			foreach (var viewer in zone.PlayersInRange(node.Position, WorldSimulation.PlayerInterestRange))
 			{

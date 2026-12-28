@@ -314,7 +314,7 @@ namespace Faolan.GameServer.World
 			if (cast.BuffCentiseconds > 0)
 			{
 				var replaces = npc.SelfBuff != null;
-				npc.SelfBuff = new SelfBuff(cast.SpellBaseId, cast.BuffCentiseconds, ServerUptimeClock.Milliseconds);
+				npc.SelfBuff = new SelfBuff(cast.SpellBaseId, cast.BuffCentiseconds, ServerUptimeClock.Milliseconds) { Shields = cast.Shields };
 				foreach (var record in SelfBuffRecords(npc, npc.SelfBuff, replaces))
 					await SendToViewers(npc, nearby, record);
 				await SendToViewers(npc, nearby, IdleRoutineRecords.ManaRecord(npc));
@@ -327,7 +327,10 @@ namespace Faolan.GameServer.World
 			}
 
 			foreach (var victim in Victims(npc, target, nearby, cast).ToList())
+			{
 				await LandCastHit(npc, victim, cast, nearby);
+				await LandDebuff(npc, victim, cast);
+			}
 
 			if (cast.EndsWith is { } end)
 				await EndByOwnCast(npc, target, end, nearby);
@@ -571,7 +574,7 @@ namespace Faolan.GameServer.World
 			if (npc.IsDead)
 				return;
 
-			var victims = nearby.Where(p => p.IsPlayer && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, npc.Position) <= aura.Area)
+			var victims = nearby.Where(p => p.IsPlayer && p.Vitals is not { IsDead: true } && !p.IsUnder(npc) && WorldState.HorizontalDistance(p.Position, npc.Position) <= aura.Area)
 				.OrderBy(p => WorldState.HorizontalDistance(p.Position, npc.Position))
 				.Take(aura.MaxTargets ?? int.MaxValue)
 				.ToList();
@@ -591,7 +594,7 @@ namespace Faolan.GameServer.World
 			// touch no other creature, the pets and guards beside them included, so a world boss is handed no pets
 			// (WorldSimulation.CastVictimsInReach).
 			var centre = cast.AreaCenter ?? (roundCaster ? npc.Position : target.Position);
-			return nearby.Where(p => (p.IsPlayer || p.IsCombatPet || p.RitualFor == npc.Handle) && p.Vitals is not { IsDead: true } && WorldState.HorizontalDistance(p.Position, centre) <= cast.Area);
+			return nearby.Where(p => (p.IsPlayer || p.IsCombatPet || p.RitualFor == npc.Handle) && p.Vitals is not { IsDead: true } && !p.IsUnder(npc) && WorldState.HorizontalDistance(p.Position, centre) <= cast.Area);
 		}
 
 		/// <summary>
@@ -664,6 +667,43 @@ namespace Faolan.GameServer.World
 		}
 
 		/// <summary>
+		///     The effect a landed cast leaves on a player (<see cref="CreatureCastAttack.Debuff" />): the next stage of it on
+		///     one still carrying the last, whose end goes out first. The world tick takes its health and ends it.
+		/// </summary>
+		private async Task LandDebuff(WorldEntity npc, WorldEntity victim, CreatureCastAttack cast)
+		{
+			if (cast.Debuff is not { } debuff || !victim.IsPlayer || victim.Client is not { } client || victim.GodMode || victim.Vitals is not { IsDead: false } vitals)
+				return;
+
+			var stage = 0;
+			for (var i = 0; i < debuff.Stages.Count; i++)
+			{
+				if (!victim.ActiveBuffs.TryGetValue(MagicBuffIds.WireIdOf(debuff.Stages[i], MagicBuffIds.FormApply), out var carried))
+					continue;
+
+				stage = Math.Min(i + 1, debuff.Stages.Count - 1);
+				victim.ActiveBuffs.TryRemove(carried.BuffId, out _);
+				await _output.SendBuffRemoval(client, victim.Handle, carried.CasterHandle, carried.BuffId);
+			}
+
+			var wire = MagicBuffIds.WireIdOf(debuff.Stages[stage], MagicBuffIds.FormApply);
+			await _output.SendSpellApplication(client, victim.Handle, npc.Handle, wire, debuff.DurationCentiseconds);
+
+			// After the send, which registers a player's own entry without the health it takes.
+			var now = DateTimeOffset.UtcNow;
+			victim.ActiveBuffs[wire] = new ActiveBuff(wire, npc.Handle, now, debuff.DurationCentiseconds / 100f)
+			{
+				DotDelta = -debuff.TickOf(stage, vitals.MaxHealth),
+				DotType = (uint)debuff.School,
+				DotIntervalMs = (uint)(debuff.TickSeconds * 1000),
+				LastDotTick = now
+			};
+
+			foreach (var beside in debuff.With)
+				await _output.SendSpellApplication(client, victim.Handle, npc.Handle, MagicBuffIds.WireIdOf(beside, MagicBuffIds.FormApply), debuff.DurationCentiseconds);
+		}
+
+		/// <summary>
 		///     A caster NPC's tick action: cast a spell at the target player and apply its damage, mirroring
 		///     <see cref="ApplyNpcAttack" />.
 		/// </summary>
@@ -676,14 +716,15 @@ namespace Faolan.GameServer.World
 		{
 			var client = target.Client;
 			var character = client.Session.Character;
-			if (character == null || npc.Spells.Count == 0)
+			var spells = npc.SwingSpells.ToList();
+			if (character == null || spells.Count == 0)
 				return;
 
 			var vitals = target!.Vitals ??= EntityVitals.FromCharacter(character, target.GearBonuses, target.ClassBase);
 			if (vitals.IsDead)
 				return;
 
-			var spell = npc.Spells[(int)(npc.AttackSwingCounter % (uint)npc.Spells.Count)];
+			var spell = spells[(int)(npc.AttackSwingCounter % (uint)spells.Count)];
 			var debuffMs = ActiveBuff.DurationMsFromPayload(spell.Payload);
 
 			// Retail re-applies an NPC debuff only after the prior one expires - the combat capture's roughly 7 s

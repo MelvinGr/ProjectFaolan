@@ -563,6 +563,11 @@ namespace Faolan.GameServer.Behavior
 			    && (behaviorType == 0x0003 ? await _questProgression.TryAskUseObjectCutscene(client, sceneObjectId) : client.Session.QuestCutscene != null))
 				return;
 
+			// Kun Whu's dagger takes the player who uses it under his room.
+			if (interaction.WorldObjectId is { } daggerId && behaviorType == 0x0003 && _simulation.PlayerWorldEntity(client) is { } kneeling
+			    && await _broadcaster.UseSacrificialDagger(kneeling, daggerId))
+				return;
+
 			// A quest camera path (the Naglfar crane): its object animates and the client's camera script starts in the
 			// use's own frame, and the goal follows once the path has run (QuestCameraPathCatalog).
 			if (interaction.WorldObjectId is { } cameraObjectId && behaviorType == 0x0003 && QuestCameraPathCatalog.ForWorldObject(cameraObjectId) is { } cameraPath &&

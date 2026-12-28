@@ -1295,6 +1295,17 @@ namespace Faolan.GameServer.World
 			return _encounters.RunBossStep(boss, step);
 		}
 
+		public Task TickEncounters(Zone zone, double deltaSeconds)
+		{
+			return _encounters.Tick(zone, deltaSeconds);
+		}
+
+		/// <summary>A player using a world object that may be Kun Whu's dagger; true when it was and its use is spent.</summary>
+		public Task<bool> UseSacrificialDagger(WorldEntity player, uint worldObjectId)
+		{
+			return _encounters.Sacrifice.Use(player, worldObjectId);
+		}
+
 		public Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)
 		{
 			return _encounters.RunWorldBossStep(zone, run, step);

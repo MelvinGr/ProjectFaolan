@@ -753,3 +753,20 @@ each is well above 33 %.
 [V0: what breaks a Shatterfield channel] The Warlord's channel (4819656) never runs its full time: of the 23 captured,
 seven broke after 3 s, ten after 6 s, three after 9 s and three after 12.5 s, and no record beside the abort says why. The
 server breaks each after one of those lengths at random ([`../subsystems/raids.md`](../subsystems/raids.md)).
+
+## The way through Kun Whu's Shield
+
+[V0: the reach of the returned player's aura] A player back from under Kun Whu's room ends his Shield by coming near him:
+in the captured trips it went 4 to 6 s after the return, and no record states the aura's radius. The server uses 10
+([`../subsystems/raids.md`](../subsystems/raids.md)).
+
+[V0: a trip when the fight ends] No capture shows Kun Whu's fight ending with a player under the room, nor a player alone
+in the fight going down. The server holds the fight while its last living player is below, and brings a player left there
+back up.
+
+## What brings the Oracle's third Manifestation
+
+[V0: what holds the third Manifestation back] In the one capture the Pyramid's third Manifestation (14678) did not come when the
+player crossed its spot twice after the second's death, and came on a later crossing. Several quests had moved on in between, and
+one session does not say which mattered. The server brings it as soon as the second is dead
+([`../subsystems/raids.md`](../subsystems/raids.md)).

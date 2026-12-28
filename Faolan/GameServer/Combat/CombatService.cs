@@ -447,9 +447,13 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		private async Task SendHitNumber(INetworkClient client, uint targetHandle, uint attackerHandle, uint displayDamage, DamageSchool school)
 		{
-			await SendDamageNumber(client, targetHandle, attackerHandle, displayDamage, school);
 			var attacker = _sim.PlayerWorldEntity(client);
-			if (attacker != null && _sim.World.ZoneForEntity(attacker).TryGet(targetHandle, out var target))
+			WorldEntity? target = null;
+			if (attacker != null && _sim.World.ZoneForEntity(attacker).TryGet(targetHandle, out target) && target.Shielded)
+				return;
+
+			await SendDamageNumber(client, targetHandle, attackerHandle, displayDamage, school);
+			if (attacker != null && target != null)
 				await _outbound.BroadcastHitToOtherViewers(target, attacker, DamageResultCodec.Build(targetHandle, attackerHandle, displayDamage * VitalsWireScale, school));
 		}
 
@@ -641,7 +645,7 @@ namespace Faolan.GameServer.Combat
 			var requestTail = BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail;
 			var swingDirection = CombatShieldRose.SwingDirectionOf(BehaviorTailScan.AbilityId(requestTail), combo);
 			var swingArc = CombatShieldRose.ArcOf(swingDirection);
-			damage = LandedMeleeDamage(damage, finisherDamage, defenderEntity?.ShieldDistribution ?? 0, swingArc, defenderEntity?.IsPlayer == true);
+			damage = Taken(defenderEntity, LandedMeleeDamage(damage, finisherDamage, defenderEntity?.ShieldDistribution ?? 0, swingArc, defenderEntity?.IsPlayer == true));
 			var splash = ResolveSplash(client, targetHandle, swingDamage, swingArc, criticalRating, attackerEntity?.CriticalDamageRating ?? 0,
 				BehaviorTailScan.SwingTargets(requestTail));
 			const DamageSchool school = DamageSchool.Crushing; // the player's physical-melee damage school (capture-derived)
@@ -914,8 +918,8 @@ namespace Faolan.GameServer.Combat
 			if (attackerEntity != null && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
 				defenderEntity = defender;
 
-			var damage = CombatShieldRose.ApplyArcMitigation((uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level),
-				defenderEntity?.ShieldDistribution ?? 0, CombatShieldRose.ArcOf(direction), defenderEntity?.IsPlayer == true);
+			var damage = Taken(defenderEntity, CombatShieldRose.ApplyArcMitigation((uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level),
+				defenderEntity?.ShieldDistribution ?? 0, CombatShieldRose.ArcOf(direction), defenderEntity?.IsPlayer == true));
 
 			await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, direction,
 				behavior: BehaviorId.CombatUnarmed, directionAbility: abilityId));
@@ -990,8 +994,8 @@ namespace Faolan.GameServer.Combat
 			var critBonus = CombatResolver.IsRangedCriticalHit(attackerEntity.CriticalRating, Random.Shared.Next(10_000))
 				? CombatResolver.RangedCritBonus(attackerEntity.CriticalDamageRating)
 				: 0;
-			var damage = CombatResolver.LandedRangedDamage(neutral, critBonus, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction),
-				defenderEntity.IsPlayer);
+			var damage = Taken(defenderEntity, CombatResolver.LandedRangedDamage(neutral, critBonus, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction),
+				defenderEntity.IsPlayer));
 
 			await BeginShot(client, commandId, phase, requestTimestamp, activation,
 				BehaviorAcks.RangedHitAck(rawPayload, instance, phase, BehaviorAnimations.RangedBeginSeq, targetHandle, damage * VitalsWireScale, direction, isCombo), async () =>
@@ -1450,10 +1454,19 @@ namespace Faolan.GameServer.Combat
 				if (criticalRating is { } rating && CombatResolver.IsCriticalHit(rating, Random.Shared.Next(100)))
 					share = CombatResolver.ApplyCritDamage(share, criticalDamageRating);
 
-				hits.Add((victim, CombatShieldRose.ApplyArcMitigation((uint)share, victim.ShieldDistribution, arc)));
+				hits.Add((victim, Taken(victim, CombatShieldRose.ApplyArcMitigation((uint)share, victim.ShieldDistribution, arc))));
 			}
 
 			return hits;
+		}
+
+		/// <summary>
+		///     What a hit takes from its target: nothing from one behind a shield (<see cref="WorldEntity.Shielded" />). The
+		///     client applies the damage a swing's ack states by itself, so the ack has to say so too.
+		/// </summary>
+		internal static uint Taken(WorldEntity? target, uint damage)
+		{
+			return target is { Shielded: true } ? 0 : damage;
 		}
 
 		/// <summary>
@@ -1467,7 +1480,7 @@ namespace Faolan.GameServer.Combat
 			{
 				if (StillHittable(client, victim))
 					await ApplyNpcDamage(client, victim.Handle, (int)damage, $"melee cleave from 0x{instance:X8}",
-						() => SendDamageNumber(client, victim.Handle, instance, damage, DamageSchool.Crushing), fatality: false, hitInAck: true);
+						() => victim.Shielded ? Task.CompletedTask : SendDamageNumber(client, victim.Handle, instance, damage, DamageSchool.Crushing), fatality: false, hitInAck: true);
 			}
 		}
 
@@ -1638,6 +1651,13 @@ namespace Faolan.GameServer.Combat
 				npcEntity.LastCombatAt = DateTimeOffset.UtcNow;
 				if (npcEntity.FightsBack && (petHandle ?? attacker?.Handle) is { } source)
 					npcEntity.Threat.AddDamage(source, damage, byPet: petHandle != null, petHandle == null ? attacker!.HateModifier : 0);
+			}
+
+			// A shield takes the whole hit, and no damage is stated: only the health it left where it was.
+			if (npcEntity is { Shielded: true })
+			{
+				await SendStatUpdate(client, target.ToCurrentsBlock(), targetHandle);
+				return;
 			}
 
 			// A victim mid-execution dies to the execution's own blow and nothing else: a finisher's combo spell, a DoT

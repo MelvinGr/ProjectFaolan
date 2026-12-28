@@ -95,6 +95,9 @@ namespace Faolan.GameServer.World
 		/// <summary>Carry out one step of a world boss's summoning (<see cref="WorldBossRun" />) in <paramref name="zone" />.</summary>
 		Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step);
 
+		/// <summary>Move the zone's scripted rooms on by <paramref name="deltaSeconds" /> (<see cref="EncounterService.Tick" />).</summary>
+		Task TickEncounters(Zone zone, double deltaSeconds);
+
 		/// <summary>Bring in a boss's death spawn whose delay has passed (<see cref="PendingDeathSpawns" />).</summary>
 		Task SpawnDueDeathSpawn(Zone zone, BossDeathSpawn spawn, string boss);
 
