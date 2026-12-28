@@ -1967,6 +1967,21 @@ namespace Faolan.Tests
 			Assert.Equal(15, casilda.Morphs.Count);
 		}
 
+		// Each of the five steps of "A Fiendish Creation" (15017) puts its own body part on the Altar of Havoc, and the
+		// quest's text sends the player to the Preservers for them.
+		[Fact]
+		public async Task EachPartOfTheFiendishCreation_NeedsItsOwnItem_DroppedByThePreservers()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var steps = await db.QuestGoalDefinitions.Where(g => g.QuestDefinitionId == 15017).OrderBy(g => g.Phase).Select(g => g.QuestItemId).ToListAsync(ct);
+			Assert.Equal([3819936u, 3819937u, 3819935u, 3819934u, 3819941u], steps);
+
+			foreach (var part in steps)
+				Assert.True(await db.NpcQuestDrops.AnyAsync(d => d.ItemTemplateId == part && d.NpcTemplate.Name == "Preserver", ct), $"no Preserver drops {part}");
+		}
+
 		// A placement flagged as wearing equipment has rows for it: without them the client draws the bare body.
 		[Fact]
 		public async Task EveryPlacementThatWearsEquipment_HasIt()
