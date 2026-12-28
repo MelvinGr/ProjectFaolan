@@ -315,6 +315,12 @@ namespace Faolan.GameServer.World
 			}), _logger);
 		}
 
+		/// <summary>The collision group of a creature that fights, on one that stood among the townsfolk; retail sends it twice.</summary>
+		internal static byte[] TurnedHostileRecord(uint handle)
+		{
+			return StatCodec.Build(StatIirs.ForCharacter(handle, (uint)CharacterStatId.CarsGroup, NpcStatCore.MobCarsGroup, StatIirs.WorldObjectEnv));
+		}
+
 		/// <summary>
 		///     An NPC that was standing in the world peaceful has turned on the player: restate its collision group to
 		///     the mob one, for every viewer that already knows it.
@@ -340,7 +346,7 @@ namespace Faolan.GameServer.World
 		public async Task BroadcastNpcTurnedHostile(WorldEntity npc)
 		{
 			ArgumentNullException.ThrowIfNull(npc);
-			var body = StatCodec.Build(StatIirs.ForCharacter(npc.Handle, (uint)CharacterStatId.CarsGroup, NpcStatCore.MobCarsGroup, StatIirs.WorldObjectEnv));
+			var body = TurnedHostileRecord(npc.Handle);
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
 			{
@@ -524,12 +530,7 @@ namespace Faolan.GameServer.World
 		public async Task BroadcastNpcDeath(WorldEntity npc)
 		{
 			ArgumentNullException.ThrowIfNull(npc);
-			byte[][] records =
-			[
-				LookAtCodec.Build(LookAts.DropTarget(npc.Handle)),
-				MoveTaskCodec.Build(DeathSequence.Pose(npc.Handle, npc.Position)),
-				BehaviorControlCenterCodec.Build(DeathSequence.Bcc(npc.Handle, npc.DeathBehaviorId, ++npc.AttackSwingCounter, npc.DeathActivationTime))
-			];
+			var records = DeathRecords(npc);
 
 			foreach (var viewer in _sim.World.ZoneForEntity(npc).PlayersInRange(npc.Position, WorldSimulation.PlayerInterestRange))
 			{
@@ -539,6 +540,17 @@ namespace Faolan.GameServer.World
 				foreach (var record in records)
 					await WorldIir.Send(viewer.Client, record);
 			}
+		}
+
+		/// <summary>The three records of a death no player dealt: the target drop, the pose, the death behaviour.</summary>
+		internal static byte[][] DeathRecords(WorldEntity npc)
+		{
+			return
+			[
+				LookAtCodec.Build(LookAts.DropTarget(npc.Handle)),
+				MoveTaskCodec.Build(DeathSequence.Pose(npc.Handle, npc.Position)),
+				BehaviorControlCenterCodec.Build(DeathSequence.Bcc(npc.Handle, npc.DeathBehaviorId, ++npc.AttackSwingCounter, npc.DeathActivationTime))
+			];
 		}
 
 		/// <summary>

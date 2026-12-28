@@ -64,9 +64,9 @@ namespace Faolan.GameServer.Quest
 			return QuestBroadcaster.SendQuestLogRemove(client, questLineId);
 		}
 
-		public Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update)
+		public Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update, uint openedStep = 2)
 		{
-			return QuestBroadcaster.SendQuestGoal(client, questId, goalId, update);
+			return QuestBroadcaster.SendQuestGoal(client, questId, goalId, update, openedStep);
 		}
 
 		public Task SendQuestIir(INetworkClient client, uint questId, uint state)

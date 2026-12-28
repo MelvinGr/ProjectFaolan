@@ -1295,6 +1295,19 @@ namespace Faolan.GameServer.World
 			return _encounters.RunBossStep(boss, step);
 		}
 
+		/// <summary>Hands the night in Conarch Village and the pirates' boarding the quest side, which is built after this.</summary>
+		public void BindNightQuests(INightQuests quests)
+		{
+			_encounters.Night.Quests = quests;
+			_encounters.Pirates.Quests = quests;
+		}
+
+		/// <summary>The sheep a player has taken on come to follow them (<see cref="ConarchNight.BringSheep" />).</summary>
+		public Task BringSheep(INetworkClient client)
+		{
+			return _sim.PlayerWorldEntity(client) is { } player ? _encounters.Night.BringSheep(_sim.World.ZoneForEntity(player), player) : Task.CompletedTask;
+		}
+
 		public Task TickEncounters(Zone zone, double deltaSeconds)
 		{
 			return _encounters.Tick(zone, deltaSeconds);
@@ -1304,6 +1317,12 @@ namespace Faolan.GameServer.World
 		public Task<bool> UseSacrificialDagger(WorldEntity player, uint worldObjectId)
 		{
 			return _encounters.Sacrifice.Use(player, worldObjectId);
+		}
+
+		/// <summary>A player using a world object that may be one of the Obsidian Basilisk's ballistas; true when it was.</summary>
+		public bool UseBallista(WorldEntity player, uint worldObjectId)
+		{
+			return _encounters.Ballistas.Use(player, worldObjectId);
 		}
 
 		public Task RunWorldBossStep(Zone zone, WorldBossRun run, WorldBossStep step)

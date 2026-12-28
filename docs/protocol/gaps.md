@@ -770,3 +770,49 @@ back up.
 player crossed its spot twice after the second's death, and came on a later crossing. Several quests had moved on in between, and
 one session does not say which mattered. The server brings it as soon as the second is dead
 ([`../subsystems/raids.md`](../subsystems/raids.md)).
+
+## Conarch Village by night
+
+[V0: the reaches in Conarch Village by night] How near a player comes before an ambush or a stand begins: the one capture has
+a position only every few seconds. A second run, walked slowly past each marker, settles it.
+
+[V0: the way back into Conarch Village by night] What lets a player who left before the end return. The captured player never
+left.
+
+## The voyage to the Uncharted Island
+
+[V0: the other shores of the uncharted voyage] The crossing's script names nine places in its `HashList` and ran with
+`Style=105`. One voyage was captured, so which of the nine it reached, how one is picked, and what waits at the others are
+unknown. More voyages settle it ([`../subsystems/quests.md`](../subsystems/quests.md)).
+
+[V0: dying to the pirates] The captured player never died on the ship, so whether the waves wait for them, and where they rise,
+is unknown. The server holds the waves back and raises them on the ship.
+
+## The Black Castle
+
+[V0: what follows Remuses' death] He was fought three times in the captures and never killed, so what becomes of the caged
+mantises, and whether anything opens, is unknown. The server leaves the cages as they are. A capture of his death settles it.
+
+[V0: the reaches in the Black Castle] The radii of Ghostly Rain, Malefic Leech, Blasphemous Ruin, Unimaginable Terror,
+Shockblast and Inferno: the records name who was hit, not how far off anyone was missed.
+
+[V0: the edges of the Eyes of Set's beams] Three crossings bracket the eastern beam to about 3 units across the passage; the
+western one was tripped once, from a side passage. The server gives the western Eye that passage and a strip right under it
+like the eastern one's. Walking each edge of both beams settles it.
+
+## The Jade Citadel's one kill
+
+[V0: what breaks a mirage of Yah Chieng] In ten captured rounds the mirage the raid struck most went after 140 to 280 hits and
+took the others with it, and no record states what its shield takes. The server breaks a round once one mirage has absorbed a
+quarter of its health ([`../subsystems/raids.md`](../subsystems/raids.md)).
+
+[V0: which ballista strikes where] The two ballistas of the Obsidian Basilisk's courtyard strike two spots, and no record ties a
+use to a spot. The server gives each the spot on its own side.
+
+[V0: a Zodiac storm that is not broken] Every captured storm of the four seasons was broken off, so what one does that runs its
+course is unknown. The server's does nothing.
+
+[V0: the reaches in the Jade Citadel] The radii of the blood pools, Blade Dance, Devouring Pact and the Symbols, how near a
+player pulls the Zodiac how near the boss must stand to a
+ballista's spot and how far from its spawn a boss follows are not stated by any record. The server's
+values lie between the nearest captured miss and the furthest captured hit where the capture holds both.

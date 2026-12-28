@@ -28,7 +28,7 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
-		public Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update)
+		public Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update, uint openedStep = 2)
 		{
 			Calls.Add($"goal {goalId} {update}");
 			return Task.CompletedTask;

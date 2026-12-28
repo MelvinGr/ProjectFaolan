@@ -684,6 +684,21 @@ namespace Faolan.GameServer.World
 					}
 				}
 
+				// So does what the buff of its last cast does, for as long as that buff runs.
+				if (entity.BuffPulses is { } pulses)
+				{
+					var wait = pulses.Wait - deltaSeconds;
+					if (!entity.InCombat || entity.IsDead)
+						entity.BuffPulses = null;
+					else if (wait > 0)
+						entity.BuffPulses = pulses with { Wait = wait };
+					else
+					{
+						effects.Add(new WorldTickEffect(entity, WorldTickEffectType.NpcBuffPulse));
+						entity.BuffPulses = pulses.Left > 1 ? (pulses.Pulse, pulses.Left - 1, wait + pulses.Pulse.CycleSeconds) : null;
+					}
+				}
+
 				// A raid boss's line to each player who comes near it, before its fight.
 				if (entity.Kit?.Script?.Approach is { } approach && entity.BossFight == null)
 					DetectApproaches(zone, entity, approach);
@@ -910,7 +925,7 @@ namespace Faolan.GameServer.World
 				}
 
 				var wasReturning = entity.Route.Returning;
-				if (!entity.Roams && entity.Route.BeyondLeash(entity.Position, homeDist, NpcLeashRange))
+				if (!entity.Roams && entity.Route.BeyondLeash(entity.Position, homeDist, entity.Kit?.Leash ?? NpcLeashRange))
 					entity.Route.Returning = true;
 
 				// De-aggro return: when an NPC loses its target (the player left aggro range) while away from its
@@ -1103,7 +1118,7 @@ namespace Faolan.GameServer.World
 				}
 
 				// A shielded boss stands where it is and strikes no one until its shield is down.
-				if (entity.Shielded)
+				if (entity.Shielded && entity.Kit is not { MovesShielded: true })
 				{
 					EndMove(entity, true);
 					continue;
@@ -1208,7 +1223,7 @@ namespace Faolan.GameServer.World
 
 				// In range and between casts: a pure caster waits for its next cast rather than swinging, and a world boss
 				// waits for its mark rather than swinging at a herald (a swing lands only on a player or a pet).
-				if (standOff || !(target.IsPlayer || target.IsCombatPet) || executing)
+				if (standOff || !(target.IsPlayer || target.IsCombatPet) || executing || entity.Shielded)
 					continue;
 
 				if (entity.TickAttackReady(deltaSeconds, NpcAttackInterval))
@@ -1535,7 +1550,8 @@ namespace Faolan.GameServer.World
 					if (inFlight.Cast.ChannelPulse is { IntervalSeconds: > 0 and var every })
 					{
 						var reached = Math.Min(inFlight.Cast.CastSeconds - inFlight.SecondsToLand, inFlight.Cast.CastSeconds - 0.001);
-						for (var pulses = (int)(reached / every) - (int)(channelled / every); pulses > 0; pulses--)
+						var most = inFlight.Cast.ChannelPulse.MaxCasts ?? int.MaxValue;
+						for (var pulses = Math.Min(most, (int)(reached / every)) - Math.Min(most, (int)(channelled / every)); pulses > 0; pulses--)
 							effects.Add(new WorldTickEffect(e, WorldTickEffectType.NpcChannelPulse));
 					}
 
@@ -2758,7 +2774,7 @@ namespace Faolan.GameServer.World
 		{
 			return follower.OwnerHandle != null
 				? PetFollowOffset(follower.Handle)
-				: (0f, -EscortFormationDistance);
+				: follower.FollowSlot ?? (0f, -EscortFormationDistance);
 		}
 
 		// A pet's slot behind its owner, so several pets fan out instead of stacking on one spot. The handle picks one of

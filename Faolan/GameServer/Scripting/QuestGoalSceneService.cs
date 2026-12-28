@@ -288,6 +288,25 @@ namespace Faolan.GameServer.Scripting
 			}
 		}
 
+		/// <summary>The client script of Bisclavret's blow, and how long after his window closes it and the move come.</summary>
+		/// <remarks>[V2: a level 41 barbarian's capture, frames 52066 to 52100: the close, 2.1 s to the script, 3.6 s to the move.]</remarks>
+		internal const uint KnockoutScript = 0x42D135;
+
+		private static readonly TimeSpan KnockoutScriptAfter = TimeSpan.FromSeconds(2.1), KnockoutMoveAfter = TimeSpan.FromSeconds(3.6);
+
+		/// <summary>Knocks the player out: they wake in Conarch Village by night.</summary>
+		public void KnockOut(INetworkClient client)
+		{
+			Task.RunAfter(KnockoutScriptAfter, () => sim.RunInZoneOf(client, () => WorldIir.Send(client, BuildPlayerScript(client.Session.Character.Id, KnockoutScript))), logger);
+			Task.RunAfter(KnockoutMoveAfter, () => sim.RunInZoneOf(client, () => Travel(client, ConarchNightCatalog.Map, ConarchNightCatalog.Arrival)), logger);
+		}
+
+		/// <summary>Moves the player to another map.</summary>
+		public Task Travel(INetworkClient client, uint mapId, Vector3 spot)
+		{
+			return client.IsStopped || client.Session.Character is not { } character ? Task.CompletedTask : teleport.DoTeleport(character.Id, mapId, spot);
+		}
+
 		private async Task Exit(INetworkClient client, QuestGoalScene scene, SceneTeleport exit)
 		{
 			if (client.IsStopped || client.Session.Character is not { } character)

@@ -57,8 +57,8 @@ namespace Faolan.GameServer.Quest
 		Task SendQuestLogRemove(INetworkClient client, uint questLineId);
 
 		// QuestGoal (0x0774C8C1): tell the client what just happened to `goalId` - met, partially advanced, or closed
-		// so the quest can move to its next goal. It carries no running count; the journal holds that.
-		Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update);
+		// so the quest can move to `openedStep`. It carries no running count; the journal holds that.
+		Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update, uint openedStep = 2);
 
 		// QuestIIR (0x97E02314): add/update `questId` in the journal at `state` (StateActive 2 / StateClosedWithoutGoal 3 / StateCompleted 4).
 		Task SendQuestIir(INetworkClient client, uint questId, uint state);

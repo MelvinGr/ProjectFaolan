@@ -101,7 +101,8 @@ namespace Faolan.GameServer.World
 			// 0.1 per point above 10 - so both are passed rather than mitigating on the raw rating alone. The curve
 			// wants the attribute at the x10 wire scale, its (attribute - 10) / 10 term converting back to display
 			// units, hence AttributeWireScore rather than the display score.
-			var damage = CombatResolver.ApplyPhysicalMitigation((int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level, npc.RangedAttacker), target.ArmorRating, character.Level,
+			var swing = Math.Max(1, (int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level, npc.RangedAttacker) * (npc.Kit?.SwingPercent ?? 100) / 100);
+			var damage = CombatResolver.ApplyPhysicalMitigation(swing, target.ArmorRating, character.Level,
 				target.AttributeWireScore(CharacterStatId.Strength));
 			// The player's shield rose applies in PvE. The direction is the zone the mob swings from - the same five
 			// the player's own direction abilities pick - not where the mob is standing. A player defender takes the
@@ -113,7 +114,7 @@ namespace Faolan.GameServer.World
 			// only the guard arc (three), the wire gets the full zone (five), which is why the draw is the zone and
 			// the arc falls out of it.
 			var direction = CombatShieldRose.RollSwingDirection(Random.Shared);
-			damage = (int)CombatShieldRose.ApplyArcMitigation((uint)damage, target.ShieldDistribution, CombatShieldRose.ArcOf(direction), playerVersusPlayer: true);
+			damage = npc.Kit?.SwingDamage ?? (int)CombatShieldRose.ApplyArcMitigation((uint)damage, target.ShieldDistribution, CombatShieldRose.ArcOf(direction), playerVersusPlayer: true);
 			// Play the NPC's swing animation before the health move lands, so the hit reads as swing then damage. It is
 			// also what lowers the player's own health bar, at its hit frame. The swing always plays: a
 			// godmode target still sees the mob attack, it simply takes no damage.
@@ -163,10 +164,29 @@ namespace Faolan.GameServer.World
 			await _output.SendDamageNumber(client!, target.Handle, npc.Handle, (uint)damage); // the floating hit number
 			if (vitals.IsDead)
 				await _output.PushVitals(client!, vitals);
+			await LeaveSwingEffect(npc, target);
 			await ThrowFromMountIfBattered(target, damage);
 
 			if (vitals.IsDead)
 				_logger.LogInformation("Combat: {Player} was killed by {NpcTemplate}.", character.Name, npc.Name);
+		}
+
+		// The effect a landed swing leaves, then its immunity, unless the player still carries that.
+		private async Task LeaveSwingEffect(WorldEntity npc, WorldEntity target)
+		{
+			if (npc.Kit?.SwingLeaves is not { } left || target.Vitals is { IsDead: true })
+				return;
+
+			var immunity = MagicBuffIds.WireIdOf(left.ImmunitySpellBaseId, MagicBuffIds.FormApply);
+			if (target.ActiveBuffs.ContainsKey(immunity))
+				return;
+
+			var effect = MagicBuffIds.WireIdOf(left.SpellBaseId, MagicBuffIds.FormApply);
+			await _output.SendSpellApplication(target.Client!, target.Handle, npc.Handle, effect, left.DurationCentiseconds);
+			await _output.SendSpellApplication(target.Client!, target.Handle, npc.Handle, immunity, left.ImmunityCentiseconds);
+			var now = DateTimeOffset.UtcNow;
+			target.ActiveBuffs[effect] = new ActiveBuff(effect, npc.Handle, now, left.DurationCentiseconds / 100f);
+			target.ActiveBuffs[immunity] = new ActiveBuff(immunity, npc.Handle, now, left.ImmunityCentiseconds / 100f);
 		}
 
 		/// <summary>
@@ -309,7 +329,8 @@ namespace Faolan.GameServer.World
 				return;
 
 			var cast = landed.Cast;
-			await SendCastPhase(npc, target, nearby, landed, NpcCastPhase.Complete);
+			if (cast.AtSpot == null)
+				await SendCastPhase(npc, target, nearby, landed, NpcCastPhase.Complete);
 
 			if (cast.BuffCentiseconds > 0)
 			{
@@ -318,6 +339,8 @@ namespace Faolan.GameServer.World
 				foreach (var record in SelfBuffRecords(npc, npc.SelfBuff, replaces))
 					await SendToViewers(npc, nearby, record);
 				await SendToViewers(npc, nearby, IdleRoutineRecords.ManaRecord(npc));
+				if (cast.BuffPulse is { } pulse)
+					npc.BuffPulses = (pulse, (int)(cast.BuffCentiseconds / 100.0 / pulse.CycleSeconds), pulse.CycleSeconds);
 			}
 
 			if (cast.Execution is { } finisher)
@@ -557,6 +580,13 @@ namespace Faolan.GameServer.World
 				await Pulse(npc, aura, nearby);
 		}
 
+		/// <summary>One pulse of the buff a creature's cast has put on it (<see cref="CreatureCastAttack.BuffPulse" />).</summary>
+		public async Task PulseBuff(WorldEntity npc, IReadOnlyList<WorldEntity> nearby)
+		{
+			if (npc.Kit?.Casts.FirstOrDefault(c => c.SpellBaseId == npc.SelfBuff?.SpellBaseId)?.BuffPulse is { } pulse)
+				await Pulse(npc, pulse, nearby);
+		}
+
 		/// <summary>One pulse of the cast a creature is channelling (<see cref="CreatureCastAttack.ChannelPulse" />).</summary>
 		public async Task PulseChannel(WorldEntity npc, IReadOnlyList<WorldEntity> nearby)
 		{
@@ -579,7 +609,11 @@ namespace Faolan.GameServer.World
 				.Take(aura.MaxTargets ?? int.MaxValue)
 				.ToList();
 			foreach (var victim in victims)
+			{
 				await LandCastHit(npc, victim, aura, nearby);
+				await LandDrain(npc, victim, aura);
+				await LandDebuff(npc, victim, aura);
+			}
 		}
 
 		/// <summary>Who a landed cast hits; see <see cref="CompleteCastAttack" />.</summary>
@@ -594,7 +628,16 @@ namespace Faolan.GameServer.World
 			// touch no other creature, the pets and guards beside them included, so a world boss is handed no pets
 			// (WorldSimulation.CastVictimsInReach).
 			var centre = cast.AreaCenter ?? (roundCaster ? npc.Position : target.Position);
-			return nearby.Where(p => (p.IsPlayer || p.IsCombatPet || p.RitualFor == npc.Handle) && p.Vitals is not { IsDead: true } && !p.IsUnder(npc) && WorldState.HorizontalDistance(p.Position, centre) <= cast.Area);
+			return nearby.Where(p => (p.IsPlayer || p.IsCombatPet || p.RitualFor == npc.Handle) && p.Vitals is not { IsDead: true } && !p.IsUnder(npc) && WorldState.HorizontalDistance(p.Position, centre) <= cast.Area
+			                         && (!cast.Behind || IsBehind(npc, target, p)));
+		}
+
+		// Behind the caster: on the far side of it from the player it is turned to.
+		private static bool IsBehind(WorldEntity npc, WorldEntity faced, WorldEntity player)
+		{
+			var ahead = faced.Position - npc.Position;
+			var to = player.Position - npc.Position;
+			return ahead.X * to.X + ahead.Z * to.Z < 0;
 		}
 
 		/// <summary>
@@ -664,6 +707,28 @@ namespace Faolan.GameServer.World
 
 			if (vitals.IsDead)
 				_logger.LogInformation("Combat: {Player} was killed by {NpcTemplate}'s cast attack.", character.Name, npc.Name);
+		}
+
+		// The mana and stamina a pulse takes from one player, mana first as retail sends them.
+		private async Task LandDrain(WorldEntity npc, WorldEntity victim, CreatureCastAttack cast)
+		{
+			if (cast.DrainPercent <= 0 || victim.GodMode || victim is not { Client: { } client, Vitals: { IsDead: false } vitals })
+				return;
+
+			var mana = Math.Min(vitals.Mana, (uint)(vitals.MaxMana * cast.DrainPercent / 100));
+			var stamina = Math.Min(vitals.Stamina, (uint)(vitals.MaxStamina * cast.DrainPercent / 100));
+			vitals.Mana -= mana;
+			vitals.Stamina -= stamina;
+			if (mana > 0)
+				await WorldIir.Send(client, DrainRecord(victim.Handle, (uint)CharacterStatId.ManaCurrent, vitals.Mana, mana, npc, cast));
+			if (stamina > 0)
+				await WorldIir.Send(client, DrainRecord(victim.Handle, (uint)CharacterStatId.StaminaCurrent, vitals.Stamina, stamina, npc, cast));
+			await _output.PushVitals(client, vitals);
+		}
+
+		private static byte[] DrainRecord(uint victim, uint stat, uint left, uint taken, WorldEntity npc, CreatureCastAttack cast)
+		{
+			return StatDamageCodec.Build(StatDamages.CreatureDrain(victim, stat, left * 100, -(int)taken * 100, npc.Handle, cast.HitSpellId ?? cast.SpellBaseId, npc.Level));
 		}
 
 		/// <summary>

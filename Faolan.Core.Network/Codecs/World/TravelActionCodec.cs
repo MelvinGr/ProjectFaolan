@@ -25,7 +25,7 @@ namespace Faolan.Core.Network.Codecs.World
 	// parse failure, not a default - a third use of this action must be looked at, not guessed at.
 	//
 	// A sub-record codec: it decodes the ActionTail GameActionListCodec hands back, is never sent alone, and so
-	// declares no opcode. The tail's layout, continuing GameActionDataCodec's element grammar from
+	// declares no opcode. ServerScriptActionCodec holds the tail's layout, continuing GameActionDataCodec's element grammar from
 	// the 0x2d6 word (GameActionListCodec's own header has already written typeId/field/version/subCount/0x2d5):
 	//
 	//     [u32 0x2d6 = 0][u32 0x2f2 = 1][u32 0x2f5 = 0][u32 ScriptID][u16 len][latin-1 ScriptParams][u8 0][u32 0]
@@ -55,10 +55,6 @@ namespace Faolan.Core.Network.Codecs.World
 		public const string LocalFlag = "Local";
 		public const string HeroicEnabledFlag = "HeroicEnabled";
 
-		private const uint Fixed0x2d6 = 0;
-		private const uint Fixed0x2f2 = 1;
-		private const uint Fixed0x2f5 = 0;
-
 		// Canonical - the only method here that writes bytes.
 		public static byte[] Build(TravelAction value)
 		{
@@ -78,28 +74,13 @@ namespace Faolan.Core.Network.Codecs.World
 
 		internal static TravelAction Read(ref SpanReader r)
 		{
-			r.ExpectU32Be(Fixed0x2d6, "fixed int 0x2d6");
-			r.ExpectU32Be(Fixed0x2f2, "fixed int 0x2f2");
-			r.ExpectU32Be(Fixed0x2f5, "fixed int 0x2f5");
-			var scriptId = r.ReadU32Be();
-			var spec = r.ReadStringU16Length();
-
-			// The trailer GameActionListIIR_t::ReadSubClass consumes after the element list. Read rather than skipped:
-			// a body that does not end here is a body we have mis-split.
-			foreach (var expected in GameActionListCodec.ReadSubClassTrailer)
-				r.ExpectU8(expected, "ReadSubClass trailer");
-
-			return Parse(spec, scriptId);
+			var script = ServerScriptActionCodec.Read(ref r);
+			return Parse(script.Parameters, script.ScriptId);
 		}
 
 		internal static void Write(FaolanStream s, TravelAction v)
 		{
-			s.WriteUInt32(Fixed0x2d6)
-				.WriteUInt32(Fixed0x2f2)
-				.WriteUInt32(Fixed0x2f5)
-				.WriteUInt32(v.ScriptId)
-				.WriteString(Compose(v))
-				.WriteArray(GameActionListCodec.ReadSubClassTrailer);
+			ServerScriptActionCodec.Write(s, new ServerScriptAction(v.ScriptId, Compose(v)));
 		}
 
 		// The `key=value;...` spec on its own. Strict like every Parse: an unknown key or a missing coordinate means we

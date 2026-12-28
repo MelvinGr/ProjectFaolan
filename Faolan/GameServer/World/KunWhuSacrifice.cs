@@ -260,7 +260,7 @@ namespace Faolan.GameServer.World
 				await EncounterService.ToViewers(sim.World.ZoneForEntity(player), player, NpcCombatService.BuffEndRecord(player.Handle, aura.CasterHandle, AuraOfTheUnderworld));
 		}
 
-		private static async Task EndShield(Zone zone, WorldEntity boss)
+		internal static async Task EndShield(Zone zone, WorldEntity boss)
 		{
 			if (boss.SelfBuff is not { } shield)
 				return;

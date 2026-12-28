@@ -27,7 +27,11 @@ namespace Faolan.Tests
 			var ids = CreatureKits.AllCasts.Select(c => c.SpellBaseId).ToList();
 			var spells = await db.Spells.Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, TestContext.Current.CancellationToken);
 
-			foreach (var cast in CreatureKits.AllCasts)
+			// The client gives these no name, so the catalog has no row for them: a boss's opening effect, the Zodiac's storm mark and the wolf's shape.
+			uint[] nameless = [4472525, 4842703, 4842705, 4842726, 4995352];
+			Assert.All(nameless, id => Assert.DoesNotContain(id, spells.Keys));
+
+			foreach (var cast in CreatureKits.AllCasts.Where(c => !nameless.Contains(c.SpellBaseId)))
 			{
 				var spell = spells[cast.SpellBaseId];
 				Assert.Equal(spell.Range, cast.Range);

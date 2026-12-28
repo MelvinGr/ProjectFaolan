@@ -71,6 +71,15 @@ namespace Faolan.Core.Network.Codecs.Quest
 		}
 
 		/// <summary>
+		///     The step that opens when <paramref name="closed" />'s phase closes, counted from 1 as
+		///     <see cref="QuestGoalIIR.OpenedStep" /> states it.
+		/// </summary>
+		public static uint OpenedStep(IEnumerable<QuestGoalDefinition> goals, QuestGoalDefinition closed)
+		{
+			return (uint)goals.Select(g => g.Phase).Where(p => p <= closed.Phase).Distinct().Count() + 1;
+		}
+
+		/// <summary>
 		///     A quest's goals in the order they are played, which is the client's Phase rather than Sequence.
 		/// </summary>
 		/// <remarks>

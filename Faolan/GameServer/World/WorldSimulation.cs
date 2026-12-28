@@ -494,6 +494,12 @@ namespace Faolan.GameServer.World
 			return ids;
 		}
 
+		/// <summary>Ends what is on a creature a script kills, as a player's kill does.</summary>
+		internal Task EndBuffsOnDeath(WorldEntity entity)
+		{
+			return _buffTicks.EndBuffsOnDeath(entity);
+		}
+
 		/// <summary>
 		///     Starts the simulation tick on the given lifetime token, owned by the listener so startup and shutdown stay in
 		///     one place. The task is held so <see cref="StopAsync" /> can await a clean exit.
@@ -846,6 +852,13 @@ namespace Faolan.GameServer.World
 						{
 							if (NpcAutoAttackEnabled)
 								await _npcCombat.PulseAura(effect.Entity, CastVictimsInReach(effect.Entity));
+							break;
+						}
+
+						case WorldTickEffectType.NpcBuffPulse:
+						{
+							if (NpcAutoAttackEnabled)
+								await _npcCombat.PulseBuff(effect.Entity, CastVictimsInReach(effect.Entity));
 							break;
 						}
 

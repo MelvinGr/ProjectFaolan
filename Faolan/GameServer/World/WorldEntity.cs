@@ -681,6 +681,9 @@ namespace Faolan.GameServer.World
 		/// <summary>Seconds until the kit's <see cref="CreatureKit.Aura" /> next lands.</summary>
 		public double AuraCooldown { get; set; }
 
+		/// <summary>The pulse of the buff its own cast last put on it (<see cref="CreatureCastAttack.BuffPulse" />), and how many are still to land.</summary>
+		public (CreatureCastAttack Pulse, int Left, double Wait)? BuffPulses { get; set; }
+
 		/// <summary>Which of its kit's cast sets this creature is on (<see cref="CreatureKit.CastsIn" />): 0 until its fight moves it on.</summary>
 		public int KitPhase { get; set; }
 
@@ -706,7 +709,13 @@ namespace Faolan.GameServer.World
 		public SelfBuff? SelfBuff { get; set; }
 
 		/// <summary>Whether a shield of its own (<see cref="CreatureCastAttack.Shields" />) takes every hit on it.</summary>
-		public bool Shielded => SelfBuff is { Shields: true };
+		public bool Shielded => SelfBuff is { Shields: true } || Kit is { Untouchable: true };
+
+		/// <summary>The players who have struck it since its script last looked, when its kit notes them (<see cref="CreatureKit.NotesStrikers" />).</summary>
+		public HashSet<uint> Strikers { get; } = [];
+
+		/// <summary>The damage dealt to it from behind its shield, all of which the shield took.</summary>
+		public long Absorbed { get; set; }
 
 		/// <summary>
 		///     This player is in the part of the room a boss's fight sends them down to (<see cref="KunWhuSacrifice" />): on
@@ -867,6 +876,9 @@ namespace Faolan.GameServer.World
 		// per-session and monotonic, and the client does not key anything off the exact value - what it must not do is
 		// repeat. Starts at 3 because that is the first value both captured sessions used for a stance.
 		public uint NextBehaviorPhase() => ++_behaviorPhase;
+
+		/// <summary>The phase of its last behaviour, which the landing of a scripted cast carries again.</summary>
+		public uint CurrentBehaviorPhase => _behaviorPhase;
 
 		// The command id retail echoes in `CommandqueueClientId`. A separate counter from the phase, because the two
 		// disagree in the captures: one hide-enter carries phase 5 with command id 3, and the Herald's pair runs
@@ -1168,6 +1180,9 @@ namespace Faolan.GameServer.World
 		// move when she catches up.
 		public uint? FollowTargetHandle { get; set; }
 
+		/// <summary>Where it walks behind the player it follows, when it is one of several; null for the usual spot.</summary>
+		public (float X, float Z)? FollowSlot { get; set; }
+
 		// For a player: the handle of the NPC that last damaged them - used as the killer in the death's
 		// SimpleCharKilledBy record. The resurrect window goes wave iff the killer resolves to the local player; a real
 		// mob killer makes it instant like retail. Set by ApplyNpcAttack/ApplyNpcCast when a hit lands. For an NPC:
@@ -1329,6 +1344,8 @@ namespace Faolan.GameServer.World
 			Route.ArmRespawn();
 			BeingExecuted = false;
 			SelfBuff = null;
+			BuffPulses = null;
+			Absorbed = 0;
 			_corpseAge = 0;
 			_corpseStage = CorpseStage.None;
 			InCombat = false; // combat ends on death; a respawn re-engages from a clean (sheathed) state
@@ -1543,7 +1560,7 @@ namespace Faolan.GameServer.World
 		public double SecondsToLand { get; set; }
 
 		/// <summary>How far into the cast it breaks off (<see cref="CreatureCastAttack.BreaksAfterSeconds" />), or null for one that runs to its end.</summary>
-		public double? BreaksAfter { get; init; }
+		public double? BreaksAfter { get; set; }
 	}
 
 	/// <summary>

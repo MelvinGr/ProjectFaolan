@@ -28,6 +28,7 @@ namespace Faolan.GameServer.World
 		NpcCastAttackComplete, // ...and the cast lands: the Magic:Attack complete and the damage, naming the ability
 		NpcInstantCast, // one of the casts a creature (Entity) makes at every player at once (Entity.InstantCasts), at this player (Target): its begin, complete and hit together
 		NpcChannelPulse, // a cast still being channelled lands its pulse (CreatureCastAttack.ChannelPulse) on the players round it
+		NpcBuffPulse, // the buff a cast put on its caster lands its pulse (CreatureCastAttack.BuffPulse) on the players round it
 		NpcAuraPulse, // a creature's aura (CreatureKit.Aura) lands on the players round it: the health records alone, no cast
 		NpcExecutionStrike, // a creature (Entity) reached the target its mark landed on (Target): the finisher's hit, and the kill it makes
 		NpcExecutionLapsed, // ...or the mark ran out, or its target died or left, before the finisher struck: the mark's end, no hit

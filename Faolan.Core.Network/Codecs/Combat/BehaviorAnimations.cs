@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using System.Text;
 using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
@@ -866,6 +867,25 @@ namespace Faolan.Core.Network.Codecs.Combat
 				_ => SeqBegin
 			};
 			return new BehaviorControlCenterIIR(caster, sequence, (uint)BehaviorId.MagicAttack, message.ToProtobuf(), tail.ToArray());
+		}
+
+		/// <summary>
+		///     A creature's cast at a spot on the ground: <see cref="NpcMagicAttack" /> naming no one, with the spot in the
+		///     tail - <c>[u32 lead][u32 spell base id][0x00][x][y][z][10 x 0x00][u16 activation cs][0x01]</c>, the last byte 1
+		///     on the begin already. One called off sends the same bytes under the abort's sequence, and one that runs its
+		///     course sends no complete. [V2: a level 80 raid capture, map 6421: eight begins, four aborts]
+		/// </summary>
+		public static BehaviorControlCenterIIR NpcGroundCast(uint caster, uint actionId, uint counter, uint spellBaseId, ushort activationCentiseconds, uint lead, Vector3 spot, bool aborted)
+		{
+			var message = new CommandMessage
+			{
+				BccActionId = actionId, CommandqueueServerId = counter, Flags = 24, ExecutionStatus = 0, ActivationTime = activationCentiseconds
+			};
+
+			using var tail = new FaolanStream();
+			tail.WriteUInt32(lead).WriteUInt32(spellBaseId).WriteByte(0x00).WriteFloat(spot.X).WriteFloat(spot.Y).WriteFloat(spot.Z)
+				.WriteArray(new byte[10]).WriteUInt16(activationCentiseconds).WriteByte(0x01);
+			return new BehaviorControlCenterIIR(caster, aborted ? SeqAbort : SeqBegin, (uint)BehaviorId.MagicAttack, message.ToProtobuf(), tail.ToArray());
 		}
 
 		/// <summary>The standup feedback remoteformat: shows "Standing up" as the on-screen feedback.</summary>

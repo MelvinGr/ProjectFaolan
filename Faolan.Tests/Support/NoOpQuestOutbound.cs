@@ -59,7 +59,7 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
-		public virtual Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update)
+		public virtual Task SendQuestGoal(INetworkClient client, uint questId, uint goalId, QuestGoalUpdate update, uint openedStep = 2)
 		{
 			return Task.CompletedTask;
 		}

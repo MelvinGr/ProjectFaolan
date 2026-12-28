@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace Faolan.GameServer.World
 {
 	/// <summary>
-	///     Breaking a destructible world object with melee: the Pict Huts of the Acheronian Ruins, the Mausoleum wall, the
+	///     Breaking a destructible world object: the Pict Huts of the Acheronian Ruins, the Mausoleum wall, the
 	///     weak gates. The object is a <see cref="LiveWorldObject" /> whose geometry has a harvested
 	///     <see cref="DestructibleType" />; what it looks like while it is hit, when it breaks and when it stands again is
 	///     that type's visual steps, played as retail sent them.
@@ -28,6 +28,8 @@ namespace Faolan.GameServer.World
 	///                        then the Break steps (fr75712-75716)
 	///     RespawnSeconds on  the Restore steps, then StatIIR HealthCurrent at full (fr77920)
 	///     </code>
+	///     A shot states its hit the same way. A spell states it in a <c>StatDamageIIR</c> on the object in place of the
+	///     health [V3: EyesOfSetTests.ABrokenEyesRecords_GoOutAsRetailSentThem].
 	///     No <c>StatDamageIIR</c> reaches the watchers of a melee hit: the one capture of another player's swings on a
 	///     hut (10-13 fr6877/6879, 7204/7208) carries none. A broken object refuses further swings, and a kind with no
 	///     captured restore stays broken until its zone reloads (<see cref="DestructibleType" />). A locked object
@@ -84,19 +86,24 @@ namespace Faolan.GameServer.World
 		///     Whether the player's swing can land on <paramref name="obj" />: within <see cref="Reach" />, not broken, and
 		///     not locked to someone else.
 		/// </summary>
-		public bool CanHit(INetworkClient client, LiveWorldObject obj)
+		/// <param name="farReach">
+		///     How far a shot or a spell carries, over the ground: the Eyes of Set hang 21.5 units up and were broken from
+		///     12.7 to 16.2 units away on the floor, with bows that reach 20. Null for a swing.
+		/// </param>
+		public bool CanHit(INetworkClient client, LiveWorldObject obj, float? farReach = null)
 		{
 			var player = _sim.PlayerWorldEntity(client);
 			var characterId = client.Session.Character?.Id ?? 0;
 			if (player == null || obj.IsBroken || obj.LockedTo is { } owner && owner != characterId)
 				return false;
 
-			var distance = Vector3.Distance(player.Position, obj.Position);
-			if (distance <= Reach)
+			var distance = farReach == null ? Vector3.Distance(player.Position, obj.Position) : WorldState.HorizontalDistance(player.Position, obj.Position);
+			var reach = farReach ?? Reach;
+			if (distance <= reach)
 				return true;
 
-			_logger.LogInformation("Destructible: {Player}'s swing at '{Object}' 0x{Handle:X8} misses - {Distance:F1}u away, reach is {Reach}u.",
-				client.Session.Character?.Name, obj.Row.Name, obj.Handle, distance, Reach);
+			_logger.LogInformation("Destructible: {Player}'s attack on '{Object}' 0x{Handle:X8} misses - {Distance:F1}u away, reach is {Reach}u.",
+				client.Session.Character?.Name, obj.Row.Name, obj.Handle, distance, reach);
 			return false;
 		}
 
@@ -105,7 +112,8 @@ namespace Faolan.GameServer.World
 		///     the new health, locks the object on the first hit, breaks it when its health runs out, and credits the
 		///     player's destroy goal - in retail's order (see the class remarks).
 		/// </summary>
-		public async Task Hit(INetworkClient client, LiveWorldObject obj, uint damage)
+		/// <param name="spell">The record a spell's hit is stated by, in place of the object's new health.</param>
+		public async Task Hit(INetworkClient client, LiveWorldObject obj, uint damage, byte[]? spell = null)
 		{
 			var player = _sim.PlayerWorldEntity(client);
 			var characterId = client.Session.Character?.Id ?? 0;
@@ -115,7 +123,10 @@ namespace Faolan.GameServer.World
 			var zone = _sim.World.ZoneForEntity(player);
 			var health = obj.Health ?? obj.MaxHealth ?? 0;
 			obj.Health = health > damage ? health - damage : 0;
-			await _objects.BroadcastNodeHealth(client, obj, obj.Health.Value);
+			if (spell != null)
+				await WorldObjectService.BroadcastToViewers(zone, obj, spell);
+			else
+				await _objects.BroadcastNodeHealth(client, obj, obj.Health.Value);
 			_logger.LogDebug("Destructible: {Player} hit '{Object}' 0x{Handle:X8} for {Damage}; {Health}/{Max} left.", client.Session.Character?.Name, obj.Row.Name,
 				obj.Handle, damage, obj.Health, obj.MaxHealth);
 

@@ -568,6 +568,10 @@ namespace Faolan.GameServer.Behavior
 			    && await _broadcaster.UseSacrificialDagger(kneeling, daggerId))
 				return;
 
+			// A ballista in the Obsidian Basilisk's courtyard; the use itself goes on as any other object's.
+			if (interaction.WorldObjectId is { } ballistaId && behaviorType == 0x0003 && _simulation.PlayerWorldEntity(client) is { } gunner)
+				_broadcaster.UseBallista(gunner, ballistaId);
+
 			// A quest camera path (the Naglfar crane): its object animates and the client's camera script starts in the
 			// use's own frame, and the goal follows once the path has run (QuestCameraPathCatalog).
 			if (interaction.WorldObjectId is { } cameraObjectId && behaviorType == 0x0003 && QuestCameraPathCatalog.ForWorldObject(cameraObjectId) is { } cameraPath &&

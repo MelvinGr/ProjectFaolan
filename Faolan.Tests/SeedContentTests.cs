@@ -635,8 +635,16 @@ namespace Faolan.Tests
 
 			var named = await db
 				.QuestGoalDefinitions.Where(g => g.Name != null && g.Name != "")
-				.Select(g => new { g.GoalId, g.RequiredCount, g.Separator, Name = g.Name! })
+				.Select(g => new
+				{
+					g.GoalId, g.RequiredCount, g.Separator, Name = g.Name!,
+					Item = db.Items.Where(i => g.TrailingCategory == 50200 && i.Id == g.TrailingRefId).Select(i => i.Name).FirstOrDefault()
+				})
 				.ToListAsync(ct);
+
+			// A number inside the item's own name counts nothing: "Deliver Seven Red Grains to Phocas" asks for one "Seven
+			// Red Grains", and the wire says 1.
+			named.RemoveAll(g => QuestObjectiveText.StatedCount("Deliver " + g.Item) is not null && g.Name.Contains(g.Item!, System.StringComparison.OrdinalIgnoreCase));
 
 			var missing = named
 				.Where(g => QuestObjectiveText.StatedCount(g.Name) is { } n and > 1 && g.RequiredCount < n)

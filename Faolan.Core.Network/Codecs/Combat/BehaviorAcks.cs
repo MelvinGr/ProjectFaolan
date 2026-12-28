@@ -393,8 +393,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     A combo shot's complete carries anim_random (field 4): all three captured player combo completes do
 		///     (fr18670, fr18971, fr19181) and no plain one. Null leaves it out.
 		/// </param>
+		/// <param name="destructible">The victim is a breakable world object, whose result has its own class and states the shot's school.</param>
 		public static BehaviorControlCenterIIR RangedHitAck(byte[] rawPayload, uint instance, uint phase, ushort seq, uint victimHandle, uint damage, SwingDirection direction,
-			bool combo, uint? animRandom = null)
+			bool combo, uint? animRandom = null, bool destructible = false)
 		{
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
@@ -411,7 +412,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 
 			HitResult[] results = victimHandle == 0
 				? []
-				: [new HitResult(victimHandle, damage, SwingDirectionCode(direction), DirectionK1(direction), Outcome: combo ? FinisherOutcome : 0)];
+				: [destructible
+					? DestructibleResult(victimHandle, damage, direction) with { K2 = (uint)DamageSchool.Piercing }
+					: new HitResult(victimHandle, damage, SwingDirectionCode(direction), DirectionK1(direction), Outcome: combo ? FinisherOutcome : 0)];
 			var block = AttackResultBlockCodec.Build(new AttackResultBlock([], middle, results, true));
 			return new BehaviorControlCenterIIR(instance, seq, (uint)BehaviorId.CombatRanged, args.ToProtobuf(), block);
 		}

@@ -107,6 +107,36 @@ namespace Faolan.GameServer.World
 		/// <summary>The Oracle Manifestations that have come here (<see cref="OracleManifestations" />).</summary>
 		public ManifestationRun Manifestations { get; set; } = new();
 
+		/// <summary>The ballistas loosed at the Obsidian Basilisk here (<see cref="BasiliskBallistas" />), and its blood pools so far.</summary>
+		public List<BallistaShot> BallistaShots { get; } = [];
+
+		/// <inheritdoc cref="BallistaShots" />
+		public int BloodPools { get; set; }
+
+		/// <summary>The Imp's garden here, or null while it is not being fought (<see cref="ImpGarden" />).</summary>
+		public GardenRun? Garden { get; set; }
+
+		/// <summary>The Zodiac here, or null before its pull (<see cref="ZodiacSeasons" />).</summary>
+		public ZodiacRun? Zodiac { get; set; }
+
+		/// <summary>The mirages Yah Chieng has left the room to, or null while he is there (<see cref="YahChiengMirages" />).</summary>
+		public MirageRun? Mirages { get; set; }
+
+		/// <summary>The mantises caged round Remuses' room and how his fight goes, or null before the first tick (<see cref="RemusesMantises" />).</summary>
+		public MantisRun? Mantises { get; set; }
+
+		/// <summary>The Protectors the Eyes of Set have called and those they drain (<see cref="EyesOfSet" />).</summary>
+		public EyeRun Eyes { get; } = new();
+
+		/// <summary>The night in Conarch Village here, or null before its player is in (<see cref="ConarchNight" />).</summary>
+		public NightRun? Night { get; set; }
+
+		/// <summary>The pirates boarding the player's ship here, or null before they are in (<see cref="PirateAmbush" />).</summary>
+		public BoardingRun? Boarding { get; set; }
+
+		/// <summary>The effects an encounter has put on someone here, each with what is left of it.</summary>
+		public List<EncounterEffect> EncounterEffects { get; } = [];
+
 		/// <summary>The bosses' death spawns here still waiting out their delay.</summary>
 		public PendingDeathSpawns DeathSpawns { get; } = new();
 

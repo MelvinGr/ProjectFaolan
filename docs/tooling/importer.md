@@ -941,6 +941,14 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
   straight where retail did, finds the line blocked where retail bent round something, how its routes compare in
   length and corner placement, and what a straight-line check and a plan cost. Needs `Content:TerrainDir`. The numbers
   are in [combat.md](../subsystems/combat.md#chasers-route-round-what-is-in-their-way).
+- **`terrain-export`** — bakes each map's ground into `--terrain-out` (default `Content:TerrainDir`), the files the server
+  reads for ground-snap and line of sight. `--report-arg <mapId>` bakes that one map and leaves every other file alone. The
+  maps in `FloorsOnObjects` also get the collision of their placed objects, for creatures that stand on them. With no blobs
+  cached it downloads the map's from the CDN mirror, which takes some minutes.
+- **`terrain-spawns`** — per map with NPC spawns, the share the baked walk surface stands within 1u of the placed
+  height (`TerrainService.StandingHeight`, ground or collision floor), the share within 1u of the bare ground, and the
+  share `NavGrid.Boxed` leaves with no step out; maps whose file has no heightmap are listed apart, since the planner
+  does not run there. Score a fresh bake with `--terrain-out <dir>` before copying it into `Content:TerrainDir`.
 - **`melee-crowd`** — several mobs on one player take slots on a RING of about 1–1.5u around the target: dividing each
   crowd's closest walking pair by the ring factor `2*R*sin(pi/N)` gives an implied radius FLAT across crowd sizes
   (1.05, 1.03, 1.06, 0.96, 1.08 for four to eight mobs), where opportunistic packing would fall away with N. It does

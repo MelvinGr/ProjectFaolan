@@ -324,6 +324,12 @@ namespace Faolan.GameServer.Combat
 					return;
 				}
 
+				if (targetHandle != 0 && await _combat.StrikeObject(client, casterHandle, targetHandle, spellId, castModifiers))
+				{
+					await _combat.SpendCasterMana(client, spellId, castModifiers);
+					return;
+				}
+
 				// The argument order matters: applyTo is the spell's subject (the target, or the caster for a targetless
 				// self-cast) and applyFrom is the caster. Reversed, a hostile cast lands on the caster's own buff bar
 				// and, because applyTo != applyFrom, is never registered for expiry - a permanent 0s icon per cast.

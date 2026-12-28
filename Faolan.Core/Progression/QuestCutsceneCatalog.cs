@@ -89,7 +89,8 @@ namespace Faolan.Core.Progression
 			UlricAndQuesado(),
 			Visions(),
 			ForTheKing(),
-			KirasCrypt()
+			KirasCrypt(),
+			UlfheoinnsBlessing()
 		}.ToImmutableDictionary(s => s.GoalId);
 
 		/// <summary>
@@ -129,6 +130,32 @@ namespace Faolan.Core.Progression
 		/// </summary>
 		public static QuestCutscene? ForDialogue(uint fromNodeId, uint optionId) =>
 			Scenes.Values.FirstOrDefault(s => s.DialogueTrigger is { } t && t.OptionId == optionId && (t.FromNodeId == fromNodeId || t.AlsoFromNodeIds?.Contains(fromNodeId) == true));
+
+		/// <summary>
+		///     The last of Conarch Village by night (19287, map 1011): Ulfheoinn speaks of his blessing and takes the wolf's
+		///     shape, and the fight follows (<c>ConarchNight</c>). From a level 41 barbarian capture, frames 102248-102553,
+		///     timed from the Play answer (frame 102249).
+		/// </summary>
+		private static QuestCutscene UlfheoinnsBlessing()
+		{
+			const string ulfheoinn = "Ulfheoinn", growls = "sound_werewolf_growls";
+			return new QuestCutscene("Ulfheoinn's blessing", 13908, ConarchNightCatalog.Map,
+				"<remoteformat token=\"playorskip(27)|bossevent(13)|HalloweenConarchVillageEventController\" category=\"50023\" key=\"N-]Alx(_dk(x/Q&#39;cWDFE\" knubot=\"0\"  ></remoteformat>",
+				8034252, 12911828, 0,
+				[new QuestCutsceneActor(ulfheoinn, 21627, new Vector3(174.88057f, 97.37845f, 457.8592f), null)],
+				[
+					new(null, 0.1f, new SceneStartGroup(4998010)),
+					new(null, 0.1f, new SceneActorMessage("StartCutscene", ulfheoinn)),
+					new(null, 0.1f, new SceneEmote(ulfheoinn, 42120, 500)),
+					new(null, 0.1f, new SceneEffect(ulfheoinn, growls)),
+					new(null, 6.9f, new SceneEmote(ulfheoinn, 42145, 1020)),
+					new(null, 17.8f, new SceneCast(ulfheoinn, 177217, 4995505, 400, 45, false)),
+					new(null, 17.8f, new SceneEffect(ulfheoinn, growls)),
+					new(null, 21.8f, new SceneCast(ulfheoinn, 177217, 4995505, 400, 45, true)),
+					new(null, 27.4f, new SceneActorMessage("EndCutscene", ulfheoinn)),
+					new(null, 27.5f, new SceneEnd())
+				]);
+		}
 
 		/// <summary>
 		///     Paranoia (11176) "Sneak after Arias", night Tortage (4022): two Red Hand Sentries and their leader confront
@@ -704,6 +731,15 @@ namespace Faolan.Core.Progression
 
 	/// <summary>A <c>ScriptMessage</c> to the client script.</summary>
 	public sealed record SceneMessage(string Text) : SceneAction;
+
+	/// <summary>A client script group starts on the player (<c>StartScriptGroupOnClient</c>), by the id the timeline names.</summary>
+	public sealed record SceneStartGroup(uint ScriptGroupId) : SceneAction;
+
+	/// <summary>A named effect starts on an actor.</summary>
+	public sealed record SceneEffect(string Actor, string Effect) : SceneAction;
+
+	/// <summary>An actor's cast at the player, beginning or (<paramref name="Lands" />) landing.</summary>
+	public sealed record SceneCast(string Actor, uint ActionId, uint SpellId, ushort Centiseconds, uint Lead, bool Lands) : SceneAction;
 
 	/// <summary>The scene is over: its actors leave the player's view and go home.</summary>
 	public sealed record SceneEnd : SceneAction;

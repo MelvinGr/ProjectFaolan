@@ -188,7 +188,9 @@ namespace Faolan.GameServer.World
 			// anywhere near one of their trips. The action states the arrival, so a trip that has none cannot be
 			// announced; that is the changemap's "land at the map's default spawn" case, which retail's own action has
 			// no form for.
-			if (!destination.FromDialogueDirective && arrival is { } announced)
+			if (destination.DestinationMapId == UnchartedIslandCatalog.Map)
+				await _output.SendVoyageDeparture(client);
+			else if (!destination.FromDialogueDirective && arrival is { } announced)
 				await _output.SendTripDeparture(client, destination.DestinationMapId, announced, sameMap);
 
 			// arrival cannot be null here, because the same-map guard above returned, but the compiler cannot see that
