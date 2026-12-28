@@ -648,8 +648,8 @@ watcher's channels name a spot on the floor, not a target (`BehaviorAnimations.N
 
 **The mirages** (`YahChiengMirages`). After each Vanish the raid breaks a round of mirages, then one fewer, down to a pair,
 and the last pair brings him back. The first Vanish has one round of two, the fourth four rounds from five. A round ends when
-one mirage's shield is used up. Each spell on a mirage is stated with what the shield took of it.
-[V3: JadeCitadelInnerTests.ASpellAMirageAbsorbs_GoesOutAsRetailSentIt]
+one mirage's shield is used up. Each hit on a mirage is stated with what the shield took of it,
+a swing's in its result. [V3: JadeCitadelInnerTests.ASwingAMirageAbsorbs_StatesWhatItsShieldTook]
 
 What one kill does not settle:
 

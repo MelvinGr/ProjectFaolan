@@ -249,9 +249,37 @@ namespace Faolan.Tests
 			var mirage = WorldEntity.ForNpc(1, Citadel, Vector3.Zero, Quaternion.Identity, "Yah Chieng", EntityVitals.FromMax(1000, 0, 1000), JadeCitadelInnerKits.Mirage);
 			mirage.SelfBuff = new SelfBuff(4699228, 12000, 0) { Shields = true };
 
-			Assert.Equal(0u, CombatService.Taken(mirage, 300));
-			Assert.Equal(0u, CombatService.Taken(mirage, 200));
+			Assert.Equal(0u, CombatService.Taken(mirage, 300, out _));
+			Assert.Equal(0u, CombatService.Taken(mirage, 200, out _));
 			Assert.Equal(500, mirage.Absorbed);
+		}
+
+		// The captured results of a plain swing and a combo's finisher on a mirage: no damage, and what the shield took.
+		[Theory]
+		[InlineData(6830u, 0x21EC9u, false, "0000c35000021ec90000000006000000ca0000000000000001000000000000000100001aae00000000")]
+		[InlineData(21939u, 0x21EC8u, true, "0000c35000021ec80000000006000000ca00000007000000010000000000000001000055b300000000")]
+		public void ASwingAMirageAbsorbs_StatesWhatItsShieldTook(uint absorbed, uint mirage, bool finisher, string retail)
+		{
+			var request = Convert.FromHexString("0000002a642cd3d60000c350021663dd00030000000f00000004089bc80200000000");
+			var ack = BehaviorControlCenterCodec.Build(BehaviorAcks.HitResultAck(request, 1, 1, mirage, 0, SwingDirection.UpperRight, finisher: finisher, school: 1, absorbed: absorbed));
+			Assert.EndsWith(retail, Convert.ToHexStringLower(ack));
+
+			var cleaved = BehaviorControlCenterCodec.Build(BehaviorAcks.HitResultAck(request, 1, 1, 5, 100, SwingDirection.UpperRight, finisher: finisher, school: 1,
+				splash: [new BehaviorAcks.SplashHit(mirage, 0, absorbed)]));
+			Assert.EndsWith(retail, Convert.ToHexStringLower(cleaved));
+		}
+
+		[Fact]
+		public void OnlyAMiragesShield_IsStatedInTheAck()
+		{
+			var hidden = WorldEntity.ForNpc(1, 6421, default, Quaternion.Identity, "Mirage", EntityVitals.FromMax(1_120_743, 0, 0), JadeCitadelInnerKits.Mirage);
+			hidden.Kit = new CreatureKit(true, true, 0, []) { StatesAbsorbed = true, Untouchable = true };
+			Assert.Equal(0u, CombatService.Taken(hidden, 300, out var stated));
+			Assert.Equal(300u, stated);
+
+			hidden.Kit = new CreatureKit(true, true, 0, []) { Untouchable = true };
+			Assert.Equal(0u, CombatService.Taken(hidden, 300, out stated));
+			Assert.Equal(0u, stated);
 		}
 
 		[Fact]

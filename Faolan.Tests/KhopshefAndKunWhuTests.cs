@@ -343,11 +343,11 @@ namespace Faolan.Tests
 		public void AShieldedCreature_TakesNothing()
 		{
 			var boss = WorldEntity.ForNpc(1, Abyss, Vector3.Zero, Quaternion.Identity, "Kun Whu", EntityVitals.FromMax(1000, 0, 1000), KunWhuKits.KunWhuTemplate);
-			Assert.Equal(500u, CombatService.Taken(boss, 500));
+			Assert.Equal(500u, CombatService.Taken(boss, 500, out _));
 
 			boss.SelfBuff = new SelfBuff(4049004, 600000, 0) { Shields = true };
-			Assert.Equal(0u, CombatService.Taken(boss, 500));
-			Assert.Equal(500u, CombatService.Taken(null, 500));
+			Assert.Equal(0u, CombatService.Taken(boss, 500, out _));
+			Assert.Equal(500u, CombatService.Taken(null, 500, out _));
 		}
 
 		// Underworld Ruin on a player: each landing puts on the next stage, and the last stays the last.

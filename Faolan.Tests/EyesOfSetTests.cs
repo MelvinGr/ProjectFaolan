@@ -125,8 +125,8 @@ namespace Faolan.Tests
 			var protector = WorldEntity.ForNpc(1, Castle, Hall, Quaternion.Identity, "Protector of the Eye", EntityVitals.FromMax(15982, 0, 0), EyesOfSet.Protector);
 			protector.Kit = CreatureKits.For(EyesOfSet.Protector);
 
-			Assert.Equal(1u, CombatService.Taken(protector, 5000));
-			Assert.Equal(0u, CombatService.Taken(protector, 0));
+			Assert.Equal(1u, CombatService.Taken(protector, 5000, out _));
+			Assert.Equal(0u, CombatService.Taken(protector, 0, out _));
 		}
 
 		public void Dispose()

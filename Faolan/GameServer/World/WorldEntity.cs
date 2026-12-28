@@ -717,6 +717,9 @@ namespace Faolan.GameServer.World
 		/// <summary>The damage dealt to it from behind its shield, all of which the shield took.</summary>
 		public long Absorbed { get; set; }
 
+		/// <summary>The spells its shield took that were stated (<see cref="CreatureKit.StatesAbsorbed" />), a hundredth of a point of health each.</summary>
+		public uint AbsorbedSpells { get; set; }
+
 		/// <summary>
 		///     This player is in the part of the room a boss's fight sends them down to (<see cref="KunWhuSacrifice" />): on
 		///     the boss's list, but out of its reach until they are back.
@@ -1346,6 +1349,7 @@ namespace Faolan.GameServer.World
 			SelfBuff = null;
 			BuffPulses = null;
 			Absorbed = 0;
+			AbsorbedSpells = 0;
 			_corpseAge = 0;
 			_corpseStage = CorpseStage.None;
 			InCombat = false; // combat ends on death; a respawn re-engages from a clean (sheathed) state

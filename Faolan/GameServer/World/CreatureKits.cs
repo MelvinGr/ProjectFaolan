@@ -328,7 +328,7 @@ namespace Faolan.GameServer.World
 		/// <summary>Nothing hurts it: it stands as behind a shield of its own (<see cref="WorldEntity.Shielded" />) with no buff to say so.</summary>
 		public bool Untouchable { get; init; }
 
-		/// <summary>Each spell its shield takes is stated with what the shield took of it. No other shielded creature states anything.</summary>
+		/// <summary>Each hit its shield takes is stated with what the shield took of it. No other shielded creature states anything.</summary>
 		public bool StatesAbsorbed { get; init; }
 
 		/// <summary>The most any one hit takes from it, in display units, however hard it is struck; null for every other creature.</summary>
