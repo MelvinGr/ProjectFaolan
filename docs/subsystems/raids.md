@@ -687,12 +687,17 @@ beam while its Eye stands calls the Protector of the Eye (14757), who comes afte
   again. [V3: EyesOfSetTests.HisRecords_GoOutAsRetailSentThem]
 - An Eye is out of reach of a swing. One shot or one spell breaks it, and it stands again 15 minutes later.
 
+**The fire traps** (`FireTraps`). Six jets burn across a hall with a pair of pressure plates at each end. Both plates of one end
+held down put the fire out; one alone does nothing. It lights again as someone steps off and leaves neither end held, though not
+during a fight in the hall. A group crosses in halves. [V3: FireTrapsTests.OnePlate_LeavesTheFire_AndBothOfAnEndPutItOut]
+
 What the captures do not settle:
 
 - **the beams' edges** [V0: the edges of the Eyes of Set's beams], and when the Protector leaves once no one is left to fight:
   here after 30 s;
 
 - **Remuses' death** [V0: what follows Remuses' death]: he was never killed; the caged mantises stay caged here;
+- **what the fire takes** [V0: what the Black Castle's fire traps do]: 5% of the maximum health a second here;
 - **the reach** of the areas [V0: the reaches in the Black Castle];
 - **the damage** is what players seven to nine levels above the creatures took.
 

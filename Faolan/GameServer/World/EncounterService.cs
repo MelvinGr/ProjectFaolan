@@ -64,6 +64,7 @@ namespace Faolan.GameServer.World
 		private readonly YahChiengMirages _mirages;
 		private readonly RemusesMantises _mantises;
 		private readonly EyesOfSet _eyes;
+		private readonly FireTraps _fireTraps;
 
 		internal ConarchNight Night { get; }
 
@@ -82,6 +83,7 @@ namespace Faolan.GameServer.World
 			await _mirages.Tick(zone, deltaSeconds);
 			await _mantises.Tick(zone, deltaSeconds);
 			await _eyes.Tick(zone, deltaSeconds);
+			await _fireTraps.Tick(zone, deltaSeconds);
 			await Night.Tick(zone, deltaSeconds);
 			await Pirates.Tick(zone, deltaSeconds);
 			await EndEffects(zone, deltaSeconds);
@@ -104,6 +106,7 @@ namespace Faolan.GameServer.World
 			_mirages = new YahChiengMirages(this);
 			_mantises = new RemusesMantises(this);
 			_eyes = new EyesOfSet(this);
+			_fireTraps = new FireTraps(logger);
 			Night = new ConarchNight(this);
 			Pirates = new PirateAmbush(this);
 		}

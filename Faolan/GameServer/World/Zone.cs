@@ -128,6 +128,9 @@ namespace Faolan.GameServer.World
 		/// <summary>The Protectors the Eyes of Set have called and those they drain (<see cref="EyesOfSet" />).</summary>
 		public EyeRun Eyes { get; } = new();
 
+		/// <summary>The fire in the Black Castle's trapped hall and the plates held down, or null before the first tick (<see cref="FireTraps" />).</summary>
+		public FireRun? Fire { get; set; }
+
 		/// <summary>The night in Conarch Village here, or null before its player is in (<see cref="ConarchNight" />).</summary>
 		public NightRun? Night { get; set; }
 
