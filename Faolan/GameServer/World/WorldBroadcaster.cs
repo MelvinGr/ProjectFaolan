@@ -1225,6 +1225,9 @@ namespace Faolan.GameServer.World
 				body = NpcSpawnBuilder.WithPosture(body, subject.Presentation.Seated);
 			if (subject.SelfBuff?.InSpawn(subject.Handle, subject.Level, nowMs) is { } buff)
 				body = NpcSpawnBuilder.WithBuff(body, buff);
+			// An archer met mid-fight is described with what it holds, not with the bow it spawned with.
+			if (subject is { SidearmDrawn: true, Sidearm: { } sidearm })
+				body = NpcSpawnBuilder.WithWeapons(body, sidearm.Drawn());
 			return body;
 		}
 

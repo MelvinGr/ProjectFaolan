@@ -300,6 +300,9 @@ namespace Faolan.GameServer.World
 		/// </param>
 		Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing);
 
+		/// <summary>One record of an archer changing weapon, to the player it fights and everyone else who sees it.</summary>
+		Task SendNpcWeaponChange(INetworkClient client, uint npcHandle, byte[] record);
+
 		/// <summary>Send a caster NPC's spell cast at the player: the ApplySpell from the NPC handle.</summary>
 		/// <remarks>
 		///     The damage or effect is the captured payload; the visual and the health move ride the caller's

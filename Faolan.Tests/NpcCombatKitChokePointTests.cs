@@ -48,9 +48,9 @@ namespace Faolan.Tests
 				if (!text.Contains("WorldEntity.ForNpc(", System.StringComparison.Ordinal))
 					continue;
 
-				// All four, because they fail independently: wiring the two weapon-reach ones into a path and leaving
+				// All of them, because they fail independently: wiring the two weapon-reach ones into a path and leaving
 				// the two combo ones behind is exactly the half-fix this gate exists to catch.
-				var missing = new[] { "RangedAttacker", "AttackRange", "MeleeComboId", "ClassComboIds" }
+				var missing = new[] { "RangedAttacker", "AttackRange", "MeleeComboId", "ClassComboIds", "Sidearm" }
 					.Where(p => !text.Contains($".{p} =", System.StringComparison.Ordinal))
 					.ToList();
 				// Off what its body wields rather than what it wears: a Rock Adder wears an axe it cannot swing.

@@ -261,46 +261,46 @@ namespace Faolan.Importer.Cli
 				return MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 			}
 
-			// Where a move task PUTS the entity: the last waypoint of the deepest node that has any, else the record
-			// header's own point. The header is the segment's from (that is what `BroadcastNpcMove` writes), so taking
-			// it when a path exists would track the mob one step behind its own walk.
-			static bool TryTaskDestination(MoveTaskIIR task, out Vector3 to)
-			{
-				to = default;
-				var node = task.Task;
-				var waypoints = Deepest(node);
-				if (waypoints is { Count: >= 3 })
-				{
-					to = new Vector3(
-						BitConverter.UInt32BitsToSingle(waypoints[^3]),
-						BitConverter.UInt32BitsToSingle(waypoints[^2]),
-						BitConverter.UInt32BitsToSingle(waypoints[^1]));
-					return true;
-				}
-
-				to = new Vector3(
-					BitConverter.UInt32BitsToSingle(task.FromX),
-					BitConverter.UInt32BitsToSingle(task.FromY),
-					BitConverter.UInt32BitsToSingle(task.FromZ));
-				return true;
-			}
-
-			static List<uint>? Deepest(MoveTaskNode node)
-			{
-				foreach (var child in node.Children)
-				{
-					var found = Deepest(child);
-					if (found is { Count: >= 3 })
-						return found;
-				}
-
-				return node.Waypoints.Count >= 3 ? node.Waypoints : null;
-			}
-
 			static float Pick(List<float> sorted, double q)
 			{
 				return sorted[Math.Clamp((int)(sorted.Count * q), 0, sorted.Count - 1)];
 			}
+		}
+
+		// Where a move task PUTS the entity: the last waypoint of the deepest node that has any, else the record
+		// header's own point. The header is the segment's from (that is what `BroadcastNpcMove` writes), so taking
+		// it when a path exists would track the mob one step behind its own walk.
+		private static bool TryTaskDestination(MoveTaskIIR task, out Vector3 to)
+		{
+			to = default;
+			var node = task.Task;
+			var waypoints = Deepest(node);
+			if (waypoints is { Count: >= 3 })
+			{
+				to = new Vector3(
+					BitConverter.UInt32BitsToSingle(waypoints[^3]),
+					BitConverter.UInt32BitsToSingle(waypoints[^2]),
+					BitConverter.UInt32BitsToSingle(waypoints[^1]));
+				return true;
+			}
+
+			to = new Vector3(
+				BitConverter.UInt32BitsToSingle(task.FromX),
+				BitConverter.UInt32BitsToSingle(task.FromY),
+				BitConverter.UInt32BitsToSingle(task.FromZ));
+			return true;
+		}
+
+		private static List<uint>? Deepest(MoveTaskNode node)
+		{
+			foreach (var child in node.Children)
+			{
+				var found = Deepest(child);
+				if (found is { Count: >= 3 })
+					return found;
+			}
+
+			return node.Waypoints.Count >= 3 ? node.Waypoints : null;
 		}
 	}
 }

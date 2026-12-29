@@ -96,12 +96,15 @@ namespace Faolan.GameServer.World
 			if (vitals.IsDead)
 				return;
 
+			await TakeWeaponFor(npc, target, record => _output.SendNpcWeaponChange(client!, npc.Handle, record));
+			var shoots = npc.RangedAttacker && !npc.SidearmDrawn;
+
 			// The NPC's swing is physical, so the player's worn-gear armour rating mitigates it. Level and Strength are
 			// part of the client's own curve - it normalises armour against a per-level target and adds Strength at
 			// 0.1 per point above 10 - so both are passed rather than mitigating on the raw rating alone. The curve
 			// wants the attribute at the x10 wire scale, its (attribute - 10) / 10 term converting back to display
 			// units, hence AttributeWireScore rather than the display score.
-			var swing = Math.Max(1, (int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level, npc.RangedAttacker) * (npc.Kit?.SwingPercent ?? 100) / 100);
+			var swing = Math.Max(1, (int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level, npc.RangedAttacker, npc.SidearmDrawn) * (npc.Kit?.SwingPercent ?? 100) / 100);
 			var damage = CombatResolver.ApplyPhysicalMitigation(swing, target.ArmorRating, character.Level,
 				target.AttributeWireScore(CharacterStatId.Strength));
 			// The player's shield rose applies in PvE. The direction is the zone the mob swings from - the same five
@@ -134,7 +137,13 @@ namespace Faolan.GameServer.World
 				: 0;
 
 			uint comboId;
-			if (npc.RangedAttacker)
+			if (npc.SidearmDrawn)
+			{
+				comboId = npc.Sidearm!.ComboId != 0 && Random.Shared.NextDouble() < NpcWeapon.MeleeComboShare
+					? npc.Sidearm.ComboId
+					: 0;
+			}
+			else if (npc.RangedAttacker)
 			{
 				comboId = classCombo != 0 && Random.Shared.NextDouble() < NpcWeapon.RangedComboShare
 					? classCombo
@@ -149,7 +158,7 @@ namespace Faolan.GameServer.World
 					comboId = classCombo;
 			}
 
-			await _output.SendNpcAttackAnimation(client!, npc.Handle, (uint)damage, ++npc.AttackSwingCounter, direction, comboId, npc.RangedAttacker ? NpcSwing.Ranged : npc.Swing);
+			await _output.SendNpcAttackAnimation(client!, npc.Handle, (uint)damage, ++npc.AttackSwingCounter, direction, comboId, SwingInHand(npc));
 
 			if (target.GodMode) // the NPC swings and aggros normally, but the hit deals no damage
 				return;
@@ -160,7 +169,7 @@ namespace Faolan.GameServer.World
 			// an absolute health nor a health StatDamageIIR goes with it: either would count the hit twice. Retail's health
 			// StatDamageIIR near a swing is another hit, with other damage (1,782 of 1,783 in the captures of characters
 			// below level 80). Only a killing hit is pushed.
-			vitals.ApplySwingHit(damage, DateTimeOffset.UtcNow, npc.RangedAttacker ? ShotHitFrame : SwingHitFrame);
+			vitals.ApplySwingHit(damage, DateTimeOffset.UtcNow, shoots ? ShotHitFrame : SwingHitFrame);
 			await _output.SendDamageNumber(client!, target.Handle, npc.Handle, (uint)damage); // the floating hit number
 			if (vitals.IsDead)
 				await _output.PushVitals(client!, vitals);
@@ -169,6 +178,41 @@ namespace Faolan.GameServer.World
 
 			if (vitals.IsDead)
 				_logger.LogInformation("Combat: {Player} was killed by {NpcTemplate}.", character.Name, npc.Name);
+		}
+
+		private static NpcSwing SwingInHand(WorldEntity npc)
+		{
+			return npc.SidearmDrawn
+				? npc.Sidearm!.Swing
+				: npc.RangedAttacker
+					? NpcSwing.Ranged
+					: npc.Swing;
+		}
+
+		/// <summary>
+		///     Has an archer take the weapon its next attack needs: its sidearm (or its fists) on a target within melee reach,
+		///     its bow on one beyond it. The change is sent right before the attack.
+		/// </summary>
+		/// <remarks>
+		///     Retail decides it at the attack, not as the target steps in or out: the change and the attack go out in the
+		///     same instant, and it costs no extra time. Reach is the melee mobs' own in both directions, with no margin, and
+		///     the archer stands where it is. [V2: 20,779 bow-carrier spawns over 324 captures; <c>--report npc-weapon-swap</c>]
+		///     <para>
+		///         Its damage keeps the archer's scale, less <see cref="CombatResolver.SidearmDamagePercent" />: it does not hit
+		///         like a melee mob of its level.
+		///     </para>
+		/// </remarks>
+		private static async Task TakeWeaponFor(WorldEntity npc, WorldEntity target, Func<byte[], Task> send)
+		{
+			if (npc.Sidearm == null)
+				return;
+
+			var dx = target.Position.X - npc.Position.X;
+			var dz = target.Position.Z - npc.Position.Z;
+			var inReach = dx * dx + dz * dz <= WorldState.NpcMeleeRange * WorldState.NpcMeleeRange
+			              && MathF.Abs(target.Position.Y - npc.Position.Y) <= WorldState.NpcMeleeVerticalReach;
+			foreach (var record in NpcSidearm.Change(npc, inReach))
+				await send(record);
 		}
 
 		// The effect a landed swing leaves, then its immunity, unless the player still carries that.
@@ -204,12 +248,13 @@ namespace Faolan.GameServer.World
 			if (npc.BeingExecuted || npc.IsDead || pet.Vitals is not { IsDead: false } vitals)
 				return;
 
-			var damage = CombatResolver.ResolveNpcAttackDamage(npc.Level, PetLevel(pet, nearby), npc.RangedAttacker);
+			await TakeWeaponFor(npc, pet, record => SendToViewers(npc, nearby, record));
+			var damage = CombatResolver.ResolveNpcAttackDamage(npc.Level, PetLevel(pet, nearby), npc.RangedAttacker, npc.SidearmDrawn);
 			var direction = CombatShieldRose.RollSwingDirection(Random.Shared);
 			var counter = ++npc.AttackSwingCounter;
 			foreach (var viewer in nearby)
 				if (viewer.Client is { } client && viewer.Knowledge.Known.Contains(npc.Handle))
-					await _output.SendPetAttackAnimation(client, npc.Handle, pet.Handle, damage, counter, direction, npc.RangedAttacker ? NpcSwing.Ranged : npc.Swing);
+					await _output.SendPetAttackAnimation(client, npc.Handle, pet.Handle, damage, counter, direction, SwingInHand(npc));
 
 			pet.LastCombatAt = DateTimeOffset.UtcNow;
 			vitals.ApplyHealthDelta(-(int)damage);

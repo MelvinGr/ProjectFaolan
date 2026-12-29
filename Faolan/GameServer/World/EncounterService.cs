@@ -283,6 +283,7 @@ namespace Faolan.GameServer.World
 			entity.DeathActivationTime = type.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(wielded, WorldState.NpcMeleeRange);
 			entity.MeleeComboId = await _combos.NpcMeleeComboId(wielded);
+			entity.Sidearm = NpcSidearm.PickOne(await _combos.NpcSidearms(type.TemplateId, wielded));
 			entity.ClassComboIds = await _combos.NpcClassComboIds(wielded, entity.Level, type.StatCore?.ComboClass);
 		}
 

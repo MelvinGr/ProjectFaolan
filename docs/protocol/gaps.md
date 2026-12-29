@@ -825,3 +825,15 @@ course is unknown. The server's does nothing.
 player pulls the Zodiac how near the boss must stand to a
 ballista's spot and how far from its spawn a boss follows are not stated by any record. The server's
 values lie between the nearest captured miss and the furthest captured hit where the capture holds both.
+
+## An archer's weapons
+
+[V0: what an archer holds after its fight] An archer that struck with its sidearm is seen after the fight twice in the
+captures: one takes its bow back 5.2 s after its last blow, the other still holds the sidearm 24 s after. This server
+leaves it in hand until the next shot ([combat.md](../subsystems/combat.md)).
+
+[V0: what an archer never captured at melee range fights with there] Most archer types were never captured with a target
+in reach. This server has them keep shooting. Of the types that were, most drew a weapon and nine punched.
+
+[V0: when the Khitai soldiers change weapon] Soldier, Pikeman, Warfist, Instructor and Sergeant often change between bow
+and sidearm with no attack in the 3 s after. This server changes them at the attack, as it does every archer.

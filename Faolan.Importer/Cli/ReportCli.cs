@@ -809,6 +809,8 @@ namespace Faolan.Importer.Cli
 				RangedStandoff(ctx.Captures);
 				return 0;
 			}),
+			new("npc-weapon-swap", "What archers do at melee range: every captured weapon change rebuilt byte-exact by our codec, how far the targets of their blows and shots were, and the sidearms each type drew (the NpcSidearmCatalog table).", Needs.None,
+				ctx => NpcWeaponSwap(ctx.CapturesDir)),
 			new("spawn-coverage", "Which stored spawns on a map (--report-arg <mapId>) the captures confirm, contradict or never saw.", Needs.Captures, async ctx =>
 			{
 				SpawnCoverage(ctx.Captures, ctx.Arg);

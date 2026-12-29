@@ -547,6 +547,21 @@ namespace Faolan.GameServer.World
 		// (NpcWeapon.Swing). Stamped beside RangedAttacker from the same equipment rows.
 		public NpcSwing Swing { get; set; } = NpcSwing.ArmedFallback;
 
+		/// <summary>
+		///     What this archer fights with at melee range, or null for an NPC that never changes weapon. Stamped beside
+		///     <see cref="RangedAttacker" />, which stays set while the sidearm is out: it is still an archer.
+		/// </summary>
+		public NpcSidearm? Sidearm { get; set; }
+
+		/// <summary>True while the archer has its bow away and <see cref="Sidearm" /> in hand.</summary>
+		public bool SidearmDrawn { get; set; }
+
+		/// <summary>
+		///     The bag cell (1 or 2) an archer's next off-hand weapon comes out of. Retail alternates the two as the off hand
+		///     and the quiver change places.
+		/// </summary>
+		public uint OffHandBagCell { get; set; } = 1;
+
 		// How far this creature attacks from, in world units - its main-hand weapon's `Attack Range`
 		// (NpcWeapon.AttackRange), defaulting to the melee constant. Stamped beside RangedAttacker, from the same
 		// equipment rows, and read by the chase: a bow carrier stops here instead of walking into contact range.
@@ -1480,6 +1495,8 @@ namespace Faolan.GameServer.World
 			Rotation = Route.SpawnRotation;
 			HomeStepDue = false; // the respawn puts it there
 			MoveFrom = Route.SpawnPosition;
+			SidearmDrawn = false; // it is described anew, holding its bow
+			OffHandBagCell = 1;
 			ResetMoveStream(); // a fresh NPC starts stationary
 			// Drop any unlooted corpse-bag contents - the entity is a live NPC again, not a bag.
 			CashTin = 0;

@@ -37,6 +37,11 @@ namespace Faolan.GameServer.Combat
 		public static readonly NpcSwing Dagger = new(BehaviorId.CombatMelee, [49732, 49730, 49728, 49733, 49731]);
 		public static readonly NpcSwing DualOneHand = new(BehaviorId.CombatMelee, [43809, 43807, 43805, 43810, 43808]);
 		public static readonly NpcSwing Polearm = new(BehaviorId.CombatMelee, [41813, 41815, 41814, 41811, 41812]);
+		// The one-handed families, read off archers fighting with the sidearm they drew: 984, 913 and 313 plain swings with
+		// an edged weapon, a blunt one and a single dagger, each id a single direction with no exceptions.
+		public static readonly NpcSwing OneHandEdge = new(BehaviorId.CombatMelee, [41837, 41836, 41838, 41821, 41840]);
+		public static readonly NpcSwing OneHandBlunt = new(BehaviorId.CombatMelee, [41775, 41774, 41776, 41773, 41778]);
+		public static readonly NpcSwing SingleDagger = new(BehaviorId.CombatMelee, [41743, 41739, 41740, 41735, 41742]);
 		// The three unarmed families are read off every captured CombatUnarmed swing against its result's direction code
 		// (--report npc-swing-actions), each id a single direction with no exceptions.
 		public static readonly NpcSwing UnarmedHumanoid = new(BehaviorId.CombatUnarmed, [41919, 41917, 41920, 41922, 41921]);

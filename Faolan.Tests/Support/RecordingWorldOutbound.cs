@@ -333,8 +333,18 @@ namespace Faolan.Tests.Support
 			return Task.CompletedTask;
 		}
 
+		public List<NpcSwing> Swings { get; } = [];
+		public List<byte[]> WeaponChanges { get; } = [];
+
 		public Task SendNpcAttackAnimation(INetworkClient client, uint npcHandle, uint damage, uint swingCounter, SwingDirection direction, uint comboId, NpcSwing swing)
 		{
+			Swings.Add(swing);
+			return Task.CompletedTask;
+		}
+
+		public Task SendNpcWeaponChange(INetworkClient client, uint npcHandle, byte[] record)
+		{
+			WeaponChanges.Add(record);
 			return Task.CompletedTask;
 		}
 

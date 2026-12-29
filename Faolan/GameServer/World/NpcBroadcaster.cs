@@ -1033,6 +1033,7 @@ namespace Faolan.GameServer.World
 			entity.DeathActivationTime = npc.NpcTemplate.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(wielded, WorldState.NpcMeleeRange);
 			entity.MeleeComboId = await _combos.NpcMeleeComboId(wielded);
+			entity.Sidearm = NpcSidearm.PickOne(await _combos.NpcSidearms(npc.NpcTemplateId, wielded));
 			entity.ClassComboIds = await _combos.NpcClassComboIds(wielded, entity.Level, npc.NpcTemplate.StatCore?.ComboClass);
 			entity.Disposition = npc.NpcTemplate.StatCore?.Disposition ?? WorldEntity.DispositionFriendly;
 			entity.Hostile = killable && entity.Disposition == WorldEntity.DispositionHostile;
@@ -1097,6 +1098,7 @@ namespace Faolan.GameServer.World
 			entity.DeathActivationTime = npcType.DeathActivationTime;
 			entity.AttackRange = NpcWeapon.AttackRange(wielded, WorldState.NpcMeleeRange);
 			entity.MeleeComboId = await _combos.NpcMeleeComboId(wielded);
+			entity.Sidearm = NpcSidearm.PickOne(await _combos.NpcSidearms(npcType.TemplateId, wielded));
 			entity.ClassComboIds = await _combos.NpcClassComboIds(wielded, level, npcType.StatCore?.ComboClass);
 			// The pet belongs to the summoner's map instance rather than the default one. Without this the pet's zone
 			// lookup resolves a different zone and token from the player's, so the send re-stamps the wrong playfield
