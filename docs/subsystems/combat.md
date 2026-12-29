@@ -1348,9 +1348,9 @@ apart).
 The geometry is **measured, not designed** — `--report melee-crowd`, 25,638 NPC-NPC pairs across 75 captures (the data
 repo's captures at commit `55aeefa`; the fan-out below is measured on a larger set). The method is worth reusing:
 
-- It does not go through attack records. Its sibling `ranged-standoff` established that a mob's `Combat:*`
-  BCC carries an empty target list, so "who is attacking whom" is not recoverable that way. It does not need to
-  be — the question is about positions, and those are streamed.
+- It does not go through attack records. The question is about positions, and those are streamed. (A mob's `Combat:*`
+  record has an empty target list in its tail, but its args name the target in field 10; `npc-weapon-swap` measures
+  attack distances from that.)
 - **`CharDCMove` is the player's movement and only the player's** — measured, not assumed: 30,769 records over
   the corpus, not one naming an NPC handle. An NPC moves by `MoveTask`, so a report that tracks NPC positions
   from `CharDCMove` is silently reading each mob's *spawn* position — where it stood when it streamed in, not
@@ -2764,9 +2764,13 @@ shield, and all 65 of its captured swings are the creature body's (`NpcWeapon.Wi
 | nothing, creature body (Crocodile, Scorpion, Spotted Snake, Flesheater, Mutilator) | 0x11 | 195858 | 195856 | 195857 | 195861 | 195860 |
 | nothing, quadruped body (Jungle Ape, Panther) | 0x11 | 215362 | 215363 | 215359 | 215360 | 215358 |
 | bow, shooting | 0x10 | 77815 | 77814 | 77817 | 77813 | 77816 |
+| an archer's 1h edge, alone or with a shield | 0x0F | 41837 | 41836 | 41838 | 41821 | 41840 |
+| an archer's 1h blunt, alone or with a shield | 0x0F | 41775 | 41774 | 41776 | 41773 | 41778 |
+| an archer's single dagger | 0x0F | 41743 | 41739 | 41740 | 41735 | 41742 |
 
-`NpcWeapon.Swing` picks the row and `NpcSwing` holds it. A one-hander with a shield or alone is not tied to a single
-family by the corpus and keeps the two-handed blunt one.
+`NpcWeapon.Swing` picks the row and `NpcSwing` holds it. The last three rows are
+used for a drawn sidearm only (`NpcSidearm.SwingOf`): a mob that carries a one-hander as its own weapon, with a shield or
+alone, still swings the two-handed blunt family.
 Measured on the 1-10 barbarian capture, every plain NPC swing's action id against its hit-result direction, and for
 the unarmed rows over the whole corpus (`--report npc-swing-actions`, every id a single direction); the tables are
 pinned by `NpcSwingTests`.
@@ -2777,6 +2781,48 @@ quadruped. It partitions the death animation exactly over every template with a 
 (`NpcBodies.DeathBehaviorId`): a Pict Panther no capture saw die still plays the cat death. A type with no stat core
 falls back on its morph table (morphs: humanoid, none: creature). Every spawn path stamps both - placed, ambient,
 encounter, GM-summoned and the necromancer's pets.
+
+### An archer changes weapon at melee range
+
+An archer strikes a target within melee reach and shoots one beyond it. It changes weapon to do so, right before the
+attack that needs it, and stands where it is throughout. `NpcCombatService` decides it at each attack with the melee
+mobs' own reach (`WorldState.NpcMeleeRange` flat, `NpcMeleeVerticalReach` in height) in both directions.
+
+`--report npc-weapon-swap` measures it over the corpus. Of the ordinary archers, Bat Pict Hunter lands 291 of 293 blows
+within 3u and none of its 353 shots, and Panther Pict Hunter 296 of 299 and none of 306. The change takes no time of its
+own: a shot then a blow are a median 1.7 s apart, as two shots are.
+
+The change is a `Combat:Equip` record (behaviour 0x09) per hand on the creature's handle, seq 0x0004, flags 8, numbered
+by the counter its swings use:
+
+| action | tail (88 bytes) |
+|---|---|
+| 41843 draw | `[bag cell][equip slot][item][item][0][item level][hash][key][key][null identity x2][0,0,0]` |
+| 41842 put away | `[equip slot][bag cell][20 zero bytes][null identity x6][0,0,0]` |
+
+| fights with | to melee | back to the bow |
+|---|---|---|
+| fists | put away 6->0, 8->1 | draw 0->6 bow, 1->8 quiver |
+| one weapon | draw 0->6 | draw 0->6 bow, 1->8 quiver |
+| weapon and off hand | draw 0->6, 1->8 | put away 8->2, draw 0->6 bow, 1->8 quiver |
+
+With an off hand, bag cells 1 and 2 swap roles after each round trip.
+[V3: NpcSidearmTests.TheRecords_MatchCapture] The report rebuilds all 12,715 captured records whose item the database
+holds.
+
+A spawn body states only the bow, so which sidearm a type draws is known only from its captured draws
+(`NpcSidearmCatalog`). A creature keeps one for life. A type captured punching has none, as Bat Pict Archer, and
+a type never captured at melee range punches too. [V0: what an archer never captured at melee range fights with there]
+Five types shoot at any distance and never strike: Bannerman, Hell Walker Stinger, two Hell Walker Raiders and Skeletal
+Archer. A type whose every sidearm is missing from the item table keeps to its bow.
+
+A blow carries the weapon's generic combo at the melee rate, except a polearm's, which never carried one in 2,202. A blow
+deals 73% of the archer's shot (`CombatResolver.SidearmDamagePercent`): the median of 29 types, from plain blows and
+shots of one type on one target in one capture.
+
+A player who first sees an archer mid-fight is sent the draw right after its spawn, where retail's spawn body states what
+is in hand. An archer whose fight ends keeps what it holds until its next attack.
+[V0: what an archer holds after its fight]
 
 ### A mob swings on arrival
 

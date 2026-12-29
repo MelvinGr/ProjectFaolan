@@ -52,6 +52,7 @@ namespace Faolan.GameServer.Combat
 		{
 			_catalog ??= await LoadCatalog();
 			_scaling ??= await LoadScaling();
+			_sidearmItems ??= await LoadSidearmItems();
 		}
 
 		/// <summary>
@@ -74,6 +75,7 @@ namespace Faolan.GameServer.Combat
 		// `Slave_1_AOE_2hb_Sweep_2` is a captured case, and it is not in his ClassCombo set.
 		private Dictionary<uint, ComboEntry>? _catalog;
 		private Dictionary<(ConanClass, uint), ClassComboScaling>? _scaling;
+		private Dictionary<uint, Item>? _sidearmItems;
 
 		public ComboService(ICatalogRepository database, ILogger logger)
 		{
@@ -197,6 +199,39 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
+		///     The sidearms an NPC of this type may carry, of which one spawn carries one
+		///     (<see cref="NpcSidearm.PickOne" />). Empty for anything that never changes weapon.
+		/// </summary>
+		public async Task<NpcSidearm[]> NpcSidearms(uint npcTemplateId, IEnumerable<INpcEquipment>? equipment)
+		{
+			if (!NpcWeapon.IsRanged(equipment) || NpcSidearmCatalog.NeverSwaps(npcTemplateId))
+				return [];
+
+			var bow = equipment!.First(row => row.Pos == NpcWeapon.MainHandPos);
+			var offHand = equipment!.FirstOrDefault(row => row.Pos == NpcWeapon.OffHandPos);
+			var items = _sidearmItems ??= await LoadSidearmItems();
+			var loadouts = NpcSidearmCatalog.LoadoutsOf(npcTemplateId);
+			var sidearms = new List<NpcSidearm>();
+			foreach (var (mainId, offId, seen) in loadouts)
+			{
+				// A weapon the item table does not hold cannot be described to a client.
+				if (!items.TryGetValue(mainId, out var main))
+					continue;
+
+				var off = offId == 0 ? null : items.GetValueOrDefault(offId);
+				var kit = NpcSidearm.InHand(main, off);
+				// No captured swing of an archer's polearm carries a combo, out of 2,202.
+				var combo = main.SearchCategory == NpcWeapon.Polearm ? 0 : await NpcMeleeComboId(kit);
+				sidearms.Add(new NpcSidearm(bow, offHand, main, off, NpcSidearm.SwingOf(main, off), combo, seen));
+			}
+
+			// An archer whose sidearms are all unknown items keeps to its bow; one never captured with a sidearm punches.
+			return loadouts.Count > 0
+				? sidearms.ToArray()
+				: [new NpcSidearm(bow, offHand, null, null, NpcSwing.UnarmedHumanoid, 0)];
+		}
+
+		/// <summary>
 		///     The class-family rows this NPC may swing beside its generic one, level-gated.
 		/// </summary>
 		/// <remarks>
@@ -316,6 +351,15 @@ namespace Faolan.GameServer.Combat
 			// combos and the 160 blank rows the monster and mounted specials. Treat the swing as its own finisher so
 			// the effect still lands, which is what the single-step NPC combos in the corpus do.
 			return entry.StepCount > 0 ? entry.StepCount : step + 1;
+		}
+
+		private async Task<Dictionary<uint, Item>> LoadSidearmItems()
+		{
+			var items = await _database.GetItems(NpcSidearmCatalog.AllItems);
+			foreach (var item in items.Where(item => item.SearchCategory == 0))
+				item.SearchCategory = NpcSidearmCatalog.ClassOf(item.Id);
+
+			return items.ToDictionary(item => item.Id);
 		}
 
 		private async Task<Dictionary<uint, ComboEntry>> LoadCatalog()

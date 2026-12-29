@@ -242,6 +242,53 @@ namespace Faolan.Core.Network.Codecs.Combat
 				Encoding.Latin1.GetString(tag), transform, 0, 1, 1);
 		}
 
+		// What a creature's own weapon change is stated with, where a player's inventory move is 42010/42011: 1,881 put-away
+		// and 2,000-odd draw records over the corpus, all on Combat:Equip in slot 4 with flags 8.
+		private const uint NpcPutAwayAction = 41842;
+		private const uint NpcDrawAction = 41843;
+		private const uint NpcWeaponChangeFlags = 8;
+
+		/// <summary>
+		///     A creature putting the item in equip slot <paramref name="fromSlot" /> away into bag cell
+		///     <paramref name="toBagCell" />: how an archer lets go of its bow at melee range.
+		/// </summary>
+		/// <remarks>
+		///     <paramref name="counter" /> is the creature's own action counter, the one its swings carry. The trailing triple
+		///     is zero, where a player's unequip (<see cref="ServerUnequip" />) carries ones.
+		/// </remarks>
+		public static BehaviorControlCenterIIR NpcPutAway(uint handle, uint counter, uint fromSlot, uint toBagCell)
+		{
+			using var tail = new FaolanStream();
+			tail.WriteUInt32(fromSlot).WriteUInt32(toBagCell).WriteArray(new byte[20]);
+			for (var i = 0; i < 6; i++)
+				tail.WriteArray(NullIdentity.Bytes);
+
+			tail.WriteArray(new byte[12]);
+			return NpcWeaponChange(handle, counter, NpcPutAwayAction, tail.ToArray());
+		}
+
+		/// <summary>
+		///     A creature taking an item out of bag cell <paramref name="fromBagCell" /> into equip slot
+		///     <paramref name="toSlot" />, which replaces what the slot held.
+		/// </summary>
+		/// <param name="level">The item's level: 1 on every captured bow and 5 on every other weapon and quiver.</param>
+		public static BehaviorControlCenterIIR NpcDraw(uint handle, uint counter, uint fromBagCell, uint toSlot, uint templateId, uint level, uint wireHash, ProtoDecryptionKey key)
+		{
+			using var tail = new FaolanStream();
+			tail.WriteUInt32(fromBagCell).WriteUInt32(toSlot).WriteUInt32(templateId).WriteUInt32(templateId).WriteUInt32(0).WriteUInt32(level).WriteUInt32(wireHash);
+			for (var i = 0; i < 2; i++)
+				tail.WriteUInt32(key.Key1).WriteUInt32(key.Key2).WriteUInt32(key.Key3).WriteUInt32(key.Key4);
+
+			tail.WriteArray(NullIdentity.Bytes).WriteArray(NullIdentity.Bytes).WriteArray(new byte[12]);
+			return NpcWeaponChange(handle, counter, NpcDrawAction, tail.ToArray());
+		}
+
+		private static BehaviorControlCenterIIR NpcWeaponChange(uint handle, uint counter, uint action, byte[] tail)
+		{
+			var message = new CommandMessage { BccActionId = action, CommandqueueServerId = counter, Flags = NpcWeaponChangeFlags, ExecutionStatus = 0 };
+			return new BehaviorControlCenterIIR(handle, SeqBegin, (uint)BehaviorId.Equip, message.ToProtobuf(), tail);
+		}
+
 		private static BehaviorControlCenterIIR LongMoveForm(uint handle, uint slot, uint behaviorId, uint phase, uint field5, uint field6, uint fromSlot, uint toCell)
 		{
 			var message = new CommandMessage

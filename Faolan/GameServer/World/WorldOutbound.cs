@@ -330,6 +330,12 @@ namespace Faolan.GameServer.World
 			}
 		}
 
+		public async Task SendNpcWeaponChange(INetworkClient client, uint npcHandle, byte[] record)
+		{
+			await WorldIir.Send(client, record);
+			await _broadcaster.BroadcastNpcAttackToViewers(client, npcHandle, record);
+		}
+
 		public Task SendNpcSpellCast(INetworkClient client, uint npcHandle, NpcSpellCast spell)
 		{
 			return CombatService.SendNpcSpellCast(client, npcHandle, spell);

@@ -239,6 +239,7 @@ namespace Faolan.GameServer.World
 				entity.AttackRange = NpcWeapon.AttackRange(wielded, WorldState.NpcMeleeRange); // hold a bow's distance
 				// And which generic weapon combo its swings perform, off the same rows.
 				entity.MeleeComboId = await _combos.NpcMeleeComboId(wielded);
+				entity.Sidearm = NpcSidearm.PickOne(await _combos.NpcSidearms(npc.NpcTemplateId, wielded));
 				entity.Level = npc.Level;
 				// And the class-family rows it may swing instead, gated on the level just stamped.
 				entity.ClassComboIds = await _combos.NpcClassComboIds(wielded, entity.Level, npc.NpcTemplate.StatCore?.ComboClass);

@@ -98,7 +98,8 @@ namespace Faolan.GameServer.World
 				for (var o = 0; o < comboSets.Length; o++)
 				{
 					var kit = NpcWeapon.WieldedBy(type.StatCore, outfits.Length > 0 ? outfits[o].Equipment : null);
-					comboSets[o] = new ComboSet(await _combos.NpcMeleeComboId(kit), await _combos.NpcClassComboIds(kit, level, type.StatCore?.ComboClass));
+					comboSets[o] = new ComboSet(await _combos.NpcMeleeComboId(kit), await _combos.NpcClassComboIds(kit, level, type.StatCore?.ComboClass),
+						await _combos.NpcSidearms(type.TemplateId, kit));
 				}
 
 				var pool = new AmbientPool(area.Id, area.MaxCount, points, type, outfits, comboSets, level, EntityVitals.TypeMaxHealth(type.StatCore), type.StatCore?.Disposition ?? WorldEntity.DispositionFriendly, SpawnAreaLabels.FormatAreaLabel(area));
@@ -197,6 +198,7 @@ namespace Faolan.GameServer.World
 			var combos = pool.Combos[Math.Min(slot, pool.Combos.Length - 1)];
 			entity.MeleeComboId = combos.MeleeId;
 			entity.ClassComboIds = combos.ClassIds;
+			entity.Sidearm = NpcSidearm.PickOne(combos.Sidearms);
 			entity.SpawnBody = body;
 			entity.SpawnAreaId = pool.AreaId;
 			entity.OverheadNameOverride = pool.Label; // the dev nameplate label, sent when .togglenpcgroup is on
@@ -325,8 +327,9 @@ namespace Faolan.GameServer.World
 			uint Disposition, string Label);
 
 		/// <summary>
-		///     The combos one outfit swings: the generic weapon combo plus the level-gated class family.
+		///     What one outfit fights with beyond its own weapon: the generic weapon combo, the level-gated class family, and
+		///     the sidearms an archer may carry.
 		/// </summary>
-		private sealed record ComboSet(uint MeleeId, uint[] ClassIds);
+		private sealed record ComboSet(uint MeleeId, uint[] ClassIds, NpcSidearm[] Sidearms);
 	}
 }

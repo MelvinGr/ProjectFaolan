@@ -327,8 +327,7 @@ namespace Faolan.GameServer.Combat
 		///     <para>
 		///         It is the weapon's number rather than an AI constant because the client has no AI stand-off tuning
 		///         (`--report rdb-tweaks` names `AIDefaults_MaximumChaseRadius` and the deaggro delay, nothing about
-		///         range) and a mob's attack record names no target, so the distance cannot be measured off the corpus
-		///         either. The weapon is where retail keeps it.
+		///         range). The weapon is where retail keeps it.
 		///     </para>
 		/// </remarks>
 		public static float AttackRange(IEnumerable<INpcEquipment>? equipment, float meleeDefault)

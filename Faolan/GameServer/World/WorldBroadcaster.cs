@@ -1014,6 +1014,10 @@ namespace Faolan.GameServer.World
 			if (_debugAreaLabels && subject.OverheadNameOverride is { } overrideName)
 				await SendSetName(recipient, subject.Handle, overrideName);
 
+			// The spawn body describes the archer with its bow; one met mid-fight may have its sidearm out.
+			foreach (var record in NpcSidearm.Restate(subject))
+				await WorldIir.Send(recipient, record);
+
 			await SendActiveBuffsOnStreamIn(recipient, subject);
 		}
 

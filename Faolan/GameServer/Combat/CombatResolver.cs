@@ -650,6 +650,16 @@ namespace Faolan.GameServer.Combat
 		public const uint NpcAttackDamagePerLevel = 100;
 
 		/// <summary>
+		///     An archer's blow at melee range as a percentage of its own shot.
+		/// </summary>
+		/// <remarks>
+		///     Plain blows against plain shots of one creature type on one target in one capture, so level and armour drop
+		///     out: 128 such pairings with three or more of each, over 29 types. The median type's blow is 73% of its shot,
+		///     fists and weapons alike. [V2]
+		/// </remarks>
+		public const uint SidearmDamagePercent = 73;
+
+		/// <summary>
 		///     The damage an NPC's swing deals to a player, in display units.
 		/// </summary>
 		/// <remarks>
@@ -680,9 +690,11 @@ namespace Faolan.GameServer.Combat
 		///     un-penalised case by construction.
 		/// </param>
 		/// <param name="ranged">Whether the mob shoots rather than swings (<c>NpcWeapon.IsRanged</c>); see RangedPercentAt.</param>
-		public static uint ResolveNpcAttackDamage(uint npcLevel, uint targetLevel, bool ranged = false)
+		/// <param name="sidearm">Whether a mob that shoots strikes this one with its sidearm; see <see cref="SidearmDamagePercent" />.</param>
+		public static uint ResolveNpcAttackDamage(uint npcLevel, uint targetLevel, bool ranged = false, bool sidearm = false)
 		{
-			return Math.Max(1u, NpcAttackDamageWire(npcLevel, targetLevel, ranged) / CharacterStatId.HealthMax.GetScale());
+			var wire = NpcAttackDamageWire(npcLevel, targetLevel, ranged) * (sidearm ? SidearmDamagePercent : 100u) / 100;
+			return Math.Max(1u, wire / CharacterStatId.HealthMax.GetScale());
 		}
 
 		/// <summary>
