@@ -2789,7 +2789,7 @@ attack that needs it, and stands where it is throughout. `NpcCombatService` deci
 mobs' own reach (`WorldState.NpcMeleeRange` flat, `NpcMeleeVerticalReach` in height) in both directions.
 
 `--report npc-weapon-swap` measures it over the corpus. Of the ordinary archers, Bat Pict Hunter lands 291 of 293 blows
-within 3u and none of its 353 shots, and Panther Pict Hunter 296 of 299 and none of 306. The change takes no time of its
+within 3u and none of its 353 shots, and Panther Pict Hunter 296 of 299 and none of 326. The change takes no time of its
 own: a shot then a blow are a median 1.7 s apart, as two shots are.
 
 The change is a `Combat:Equip` record (behaviour 0x09) per hand on the creature's handle, seq 0x0004, flags 8, numbered
@@ -2810,18 +2810,22 @@ With an off hand, bag cells 1 and 2 swap roles after each round trip.
 [V3: NpcSidearmTests.TheRecords_MatchCapture] The report rebuilds all 12,715 captured records whose item the database
 holds.
 
-A spawn body states only the bow, so which sidearm a type draws is known only from its captured draws
-(`NpcSidearmCatalog`). A creature keeps one for life. A type captured punching has none, as Bat Pict Archer, and
-a type never captured at melee range punches too. [V0: what an archer never captured at melee range fights with there]
-Five types shoot at any distance and never strike: Bannerman, Hell Walker Stinger, two Hell Walker Raiders and Skeletal
-Archer. A type whose every sidearm is missing from the item table keeps to its bow.
+An archer spawns with its bow, so which sidearm a type draws is known only from its captured draws
+(`NpcSidearmCatalog`). A creature keeps one for life. Nine types were captured punching instead, as Bat Pict Archer.
+Four shoot at any distance and never strike: Bannerman, two Hell Walker Raiders and Skeletal Archer. A type never captured changing weapon keeps its bow, and so does one whose every sidearm has a hand missing from
+the item table. [V0: what an archer never captured at melee range fights with there]
+
+Changing at the attack is the ordinary archers' rule. The Khitai Soldier, Pikeman, Warfist, Instructor and Sergeant often
+change with no attack near: 1,321 of their 3,735 main-hand changes have none in the 3 s after. What decides theirs is not
+known, and this server changes them at the attack too. [V0: when the Khitai soldiers change weapon]
 
 A blow carries the weapon's generic combo at the melee rate, except a polearm's, which never carried one in 2,202. A blow
-deals 73% of the archer's shot (`CombatResolver.SidearmDamagePercent`): the median of 29 types, from plain blows and
+deals 73% of the archer's shot (`CombatResolver.SidearmDamagePercent`): the median of 30 types, from plain blows and
 shots of one type on one target in one capture.
 
-A player who first sees an archer mid-fight is sent the draw right after its spawn, where retail's spawn body states what
-is in hand. An archer whose fight ends keeps what it holds until its next attack.
+A spawn record states what is in hand when it is sent, so a player who first sees an archer mid-fight is sent it holding
+its sidearm, and no weapon change (`NpcSpawnBuilder.WithWeapons`). With one weapon drawn the quiver is still listed in
+the off hand. [V3: NpcSidearmTests.ItsSpawnRecord_StatesWhatItHolds] An archer whose fight ends keeps what it holds until its next attack.
 [V0: what an archer holds after its fight]
 
 ### A mob swings on arrival

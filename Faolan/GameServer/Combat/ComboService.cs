@@ -204,31 +204,33 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		public async Task<NpcSidearm[]> NpcSidearms(uint npcTemplateId, IEnumerable<INpcEquipment>? equipment)
 		{
-			if (!NpcWeapon.IsRanged(equipment) || NpcSidearmCatalog.NeverSwaps(npcTemplateId))
+			if (!NpcWeapon.IsRanged(equipment))
 				return [];
 
 			var bow = equipment!.First(row => row.Pos == NpcWeapon.MainHandPos);
 			var offHand = equipment!.FirstOrDefault(row => row.Pos == NpcWeapon.OffHandPos);
 			var items = _sidearmItems ??= await LoadSidearmItems();
-			var loadouts = NpcSidearmCatalog.LoadoutsOf(npcTemplateId);
 			var sidearms = new List<NpcSidearm>();
-			foreach (var (mainId, offId, seen) in loadouts)
+			foreach (var (mainId, offId, seen) in NpcSidearmCatalog.LoadoutsOf(npcTemplateId))
 			{
-				// A weapon the item table does not hold cannot be described to a client.
-				if (!items.TryGetValue(mainId, out var main))
+				if (mainId == 0)
+				{
+					sidearms.Add(new NpcSidearm(bow, offHand, null, null, NpcSwing.UnarmedHumanoid, 0, seen));
+					continue;
+				}
+
+				// A weapon the item table does not hold, in either hand, cannot be described to a client.
+				Item? off = null;
+				if (!items.TryGetValue(mainId, out var main) || (offId != 0 && !items.TryGetValue(offId, out off)))
 					continue;
 
-				var off = offId == 0 ? null : items.GetValueOrDefault(offId);
 				var kit = NpcSidearm.InHand(main, off);
 				// No captured swing of an archer's polearm carries a combo, out of 2,202.
 				var combo = main.SearchCategory == NpcWeapon.Polearm ? 0 : await NpcMeleeComboId(kit);
 				sidearms.Add(new NpcSidearm(bow, offHand, main, off, NpcSidearm.SwingOf(main, off), combo, seen));
 			}
 
-			// An archer whose sidearms are all unknown items keeps to its bow; one never captured with a sidearm punches.
-			return loadouts.Count > 0
-				? sidearms.ToArray()
-				: [new NpcSidearm(bow, offHand, null, null, NpcSwing.UnarmedHumanoid, 0)];
+			return sidearms.ToArray();
 		}
 
 		/// <summary>

@@ -654,7 +654,7 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		/// <remarks>
 		///     Plain blows against plain shots of one creature type on one target in one capture, so level and armour drop
-		///     out: 128 such pairings with three or more of each, over 29 types. The median type's blow is 73% of its shot,
+		///     out: 128 such pairings with three or more of each, over 30 types. The median type's blow is 73% of its shot,
 		///     fists and weapons alike. [V2]
 		/// </remarks>
 		public const uint SidearmDamagePercent = 73;

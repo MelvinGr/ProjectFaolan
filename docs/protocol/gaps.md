@@ -833,4 +833,7 @@ captures: one takes its bow back 5.2 s after its last blow, the other still hold
 leaves it in hand until the next shot ([combat.md](../subsystems/combat.md)).
 
 [V0: what an archer never captured at melee range fights with there] Most archer types were never captured with a target
-in reach. This server has them punch, as the nine types captured with no sidearm do.
+in reach. This server has them keep shooting. Of the types that were, most drew a weapon and nine punched.
+
+[V0: when the Khitai soldiers change weapon] Soldier, Pikeman, Warfist, Instructor and Sergeant often change between bow
+and sidearm with no attack in the 3 s after. This server changes them at the attack, as it does every archer.

@@ -1014,10 +1014,6 @@ namespace Faolan.GameServer.World
 			if (_debugAreaLabels && subject.OverheadNameOverride is { } overrideName)
 				await SendSetName(recipient, subject.Handle, overrideName);
 
-			// The spawn body describes the archer with its bow; one met mid-fight may have its sidearm out.
-			foreach (var record in NpcSidearm.Restate(subject))
-				await WorldIir.Send(recipient, record);
-
 			await SendActiveBuffsOnStreamIn(recipient, subject);
 		}
 
@@ -1229,6 +1225,9 @@ namespace Faolan.GameServer.World
 				body = NpcSpawnBuilder.WithPosture(body, subject.Presentation.Seated);
 			if (subject.SelfBuff?.InSpawn(subject.Handle, subject.Level, nowMs) is { } buff)
 				body = NpcSpawnBuilder.WithBuff(body, buff);
+			// An archer met mid-fight is described with what it holds, not with the bow it spawned with.
+			if (subject is { SidearmDrawn: true, Sidearm: { } sidearm })
+				body = NpcSpawnBuilder.WithWeapons(body, sidearm.Drawn());
 			return body;
 		}
 

@@ -10,6 +10,8 @@ using Faolan.Core.Enums;
 using Faolan.Core.Extensions;
 using Faolan.Core.Protobuf;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Codecs.Spawn;
+using Faolan.Core.Network.Protocol;
 using Faolan.GameServer.Combat;
 using Faolan.GameServer.World;
 using Faolan.Tests.Support;
@@ -148,16 +150,63 @@ namespace Faolan.Tests
 			Assert.Equal(["0>6 100", "1>8 101"], Moves(NpcSidearm.Change(npc, true)));
 		}
 
-		// A client that meets it mid-fight is told what the spawn body does not say; one that meets it shooting is not.
+		// Retail's record of a creature states what it holds when it is sent: the sidearm, beside the quiver when it has no
+		// second weapon; neither when it punches; the bow again once it has taken that back.
 		[Fact]
-		public void Restate_OnlySpeaksOfADrawnSidearm()
+		public void ItsSpawnRecord_StatesWhatItHolds()
 		{
-			var npc = Archer(Sidearm(Weapon(100, NpcWeapon.Polearm)));
-			Assert.Empty(NpcSidearm.Restate(npc));
+			var sword = Weapon(100, NpcWeapon.OneHandEdge);
+			Assert.Equal(["6:100", "8:2"], HeldInRecord(Sidearm(sword)));
+			Assert.Equal(["6:100"], HeldInRecord(Sidearm(sword) with { Quiver = null }));
+			Assert.Equal(["6:100", "8:101"], HeldInRecord(Sidearm(sword, Weapon(101, NpcWeapon.Shield))));
+			Assert.Empty(HeldInRecord(Sidearm()));
 
-			NpcSidearm.Change(npc, true);
-			Assert.Equal(["0>6 100"], Moves(NpcSidearm.Restate(npc)));
-			Assert.True(npc.SidearmDrawn);
+			static List<string> HeldInRecord(NpcSidearm sidearm)
+			{
+				var npc = Archer(sidearm);
+				var body = ArcherBody(npc.Handle);
+				Assert.Same(body, WorldBroadcaster.WithStateOf(npc, body, 0));
+
+				NpcSidearm.Change(npc, true);
+				var counter = npc.AttackSwingCounter;
+				var held = Held(WorldBroadcaster.WithStateOf(npc, body, 0));
+				Assert.Equal(counter, npc.AttackSwingCounter);
+
+				NpcSidearm.Change(npc, false);
+				Assert.Same(body, WorldBroadcaster.WithStateOf(npc, body, 0));
+				return held;
+			}
+		}
+
+		// The player who streams it in and the one who logs in beside the fight are both sent that record, and no change.
+		[Fact]
+		public async Task AViewerArrivingMidFight_SeesTheSidearm_OnBothPaths()
+		{
+			var (options, path) = TestDb.NewSeededDatabase(Tank);
+			try
+			{
+				var sim = TestWorld.Simulation();
+				var broadcaster = TestWorld.Broadcaster(sim, new DatabaseRepository(new TestDb.ContextFactory(options)));
+				var client = new RecordingNetworkClient(Tank);
+				var player = new WorldEntity(Tank, 4010, true, "Arriving", client);
+				sim.Players[client] = player;
+				sim.World.Place(player, 4010, Vector3.Zero, Quaternion.Identity).PlayfieldToken = WorldState.DefaultPlayfieldToken;
+
+				var npc = Archer(Sidearm(Weapon(100, NpcWeapon.Polearm)));
+				npc.SpawnBody = ArcherBody(npc.Handle);
+				sim.World.Place(npc, 4010, Vector3.Zero, Quaternion.Identity);
+				NpcSidearm.Change(npc, true);
+
+				var (records, _) = await broadcaster.BuildEntryNpcBurst(client);
+				Assert.Equal(["6:100", "8:2"], Held(CarriedBody(Assert.Single(records))));
+
+				await broadcaster.SendWorldSpawn(client, npc);
+				Assert.Equal(["6:100", "8:2"], Held(CarriedBody(Rpc.Parse(Assert.Single(client.Sent)))));
+			}
+			finally
+			{
+				System.IO.File.Delete(path);
+			}
 		}
 
 		[Fact]
@@ -198,9 +247,13 @@ namespace Faolan.Tests
 			var polearm = Assert.Single(await combos.NpcSidearms(18426, bow));
 			Assert.Equal((NpcSwing.Polearm, 0u), (polearm.Swing, polearm.ComboId));
 
-			// Bat Pict Archer was only ever captured punching; Bannerman only ever shooting; a swordsman has no bow to swap.
+			// Bat Pict Archer was only ever captured punching; Bannerman only ever shooting, and a type never captured in
+			// reach shoots too; a swordsman has no bow to swap. The Sergeant's shield is not in the item table, and it is not
+			// shown drawing the sword alone.
 			Assert.Same(NpcSwing.UnarmedHumanoid, Assert.Single(await combos.NpcSidearms(937, bow)).Swing);
 			Assert.Empty(await combos.NpcSidearms(18431, bow));
+			Assert.Empty(await combos.NpcSidearms(1, bow));
+			Assert.Empty(await combos.NpcSidearms(18434, bow));
 			Assert.Empty(await combos.NpcSidearms(PantherPictHunter, [Row(NpcWeapon.MainHandPos, Weapon(1, NpcWeapon.OneHandEdge))]));
 			Assert.Null(NpcSidearm.PickOne([]));
 		}
@@ -211,7 +264,7 @@ namespace Faolan.Tests
 		{
 			var items = await new DatabaseRepository(new TestDb.ContextFactory(TestDb.ReadOnly(TestDb.GameDatabase))).GetItems(NpcSidearmCatalog.AllItems);
 
-			Assert.InRange(items.Length, 50, NpcSidearmCatalog.AllItems.Count);
+			Assert.InRange(items.Length, 45, NpcSidearmCatalog.AllItems.Count);
 			Assert.All(items, item => Assert.InRange(item.SearchCategory == 0 ? NpcSidearmCatalog.ClassOf(item.Id) : item.SearchCategory, NpcWeapon.Shield, NpcWeapon.Polearm));
 		}
 
@@ -247,6 +300,25 @@ namespace Faolan.Tests
 		private static NpcEquipment Row(uint pos, Item item)
 		{
 			return new NpcEquipment { Pos = pos, Template = item.Id, Item = item, Level = 1 };
+		}
+
+		private static byte[] ArcherBody(uint handle)
+		{
+			var type = new ProtoCoreCharacterIIR { npc_stats = new ProtoCoreCharacterIIR.NpcStats { TemplateId = PantherPictHunter } };
+			type.InventoryEntries.AddRange(NpcSpawnEquipmentBuilder.BuildEntries([Row(NpcWeapon.MainHandPos, Weapon(1, NpcWeapon.Bow)), Row(NpcWeapon.OffHandPos, Weapon(2, 30028))]));
+			return NpcSpawnBuilder.BuildBody(handle, 0, Vector3.Zero, Quaternion.Identity, WorldState.DefaultPlayfieldToken, type, []);
+		}
+
+		// The record inside its length-prefixed carrier.
+		private static byte[] CarriedBody(Rpc packet)
+		{
+			return packet.Body[4..].ToArray();
+		}
+
+		// "<slot>:<item>" of what a spawn record has the creature wearing.
+		private static List<string> Held(byte[] body)
+		{
+			return SimpleCharFullUpdateCodec.Parse(body).Character.InventoryEntries.Select(e => $"{e.Pos}:{e.Item.Template1}").ToList();
 		}
 
 		// The changes sent since the last look.

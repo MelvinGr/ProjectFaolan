@@ -21,6 +21,9 @@ namespace Faolan.Core.Network.Codecs.Spawn
 	/// </remarks>
 	public static class NpcSpawnBuilder
 	{
+		private const uint MainHandPos = 6;
+		private const uint OffHandPos = 8;
+
 		/// <summary>
 		///     Assembles a whole NPC spawn record from scratch, with no captured template. The playfield token is written
 		///     into the transform directly rather than patched afterwards, the pre-IIR is the minimal generated scaffold, and
@@ -165,6 +168,21 @@ namespace Faolan.Core.Network.Codecs.Spawn
 				bcc.ResetAnimActionBlend();
 			}
 
+			return SimpleCharFullUpdateCodec.Build(record);
+		}
+
+		/// <summary>The same spawn record with <paramref name="weapons" /> in the NPC's hands in place of what it held.</summary>
+		/// <remarks>
+		///     Retail's record states what is in hand when it is sent: a creature that changed weapon and is spawned again
+		///     comes with the weapon it changed to, and no weapon change follows (<c>--report npc-weapon-swap</c>).
+		/// </remarks>
+		public static byte[] WithWeapons(byte[] body, IEnumerable<INpcEquipment> weapons)
+		{
+			var record = SimpleCharFullUpdateCodec.Parse(body);
+			var worn = record.Character.InventoryEntries;
+			var entries = worn.Where(e => e.Pos is not (MainHandPos or OffHandPos)).Concat(NpcSpawnEquipmentBuilder.BuildEntries(weapons)).OrderBy(e => e.Pos).ToList();
+			worn.Clear();
+			worn.AddRange(entries);
 			return SimpleCharFullUpdateCodec.Build(record);
 		}
 

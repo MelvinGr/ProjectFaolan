@@ -71,10 +71,17 @@ namespace Faolan.GameServer.Combat
 			return toSidearm ? sidearm.Draw(npc) : sidearm.TakeBow(npc);
 		}
 
-		/// <summary>The records that put a drawn sidearm in the hands of an archer a client has just been shown with its bow.</summary>
-		public static IReadOnlyList<byte[]> Restate(WorldEntity npc)
+		/// <summary>
+		///     What a creature with its sidearm out holds, for its spawn record: nothing when it punches. Drawing a weapon
+		///     with no second one leaves the quiver where it was.
+		/// </summary>
+		public IReadOnlyList<INpcEquipment> Drawn()
 		{
-			return npc is { SidearmDrawn: true, Sidearm: { } sidearm } ? sidearm.Draw(npc) : [];
+			if (Main == null)
+				return [];
+
+			var hands = InHand(Main, Off);
+			return Off == null && Quiver != null ? [.. hands, Quiver] : hands;
 		}
 
 		private List<byte[]> Draw(WorldEntity npc)
