@@ -719,6 +719,8 @@ namespace Faolan.Importer.Cli
 			}),
 			new("ranged-damage", "Every landed bow, crossbow or thrown shot in the corpus, whoever fired it, by the shooter's class, level and weapon and the victim's level - the evidence for CombatResolver.ResolveRangedDamage.", Needs.Captures,
 				ctx => RangedDamage(ctx.CapturesDir, ctx.Out)),
+			new("combat-hits", "Every hit in the corpus in both directions as CSV rows (--out <dir>): attack results, spell health records and worn loadouts - the input every damage fit is made from.", Needs.Captures,
+				ctx => CombatHits(ctx.CapturesDir, ctx.Out)),
 			new("shield-rose-arcs", "Which digit of the victim's shield rose each swing direction meets, scored from retail punches - the evidence behind CombatShieldRose.ArcOf.", Needs.Captures, async ctx =>
 			{
 				ShieldRoseArcs(ctx.Captures);

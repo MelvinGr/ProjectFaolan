@@ -100,19 +100,17 @@ namespace Faolan.Tests
 			Assert.Equal(5000u, Scalar("SELECT CriticalDamageHundredths FROM Spells WHERE Name = 'Shockstrike (Rank 3)'"));
 		}
 
-		// The independent corroboration. `CombatResolver.BaseCritDamagePercent` is 150 - a crit hits for 1.5x -
-		// and that file says outright that the constant is provisional and "waiting on an in-client combat log".
-		// The client's own spell table states +50.00% on 607 records, which is the same number arrived at from a
-		// different direction entirely. As many again (608, NPC abilities and proxy spells) state a 0.01% chance for
-		// +0.01% damage, a placeholder rather than a crit, so the mode is taken over the records above it.
+		// What a record that states no bonus takes is the commonest one the table does state: +50.00% on 607 records.
+		// As many again (608, NPC abilities and proxy spells) state a 0.01% chance for +0.01% damage, a placeholder
+		// rather than a crit, so the mode is taken over the records above it.
 		[Fact]
-		public void TheModalSpellCritDamage_IsTheBaseCritThisServerAlreadyAssumed()
+		public void TheModalSpellCritDamage_IsWhatASilentRecordTakes()
 		{
 			var modal = Scalar("SELECT CriticalDamageHundredths FROM Spells WHERE CriticalDamageHundredths > 1 " +
 				"GROUP BY CriticalDamageHundredths ORDER BY COUNT(*) DESC LIMIT 1");
 
 			Assert.Equal(5000u, modal);
-			Assert.Equal((uint)(CombatResolver.BaseCritDamagePercent - 100) * 100, modal);
+			Assert.Equal((uint)CombatResolver.SpellBaseCritBonusHundredths, modal);
 		}
 
 		private static uint Scalar(string sql)

@@ -47,25 +47,26 @@ namespace Faolan.GameServer.Combat
 	///         dealt to an NPC that died equals the health its own spawn declared, ratio 0.73..1.10.
 	///     </para>
 	///     <para>
-	///         The corpus only reaches level 6 densely: levels 1-6 have hundreds of hits each, above that it is single
-	///         digits (level 41: 20 hits spanning 182..28,368; levels 42/44/80: 1-4 hits). The measured curves are
-	///         extrapolated past level 6, so the high end is not verified.
+	///         <c>--report combat-hits --out &lt;dir&gt;</c> writes every attack result and spell hit in the corpus, with both
+	///         sides' level, rank, health and worn items, which is what the melee, crit and creature-strength constants
+	///         below are fitted on. Levels 1-30 and 80 are dense; 45-74 carry few hits.
 	///     </para>
 	/// </remarks>
 	public static class CombatResolver
 	{
-		// Provisional. Nothing in the corpus separates a crit from a big hit - DamageResult carries no crit flag (the
-		// two trailing words are always 0), so a crit is just a larger number and cannot be counted. It is measurable
-		// in-client, though: the retail client's combat log (`/logcombat on`) labels them - "%s hit %s for %d points
-		// of damage. Critical Hit!" - so this constant and BaseCritDamagePercent are waiting on a log, not a decode.
-		// See docs/subsystems/combat.md.
-		public const int BaseCritChancePercent = 5; // everyone crits sometimes, even with no Critical Rating gear
+		// A melee critical is labelled on the wire - outcome 1 in the swing's ack - so both halves are measured. The
+		// chance over 18,618 plain armed swings is 2.5% plus 0.037% per point of Critical Rating: 5% below 100 points,
+		// 20% at 300 to 600. The bonus adds to the shield rose's rather than multiplying it (hit / neutral less the
+		// rose step is 0.75 / 0.72 / 0.70 / 0.70 into 0 / 1 / 2 / 3 shields), and is 59% plus 0.057% per point of
+		// Critical Damage Rating.
+		public const int MeleeBaseCritChanceHundredths = 250;
+		public const double MeleeCritChanceHundredthsPerRating = 3.7;
+		public const double MeleeBaseCritBonus = 0.59;
+		public const double MeleeCritBonusPerRating = 0.00057;
 
-		// Critical-hit tuning, driven by the decoded crit stats: Critical Rating (0x138) is the chance, Critical Damage
-		// Rating (0x2C7) the magnitude. A crit multiplies the hit and rides the wire as DamageResult type 3 (2 = normal,
-		// 3 = crit or big hit - capture-derived, CombatEffectBuilder). Provisional for the same reason as the chance:
-		// unmeasurable from the wire, because a crit is not labelled as one.
-		public const int BaseCritDamagePercent = 150; // a crit with no Critical Damage Rating hits for 1.5x
+		// What a spell's critical adds over the hit when its own record states nothing: the modal value of the records
+		// that do (RDB field 129, 5000 on 607 of 1,228).
+		public const int SpellBaseCritBonusHundredths = 5000;
 
 		public const int MaxCritChancePercent = 75;
 
@@ -74,42 +75,47 @@ namespace Faolan.GameServer.Combat
 		// measured strength and level-gap terms below (ResolveMeleeDamage).
 		public const int WeaponDamageScale = 100;
 
-		// Player melee, fitted to retail (`--report melee-damage --out <dir>`, plain swings into an unguarded arc
-		// divided by the rose's 1.2): hit = weapon average x (MeleeBasePermille + MeleePerRootStrengthPermille x
-		// sqrt(Strength)) / 1000 x the level-gap factor. 375 hits on 12 weapons and 8 classes, levels 1-19; median
-		// |log error| 0.145. Fitted with each weapon left out in turn, the held-out weapon is predicted at 0.86..1.30 of
-		// retail for every weapon with more than 8 hits (Broken Oar 0.97, Alley Crusher 1.13, Saddur's Scimitar 0.94,
-		// Innkeeper's Longsword 0.86, Malefic Iron Great Scimitar 0.92, Noxious Bronze Claymore 1.30, Pirate Cutlass
-		// 1.24).
+		// Player melee, fitted to retail (`--report combat-hits`): hit = weapon average x min(1, 0.15 + 0.162 x
+		// sqrt(attribute)) + 5% of (3 x attribute + Combat Rating), x1.6 for a dagger, x the roll x the level-gap
+		// factor. 12,506 plain swings with the rose's step known, every class, levels 1-45 and 80. Retail over the
+		// model is 0.91 / 0.87 / 0.98 / 0.85 / 1.05 at levels 1-5 / 6-10 / 11-20 / 21-45 / 80, median error 9 / 15 / 2 /
+		// 18 / 21%; held out it is 24% at 80. What is left goes by class (a Guardian lands below it, a Bear Shaman
+		// above): stances, feats and buffs, which another player's spawn does not state.
 		//
-		// The square root is what the high levels demand: a term linear in Strength fits levels 1-14 as well but
-		// over-predicts the level 15-19 longsword and great scimitar by ~30% (0.65..0.87 held out), because Strength
-		// keeps growing while the hit does not. sqrt and log(1+Strength) fit every level band evenly (0.14..0.17 on
-		// either side of level 10); sqrt is the simpler of the two.
+		// The weapon's share stops growing at the weapon's own average and the rest is added. Without the ceiling a
+		// geared level-80 swing reads 1.6 times too high; without the added term a dagger reads four times too low.
 		//
-		// The weapon's stored damage is not the item's power on its own: the Broken Oar (item level 1) and the Alley
-		// Crusher (item level 5) store the same 1342..3130, and retail's Alley Crusher hits harder only because its
-		// wielders are higher level and stronger. The client's own damage tooltip (CoreCombatManager::GUIGetMinDamage,
-		// 0x743890) combines the same weapon numbers with DamageMultiplier 0x348, the WeaponAttribute 0x3CC bonus and
-		// GenericDamageModifier 0x36B, but retail never sends those stats, so the server-side formula is measured here
-		// rather than decoded.
-		//
-		// Strength is the attacker's display Strength (class base plus gear). The fit read only the class base and the
-		// weapon's own Strength, so a character wearing more Strength gear lands a little above the fit. What is left
-		// per weapon (the two-handers above the line, the longsword below) is consistent with that unseen gear or a
-		// per-weapon-type term, which the corpus cannot yet separate.
+		// The attribute is Dexterity for a dagger and Strength for every other melee weapon. A point of it is worth
+		// three of Combat Rating: TWK_PhysicalDpsAbilityModifierStrength and ...Dexterity are both 3 in the client's
+		// tweak table (RDB 1000516).
 		public const int MeleeBasePermille = 150;
-		public const int MeleePerRootStrengthPermille = 162;
+		public const int MeleePerRootAttributePermille = 162;
+		public const int MeleeCombatRatingPercent = 5;
+		public const int CombatRatingPerAttribute = 3;
+		public const int MeleeDaggerPercent = 160;
 
-		// Each level the target sits below the attacker adds 13% to a player's swing, and each level above takes 13% off
-		// - the same slope both ways. Measured within (player, level, weapon) groups, where the weapon and Strength
-		// cancel: relative to the group's own gap-0/1 hits, +3 levels lands 1.23x, +5 1.67x, +6 1.73x, +10 2.58x, and
-		// -5 0.43x (`--report melee-damage`; 309 hits in 21 groups). Clamped to the measured range, -5..+10, because
-		// nothing past either end is captured. This is not the mob-on-player curve (LevelGapPercent), which is flat
-		// and then falls off a cliff.
-		public const int MeleeGapPercentPerLevel = 13;
-		public const int MeleeGapMinLevels = -5;
-		public const int MeleeGapMaxLevels = 10;
+		/// <summary>The item search category of a dagger (<c>Item.SearchCategory</c>).</summary>
+		public const uint DaggerCategory = 30015;
+
+		// A swing varies by +/-30% of the whole hit and not by the weapon's min..max, as a shot does: the median ratio
+		// between consecutive hits of one player on one target is 0.18 (ln) at level 80 and 0.14 below 30.
+		public const int MeleeRollSpreadPercent = 30;
+
+		// The level gap on a player's hit, swing and shot alike. Measured within one player and loadout, so weapon and
+		// attributes cancel: flat from five levels above the attacker to two below, then 14% a level - 1.14 at 3, 1.27
+		// at 4, 1.43 at 5 - to double. Past that the samples run 1.05 to 2.0 with no slope. The shots agree where they
+		// are captured (1.27 at 4, 27 hits).
+		//
+		// Against a target above the attacker there is a cliff: five levels up still lands in full (2,103 shots, median
+		// 1.01), seven up lands 4 to 7%, swing or shot. Six up takes the mob-on-player table's 20%
+		// [V0: inferred]: no plain shot is captured there, and the four plain swings, one level-6 barbarian's, read about
+		// a third of the model. Swings below level 20 also read 0.60 four up and 0.40 five up, on 20 hits.
+		public const int GapFreeLevelsBelow = 2;
+		public const int GapPercentPerLevel = 14;
+		public const double GapMaxFactor = 2.0;
+		public const int GapFullLevelsAbove = 5;
+		public const double GapSixAboveFactor = 0.2;
+		public const double GapFarAboveFactor = 0.05;
 
 		// Player bow, crossbow and thrown shots, fitted to retail (`--report ranged-damage`, plain shots with the rose's
 		// step divided out): hit = (55% of the weapon's average + 35% of Dexterity + 5% of Combat Rating) x the roll x the
@@ -133,14 +139,6 @@ namespace Faolan.GameServer.Combat
 		// quarters of it (median |ln ratio| 0.14..0.16 throughout), where a min..max roll would go from 0.10 to 0.29.
 		// 15,689 consecutive pairs: quartiles 0.074 / 0.159 / 0.274 against this roll's 0.073 / 0.160 / 0.274.
 		public const int RangedRollSpreadPercent = 27;
-
-		// A shot at a target below the shooter gains melee's 13% a level, to the same +10. At a target above there is no
-		// slope but a cliff: five levels up still lands in full (7 shooters, 2,103 hits, median 1.01), seven up lands
-		// 4.3%, and 16, 19 and 31 up 4.8..5.5%. Two to four up are uncaptured for a plain shot and read as the full hit
-		// either side of them; six up is uncaptured too and takes the mob-on-player table's 20% [V0: inferred].
-		public const int RangedGapFullLevels = 5;
-		public const double RangedGapSixAboveFactor = 0.2;
-		public const double RangedGapFarAboveFactor = 0.05;
 
 		// A ranged critical is labelled on the wire - outcome 1 in the shot's ack - so both halves are measured. The
 		// chance at level 80 over 65 shooters is 4.4% plus 0.032% per point of Critical Rating. The bonus adds to the
@@ -274,51 +272,35 @@ namespace Faolan.GameServer.Combat
 		/// <summary>What a lone secondary takes of the swing (the one-secondary median, 0.52 over 1,529 swings).</summary>
 		public const double SplashLoneSecondaryFactor = 0.5;
 
-		/// <summary>
-		///     A secondary victim's share of a swing's <paramref name="swingDamage" /> (before its crit and mitigation),
-		///     floored at 1 so a landed splash always shows a number.
-		/// </summary>
-		public static int ApplySplash(int swingDamage, int secondaryCount)
+		/// <summary>A secondary victim's share of a swing's <paramref name="swingDamage" />, before its crit and its guard.</summary>
+		public static double ApplySplash(double swingDamage, int secondaryCount)
 		{
-			return swingDamage <= 0
-				? 0
-				: Math.Max(1, (int)Math.Round(swingDamage * SplashDamageFactor(secondaryCount), MidpointRounding.AwayFromZero));
+			return Math.Max(0, swingDamage) * SplashDamageFactor(secondaryCount);
 		}
 
-		// The critical-hit damage: the normal hit scaled by (base 1.5x + the attacker's Critical Damage Rating, each
-		// point ~ +1%). So more Critical Damage Rating -> harder crits. Floored at 1.
-		public static int ApplyCritDamage(int damage, uint criticalDamageRating)
-		{
-			return Math.Max(1, damage * (BaseCritDamagePercent + (int)criticalDamageRating) / 100);
-		}
-
-		// A spell's own critical chance, in hundredths of a percent, plus what the caster's Critical Rating adds on the
-		// same curve a swing uses. RDB field 147 `SpellCriticalChance`; 250 is 2.50%, its modal value.
+		// A spell's own critical chance, in hundredths of a percent, plus what the caster's Critical Rating adds at the
+		// rate a swing measures [V0: inferred for spells]. RDB field 147 `SpellCriticalChance`; 250 is 2.50%, its modal value.
 		//
 		// A spell whose record states no chance does not crit at all, rather than falling back to the melee base. That
 		// base exists because everyone crits sometimes with a weapon; extending it to the 20,278 spell records that
-		// state nothing would grant every one of them a 5% crit on no evidence, where the 1,224 that do state one are
+		// state nothing would grant every one of them a crit on no evidence, where the 1,224 that do state one are
 		// the client saying which spells crit and how often.
 		public static int SpellCritChanceHundredths(uint spellCriticalChanceHundredths, uint criticalRating)
 		{
 			return spellCriticalChanceHundredths == 0
 				? 0
-				: Math.Min(MaxCritChancePercent * 100, (int)spellCriticalChanceHundredths + ((int)criticalRating * 10));
+				: Math.Min(MaxCritChancePercent * 100, (int)(spellCriticalChanceHundredths + MeleeCritChanceHundredthsPerRating * criticalRating));
 		}
 
 		// The critical damage of a spell hit: the spell's own bonus over 100%, plus the caster's Critical Damage
-		// Rating at a point per percent (the melee rule).
+		// Rating at the rate a swing measures [V0: inferred for spells].
 		//
-		// RDB field 129 `SpellCriticalDamage` is that bonus in hundredths of a percent, and its modal value - 5000 on
-		// 607 of the 1,228 records that carry it - is +50%, i.e. the same 1.5x <see cref="BaseCritDamagePercent" />
-		// assumes, so the client's spell table corroborates that constant. A record stating none takes the base.
+		// RDB field 129 `SpellCriticalDamage` is that bonus in hundredths of a percent. A record stating none takes
+		// SpellBaseCritBonusHundredths.
 		public static int ApplySpellCritDamage(int damage, uint spellCriticalDamageHundredths, uint criticalDamageRating)
 		{
-			var bonusHundredths = spellCriticalDamageHundredths > 0
-				? (int)spellCriticalDamageHundredths
-				: (BaseCritDamagePercent - 100) * 100;
-
-			return Math.Max(1, (int)((long)damage * (PercentScale + bonusHundredths + ((int)criticalDamageRating * 100)) / PercentScale));
+			var bonus = (spellCriticalDamageHundredths > 0 ? spellCriticalDamageHundredths : SpellBaseCritBonusHundredths) / (double)PercentScale;
+			return Math.Max(1, (int)(damage * (1 + bonus + MeleeCritBonusPerRating * criticalDamageRating)));
 		}
 
 		/// <summary>
@@ -425,18 +407,16 @@ namespace Faolan.GameServer.Combat
 			return Math.Max(1, (int)Math.Round(rawDamage * (1.0 - MitigationFraction(armorRating, level, strength))));
 		}
 
-		// Crit chance from the attacker's aggregated Critical Rating: base + rating/10 (geared Critical Rating ~ 30-75
-		// -> a meaningful bump), capped. Provisional scaling.
-		public static int CritChancePercent(uint criticalRating)
+		/// <summary>Whether a swing crits, given the attacker's Critical Rating and a 0..9999 roll.</summary>
+		public static bool IsMeleeCriticalHit(uint criticalRating, int rollHundredths)
 		{
-			return Math.Min(MaxCritChancePercent, BaseCritChancePercent + (int)(criticalRating / 10));
+			return rollHundredths < Math.Min(MaxCritChancePercent * 100, MeleeBaseCritChanceHundredths + MeleeCritChanceHundredthsPerRating * criticalRating);
 		}
 
-		// Whether a swing crits, given the attacker's Critical Rating and a 0..99 roll (the caller supplies the roll so
-		// this stays pure/testable; CombatService rolls with Random.Shared).
-		public static bool IsCriticalHit(uint criticalRating, int rollPercent)
+		/// <summary>What a melee critical adds, as a share of the neutral hit.</summary>
+		public static double MeleeCritBonus(uint criticalDamageRating)
 		{
-			return rollPercent < CritChancePercent(criticalRating);
+			return MeleeBaseCritBonus + MeleeCritBonusPerRating * criticalDamageRating;
 		}
 
 		/// <summary>
@@ -471,51 +451,37 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     A player's armed swing, in display units, before the crit and the defender's shield rose.
+		///     A player's armed swing, in display units and unrounded, before the crit and the defender's shield rose
+		///     (<see cref="LandedDamage" />).
 		/// </summary>
 		/// <remarks>
-		///     <para>
-		///         The weapon roll (<paramref name="rollPercent" /> 0..100 interpolates min..max; the default 50 is the
-		///         midpoint) over <see cref="WeaponDamageScale" />, times the strength term
-		///         (<see cref="MeleeBasePermille" /> + <see cref="MeleePerRootStrengthPermille" /> x sqrt(Strength), per mille) and the level-gap
-		///         factor (<see cref="MeleeGapFactor" />). The constants and their evidence are on the fields.
-		///     </para>
-		///     <para>
-		///         With no weapon damage (a weapon whose RDB damage was not imported) it falls back to the level-scaled
-		///         spell placeholder, which is not measured.
-		///     </para>
+		///     The constants and their evidence are on the fields. A weapon whose RDB damage was not imported falls back
+		///     to the level-scaled spell placeholder, which is not measured.
 		/// </remarks>
-		/// <param name="strength">The attacker's display Strength (<c>WorldEntity.AttributeScore</c>).</param>
+		/// <param name="rollPercent">0..100, across +/-<see cref="MeleeRollSpreadPercent" />% of the hit; 50 is the average.</param>
+		/// <param name="attribute">The attacker's display Dexterity for a dagger, Strength for any other weapon.</param>
+		/// <param name="combatRating">The attacker's summed Combat Rating.</param>
 		/// <param name="targetLevel">The defender's level; 0 (unknown) reads as the attacker's own, so no gap term.</param>
-		public static int ResolveMeleeDamage(int? weaponMinDamage, int? weaponMaxDamage, ushort casterLevel, int rollPercent = 50, uint strength = 0, uint targetLevel = 0)
+		public static double ResolveMeleeDamage(int? weaponMinDamage, int? weaponMaxDamage, ushort casterLevel, int rollPercent = 50, uint attribute = 0, uint combatRating = 0,
+			bool dagger = false, uint targetLevel = 0)
 		{
-			var level = casterLevel == 0
-				? (ushort)1
-				: casterLevel;
-
+			var level = Math.Max((ushort)1, casterLevel);
 			if (weaponMinDamage is not { } min || weaponMaxDamage is not ({ } max and > 0))
 				return ResolveSpellDamage(0, level);
 
-			var roll = Math.Clamp(rollPercent, 0, 100);
-			var rolled = (min + (max - min) * roll / 100.0) / WeaponDamageScale; // interpolate min..max
-			var strengthTerm = (MeleeBasePermille + MeleePerRootStrengthPermille * Math.Sqrt(strength)) / 1000.0;
-			var gap = MeleeGapFactor(level, targetLevel == 0 ? level : targetLevel);
-			return Math.Max(1, (int)Math.Round(rolled * strengthTerm * gap, MidpointRounding.AwayFromZero));
-		}
+			var weapon = (min + (double)max) / 2 / WeaponDamageScale;
+			var weaponShare = Math.Min(1, (MeleeBasePermille + MeleePerRootAttributePermille * Math.Sqrt(attribute)) / 1000);
+			var average = weapon * weaponShare + MeleeCombatRatingPercent / 100.0 * (CombatRatingPerAttribute * (double)attribute + combatRating);
+			if (dagger)
+				average = average * MeleeDaggerPercent / 100;
 
-		/// <summary>
-		///     The level-gap factor on a player's swing: 1 + <see cref="MeleeGapPercentPerLevel" />% per level the target
-		///     is below the attacker (less per level above), clamped to the measured -5..+10 range.
-		/// </summary>
-		public static double MeleeGapFactor(uint attackerLevel, uint targetLevel)
-		{
-			var gap = Math.Clamp((long)Math.Max(1u, attackerLevel) - Math.Max(1u, targetLevel), MeleeGapMinLevels, MeleeGapMaxLevels);
-			return 1 + MeleeGapPercentPerLevel / 100.0 * gap;
+			var roll = 1 + MeleeRollSpreadPercent / 100.0 * (Math.Clamp(rollPercent, 0, 100) - 50) / 50;
+			return average * roll * PlayerGapFactor(level, targetLevel == 0 ? level : targetLevel);
 		}
 
 		/// <summary>
 		///     A player's bow, crossbow or thrown shot, in display units and unrounded, before the crit and the defender's
-		///     shield rose (<see cref="LandedRangedDamage" />).
+		///     shield rose (<see cref="LandedDamage" />).
 		/// </summary>
 		/// <remarks>
 		///     The constants and their evidence are on the fields. A weapon whose RDB damage was not imported falls back
@@ -535,19 +501,19 @@ namespace Faolan.GameServer.Combat
 			var weapon = (min + (double)max) / 2 / WeaponDamageScale;
 			var average = (RangedWeaponPercent * weapon + RangedDexterityPercent * (double)dexterity + RangedCombatRatingPercent * (double)combatRating) / 100;
 			var roll = 1 + RangedRollSpreadPercent / 100.0 * (Math.Clamp(rollPercent, 0, 100) - 50) / 50;
-			return average * roll * RangedGapFactor(level, targetLevel == 0 ? level : targetLevel);
+			return average * roll * PlayerGapFactor(level, targetLevel == 0 ? level : targetLevel);
 		}
 
-		/// <summary>The level-gap factor on a player's shot: a slope at targets below the shooter, a cliff at targets above.</summary>
-		public static double RangedGapFactor(uint shooterLevel, uint targetLevel)
+		/// <summary>The level-gap factor on a player's swing or shot: a slope at targets well below the attacker, a cliff at targets above.</summary>
+		public static double PlayerGapFactor(uint attackerLevel, uint targetLevel)
 		{
-			var gap = (long)Math.Max(1u, shooterLevel) - Math.Max(1u, targetLevel);
+			var gap = (long)Math.Max(1u, attackerLevel) - Math.Max(1u, targetLevel);
 			return gap switch
 			{
-				>= 0 => 1 + MeleeGapPercentPerLevel / 100.0 * Math.Min(gap, MeleeGapMaxLevels),
-				>= -RangedGapFullLevels => 1,
-				-RangedGapFullLevels - 1 => RangedGapSixAboveFactor,
-				_ => RangedGapFarAboveFactor
+				> GapFreeLevelsBelow => Math.Min(GapMaxFactor, 1 + GapPercentPerLevel / 100.0 * (gap - GapFreeLevelsBelow)),
+				>= -GapFullLevelsAbove => 1,
+				-GapFullLevelsAbove - 1 => GapSixAboveFactor,
+				_ => GapFarAboveFactor
 			};
 		}
 
@@ -564,11 +530,11 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     The number a landed shot states: the neutral hit with the rose's step and the crit's bonus added together,
+		///     The number a landed swing or shot states: the neutral hit with the rose's step and the crit's bonus added together,
 		///     plus a combo finisher's spell damage through the rose alone. Never below 1.
 		/// </summary>
-		/// <param name="critBonus"><see cref="RangedCritBonus" /> on a critical, zero otherwise.</param>
-		public static uint LandedRangedDamage(double neutralDamage, double critBonus, int finisherDamage, uint defenderRose, ShieldArc arc, bool pvp)
+		/// <param name="critBonus"><see cref="MeleeCritBonus" /> or <see cref="RangedCritBonus" /> on a critical, zero otherwise.</param>
+		public static uint LandedDamage(double neutralDamage, double critBonus, int finisherDamage, uint defenderRose, ShieldArc arc, bool pvp)
 		{
 			var rose = CombatShieldRose.DamageMultiplier(defenderRose, arc, pvp);
 			var landed = neutralDamage * (rose + critBonus) + Math.Max(0, finisherDamage) * rose;
@@ -628,25 +594,15 @@ namespace Faolan.GameServer.Combat
 		/// </summary>
 		internal static readonly (int Level, double Hundredths)[] UnarmedAnchors = [(1, 198), (2, 653), (3, 846), (5, 1031), (52, 4915), (80, 8509)];
 
-		// Damage an NPC's swing deals to a player, measured from retail. Every captured floating number is a
-		// DamageResultIIR, and joining it to the attacker's spawn level gives the curve directly (`--report
-		// npc-damage`). The physical-school medians, which is what NPC melee is - no captured NPC swing uses a
-		// magical school:
+		// Damage an NPC's swing deals, measured from retail (`--report combat-hits`): this line, times the level band
+		// (LevelBandPercent), the creature's strength (NpcMight) and the level-gap share (LevelGapPercent). The
+		// captured number is what is left after the victim's armour, so the fit divides each victim's own worn armour
+		// back out through MitigationFraction; the server applies armour to what this returns.
 		//
-		//     level 1   91..133   (486 hits)      level 4   628   (46)
-		//     level 2  163..268   (153)           level 5  481..567 (357)
-		//     level 3  264..282   (256)           level 6   613   (19)
+		// Retail over the model on 1,920 (creature type, level, victim) groups, and the median error: minions 0.98 /
+		// 23%, normal creatures 0.99 / 16%, ranks 2 and 3 0.93 / 19%, group bosses 0.88 / 32%, raid bosses 1.01 / 29%.
 		//
-		// i.e. very close to 100 per level on the beach, which is also ~1.5% of a same-level player's health pool.
-		//
-		// This is the line, not the curve: above the beach the full hit grows faster than the level (1.5x the line by
-		// level 9, 2.0x by 30, 2.8x from 78 - see LevelBandPercent), and a mob below its victim hits for a sliding
-		// share of it (LevelGapPercent). Two level-75 templates against a level-80 player land 0.96-0.98 x line, which
-		// is the 2.0x band at the gap-5 half, confirmed against the client's own combat log for the same fight
-		// (67-92 displayed, wire x100).
-		//
-		// Ranged mobs on the beach sit near 0.2 of it even at gap 0 (`Poacher Marksman` 0.17, `Bat Pict Archer` 0.21);
-		// see RangedPercentAt.
+		// Ranged mobs on the beach sit near a fifth of it; see RangedPercentAt.
 		public const uint NpcAttackDamagePerLevel = 100;
 
 		/// <summary>
@@ -689,13 +645,37 @@ namespace Faolan.GameServer.Combat
 		///     caller measuring the bare per-level curve passes <paramref name="npcLevel" /> for both, which is the
 		///     un-penalised case by construction.
 		/// </param>
+		/// <param name="might">How strong the creature is for its level; null for an ordinary one.</param>
 		/// <param name="ranged">Whether the mob shoots rather than swings (<c>NpcWeapon.IsRanged</c>); see RangedPercentAt.</param>
 		/// <param name="sidearm">Whether a mob that shoots strikes this one with its sidearm; see <see cref="SidearmDamagePercent" />.</param>
-		public static uint ResolveNpcAttackDamage(uint npcLevel, uint targetLevel, bool ranged = false, bool sidearm = false)
+		public static uint ResolveNpcAttackDamage(uint npcLevel, uint targetLevel, NpcMight? might = null, bool ranged = false, bool sidearm = false)
 		{
-			var wire = NpcAttackDamageWire(npcLevel, targetLevel, ranged) * (sidearm ? SidearmDamagePercent : 100u) / 100;
+			var wire = NpcAttackDamageWire(npcLevel, targetLevel, might, ranged) * (sidearm ? SidearmDamagePercent : 100u) / 100;
 			return Math.Max(1u, wire / CharacterStatId.HealthMax.GetScale());
 		}
+
+		/// <summary>
+		///     The damage a creature's spell deals when nothing captured states its own, in display units and before the
+		///     victim's protection: the swing's line and level gap at the creature's <see cref="NpcMight.SpellPercent" />.
+		/// </summary>
+		public static uint ResolveNpcSpellDamage(uint npcLevel, uint targetLevel, NpcMight? might = null)
+		{
+			var strength = might ?? NpcMight.Ordinary;
+			return ResolveNpcAttackDamage(npcLevel, targetLevel, strength with { SwingPercent = strength.SpellPercent });
+		}
+
+		/// <summary>
+		///     A combat pet's swing, in display units: <see cref="PetSwingPercent" /> of the line at the pet's level.
+		/// </summary>
+		public static uint ResolvePetAttackDamage(uint petLevel, uint targetLevel)
+		{
+			return ResolveNpcAttackDamage(petLevel, targetLevel, NpcMight.Ordinary with { SwingPercent = PetSwingPercent });
+		}
+
+		// The median of 566,000 swings by seven kinds of necromancer pet over the line at the pet's level, its target's
+		// shield rose included: 0.33 at 15-22, 0.31 at 22-30 and 0.34 at 80. 0.61 at 4-7 and 0.35 at 7-10 rest on
+		// under a thousand swings each.
+		public const uint PetSwingPercent = 34;
 
 		/// <summary>
 		///     The same curve before the display conversion, i.e. in the units the captures are in.
@@ -706,39 +686,19 @@ namespace Faolan.GameServer.Combat
 		///     display-unit result is silently off by a factor of 100 and still looks like evidence.
 		///     <c>--report npc-damage</c> is the caller this exists for.
 		/// </remarks>
-		public static uint NpcAttackDamageWire(uint npcLevel, uint targetLevel, bool ranged = false)
+		public static uint NpcAttackDamageWire(uint npcLevel, uint targetLevel, NpcMight? might = null, bool ranged = false)
 		{
-			var scale = LevelGapPercent(npcLevel, targetLevel) * (ranged ? RangedPercentAt(npcLevel) : 100u) / 100 * LevelBandPercent(npcLevel) / 100;
-			return Math.Max(1u, npcLevel) * NpcAttackDamagePerLevel * scale / 100;
+			var strength = might ?? NpcMight.Ordinary;
+			var full = (ulong)Math.Max(1u, npcLevel) * NpcAttackDamagePerLevel * LevelBandPercent(npcLevel) / 100;
+			return (uint)(full * strength.SwingPercent * LevelGapPercent(npcLevel, targetLevel, strength.GapAllowance) * (ranged ? RangedPercentAt(npcLevel) : 100u) / 1_000_000);
 		}
 
-		// The full hit (a mob at or above its victim's level) over the per-level line, by the mob's level. The line is
-		// right only on the beach: retail's hit grows faster than the level from there on.
-		//
-		// Measured with `--report npc-hit-levels`, which takes the victim's level at the moment of each hit, every
-		// melee, unarmed and ranged hit on a player at gap 5 or less, divided by the gap slope below so the near-gap
-		// hits count as full ones:
-		//
-		//     levels    full hit x line          hits
-		//       1-7     0.83 .. 1.43 (~1.0)     1,803
-		//       8       1.40                      119
-		//       9-21    1.20 .. 1.81 (~1.5)     8,000+
-		//      22-30    1.78 .. 2.14 (~2.0)     2,128
-		//      75       1.92 (0.96 at gap 5)       78
-		//      78-82    2.81 .. 3.11            ~290      (79's 3.92 is the MiniBoss pair, not modelled)
-		//
-		// The anchors below follow it, linear between them, and were tuned against every (mob level, victim level) bucket
-		// at levels 6-40 with 10 or more hits: 1.5 / 2.0 leaves no overall bias, where 1.7 at 9-21 overshot the
-		// same-level fights (level 15: 25 against retail's 17.6, level 20: 34 against 23.6). Archetypes still spread
-		// about +-22% around it. 31-74 carry almost no captured hits (31: 23 hits, 42: two)
-		// and are held at the 30 and 75 value they agree on. The top band belongs to the level band, not to a creature
-		// rank: `Wharf Rat Thug`, `Boros` and `Ravenous Crocodile Follower` are untitled (`NpcStatCore.NpcType = 4`)
-		// and hit like the MiniBosses beside them.
+		// An ordinary creature's full hit, before armour, over the per-level line by its level: the line is right only on
+		// the beach. Linear between the anchors. 31-74 carry few hits and hold the value the 28 and 75 rows agree on.
+		// The top of the range belongs to the level and not to a rank: `Wharf Rat Thug`, `Boros` and `Ravenous Crocodile
+		// Follower` are untitled and hit like the rest of it.
 		private static uint LevelBandPercent(uint npcLevel)
 		{
-			if (npcLevel >= TopBandFirstLevel)
-				return TopBandDamagePercent;
-
 			var (lowLevel, lowPercent) = LevelBandAnchors[0];
 			if (npcLevel <= lowLevel)
 				return lowPercent;
@@ -754,15 +714,8 @@ namespace Faolan.GameServer.Combat
 			return lowPercent;
 		}
 
-		// (level, full hit as a percent of the line). The beach holds the line; it rises to 1.5x by the jungle, 2.0x by
-		// level 30, and stays there to 77.
-		private static readonly (uint Level, uint Percent)[] LevelBandAnchors = [(7, 100), (9, 150), (21, 150), (30, 200), (77, 200)];
-
-		// The first level of the top band: 77 has seven captured hits (2.76), too few to move the knee off 78.
-		private const uint TopBandFirstLevel = 78;
-
-		// The top band's factor, from the untitled rows (2.72 / 2.74 / 2.80 / 3.00 over 82 hits).
-		private const uint TopBandDamagePercent = 280;
+		// (level, full hit as a percent of the line).
+		private static readonly (uint Level, uint Percent)[] LevelBandAnchors = [(6, 100), (8, 145), (10, 170), (22, 175), (28, 210), (77, 210), (80, 285)];
 
 		// A ranged mob on the beach deals about a fifth of what a melee mob of the same level does; above the beach a
 		// ranged mob hits like a melee one.
@@ -792,47 +745,32 @@ namespace Faolan.GameServer.Combat
 		// The last level the beach's weak archers occupy.
 		private const uint BeachLastLevel = 5;
 
-		// The beach archers' share of a melee hit, from the 119 well-sampled hits above.
-		private const uint BeachRangedPercent = 19;
+		// The beach archers' share of a melee hit before armour. Their rank does not explain it: they are ordinary creatures.
+		private const uint BeachRangedPercent = 22;
 
-		// Retail's level-gap penalty: a mob below its victim hits for less, and the drop is a slope that turns into a
-		// floor - half at a five-level gap, a fifth at six, ~6% from seven down. Returned as a percent so the arithmetic
-		// above stays integral. A mob above the player is not amplified: gaps -1 to -3 measure 1.68-1.80 x line against
-		// 1.40 at gap 0, which the level band already covers.
-		//
-		// Measured with `--report npc-hit-levels` (the victim's level at the moment of each hit) as each template's
-		// hits at a gap against the same template and level at gap 0 or below, levels 6-40:
-		//
-		//     gap        1     2     3     4     5     6     7     8+
-		//     x own    0.90  0.95  0.69  0.61  0.50  0.16  0.04  0.05      (727 / 281 / 418 / 530 / 286 / 131 / 54 / 186 hits)
-		//
-		// The high end agrees once the level band is in: three level-75 templates at gap 5 against a level-80 player
-		// land 0.96-0.99 x line, which is 2.0 x 0.5; template 15441 at gap 6 lands 0.42 (2.0 x 0.2); gaps 7-21 at
-		// levels 59-73 land 0.10-0.14 (2.0 x 0.06). The single strongest piece is that template's own ladder against
-		// one level-80 player, by its own level: 729 at 70, 732 at 71, 938 at 73, 3125 at 74, 7402 at 75.
+		// Retail's level-gap penalty: a mob below its victim hits for less, a slope that turns into a floor seven levels
+		// down. A mob above its victim is not amplified. Measured before armour (`--report combat-hits`); one template
+		// shows it alone, 15441 against one level-80 player: 729 at level 70, 732 at 71, 938 at 73, 3125 at 74 and 7402
+		// at 75.
 		//
 		// This is a measured table, not a recovered rule: retail decides the penalty server-side and the client's tweak
 		// table (RDB 1000516) carries no level-difference constant - only TWK_TargetPerLevelArmor/Protection and
 		// TWK_Consequence_XPGainDecayRate.
-		//
-		// Two archetypes sit off this table: beach archers far below it (`Poacher Marksman` 0.17 at gap 0, modelled as
-		// `RangedPercentAt`), and a pair of true outliers far above it - `Black Ring Assassin` at 45x (`Normalset` 13,
-		// 3.15M health) and `Gaud Guardsman` at 24x (`Normalset` 32, 30.5M health, a city guard). Both carry a large
-		// `Normalset` and a health pool two orders up, the shape a skull-tier creature has; neither is modelled.
-		public static uint LevelGapPercent(uint npcLevel, uint targetLevel)
+		/// <summary>The share of its full hit a creature lands on a target above it, in percent.</summary>
+		/// <param name="allowance">How many levels of the gap the creature does not feel (<see cref="NpcMight.GapAllowance" />).</param>
+		public static uint LevelGapPercent(uint npcLevel, uint targetLevel, uint allowance = 0)
 		{
-			var gap = (long)targetLevel - Math.Max(1u, npcLevel);
+			var gap = (long)targetLevel - Math.Max(1u, npcLevel) - allowance;
 			if (gap <= 0)
 				return 100;
 
 			return gap < GapPercents.Length ? GapPercents[gap] : FarBelowPercent;
 		}
 
-		// Percent of the full hit by gap, 1 through 6 (index 0 unused). Gap 2 takes gap 1's 90: its 0.95 is the smaller
-		// sample, and the hit does not grow with the gap.
-		private static readonly uint[] GapPercents = [100, 90, 90, 70, 60, 50, 20];
+		// Percent of the full hit by gap, 1 through 6 (index 0 unused).
+		private static readonly uint[] GapPercents = [100, 95, 95, 80, 63, 43, 17];
 
-		// The floor, from gap 7 down: 0.04-0.05 x own at levels 6-40, 0.10-0.14 x line (2.0 x 0.06) at levels 59-73.
+		// The floor, from gap 7 down.
 		private const uint FarBelowPercent = 6;
 
 		/// <summary>

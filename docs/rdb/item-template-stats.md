@@ -311,7 +311,7 @@ GUI getters ADD character-stat modifiers on top (attribute/rating fields 0x348/0
 weapon BASE; the client layers stats for display. Imported onto `Item.MinDamage`/`Item.MaxDamage` (1,323 weapons,
 read via the strict property run). 79 templates (the bows,
 crossbows and thrown weapons of item level 10-18, the staves of 70-74) ship the pair swapped (`Deflex Bow`: 286 = 8003, 285 = 1143), so the lower value is the min. Raw template values, ÷100 to display units (`CombatResolver.WeaponDamageScale`).
-`CombatResolver.ResolveMeleeDamage` drives melee off the equipped weapon, scaled by the wielder's Strength and the
+`CombatResolver.ResolveMeleeDamage` drives melee off the equipped weapon, the wielder's attribute and Combat Rating and the
 level gap, and `CombatResolver.ResolveRangedDamage` drives shots off it plus Dexterity and Combat Rating (both fitted
 to retail, `docs/subsystems/combat.md`); open work tracked in #84. `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
 

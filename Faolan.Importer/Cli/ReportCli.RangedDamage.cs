@@ -184,50 +184,9 @@ namespace Faolan.Importer.Cli
 		{
 			foreach (var p in packets)
 			{
-				if (p.WireOpcode == CapturedPacket.Wire(GameCharInterfaceMethods.DispatchAddItem))
-				{
-					if (TryParseCodec(p.Body, AddItemCodec.Parse, out var add) && add.Entry?.ItemData is { } acg
-					                                                         && add.Entry.StatLists.FirstOrDefault(x => x.Stat == StaticInstanceStat) is { } si)
-						s.ByInstance[(add.CharId, si.Value)] = acg.Template1;
-					continue;
-				}
-
-				if (p.WireOpcode == CapturedPacket.Wire(GameCharInterfaceMethods.DispatchSetItemStat))
-				{
-					if (TryParseCodec(p.Body, SetItemStatCodec.Parse, out var set) && set is { Container: ContainerKind.Equipped, StatId: StaticInstanceStat })
-					{
-						// An equip renumbers the instance, so one nothing has named yet leaves the last known item standing.
-						if (set.Value == 0)
-							s.Of(set.CharInstance).Worn.Remove(set.Slot);
-						else if (s.ByInstance.TryGetValue((set.CharInstance, set.Value), out var item))
-							s.Of(set.CharInstance).Worn[set.Slot] = item;
-					}
-
-					continue;
-				}
-
-				if (!p.IsIirCarrier)
-					continue;
-
-				switch (p.SubOpcode)
-				{
-					case SimpleCharFullUpdateCodec.Opcode when p.IsDownload:
-						ReadShooterSpawn(p, s);
-						break;
-					case FullPlayerCharacterCodec.Opcode when p.Record.Length >= 12:
-						ReadShooterSnapshot(p, s);
-						break;
-					case NewLevelCodec.Opcode when p.TryParse(NewLevelCodec.Parse, out var ding):
-						if (ding.NewLevel is > 0 and <= 80)
-							s.Of(ding.Instance).Level = ding.NewLevel;
-						break;
-					case CombatShieldCodec.Opcode when p.TryParse(CombatShieldCodec.Parse, out var shield):
-						s.Of(shield.Handle).Rose = shield.Value;
-						break;
-					case BehaviorControlCenterCodec.Opcode when p.IsDownload && p.TryParse(BehaviorControlCenterCodec.Parse, out var bcc) && bcc.BehaviorId == (uint)BehaviorId.CombatRanged:
-						AddShot(capture, p, bcc, s, rows);
-						break;
-				}
+				if (!ReadActorState(p, s) && p is { IsDownload: true, SubOpcode: BehaviorControlCenterCodec.Opcode }
+				                          && p.TryParse(BehaviorControlCenterCodec.Parse, out var bcc) && bcc.BehaviorId == (uint)BehaviorId.CombatRanged)
+					AddShot(capture, p, bcc, s, rows);
 			}
 		}
 

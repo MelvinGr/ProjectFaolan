@@ -726,9 +726,10 @@ catch-up. Every other record follows a previous rose at the measured 5–12 s sh
 that re-send an unchanged value (the closest is +6.1 s, inside the cadence). So the hole is retail's, and
 inventing a send to plug it would put a packet on the wire that retail never sends.
 
-**Mitigation reads whatever the handle resolves to**, NPC or player, and a player defender switches to the
-`Combat_PvP*` column — the gentler one (−0.15/−0.30 where PvE gives −0.33/−0.66), which is why that column
-exists at all.
+**Mitigation reads whatever the handle resolves to**, NPC or player. The column goes by who is fighting: one player's
+swing at another takes `Combat_PvP*`, the gentler one (−0.15/−0.30 where PvE gives −0.33/−0.66), and a creature's swing
+at a player takes the PvE one. Captured creature swings land at 0.62 through two of a player's shields (27 hits) and 0.26
+through three (14 hits).
 
 **An arc is a direction the attacker swings, not where the attacker stands.** Funcom's own description
 is *"you could instantly stack all of your shielding to your right side if you see an enemy **charging up a
@@ -2670,18 +2671,16 @@ Two RDB spell fields say which spells crit and how hard (`ResolveOffensiveCast` 
 | `147` | `SpellCriticalChance` | 1,224 | **250** = 2.50% |
 | `129` | `SpellCriticalDamage` | 1,228 | **5000** = +50.00% |
 
-**That damage figure corroborates a constant set independently.** `CombatResolver.BaseCritDamagePercent` is 150 —
-a crit hits for 1.5× — and is marked provisional pending an in-client combat log. The client's own spell table
-states +50% on 607 of the 1,228 records that state anything at all. Two independent directions, the same number.
-[V3: SpellAreaAndChannelTests.TheModalSpellCritDamage_IsTheBaseCritThisServerAlreadyAssumed]
+A record that states a chance and no damage takes the modal +50% (`CombatResolver.SpellBaseCritBonusHundredths`).
+[V3: SpellAreaAndChannelTests.TheModalSpellCritDamage_IsWhatASilentRecordTakes]
 
-The caster's own Critical Rating adds to both on the same curve a swing uses, and the chance takes the same
-`MaxCritChancePercent` ceiling. Like a melee crit it is not a distinct wire flag — retail conveys a crit by the
-larger number alone (the `type` field is the attacker's damage school), so nothing new goes out.
+The caster's Critical Rating adds 0.037% a point to the chance and the Critical Damage Rating 0.057% a point to the
+bonus, the rates a swing measures (below), and the chance takes the same `MaxCritChancePercent` ceiling.
+[V0: a spell's critical ratings weigh what a swing's do]
 
 **A spell whose record states no chance does not crit**, rather than falling back to the melee base. That base
 exists because everyone crits sometimes with a weapon; extending it to the 20,278 records that state nothing would
-give every one of them a 5% crit on no evidence, when the whole value of the field is the client saying which
+give every one of them a crit on no evidence, when the whole value of the field is the client saying which
 spells crit. `Fires of Gehenna` and `Shockstrike` do; most of the catalog does not.
 
 Roughly half the carriers hold a bare `1` on one or both columns, and it is deliberately not special-cased.
@@ -2713,9 +2712,10 @@ an extrapolation from the beach.
 **Read `--report npc-damage`'s BY ATTACKER section, not its level buckets.** A level bucket mixes a
 304,944-HP `Poitain Guard` with a 4,605-HP `Zingaran Alchemist`, both level 80, and it also mixes attackers
 whose level sits at very different distances from the player's. Attributed per template, with the capturing
-player's level alongside, two effects separate out that the buckets render as one apparent cliff:
+player's level alongside, three effects separate out that the buckets render as one apparent cliff:
 
 - a **level-gap penalty** - see below.
+- **rank and health**, a minion at a quarter of an ordinary hit and a raid boss at ten - see below.
 - **beach archers (level 1-5) deal ~0.2 of same-level melee** even at gap 0; above the beach a ranged mob hits like
   a melee one - see below.
 
@@ -2839,37 +2839,22 @@ the target or last swung, and a target stepping briefly out of reach does not re
 
 ### The level-gap penalty is a slope that ends in a floor
 
-A mob below the player hits for less, gradually at first and then hardly at all. `--report npc-hit-levels` takes
-the victim's level at the moment of each hit (a per-capture "player level" read from the end of a levelling capture
-scores every early fight several levels too wide) and compares each template's hits at a gap with the same template
-and level at gap 0 or below, levels 6-40:
+A mob below the player hits for less, gradually at first and then hardly at all
+(`CombatResolver.LevelGapPercent`):
 
-| gap (player level − mob level) | ≤ 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8+ |
-|---|---|---|---|---|---|---|---|---|---|
-| hit × the template's own gap-0 hit | 1 | 0.90 | 0.95 | 0.69 | 0.61 | 0.50 | 0.16 | 0.04 | 0.05 |
-| hits | | 727 | 281 | 418 | 530 | 286 | 131 | 54 | 186 |
+| gap (player level − mob level) | ≤ 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7+ |
+|---|---|---|---|---|---|---|---|---|
+| share of the full hit | 100% | 95% | 95% | 80% | 63% | 43% | 17% | 6% |
 
-`CombatResolver.LevelGapPercent` reproduces that as `100 / 90 / 90 / 70 / 60 / 50 / 20 / 6` percent, and
-`ResolveNpcAttackDamage` takes the defender's level for it.
+`Hired Bodyguard` (15441) shows it alone: against one level-80 necromancer it deals 729 at level 70, 732 at 71, 938 at
+73, 3125 at 74 and 7402 at 75, with the defender, its gear and the template held fixed.
 
-The high end measures the same slope once the level band (below) is in. Against one level-80 necromancer,
-`Hired Bodyguard` (15441) deals 729 at level 70, 732 at 71, 938 at 73, 3125 at 74 and 7402 at 75 - ten-fold
-across five of its own levels with the defender, its gear and the template held fixed, which is also what rules
-**armour** out. Over the 2.0× band those are 0.05-0.06 (gap 7+), 0.21 (gap 6) and 0.49 (gap 5), and the same
-fight carries the client's combat log, so the wire numbers are confirmed against 7–14 and 67–92 displayed.
-Gaps 20-21 (`Striped Boar`, level 59/60) land 0.11 × line, the same floor.
+**A boss feels the gap later.** Ranks 2 and 3 keep their full hit to a gap of five and then walk the same table, and a
+group's or raid's boss to twelve (`NpcMight.GapAllowance`). Against the plain table bosses at gap 4 and above read 2.63 of
+it, and with the allowance 0.96.
 
-**Measured, not recovered.** Retail decides this server-side and the client carries nothing to read: RDB
-1000516 has only `TWK_TargetPerLevelArmor` / `TWK_TargetPerLevelProtection` / `TWK_Consequence_XPGainDecayRate`,
-and it is undocumented publicly.
-
-**The mirror case is not modelled.** Mobs one to three levels *above* the player land 1.68-1.80 × line against
-1.40 at gap 0, which the level band already covers; the two single hits at gap −19 (5.15, 6.99) are not enough to
-amplify on.
-
-**The full hit grows faster than the level**, and beach archers sit a fifth below it - see below.
-
-Still thin: caster NPCs above level ~10, and any capture pinning the player's own Critical Damage Rating.
+A mob above the player is not amplified. Retail decides the penalty server-side and the client carries nothing to read:
+RDB 1000516 has only `TWK_TargetPerLevelArmor` / `TWK_TargetPerLevelProtection` / `TWK_Consequence_XPGainDecayRate`.
 
 ### Attributing NPC damage: two measurement faults to avoid
 
@@ -2894,64 +2879,60 @@ Attackers reading 5–27× the curve look like an elite archetype. Most of that 
    level-11 pair reading 84,653. So neither `Wild Boar` nor `Vanir Sentinel` is evidence about NPC→player damage
    in either direction.
 
-The `x model` column scores against `CombatResolver.NpcAttackDamageWire`, the wire-unit entry point: captured
+The `x model` column scores against `CombatResolver.NpcAttackDamageWire`, the wire-unit entry point, as an ordinary
+creature before armour (`--report combat-hits` carries the rank, health and armour to do better): captured
 damage is a wire number, while `ResolveNpcAttackDamage` returns display units (÷ the vitals scale). Scored against
 the display value, a level-1 `Pillager` reads as "139× the model" instead of 1.39×.
 
 `Gaud Guardsman` (23.97×) is a **city guard**: 304,944 health and `Normalset = 32`, exactly like
 `Tarantia City Guard`, `Poitain Guard` and every other town guard. It is not an ordinary combat NPC.
 
-### The top of the level range hits ~2.8× the line, and the band below it climbs
+### A creature's hit is its level's, times its strength, before armour
 
-What survives the scrub is not a boss row. The client's own rank tag (`NpcStatCore.NpcType`) refutes the boss
-reading:
+`CombatResolver.ResolveNpcAttackDamage`, fitted on `--report combat-hits`:
 
-| attacker | level | `NpcType` | `Normalset` | hits | `x model` |
-|---:|---:|---:|---:|---:|---:|
-| `Wharf Rat Thug` | 78 | **4** (no title) | — | 18 | 2.80 |
-| `Wharf Rat Thug` | 79 | **4** (no title) | — | 13 | 3.00 |
-| `Ravenous Crocodile Follower` | 80 | **4** (no title) | — | 32 | 2.72 |
-| `Boros` | 80 | **4** (no title) | — | 19 | 2.74 |
-| `Argus the Thief` | 79 | 2 (`MiniBoss`) | 3 | 20 | 3.53 |
-| `Eerika of the Maidens` | 80 | 2 (`MiniBoss`) | 3 | 18 | 3.41 |
+```
+hit = level × 100 (wire)  ×  level band  ×  strength  ×  level-gap share
+```
 
-**Four of the six carry no nameplate rank at all**, and `Wharf Rat Thug` is plainly trash. An ordinary mob in
-the band hits like the "bosses" do, so the factor is about the band. The two that really are `MiniBoss`
-sit about 1.25× above the untitled ones — which is the size an elite premium would be, and is two templates.
+**What a capture states is what is left after the victim's armour**, and the server takes armour off what this
+returns. So the fit divides each victim's own worn armour back out through `MitigationFraction` first; a curve fitted to
+the captured number would mitigate twice.
 
-**The whole range follows a level band, not the line.** `--report npc-hit-levels`, every hit at gap 5 or less
-divided by the gap slope above:
+The level band, linear between its anchors:
 
-| levels | full hit × `level × 100` | hits |
-|---|---|---:|
-| 1-7 | ~1.0 (0.83 – 1.43) | 1,803 |
-| 9-21 | ~1.5 (1.20 – 1.81) | 8,000+ |
-| 22-30 | ~2.0 (1.78 – 2.14) | 2,128 |
-| 75 | 1.92 (0.96 at gap 5) | 78 |
-| 78-82 | 2.81 – 3.11 | ~290 |
+| level | 1-6 | 8 | 10 | 22 | 28-77 | 80+ |
+|---|---|---|---|---|---|---|
+| × `level × 100` | 1.00 | 1.45 | 1.70 | 1.75 | 2.10 | 2.85 |
 
-`CombatResolver.LevelBandPercent` interpolates `100 %` at level 7, `150 %` from 9 to 21, `200 %` from 30 to 77 and
-applies `280 %` from 78. The 9-21 and 30 anchors were tuned against every (mob level, victim level) bucket at levels
-6-40 with 10 or more hits, where they leave no overall bias; archetypes still spread about ±22 % around them.
-Levels 31-74 carry almost no captured hits and hold the value the 30 and 75 rows agree on. The level-75 templates
-sit at gap 5 against a level-80 player, so their 0.96-1.35 is the band at half, not the line:
+Levels 31-74 carry few hits and hold the value the 28 and 75 rows agree on. The top of the range belongs to the level:
+`Wharf Rat Thug`, `Ravenous Crocodile Follower` and `Boros` carry no rank and hit like the rest of it.
 
-| attacker | level | `NpcType` | hits | `x line` |
-|---:|---:|---:|---:|---:|
-| `Hired Bodyguard` | 74 | 4 | 11 | 1.01 |
-| `Zingaran Operative` | 75 | 4 | 10 | 0.96 |
-| `Hired Bodyguard` | 75 | 4 | 19 | 0.99 |
-| `Zingaran Stockpiler` | 75 | 4 | 14 | 1.35 |
+**Strength is rank and health together** (`NpcMight`). The client's rank tag (`NpcStatCore.NpcType`) gives a solo boss and
+a raid boss the same 3; the health pool against the ordinary one of the level (`NpcMaxHealthForLevel`) tells them apart.
 
-The top factor is the untitled median (2.72–3.00 over 82 hits) rather than the median of all six, because
-under-hitting is the cheap direction to be wrong in. Level 77 has seven captured hits (2.76), too few to move the
-knee off 78.
+| creature | swing | spell | retail ÷ model | median error |
+|---|---:|---:|---:|---:|
+| minion (rank 1) | 0.27 | 0.27 | 0.98 | 23% |
+| minion with 0.8 of a full pool or more | 2.20 | 0.27 | 0.98 | 23% |
+| ordinary (rank 4) | 1.00 | 0.37 | 0.99 | 16% |
+| rank 2 | 1.15 | 0.37 | 0.93 | 19% |
+| rank 3 | 1.35 | 1.41 | 0.93 | 19% |
+| 7 times the ordinary pool: a group's | 4.70 | 2.04 | 0.88 | 32% |
+| 100 times the ordinary pool: a raid's | 10.40 | 3.00 | 1.01 | 29% |
 
-**Health does not replace level as the base.** An elite's pool is what makes it an elite, so
-`damage = k × the attacker's own max health` would explain "elites hit harder" with no archetype column at all.
-Over the rows with ≥ 8 hits at |gap| ≤ 2 the two predictors are near-equivalent, which is not enough to move the
-base of the damage model. The exact figures move as the corpus grows (the health spread reads 0.54–5.37 % over 25
-rows, median 2.06 %), so read them off a run rather than from here. `--report npc-damage` prints the head-to-head.
+The errors are over 1,920 (creature type, level, victim) groups, the same ones the table is fitted on; the two minion
+rows are scored together, as are ranks 2 and 3. The spell column is the median across spells that spread widely, and
+serves only a spell whose own damage nothing captured states. Rank 2's spell takes the ordinary creature's.
+
+A creature's plain swings crit only from level 79 up (about 10% of them, for about 1.56×), and 2-5% land as outcome 9 at
+about 1.5×. Neither is modelled.
+
+### A pet hits for a third of a creature
+
+`CombatResolver.ResolvePetAttackDamage` gives a combat pet 34% of the line at its level. Seven kinds of necromancer pet,
+566,000 swings at creatures, read 0.33 at levels 15-22, 0.31 at 22-30 and 0.34 at 80, their target's shield rose included.
+Below level 10 it rests on under 1,500 swings, which read 0.35 to 0.61.
 
 ### A beach archer deals a fifth of a mob that swings
 
@@ -2973,7 +2954,7 @@ joining `--report npc-damage`'s BY ATTACKER rows to each attacker's **main-hand 
 The factor is taken from the three **well-sampled** bow templates rather than the median of seven rows of wildly
 different weight: `Poacher Marksman` 8758 at 0.17 (31 hits), `Poacher Marksman` 13961 at 0.18 (18) and
 `Bat Pict Archer` 937 at 0.21 (70) - 119 hits, three templates, two zones, all at gap 0-1.
-`CombatResolver` uses **19 %**, up to level 5.
+`CombatResolver` uses **22 %**, up to level 5: the same hits with the victims' armour divided back out.
 
 Those three templates are all level 2-4, and the factor stops at the beach. `--report npc-hit-levels`, which takes
 the victim's level at the moment of each hit, puts bow-holding attackers against the same `level × 100` line:
@@ -3029,10 +3010,8 @@ records without having to run it first:
 
 **Two of those cannot be measured from a packet capture at all**, which is what makes this worth running:
 
-- **Crits.** `DamageResultIIR` carries no crit flag - its two trailing words are always 0 - so on the wire a crit
-  is just a larger number and is uncountable. The log labels it. `BaseCritChancePercent` /
-  `BaseCritDamagePercent` are marked PROVISIONAL in `CombatResolver` precisely because the corpus cannot see
-  them; the log can.
+- **Crits of a spell.** `StatDamageIIR` carries no crit flag, so on the wire a spell's crit is just a larger number. The
+  log labels it. (A swing's or a shot's is labelled: outcome 1 in the attack's ack.)
 - **Absorb / mitigation.** The wire carries the post-mitigation number only. The log names the absorbed amount
   separately, so the armour formula becomes checkable end to end rather than only at its output.
 
@@ -3065,56 +3044,64 @@ produces a figure that matches no actual fight (and makes weapon damage look 50x
 The rows above level 5 in that table (0.0%, "700,000 hits to kill") are exactly the unkillable population showing
 itself - which is a useful check that the split is real and not an artefact.
 
-### A player's swing is weapon × Strength × level gap
+### A player's swing is weapon + attribute + Combat Rating
 
 `CombatResolver.ResolveMeleeDamage`, fitted to retail:
 
 ```
-hit = roll(weapon min..max) / 100  ×  (0.15 + 0.162 × √Strength)  ×  clamp(1 + 0.13 × (attacker level − target level), 0.35, 2.3)
+neutral = (weapon average / 100 × min(1, 0.15 + 0.162 × √A)  +  0.05 × (3 × A + Combat Rating))  ×  1.6 for a dagger  ×  roll(0.7..1.3)  ×  gap
+hit     = neutral × (1 + shield rose bonus + crit bonus)
 ```
 
-before the crit and the shield rose. The evidence is `--report melee-damage`: every landed armed player swing on its
-selected NPC, keyed by the swinger's class and level, the main-hand weapon held at that moment and the victim's
-level, with plain swings split from combo steps. `--out <dir>` writes the rows as `melee-damage.csv` for fitting.
-The weapon is read off the wire, never off a capture name: the login snapshot's Equipped container names the main
-hand, and every later `DispatchSetItemStat Equipped slot 6 StaticInstance` names the item now in it by the static
-instance its snapshot entry or `DispatchAddItem` stated.
+| term | value |
+|---|---|
+| weapon average | (min + max) / 2, property fields 286/285 |
+| A | display Dexterity for a dagger (search category 30015), Strength for every other melee weapon |
+| Combat Rating | the summed item stat `0x36B`, unscaled |
+| gap, target below | 1.0 to two levels, then +0.14 a level, to 2.0 |
+| gap, target above | 1.0 to five levels up, 0.2 at six, 0.05 from seven |
+| rose bonus | +0.20 / 0 / −0.33 / −0.66 for 0 / 1 / 2 / 3 shields |
+| crit chance | 2.5% + 0.037% per point of Critical Rating |
+| crit bonus | 0.59 + 0.00057 per point of Critical Damage Rating |
 
-- **The weapon's stored damage is not the item's power on its own.** The Broken Oar (item level 1) and the Alley
-  Crusher (item level 5) store the same 1342..3130, yet retail's Alley Crusher hits ~2.5× harder: its wielders are
-  higher level and stronger. No weapon in the corpus carries a second template (`template2 == template1` on every
-  swing), so this is not the interpolated-item form.
+The evidence is `--report combat-hits`, which writes every attack result and spell hit in the corpus with both sides' type, level,
+health and worn items: 18,618 plain armed player swings, 12,506 of them on a target whose rose was known.
+
+| level | retail ÷ model | median error |
+|---|---:|---:|
+| 1-5 | 0.91 | 9% |
+| 6-10 | 0.87 | 15% |
+| 11-20 | 0.98 | 2% |
+| 21-45 | 0.85 | 18% |
+| 80 | 1.05 | 21% (24% held out) |
+
+- **The weapon's share has a ceiling.** It grows with the attribute to the weapon's own average and stops. What a geared
+  character adds past that comes from the attribute and the Combat Rating, and adds rather than multiplies.
+- **A point of the attribute is three of Combat Rating**: `TWK_PhysicalDpsAbilityModifierStrength` and its Dexterity twin
+  are both 3 in the client's tweak table (RDB 1000516).
+- **What is left goes by class**: a Guardian lands at about 0.74 of the model and a Bear Shaman at 1.5. Stances, feats and
+  buffs are not in another player's spawn, so the corpus cannot say which of them it is, nor whether a shield or a
+  two-hander has a factor of its own. Open work tracked in #84.
+- **The roll is on the whole hit, not the weapon's min..max**, as a shot's is: consecutive hits of one player on one target
+  differ by a median ln ratio of 0.18 at level 80 and 0.14 below 30.
+- **The level gap** is measured within one player and loadout, where the weapon and the attributes cancel: 1.14 at three
+  levels below, 1.27 at four, 1.43 at five. From six to twenty-one the samples run 1.05 to 2.0 with no slope. Shots take
+  the same factor. At level 80 five levels up lands 0.96 of the even-level hit (220 hits, 13 player and loadout groups).
+  Below level 20 the few swings captured at targets above fall off sooner: 0.60 at four (12 hits), 0.40 at five (8) and
+  about a third of the model at six (4, one level-6 barbarian's). The server gives them level 80's curve. `Combat Rating` is GenericDamageModifier to the client.
+- **The crit** is labelled on the wire, outcome 1 in the swing's ack. Its chance is 5% below 100 Critical Rating and 20% at
+  300 to 600. Its bonus adds to the rose's step: 0.75 / 0.72 / 0.70 / 0.70 into 0 / 1 / 2 / 3 shields.
 - **The client cannot tell us the formula.** Its damage tooltip (`CoreCombatManager::GUIGetMinDamage` 0x743890 /
   `GUIGetMaxDamage` 0x743a60) combines the weapon's 286/285 with DamageMultiplier `0x348`, the WeaponAttribute
-  `0x3CC` bonus (`GameItem::GetAttributeBonusDamage`) and GenericDamageModifier `0x36B`, but retail sends none of
-  the three: the snapshot's 148-stat sheet lacks them and carries Strength at the baseline 10. The real swing is
-  computed server-side only, so it is measured.
-- **The strength term** is fitted on 375 plain swings into an unguarded arc (outcome 0x16 or 0x6, both
-  1.2× the one-shield hit) on 12 weapons and 8 classes, levels 1-19: median |log error| 0.145. With each weapon left
-  out of the fit in turn, every weapon with more than eight hits is predicted at 0.86..1.30 of retail (Broken Oar
-  0.97 over 131 hits, Alley Crusher 1.13, Saddur's Scimitar 0.94, Innkeeper's Longsword 0.86, Malefic Iron Great
-  Scimitar 0.92, Noxious Bronze Claymore 1.30, Pirate Cutlass 1.24).
-- **It is a square root because the high levels say so.** A term linear in Strength fits levels 1-14 just as well
-  but over-predicts the level 15-19 longsword and great scimitar by ~30% when they are held out (0.65..0.87):
-  Strength keeps climbing and the hit does not. `√Strength` and `ln(1 + Strength)` fit every level band evenly
-  (0.14..0.17 on either side of level 10).
-- **Strength** is the class base (`ClassAttributeBase`, stat 804) plus the weapon's own; the server feeds
-  `WorldEntity.AttributeScore`, which adds every worn piece, so a Strength-geared character lands a little above
-  the fit. What is left per weapon - the two-handers above the line, the longsword below - is consistent with that
-  unseen gear or with a per-weapon-type term, which the corpus cannot yet separate.
+  `0x3CC` bonus (`GameItem::GetAttributeBonusDamage`) and GenericDamageModifier `0x36B`, and retail never sends the
+  first two. The real swing is computed server-side only, so it is measured.
 - **The weapon's damage needs the `rdb-items` module.** A capture states an item's identity and decryption key, never
   its damage; the damage is in the client RDB's encrypted template, which `rdb-items` (opt-in) decrypts with the key.
   A weapon the module has not reached has no `MinDamage`/`MaxDamage` and falls back to the unmeasured level
   placeholder, so run it after every import that brings new items.
-- **The level gap** is measured within (player, level, weapon) groups, where the weapon and Strength cancel: against
-  the group's own gap-0/1 hits, +3 levels lands 1.23×, +5 1.67×, +6 1.73×, +10 2.58×, and −5 0.43× (309 hits, 21
-  groups). It is a slope both ways, unlike the mob-on-player penalty above, which is flat and then a cliff. Clamped
-  to −5..+10 because nothing past either end is captured.
-- **Combo steps carry their own damage** (an opener ~0.5-1× and a finisher 2-5× the plain swing in the same
-  report), so they are not in the fit.
-
-Melee takes no Combat Rating term: the fit needs none, and `0x36B`, the id `CharacterStatId.CombatRating` names,
-is GenericDamageModifier to the client, which reads it as a percent. Open work tracked in #84.
+- **Combo steps carry their own damage** and are not in the fit.
+- **Glancing blows** (outcome 8, about 0.29 of the rose step; 5% of swings at 100-200 Hit Rating, 0.4% past 600) are not
+  modelled.
 
 ### A player's shot is weapon + Dexterity + Combat Rating
 
@@ -3130,7 +3117,7 @@ hit     = neutral × (1 + shield rose bonus + crit bonus)
 | weapon average | (min + max) / 2, property fields 286/285 |
 | Dexterity | the display score, class base plus gear |
 | Combat Rating | the summed item stat `0x36B`, unscaled |
-| gap, target at or below the shooter | 1 + 0.13 per level, to +10 |
+| gap, target below the shooter | 1.0 to two levels, then +0.14 a level, to 2.0 |
 | gap, target above | 1.0 to five levels up, 0.2 at six, 0.05 from seven |
 | rose bonus | +0.20 / 0 / −0.33 / −0.66 for 0 / 1 / 2 / 3 shields |
 | crit chance | 4.4% + 0.032% per point of Critical Rating |
@@ -3142,7 +3129,7 @@ shooters and 16,534 hits, with a median error of 11%.
 
 - **Almost all of it is other players.** Their spawn states class, level and every worn item, so the capturing client
   need not be an archer. It does not state buffs or feats, which is part of what error is left.
-- **The terms add.** Weapon × an attribute factor, melee's shape, reads about four times too high for a level-80
+- **The terms add.** Weapon × an attribute factor reads about four times too high for a level-80
   non-ranger. One set of constants serves all ten captured classes, and a Strength term gains nothing.
 - **The roll is on the whole hit, not the weapon's min..max.** The ratio between consecutive hits on one target spreads
   the same whether the weapon is a quarter of the hit or three quarters of it.

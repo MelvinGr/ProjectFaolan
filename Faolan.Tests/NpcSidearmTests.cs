@@ -86,11 +86,11 @@ namespace Faolan.Tests
 		{
 			foreach (var level in new uint[] { 1, 3, 10, 20, 40, 80 })
 			{
-				var shot = CombatResolver.NpcAttackDamageWire(level, level, true);
-				Assert.Equal(Math.Max(1u, shot * 73 / 100 / 100), CombatResolver.ResolveNpcAttackDamage(level, level, true, true));
+				var shot = CombatResolver.NpcAttackDamageWire(level, level, ranged: true);
+				Assert.Equal(Math.Max(1u, shot * 73 / 100 / 100), CombatResolver.ResolveNpcAttackDamage(level, level, ranged: true, sidearm: true));
 			}
 
-			Assert.True(CombatResolver.ResolveNpcAttackDamage(20, 20, true, true) < CombatResolver.ResolveNpcAttackDamage(20, 20, true));
+			Assert.True(CombatResolver.ResolveNpcAttackDamage(20, 20, ranged: true, sidearm: true) < CombatResolver.ResolveNpcAttackDamage(20, 20, ranged: true));
 		}
 
 		// The hit a player takes in reach is the blow's, the one that draws the sidearm included.
@@ -104,7 +104,7 @@ namespace Faolan.Tests
 			player.Position = new Vector3(1, 0, 0);
 			await combat.ApplyNpcAttack(npc, player);
 
-			Assert.InRange(100000 - player.Vitals!.Health, 1u, CombatResolver.ResolveNpcAttackDamage(40, 40, true, true));
+			Assert.InRange(100000 - player.Vitals!.Health, 1u, CombatResolver.ResolveNpcAttackDamage(40, 40, ranged: true, sidearm: true));
 		}
 
 		// A target on a ledge above is out of a melee mob's reach however close on the flat, and so out of an archer's.

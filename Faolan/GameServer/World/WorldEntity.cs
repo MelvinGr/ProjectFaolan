@@ -1156,11 +1156,14 @@ namespace Faolan.GameServer.World
 		// DispositionFriendly here (matching the client's green default for an NPC it was never told about).
 		public uint Disposition { get; set; } = DispositionFriendly;
 
-		// The two template words the alternate-advancement pay-out multiplier reads - `NpcStatCore.NpcType` and
+		// The two template words the alternate-advancement pay-out multiplier and the rank half of Might read - `NpcStatCore.NpcType` and
 		// `NpcStatCore.NpcFlags`, stamped at spawn beside Disposition and FactionId. Null on a player, on a loot bag
 		// and on any creature spawned from a pool rather than from a template row, which is the ordinary x1 case.
 		public uint? NpcType { get; set; }
 		public uint? NpcFlags { get; set; }
+
+		/// <summary>How hard this creature hits for its level, by its rank and its full health.</summary>
+		public NpcMight Might => NpcMight.Of(NpcType, Level, Vitals?.MaxHealth ?? 0);
 
 		// The wire handle other entities address this one by (the player's client instance / an NPC's spawn handle).
 		public uint Handle { get; }

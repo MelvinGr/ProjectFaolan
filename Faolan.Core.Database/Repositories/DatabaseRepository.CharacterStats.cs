@@ -71,7 +71,7 @@ namespace Faolan.Core.Database.Repositories
 		// Empty when that (class, level) has no decoded row - all 12 classes x 80 levels are shipped, so this means a
 		// level outside 1..80 or an unimported database - and the caller must treat empty as unknown, not as zero.
 		Task<IReadOnlyDictionary<CharacterStatId, int>> GetClassAttributeBase(ConanClass characterClass, uint level);
-		Task<(int Min, int Max)?> GetEquippedWeaponDamage(uint characterId);
+		Task<(int Min, int Max, uint? Category)?> GetEquippedWeaponDamage(uint characterId);
 
 		/// <summary>
 		///     The <c>Items.SearchCategory</c> of what the character holds in each melee hand, or null for an empty
@@ -336,10 +336,10 @@ namespace Faolan.Core.Database.Repositories
 			}
 		}
 
-		// The (min, max) damage of the character's equipped melee main-hand weapon (MainWeapon), for melee resolution,
+		// The (min, max) damage and search category of the character's equipped main-hand weapon (MainWeapon), for melee resolution,
 		// or null if that slot is empty or the item carries no imported weapon damage. A lightweight projection - no
 		// nav graph loaded (the combat swing hot path).
-		public async Task<(int Min, int Max)?> GetEquippedWeaponDamage(uint characterId)
+		public async Task<(int Min, int Max, uint? Category)?> GetEquippedWeaponDamage(uint characterId)
 		{
 			await using var ctx = await _contextFactory.CreateDbContextAsync();
 			const int mainWeapon = (int)CharacterEquipmentSlot.MainWeapon;
@@ -348,12 +348,13 @@ namespace Faolan.Core.Database.Repositories
 				.Join(ctx.Items, i => i.TemplateId, i => i.Id, (_, i) => new
 				{
 					i.MinDamage,
-					i.MaxDamage
+					i.MaxDamage,
+					i.SearchCategory
 				})
 				.FirstOrDefaultAsync();
 
 			return dmg is { MinDamage: { } min, MaxDamage: { } max }
-				? (min, max)
+				? (min, max, dmg.SearchCategory)
 				: null;
 		}
 

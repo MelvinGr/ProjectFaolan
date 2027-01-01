@@ -913,8 +913,11 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
 - **`melee-damage`** — every landed armed player swing on its selected NPC, keyed by the swinger's class and level,
   the main-hand weapon held at that moment (from the snapshot's Equipped container and each later
   `DispatchSetItemStat` on slot 6) and the victim's level, with the rose-neutral value (unguarded ÷ 1.2) per group
-  and plain swings split from combo steps. `--out <dir>` writes every hit as `melee-damage.csv`, the rows
-  `CombatResolver.ResolveMeleeDamage` is fitted to; see [combat.md](../subsystems/combat.md).
+  and plain swings split from combo steps. `--out <dir>` writes every hit as `melee-damage.csv`.
+- **`combat-hits`** — every attack result and every spell hit in the corpus, both sides' class or type, level,
+  health and worn items, and the victim's shield rose, written by `--out <dir>` as `hits.csv`, `spellhits.csv` and
+  `loadouts.csv`. `CombatResolver`'s melee, crit and creature-strength constants are fitted on them; see
+  [combat.md](../subsystems/combat.md).
 - **`combo-rose`** — every landed player swing scored against the victim's last `CombatShieldIIR` on the arc its
   result states, as a ratio to its (player, level, combo, step) group's one-shield hit: plain swings, combo steps and
   finishers all step through the same rose table. It also tables the finisher's magnitude against the plain swing,
