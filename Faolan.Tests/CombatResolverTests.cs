@@ -36,58 +36,61 @@ namespace Faolan.Tests
 		[Fact]
 		public void Splash_IsLessThanTheSwing_AndNeverZeroOnALandedHit()
 		{
-			Assert.Equal(500, CombatResolver.ApplySplash(1000, 1));
-			Assert.Equal(354, CombatResolver.ApplySplash(1000, 2));
+			Assert.Equal(500, CombatResolver.ApplySplash(1000, 1), 0);
+			Assert.Equal(354, CombatResolver.ApplySplash(1000, 2), 0);
 			Assert.True(CombatResolver.ApplySplash(1000, 1) < 1000); // the primary always takes more
-			Assert.Equal(1, CombatResolver.ApplySplash(1, 4)); // a landed splash always shows a number
+			Assert.Equal(1u, CombatResolver.LandedDamage(CombatResolver.ApplySplash(1, 4), 0, 0, 0, ShieldArc.Mid, false)); // a landed splash always shows a number
 			Assert.Equal(0, CombatResolver.ApplySplash(0, 1));
 			Assert.Equal(CombatResolver.SplashDamageFactor(1), CombatResolver.SplashDamageFactor(0)); // no count reads as one
 		}
 
 		[Theory]
-		// Retail, rose-neutral (unguarded / 1.2, `--report melee-damage`), against what the formula gives:
-		//   level-2 Herald of Xotli, Strength 2, Broken Oar (1342..3130) on a level-2 mob                    retail 8.89   -> 8
-		//   level-5 Herald of Xotli, Strength 4, Broken Oar on a level-5 mob                                 retail 10.11  -> 11
-		//   level-8 Barbarian, Strength 21 + the weapon's 3, Alley Crusher (the same 1342..3130) on level 8  retail 20.85  -> 21
-		//   level-19 Barbarian, Strength 53, Malefic Iron Great Scimitar (995..5637) on a level-17 mob       retail 52.26  -> 56
-		[InlineData(1342, 3130, 2, 2u, 2u, 8)]
-		[InlineData(1342, 3130, 5, 4u, 5u, 11)]
-		[InlineData(1342, 3130, 8, 24u, 8u, 21)]
-		[InlineData(995, 5637, 19, 53u, 17u, 56)]
-		public void Weapon_ScalesWithStrength_AndMatchesRetail(int min, int max, int level, uint strength, uint targetLevel, int expected)
+		// Retail, rose-neutral (`--report combat-hits`), against what the formula gives:
+		//   level-2 Herald of Xotli, Strength 2, Broken Oar (1342..3130) on a level-2 mob                    retail 8.89   -> 8.8
+		//   level-5 Herald of Xotli, Strength 4, Broken Oar on a level-5 mob                                 retail 10.11  -> 11.2
+		//   level-8 Barbarian, Strength 21 + the weapon's 3, Alley Crusher (the same 1342..3130) on level 8  retail 20.85  -> 24.7
+		//   a level-80 weapon with a geared fighter's stats: the weapon's whole average, and no more of it
+		[InlineData(1342, 3130, 2, 2u, 0u, 8.8)]
+		[InlineData(1342, 3130, 5, 4u, 0u, 11.2)]
+		[InlineData(1342, 3130, 8, 24u, 0u, 24.7)]
+		[InlineData(6439, 45076, 80, 600u, 400u, 367.6)]
+		public void Weapon_ScalesWithItsAttributeAndCombatRating(int min, int max, int level, uint attribute, uint combatRating, double expected)
 		{
-			Assert.Equal(expected, CombatResolver.ResolveMeleeDamage(min, max, (ushort)level, 50, strength, targetLevel));
+			Assert.Equal(expected, CombatResolver.ResolveMeleeDamage(min, max, (ushort)level, 50, attribute, combatRating, false, (uint)level), 1);
 		}
 
 		[Fact]
 		public void Weapon_StrongerCharacterHitsHarder_WithTheSameWeapon()
 		{
 			// The same weapon stores the same damage at every level; the wielder is what moves the hit.
-			Assert.True(CombatResolver.ResolveMeleeDamage(1342, 3130, 8, 50, 24, 8) > CombatResolver.ResolveMeleeDamage(1342, 3130, 8, 50, 7, 8));
+			Assert.True(CombatResolver.ResolveMeleeDamage(1342, 3130, 8, 50, 24) > CombatResolver.ResolveMeleeDamage(1342, 3130, 8, 50, 7));
 		}
 
-		[Theory]
-		[InlineData(10u, 10u, 1.0)]
-		[InlineData(15u, 10u, 1.65)] // +5: retail 1.67
-		[InlineData(10u, 15u, 0.35)] // -5: retail 0.43, the measured floor
-		[InlineData(30u, 10u, 2.3)] // clamped at +10, the last captured gap
-		[InlineData(10u, 30u, 0.35)] // clamped at -5
-		public void MeleeGapFactor_IsTheMeasuredSlope_ClampedToTheCapturedRange(uint attacker, uint target, double expected)
+		// One point of the attribute is worth three of Combat Rating once the weapon's own share is full.
+		[Fact]
+		public void Weapon_AnAttributePointIsThreeCombatRating()
 		{
-			Assert.Equal(expected, CombatResolver.MeleeGapFactor(attacker, target), 3);
+			Assert.Equal(CombatResolver.ResolveMeleeDamage(6439, 45076, 80, 50, 500, 300), CombatResolver.ResolveMeleeDamage(6439, 45076, 80, 50, 600, 0), 6);
+		}
+
+		[Fact]
+		public void ADagger_HitsForMoreThanItsNumbersSay()
+		{
+			var other = CombatResolver.ResolveMeleeDamage(2000, 6000, 80, 50, 500, 300);
+			Assert.Equal(1.6, CombatResolver.ResolveMeleeDamage(2000, 6000, 80, 50, 500, 300, true) / other, 3);
 		}
 
 		[Fact]
 		public void Weapon_UnknownTargetLevel_ReadsAsEvenLevel()
 		{
-			Assert.Equal(CombatResolver.ResolveMeleeDamage(1342, 3130, 6, 50, 10, 6), CombatResolver.ResolveMeleeDamage(1342, 3130, 6, 50, 10));
+			Assert.Equal(CombatResolver.ResolveMeleeDamage(1342, 3130, 6, 50, 10, 0, false, 6), CombatResolver.ResolveMeleeDamage(1342, 3130, 6, 50, 10));
 		}
 
 		[Theory]
 		// The formula by hand: 0.55 x weapon average + 0.35 x Dexterity + 0.05 x Combat Rating, x the level-gap factor.
-		//   level-13 shooter, Dexterity 52, Combat Rating 11 on a level-11 mob, a level-13 bow (1143..8003)   retail 61.0 -> 55.3
+		//   level-13 shooter, Dexterity 52, Combat Rating 11 on a level-11 mob, a level-13 bow (1143..8003)   retail 61.0 -> 43.9
 		//   level-80 bow (6439..45076) with no stats, then with a geared shooter's
-		[InlineData(1143, 8003, 13, 52u, 11u, 11u, 55.3)]
+		[InlineData(1143, 8003, 13, 52u, 11u, 11u, 43.9)]
 		[InlineData(6439, 45076, 80, 0u, 0u, 80u, 141.7)]
 		[InlineData(6439, 45076, 80, 600u, 400u, 80u, 371.7)]
 		public void Shot_IsWeaponPlusDexterityPlusCombatRating(int min, int max, int level, uint dexterity, uint combatRating, uint targetLevel, double expected)
@@ -107,29 +110,32 @@ namespace Faolan.Tests
 		}
 
 		[Theory]
-		[InlineData(20u, 5u, 2.3)] // clamped at +10
-		[InlineData(13u, 11u, 1.26)]
 		[InlineData(10u, 10u, 1.0)]
+		[InlineData(13u, 11u, 1.0)] // two below is still an even fight
+		[InlineData(13u, 10u, 1.14)] // +3: retail 1.14
+		[InlineData(15u, 10u, 1.42)] // +5: retail 1.43
+		[InlineData(30u, 5u, 2.0)] // never more than double
 		[InlineData(10u, 15u, 1.0)] // -5: retail 1.01
 		[InlineData(10u, 16u, 0.2)]
 		[InlineData(10u, 17u, 0.05)] // -7: retail 0.043
 		[InlineData(10u, 80u, 0.05)]
-		public void RangedGapFactor_SlopesBelow_AndFallsOffACliffAbove(uint shooter, uint target, double expected)
+		public void PlayerGapFactor_SlopesBelow_AndFallsOffACliffAbove(uint attacker, uint target, double expected)
 		{
-			Assert.Equal(expected, CombatResolver.RangedGapFactor(shooter, target), 3);
+			Assert.Equal(expected, CombatResolver.PlayerGapFactor(attacker, target), 3);
+			Assert.Equal(expected, CombatResolver.ResolveMeleeDamage(1000, 1000, (ushort)attacker, 50, 100, 0, false, target) / CombatResolver.ResolveMeleeDamage(1000, 1000, (ushort)attacker, 50, 100), 3);
 		}
 
 		[Fact]
-		public void RangedCrit_AddsToTheRoseStep_RatherThanMultiplyingIt()
+		public void ACrit_AddsToTheRoseStep_RatherThanMultiplyingIt()
 		{
 			// A neutral 100 into 030's bare left arc and its three middle shields, plain and with a +100% crit.
-			Assert.Equal(120u, CombatResolver.LandedRangedDamage(100, 0, 0, 30, ShieldArc.Left, false));
-			Assert.Equal(34u, CombatResolver.LandedRangedDamage(100, 0, 0, 30, ShieldArc.Mid, false));
-			Assert.Equal(220u, CombatResolver.LandedRangedDamage(100, 1, 0, 30, ShieldArc.Left, false));
-			Assert.Equal(134u, CombatResolver.LandedRangedDamage(100, 1, 0, 30, ShieldArc.Mid, false));
+			Assert.Equal(120u, CombatResolver.LandedDamage(100, 0, 0, 30, ShieldArc.Left, false));
+			Assert.Equal(34u, CombatResolver.LandedDamage(100, 0, 0, 30, ShieldArc.Mid, false));
+			Assert.Equal(220u, CombatResolver.LandedDamage(100, 1, 0, 30, ShieldArc.Left, false));
+			Assert.Equal(134u, CombatResolver.LandedDamage(100, 1, 0, 30, ShieldArc.Mid, false));
 			// A finisher's spell damage takes the rose and not the crit.
-			Assert.Equal(151u, CombatResolver.LandedRangedDamage(100, 1, 50, 30, ShieldArc.Mid, false));
-			Assert.Equal(1u, CombatResolver.LandedRangedDamage(0.1, 0, 0, 0, ShieldArc.Mid, false));
+			Assert.Equal(151u, CombatResolver.LandedDamage(100, 1, 50, 30, ShieldArc.Mid, false));
+			Assert.Equal(1u, CombatResolver.LandedDamage(0.1, 0, 0, 0, ShieldArc.Mid, false));
 		}
 
 		[Fact]
@@ -151,19 +157,15 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public void Crit_ChanceRisesWithCriticalRating_IsCapped_AndDamageScalesWithCritDamageRating()
+		public void MeleeCrit_ChanceAndBonus_FollowTheRatings()
 		{
-			Assert.Equal(CombatResolver.BaseCritChancePercent, CombatResolver.CritChancePercent(0)); // no gear = base chance
-			Assert.True(CombatResolver.CritChancePercent(1000) > CombatResolver.CritChancePercent(100)); // more Critical Rating = more crits
-			Assert.Equal(CombatResolver.MaxCritChancePercent, CombatResolver.CritChancePercent(1_000_000)); // capped
-
-			// A roll below the chance crits; at/above does not.
-			Assert.True(CombatResolver.IsCriticalHit(0, CombatResolver.BaseCritChancePercent - 1));
-			Assert.False(CombatResolver.IsCriticalHit(0, CombatResolver.BaseCritChancePercent));
-
-			Assert.Equal(150, CombatResolver.ApplyCritDamage(100, 0)); // base 1.5x with no Critical Damage Rating
-			Assert.Equal(245, CombatResolver.ApplyCritDamage(100, 95)); // +95 Critical Damage Rating -> 2.45x
-			Assert.True(CombatResolver.ApplyCritDamage(0, 0) >= 1); // floored at 1
+			Assert.True(CombatResolver.IsMeleeCriticalHit(0, 249));
+			Assert.False(CombatResolver.IsMeleeCriticalHit(0, 250));
+			Assert.True(CombatResolver.IsMeleeCriticalHit(450, 1914)); // retail 19.6 to 20.4% at 300 to 600
+			Assert.False(CombatResolver.IsMeleeCriticalHit(450, 1915));
+			Assert.False(CombatResolver.IsMeleeCriticalHit(1_000_000, 7500)); // capped
+			Assert.Equal(0.59, CombatResolver.MeleeCritBonus(0), 3);
+			Assert.Equal(0.84, CombatResolver.MeleeCritBonus(440), 2);
 		}
 
 		[Fact]
@@ -211,7 +213,7 @@ namespace Faolan.Tests
 		public void NoWeapon_FallsBackToTheLevelPlaceholder()
 		{
 			// Unarmed, or no imported weapon damage, falls back to the level curve (20 + level*5).
-			Assert.Equal(20 + 10 * 5, CombatResolver.ResolveMeleeDamage(null, null, 10));
+			Assert.Equal(20 + 10 * 5, CombatResolver.ResolveMeleeDamage(null, null, 10), 6);
 			Assert.Equal(CombatResolver.ResolveSpellDamage(0, 8), CombatResolver.ResolveMeleeDamage(null, null, 8));
 		}
 
@@ -247,11 +249,11 @@ namespace Faolan.Tests
 		}
 
 		// A spell states its own crit chance, in hundredths of a percent - 250 is 2.50%, the modal value, and
-		// what `Fires of Gehenna` and `Shockstrike` carry. The caster's Critical Rating adds on the melee curve
-		// (rating/10 percent = rating x 10 hundredths).
+		// what `Fires of Gehenna` and `Shockstrike` carry. The caster's Critical Rating adds at the melee rate,
+		// 0.037% a point.
 		[Theory]
 		[InlineData(250u, 0u, 250)]
-		[InlineData(250u, 30u, 550)]
+		[InlineData(250u, 300u, 1360)]
 		[InlineData(1500u, 0u, 1500)]
 		public void SpellCritChance_IsTheSpellsOwnPlusTheCastersRating(uint spellChance, uint rating, int expected)
 		{
@@ -276,21 +278,20 @@ namespace Faolan.Tests
 			Assert.Equal(CombatResolver.MaxCritChancePercent * 100, CombatResolver.SpellCritChanceHundredths(250, 100_000));
 		}
 
-		// The spell's own bonus is over 100%, so 5000 = +50% = the 1.5x this file already assumed - which is what
-		// makes the field a corroboration of `BaseCritDamagePercent` rather than a replacement for it.
+		// The spell's own bonus is over 100%, so 5000 is +50%: the modal value, and what a record stating none takes.
 		[Fact]
-		public void SpellCritDamage_ModalValueReproducesTheBaseCrit()
+		public void SpellCritDamage_ModalValueIsTheBase()
 		{
-			Assert.Equal(CombatResolver.ApplyCritDamage(200, 0), CombatResolver.ApplySpellCritDamage(200, 5000, 0));
 			Assert.Equal(300, CombatResolver.ApplySpellCritDamage(200, 5000, 0));
+			Assert.Equal(300, CombatResolver.ApplySpellCritDamage(200, CombatResolver.SpellBaseCritBonusHundredths, 0));
 		}
 
 		// A record stating none takes that base; a bigger bonus hits harder; and the caster's Critical Damage Rating
-		// adds a point per percent either way.
+		// adds 0.057% a point either way.
 		[Theory]
 		[InlineData(200, 0u, 0u, 300)] // no field -> the 1.5x base
 		[InlineData(200, 10000u, 0u, 400)] // +100%
-		[InlineData(200, 5000u, 50u, 400)] // +50% plus 50 rating
+		[InlineData(200, 5000u, 440u, 350)] // +50% plus 440 rating
 		public void SpellCritDamage_ScalesTheHit(int damage, uint spellCritDamage, uint rating, int expected)
 		{
 			Assert.Equal(expected, CombatResolver.ApplySpellCritDamage(damage, spellCritDamage, rating));
@@ -353,28 +354,25 @@ namespace Faolan.Tests
 		[Fact]
 		public void Weapon_NeverDealsLessThanOne_AndLevelZeroMapsToOne()
 		{
-			Assert.True(CombatResolver.ResolveMeleeDamage(1, 1, 0) >= 1);
+			Assert.Equal(1u, CombatResolver.LandedDamage(CombatResolver.ResolveMeleeDamage(1, 1, 0), 0, 0, 0, ShieldArc.Mid, false));
+			Assert.Equal(CombatResolver.ResolveMeleeDamage(1000, 1000, 1), CombatResolver.ResolveMeleeDamage(1000, 1000, 0));
 		}
 
 		[Fact]
-		public void Weapon_RollInterpolatesMinToMax()
+		public void Swing_RollsTheWholeHit_NotTheWeaponsRange()
 		{
-			// roll 0 -> min end, 100 -> max end, 50 -> midpoint (the default). Strength 0 leaves only the base term.
-			var atMin = CombatResolver.ResolveMeleeDamage(1000, 5000, 1, 0);
-			var atMax = CombatResolver.ResolveMeleeDamage(1000, 5000, 1, 100);
-			var atMid = CombatResolver.ResolveMeleeDamage(1000, 5000, 1);
+			var average = CombatResolver.ResolveMeleeDamage(1000, 5000, 80, 50, 300, 200);
 
-			Assert.Equal(2, atMin); // 10 x 0.15 = 1.5, rounded away from zero
-			Assert.Equal(8, atMax); // 50 x 0.15 = 7.5
-			Assert.Equal(CombatResolver.ResolveMeleeDamage(1000, 5000, 1, 50), atMid); // default == midpoint
-			Assert.True(atMin < atMax);
+			Assert.Equal(0.7, CombatResolver.ResolveMeleeDamage(1000, 5000, 80, 0, 300, 200) / average, 3);
+			Assert.Equal(1.3, CombatResolver.ResolveMeleeDamage(1000, 5000, 80, 100, 300, 200) / average, 3);
+			Assert.Equal(average, CombatResolver.ResolveMeleeDamage(3000, 3000, 80, 50, 300, 200), 6);
 		}
 
 		[Fact]
 		public void Weapon_BetterWeaponHitsHarder_AtTheSameStrength()
 		{
-			var dagger = CombatResolver.ResolveMeleeDamage(257, 1802, 10, 50, 20, 10);
-			var greatsword = CombatResolver.ResolveMeleeDamage(2393, 13559, 10, 50, 20, 10);
+			var dagger = CombatResolver.ResolveMeleeDamage(257, 1802, 10, 50, 20);
+			var greatsword = CombatResolver.ResolveMeleeDamage(2393, 13559, 10, 50, 20);
 
 			Assert.True(greatsword > dagger);
 		}

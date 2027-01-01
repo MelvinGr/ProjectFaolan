@@ -53,10 +53,8 @@ namespace Faolan.GameServer.World
 		///     streamed, then the hit, credited to the owner.
 		/// </summary>
 		/// <remarks>
-		///     The damage is the NPC curve at the pet's level against the mob's. In a level 5-10 bear shaman capture a
-		///     necromancer's Mutilators land 838 hits on mobs of that band, a median of 4.15 health a hit (415 on the wire,
-		///     0.41 to 21.7), about what the curve gives a pet of that level. A pet with no level of its
-		///     own takes its owner's. A swing is a plain one: the captured pet swings carry no combo.
+		///     The damage is <see cref="CombatResolver.ResolvePetAttackDamage" /> at the pet's level against the mob's. A pet with
+		///     no level of its own takes its owner's. A swing is a plain one: the captured pet swings carry no combo.
 		/// </remarks>
 		public async Task ApplyPetAttack(WorldEntity pet, WorldEntity target, WorldEntity owner, IEnumerable<WorldEntity> viewers)
 		{
@@ -66,7 +64,7 @@ namespace Faolan.GameServer.World
 			var level = pet.Level > 0
 				? pet.Level
 				: (uint)(ownerClient.Session.Character?.Level ?? 1);
-			var damage = CombatResolver.ResolveNpcAttackDamage(level, target.Level);
+			var damage = CombatResolver.ResolvePetAttackDamage(level, target.Level);
 			var direction = CombatShieldRose.RollSwingDirection(Random.Shared);
 			var counter = ++pet.AttackSwingCounter;
 			foreach (var viewer in viewers)
@@ -104,20 +102,19 @@ namespace Faolan.GameServer.World
 			// 0.1 per point above 10 - so both are passed rather than mitigating on the raw rating alone. The curve
 			// wants the attribute at the x10 wire scale, its (attribute - 10) / 10 term converting back to display
 			// units, hence AttributeWireScore rather than the display score.
-			var swing = Math.Max(1, (int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level, npc.RangedAttacker, npc.SidearmDrawn) * (npc.Kit?.SwingPercent ?? 100) / 100);
+			var swing = (int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level, npc.Might, npc.RangedAttacker, npc.SidearmDrawn);
 			var damage = CombatResolver.ApplyPhysicalMitigation(swing, target.ArmorRating, character.Level,
 				target.AttributeWireScore(CharacterStatId.Strength));
 			// The player's shield rose applies in PvE. The direction is the zone the mob swings from - the same five
-			// the player's own direction abilities pick - not where the mob is standing. A player defender takes the
-			// gentler Combat_PvP* column, matching CombatService's rule, and it is applied after armour, as the
-			// player-swing path does.
+			// the player's own direction abilities pick - not where the mob is standing. The step is the PvE column's: two
+			// shields leave 0.62 of a creature's hit (27 hits) and three 0.26 (14 hits). It is applied after armour.
 			//
 			// The direction is drawn once and spent twice: it is on the wire, since the hit result's type word is the
 			// direction, so the ack below must state the same zone the mitigation charged for. The mitigation sees
 			// only the guard arc (three), the wire gets the full zone (five), which is why the draw is the zone and
 			// the arc falls out of it.
 			var direction = CombatShieldRose.RollSwingDirection(Random.Shared);
-			damage = npc.Kit?.SwingDamage ?? (int)CombatShieldRose.ApplyArcMitigation((uint)damage, target.ShieldDistribution, CombatShieldRose.ArcOf(direction), playerVersusPlayer: true);
+			damage = npc.Kit?.SwingDamage ?? (int)CombatShieldRose.ApplyArcMitigation((uint)damage, target.ShieldDistribution, CombatShieldRose.ArcOf(direction));
 			// Play the NPC's swing animation before the health move lands, so the hit reads as swing then damage. It is
 			// also what lowers the player's own health bar, at its hit frame. The swing always plays: a
 			// godmode target still sees the mob attack, it simply takes no damage.
@@ -239,7 +236,7 @@ namespace Faolan.GameServer.World
 		/// </summary>
 		/// <remarks>
 		///     Retail's creatures do strike pets: 1,015 captured spell hits and 46 swings land on one, and 1,030 pets die.
-		///     The damage is the NPC curve against the pet's level, as a pet's own swing is (<see cref="ApplyPetAttack" />).
+		///     The damage is the creature's own swing against the pet's level.
 		///     A caster's single spell (<see cref="ApplyNpcCast" />) is a plain swing here, since its debuff is tracked on
 		///     players only; a kit's casts land on a pet as they do on a player.
 		/// </remarks>
@@ -249,7 +246,7 @@ namespace Faolan.GameServer.World
 				return;
 
 			await TakeWeaponFor(npc, pet, record => SendToViewers(npc, nearby, record));
-			var damage = CombatResolver.ResolveNpcAttackDamage(npc.Level, PetLevel(pet, nearby), npc.RangedAttacker, npc.SidearmDrawn);
+			var damage = CombatResolver.ResolveNpcAttackDamage(npc.Level, PetLevel(pet, nearby), npc.Might, npc.RangedAttacker, npc.SidearmDrawn);
 			var direction = CombatShieldRose.RollSwingDirection(Random.Shared);
 			var counter = ++npc.AttackSwingCounter;
 			foreach (var viewer in nearby)
@@ -687,12 +684,12 @@ namespace Faolan.GameServer.World
 
 		/// <summary>
 		///     A landed cast's hit on a creature: the health it takes, to every player who can see it, and its death when the
-		///     hit empties it (<see cref="KillCreature" />). A cast with no damage of its own deals a pet what a swing would,
+		///     hit empties it (<see cref="KillCreature" />). A cast with no damage of its own deals a pet what it would a player,
 		///     and any other creature nothing. The captured cultists take no other record for a hit [V2: the Tarantia world boss capture, frame 46762].
 		/// </summary>
 		private async Task LandCastHitOnNpc(WorldEntity npc, WorldEntity victim, CreatureCastAttack cast, IReadOnlyList<WorldEntity> nearby)
 		{
-			var damage = cast.Damage ?? (victim.IsCombatPet ? (int)CombatResolver.ResolveNpcAttackDamage(npc.Level, PetLevel(victim, nearby)) : 0);
+			var damage = cast.Damage ?? (victim.IsCombatPet ? (int)CombatResolver.ResolveNpcSpellDamage(npc.Level, PetLevel(victim, nearby), npc.Might) : 0);
 			if (victim.Vitals is not { IsDead: false } vitals || damage <= 0)
 				return;
 
@@ -741,7 +738,7 @@ namespace Faolan.GameServer.World
 			if (vitals.IsDead || victim.GodMode)
 				return;
 
-			var damage = cast.Damage ?? CombatResolver.ApplyMagicMitigation((int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level), victim.Protection,
+			var damage = cast.Damage ?? CombatResolver.ApplyMagicMitigation((int)CombatResolver.ResolveNpcSpellDamage(npc.Level, character.Level, npc.Might), victim.Protection,
 				character.Level, victim.AttributeWireScore(CharacterStatId.Intelligence));
 			victim.LastAttackerHandle = npc.Handle;
 			victim.LastCombatAt = DateTimeOffset.UtcNow;
@@ -853,7 +850,7 @@ namespace Faolan.GameServer.World
 			// armour mitigating melee, on the same level-normalised curve against TWK_TargetPerLevelProtection. The
 			// ranged factor is deliberately not passed: it was measured on melee hits, and it is the mob's arrow that
 			// lands soft, not its spell, so a bow-carrying caster must not have its cast nerfed for holding a bow.
-			var damage = CombatResolver.ApplyMagicMitigation((int)CombatResolver.ResolveNpcAttackDamage(npc.Level, character.Level), target.Protection, character.Level,
+			var damage = CombatResolver.ApplyMagicMitigation((int)CombatResolver.ResolveNpcSpellDamage(npc.Level, character.Level, npc.Might), target.Protection, character.Level,
 				target.AttributeWireScore(CharacterStatId.Intelligence)); // the curve wants the x10 wire scale
 			await _output.SendNpcSpellCast(client!, npc.Handle, spell);
 

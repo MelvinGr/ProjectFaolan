@@ -381,9 +381,8 @@ namespace Faolan.GameServer.Combat
 				await SpellStatedHit(spellId, casterLevel, Random.Shared.Next(101)));
 
 			// A spell can crit: the client's own catalog states a per-spell chance and a per-spell damage bonus (RDB
-			// 147/129) on ~1,225 records each, and the caster's Critical Rating adds to both on the melee curve. A spell
-			// whose record states no chance does not crit; nothing is invented for the 20,278 that say nothing. Like a
-			// melee crit this is not a distinct wire flag - retail conveys it by the larger number alone.
+			// 147/129) on ~1,225 records each, and the caster's two critical ratings add to them at the melee rates. A spell
+			// whose record states no chance does not crit; nothing is invented for the 20,278 that say nothing.
 			var spell = await _catalog.GetSpell(spellId);
 
 			// A trained feat or a live buff can move the spell's own crit numbers before the caster's rating is added.
@@ -402,8 +401,8 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     The number a landed melee swing states: the swing (after its crit) plus what it carries - a combo
-		///     finisher's spell damage, zero on any other swing - through the defender's guard on the struck arc.
+		///     The number a landed melee swing states: the swing and its crit, plus what it carries - a combo finisher's
+		///     spell damage, zero on any other swing - through the defender's guard on the struck arc.
 		/// </summary>
 		/// <remarks>
 		///     One number, because retail states a finisher as one hit: its ack result and its DamageResult carry the
@@ -411,9 +410,10 @@ namespace Faolan.GameServer.Combat
 		///     StatDamage of the combo's spell follows. The guard is the last thing the sum meets, so the finisher's
 		///     whole damage takes the rose's step, as retail's finisher hits measure (<c>--report combo-rose</c>).
 		/// </remarks>
-		public static uint LandedMeleeDamage(uint swingAfterCrit, int finisherDamage, uint defenderRose, ShieldArc arc, bool pvp)
+		/// <param name="critBonus"><see cref="CombatResolver.MeleeCritBonus" /> on a critical, zero otherwise; it adds to the rose's step.</param>
+		public static uint LandedMeleeDamage(double swingDamage, double critBonus, int finisherDamage, uint defenderRose, ShieldArc arc, bool pvp)
 		{
-			return CombatShieldRose.ApplyArcMitigation(swingAfterCrit + (uint)Math.Max(0, finisherDamage), defenderRose, arc, pvp);
+			return CombatResolver.LandedDamage(swingDamage, critBonus, finisherDamage, defenderRose, arc, pvp);
 		}
 
 		/// <summary>
@@ -575,9 +575,9 @@ namespace Faolan.GameServer.Combat
 			}
 
 			var level = client.Session.Character.Level;
-			// Melee damage is the equipped main-hand weapon's roll scaled by the attacker's Strength and the level gap to
-			// the target (CombatResolver.ResolveMeleeDamage, fitted to retail). No imported weapon damage falls back to
-			// the level curve.
+			// Melee damage is the equipped main-hand weapon, the attacker's attribute and Combat Rating, and the level gap
+			// to the target (CombatResolver.ResolveMeleeDamage, fitted to retail). No imported weapon damage falls back
+			// to the level curve.
 			var weapon = await _stats.GetEquippedWeaponDamage(client.Session.Character.Id);
 			var attackerEntity = _sim.PlayerWorldEntity(client);
 			attackerEntity?.LastCombatAt = DateTimeOffset.UtcNow; // attacking -> in combat (halts HP/mana regen)
@@ -587,28 +587,24 @@ namespace Faolan.GameServer.Combat
 			if (attackerEntity != null && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
 				defenderEntity = defender;
 
-			var damage = (uint)CombatResolver.ResolveMeleeDamage(weapon?.Min, weapon?.Max, level, Random.Shared.Next(101),
-				attackerEntity?.AttributeScore(CharacterStatId.Strength) ?? 0, defenderEntity?.Level ?? 0);
+			var dagger = weapon?.Category == CombatResolver.DaggerCategory;
+			// The swing before the crit and the defender's guard: also what a cleave's secondaries take their share of,
+			// each rolling its own crit and meeting its own guard (CombatResolver.SplashDamageFactor).
+			var swingDamage = CombatResolver.ResolveMeleeDamage(weapon?.Min, weapon?.Max, level, Random.Shared.Next(101),
+				attackerEntity?.AttributeScore(dagger ? CharacterStatId.Dexterity : CharacterStatId.Strength) ?? 0, attackerEntity?.CombatRating ?? 0, dagger, defenderEntity?.Level ?? 0);
 
 			// What the player's trained feats do to this combo attack. A combo's opening and finishing weapon attacks
 			// each carry their own damage and critical-chance bonus (GameAction 53250 `ChangeInheritedWeaponAttack`) -
-			// "Fierce Opening" is +30% on every combo's opener, "Brutal Blows" is +10% crit chance on Overreach's
+			// "Fierce Opening" is +30% on every combo's opener, "Brutal Blows" is 400 Critical Rating on Overreach's
 			// finisher. A plain swing is not part of a combo and takes neither.
 			var comboBonus = combo != null ? attackerEntity?.ComboBonus(combo.Combo.Id) ?? ComboFeatBonus.None : ComboFeatBonus.None;
-			damage = (uint)CombatResolver.ApplyPercentBonus((int)damage, comboBonus.SwingDamagePercentHundredths(combo?.IsOpener == true, combo?.IsFinisher == true));
+			swingDamage = Math.Max(0, swingDamage * (1 + comboBonus.SwingDamagePercentHundredths(combo?.IsOpener == true, combo?.IsFinisher == true) / 10_000.0));
 
-			// Roll a critical hit off the player's Critical Rating; a crit scales the damage by the base 1.5x plus their
-			// Critical Damage Rating. A crit is not a distinct wire flag: across all captured DamageResults the `type`
-			// field is the attacker's damage school (constant per attacker; the player's physical melee is always
-			// type 3), the two trailing fields are always 0, and there is no crit indicator. Retail conveys a crit
-			// purely by the larger number, so the player's melee type (3) is sent either way.
+			// Roll a critical hit off the player's Critical Rating; its bonus adds to the rose's step when the swing lands.
 			var criticalRating = (uint)Math.Max(0, (attackerEntity?.CriticalRating ?? 0) + comboBonus.CriticalRating(combo?.IsOpener == true, combo?.IsFinisher == true));
-			// The swing's damage before the crit and the defender's guard: what a cleave's secondaries take their share
-			// of, each rolling its own crit and meeting its own guard (CombatResolver.SplashDamageFactor).
-			var swingDamage = damage;
-			var crit = CombatResolver.IsCriticalHit(criticalRating, Random.Shared.Next(100));
-			if (crit)
-				damage = (uint)CombatResolver.ApplyCritDamage((int)damage, attackerEntity?.CriticalDamageRating ?? 0);
+			var critBonus = CombatResolver.IsMeleeCriticalHit(criticalRating, Random.Shared.Next(10_000))
+				? CombatResolver.MeleeCritBonus(attackerEntity?.CriticalDamageRating ?? 0)
+				: 0;
 
 			// Directional combat: the swing comes from one of the client's five zones, and the defender's shield rose
 			// says how many of its three guards cover the arc that zone belongs to. An unguarded arc takes 20% more, a
@@ -630,7 +626,7 @@ namespace Faolan.GameServer.Combat
 				// An object has no shield rose and no fatality; the ack names it by its own class, and it takes the
 				// damage itself (no DamageResult goes to the attacker - 18-20 barbarian, ten hut swings).
 				var objectSwing = CombatShieldRose.SwingDirectionOf(BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail), combo);
-				var objectDamage = DestructibleService.WireDamage(damage + (uint)Math.Max(0, finisherDamage));
+				var objectDamage = DestructibleService.WireDamage((uint)Math.Max(1, Math.Round(swingDamage * (1 + critBonus) + Math.Max(0, finisherDamage))));
 				await SendMeleeAck(client, mode, requestTimestamp, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, objectDamage, objectSwing,
 					comboStep: combo is { StepCount: > 1 }, destructible: true));
 				LandAtImpact(client, mode, rawPayload, async () =>
@@ -646,7 +642,7 @@ namespace Faolan.GameServer.Combat
 			var requestTail = BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail;
 			var swingDirection = CombatShieldRose.SwingDirectionOf(BehaviorTailScan.AbilityId(requestTail), combo);
 			var swingArc = CombatShieldRose.ArcOf(swingDirection);
-			damage = Taken(defenderEntity, LandedMeleeDamage(damage, finisherDamage, defenderEntity?.ShieldDistribution ?? 0, swingArc, defenderEntity?.IsPlayer == true), out var absorbed);
+			var damage = Taken(defenderEntity, LandedMeleeDamage(swingDamage, critBonus, finisherDamage, defenderEntity?.ShieldDistribution ?? 0, swingArc, defenderEntity?.IsPlayer == true), out var absorbed);
 			var splash = ResolveSplash(client, targetHandle, swingDamage, swingArc, criticalRating, attackerEntity?.CriticalDamageRating ?? 0,
 				BehaviorTailScan.SwingTargets(requestTail));
 			const DamageSchool school = DamageSchool.Crushing; // the player's physical-melee damage school (capture-derived)
@@ -1001,7 +997,7 @@ namespace Faolan.GameServer.Combat
 			var critBonus = CombatResolver.IsRangedCriticalHit(attackerEntity.CriticalRating, Random.Shared.Next(10_000))
 				? CombatResolver.RangedCritBonus(attackerEntity.CriticalDamageRating)
 				: 0;
-			var damage = Taken(defenderEntity, CombatResolver.LandedRangedDamage(neutral, critBonus, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction),
+			var damage = Taken(defenderEntity, CombatResolver.LandedDamage(neutral, critBonus, finisherDamage, defenderEntity.ShieldDistribution, CombatShieldRose.ArcOf(direction),
 				defenderEntity.IsPlayer), out var absorbed);
 
 			await BeginShot(client, commandId, phase, requestTimestamp, activation,
@@ -1483,7 +1479,7 @@ namespace Faolan.GameServer.Combat
 		///     The secondaries the client's request names; only those are cleaved (<see cref="CombatTargeting.CleaveTargets" />).
 		///     Null for a caller with no request to read.
 		/// </param>
-		private IReadOnlyList<(WorldEntity Victim, uint Damage, uint Absorbed)> ResolveSplash(INetworkClient client, uint primaryHandle, uint swingDamage, ShieldArc arc,
+		private IReadOnlyList<(WorldEntity Victim, uint Damage, uint Absorbed)> ResolveSplash(INetworkClient client, uint primaryHandle, double swingDamage, ShieldArc arc,
 			uint? criticalRating, uint criticalDamageRating, IReadOnlyCollection<uint>? named = null)
 		{
 			// ZoneForEntity, not TryGetZone(MapId): the latter resolves the default instance only and cleave would do
@@ -1500,11 +1496,12 @@ namespace Faolan.GameServer.Combat
 			var hits = new List<(WorldEntity, uint, uint)>(victims.Count);
 			foreach (var victim in victims)
 			{
-				var share = CombatResolver.ApplySplash((int)swingDamage, victims.Count);
-				if (criticalRating is { } rating && CombatResolver.IsCriticalHit(rating, Random.Shared.Next(100)))
-					share = CombatResolver.ApplyCritDamage(share, criticalDamageRating);
+				var share = CombatResolver.ApplySplash(swingDamage, victims.Count);
+				var critBonus = criticalRating is { } rating && CombatResolver.IsMeleeCriticalHit(rating, Random.Shared.Next(10_000))
+					? CombatResolver.MeleeCritBonus(criticalDamageRating)
+					: 0;
 
-				var damage = Taken(victim, CombatShieldRose.ApplyArcMitigation((uint)share, victim.ShieldDistribution, arc), out var absorbed);
+				var damage = Taken(victim, CombatResolver.LandedDamage(share, critBonus, 0, victim.ShieldDistribution, arc, pvp: false), out var absorbed);
 				hits.Add((victim, damage, absorbed));
 			}
 

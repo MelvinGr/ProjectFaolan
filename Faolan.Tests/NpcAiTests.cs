@@ -821,20 +821,17 @@ namespace Faolan.Tests
 			Assert.InRange(actual / (double)full, low, high);
 		}
 
-		// The full hit grows faster than the level above the beach. Each row is a level and the full-hit `x line` band
-		// `--report npc-hit-levels` measures there (hits at gap 1-5 divided by the gap slope): ~1.0 on the beach, 1.2-1.8
-		// (fitted to 1.5 across every bucket) at 9-21, 1.8-2.1 at 22-30, 1.92 at 75, and 2.8-3.1 from 78. The rows at 78-80 include `Wharf Rat
-		// Thug` / `Boros` / `Ravenous Crocodile Follower`, all untitled, which is what says the top factor is the band
-		// and not a boss multiplier.
+		// The full hit grows faster than the level above the beach. Each row is a level and the band around retail's full
+		// hit over the line there, the victim's armour divided back out (`--report combat-hits`).
 		[Theory]
 		[InlineData(3u, 0.8, 1.2)]
-		[InlineData(10u, 1.3, 1.7)]
-		[InlineData(15u, 1.3, 1.7)]
-		[InlineData(20u, 1.3, 1.8)]
+		[InlineData(10u, 1.5, 1.9)]
+		[InlineData(15u, 1.5, 1.9)]
+		[InlineData(20u, 1.5, 1.9)]
 		[InlineData(25u, 1.7, 2.2)]
 		[InlineData(30u, 1.8, 2.2)]
 		[InlineData(75u, 1.8, 2.2)]
-		[InlineData(78u, 2.5, 3.6)]
+		[InlineData(78u, 2.1, 2.9)]
 		[InlineData(80u, 2.5, 3.6)]
 		public void TheFullHit_FollowsTheMeasuredLevelBand(uint npcLevel, double low, double high)
 		{
@@ -855,7 +852,7 @@ namespace Faolan.Tests
 		public void ABeachArcher_DealsAboutAFifthOfAMeleeMob(uint level)
 		{
 			var melee = CombatResolver.NpcAttackDamageWire(level, level);
-			var ranged = CombatResolver.NpcAttackDamageWire(level, level, true);
+			var ranged = CombatResolver.NpcAttackDamageWire(level, level, ranged: true);
 
 			Assert.InRange((double)ranged / melee, 0.15, 0.25);
 		}
@@ -870,7 +867,7 @@ namespace Faolan.Tests
 		[InlineData(75u, 80u)] // and it composes with the level gap rather than replacing it
 		public void AnArcherAboveTheBeach_HitsLikeAMeleeMob(uint npcLevel, uint playerLevel)
 		{
-			Assert.Equal(CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel), CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel, true));
+			Assert.Equal(CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel), CombatResolver.ResolveNpcAttackDamage(npcLevel, playerLevel, ranged: true));
 		}
 
 		// A low-level archer still lands: a level-3 archer's fifth is 0.57 of a display point, and a hit that lands
@@ -881,7 +878,7 @@ namespace Faolan.Tests
 		[InlineData(3u)]
 		public void ALowLevelRangedMob_StillLandsForAtLeastOne(uint level)
 		{
-			var ranged = CombatResolver.ResolveNpcAttackDamage(level, level, true);
+			var ranged = CombatResolver.ResolveNpcAttackDamage(level, level, ranged: true);
 
 			Assert.True(ranged >= 1);
 			Assert.True(ranged <= CombatResolver.ResolveNpcAttackDamage(level, level));

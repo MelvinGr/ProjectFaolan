@@ -502,7 +502,7 @@ voyage, frames 110079 to 116101.
 - **The arrival** meets 12099, which puts the player on Dangerous Waters (17891). Its goal, 12100, is met by holding the ship.
 - **Three waves of eight pirates** (19313) stand up on the ships to either side, 3.3 s after the player can be attacked and then
   15.4 and 15.6 s apart, whether or not the ones before are dead. Each turns on the player 3 s after it appears. They only
-  swing, at a quarter of what a creature of their level hits for (`CreatureKit.SwingPercent`).
+  swing, at a minion's quarter of what a creature of their level hits for (`NpcMight`).
 - **The ship is held** 0.5 s after the last of the 24 dies, and Dead Sea Dogs (17915) follows at once.
   [V3: PirateAmbushTests.TheShipIsHeld_OnlyOnceEveryPirateIsDead]
 - **The decks.** The pirate ships and their gangplanks are placed objects, which the map's own collision leaves out.

@@ -337,9 +337,6 @@ namespace Faolan.GameServer.World
 		/// <summary>The health one of its swings takes, in display units and after armour, when its level does not say it. Null for the level's own.</summary>
 		public int? SwingDamage { get; init; }
 
-		/// <summary>How hard it swings against another creature of its level, in percent and before armour: for one that comes in numbers.</summary>
-		public int SwingPercent { get; init; } = 100;
-
 		/// <summary>What its swings leave on the player they land on, or null.</summary>
 		public SwingEffect? SwingLeaves { get; init; }
 
@@ -1863,9 +1860,9 @@ namespace Faolan.GameServer.World
 			[14051] = new(false, false, MixedCastGapSeconds, [FrostSpike]),
 			// Head Poacher: 3 Electrocutes and 20 swings.
 			[4887] = new(false, false, MixedCastGapSeconds, [Electrocute]),
-			// The pirates of the Uncharted Island, eight at a time: 536 hits on a level 40 player took 14.9 to 28.4, 19.5 on
-			// average, through armour that took 6 to 7% off a swing. A level 41 creature's own hit there is 82.
-			[UnchartedIslandCatalog.Pirate] = new(false, false, 0, []) { SwingPercent = 25 },
+			// The pirates of the Uncharted Island only swing, and at a minion's strength: 536 hits on a level 40 player took
+			// 14.9 to 28.4, 19.5 on average, through armour that took 6 to 7% off a swing.
+			[UnchartedIslandCatalog.Pirate] = new(false, false, 0, []),
 			[20930] = Saddur,
 			[20931] = Strom,
 			[20929] = Mithrelle,

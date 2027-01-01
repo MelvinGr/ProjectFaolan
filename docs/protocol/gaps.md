@@ -14,7 +14,7 @@ tracked as a GitHub issue.
 
 ### A player's shot at a target six levels above
 A bow or crossbow shot lands in full on a target up to five levels above the shooter and at about 5% from seven up. No
-plain shot at exactly six up is captured, so `CombatResolver.RangedGapFactor` takes the 20% the mob-on-player curve has at
+plain shot at exactly six up is captured, so `CombatResolver.PlayerGapFactor` takes the 20% the mob-on-player curve has at
 that gap ([combat.md](../subsystems/combat.md)). [V0: a player shot at a target six levels above is uncaptured]
 
 ### The hostile-flip `CarsGroup` restate's second copy
@@ -50,13 +50,17 @@ behaviour without explaining it), so no open ticket tracks it.
 
 ## Combat
 
+### What a caster's critical ratings are worth
+A swing's crit is labelled on the wire and its two ratings are measured; a spell's is not labelled, so
+`CombatResolver` gives a spell the swing's rates ([combat.md](../subsystems/combat.md)).
+[V0: a spell's critical ratings weigh what a swing's do]
+
 ### Weapon damage scale / the melee damage formula
 The weapon min/max damage FIELDS are decoded (RDB item-template 286/285, `docs/rdb/item-template-stats.md`), and the
-player swing is fitted to retail (weapon ÷ 100 × a √Strength term × a level-gap slope; `docs/subsystems/combat.md`,
-"A player's swing is weapon × Strength × level gap"). Retail computes the swing server-side and never sends the stats
-the client's own tooltip reads, so the formula is measured rather than decoded. What the fit cannot settle: which
-attribute a Dexterity-class weapon scales with, Strength from worn gear beyond the weapon, a per-weapon-type term,
-and anything above level 19. Open work tracked in #84.
+player swing is fitted to retail (the weapon, its attribute and Combat Rating, and the level gap; `docs/subsystems/combat.md`,
+"A player's swing is weapon + attribute + Combat Rating"). Retail computes the swing server-side and never sends the
+stats the client's own tooltip reads, so the formula is measured rather than decoded. What the fit cannot settle: what
+stances, feats and buffs add, which leaves a class-by-class error, and a per-weapon-type term. Open work tracked in #84.
 `[V0: exact combat scale/formula — the real per-hit damage is a server-GDB formula, undecoded]`
 
 ### A barbarian stance that ends without a press

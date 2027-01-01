@@ -68,14 +68,15 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
-		public void APirate_OnlySwings_AtAQuarterStrength()
+		public void APirate_OnlySwings_AtAMinionsStrength()
 		{
 			var kit = CreatureKits.For(UnchartedIslandCatalog.Pirate);
 
 			Assert.NotNull(kit);
 			Assert.Empty(kit.Casts);
 			Assert.False(kit.StandOff);
-			Assert.Equal(20u, CombatResolver.ResolveNpcAttackDamage(41, 40) * (uint)kit.SwingPercent / 100);
+			// 1,135 health and rank 1, through the 6 to 7% their captured victim's armour took: retail averaged 19.5.
+			Assert.InRange(CombatResolver.ResolveNpcAttackDamage(41, 40, NpcMight.Of(1, 41, 1135)) * 0.935, 18, 23);
 		}
 
 		[Fact]

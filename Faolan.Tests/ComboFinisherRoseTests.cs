@@ -51,7 +51,7 @@ namespace Faolan.Tests
 		public void AFinishersWholeHit_MeetsTheRoseOnTheArcItsSwingStruck(uint rose, uint expected)
 		{
 			var arc = CombatShieldRose.ArcOf(CombatShieldRose.SwingDirectionOf(0, Finisher(SwingDirection.Overhead)));
-			Assert.Equal(expected, CombatService.LandedMeleeDamage(30, 70, rose, arc, pvp: false));
+			Assert.Equal(expected, CombatService.LandedMeleeDamage(30, 0, 70, rose, arc, pvp: false));
 		}
 
 		// One number: the swing and the finisher's spell damage are summed before the guard, not mitigated apart and
@@ -59,16 +59,16 @@ namespace Faolan.Tests
 		[Fact]
 		public void AFinishersHit_IsTheSwingPlusTheSpell_InOneNumber()
 		{
-			Assert.Equal(CombatShieldRose.ApplyArcMitigation(13 + 29, 021, ShieldArc.Mid), CombatService.LandedMeleeDamage(13, 29, 021, ShieldArc.Mid, pvp: false));
-			Assert.Equal(CombatShieldRose.ApplyArcMitigation(13, 021, ShieldArc.Mid), CombatService.LandedMeleeDamage(13, 0, 021, ShieldArc.Mid, pvp: false));
-			Assert.Equal(13u, CombatService.LandedMeleeDamage(13, -5, 0, ShieldArc.Mid, pvp: false));
+			Assert.Equal(CombatShieldRose.ApplyArcMitigation(13 + 29, 021, ShieldArc.Mid), CombatService.LandedMeleeDamage(13, 0, 29, 021, ShieldArc.Mid, pvp: false));
+			Assert.Equal(CombatShieldRose.ApplyArcMitigation(13, 021, ShieldArc.Mid), CombatService.LandedMeleeDamage(13, 0, 0, 021, ShieldArc.Mid, pvp: false));
+			Assert.Equal(13u, CombatService.LandedMeleeDamage(13, 0, -5, 0, ShieldArc.Mid, pvp: false));
 		}
 
 		// A player defender switches the guard to the PvP column for the whole hit as well.
 		[Fact]
 		public void AFinishersHitOnAPlayer_UsesThePvpColumn()
 		{
-			Assert.Equal(CombatShieldRose.ApplyArcMitigation(100, 030, ShieldArc.Mid, true), CombatService.LandedMeleeDamage(40, 60, 030, ShieldArc.Mid, pvp: true));
+			Assert.Equal(CombatShieldRose.ApplyArcMitigation(100, 030, ShieldArc.Mid, true), CombatService.LandedMeleeDamage(40, 0, 60, 030, ShieldArc.Mid, pvp: true));
 		}
 
 		[Fact]
