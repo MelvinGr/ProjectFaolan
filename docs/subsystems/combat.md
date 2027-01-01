@@ -3086,8 +3086,9 @@ health and worn items: 18,618 plain armed player swings, 12,506 of them on a tar
   differ by a median ln ratio of 0.18 at level 80 and 0.14 below 30.
 - **The level gap** is measured within one player and loadout, where the weapon and the attributes cancel: 1.14 at three
   levels below, 1.27 at four, 1.43 at five. From six to twenty-one the samples run 1.05 to 2.0 with no slope. Shots take
-  the same factor. On the beach 22 swings at targets four and five levels up read 0.64 and 0.44, against the full hit
-  everywhere else. `Combat Rating` is GenericDamageModifier to the client.
+  the same factor. At level 80 five levels up lands 0.96 of the even-level hit (220 hits, 13 player and loadout groups).
+  Below level 20 the few swings captured at targets above fall off sooner: 0.60 at four (12 hits), 0.40 at five (8) and
+  about a third of the model at six (4, one level-6 barbarian's). The server gives them level 80's curve. `Combat Rating` is GenericDamageModifier to the client.
 - **The crit** is labelled on the wire, outcome 1 in the swing's ack. Its chance is 5% below 100 Critical Rating and 20% at
   300 to 600. Its bonus adds to the rose's step: 0.75 / 0.72 / 0.70 / 0.70 into 0 / 1 / 2 / 3 shields.
 - **The client cannot tell us the formula.** Its damage tooltip (`CoreCombatManager::GUIGetMinDamage` 0x743890 /

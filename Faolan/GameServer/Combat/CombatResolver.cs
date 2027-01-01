@@ -107,8 +107,9 @@ namespace Faolan.GameServer.Combat
 		// are captured (1.27 at 4, 27 hits).
 		//
 		// Against a target above the attacker there is a cliff: five levels up still lands in full (2,103 shots, median
-		// 1.01), seven up lands 4 to 7%, swing or shot. Six up is uncaptured and takes the mob-on-player table's 20%
-		// [V0: inferred].
+		// 1.01), seven up lands 4 to 7%, swing or shot. Six up takes the mob-on-player table's 20%
+		// [V0: inferred]: no plain shot is captured there, and the four plain swings, one level-6 barbarian's, read about
+		// a third of the model. Swings below level 20 also read 0.60 four up and 0.40 five up, on 20 hits.
 		public const int GapFreeLevelsBelow = 2;
 		public const int GapPercentPerLevel = 14;
 		public const double GapMaxFactor = 2.0;
